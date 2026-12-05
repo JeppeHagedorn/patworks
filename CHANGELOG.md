@@ -12,7 +12,8 @@ All notable changes to **PATworks** are documented in this file.
 - Repository moved to standard SHA-1 Git (history converted; commit IDs changed) so MATLAB Online and standard CI tooling can clone it.
 - **Python parity dropped.** Augmentation draws from MATLAB `RandStream` ("mt19937ar") instead of a bit-exact NumPy `RandomState` translation; seeded results differ from earlier versions. `getRandomState` now returns `struct(Generator="mt19937ar", State=...)`. Poisson noise uses Knuth's method below rate 10 and Hormann's PTRS above.
 - Histogram bin rules live in `plotting.internal.histogramCounts`; the "stone" rule is a direct least-squares cross-validation implementation (Rudemo 1982; Stone 1984).
-- Colormap tables reduced to the CC0 viridis, plasma, inferno and magma maps plus built-in tab10/vega10/shap; Matplotlib's named-colour catalogue was removed (`tab:<name>`, `C0`–`C9`, hex codes and MATLAB colour names still work).
+- Colormap tables reduced to the CC0 viridis, plasma, inferno and magma maps plus built-in tab10/vega10/shap. Matplotlib's named-colour catalogue was replaced by the 148 W3C CSS colour names (`cssColorTable`); `tab:<name>`, `C0`–`C9`, hex codes and MATLAB colour codes still work.
+- Feature selection by `TopK` treats scores within rounding of each other as ties and keeps column order.
 - CI skips the MATLAB jobs with a notice when no `MLM_LICENSE_TOKEN` secret is configured.
 - `preprocessing.VSN` reimplemented from Rabatel et al. (2020) with new internal kernels (`fitVariableSorting`, `variableSortingConsensus`, `applyVariableSorting`, `variableSortingBasis`); public options, properties and error IDs are unchanged, but seeded weights and pair plans differ from earlier versions.
 - Claude Code setup: `CLAUDE.md`, `.claude/skills/patworks-dev`, path-scoped `.claude/rules/`.

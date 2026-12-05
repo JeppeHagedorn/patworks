@@ -63,7 +63,7 @@ classdef MonteCarloUVESelectorTest < matlab.unittest.TestCase
             X = [zeros(size(y)),X(:,3),X(:,3)];
             f = fit(patworks.featureSelection.MCUVESelector(TopK=1,NumComponents=1, ...
                 NumResamples=9),X,y);
-            t.verifyEqual(f.FeatureScores(2),f.FeatureScores(3));
+            t.verifyEqual(f.FeatureScores(2),f.FeatureScores(3),RelTol=1e-12);
             t.verifyEqual(f.getSupport(Indices=true),2);
             bad = patworks.featureSelection.MCUVESelector(TopK=3,NumComponents=1,NumResamples=4);
             t.verifyError(@()fit(bad,X,y),'patworks:selection:InvalidTopK');

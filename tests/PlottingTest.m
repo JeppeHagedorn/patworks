@@ -176,7 +176,12 @@ classdef PlottingTest < matlab.unittest.TestCase
             testCase.addTeardown(@() close(cFig));
             mb = findobj(cView.Axes,'Tag','PATworksMetricsBox');
             testCase.verifyEqual(numel(mb),1);
-            testCase.verifyGreaterThan(mb.Position(2),0.35);
+            % The card must sit above the RMSECV plateau (components 4-8).
+            % Compare normalized heights rather than a fixed fraction, because
+            % text extents (and hence the card size) depend on the platform font.
+            ax = cView.Axes(1);
+            plateauTop = (max(results.MeanScore(4:end))-ax.YLim(1))/diff(ax.YLim);
+            testCase.verifyGreaterThan(mb.Position(2),plateauTop);
         end
     end
 end

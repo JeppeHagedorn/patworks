@@ -2,9 +2,10 @@ function color = colorRgb(value)
     %colorRgb - Convert a colour specification to an RGB triple
     %   Numeric values and empty pass through. Supported text: "none",
     %   hex codes ("#RGB", "#RRGGBB", "#RRGGBBAA"), "C0".."C9" and "tab:<name>"
-    %   (the PATworks tab10 palette), and the CSS colours "steelblue", "gray"/"grey" and "green". Any other
-    %   name, e.g. "white", "k" or "red", is returned unchanged for MATLAB
-    %   graphics to interpret.
+    %   (the PATworks tab10 palette), and the 148 CSS named colours (e.g.
+    %   "orange", "steelblue", "darkgreen"; see cssColorTable). Single-letter
+    %   MATLAB codes such as "k" and any other text are returned unchanged
+    %   for MATLAB graphics to interpret.
     if isnumeric(value) || isempty(value)
         color = value;
         return
@@ -36,14 +37,14 @@ function color = colorRgb(value)
         color = tab10(index,:);
         return
     end
-    switch name
-        case "steelblue"
-            color = [70 130 180]/255;
-        case {"gray","grey"}
-            color = [128 128 128]/255;
-        case "green"
-            color = [0 128 0]/255;   % CSS green, not MATLAB's pure green
-        otherwise
-            color = char(value);
+    persistent cssNames cssRgb
+    if isempty(cssNames)
+        [cssNames, cssRgb] = patworks.plotting.internal.cssColorTable();
+    end
+    index = find(cssNames == replace(name," ",""), 1);
+    if ~isempty(index)
+        color = cssRgb(index,:);
+    else
+        color = char(value);
     end
 end

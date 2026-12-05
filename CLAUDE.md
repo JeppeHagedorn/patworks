@@ -64,6 +64,10 @@ Verification loop:
 4. Never report a change as working before a CI run (or the owner's run of
    `reportPATworksTests`) shows it passing.
 
+A full run takes 20-60 minutes. GitHub keeps one running and one pending run
+per branch: a push during a run queues, and a newer push replaces the pending
+one (so batch fixes rather than pushing one at a time).
+
 The owner can also run `patworks.setup; reportPATworksTests` in MATLAB Online
 and paste the summary (saved to `artifacts/test-report.txt`).
 
