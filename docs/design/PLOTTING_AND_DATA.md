@@ -80,6 +80,15 @@ tablets external test set appears once per instrument with the same
   `RangeSelector`). Projections (`PCA`, PLS `transform`) return a numeric
   score matrix, because their columns are not spectral.
 - `predict` returns numbers, as now.
+- Estimators whose fitting contract forbids responses (`SBC` noise
+  calibration, `MCR`, `CLS` with fixed `PureSpectra`) ignore `d.Y`.
+- `NPLS` accepts a `SpectralData` only as an unfolded matrix, i.e. when
+  `FeatureShape` is set; tensor-only models (`PARAFAC`, `Tucker`,
+  `MultiwayPCA`) take numeric arrays.
+- Entry points whose `X` is not a single spectral block keep their numeric
+  contract: `MultiBlockRegressor` (struct of blocks),
+  `SplitConformalRegressor.fitCalibration` (four positional blocks),
+  `ResidualControlChart` (residuals), `ResponseSurfaceModel` (design runs).
 
 Multiway studies (`dorrit`) stay structs for now; a `TensorData` can follow
 the same pattern later.
