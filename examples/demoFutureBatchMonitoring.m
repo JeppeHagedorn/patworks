@@ -26,10 +26,14 @@ function result=demoFutureBatchMonitoring(options)
     % @demo 1
     batches{2}=batches{2}+.025;
     batches{3}=batches{3}+.13*exp(-((axis-1510)/32).^2);
-    inputFigure = demoSupport.plotInput(axis,[mean(reference,1);mean(batches{1},1);mean(batches{2},1);mean(batches{3},1)], ...
-        "Reference and future batch means before monitoring","Wavelength (nm)","Intensity (a.u.)",options.Visible,["Reference","Nominal","Offset","New band"]);
+    batchNames=["Reference","Nominal","Offset","New band"];
+    batchOf=repelem(batchNames,[64 24 24 24]).';
+    allSpectra=patworks.SpectralData([reference;batches{1};batches{2};batches{3}],Axis=axis, ...
+        AxisName="Wavelength",AxisUnits="nm",Samples=table(batchOf,'VariableNames',{'Batch'}),Name="generated");
+    meansPlot=patworks.plot.spectra(allSpectra,ColorBy="Batch",Summary="mean",YLabel="Intensity (a.u.)", ...
+        Title="Reference and future batch means before monitoring",Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(options.PauseBetweenSteps,meansPlot.Figure);
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Reveal the batch-level evidence", ...
         "Inspect which diagnostic responds to the shift and which features carry the change.");
     % @demo 2
@@ -38,42 +42,48 @@ function result=demoFutureBatchMonitoring(options)
     before=monitor.ReferenceMean;
     for index=1:3, reports{index}=monitor.compare(batches{index},Metadata=metadata); end
     % @end
-    colors=patworks.plotting.internal.colorMap('tab10');
-    fig=demoSupport.newFigure('Monitoring future batches against calibration',Visible=options.Visible);
-    fig.Position(3:4)=[12 8]; layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
     names=["Nominal future batch","Offset batch","New localized interference"];
-    ax=nexttile(layout); hold(ax,'on');
-    scatter(ax,monitor.CalibrationT2,monitor.CalibrationQ,18,colors(8,:),'filled',DisplayName='Calibration');
-    for index=1:3
-        scatter(ax,reports{index}.T2,reports{index}.Q,26,colors(index,:),'filled',DisplayName=names(index));
-    end
-    xline(ax,monitor.T2Threshold,'--',HandleVisibility='off');
-    yline(ax,monitor.QThreshold,'--',HandleVisibility='off');
-    xlabel(ax,'T2 in standardized PCA space'); ylabel(ax,'Q residual distance');
-    title(ax,'Calibration thresholds are reused for each batch'); legend(ax,Location='northwest',FontSize=8);
-    ax=nexttile(layout); hold(ax,'on');
-    for index=1:3, plot(ax,axis,mean(batches{index},1),Color=colors(index,:),DisplayName=names(index)); end
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Mean intensity (a.u.)'); title(ax,'Independent batch means');
-    ax=nexttile(layout); hold(ax,'on');
-    for index=1:3, plot(ax,axis,reports{index}.PSI,Color=colors(index,:)); end
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Smoothed PSI'); title(ax,'Fixed reference histogram bins');
-    ax=nexttile(layout); hold(ax,'on');
-    for index=1:3, plot(ax,axis,reports{index}.StandardizedMeanShift,Color=colors(index,:)); end
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Mean difference / calibration SD');
-    title(ax,'Descriptive shifts, not significance tests');
+    mapFigure=monitorMap(monitor,reports,names,options.Visible);
+    % Per-wavelength drift statistics, drawn as one curve per batch along the axis.
+    psi=[reports{1}.PSI(:).';reports{2}.PSI(:).';reports{3}.PSI(:).'];
+    psiPlot=patworks.plot.spectra(allSpectra.rows(1:3).withX(psi),ColorBy=names(:),YLabel="Smoothed PSI", ...
+        Title="Population stability against fixed reference bins",Visible=options.Visible);
+    shifts=[reports{1}.StandardizedMeanShift(:).';reports{2}.StandardizedMeanShift(:).'; ...
+        reports{3}.StandardizedMeanShift(:).'];
+    shiftPlot=patworks.plot.spectra(allSpectra.rows(1:3).withX(shifts),ColorBy=names(:), ...
+        YLabel="Mean difference / calibration SD", ...
+        Title="Descriptive mean shifts, not significance tests",Visible=options.Visible);
     metrics=struct('ReferenceSamples',64,'SamplesPerFutureBatch',24, ...
         'Variables',numel(axis),'BatchNames',names, ...
         'QExceedanceFraction',cellfun(@(r) mean(r.QExceeded),reports), ...
         'MeanPSI',cellfun(@(r) mean(r.PSI),reports), ...
         'MaximumStandardizedMeanShift',cellfun(@(r) max(abs(r.StandardizedMeanShift)),reports), ...
         'ReferenceMeanChanged',max(abs(monitor.ReferenceMean-before)));
-    result=demoSupport.result(mfilename,fig,metrics, ...
+    result=demoSupport.result(mfilename,[meansPlot.Figure,mapFigure,psiPlot.Figure,shiftPlot.Figure],metrics, ...
         ['All spectra are generated independently. PCA geometry, standardization, bins and thresholds ' ...
         'use calibration only and are never updated with future rows. The offset and localized-peak ' ...
         'batches illustrate different shifts. Q/T2 thresholds are empirical calibration quantiles; ' ...
         'PSI and mean-shift flags are descriptive, with no future false-alarm or causal guarantee.']);
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
+end
+
+function fig=monitorMap(monitor,reports,names,visible)
+    % T² against Q of every batch with the calibration thresholds. BatchMonitor
+    % is not a PCA/PLS estimator that patworks.plot.outlierMap accepts, so
+    % this map is drawn directly in the house style.
+    [fig,ax]=patworks.plotting.setupFigure(FigSize=[6.4 6.0],Visible=visible,Mode="scatter");
+    hold(ax,'on');
+    tab10=patworks.plotting.internal.colorMap('tab10');
+    coral=patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
+    scatter(ax,monitor.CalibrationT2,monitor.CalibrationQ,18,[0.6 0.6 0.6],'filled',DisplayName='Calibration');
+    for index=1:3
+        scatter(ax,reports{index}.T2,reports{index}.Q,30,tab10(index,:),'filled',DisplayName=names(index));
+    end
+    xline(ax,monitor.T2Threshold,'--',Color=coral,LineWidth=1.2,HandleVisibility='off');
+    yline(ax,monitor.QThreshold,'--',Color=coral,LineWidth=1.2,HandleVisibility='off');
+    patworks.plotting.internal.enableInteractiveLegend(legend(ax,Location='northwest'));
+    patworks.plot.internal.finish(ax,"Calibration thresholds reused for each batch", ...
+        "BatchMonitor  ·  3 PC  ·  64 reference spectra","T² (standardized PCA space)","Q residual");
 end

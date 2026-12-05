@@ -90,39 +90,24 @@ function result=demoParallelWorkflows(options)
         end
         svm.AllPredictionsEqual=true;
     end
-    colors=patworks.plotting.internal.colorMap('tab10');
-    fig=demoSupport.newFigure('Automatic execution preserves spectral workflows',Visible=options.Visible);
-    fig.Position(3:4)=[13 8]; layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
-    ax=nexttile(layout); spectrumRows=1:10:90;
-    continuous=patworks.plotting.internal.colorMap('viridis');
-    colorRows=round(1+255*(y(spectrumRows)-min(y(spectrumRows)))/range(y(spectrumRows)));
-    for index=1:numel(spectrumRows)
-        plot(ax,axisValues,X(spectrumRows(index),:),Color=continuous(colorRows(index),:)); hold(ax,'on');
-    end
-    colormap(ax,continuous); clim(ax,[min(y(spectrumRows)) max(y(spectrumRows))]);
-    cb=colorbar(ax); cb.Label.String='Generated response';
-    xlabel(ax,'Generated spectral axis'); ylabel(ax,'Intensity');
-    title(ax,'Calibration spectra; thirty test rows reserved');
-    ax=nexttile(layout); hold(ax,'on');
-    markers={'o-','x--','+:'};
-    for mode=1:numel(requests)
-        plot(ax,1:size(scores,1),scores(:,mode),markers{mode},Color=colors(mode,:));
-    end
-    xlabel(ax,'Interval/component candidate'); ylabel(ax,'Mean calibration split RMSE');
-    legend(ax,cellstr(modes),Location='best'); title(ax,'Scores, selected raw interval and fit work agree');
-    ax=nexttile(layout);
-    display=patworks.plotting.PredictedVsActualPlot(y(test),predictions(:,2), ...
-        ColorBy=y(test),ColorMode='continuous',Colormap='viridis',ColorbarLabel='Observed response');
-    display.render(ax,Title='Fitted selected iPLS pipeline: independent test');
-    ax=nexttile(layout); axis(ax,'off');
-    details=strings(numel(executions),1);
+    % The actual plan of every run: auto can choose serial for small work.
+    backends=strings(numel(executions),1); reasons=strings(numel(executions),1);
     for index=1:numel(executions)
-        execution=executions{index};
-        details(index)=executionNames(index)+": "+execution.Backend+" / "+execution.Reason;
+        backends(index)=string(executions{index}.Backend);
+        reasons(index)=string(executions{index}.Reason);
     end
-    text(ax,0,.98,join(details,newline),Units='normalized',VerticalAlignment='top', ...
-        Interpreter='none',FontSize=8.5);
-    title(ax,'Actual plans; auto can choose serial for small work');
+    demoSupport.observe(options.PauseBetweenSteps, ...
+        table(executionNames,backends,reasons,VariableNames=["Run","Backend","Reason"]));
+
+    % Calibration spectra and the thirty reserved test rows.
+    roles=repmat("calibration",size(X,1),1); roles(test)="test";
+    data=patworks.SpectralData(X,Axis=axisValues,AxisName="Wavelength",AxisUnits="nm",Y=y, ...
+        ResponseNames="Response",Samples=table(roles,'VariableNames',{'Role'}),Name="generated");
+    spectraPlot=patworks.plot.spectra(data.rows(1:10:90),ColorBy="Response",YLabel="Intensity (a.u.)", ...
+        Title="Calibration spectra; thirty test rows reserved",Visible=options.Visible);
+    agreementFigure=scoreAgreement(scores,modes,options.Visible);
+    testPlot=patworks.plot.predicted(paths{2}.BestEstimator,data.role("test"), ...
+        Title="Fitted selected iPLS pipeline: independent test",Visible=options.Visible);
     sameRNG=isequal(RandStream.getGlobalStream(),caller) && isequal(caller.State,state);
     assert(sameRNG,'patworks:demo:RandomState','A workflow changed the caller random stream.');
     metrics=struct('CalibrationSamples',numel(training),'TestSamples',numel(test), ...
@@ -132,7 +117,7 @@ function result=demoParallelWorkflows(options)
         'NativePLSFitCalls',paths{1}.Work.PLSFitCalls, ...
         'HoldoutRMSE',patworks.metrics.rmse(y(test),predictions(:,2)), ...
         'NestedOuterRMSE',nested{2}.PooledScore,'CallerRNGHandleAndStatePreserved',sameRNG);
-    result=demoSupport.result(mfilename,fig,metrics, ...
+    result=demoSupport.result(mfilename,[spectraPlot.Figure,agreementFigure,testPlot.Figure],metrics, ...
         ['Every mode reuses identical calibration folds and fits preprocessing inside those folds. ' ...
         'The separate thirty-row test is used only after selecting and refitting iPLS. ' ...
         'Nested CV evaluates a full-spectrum PLS component grid, a different workflow from the displayed interval search. ' ...
@@ -156,6 +141,23 @@ function model=svmPipeline(settings,task)
         ModelOptions=struct('KernelFunction','gaussian','KernelScale',settings.Scale, ...
         'BoxConstraint',settings.Box,'Standardize',false));
     model=patworks.Pipeline({patworks.preprocessing.StandardScaler(),estimator});
+end
+
+function fig=scoreAgreement(scores,modes,visible)
+    % CV score of every interval/component candidate under each execution
+    % mode; the curves must coincide. This agreement check is bespoke.
+    [fig,ax]=patworks.plotting.setupFigure(FigSize=[10.8 4.8],Visible=visible);
+    hold(ax,'on');
+    tab10=patworks.plotting.internal.colorMap('tab10');
+    styles={'o-','x--','+:'};
+    for mode=1:numel(modes)
+        plot(ax,1:size(scores,1),scores(:,mode),styles{mode},'Color',tab10(mode,:), ...
+            'DisplayName',modes(mode));
+    end
+    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
+    patworks.plot.internal.finish(ax,"Scores, selected interval and fit work agree", ...
+        "intervalPLSSearch  ·  identical folds in every execution mode", ...
+        "Interval/component candidate","Mean calibration split RMSE");
 end
 
 function restoreStream(stream,state)

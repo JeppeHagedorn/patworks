@@ -36,29 +36,17 @@ function result=demoExperimentalDesign(options)
     query=table(temperature(:),acidity(:),VariableNames={'Temperature','pH'});
     [prediction,lower,upper]=model.predict(query,Interval="mean");
     % @end
-    figureHandle=demoSupport.newFigure('Experimental factors and response surface', ...
-        Visible=options.Visible);
-    figureHandle.Position(3:4)=[12 5];
-    layout=tiledlayout(figureHandle,1,2,'TileSpacing','compact','Padding','compact');
-    ax=nexttile(layout);
-    scatter(ax,plan.PhysicalRuns.Temperature,plan.PhysicalRuns.pH, ...
-        65,plan.Diagnostics.Leverage,'filled');
-    xlabel(ax,'Temperature (degC)'); ylabel(ax,'pH');
-    title(ax,'Replicated factor settings: model leverage');
-    colormap(ax,patworks.plotting.internal.colorMap('viridis')); colorbar(ax);
-    ax=nexttile(layout);
-    surf(ax,temperature,acidity,reshape(prediction,size(temperature)), ...
-        'EdgeColor','none','FaceAlpha',.85); hold(ax,'on');
-    colors=patworks.plotting.internal.colorMap('tab10');
-    scatter3(ax,plan.PhysicalRuns.Temperature,plan.PhysicalRuns.pH,response, ...
-        28,colors(4,:),'filled');
-    colormap(ax,patworks.plotting.internal.colorMap('viridis')); colorbar(ax);
-    xlabel(ax,'Temperature (degC)'); ylabel(ax,'pH'); zlabel(ax,'Generated response');
-    title(ax,'Native quadratic mean surface and measured runs');
+    % Design points over the fitted mean surface (filled contours).
+    surfacePlot=patworks.plot.designSpace(plan,model,ResponseName="Generated response", ...
+        Title="Native quadratic mean surface and design runs",Visible=options.Visible);
+    % Leverage of each distinct factor setting under the quadratic model.
+    [settings,first]=unique(plan.PhysicalRuns(:,["Temperature","pH"]));
+    settings.Leverage=plan.Diagnostics.Leverage(first);
+    demoSupport.observe(options.PauseBetweenSteps,settings);
     metrics=struct('RunCount',height(plan.PhysicalRuns),'ModelRank',model.Rank, ...
         'ResidualDF',model.DFE,'ResidualRMSE',sqrt(mean(model.Residuals.^2)), ...
         'MeanIntervalWidth',mean(upper-lower));
-    result=demoSupport.result(mfilename,figureHandle,metrics, ...
+    result=demoSupport.result(mfilename,surfacePlot.Figure,metrics, ...
         'Generated responses illustrate native factor coding, planned replication and OLS assumptions; residual fit is not external validation.');
     result.Plan=plan; result.RunSheet=patworks.doe.planRunSheet(plan);
     result.Model=model; result.QueryRuns=query; result.Prediction=prediction;

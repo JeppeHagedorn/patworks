@@ -2,7 +2,7 @@ function result = demoEcosystem(options)
     %demoEcosystem - Combine spectral blocks and inspect PCA options
     %   RESULT = demoEcosystem fits a branched spectral preprocessing model
     %   on calibration groups and predicts untouched test groups. Separate
-    %   panels demonstrate column limits and whitened PCA scores.
+    %   plots show column limits and whitened PCA scores.
     %
     %   RESULT = demoEcosystem(Visible="off") creates hidden figures.
     %
@@ -63,21 +63,21 @@ function result = demoEcosystem(options)
         'RandomizedReconstructionDifference',norm(reconstructed-reference,'fro')/max(1,norm(reference,'fro')), ...
         'OutputVariables',fitted.Steps{1}.NumFeaturesOut, ...
         'UnionOutputVariables',size(unionTest,2));
-    figure = demoSupport.newFigure('Native ecosystem companions',Visible=options.Visible);
-    layout = tiledlayout(figure,1,3,'TileSpacing','compact');
-    ax = nexttile(layout);
-    display = patworks.plotting.PredictedVsActualPlot(data.Test.y,prediction);
-    display.render(ax,Title=sprintf('Branched model: test RMSE %.3g',metrics.TestRMSE));
-    ax = nexttile(layout);
-    plot(ax,data.Axis,scaled.');
-    xlabel(ax,'Wavelength'); ylabel(ax,'Scaled test value');
-    title(ax,'Column limits learned on calibration');
-    ax = nexttile(layout);
-    scatter(ax,scores(:,1),scores(:,2),24,data.Cal.y,'filled');
-    xlabel(ax,'Whitened PC1'); ylabel(ax,'Whitened PC2');
-    title(ax,'Unit calibration component variances');
-    colorbar(ax);
-    result = demoSupport.result(mfilename,figure,metrics, ...
+    % The branched model on untouched test groups.
+    calibration = patworks.SpectralData(data.Cal.Observed,Axis=data.Axis,AxisName="Wavelength", ...
+        AxisUnits="nm",Y=data.Cal.y,ResponseNames="Response",Name="generated calibration");
+    test = patworks.SpectralData(data.Test.Observed,Axis=data.Axis,AxisName="Wavelength", ...
+        AxisUnits="nm",Y=data.Test.y,ResponseNames="Response",Name="generated test");
+    predictionPlot = patworks.plot.predicted(fitted,test,Names="test", ...
+        Title="Branched model on untouched test groups",Visible=options.Visible);
+    % Column limits learned on calibration: test values can leave [-1, 1].
+    scaledPlot = patworks.plot.spectra(test.withX(scaled),YLabel="Scaled test value", ...
+        Title="Column limits learned on calibration",Visible=options.Visible);
+    % Whitening gives every calibration component unit variance.
+    scorePlot = patworks.plot.scores(pca,calibration,ColorBy="Response",Ellipse=false, ...
+        Title="Whitened PCA scores",Visible=options.Visible);
+    figures = [predictionPlot.Figure,scaledPlot.Figure,scorePlot.Figure];
+    result = demoSupport.result(mfilename,figures,metrics, ...
         'Each branch is refitted within its training fold. Column scaling retains calibration limits, so held-out values can exceed [-1,1]. Randomized PCA is an explicit approximation; full SVD remains the default.');
     result.Figures = [result.Figures reshape(inputFigure,1,[])];
     result.Model = fitted;
