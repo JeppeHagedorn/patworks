@@ -26,6 +26,8 @@ function result = demoUncertaintyFusion(options)
     y = X(:,1)+.8*X(:,2)-.3*X(:,3)+.2*randn(stream,80,1);
     Xtest = randn(stream,100,12);
     ytest = Xtest(:,1)+.8*Xtest(:,2)-.3*Xtest(:,3)+.2*randn(stream,100,1);
+    test = patworks.SpectralData(Xtest,Y=ytest,AxisName="Channel",ResponseNames="Response", ...
+        Name="generated independent test");
     members = {patworks.regression.PLS(NumComponents=1,Scale=false), ...
         patworks.regression.PLS(NumComponents=3,Scale=false)};
     ensemble = patworks.regression.PredictionEnsemble(members,CVWeighting=true,Seed=42);
@@ -34,6 +36,7 @@ function result = demoUncertaintyFusion(options)
     % @end
     demoSupport.observe(options.PauseBetweenSteps, ...
         table(size(X,1),size(Xtest,1),VariableNames=["DevelopmentRows","IndependentTestRows"]));
+
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Fit the combined point predictor and calibrate intervals", ...
         "Preserve the role of each set when fitting weights or choosing an error bound.");
     % @demo 2
@@ -41,54 +44,29 @@ function result = demoUncertaintyFusion(options)
     permutation = patworks.modelSelection.permutationTest(@selectedError,X,y, ...
         Direction="minimize",NumPermutations=options.NumPermutations,Seed=17);
     % @end
+    weights = fitted.FittedEstimator.MemberWeights;
+    demoSupport.observe(options.PauseBetweenSteps, ...
+        table(["1 component";"3 components"],weights(:),VariableNames=["Member","OOFWeight"]));
     demoSupport.observe(options.PauseBetweenSteps,table(permutation.PValue,VariableNames="WorkflowPermutationP"));
+
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Reveal predictions and calibrated interval coverage", ...
         "Read fusion weights and interval errors with their assigned data roles.");
     % @demo 3
     [lower,upper,prediction,intervalInfo] = fitted.predictInterval(Xtest);
     covered = ytest>=lower & ytest<=upper;
-    [~,order] = sort(prediction);
+    predictionPlot = patworks.plot.predicted(fitted,test,Names="test",Visible=options.Visible);
+    intervalPlot = patworks.plot.intervals(fitted,test,Visible=options.Visible);
     % @end
-    fig = demoSupport.newFigure('Model fusion and independent calibration',Visible=options.Visible);
-    fig.Position(4) = 7;
-    palette = patworks.plotting.internal.colorMap('tab10');
-    continuousMap = patworks.plotting.internal.colorMap('viridis');
-    colormap(fig,continuousMap);
-    layout = tiledlayout(fig,2,2,'TileSpacing','compact');
-    ax = nexttile(layout);
-    colororder(ax,palette);
-    display = patworks.plotting.PredictedVsActualPlot(ytest,prediction, ...
-        ColorBy=ytest,ColorMode="continuous",Colormap="viridis",ColorbarLabel="Observed response");
-    display.render(ax,Title=sprintf('Independent test RMSE %.3g',patworks.metrics.rmse(ytest,prediction)));
-    ax = nexttile(layout);
-    colororder(ax,palette);
-    x = (1:numel(order)).';
-    fill(ax,[x;flipud(x)],[lower(order);flipud(upper(order))], ...
-        continuousMap(195,:),'FaceAlpha',.25,'EdgeColor','none'); hold(ax,'on');
-    plot(ax,x,prediction(order),'Color',palette(1,:));
-    scatter(ax,x,ytest(order),12,palette(8,:),'filled');
-    xlabel(ax,'Test samples ordered by point prediction'); ylabel(ax,'Response');
-    title(ax,sprintf('90%% intervals: %d/%d test rows covered',nnz(covered),numel(covered)));
-    ax = nexttile(layout);
-    colororder(ax,palette);
-    bar(ax,1:2,fitted.FittedEstimator.MemberWeights, ...
-        'FaceColor','flat','CData',palette(1:2,:));
-    xticks(ax,[1 2]); xticklabels(ax,{'1 component','3 components'});
-    ylabel(ax,'OOF-calibrated member weight'); title(ax,'Proper-training data only');
-    ax = nexttile(layout);
-    colororder(ax,palette);
-    histogram(ax,permutation.NullStatistics,max(3,ceil(sqrt(options.NumPermutations))), ...
-        'FaceColor',palette(1,:)); hold(ax,'on');
-    xline(ax,permutation.ObservedStatistic,'Color',palette(2,:),'LineWidth',1.5);
-    xlabel(ax,'Complete-search CV RMSE'); ylabel(ax,'Null draws');
-    title(ax,sprintf('Response permutation p = %.3g',permutation.PValue));
+    nullFigure = permutationFigure(permutation,options.Visible);
+
     metrics = struct('ProperTrainingRows',fitted.NumTrainingRows, ...
         'CalibrationRows',fitted.NumCalibrationRows,'TestRows',numel(ytest), ...
         'NominalCoverage',intervalInfo.Coverage,'ObservedTestCoverage',mean(covered), ...
         'TestRMSE',patworks.metrics.rmse(ytest,prediction), ...
-        'MemberWeights',fitted.FittedEstimator.MemberWeights, ...
+        'MemberWeights',weights, ...
         'PermutationCount',permutation.NumPermutations,'PermutationPValue',permutation.PValue);
-    result = demoSupport.result(mfilename,fig,metrics, ...
+    figures = [predictionPlot.Figure,intervalPlot.Figure,nullFigure];
+    result = demoSupport.result(mfilename,figures,metrics, ...
         'Member weights use OOF predictions from proper training only. The conformal calibration responses never train the point model. Test coverage is an observation on 100 generated rows, not a coverage proof. Nineteen default permutations are illustrative; each reruns interval/component selection and the p-value floor is 1/20.');
     result.Model = fitted;
     result.Permutation = permutation;
@@ -103,4 +81,21 @@ function error = selectedError(X,y)
     choice = patworks.modelSelection.intervalPLSSearch(X,y,Width=4, ...
         Components=1:3,Splits=splits,ModelOptions=struct('Scale',false),Refit=false);
     error = choice.BestScore;
+end
+
+function fig = permutationFigure(permutation,visible)
+    % Null distribution of the complete-search CV RMSE with the observed value.
+    % No patworks.plot function draws a permutation null, so this stays bespoke.
+    [fig,ax] = patworks.plotting.setupFigure(FigSize=[8.6 5.0],Visible=visible,Mode="bar");
+    hold(ax,'on');
+    tab10 = patworks.plotting.internal.colorMap('tab10');
+    numBins = max(3,ceil(sqrt(permutation.NumPermutations)));
+    histogram(ax,permutation.NullStatistics,numBins,'FaceColor',tab10(1,:),'EdgeColor','white', ...
+        'DisplayName','Permuted responses');
+    xline(ax,permutation.ObservedStatistic,'-','Color',[0.2 0.2 0.2],'LineWidth',1.5, ...
+        'DisplayName','Observed responses');
+    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
+    patworks.plot.internal.finish(ax,"Response permutation test", ...
+        sprintf("%d null draws  ·  p = %.3g",permutation.NumPermutations,permutation.PValue), ...
+        "Complete-search CV RMSE","Null draws");
 end

@@ -52,36 +52,13 @@ function result=demoMultiwayModels(options)
     cpError=sqrt(squeeze(mean((cpTest-testClean).^2,[1 2])));
     tuckerError=sqrt(squeeze(mean((tuckerTest-testClean).^2,[1 2])));
     % @end
-    palette=patworks.plotting.internal.colorMap('tab10');
-    map=patworks.plotting.internal.colorMap('viridis');
-    fig=demoSupport.newFigure('True tensor decompositions and held-out reconstruction',Visible=options.Visible);
-    set(fig,'Units','pixels','Position',[60 60 1400 900],'DefaultAxesFontSize',11);
-    layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
-    ax=nexttile(layout); imagesc(ax,emission,excitation,testClean(:,:,end));
-    axis(ax,'xy'); colormap(ax,map); intensity=colorbar(ax);
-    intensity.Label.String='Generated intensity';
-    title(ax,'Generated held-out excitation/emission batch');
-    xlabel(ax,'Emission wavelength (nm)'); ylabel(ax,'Excitation wavelength (nm)');
-    ax=nexttile(layout); plot(ax,excitation,cp.Factors{1}(:,1), ...
-        'Color',palette(1,:),'LineWidth',1.3); hold(ax,'on');
-    plot(ax,excitation,cp.Factors{1}(:,2),'Color',palette(2,:),'LineWidth',1.3);
-    title(ax,'CP retains separate factors for each spectral mode');
-    xlabel(ax,'Excitation wavelength (nm)'); ylabel(ax,'Normalized fitted mode factor');
-    legend(ax,{'Component 1','Component 2'},'Location','best'); grid(ax,'on');
-    ax=nexttile(layout); plot(ax,test,cpError,'o-','Color',palette(1,:)); hold(ax,'on');
-    plot(ax,test,tuckerError,'s-','Color',palette(2,:));
-    title(ax,'Held-out reconstruction against clean batches');
-    xlabel(ax,'Held-out batch'); ylabel(ax,'Reconstruction RMSE (generated intensity)');
-    legend(ax,{'CP/PARAFAC','Tucker HOOI'},'Location','best'); grid(ax,'on');
-    ax=nexttile(layout); energy=sum(X.^2,'all');
-    semilogy(ax,0:cp.NumIterations,max(cp.ObjectiveHistory/energy,eps), ...
-        'Color',palette(1,:),'LineWidth',1.3); hold(ax,'on');
-    semilogy(ax,0:tucker.NumIterations,max(tucker.ObjectiveHistory/energy,eps), ...
-        'Color',palette(2,:),'LineWidth',1.3);
-    title(ax,'Training SSE; no global-optimum claim');
-    xlabel(ax,'Completed iterations'); ylabel(ax,'Training SSE / input tensor energy');
-    legend(ax,{'CP/PARAFAC','Tucker HOOI'},'Location','best'); grid(ax,'on');
-    figures=fig;
+    % What each CP component looks like in the two spectral modes.
+    excitationPlot=patworks.plot.multiwayLoadings(cp,Mode=1,Axis=excitation, ...
+        AxisLabel="Excitation wavelength (nm)",Title="CP excitation loadings",Visible=options.Visible);
+    emissionPlot=patworks.plot.multiwayLoadings(cp,Mode=2,Axis=emission, ...
+        AxisLabel="Emission wavelength (nm)",Title="CP emission loadings",Visible=options.Visible);
+    comparisonFigure=decompositionComparison(test,cpError,tuckerError,cp,tucker,sum(X.^2,'all'),options.Visible);
+    figures=[excitationPlot.Figure,emissionPlot.Figure,comparisonFigure];
     metrics=struct('TensorSize',size(X),'HeldoutTensorSize',size(Xtest), ...
         'CPHeldoutReconstructionRMSE',sqrt(mean((cpTest-testClean).^2,'all')), ...
         'TuckerHeldoutReconstructionRMSE',sqrt(mean((tuckerTest-testClean).^2,'all')), ...
@@ -89,8 +66,8 @@ function result=demoMultiwayModels(options)
         'CPTerminationReason',cp.TerminationReason, ...
         'TuckerNumIterations',tucker.NumIterations,'TuckerConverged',tucker.Converged, ...
         'TuckerTerminationReason',tucker.TerminationReason,'NativeFamilies',4);
-    [predictionFigure,predictors]=nativePredictionDemo(X,Xtest,concentrations,testConcentrations,options.Visible,palette);
-    figures(end+1)=predictionFigure;metrics.Predictors=predictors;
+    [predictionFigures,predictors]=nativePredictionDemo(X,Xtest,concentrations,testConcentrations,options.Visible);
+    figures=[figures,predictionFigures]; metrics.Predictors=predictors;
     result=demoSupport.result(mfilename,figures,metrics, ...
         ['Data are generated. CP factors have sign/permutation ambiguity; Tucker has an interaction core. ' ...
         'Training objectives and held-out reconstruction errors are different evidence. ' ...
@@ -101,7 +78,7 @@ function result=demoMultiwayModels(options)
         disp(result.Metrics);
     end
 end
-function [fig,metrics]=nativePredictionDemo(X,Xtest,C,Ctest,visible,palette)
+function [figures,metrics]=nativePredictionDemo(X,Xtest,C,Ctest,visible)
     y=[2*C(:,1)-.4*C(:,2)+3,C(:,1)+C(:,2)-2];
     expected=[2*Ctest(:,1)-.4*Ctest(:,2)+3,Ctest(:,1)+Ctest(:,2)-2];
     npls=patworks.multiway.NPLS(NumComponents=2,Center=true).fit(X,y);
@@ -116,24 +93,53 @@ function [fig,metrics]=nativePredictionDemo(X,Xtest,C,Ctest,visible,palette)
     diagnostics=weighted.diagnostics(query,StandardDeviations=queryStd);
     orthogonal=(query*weighted.Loadings)*weighted.Loadings.';
     ordinaryLoss=sum(((query-orthogonal)./queryStd).^2,2);
-    fig=demoSupport.newFigure('Native tensor regression and uncertainty-weighted subspaces',Visible=visible);
-    set(fig,'Units','pixels','Position',[80 80 1400 620],'DefaultAxesFontSize',11);
-    layout=tiledlayout(fig,1,2,'TileSpacing','compact','Padding','compact');
-    ax=nexttile(layout); scatter(ax,expected(:,1),prediction(:,1),40,palette(1,:),'filled'); hold(ax,'on');
-    extent=[min(expected(:,1)),max(expected(:,1))]; plot(ax,extent,extent,'k--');
-    xlabel(ax,'Generated held-out response 1'); ylabel(ax,'Fitted N-PLS prediction');
-    title(ax,'True multiway supervised prediction'); grid(ax,'on');
-    ax=nexttile(layout); bars=bar(ax,[diagnostics.WeightedResiduals,ordinaryLoss]);
-    bars(1).FaceColor=palette(1,:); bars(2).FaceColor=palette(2,:);
-    xlabel(ax,'New observation'); ylabel(ax,'Residual sum weighted by supplied inverse variances');
-    title(ax,'One fitted MLPCA basis; two projection rules');
-    legend(ax,{'Weighted projection','Orthogonal projection'},'Location','best'); grid(ax,'on');
+
+    % N-PLS predicts from the tensor, which patworks.plot.predicted does not
+    % take, so the held-out predictions go through the plotting engine.
+    predictionPlot=patworks.plotting.PredictedVsActualPlot(expected(:,1),prediction(:,1), ...
+        Label="Held-out batches");
+    predictionFigure=predictionPlot.show(Visible=visible,Title="N-PLS: held-out response 1", ...
+        XLabel="Generated response 1",YLabel="Predicted response 1");
+
+    % One fitted MLPCA basis, two rules for projecting new observations.
+    [lossFigure,ax]=patworks.plotting.setupFigure(FigSize=[8.6 5.0],Visible=visible,Mode="bar");
+    hold(ax,'on'); tab10=patworks.plotting.internal.colorMap('tab10');
+    bars=bar(ax,[diagnostics.WeightedResiduals,ordinaryLoss]);
+    bars(1).FaceColor=tab10(1,:); bars(2).FaceColor=tab10(2,:);
+    bars(1).DisplayName='Weighted projection'; bars(2).DisplayName='Orthogonal projection';
+    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
+    patworks.plot.internal.finish(ax,"One fitted MLPCA basis, two projection rules", ...
+        "MLPCA  ·  1 PC  ·  supplied measurement standard deviations","New observation", ...
+        "Inverse-variance weighted residual sum");
+    figures=[predictionFigure,lossFigure];
     metrics=struct('NPLSHeldoutResponseRMSE',sqrt(mean((prediction-expected).^2,'all')), ...
         'NPLSConvergenceStatus',npls.TerminationReason,'NPLSConverged',npls.Converged, ...
         'NPLSNumComponentsFitted',npls.NumComponentsFitted,'NPLSIterations',npls.NumIterations, ...
         'MLPCAExitFlag',weighted.ExitFlag, ...
         'MLPCAConverged',weighted.Converged,'MLPCAWeightedProjectionLoss',diagnostics.WeightedResiduals, ...
         'MLPCAOrthogonalProjectionLoss',ordinaryLoss);
+end
+function fig=decompositionComparison(batches,cpError,tuckerError,cp,tucker,energy,visible)
+    % CP and Tucker side by side: held-out error and the training objective.
+    % These are diagnostics of two fits, which no patworks.plot function draws.
+    tab10=patworks.plotting.internal.colorMap('tab10');
+    fig=demoSupport.newFigure('CP and Tucker: held-out error and training objective',Visible=visible);
+    layout=tiledlayout(fig,1,2,'TileSpacing','compact','Padding','compact');
+    ax=nexttile(layout); patworks.plotting.internal.styleAxes(ax,Compact=true); hold(ax,'on');
+    plot(ax,batches,cpError,'o-','Color',tab10(1,:),'DisplayName','CP/PARAFAC');
+    plot(ax,batches,tuckerError,'s-','Color',tab10(2,:),'DisplayName','Tucker HOOI');
+    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
+    patworks.plot.internal.finish(ax,"Held-out reconstruction","Against the clean generated batches", ...
+        "Held-out batch","Reconstruction RMSE (intensity)");
+    ax=nexttile(layout); patworks.plotting.internal.styleAxes(ax,Compact=true); hold(ax,'on');
+    semilogy(ax,0:cp.NumIterations,max(cp.ObjectiveHistory/energy,eps),'Color',tab10(1,:), ...
+        'LineWidth',1.3,'DisplayName','CP/PARAFAC');
+    semilogy(ax,0:tucker.NumIterations,max(tucker.ObjectiveHistory/energy,eps),'Color',tab10(2,:), ...
+        'LineWidth',1.3,'DisplayName','Tucker HOOI');
+    ax.YScale='log';
+    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
+    patworks.plot.internal.finish(ax,"Training objective","No global-optimum claim", ...
+        "Completed iterations","Training SSE / tensor energy");
 end
 function X=outer(a,b,c)
     X=reshape(a,[],1,1).*reshape(b,1,[],1).*reshape(c,1,1,[]);
