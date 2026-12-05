@@ -9,7 +9,15 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
         spec (1,1) struct
     end
     S = patworks.plotting.Style;
+    % Many spectra: thin, translucent lines so overlaps show density.
+    % A handful (e.g. observed vs. corrected vs. truth): solid and readable.
+    few = size(X, 1) <= 12;
     width = 0.9;
+    alpha = 0.55;
+    if few
+        width = 1.5;
+        alpha = 1;
+    end
     handles = gobjects(0, 1);
     labels = strings(0, 1);
     bar = [];
@@ -26,7 +34,7 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
                         "test","prediction","external","validation","val"])
                     extra = extra + 1;
                 end
-                lines = plot(ax, axis, X(mask, :).', 'Color', [color 0.55], 'LineWidth', width);
+                lines = plot(ax, axis, X(mask, :).', 'Color', [color alpha], 'LineWidth', width);
                 set(lines(2:end), 'HandleVisibility', 'off');
                 lines(1).DisplayName = spec.Groups(k);
                 handles(end+1, 1) = lines(1); %#ok<AGROW>
@@ -43,7 +51,7 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
                 position = ones(size(values));
             end
             position(~isfinite(position)) = 1;
-            colors = [map(position, :), repmat(0.6, numel(values), 1)];
+            colors = [map(position, :), repmat(min(1, alpha + 0.05), numel(values), 1)];
             set(lines, {'Color'}, num2cell(colors, 2));
             colormap(ax, map);
             if high > low
@@ -56,7 +64,9 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
             handles = lines;
         otherwise
             color = patworks.plot.internal.roleStyle("calibration", 1);
-            alpha = min(0.7, max(0.15, 12 / max(1, size(X, 1))));
+            if ~few
+                alpha = min(0.7, max(0.15, 12 / max(1, size(X, 1))));
+            end
             handles = plot(ax, axis, X.', 'Color', [color alpha], 'LineWidth', width);
     end
 end
