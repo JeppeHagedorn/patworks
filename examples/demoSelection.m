@@ -12,22 +12,21 @@ function result = demoSelection(options)
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
     end
-    demoSupport.reviewStep(options.PauseBetweenSteps,1,"Compare fixed regions and training-only PLS selection", ...
+    mode = options.PauseBetweenSteps;
+    demoSupport.reviewStep(mode,1,"Compare fixed regions and training-only PLS selection", ...
         "Which part of the full spectrum would a contiguous wavelength range retain? Compare that expectation with the later VIP and selectivity-ratio supports.");
     % @demo 1
     d = demoSupport.makeSpectra();
+    cal = patworks.SpectralData(d.Cal.Noisy, Axis=d.Axis, AxisName="Wavelength", AxisUnits="nm", ...
+        Y=d.Cal.y, ResponseNames="Analyte", Name="synthetic");
+    calibrationPlot = patworks.plot.spectra(cal, ColorBy="Analyte", ...
+        Title="Full spectrum before selecting channels", Visible=options.Visible);
     % @end
-    %% Fit fixed regions and one PLS model on calibration rows only
-    f = demoSupport.newFigure('Variable selection',Visible=options.Visible);
-    f.Position(4) = 7;
-    layout = tiledlayout(f,2,2,'TileSpacing','compact');
-    % @demo 1
-    ax = nexttile(layout); plot(ax,d.Axis,d.Test.Noisy(1,:));
-    % @end
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Intensity'); title(ax,'Full spectrum before selecting channels');
-    demoSupport.observe(options.PauseBetweenSteps,f);
-    demoSupport.reviewStep(options.PauseBetweenSteps,2,"Reveal the supports and importance scores", ...
+    demoSupport.observe(mode,calibrationPlot.Figure);
+
+    demoSupport.reviewStep(mode,2,"Reveal the supports and importance scores", ...
         "Inspect the retained wavelengths along the input grid and interpret the selection threshold for each method.");
+    % Everything is fitted on calibration rows only.
     % @demo 2
     index = fit(patworks.preprocessing.IndexSelector( ...
         Features=[20 60 120]),d.Cal.Noisy);
@@ -41,23 +40,21 @@ function result = demoSelection(options)
     vipTest = vip.transform(d.Test.Noisy);
     srTest = sr.transform(d.Test.Noisy);
     % @end
-    metadata = range.transformMetadata(struct('XAxis',d.Axis));
-    %% A support mask preserves original feature order and coordinates
-    hold(ax,'on'); scatter(ax,d.Axis(index.getSupport()), ...
-        d.Test.Noisy(1,index.getSupport()),35,'filled');
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Intensity'); title(ax,'Three fixed indices');
-    ax = nexttile(layout); plot(ax,metadata.XAxis,fixedTest(1:3,:).');
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Intensity'); title(ax,'Physical range: end excluded');
-    ax = nexttile(layout); plot(ax,d.Axis,vip.FeatureScores); yline(ax,vip.Threshold,'--');
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'VIP'); title(ax,'Training-only VIP');
-    ax = nexttile(layout); plot(ax,d.Axis,sr.FeatureScores); yline(ax,sr.Threshold,'--');
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'SR'); title(ax,'Training-only selectivity ratio');
+    % A support mask keeps the original feature order and coordinates.
+    indexPlot = patworks.plot.regions(index, cal, Title="Three fixed indices", Visible=options.Visible);
+    rangePlot = patworks.plot.regions(range, cal, Title="Physical range: end excluded", ...
+        Visible=options.Visible);
+    vipPlot = patworks.plot.importance(model, cal, Threshold=vip.Threshold, ...
+        Title="Training-only VIP", Visible=options.Visible);
+    srPlot = patworks.plot.importance(model, cal, Method="sr", Threshold=sr.Threshold, ...
+        Title="Training-only selectivity ratio", Visible=options.Visible);
     metrics = struct('IndexVariables',index.NumFeaturesOut, ...
         'RangeVariables',size(fixedTest,2),'VIPVariables',size(vipTest,2), ...
         'SRVariables',size(srTest,2));
-    result = demoSupport.result(mfilename,f,metrics, ...
+    figures = [calibrationPlot.Figure indexPlot.Figure rangePlot.Figure vipPlot.Figure srPlot.Figure];
+    result = demoSupport.result(mfilename,figures,metrics, ...
         'VIP/SR retain a fitted PLS model; construct and fit them inside each training fold. Thresholds here are illustrative, not optimized on test data.');
-    if demoSupport.showSteps(options.PauseBetweenSteps)
+    if demoSupport.showSteps(mode)
         disp(result.Metrics);
     end
 end

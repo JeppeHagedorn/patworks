@@ -3,7 +3,7 @@ function result = demoScaling(options)
     %   RESULT = demoScaling compares six scaling methods, retaining the
     %   fitted calibration statistics when applying them to held-out rows.
     %
-    %   RESULT = demoScaling(Visible="off") creates a hidden figure.
+    %   RESULT = demoScaling(Visible="off") creates hidden figures.
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
@@ -12,14 +12,18 @@ function result = demoScaling(options)
         options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
     end
-    demoSupport.reviewStep(options.PauseBetweenSteps,1,"Separate column scaling from row normalization", ...
+    mode = options.PauseBetweenSteps;
+    demoSupport.reviewStep(mode,1,"Separate column scaling from row normalization", ...
         "Look at the raw scans near 1120 nm. What would scaling each scan at that point preserve, and how would that differ from standardizing a wavelength across samples?");
     % @demo 1
     d = demoSupport.makeSpectra();
-    inputFigure = demoSupport.plotInput(d.Axis,d.Test.Scatter(1:4,:), ...
-        "Magnitudes before row and column scaling","Wavelength (nm)","Intensity (a.u.)",options.Visible);
+    cal = wavelengthData(d.Axis,d.Cal.Scatter);
+    test = wavelengthData(d.Axis,d.Test.Scatter);
+    rawPlot = patworks.plot.spectra(test.rows(1:4), Title="Magnitudes before row and column scaling", ...
+        Subtitle="First four test scans", Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(mode,rawPlot.Figure);
+
     templates = {patworks.preprocessing.StandardScaler(), ...
         patworks.preprocessing.ParetoScaler(P=0.5), ...
         patworks.preprocessing.VectorNormalizer(LNorm=2), ...
@@ -32,22 +36,21 @@ function result = demoScaling(options)
     fitted = cell(1,6);
     meanMagnitude = zeros(1,6);
     rowNorm = zeros(1,6);
-    demoSupport.reviewStep(options.PauseBetweenSteps,2,"Inspect the stages in their own units", ...
+    demoSupport.reviewStep(mode,2,"Inspect the stages in their own units", ...
         "Compare width and shape changes without assuming the same quantitative scale across transformations.");
+    % Six methods, six units: side by side keeps the shapes comparable.
     f = demoSupport.newFigure('Scaling changes different data properties', ...
         Visible=options.Visible);
-    tiles = tiledlayout(f,2,3,'TileSpacing','compact');
+    tiles = tiledlayout(f,2,3,'TileSpacing','compact','Padding','compact');
     for k = 1:6
         % @demo 2
-        [calibration,fitted{k}] = templates{k}.fitTransform(d.Cal.Scatter);
-        heldOut = fitted{k}.transform(d.Test.Scatter);
-        meanMagnitude(k) = mean(abs(mean(calibration,1)));
-        rowNorm(k) = median(sqrt(sum(heldOut.^2,2)));
+        [calibration,fitted{k}] = templates{k}.fitTransform(cal);
+        heldOut = fitted{k}.transform(test);
+        meanMagnitude(k) = mean(abs(mean(calibration.X,1)));
+        rowNorm(k) = median(sqrt(sum(heldOut.X.^2,2)));
         % @end
-        ax = nexttile(tiles);
-        plot(ax,d.Axis,heldOut(1:4,:).');
-        title(ax,names(k));
-        xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Method-specific units');
+        patworks.plot.spectra(heldOut.rows(1:4), YLabel="Method-specific units", Title=names(k), ...
+            Subtitle="", Parent=nexttile(tiles));
     end
     metrics = struct('Methods',names, ...
         'CalibrationColumnMeanMagnitude',meanMagnitude, ...
@@ -56,10 +59,14 @@ function result = demoScaling(options)
         "normalize each row. Magnitudes across panels are not quality " + ...
         "scores. Point/band normalization can discard concentration signal.";
     fprintf('Calibration column-mean magnitude: %s\n',mat2str(meanMagnitude,4));
-    result = demoSupport.result(mfilename,f,metrics,note);
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
+    result = demoSupport.result(mfilename,[rawPlot.Figure f],metrics,note);
     result.Fitted = fitted;
-    if demoSupport.showSteps(options.PauseBetweenSteps)
+    if demoSupport.showSteps(mode)
         disp(result.Metrics);
     end
+end
+
+function data = wavelengthData(wavelength,X)
+    %wavelengthData - Synthetic spectra (one per row) on their wavelength axis
+    data = patworks.SpectralData(X,Axis=wavelength,AxisName="Wavelength",AxisUnits="nm",Name="synthetic");
 end
