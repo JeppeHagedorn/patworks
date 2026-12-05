@@ -50,18 +50,19 @@ function output=demoFastHyperspectral(opts)
         'BackgroundFalsePositiveRate',mean(alarm(blank&valid)), ...
         'TileDisagreements',nnz(tile.PixelClass(:)~=full.PixelClass),'RXThreshold',threshold, ...
         'MeanUnmixingResidual',mean(u.Residual,'all'));
-    fig=demoSupport.newFigure('Line-scan hyperspectral analysis',Visible=opts.Visible);
-    layout=tiledlayout(fig,1,3,'Padding','compact','TileSpacing','compact');
-    title(layout,'Line-scan hyperspectral maps','FontWeight','bold');
-    ax=nexttile(layout); imagesc(ax,double(known)+2*double(unknown)); axisImage(ax,'Planted (second patch unlisted)');
-    ax=nexttile(layout); imagesc(ax,alarm); axisImage(ax,'Streaming RX alarms');
-    ax=nexttile(layout); imagesc(ax,tile.Scores(:,:,1)); axisImage(ax,'Known-target score');
-    scale=colorbar(ax); scale.Label.String='Target score';
+    % RX flags anything unlike the moving background; the calibrated detector
+    % scores only the known target. Coral outlines mark the RX alarms and,
+    % on the target map, the two planted patches (right: the unlisted inclusion).
+    rxPlot=patworks.plot.landscape(rx,Mask=alarm,MaskLabel="RX alarms",ColorLabel="RX anomaly score", ...
+        XLabel="Pixel",YLabel="Acquisition line",Title="Streaming RX anomaly score",Visible=opts.Visible);
+    targetPlot=patworks.plot.landscape(tile.Scores(:,:,1),Mask=known|unknown,MaskLabel="planted patches", ...
+        ColorLabel="Known-target score",XLabel="Pixel",YLabel="Acquisition line", ...
+        Title="Known-target score",Visible=opts.Visible);
     extracted=patworks.SpectralData(u.Endmembers,Axis=axis,AxisName="Relative spectral coordinate", ...
         SampleID=["Endmember 1";"Endmember 2";"Endmember 3"]);
     endmemberPlot=patworks.plot.spectra(extracted,ColorBy="SampleID",YLabel="Reflectance", ...
         Title="Three extracted pixel spectra",Subtitle="Successive projection unmixing of the scene",Visible=opts.Visible);
-    output=demoSupport.result("demoFastHyperspectral",[fig endmemberPlot.Figure],metrics, ...
+    output=demoSupport.result("demoFastHyperspectral",[rxPlot.Figure targetPlot.Figure endmemberPlot.Figure],metrics, ...
         "Compare the unlisted inclusion with the calibrated known-target map and the extracted pixel spectra.");
     output.Figures = [output.Figures inputPlot.Figure];
     function scene=makeScene(k,u)
@@ -72,7 +73,4 @@ function output=demoFastHyperspectral(opts)
     if demoSupport.showSteps(opts.PauseBetweenSteps)
         disp(output.Metrics);
     end
-end
-function axisImage(ax,heading)
-    axis(ax,'image'); title(ax,heading,'FontWeight','normal'); xlabel(ax,'Pixel'); ylabel(ax,'Acquisition line');
 end

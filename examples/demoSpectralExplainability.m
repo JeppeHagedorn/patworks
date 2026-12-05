@@ -86,12 +86,16 @@ function result=demoSpectralExplainability(options)
             optional.Status="skipped: "+reason;
         end
     end
-    % Held-out grouped reliance and the signed local attribution of one query.
-    globalFigure=patworks.explain.plotImportance(importance,Visible=options.Visible, ...
-        Title="Held-out grouped RMSE degradation");
-    localFigure=patworks.explain.plotImportance(local,SampleIndex=1,Visible=options.Visible, ...
-        Title="Fitted PLS: signed local group values");
-    effectFigure=effectsFigure(pdp,ale,axis(12),options.Visible);
+    % Held-out grouped reliance and the signed local attribution of one query,
+    % drawn as bands along the wavelength axis.
+    importancePlot=patworks.plot.shapley(importance,generated.rows(test), ...
+        Title="Held-out grouped RMSE degradation",Visible=options.Visible);
+    localPlot=patworks.plot.shapley(local,generated.rows(test(1:4)),View="sample",Sample=1, ...
+        Title="Fitted PLS: signed local group values",Visible=options.Visible);
+    % Partial dependence (with faint ICE curves) and ALE of raw channel 12.
+    effectsPlot=patworks.plot.effects({pdp,ale},generated.rows(train(1:16)), ...
+        Title="Illustrative singleton-channel effects",Visible=options.Visible);
+    globalFigure=importancePlot.Figure; localFigure=localPlot.Figure; effectFigure=effectsPlot.Figure;
     metrics=struct('CalibrationRows',numel(train),'HeldoutRows',numel(test), ...
         'HeldoutRMSE',patworks.metrics.rmse(y(test),gateway.predict(X(test,:))), ...
         'AnalyticalShapleyMaxError',max(abs(truth.Values-analytical),[],'all'), ...
@@ -101,26 +105,12 @@ function result=demoSpectralExplainability(options)
         ['All explanations retain the fitted pipeline. Importance uses separate held-out responses. ' ...
         'A distinct known linear model independently checks exact group Shapley values; this does not assert the fitted PLS equals that truth. ' ...
         'The group game is empirical interventional, not conditional or causal. Singleton-channel effects ask a separate illustrative perturbation question and can create unrealistic spectra. ' ...
-        'Error bars show permutation/path deviations, not confidence intervals.']);
+        'Importance error bars show repeat permutation deviations, not confidence intervals.']);
     result.Model=fitted; result.Importance=importance; result.Local=local;
     result.AnalyticalTruth=truth; result.PDP=pdp; result.ALE=ale; result.OptionalSVM=optional;
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
-end
-function fig=effectsFigure(pdp,ale,wavelength,visible)
-    % Partial dependence and accumulated local effects of one raw channel.
-    % No patworks.plot function draws effect curves, so this view is bespoke.
-    [fig,ax]=patworks.plotting.setupFigure(FigSize=[8.6 5.0],Visible=visible);
-    hold(ax,'on'); tab10=patworks.plotting.internal.colorMap('tab10');
-    plot(ax,pdp.Grid,pdp.PartialDependence-mean(pdp.PartialDependence),'-','Color',tab10(1,:), ...
-        'LineWidth',1.5,'DisplayName','Grid-centered PDP');
-    plot(ax,ale.BinCenters,ale.Effects,'-o','Color',tab10(2,:),'LineWidth',1.5, ...
-        'DisplayName','Count-centered ALE');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
-    patworks.plot.internal.finish(ax,"Illustrative singleton-channel effects", ...
-        sprintf("Raw channel 12 at %.0f nm  ·  16 calibration rows",wavelength), ...
-        "Raw channel 12 signal","Centered response effect");
 end
 function restoreStream(stream,state)
     RandStream.setGlobalStream(stream); stream.State=state;

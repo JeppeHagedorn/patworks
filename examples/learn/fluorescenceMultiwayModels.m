@@ -53,19 +53,13 @@ heldoutErrors = table(["PARAFAC"; "Tucker"; "Unfolded PCA"], ...
     'VariableNames', ["Model", "HeldOutRelativeError", "LoadingValues"])
 %%
 %[text] ## 6. What does PARAFAC miss?
-%[text] The residual landscape of the first held-out sample shows where the trilinear model fails. Diagonal ridges where emission is close to the excitation wavelength (or to twice it) are Rayleigh scatter, which is not trilinear and is usually removed before modelling; broad structure elsewhere points to a missing component.
+%[text] The residual landscape of the first held-out sample shows where the trilinear model fails: orange cells are over-estimated, blue cells under-estimated, white cells fit. Diagonal ridges where emission is close to the excitation wavelength (or to twice it) are Rayleigh scatter, which is not trilinear and is usually removed before modelling; broad structure elsewhere points to a missing component.
 residual = squeeze(heldout(1, :, :) - cpFit(1, :, :));
-[residualFigure, ax] = patworks.plotting.setupFigure(FigSize=[8.6 5.0], Mode="image");
-hold(ax, "on");
-imagesc(ax, excitation, emission, residual);
-axis(ax, "tight");
-colorScale = colorbar(ax);
-colorScale.Label.String = "Residual intensity";
-xlabel(ax, "Excitation (nm)");
-ylabel(ax, "Emission (nm)");
-title(ax, "PARAFAC residual, held-out sample " + string(s.SampleIDs(test(1))), ...
-    "Observed minus reconstructed landscape");
-ax.TitleHorizontalAlignment = "left";
+residualPlot = patworks.plot.landscape(residual, XAxis=excitation, YAxis=emission, ...
+    XLabel="Excitation (nm)", YLabel="Emission (nm)", ColorLabel="Residual intensity", ...
+    Diverging=true, Title="PARAFAC residual, held-out sample " + string(s.SampleIDs(test(1))), ...
+    Subtitle="Observed minus reconstructed landscape");
+residualFigure = residualPlot.Figure;
 %%
 %[text] ## Try this
 %[text] - Fit PARAFAC with 3 and 4 components. Do the new loadings still look like spectra, or do two components start to mirror each other (a sign of too many components)?

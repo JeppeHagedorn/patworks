@@ -87,7 +87,7 @@ classdef NativeModelIntegrationTest < matlab.unittest.TestCase
             testCase.verifyTrue(result.Metrics.Embeddings.UMAPHeldoutFinite);
             testCase.verifyFalse(result.Metrics.Embeddings.TSNEOutOfSampleSupported);
             testCase.verifyEqual(rng,state);
-            testCase.verifyEqual(numel(result.Figures),7);
+            testCase.verifyEqual(numel(result.Figures),8);
         end
     end
     methods (Test,TestTags={'Parallel'})

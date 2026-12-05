@@ -83,21 +83,15 @@ function output = demoIterativeTargetDetection(options)
 end
 
 function fig = plotPlantedFractions(fractions,labels,visible)
-    % The planted truth is three images side by side on one colour scale;
-    % no patworks.plot function draws image maps, so draw them directly.
+    % The planted truth: three maps side by side on one shared colour scale.
     fig = demoSupport.newFigure('Planted material fractions',Visible=visible);
     layout = tiledlayout(fig,1,3,TileSpacing="compact",Padding="compact");
     title(layout,'Planted material fractions','FontWeight','bold');
     for material = 1:3
-        ax = nexttile(layout);
-        imagesc(ax,fractions(:,:,material),[0 0.6]);
-        axis(ax,'image');
-        title(ax,labels(material),'FontWeight','normal');
-        xlabel(ax,'Pixel column');
-        ylabel(ax,'Pixel row');
+        patworks.plot.landscape(fractions(:,:,material),ColorLimits=[0 0.6], ...
+            Colorbar=(material==3),ColorLabel="Planted fraction",Title=labels(material), ...
+            Subtitle="",Parent=nexttile(layout));
     end
-    scale = colorbar(ax);
-    scale.Label.String = 'Planted fraction';
 end
 
 function [cube,wavelength,library,spectra,fractions] = makeImage(seed)

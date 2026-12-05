@@ -1,6 +1,6 @@
 function result=demoNativeModels(options)
     %demoNativeModels - Explore eight native chemometric model families
-    %   RESULT = demoNativeModels creates seven figures using generated
+    %   RESULT = demoNativeModels creates eight figures using generated
     %   mixtures, class observations and a smooth manifold. The workflows
     %   use native CLS, MCR, MLR, PCR, SIMCA, SVM-DA, UMAP and exact t-SNE.
     %   Serial execution needs only base MATLAB, with no vendor data.
@@ -154,47 +154,36 @@ function [figures,metrics]=classification(stream,options)
         'SIMCAMembership',qualification.Membership,'SIMCAUnknownRejected',qualification.IsRejected(3), ...
         'SVMConfusion',confusion,'Classes',classes,'TestRowsUsedForFit',false);
 end
-function [fig,metrics]=embeddings(stream,options)
+function [figures,metrics]=embeddings(stream,options)
     t=linspace(-2.8,2.8,72).';queryT=linspace(-2.7,2.7,12).';
     coordinate=(0:15)*(2*pi/16);
     basis=[cos(coordinate);sin(coordinate);cos(2*coordinate);sin(2*coordinate)];
     X=[sin(t),cos(t),.12*t,.1*sin(3*t)]*basis+.002*randn(stream,72,16);
     query=[sin(queryT),cos(queryT),.12*queryT,.1*sin(3*queryT)]*basis;
     % @demo 4
-    [umapY,umap]=patworks.decomposition.UMAP(NumNeighbors=8,MaxEpochs=150, ...
+    [~,umap]=patworks.decomposition.UMAP(NumNeighbors=8,MaxEpochs=150, ...
         TransformEpochs=40,RandomState=17,NJobs=options.NJobs).fitTransform(X);
     before=umap.Embedding;queryY=umap.transform(query);
-    [tsneY,tsne]=patworks.decomposition.TSNE(Perplexity=8,MaxIterations=300, ...
+    [~,tsne]=patworks.decomposition.TSNE(Perplexity=8,MaxIterations=300, ...
         ExaggerationIterations=75,LearningRate=50,RandomState=17,NJobs=options.NJobs).fitTransform(X);
     % @end
-    % Three coordinate systems side by side; no patworks.plot function draws embeddings.
-    continuous=patworks.plotting.internal.colorMap('viridis');
-    fig=newFigure('Native manifold exploration and fitted UMAP transform',options.Visible,[1510 560]);
-    layout=tiledlayout(fig,1,3,'TileSpacing','compact','Padding','compact');
-    ax=nexttile(layout);scatter(ax,sin(t),cos(t),30,t,'filled');
-    colormap(ax,continuous);clim(ax,[-2.8 2.8]);axis(ax,'equal');
-    xlabel(ax,'Generated sin(t)');ylabel(ax,'Generated cos(t)');title(ax,'Smooth generated manifold');
-    scale=colorbar(ax);scale.Label.String='Generated progression t';
-    ax=nexttile(layout);training=scatter(ax,umapY(:,1),umapY(:,2),28,t,'filled');hold(ax,'on');
-    predicted=scatter(ax,queryY(:,1),queryY(:,2),70,queryT,'s','filled','MarkerEdgeColor','black');
-    colormap(ax,continuous);clim(ax,[-2.8 2.8]);
-    xlabel(ax,'UMAP coordinate 1');ylabel(ax,'UMAP coordinate 2');
-    title(ax,'UMAP: new rows, fixed training coordinates');
-    legend(ax,[training,predicted],{'Training','New rows'},'Location','best');
-    ax=nexttile(layout);scatter(ax,tsneY(:,1),tsneY(:,2),30,t,'filled');
-    colormap(ax,continuous);clim(ax,[-2.8 2.8]);
-    xlabel(ax,'t-SNE coordinate 1');ylabel(ax,'t-SNE coordinate 2');title(ax,'Exact t-SNE: training-only exploration');
+    % Colour both maps by the generated progression t: a smooth colour
+    % gradient along the map means the manifold order survived the embedding.
+    training=patworks.SpectralData(X,AxisName="Generated variable",Name="generated manifold", ...
+        Samples=table(t,'VariableNames',{'Progression'}));
+    newRows=patworks.SpectralData(query,AxisName="Generated variable",Name="generated manifold", ...
+        Samples=table(queryT,'VariableNames',{'Progression'}));
+    umapPlot=patworks.plot.embedding(umap,newRows,ColorBy="Progression",Reference=true, ...
+        Title="UMAP: new rows on the fixed training map",Visible=options.Visible);
+    tsnePlot=patworks.plot.embedding(tsne,training,ColorBy="Progression", ...
+        Title="Exact t-SNE: training-only exploration",Visible=options.Visible);
+    figures=[umapPlot.Figure,tsnePlot.Figure];
     metrics=struct('TrainingRows',72,'NewUMAPRows',12,'Variables',16, ...
         'UMAPTrainingUnchanged',isequal(umap.Embedding,before), ...
         'UMAPHeldoutFinite',all(isfinite(queryY),'all'), ...
         'UMAPEpochs',umap.MaxEpochs,'TSNEIterations',tsne.Iterations, ...
         'TSNEInitialKL',tsne.InitialKLDivergence,'TSNEFinalKL',tsne.KLDivergence, ...
         'TSNEOutOfSampleSupported',false,'LabelsUsedForEmbedding',false);
-end
-function fig=newFigure(name,visible,pixels)
-    fig=demoSupport.newFigure(name,Visible=visible);
-    fig.Units='pixels';fig.Position=[70 70 pixels];
-    set(fig,'DefaultAxesFontSize',11);
 end
 function restoreCaller(searchPath,folder,stream,state)
     stream.State=state;RandStream.setGlobalStream(stream);
