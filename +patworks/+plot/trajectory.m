@@ -115,7 +115,7 @@ function h = trajectory(model, data, options)
         if numel(groups) == 1
             [color, marker] = patworks.plot.internal.roleStyle("calibration", 1);
         else
-            [color, marker] = patworks.plot.internal.roleStyle(groups(k), extra + 1);
+            [color, marker] = patworks.plot.internal.roleStyle(groups(k), extra + 1, groups);
             extra = extra + 1;
         end
         line = plot(ax, time(members), prediction(members), '-', 'Color', color, ...

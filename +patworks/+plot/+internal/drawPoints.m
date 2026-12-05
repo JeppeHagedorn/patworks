@@ -30,7 +30,7 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
                     continue
                 end
                 [color, marker] = patworks.plot.internal.roleStyle(spec.Groups(k), ...
-                    extra + 1);
+                    extra + 1, spec.Groups);
                 if ~isStandardRole(spec.Groups(k))
                     extra = extra + 1;
                 end

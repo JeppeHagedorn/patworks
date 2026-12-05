@@ -21,7 +21,7 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
                 if ~any(mask)
                     continue
                 end
-                color = patworks.plot.internal.roleStyle(spec.Groups(k), extra + 1);
+                color = patworks.plot.internal.roleStyle(spec.Groups(k), extra + 1, spec.Groups);
                 if ~any(lower(spec.Groups(k)) == ["calibration","train","training","cal", ...
                         "test","prediction","external","validation","val"])
                     extra = extra + 1;

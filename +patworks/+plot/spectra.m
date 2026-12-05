@@ -102,7 +102,7 @@ function [lines, bands, labels, data] = meanBands(ax, d, spec)
             sd = zeros(size(mu));
         end
         meanSpectra(k, :) = mu; sdSpectra(k, :) = sd;
-        color = patworks.plot.internal.roleStyle(groups(k), extra + 1);
+        color = patworks.plot.internal.roleStyle(groups(k), extra + 1, groups);
         extra = extra + 1;
         bands(end+1, 1) = fill(ax, [d.Axis, fliplr(d.Axis)], [mu + sd, fliplr(mu - sd)], ...
             color, 'FaceAlpha', 0.18, 'EdgeColor', 'none', 'HandleVisibility', 'off'); %#ok<AGROW>
