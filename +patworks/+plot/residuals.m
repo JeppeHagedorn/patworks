@@ -1,0 +1,143 @@
+function h = residuals(model, data, options)
+    %residuals - Plot prediction residuals against prediction, reference, order or time
+    %   H = patworks.plot.residuals(MODEL,D) predicts the SpectralData D with
+    %   MODEL and plots each residual (predicted - reference) against the
+    %   prediction, with a grey dotted zero line and a metrics card. It
+    %   answers: are the errors random, or do they depend on the level
+    %   (curvature, heteroscedasticity), the sample order or time (drift)?
+    %
+    %   Rows without a reference value (NaN) are left out.
+    %
+    %   Options:
+    %       Versus     - "predicted" (default), "reference", "order" (row
+    %                    number in D) or "time" (a Samples column)
+    %       TimeColumn - Samples column for Versus="time" (default "Time");
+    %                    datetime columns are shown as hours from the first
+    %                    sample, durations in hours
+    %       Limits     - coral dashed lines at ±2 SD of the residuals
+    %                    (default false)
+    %       ColorBy    - response name, Samples column, "role" or vector
+    %       Response   - which response (default 1)
+    %       Title, Subtitle, Parent, Visible
+    %
+    %   H.Data has one row per sample (SampleID, Row, X, Reference,
+    %   Predicted, Residual, and Color with ColorBy). H.Info holds Versus,
+    %   N, RMSE, Bias, SD, Limits ([-2 SD, +2 SD] or empty) and NumOutside.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    %           patworks.regression.PLS(NumComponents=5)}), d.role("calibration"));
+    %       patworks.plot.residuals(model, d.role("test"), Versus="reference", ...
+    %           ColorBy="Instrument", Limits=true);
+    %
+    %   See also patworks.plot.predicted, patworks.plot.blandAltman,
+    %       patworks.plot.trajectory
+    arguments
+        model
+        data
+        options.Versus (1,1) string {mustBeMember(options.Versus, ...
+            ["predicted","reference","order","time"])} = "predicted"
+        options.TimeColumn (1,1) string = missing
+        options.Limits (1,1) logical = false
+        options.ColorBy = []
+        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Title (1,1) string = "Residuals"
+        options.Subtitle (1,1) string = missing
+        options.Parent = []
+        options.Visible (1,1) string = "on"
+    end
+    d = patworks.plot.internal.asData(data);
+    r = options.Response;
+    if d.NumResponses < r
+        error('patworks:plot:NoReference', 'The data have no reference values for response %d.', r);
+    end
+    prediction = patworks.plot.internal.bPredict(model, d, r);
+    reference = d.Y(:, r);
+    switch options.Versus
+        case "time"
+            [position, xText] = patworks.plot.internal.bTimeAxis(d, options.TimeColumn, true);
+        otherwise
+            position = (1:d.NumSamples).';
+            xText = "Sample order";
+    end
+    spec = patworks.plot.internal.colorSpec(d, options.ColorBy);
+    keep = isfinite(reference) & isfinite(prediction) & isfinite(position);
+    if ~any(keep)
+        error('patworks:plot:NoReference', 'No sample has both a reference value and a prediction.');
+    end
+    rowNumber = find(keep);
+    reference = reference(keep);
+    prediction = prediction(keep);
+    position = position(keep);
+    residual = prediction - reference;
+    if spec.Kind ~= "none"
+        spec.Values = spec.Values(keep);
+    end
+    responseText = d.responseLabel(r);
+    switch options.Versus
+        case "predicted"
+            x = prediction; xText = "Predicted " + responseText;
+        case "reference"
+            x = reference; xText = "Reference " + responseText;
+        otherwise
+            x = position;
+    end
+    yText = "Residual " + responseText;
+    ids = d.SampleID(keep);
+
+    [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "wide", options.Visible);
+    S = patworks.plotting.Style;
+    graphics = struct();
+    graphics.ZeroLine = yline(ax, 0, ':', 'Color', S.ZeroLineColor, 'LineWidth', 1.0, ...
+        'HandleVisibility', 'off');
+    [graphics.Points, legendLabels, graphics.Colorbar] = patworks.plot.internal.drawPoints( ...
+        ax, x, residual, spec, ids, XLabel=xText, YLabel="Residual");
+
+    n = numel(residual);
+    rmse = sqrt(mean(residual.^2));
+    bias = mean(residual);
+    sd = std(residual, 0);
+    limits = zeros(1, 0);
+    outside = false(n, 1);
+    graphics.Limits = gobjects(0, 1);
+    if options.Limits
+        limits = [-2 2] * sd;
+        coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+        graphics.Limits = [ ...
+            yline(ax, limits(2), '--', "+2 SD", 'Color', coral, 'LineWidth', 1.2, ...
+                'LabelHorizontalAlignment', 'left', 'HandleVisibility', 'off'); ...
+            yline(ax, limits(1), '--', char(8722) + "2 SD", 'Color', coral, 'LineWidth', 1.2, ...
+                'LabelHorizontalAlignment', 'left', 'LabelVerticalAlignment', 'bottom', ...
+                'HandleVisibility', 'off')];
+        outside = residual > limits(2) | residual < limits(1);
+    end
+
+    units = d.ResponseUnits(r);
+    card = "RMSE " + withUnits(rmse, units) + "  ·  Bias " + withUnits(bias, units) + ...
+        "  ·  n = " + n;
+    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
+    graphics.Legend = [];
+    if numel(legendLabels) > 1
+        graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
+            graphics.Points, cellstr(legendLabels), 'Location', 'best');
+    end
+    subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d);
+    patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);
+
+    data = table(string(ids), rowNumber, x, reference, prediction, residual, outside, ...
+        'VariableNames', {'SampleID', 'Row', 'X', 'Reference', 'Predicted', 'Residual', 'OutsideLimit'});
+    if spec.Kind ~= "none"
+        data.Color = spec.Values;
+    end
+    info = struct('Versus', options.Versus, 'Response', r, 'N', n, 'RMSE', rmse, ...
+        'Bias', bias, 'SD', sd, 'Limits', limits, 'NumOutside', nnz(outside));
+    h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function text = withUnits(value, units)
+    text = patworks.plot.internal.formatValue(value);
+    if strlength(units) > 0
+        text = text + " " + units;
+    end
+end
