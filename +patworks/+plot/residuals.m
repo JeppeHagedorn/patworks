@@ -8,6 +8,9 @@ function h = residuals(model, data, options)
     %
     %   Rows without a reference value (NaN) are left out.
     %
+    %   MODEL may also be precomputed predictions (one row per sample of
+    %   D), for example out-of-fold predictions from crossValidate.
+    %
     %   Options:
     %       Versus     - "predicted" (default), "reference", "order" (row
     %                    number in D) or "time" (a Samples column)

@@ -10,6 +10,9 @@ function h = blandAltman(model, data, options)
     %
     %   Rows without a reference value (NaN) are left out.
     %
+    %   MODEL may also be precomputed predictions (one row per sample of
+    %   D), for example out-of-fold predictions from crossValidate.
+    %
     %   Options:
     %       ColorBy  - response name, Samples column, "role" or vector
     %       Response - which response (default 1)

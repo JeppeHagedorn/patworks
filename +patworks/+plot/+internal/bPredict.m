@@ -4,12 +4,17 @@ function prediction = bPredict(model, d, response)
     %   response R. Models whose predict accepts SpectralData get D; models
     %   whose predict takes a plain matrix only (SplitConformalRegressor and
     %   other wrappers) get D.X with D's metadata.
+    %
+    %   MODEL may also be the predictions themselves (numeric, one row per
+    %   sample of D), e.g. out-of-fold predictions from crossValidate.
     arguments
         model
         d (1,1) patworks.SpectralData
         response (1,1) double = 1
     end
-    if isa(model, 'patworks.regression.SplitConformalRegressor')
+    if isnumeric(model)
+        prediction = model;
+    elseif isa(model, 'patworks.regression.SplitConformalRegressor')
         prediction = predict(model, d.X, Metadata=d.metadata());
     else
         try
@@ -26,7 +31,7 @@ function prediction = bPredict(model, d, response)
     end
     prediction = double(prediction);
     if size(prediction, 1) ~= d.NumSamples
-        error('patworks:plot:Prediction', 'The model returned %d predictions for %d samples.', ...
+        error('patworks:plot:Prediction', 'Got %d predictions for %d samples.', ...
             size(prediction, 1), d.NumSamples);
     end
     prediction = prediction(:, min(response, size(prediction, 2)));

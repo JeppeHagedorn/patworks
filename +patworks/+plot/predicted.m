@@ -10,6 +10,15 @@ function h = predicted(model, data, more, options)
     %   example calibration and an external test set. Sets are named by
     %   their Samples.Role (calibration -> RMSEC, test -> RMSEP).
     %
+    %   H = patworks.plot.predicted(P,D) plots precomputed predictions P
+    %   (one row per sample of D) instead of predicting with a model, and
+    %   Predictions={[], P} supplies them per set. Typical use, calibration
+    %   with its cross-validated predictions:
+    %       cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=s);
+    %       patworks.plot.predicted(model, cal, cal, ...
+    %           Predictions={[], cv.OutOfFoldPredictions}, ...
+    %           Names=["calibration" "cross-validation"]);   % RMSEC and RMSECV
+    %
     %   Rows without a reference value (NaN) are left out.
     %
     %   Options:
@@ -18,7 +27,10 @@ function h = predicted(model, data, more, options)
     %                  R², bias on one line) or "none". The card is
     %                  transparent and placed in the emptiest corner; all
     %                  numbers are also in H.Info.Metrics.
-    %       Names    - names for the sets (default: role, or "Set 1", "Set 2")
+    %       Names    - names for the sets (default: role, or "Set 1", "Set 2");
+    %                  "cross-validation" or "cv" labels the error RMSECV
+    %       Predictions - cell with precomputed predictions per set ([] =
+    %                  predict that set with MODEL)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample (Set, SampleID, Reference, Predicted,
@@ -36,6 +48,7 @@ function h = predicted(model, data, more, options)
         options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
         options.Metrics (1,1) string {mustBeMember(options.Metrics, ["full","compact","none"])} = "full"
         options.Names (1,:) string = strings(1, 0)
+        options.Predictions cell = {}
         options.Title (1,1) string = "Predicted vs reference"
         options.Subtitle (1,1) string = missing
         options.Parent = []
@@ -60,9 +73,15 @@ function h = predicted(model, data, more, options)
         'VariableNames', ["Set","Metric","N","RMSE","SEP","Bias","R2","Slope","Intercept","Syx"]);
     for k = 1:numel(sets)
         d = sets{k};
-        prediction = predict(model, d);
+        source = model;
+        if numel(options.Predictions) >= k && ~isempty(options.Predictions{k})
+            source = options.Predictions{k};
+        elseif isnumeric(model) && k > 1
+            error('patworks:plot:NoModel', ...
+                'MODEL holds predictions for the first set only; pass the others in Predictions.');
+        end
+        prediction = patworks.plot.internal.bPredict(source, d, r);
         reference = d.Y(:, r);
-        prediction = prediction(:, min(r, size(prediction, 2)));
         keep = isfinite(reference) & isfinite(prediction);
         residual = prediction - reference;
         rows{k} = table(repmat(names(k), nnz(keep), 1), string(d.SampleID(keep)), reference(keep), ...
@@ -104,10 +123,8 @@ function h = predicted(model, data, more, options)
     end
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
-        subtitleText = patworks.plot.internal.describeModel(model);
-        if strlength(first.Name) > 0
-            subtitleText = subtitleText + "  ·  " + first.Name;
-        end
+        parts = [patworks.plot.internal.describeModel(model), first.Name];
+        subtitleText = strjoin(parts(strlength(parts) > 0), "  ·  ");
     end
     patworks.plot.internal.finish(ax, options.Title, subtitleText, ...
         "Reference " + responseText, "Predicted " + responseText);

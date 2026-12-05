@@ -154,6 +154,24 @@ classdef PlotApiTest < matlab.unittest.TestCase
             testCase.verifyEqual(height(none.Info.Metrics), 1);
         end
 
+        function predictedAcceptsPrecomputedPredictions(testCase)
+            cal = testCase.Data.role("calibration");
+            outOfFold = cal.Y + 0.1 * (-1).^(1:cal.NumSamples).';   % stand-in CV predictions
+            h = patworks.plot.predicted(testCase.Model, cal, cal, Predictions={[], outOfFold}, ...
+                Names=["calibration" "cross-validation"], Visible="off");
+            testCase.verifyEqual(h.Info.Metrics.Metric, ["RMSEC"; "RMSECV"]);
+            testCase.verifyEqual(h.Info.Metrics.RMSE(2), 0.1, RelTol=1e-12);
+            only = patworks.plot.predicted(outOfFold, cal, Names="cv", Visible="off");
+            testCase.verifyEqual(only.Info.Metrics.Metric, "RMSECV");
+            testCase.verifyFalse(startsWith(string(only.Axes.Subtitle.String), "  ·"));
+            testCase.verifyError(@() patworks.plot.predicted(outOfFold, cal, cal, Visible="off"), ...
+                'patworks:plot:NoModel');
+            testCase.verifyError(@() patworks.plot.predicted(outOfFold(1:3), cal, Visible="off"), ...
+                'patworks:plot:Prediction');
+            r = patworks.plot.residuals(outOfFold, cal, Visible="off");
+            testCase.verifyEqual(r.Data.Residual, outOfFold - cal.Y, AbsTol=1e-12);
+        end
+
         function predictedSkipsMissingReferences(testCase)
             d = testCase.Data.role("test");
             Y = d.Y; Y(1:3) = NaN;
