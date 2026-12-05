@@ -1,0 +1,259 @@
+function h = screening(result, options)
+    %screening - Plot the screenPLS cloud: RMSECV against RMSECV/RMSEC
+    %   H = patworks.plot.screening(RESULT) answers "which screened pipeline
+    %   predicts well without overfitting?". Every passed candidate of a
+    %   patworks.modelSelection.screenPLS result is a point at (RMSECV,
+    %   RMSECV/RMSEC). The Pareto front (low error, low overfit ratio) is
+    %   drawn as a dark line, the chosen candidate (RESULT.BestModelID) is
+    %   ringed, and the two sweet-spot limits of the screen (RMSECV limit
+    %   and maximum ratio) are coral dashed lines. A grey dotted line marks
+    %   the ideal ratio of 1.
+    %
+    %   Options:
+    %       ColorBy  - a column of RESULT.Models: "NumComponents" (default),
+    %                  "NumVariables", "R2CV", "Family", "VarSelection", ...
+    %                  (aliases "components", "variables", "r2", "family",
+    %                  "selection"), a vector with one value per model, or
+    %                  [] for no colouring
+    %       Chosen   - ModelID to highlight (default RESULT.BestModelID)
+    %       Units    - response units for the RMSECV axis, e.g. "mg"
+    %       Title, Subtitle, Parent, Visible
+    %
+    %   H.Data has one row per passed model (ModelID, RMSECV, RMSEC, Ratio,
+    %   NumComponents, NumVariables, IsPareto, InSweetSpot, IsChosen);
+    %   H.Info holds the limits, the Pareto model IDs and the chosen model.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       stages = {{[], patworks.preprocessing.SNV()}, ...
+    %           {[], patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1)}};
+    %       result = patworks.modelSelection.screenPLS(stages, 1:6, cal.X, cal.Y);
+    %       patworks.plot.screening(result, ColorBy="components", Units=cal.ResponseUnits(1));
+    %
+    %   See also patworks.modelSelection.screenPLS,
+    %       patworks.modelSelection.reconstructScreenedPipeline
+    arguments
+        result (1,1) struct
+        options.ColorBy = "NumComponents"
+        options.Chosen double = []
+        options.Units (1,1) string = ""
+        options.Title (1,1) string = "Pipeline screening"
+        options.Subtitle (1,1) string = missing
+        options.Parent = []
+        options.Visible (1,1) string = "on"
+    end
+    if ~isfield(result, 'Models') || ~istable(result.Models) || ...
+            ~all(ismember({'ModelID','RMSEC','RMSECV','Ratio'}, result.Models.Properties.VariableNames))
+        error('patworks:plot:ScreeningResult', ...
+            'Supply a result returned by patworks.modelSelection.screenPLS.');
+    end
+    models = result.Models;
+    passed = isfinite(models.RMSECV) & isfinite(models.Ratio);
+    if ismember('Status', models.Properties.VariableNames)
+        passed = passed & string(models.Status) == "passed";
+    end
+    if ~any(passed)
+        error('patworks:plot:ScreeningResult', 'The screen has no passed candidates.');
+    end
+    T = models(passed, :);
+    n = height(T);
+    nComp = column(T, 'NumComponents', NaN(n, 1));
+    nVars = column(T, 'NumVariables', NaN(n, 1));
+    isPareto = logical(column(T, 'IsPareto', false(n, 1)));
+    inSweet = logical(column(T, 'InSweetSpot', false(n, 1)));
+
+    chosen = options.Chosen;
+    if isempty(chosen) && isfield(result, 'BestModelID')
+        chosen = double(result.BestModelID);
+    end
+    isChosen = false(n, 1);
+    if ~isempty(chosen)
+        isChosen = T.ModelID == chosen(1);
+    end
+    [maxRatio, rmsecvLimit] = thresholds(result, T);
+
+    % Colour specification on a placeholder dataset with one row per model.
+    holder = patworks.SpectralData(zeros(n, 0), SampleID=T.ModelID);
+    colorValues = [];
+    colorLabel = "";
+    if ~isempty(options.ColorBy)
+        [colorValues, colorLabel] = colorColumn(models, passed, options.ColorBy);
+    end
+    spec = patworks.plot.internal.colorSpec(holder, colorValues);
+    spec.Label = colorLabel;
+
+    [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "square", options.Visible);
+    S = patworks.plotting.Style;
+    coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+    xText = "RMSECV";
+    if strlength(options.Units) > 0
+        xText = xText + " (" + options.Units + ")";
+    end
+    yText = "RMSECV / RMSEC";
+
+    graphics = struct();
+    graphics.Unity = yline(ax, 1, ':', 'Color', S.ReferenceColor, 'LineWidth', 1.0, ...
+        'HandleVisibility', 'off');
+    [graphics.Points, legendLabels, graphics.Colorbar] = patworks.plot.internal.drawPoints( ...
+        ax, T.RMSECV, T.Ratio, spec, string(T.ModelID), XLabel=xText, YLabel=yText);
+    legendHandles = graphics.Points(:);
+    if spec.Kind == "categorical" && isnumeric(colorValues)
+        if colorLabel == "Latent variables"
+            legendLabels = legendLabels + " LV";
+        elseif strlength(colorLabel) > 0
+            legendLabels = colorLabel + " " + legendLabels;
+        end
+        set(legendHandles, {'DisplayName'}, cellstr(legendLabels));
+    end
+    if spec.Kind ~= "categorical"
+        legendHandles = gobjects(0, 1);
+        legendLabels = strings(0, 1);
+    end
+
+    graphics.Limits = gobjects(0, 1);
+    if isfinite(rmsecvLimit)
+        graphics.Limits(end+1, 1) = xline(ax, rmsecvLimit, '--', 'Color', coral, 'LineWidth', 1.2, ...
+            'DisplayName', "RMSECV limit " + patworks.plot.internal.formatValue(rmsecvLimit));
+    end
+    if isfinite(maxRatio)
+        graphics.Limits(end+1, 1) = yline(ax, maxRatio, '--', 'Color', coral, 'LineWidth', 1.2, ...
+            'DisplayName', "Max ratio " + patworks.plot.internal.formatValue(maxRatio));
+    end
+    legendHandles = [legendHandles; graphics.Limits];
+    legendLabels = [legendLabels; string({graphics.Limits.DisplayName}).'];
+
+    paretoIndex = find(isPareto);
+    [~, order] = sort(T.RMSECV(paretoIndex));
+    paretoIndex = paretoIndex(order);
+    graphics.Pareto = [];
+    if ~isempty(paretoIndex)
+        graphics.Pareto = plot(ax, T.RMSECV(paretoIndex), T.Ratio(paretoIndex), '-', ...
+            'Color', [0.15 0.20 0.28 0.85], 'LineWidth', 1.4, ...
+            'DisplayName', sprintf('Pareto front (%d)', numel(paretoIndex)));
+        legendHandles(end+1, 1) = graphics.Pareto;
+        legendLabels(end+1, 1) = graphics.Pareto.DisplayName;
+    end
+    graphics.Chosen = [];
+    if any(isChosen)
+        k = find(isChosen, 1);
+        graphics.Chosen = scatter(ax, T.RMSECV(k), T.Ratio(k), 3.2 * S.MarkerSize, ...
+            [0.10 0.10 0.10], 'o', 'LineWidth', 1.6, ...
+            'DisplayName', sprintf('Chosen (#%d)', T.ModelID(k)));
+        legendHandles(end+1, 1) = graphics.Chosen;
+        legendLabels(end+1, 1) = graphics.Chosen.DisplayName;
+    end
+
+    % Keep the sweet spot readable when a few candidates overfit badly.
+    sortedRatio = sort(T.Ratio);
+    q98 = sortedRatio(max(1, min(n, ceil(0.98 * n))));
+    top = max([1.25 * maxRatio(isfinite(maxRatio)), min(1.05 * max(T.Ratio), max(2, 1.12 * q98))]);
+    bottom = min(0.9, 0.96 * min(T.Ratio));
+    if top > bottom
+        ylim(ax, [bottom top]);
+    end
+
+    graphics.Legend = [];
+    if numel(legendHandles) > 1
+        graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
+            legendHandles, cellstr(legendLabels), 'Location', 'northeast');
+    end
+
+    card = sprintf("%d models  ·  %d on Pareto front  ·  %d in sweet spot", n, ...
+        numel(paretoIndex), nnz(inSweet));
+    if any(isChosen)
+        k = find(isChosen, 1);
+        rmse = patworks.plot.internal.formatValue(T.RMSECV(k));
+        if strlength(options.Units) > 0
+            rmse = rmse + " " + options.Units;
+        end
+        card(end+1, 1) = sprintf("Chosen #%d: RMSECV %s  ·  ratio %s", T.ModelID(k), rmse, ...
+            patworks.plot.internal.formatValue(T.Ratio(k)));
+        card(end+1, 1) = sprintf("%s LV  ·  %s variables", ...
+            patworks.plot.internal.formatValue(nComp(k)), patworks.plot.internal.formatValue(nVars(k)));
+    end
+    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
+
+    subtitleText = options.Subtitle;
+    if ismissing(subtitleText)
+        subtitleText = sprintf("screenPLS  ·  %d models", height(models));
+        if isfield(result, 'NumPipelines')
+            subtitleText = subtitleText + sprintf(" from %d pipelines", result.NumPipelines);
+        end
+        if nnz(~passed) > 0
+            subtitleText = subtitleText + sprintf("  ·  %d failed", nnz(~passed));
+        end
+    end
+    patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);
+
+    data = table(T.ModelID, T.RMSECV, T.RMSEC, T.Ratio, nComp, nVars, isPareto, inSweet, isChosen, ...
+        'VariableNames', {'ModelID','RMSECV','RMSEC','Ratio','NumComponents','NumVariables', ...
+        'IsPareto','InSweetSpot','IsChosen'});
+    if spec.Kind ~= "none"
+        data.Color = spec.Values;
+    end
+    chosenID = [];
+    if any(isChosen)
+        chosenID = T.ModelID(find(isChosen, 1));
+    end
+    info = struct('ChosenModelID', chosenID, 'MaxRatio', maxRatio, 'RMSECVLimit', rmsecvLimit, ...
+        'ParetoModelIDs', T.ModelID(paretoIndex), 'NumModels', n, ...
+        'NumFailed', nnz(~passed), 'NumSweetSpot', nnz(inSweet), 'ColorKind', spec.Kind);
+    h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function values = column(T, name, fallback)
+    if ismember(name, T.Properties.VariableNames)
+        values = T.(name);
+    else
+        values = fallback;
+    end
+end
+
+function [maxRatio, rmsecvLimit] = thresholds(result, T)
+    maxRatio = NaN;
+    rmsecvLimit = NaN;
+    if isfield(result, 'Thresholds')
+        if isfield(result.Thresholds, 'MaxRatio')
+            maxRatio = double(result.Thresholds.MaxRatio);
+        end
+        if isfield(result.Thresholds, 'RMSECVLimit')
+            rmsecvLimit = double(result.Thresholds.RMSECVLimit);
+        end
+    end
+    if ~isfinite(rmsecvLimit)
+        rmsecvLimit = 1.05 * min(T.RMSECV);   % screenPLS default tolerance
+    end
+end
+
+function [values, label] = colorColumn(models, passed, colorBy)
+    if (isstring(colorBy) || ischar(colorBy)) && isscalar(string(colorBy))
+        name = string(colorBy);
+        aliases = struct('components', "NumComponents", 'variables', "NumVariables", ...
+            'r2', "R2CV", 'family', "Family", 'selection', "VarSelection");
+        if isfield(aliases, lower(name))
+            name = aliases.(lower(name));
+        end
+        if ~ismember(name, models.Properties.VariableNames)
+            error('patworks:plot:ColorBy', 'ColorBy "%s" is not a column of the screening table (%s).', ...
+                name, strjoin(string(models.Properties.VariableNames), ", "));
+        end
+        values = models.(name)(passed);
+        labels = struct('NumComponents', "Latent variables", 'NumVariables', "Variables", ...
+            'R2CV', "R² (CV)", 'Family', "Preprocessing", 'VarSelection', "Variable selection");
+        if isfield(labels, name)
+            label = labels.(name);
+        else
+            label = name;
+        end
+    else
+        if numel(colorBy) == height(models)
+            values = reshape(colorBy, [], 1);
+            values = values(passed);
+        elseif numel(colorBy) == nnz(passed)
+            values = reshape(colorBy, [], 1);
+        else
+            error('patworks:plot:ColorBy', 'ColorBy needs one value per screened model.');
+        end
+        label = "";
+    end
+end
