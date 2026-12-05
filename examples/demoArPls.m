@@ -3,7 +3,7 @@ function result = demoArPls(options)
     %   RESULT = demoArPls compares two smoothing penalties while learning
     %   the initial residual weights from calibration spectra only.
     %
-    %   RESULT = demoArPls(Visible="off") creates a hidden figure.
+    %   RESULT = demoArPls(Visible="off") creates hidden figures.
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
@@ -12,26 +12,24 @@ function result = demoArPls(options)
         options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
     end
-    demoSupport.reviewStep(options.PauseBetweenSteps,1,"Show adaptive reweighting of a curved spectral baseline", ...
+    mode = options.PauseBetweenSteps;
+    demoSupport.reviewStep(mode,1,"Show adaptive reweighting of a curved spectral baseline", ...
         "Inspect the broad background under the narrow band near 1530 nm. Where would a flexible baseline start taking signal out of the peak?");
     % @demo 1
     d = demoSupport.makeSpectra();
+    scan = wavelengthData(d.Axis,[d.Test.Baseline(1,:); d.Test.Clean(1,:)]);
+    inputPlot = patworks.plot.spectra(scan, ColorBy=["Observed" "Clean truth"], ...
+        Title="Held-out spectrum with a curved baseline", ...
+        Subtitle="Held-out scan 1 and its simulated clean spectrum", Visible=options.Visible);
     % @end
-    f = demoSupport.newFigure('ArPls: adaptive residual weighting', ...
-        Visible=options.Visible);
-    tiles = tiledlayout(f,1,3,'TileSpacing','compact');
-    % @demo 1
-    ax = nexttile(tiles);
-    plot(ax,d.Axis,d.Test.Baseline(1,:),d.Axis,d.Test.Clean(1,:),'k--');
-    % @end
-    title(ax,'Held-out spectrum'); legend(ax,{'Observed','Clean truth'});
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Absorbance');
-    demoSupport.observe(options.PauseBetweenSteps,f);
-    demoSupport.reviewStep(options.PauseBetweenSteps,2,"Compare stiff and flexible fits", ...
+    demoSupport.observe(mode,inputPlot.Figure);
+
+    demoSupport.reviewStep(mode,2,"Compare stiff and flexible fits", ...
         "Inspect where the fitted baseline follows the background or enters the analytical peaks.");
     % @demo 2
     lambdas = [1e3 1e5];
     % @end
+    labels = ["Lambda 1e3" "Lambda 1e5"];
     outputs = cell(1,2);
     fitted = cell(1,2);
     errors = zeros(1,2);
@@ -45,35 +43,37 @@ function result = demoArPls(options)
     end
     % @end
 
-    ax = nexttile(tiles);
-    plot(ax,d.Axis,d.Test.BaselineTerm(1,:),'k--'); hold(ax,'on');
-    for k = 1:2
-        plot(ax,d.Axis,d.Test.Baseline(1,:)-outputs{k}(1,:));
-    end
-    title(ax,'Baseline estimate');
-    legend(ax,{'Known baseline','Lambda 1e3','Lambda 1e5'}, ...
-        'Location','southoutside');
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Baseline absorbance');
-    demoSupport.observe(options.PauseBetweenSteps,f);
-    demoSupport.reviewStep(options.PauseBetweenSteps,3,"Subtract the fitted background", ...
+    % The estimated baseline is what the correction subtracted.
+    baselines = [d.Test.BaselineTerm(1,:); ...
+        d.Test.Baseline(1,:)-outputs{1}(1,:); ...
+        d.Test.Baseline(1,:)-outputs{2}(1,:)];
+    baselinePlot = patworks.plot.spectra(wavelengthData(d.Axis,baselines), ...
+        ColorBy=["Known baseline" labels], YLabel="Baseline absorbance", Title="Baseline estimate", ...
+        Subtitle="Held-out scan 1  ·  ArPLS fitted on calibration scans", Visible=options.Visible);
+    demoSupport.observe(mode,baselinePlot.Figure);
+
+    demoSupport.reviewStep(mode,3,"Subtract the fitted background", ...
         "Inspect the narrow peak and its shoulders. Which setting best preserves the known peak shape?");
-    ax = nexttile(tiles);
     % @demo 3
-    plot(ax,d.Axis,d.Test.Clean(1,:),'k--'); hold(ax,'on');
-    for k = 1:2
-        plot(ax,d.Axis,outputs{k}(1,:));
-    end
+    corrected = [d.Test.Clean(1,:); outputs{1}(1,:); outputs{2}(1,:)];
+    correctedPlot = patworks.plot.spectra(wavelengthData(d.Axis,corrected), ...
+        ColorBy=["Clean truth" labels], Title="Corrected held-out spectrum", ...
+        Subtitle=sprintf("Held-out scan 1  ·  RMSE to clean truth over all test scans %.3g and %.3g",errors), ...
+        Visible=options.Visible);
     % @end
-    title(ax,'Corrected held-out spectrum');
-    legend(ax,{'Clean truth','Lambda 1e3','Lambda 1e5'});
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Absorbance');
     metrics = struct('Lambda',lambdas,'Ratio',0.01,'HeldOutRMSE',errors);
     note = "ArPls reweights residuals iteratively. Its initial weights " + ...
         "come from the first calibration spectrum; convergence is capped.";
     fprintf('ArPls held-out RMSE: %.4g and %.4g absorbance units\n',errors);
-    result = demoSupport.result(mfilename,f,metrics,note);
+    result = demoSupport.result(mfilename, ...
+        [inputPlot.Figure baselinePlot.Figure correctedPlot.Figure],metrics,note);
     result.Fitted = fitted;
-    if demoSupport.showSteps(options.PauseBetweenSteps)
+    if demoSupport.showSteps(mode)
         disp(result.Metrics);
     end
+end
+
+function data = wavelengthData(wavelength,X)
+    %wavelengthData - Synthetic spectra (one per row) on their wavelength axis
+    data = patworks.SpectralData(X,Axis=wavelength,AxisName="Wavelength",AxisUnits="nm",Name="synthetic");
 end
