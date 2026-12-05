@@ -16,17 +16,22 @@ function [text, estimator, prep] = describeModel(model)
     parts = patworks.plot.internal.stepName(estimator);
     k = [];
     if isprop(estimator, 'NumComponentsFitted') && ~isempty(estimator.NumComponentsFitted) ...
-            && estimator.NumComponentsFitted > 0
+            && all(estimator.NumComponentsFitted(:) > 0)
         k = estimator.NumComponentsFitted;
     elseif isprop(estimator, 'NumComponents') && ~isempty(estimator.NumComponents)
         k = estimator.NumComponents;
     end
-    if ~isempty(k)
-        if isa(estimator, 'patworks.decomposition.PCA') || contains(class(estimator), "PCA")
-            parts(end+1) = sprintf('%d PC', k);
-        else
-            parts(end+1) = sprintf('%d LV', k);
+    if isnumeric(k) && ~isempty(k)
+        k = unique(double(k(:))).';     % SIMCA can hold one count per class
+        count = string(k(1));
+        if numel(k) > 1
+            count = string(min(k)) + "–" + string(max(k));
         end
+        unit = " LV";
+        if contains(class(estimator), ["PCA", "SIMCA"])
+            unit = " PC";
+        end
+        parts(end+1) = count + unit;
     end
     if ~isempty(steps)
         names = strings(1, numel(steps));
