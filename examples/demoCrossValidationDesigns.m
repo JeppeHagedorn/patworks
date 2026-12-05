@@ -8,7 +8,8 @@ function result = demoCrossValidationDesigns(options)
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   CreateFigures=false returns results without opening graphics.
     %
-    %   See also patworks.modelSelection.makeSplits, patworks.plot.splits
+    %   See also patworks.modelSelection.makeSplits, patworks.plot.splits,
+    %       patworks.plot.cvSchemes
     arguments
         options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = demoSupport.defaultVisibility()
         options.CreateFigures (1,1) logical = true
@@ -82,8 +83,11 @@ function result = demoCrossValidationDesigns(options)
         % @demo 3
         forwardPlot = patworks.plot.splits(forward, scans, GroupBy="Specimen", ...
             Title="Forward windows with a one-specimen gap", Visible=options.Visible);
+        designs = patworks.plot.cvSchemes(scans, struct('Blinds', blinds, 'Forward', forward), ...
+            GroupBy="Specimen", Title="Which fold tests each scan in the two designs", ...
+            Visible=options.Visible);
         % @end
-        figures = [blindsPlot.Figure forwardPlot.Figure];
+        figures = [blindsPlot.Figure forwardPlot.Figure designs.Figure];
     end
     shared = arrayfun(@(s)numel(intersect(specimen(s.TrainIndices),specimen(s.TestIndices))),blinds);
     metrics = struct('PhysicalSpecimens',numel(unique(specimen)), ...

@@ -4,7 +4,8 @@ function result = demoPipelineTuning(options)
     %   the winner and evaluates independent sample groups once. SNV, EMSC,
     %   Savitzky-Golay, Whittaker and native VSN are compared with 2 and 4
     %   PLS components.
-    %   Figures show the candidate scores, the test scans before and after
+    %   Figures show the CV curve of every preprocessing candidate, the
+    %   test scans before and after
     %   the selected preprocessing, predicted against reference for
     %   calibration and test, and Cook's distance of the calibration scans.
     %
@@ -17,7 +18,8 @@ function result = demoPipelineTuning(options)
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also demoPLSValidation, demoOutlierDiagnostics,
-    %       patworks.modelSelection.gridSearch, patworks.plot.distances
+    %       patworks.modelSelection.gridSearch, patworks.plot.candidates,
+    %       patworks.plot.distances
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.IncludeVSN (1,1) {mustBeA(options.IncludeVSN,'logical')} = true
@@ -51,11 +53,12 @@ function result = demoPipelineTuning(options)
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Read the calibration comparison", ...
         "Each point is the mean of the three fold RMSEs. The circled point has the lowest mean.");
     % @demo 3
-    selection = plotSelection(candidates,search,numFolds,d.Cal.Groups,options.Visible);
+    selection = patworks.plot.candidates(search,Labels=familyLabels(candidates),Units="a.u.", ...
+        Title="Preprocessing and PLS component comparison",Visible=options.Visible);
     disp(sortrows(search.Results,{'Rank','Candidate'}));
     % @end
 
-    demoSupport.observe(options.PauseBetweenSteps,selection);
+    demoSupport.observe(options.PauseBetweenSteps,selection.Figure);
     demoSupport.reviewStep(options.PauseBetweenSteps,4,"Compare calibration, CV and held-out performance", ...
         "Follow the held-out scans through the fitted preprocessing. Compare in-sample error, pooled out-of-fold error from tuning, and error on new specimens.");
     % @demo 4
@@ -93,7 +96,7 @@ function result = demoPipelineTuning(options)
     % @demo 5
     influence = patworks.plot.distances(best, cal, Statistic="cooks", Visible=options.Visible);
     % @end
-    figures = [selection stages.Figure performance.Figure influence.Figure];
+    figures = [selection.Figure stages.Figure performance.Figure influence.Figure];
     result = demoSupport.result(mfilename,figures,metrics, ...
         'Identical grouped splits compare preprocessing choices. Component paths reuse fitted preprocessing only within the same fold. Test groups are evaluated after refitting; the synthetic winner is not a universal method recommendation.');
     result.Search = search;
@@ -104,37 +107,17 @@ function result = demoPipelineTuning(options)
     end
 end
 
-function fig = plotSelection(candidates,search,numFolds,groups,visible)
-    % Each preprocessing setting is paired with the two PLS component counts.
-    labels = strings(numel(candidates)/2,1);
-    for row = 1:numel(labels)
-        steps = preprocessingLabels(candidates(2*row-1));
+function labels = familyLabels(candidates)
+    % One legend label per preprocessing recipe; each recipe has a 2- and a 4-component candidate.
+    families = candidates(1:2:end);
+    labels = strings(numel(families),1);
+    for row = 1:numel(families)
+        steps = preprocessingLabels(families(row));
         labels(row) = "Mean centering only";
         if ~isempty(steps)
             labels(row) = strjoin(steps," + ");
         end
     end
-    scores = reshape(search.Results.MeanScore,2,[])';
-    rows = (1:numel(labels))';
-    fig = demoSupport.newFigure('Choose preprocessing and PLS components',Visible=visible);
-    ax = axes(fig);
-    hold(ax,'on');
-    plot(ax,scores(:,1),rows,'o','DisplayName','2 PLS components','MarkerSize',7, ...
-        'MarkerFaceColor',ax.ColorOrder(1,:));
-    plot(ax,scores(:,2),rows,'s','DisplayName','4 PLS components','MarkerSize',7, ...
-        'MarkerFaceColor',ax.ColorOrder(2,:));
-    plot(ax,search.BestScore,ceil(search.BestIndex/2),'ko','DisplayName','Selected', ...
-        'MarkerSize',13,'LineWidth',1.2);
-    yticks(ax,rows); yticklabels(ax,labels);
-    ylim(ax,[.5 numel(rows)+.5]);
-    ax.YDir = 'reverse';
-    ax.TickLabelInterpreter = 'none';
-    grid(ax,'on');
-    xlabel(ax,'Mean grouped CV RMSE (simulated response units)');
-    title(ax,'Preprocessing and PLS component comparison');
-    subtitle(ax,sprintf('%d calibration folds, %d specimens. Mean centering and PLS scaling are shared settings.', ...
-        numFolds,numel(unique(groups))));
-    legend(ax,'Location','southoutside','Orientation','horizontal','Box','off');
 end
 
 function prefix = preprocessingOf(fitted)

@@ -6,7 +6,7 @@ function result=demoSelectionStability(options)
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also patworks.modelSelection.selectionStability,
-    %       patworks.modelSelection.multiIntervalPLSSearch
+    %       patworks.modelSelection.multiIntervalPLSSearch, patworks.plot.stability
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})}=demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -44,7 +44,11 @@ function result=demoSelectionStability(options)
     % @end
     demoSupport.observe(options.PauseBetweenSteps, ...
         table(stability.MeanPairwiseJaccard,VariableNames="MeanPairwiseJaccard"));
-    frequencyFigure=frequencyPlot(stability.SelectionFrequency,[3 31],12,options.Visible);
+    % Dotted grey lines mark the two planted variables.
+    frequencyPlot=patworks.plot.stability(stability,Title="Selection frequency across grouped subsamples", ...
+        Subtitle="12 resamples  ·  whole intervals selected  ·  dotted: planted variables 3 and 31", ...
+        Visible=options.Visible);
+    xline(frequencyPlot.Axes,[3 31],':','Color',[0.3 0.3 0.3],'LineWidth',1.2,'HandleVisibility','off');
     % Outer-fold predictions of the complete search. patworks.plot.predicted
     % needs a fitted model, so these go through the plotting engine.
     outerPlot=patworks.plotting.PredictedVsActualPlot(y,evaluation.OutOfFoldPredictions,Label="Outer folds");
@@ -55,7 +59,7 @@ function result=demoSelectionStability(options)
         'Resamples',12,'MeanPairwiseJaccard',stability.MeanPairwiseJaccard, ...
         'OuterRMSE',evaluation.PooledScore,'IndependentTestRMSE',patworks.metrics.rmse(ytest,prediction), ...
         'SelectedIntervals',final.SelectedIntervalIndices,'SelectedFeatures',numel(final.SelectedIndices));
-    result=demoSupport.result(mfilename,[frequencyFigure,outerFigure,testPlot.Figure],metrics, ...
+    result=demoSupport.result(mfilename,[frequencyPlot.Figure,outerFigure,testPlot.Figure],metrics, ...
         ['Selection frequencies describe repeated grouped training subsamples, not p-values. ' ...
         'Selecting a whole interval gives its noise channels the same mask as its signal channels. ' ...
         'Outer folds rerun the complete multi-interval/component search; the separate final fit ' ...
@@ -75,19 +79,4 @@ function selected=searchIntervals(X,y,splits,context)
         Width=10,MaxIntervals=2,Components=1:3,Splits=splits,MaxCandidates=20, ...
         StopOnNoImprovement=false,Metadata=context.Metadata, ...
         SampleMetadata=context.SampleMetadata,SampleWeights=context.SampleWeights);
-end
-function fig=frequencyPlot(frequency,planted,numResamples,visible)
-    % How often each variable was selected across the grouped subsamples.
-    % No patworks.plot function draws selection frequencies, so this is bespoke.
-    [fig,ax]=patworks.plotting.setupFigure(FigSize=[10.8 4.8],Visible=visible,Mode="bar");
-    hold(ax,'on');
-    tab10=patworks.plotting.internal.colorMap('tab10');
-    bar(ax,1:numel(frequency),frequency,'FaceColor',tab10(1,:),'EdgeColor','none');
-    for channel=planted
-        xline(ax,channel,':','Color',[0.3 0.3 0.3],'LineWidth',1.2);
-    end
-    ylim(ax,[0 1.05]);
-    patworks.plot.internal.finish(ax,"Selection frequency across grouped subsamples", ...
-        sprintf("%d resamples  ·  whole intervals selected  ·  dotted: planted variables %d and %d", ...
-        numResamples,planted(1),planted(2)),"Generated variable (index)","Selection frequency");
 end

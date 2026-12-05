@@ -12,7 +12,7 @@ function result = demoUncertaintyFusion(options)
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also patworks.regression.PredictionEnsemble,
     %       patworks.regression.SplitConformalRegressor,
-    %       patworks.modelSelection.permutationTest
+    %       patworks.modelSelection.permutationTest, patworks.plot.permutation
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.NumPermutations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 19
@@ -57,7 +57,8 @@ function result = demoUncertaintyFusion(options)
     predictionPlot = patworks.plot.predicted(fitted,test,Names="test",Visible=options.Visible);
     intervalPlot = patworks.plot.intervals(fitted,test,Visible=options.Visible);
     % @end
-    nullFigure = permutationFigure(permutation,options.Visible);
+    nullPlot = patworks.plot.permutation(permutation,StatisticLabel="Complete-search CV RMSE", ...
+        Visible=options.Visible);
 
     metrics = struct('ProperTrainingRows',fitted.NumTrainingRows, ...
         'CalibrationRows',fitted.NumCalibrationRows,'TestRows',numel(ytest), ...
@@ -65,7 +66,7 @@ function result = demoUncertaintyFusion(options)
         'TestRMSE',patworks.metrics.rmse(ytest,prediction), ...
         'MemberWeights',weights, ...
         'PermutationCount',permutation.NumPermutations,'PermutationPValue',permutation.PValue);
-    figures = [predictionPlot.Figure,intervalPlot.Figure,nullFigure];
+    figures = [predictionPlot.Figure,intervalPlot.Figure,nullPlot.Figure];
     result = demoSupport.result(mfilename,figures,metrics, ...
         'Member weights use OOF predictions from proper training only. The conformal calibration responses never train the point model. Test coverage is an observation on 100 generated rows, not a coverage proof. Nineteen default permutations are illustrative; each reruns interval/component selection and the p-value floor is 1/20.');
     result.Model = fitted;
@@ -81,21 +82,4 @@ function error = selectedError(X,y)
     choice = patworks.modelSelection.intervalPLSSearch(X,y,Width=4, ...
         Components=1:3,Splits=splits,ModelOptions=struct('Scale',false),Refit=false);
     error = choice.BestScore;
-end
-
-function fig = permutationFigure(permutation,visible)
-    % Null distribution of the complete-search CV RMSE with the observed value.
-    % No patworks.plot function draws a permutation null, so this stays bespoke.
-    [fig,ax] = patworks.plotting.setupFigure(FigSize=[8.6 5.0],Visible=visible,Mode="bar");
-    hold(ax,'on');
-    tab10 = patworks.plotting.internal.colorMap('tab10');
-    numBins = max(3,ceil(sqrt(permutation.NumPermutations)));
-    histogram(ax,permutation.NullStatistics,numBins,'FaceColor',tab10(1,:),'EdgeColor','white', ...
-        'DisplayName','Permuted responses');
-    xline(ax,permutation.ObservedStatistic,'-','Color',[0.2 0.2 0.2],'LineWidth',1.5, ...
-        'DisplayName','Observed responses');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
-    patworks.plot.internal.finish(ax,"Response permutation test", ...
-        sprintf("%d null draws  ·  p = %.3g",permutation.NumPermutations,permutation.PValue), ...
-        "Complete-search CV RMSE","Null draws");
 end

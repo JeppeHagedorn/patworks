@@ -8,7 +8,7 @@ function result = demoWavelengthSelection(options)
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also demoFoldSelection, demoSelectionStability, demoBeerTuning,
-    %       patworks.plot.regions
+    %       patworks.plot.candidates, patworks.plot.regions
     arguments
         options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -43,8 +43,8 @@ function result = demoWavelengthSelection(options)
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Reveal the component and wavelength choices", ...
         "Read the tolerance rule and the selected recipe before interpreting its external error.");
     % @demo 3
-    paths = patworks.plotting.plotPLSComponentSelection(search,Names=labels, ...
-        ScoreLabel="Pooled calibration RMSECV (degrees Plato)",Visible=options.Visible);
+    paths = patworks.plot.candidates(search,cal,Labels=labels, ...
+        Title="Pooled calibration RMSECV of each wavelength panel",Visible=options.Visible);
     chosen = search.BestEstimator;
     yhat = chosen.predict(test.X,Metadata=metadata);
     fittedPrefix = chosen.Steps{1};
@@ -60,7 +60,7 @@ function result = demoWavelengthSelection(options)
         'SelectedChannels',numel(selected.XAxis),'SelectionRMSECV',search.BestScore, ...
         'OptimalRMSECV',search.OptimalScore,'ScoreTolerance',search.ScoreTolerance, ...
         'ExternalRMSEP',patworks.metrics.rmse(test.Y,yhat));
-    figures = [overview.Figure reshape(paths,1,[]) kept.Figure comparison.Figure];
+    figures = [overview.Figure paths.Figure kept.Figure comparison.Figure];
     result = demoSupport.result(mfilename,figures,metrics, ...
         'Selection used 40 calibration samples. The external RMSEP uses the 20 original test samples.');
     result.Search = search;

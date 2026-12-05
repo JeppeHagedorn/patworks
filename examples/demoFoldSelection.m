@@ -14,7 +14,7 @@ function result = demoFoldSelection(options)
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also demoPipelineTuning, patworks.featureSelection.FoldPLSSelector,
-    %       patworks.plot.regions
+    %       patworks.plot.candidates, patworks.plot.regions
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.Dataset {mustBeTextScalar, ...
@@ -55,7 +55,8 @@ function result = demoFoldSelection(options)
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Inspect selection and independent predictions", ...
         "Read the candidate errors, retained channels, and predictions from the selected pipeline on the holdout.");
     % @demo 3
-    ranking = plotCandidates(search,candidates,options.Visible);
+    ranking = patworks.plot.candidates(search,cal,Labels=selectionLabels(candidates), ...
+        Title="Candidate recipes",Visible=options.Visible);
     prediction = search.BestEstimator.predict(test.X, ...
         Metadata=struct('XAxis',test.Axis));
     mask = true(1,cal.NumVariables);
@@ -72,7 +73,7 @@ function result = demoFoldSelection(options)
         'CVRMSE',search.BestScore, ...
         'TestRMSE',patworks.metrics.rmse(test.Y,prediction), ...
         'SelectedVariables',nnz(mask));
-    figures = [overview.Figure ranking kept.Figure comparison.Figure];
+    figures = [overview.Figure ranking.Figure kept.Figure comparison.Figure];
     result = demoSupport.result(mfilename,figures,metrics, ...
         'Supporting PLS, selection and prediction PLS are refitted inside each training fold. The holdout is evaluated once after selection; full-spectrum candidates provide a comparison.');
     result.Search = search;
@@ -83,29 +84,16 @@ function result = demoFoldSelection(options)
     end
 end
 
-function fig = plotCandidates(search,candidates,visible)
-    % Mean fold RMSE of every candidate recipe; the selected one is circled.
-    [fig,ax] = patworks.plotting.setupFigure(FigSize=[8.6 5],Visible=visible,Mode="bar");
-    hold(ax,'on');
-    tab = patworks.plotting.internal.colorMap('tab10');
-    scores = search.Results.MeanScore;
-    position = search.Results.Candidate;
-    bar(ax,position,scores,'FaceColor',tab(1,:),'EdgeColor','none');
-    best = find(position==search.BestIndex,1);
-    plot(ax,position(best),scores(best),'o','MarkerSize',12, ...
-        'MarkerEdgeColor',[.15 .15 .15],'LineWidth',1.6);
-    labels = strings(1,numel(candidates));
-    for k = 1:numel(candidates)
-        selection = "Full spectrum";
-        if candidates(k).Method~="none"
-            selection = upper(candidates(k).Method)+" > "+candidates(k).Threshold;
+function labels = selectionLabels(candidates)
+    % One legend label per selection recipe (each recipe has a 2- and a 4-component candidate).
+    recipes = candidates(1:2:end);
+    labels = strings(numel(recipes),1);
+    for k = 1:numel(recipes)
+        labels(k) = "Full spectrum";
+        if recipes(k).Method~="none"
+            labels(k) = upper(recipes(k).Method)+" > "+recipes(k).Threshold;
         end
-        labels(k) = selection+" · "+candidates(k).Components+" LV";
     end
-    xticks(ax,1:numel(candidates)); xticklabels(ax,labels); ax.TickLabelInterpreter = 'none';
-    patworks.plot.internal.finish(ax,"Candidate recipes", ...
-        sprintf("Selected: %s · mean fold RMSE %.3g",labels(search.BestIndex),scores(best)), ...
-        "Variable selection · PLS components","Mean fold RMSE (response units)");
 end
 
 function pipeline = candidatePipeline(parameters)
