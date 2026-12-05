@@ -21,27 +21,22 @@ function result = demoJointSpectralDrift(options)
     [incoming,newMeans,newIDs] = makeSpecimens(stream,n,-.95,"new-");
     % @end
     colors = patworks.plotting.internal.colorMap('tab10');
-    fig = demoSupport.newFigure("Joint spectral drift",Visible=options.Visible);
-    layout = tiledlayout(fig,1,2,'TileSpacing','compact','Padding','compact');
-    ax = nexttile(layout);
-    % @demo 1
-    scatter(ax,refMeans(:,1),refMeans(:,2),30,colors(1,:),'o','filled', ...
-        'DisplayName','Reference');
-    hold(ax,'on');
-    scatter(ax,newMeans(:,1),newMeans(:,2),32,colors(2,:),'d', ...
-        'LineWidth',1.1,'DisplayName','Incoming');
-    % @end
-    xlabel(ax,'Band 1 absorbance (AU)');
-    ylabel(ax,'Band 2 absorbance (AU)');
-    title(ax,'Band relationships by specimen');
-    legend(ax,'Location','northwest');
-    grid(ax,'on');
     limits = paddedLimits([refMeans(:);newMeans(:)]);
+    [cloudFigure,ax] = patworks.plotting.setupFigure(FigSize=[6.4 6.0],Visible=options.Visible,Mode="scatter", ...
+        XLabel="Band 1 absorbance (AU)",YLabel="Band 2 absorbance (AU)");
+    hold(ax,'on');
+    % @demo 1
+    scatter(ax,refMeans(:,1),refMeans(:,2),30,colors(1,:),'o','filled','DisplayName','Reference');
+    scatter(ax,newMeans(:,1),newMeans(:,2),32,colors(2,:),'s','LineWidth',1.1,'DisplayName','Incoming');
+    % @end
     xlim(ax,limits);
     ylim(ax,limits);
     axis(ax,'square');
+    patworks.plotting.internal.enableInteractiveLegend(ax,'Location','northwest');
+    houseTitle(ax,"Band relationships by specimen", ...
+        sprintf("Mean of two scans per specimen · %d reference and %d incoming specimens",n,n));
 
-    demoSupport.observe(options.PauseBetweenSteps,fig);
+    demoSupport.observe(options.PauseBetweenSteps,cloudFigure);
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Read the joint drift statistic", ...
         "Inspect the two band measurements and the reference distribution from reassigning complete specimens.");
     % @demo 2
@@ -49,23 +44,22 @@ function result = demoJointSpectralDrift(options)
         ReferenceSpecimenIDs=refIDs,NewSpecimenIDs=newIDs,NumPermutations=399,Seed=223);
     % @end
 
-    ax = nexttile(layout);
+    [testFigure,ax] = patworks.plotting.setupFigure(FigSize=[8.6 5.0],Visible=options.Visible,Mode="bar", ...
+        XLabel="Squared maximum mean discrepancy",YLabel="Number of permutations");
+    hold(ax,'on');
     histogram(ax,comparison.NullStatistics,22,'FaceColor',colors(1,:), ...
         'EdgeColor','white','DisplayName','Permuted labels');
-    hold(ax,'on');
     xline(ax,comparison.MMD2,'-','Color',colors(2,:),'LineWidth',2,'DisplayName','Observed');
-    xlabel(ax,'Squared maximum mean discrepancy');
-    ylabel(ax,'Number of permutations');
     xlim(ax,paddedLimits([comparison.NullStatistics;comparison.MMD2]));
-    title(ax,sprintf('Whole-specimen permutation test (p = %.4g)',comparison.PValue));
-    legend(ax,'Location','northeast');
-    grid(ax,'on');
+    patworks.plotting.internal.enableInteractiveLegend(ax,'Location','northeast');
+    houseTitle(ax,"Whole-specimen permutation test", ...
+        sprintf("MMD² %.3g · p = %.4g · %d permutations",comparison.MMD2,comparison.PValue,comparison.NumPermutations));
 
     metrics = struct('SpecimensPerGroup',n,'ScansPerSpecimen',2, ...
         'ReferenceCorrelation',corrcoefValue(refMeans),'IncomingCorrelation',corrcoefValue(newMeans), ...
         'MMD2',comparison.MMD2,'Bandwidth',comparison.Bandwidth,'PValue',comparison.PValue, ...
         'NumPermutations',comparison.NumPermutations);
-    result = demoSupport.result(mfilename,fig,metrics, ...
+    result = demoSupport.result(mfilename,[cloudFigure testFigure],metrics, ...
         'Two generated absorbance bands have matching marginal distributions and different correlations. Each point is the mean of two scans, and each permutation moves complete specimens.');
     result.Comparison = comparison;
     if demoSupport.showSteps(options.PauseBetweenSteps)
@@ -84,6 +78,14 @@ end
 function r = corrcoefValue(x)
     values = corrcoef(x);
     r = values(1,2);
+end
+
+function houseTitle(ax,heading,detail)
+    % Left-aligned bold title with a grey one-line subtitle (house style).
+    [~,subtitleText] = title(ax,heading,detail);
+    subtitleText.Color = [0.38 0.38 0.38];
+    subtitleText.FontWeight = 'normal';
+    ax.TitleHorizontalAlignment = 'left';
 end
 
 function limits = paddedLimits(values)

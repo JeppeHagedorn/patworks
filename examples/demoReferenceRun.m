@@ -43,24 +43,7 @@ function result = demoReferenceRun(options)
     first = r.Calibrations.FirstScanRow(end);
     q = patworks.monitoring.traceRunPrediction(r,scans.ScanID(first),"A");
     % @end
-    fig = demoSupport.newFigure("Reference scan and assay timing",Visible=options.Visible);
-    layout = tiledlayout(fig,2,1,'TileSpacing','compact');
-    ax = nexttile(layout);
-    plot(ax,time,r.Predictions.RawPrediction,'DisplayName','Raw prediction'); hold(ax,'on');
-    plot(ax,time,r.Predictions.Prediction,'LineWidth',1.6,'DisplayName','Trailing prediction');
-    plot(ax,samples(1:2),values(1:2),'s','DisplayName','Calibration assays');
-    plot(ax,samples(3),values(3),'o','DisplayName','Evaluation assay');
-    xline(ax,time(first),'--','First updated prediction','HandleVisibility','off');
-    ylabel(ax,'Concentration'); xlim(ax,[0 time(end)]); grid(ax,'on'); legend(ax,'Location','best');
-    ax = nexttile(layout); hold(ax,'on');
-    for k = 1:height(assays)
-        plot(ax,[samples(k) assays.AvailableTime(k)],[k k],'-','Color',[.45 .45 .45]);
-    end
-    a = plot(ax,samples,1:3,'o');
-    b = plot(ax,assays.AvailableTime,1:3,'s','MarkerFaceColor',[.85 .5 .12]);
-    xline(ax,time(first),'--'); yticks(ax,1:3); yticklabels(ax,ids);
-    ylim(ax,[.5 3.5]); xlim(ax,[0 time(end)]); xlabel(ax,'Run time (h)'); grid(ax,'on');
-    legend(ax,[a b],{'Sample drawn','Result available'},'Location','best');
+    fig = plotTimeline(time,r.Predictions,assays,time(first),options.Visible);
     metrics = struct('FirstUpdatedScan',first,'FirstUpdatedTime',time(first),'AssaysUsed',height(q.Assays));
     result = demoSupport.result(mfilename,fig,metrics, ...
         'Two released assays update the calibration at 7.5 h. The third assay is reserved for evaluation.');
@@ -68,4 +51,54 @@ function result = demoReferenceRun(options)
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
+end
+
+function fig = plotTimeline(time,predictions,assays,updateTime,visible)
+    % Predictions and assay release times share one time axis, so they are
+    % stacked; no patworks.plot function shows assay release timing.
+    colors = patworks.plotting.internal.colorMap('tab10');
+    grey = [0.45 0.45 0.45];
+    fig = demoSupport.newFigure("Reference scan and assay timing",Visible=visible);
+    layout = tiledlayout(fig,2,1,'TileSpacing','compact');
+    isCalibration = assays.Role=="calibration";
+
+    ax = nexttile(layout);
+    patworks.plotting.internal.styleAxes(ax);
+    hold(ax,'on');
+    plot(ax,time,predictions.RawPrediction,'Color',[colors(1,:) 0.45],'DisplayName','Raw prediction');
+    plot(ax,time,predictions.Prediction,'Color',colors(1,:),'LineWidth',1.6,'DisplayName','Trailing prediction');
+    plot(ax,assays.SampleTime(isCalibration),assays.Value(isCalibration),'s','Color',colors(2,:), ...
+        'MarkerFaceColor',colors(2,:),'DisplayName','Calibration assays');
+    plot(ax,assays.SampleTime(~isCalibration),assays.Value(~isCalibration),'o','Color',colors(3,:), ...
+        'MarkerFaceColor',colors(3,:),'DisplayName','Evaluation assay');
+    xline(ax,updateTime,':','First updated prediction','Color',grey,'HandleVisibility','off');
+    xlim(ax,[0 time(end)]);
+    ylabel(ax,'Concentration');
+    patworks.plotting.internal.enableInteractiveLegend(ax,'Location','northwest');
+    [~,detail] = title(ax,"Online prediction","Raw and trailing-window predictions with the reference assays");
+    detail.Color = grey;
+    detail.FontWeight = 'normal';
+    ax.TitleHorizontalAlignment = 'left';
+
+    ax = nexttile(layout);
+    patworks.plotting.internal.styleAxes(ax);
+    hold(ax,'on');
+    rows = (1:height(assays))';
+    for k = rows'
+        plot(ax,[assays.SampleTime(k) assays.AvailableTime(k)],[k k],'-','Color',grey,'HandleVisibility','off');
+    end
+    drawn = plot(ax,assays.SampleTime,rows,'o','Color',colors(1,:),'MarkerFaceColor',colors(1,:));
+    released = plot(ax,assays.AvailableTime,rows,'s','Color',colors(2,:),'MarkerFaceColor',colors(2,:));
+    xline(ax,updateTime,':','Color',grey,'HandleVisibility','off');
+    yticks(ax,rows);
+    yticklabels(ax,assays.AssayID);
+    ylim(ax,[0.5 height(assays)+0.5]);
+    xlim(ax,[0 time(end)]);
+    xlabel(ax,'Run time (h)');
+    patworks.plotting.internal.enableInteractiveLegend(ax,[drawn released],{'Sample drawn','Result available'}, ...
+        'Location','southeast');
+    [~,detail] = title(ax,"Assay timing","A result can change predictions only after it is available");
+    detail.Color = grey;
+    detail.FontWeight = 'normal';
+    ax.TitleHorizontalAlignment = 'left';
 end
