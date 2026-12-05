@@ -38,6 +38,8 @@ function h = predicted(model, data, more, options)
     %   Bias, R2, Slope, Intercept and Syx.
     %
     %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
     %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
     %
     %   See also patworks.plot.residuals, patworks.plot.blandAltman

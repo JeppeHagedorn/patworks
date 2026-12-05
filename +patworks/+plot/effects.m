@@ -37,6 +37,8 @@ function h = effects(results, data, options)
     %   each curve), NumICE and HasGaps.
     %
     %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
     %       pdp = patworks.explain.partialDependence(model, cal.X(1:20,:), Feature=12);
     %       ale = patworks.explain.accumulatedLocalEffects(model, cal.X(1:20,:), Feature=12);
     %       patworks.plot.effects({pdp, ale}, cal.rows(1:20));

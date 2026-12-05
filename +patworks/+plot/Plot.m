@@ -13,8 +13,9 @@ classdef Plot < handle
     %       close - Close the figure (only if the plot created it)
     %
     %   Example:
-    %       h = patworks.plot.spectra(d, ColorBy="API");
-    %       h.save("spectra.png");
+    %       d = patworks.datasets.load("tablets");
+    %       h = patworks.plot.spectra(d.role("calibration"), ColorBy="API");
+    %       h.save(fullfile(tempdir, "spectra.png"));
     %       head(h.Data)
     %
     %   See also patworks.plot.spectra, patworks.plot.scores

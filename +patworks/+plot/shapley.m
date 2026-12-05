@@ -45,7 +45,11 @@ function h = shapley(result, data, options)
     %   Prediction, Sum, AccountingError, Sample, SampleID and NumExplained.
     %
     %   Example:
-    %       groups = arrayfun(@(k) k:k+9, 1:10:60, UniformOutput=false);
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       edges = round(linspace(0, cal.NumVariables, 21));   % 20 windows
+    %       groups = arrayfun(@(k) edges(k)+1:edges(k+1), 1:20, UniformOutput=false);
     %       R = patworks.explain.permutationShapley(model, test.X(1:4,:), ...
     %           cal.X(1:12,:), Groups=groups, NumPermutations=16);
     %       patworks.plot.shapley(R, test.rows(1:4));

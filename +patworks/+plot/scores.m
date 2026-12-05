@@ -18,6 +18,7 @@ function h = scores(model, data, options)
     %       Title, Subtitle, Parent, Visible
     %
     %   Example:
+    %       d = patworks.datasets.load("tablets"); cal = d.role("calibration");
     %       model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
     %           patworks.decomposition.PCA(NumComponents=4)}), cal);
     %       patworks.plot.scores(model, cal, ColorBy="API");
