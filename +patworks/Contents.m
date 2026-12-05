@@ -10,6 +10,7 @@
 %   patworks.Transformer            - Base value class for fitted spectral transformers
 %   patworks.Pipeline               - Sequential preprocessing and estimator pipeline
 %   patworks.SpectralData           - Spectra with axis, responses and sample metadata
+%   patworks.plot                   - One-call plots with a standard look and output (spectra, scores, predicted, ...)
 %   patworks.compose                - ColumnTransformer, FeatureUnion, and MatlabEstimator
 %
 % Spectral Preprocessing, Transfer & Augmentation

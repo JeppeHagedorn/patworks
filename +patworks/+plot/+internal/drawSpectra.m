@@ -1,0 +1,62 @@
+function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
+    %drawSpectra - Spectra as lines, coloured by a colorSpec
+    %   One plot call per group keeps thousands of spectra fast. Returns one
+    %   legend handle per group (categorical) and the colorbar (continuous).
+    arguments
+        ax
+        axis (1,:) double
+        X double
+        spec (1,1) struct
+    end
+    S = patworks.plotting.Style;
+    width = 0.9;
+    handles = gobjects(0, 1);
+    labels = strings(0, 1);
+    bar = [];
+    switch spec.Kind
+        case "categorical"
+            extra = 0;
+            for k = 1:numel(spec.Groups)
+                mask = spec.Values == spec.Groups(k);
+                if ~any(mask)
+                    continue
+                end
+                color = patworks.plot.internal.roleStyle(spec.Groups(k), extra + 1);
+                if ~any(lower(spec.Groups(k)) == ["calibration","train","training","cal", ...
+                        "test","prediction","external","validation","val"])
+                    extra = extra + 1;
+                end
+                lines = plot(ax, axis, X(mask, :).', 'Color', [color 0.55], 'LineWidth', width);
+                set(lines(2:end), 'HandleVisibility', 'off');
+                lines(1).DisplayName = spec.Groups(k);
+                handles(end+1, 1) = lines(1); %#ok<AGROW>
+                labels(end+1, 1) = spec.Groups(k); %#ok<AGROW>
+            end
+        case "continuous"
+            values = spec.Values;
+            lines = plot(ax, axis, X.', 'LineWidth', width);
+            map = patworks.plotting.internal.colorMap('viridis');
+            low = min(values); high = max(values);
+            if high > low
+                position = round(1 + (values - low) / (high - low) * (size(map, 1) - 1));
+            else
+                position = ones(size(values));
+            end
+            position(~isfinite(position)) = 1;
+            colors = [map(position, :), repmat(0.6, numel(values), 1)];
+            set(lines, {'Color'}, num2cell(colors, 2));
+            colormap(ax, map);
+            if high > low
+                clim(ax, [low high]);
+            end
+            bar = colorbar(ax);
+            bar.Label.String = spec.Label;
+            bar.Label.Interpreter = 'none';
+            bar.FontSize = S.ColorbarFontSize;
+            handles = lines;
+        otherwise
+            color = patworks.plot.internal.roleStyle("calibration", 1);
+            alpha = min(0.7, max(0.15, 12 / max(1, size(X, 1))));
+            handles = plot(ax, axis, X.', 'Color', [color alpha], 'LineWidth', width);
+    end
+end
