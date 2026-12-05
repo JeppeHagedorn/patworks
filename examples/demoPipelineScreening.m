@@ -16,7 +16,7 @@ function result = demoPipelineScreening(options)
     %   See also patworks.modelSelection.screenPLS,
     %       patworks.modelSelection.stepGrid,
     %       patworks.modelSelection.reconstructScreenedPipeline,
-    %       patworks.plotting.ScreeningRatioPlot,
+    %       patworks.plot.screening,
     %       patworks.inspector.ScreeningInspector
 
     arguments
@@ -30,18 +30,18 @@ function result = demoPipelineScreening(options)
         "Restrict to the linear < 2.5 AU detector region from calibration only, then declare +/- bypasses and sweeps across derivatives, scatter, scaling, and wavelength selection.");
     % @demo 1
     % Calibration-only < 2.5 AU mask excludes the saturated O-H water band (> 1326 nm)
-    data = patworks.datasets.loadStudy("beer");
-    keepMask = all(data.X <= 2.5, 1);
-    XCal = data.X(:, keepMask);
-    XTest = data.XTest(:, keepMask);
-    axis = data.XAxis(keepMask);
-    meta = struct("XAxis", axis);
+    beer = patworks.datasets.load("beer");
+    cal = beer.role("calibration");
+    keepMask = all(cal.X <= 2.5, 1);
+    cal = cal.select(':', keepMask);
+    test = beer.role("test").select(':', keepMask);
+    meta = struct("XAxis", cal.Axis);
 
-    splits = patworks.modelSelection.makeSplits(size(XCal, 1), Method="venetian", NumFolds=5);
+    splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
     sgSteps = patworks.modelSelection.stepGrid( ...
         @patworks.preprocessing.SavGol, Window=[7, 15, 25], PolyOrder=[2, 3], Derivative=0:2);
     iplsSteps = patworks.modelSelection.intervalSteps( ...
-        numel(axis), Width=40, Step=40, Metadata=meta);
+        cal.NumVariables, Width=40, Step=40, Metadata=meta);
 
     stages = { ...
         [{[]}, sgSteps], ...
@@ -53,9 +53,9 @@ function result = demoPipelineScreening(options)
           patworks.featureSelection.FoldPLSSelector(Method="sr", TopK=40, ...
              ModelFactory=@() patworks.regression.PLS(NumComponents=4))}]};
     % @end
-    inputFig = demoSupport.plotInput(axis, XCal(1:4, :), ...
-        "Calibration beer spectra (< 2.5 AU region)", "Wavelength (nm)", "Absorbance", options.Visible);
-    demoSupport.observe(options.PauseBetweenSteps, inputFig);
+    inputPlot = patworks.plot.spectra(cal, ColorBy="original extract", ...
+        Title="Calibration beer spectra (< 2.5 AU region)", Visible=options.Visible);
+    demoSupport.observe(options.PauseBetweenSteps, inputPlot.Figure);
 
     demoSupport.reviewStep(options.PauseBetweenSteps, 2, ...
         "Screen all valid pipeline x LV combinations via prefix-tree PLS paths", ...
@@ -63,7 +63,7 @@ function result = demoPipelineScreening(options)
     % @demo 2
     % Bound RMSECV / RMSEC <= 1.25 within practical CV tolerance and pick the lowest-LV sweet-spot model
     screening = patworks.modelSelection.screenPLS( ...
-        stages, 2:6, XCal, data.y, Splits=splits, ...
+        stages, 2:6, cal.X, cal.Y, Splits=splits, ...
         Metadata=meta, MaxRatio=1.25, RMSECVTolerance=0.32, TopK=20, NJobs=options.NJobs);
 
     sweetRows = sortrows(screening.Models(screening.Models.InSweetSpot, :), ...
@@ -78,16 +78,15 @@ function result = demoPipelineScreening(options)
         "Inspect the RMSECV vs. (RMSECV / RMSEC) Pareto frontier & consensus bands", ...
         "Models in the lower-left sweet spot combine low cross-validated error with a healthy overfit ratio near unity and fewer latent variables.");
     % @demo 3
-    ratioPlot = patworks.plotting.ScreeningRatioPlot( ...
-        screening, ColorBy="selection", SelectedModelID=chosenModelID);
-    ratioFig = ratioPlot.show(Visible=options.Visible);
+    ratioPlot = patworks.plot.screening(screening, ColorBy="selection", Chosen=chosenModelID, ...
+        Units=cal.ResponseUnits(1), Visible=options.Visible);
 
     inspector = patworks.inspector.ScreeningInspector( ...
-        screening, XCal, data.y, XTest=XTest, YTest=data.yTest, XAxis=axis);
+        screening, cal.X, cal.Y, XTest=test.X, YTest=test.Y, XAxis=cal.Axis);
     inspectorFig = inspector.inspect(Visible=options.Visible);
     inspector.selectModel(chosenModelID);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps, ratioFig);
+    demoSupport.observe(options.PauseBetweenSteps, ratioPlot.Figure);
 
     demoSupport.reviewStep(options.PauseBetweenSteps, 4, ...
         "Verify standalone pipeline parity (<= 1e-13) and score the untouched test set once", ...
@@ -95,27 +94,28 @@ function result = demoPipelineScreening(options)
     % @demo 4
     chosenRow = screening.Models(screening.Models.ModelID == chosenModelID, :);
     rebuiltTemplate = patworks.modelSelection.reconstructScreenedPipeline(screening, chosenModelID);
-    rebuiltFitted = rebuiltTemplate.fit(XCal, data.y, Metadata=meta);
+    rebuiltFitted = rebuiltTemplate.fit(cal.X, cal.Y, Metadata=meta);
     rebuiltCV = patworks.modelSelection.crossValidate( ...
-        rebuiltTemplate, XCal, data.y, Splits=splits, ...
+        rebuiltTemplate, cal.X, cal.Y, Splits=splits, ...
         Scoring="rmse", Aggregation="pooled", Metadata=meta, NJobs=1);
 
-    exactRMSEC = patworks.metrics.rmse(data.y, rebuiltFitted.predict(XCal, Metadata=meta));
+    exactRMSEC = patworks.metrics.rmse(cal.Y, rebuiltFitted.predict(cal.X, Metadata=meta));
     rmsecParityDelta = abs(exactRMSEC - chosenRow.RMSEC);
     rmsecvParityDelta = abs(rebuiltCV.PooledScore - chosenRow.RMSECV);
     assert(rmsecParityDelta <= 1e-13 && rmsecvParityDelta <= 1e-13, ...
         "demoPipelineScreening:ParityMismatch", ...
         "Standalone reconstructed pipeline must match screenPLS within 1e-13.");
 
-    testPred = rebuiltFitted.predict(XTest, Metadata=meta);
-    rmsep = patworks.metrics.rmse(data.yTest, testPred);
-    r2Test = patworks.metrics.r2(data.yTest, testPred);
+    testPred = rebuiltFitted.predict(test);
+    rmsep = patworks.metrics.rmse(test.Y, testPred);
+    r2Test = patworks.metrics.r2(test.Y, testPred);
+    predictedPlot = patworks.plot.predicted(rebuiltFitted, cal, test, Visible=options.Visible);
     % @end
 
     metrics = struct( ...
-        "CalibrationSamples", size(XCal, 1), ...
-        "TestSamples", size(XTest, 1), ...
-        "RetainedChannels", numel(axis), ...
+        "CalibrationSamples", cal.NumSamples, ...
+        "TestSamples", test.NumSamples, ...
+        "RetainedChannels", cal.NumVariables, ...
         "ScreenedModels", screening.NumModels, ...
         "ScreenedPipelines", screening.NumPipelines, ...
         "ParetoCount", nnz(screening.Models.IsPareto), ...
@@ -132,7 +132,7 @@ function result = demoPipelineScreening(options)
         "ExternalRMSEP", rmsep, ...
         "ExternalR2", r2Test);
 
-    result = demoSupport.result(mfilename, [inputFig, ratioFig, inspectorFig], metrics, ...
+    result = demoSupport.result(mfilename, [inputPlot.Figure, ratioPlot.Figure, inspectorFig, predictedPlot.Figure], metrics, ...
         "Combinatorial screening evaluates arbitrary PATworks preprocessing and variable-selection grids strictly inside calibration splits, proves <= 1e-13 standalone reconstruction parity, and verifies generalization once on the external test set.");
     result.Screening = screening;
     result.ReconstructedPipeline = rebuiltFitted;
