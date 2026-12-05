@@ -64,9 +64,9 @@ function report = ciValidate(options)
     if profile==""
         profile = string(version('-release'))+"_"+string(computer('arch'))+"_"+mode;
     end
-    if isempty(regexp(profile,'^[A-Za-z0-9][A-Za-z0-9_-]*$','once'))
+    if isempty(regexp(profile,'^[A-Za-z0-9][A-Za-z0-9_.-]*$','once')) || contains(profile,"..")
         error('patworks:ci:InvalidProfile', ...
-            'Profile must contain only letters, numbers, underscores or hyphens.');
+            'Profile must contain only letters, numbers, dots, underscores or hyphens.');
     end
     destination = fullfile(root,'artifacts','ci',profile);
     if ~isfolder(destination), mkdir(destination); end
