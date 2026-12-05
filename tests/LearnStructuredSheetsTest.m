@@ -61,13 +61,14 @@ classdef LearnStructuredSheetsTest < matlab.unittest.TestCase
             testCase.verifyTrue(first.Models.DS.SourceProvided);
             testCase.verifyTrue(first.Models.PDS.SourceProvided);
             testCase.verifySize(first.Predictions.DS,[20 1]);
+            testCase.verifyNotEmpty(first.Models.PDS.T);
             changed=learnstructuredtest.cornData();
             changed=learnstructuredtest.perturbCornHoldout(changed);
             learnstructuredtest.demoData('corn',changed);
             second=learnstructuredtest.runSheet('cornCalibrationTransfer');
             testCase.verifyEqual(second.Models.DS.V,first.Models.DS.V,AbsTol=1e-12);
             testCase.verifyEqual(second.Models.DS.B,first.Models.DS.B,AbsTol=1e-12);
-            testCase.verifyEqual(second.Models.PDS.CoefBand,first.Models.PDS.CoefBand,AbsTol=1e-12);
+            testCase.verifyEqual(second.Models.PDS.T,first.Models.PDS.T,AbsTol=1e-12);
             testCase.verifyEqual(second.Models.PDS.Bias,first.Models.PDS.Bias,AbsTol=1e-12);
             verifyPointModel(testCase,first.Models.Master,second.Models.Master);
         end

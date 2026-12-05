@@ -1,141 +1,75 @@
-%% Corn GLSW: learn nuisance directions from independent standards
-% Question: can a filter learned from paired instruments attenuate their
-% differences without discarding useful moisture information? Compare a
-% master calibration used directly on mp5 with a calibration learned after
-% generalized least squares weighting (GLSW). Improvement is an observation
-% to measure, not an assumption of the method.
+%[text] # Corn GLSW filtering: make a calibration blind to instrument differences
+%[text] Calibration transfer (see `cornCalibrationTransfer`) maps the second instrument's spectra onto the first. Generalized least squares weighting (GLSW) takes the opposite route: it learns the directions in which the instruments disagree and shrinks them in *every* spectrum before the model is fitted, so the model cannot rely on them. The same fitted filter is then applied to spectra from either instrument.
+%[text] This sheet uses the public corn study (Cargill, distributed by Mike Blackburn via Eigenvector Research): 80 corn samples measured on the m5, mp5 and mp6 NIR instruments, 700 wavelengths from 1100 to 2498 nm, with moisture as the response.
+%[text:tableOfContents]{"heading":"Outline"}
+%%
+%[text] ## 1. Load the study and fix the roles
+%[text] Samples 1-40 on m5 calibrate the model, samples 41-60 measured on both m5 and mp5 are the paired standards from which GLSW learns, and samples 61-80 are held out on both instruments. Nothing fitted below sees the test samples.
+d = patworks.datasets.load("corn");
+m5 = d.where("Instrument", "m5");
+mp5 = d.where("Instrument", "mp5");
 
-learnSavedPath=path;
-learnSavedStream=RandStream.getGlobalStream(); learnSavedState=learnSavedStream.State;
-learnCleanup=onCleanup(@() patworks.internal.learn.restoreSession( ...
-    learnSavedPath,learnSavedStream,learnSavedState));
-learnFigures=gobjects(0);
-palette=patworks.plotting.internal.colorMap('tab10');
-continuous=patworks.plotting.internal.colorMap('viridis');
+calibration = (1:40).';
+standards = (41:60).';
+test = (61:80).';
+cal = m5.rows(calibration);
+m5Standards = m5.rows(standards);
+mp5Standards = mp5.rows(standards);
+m5Test = m5.rows(test);
+mp5Test = mp5.rows(test);
+%%
+%[text] ## 2. The problem: an m5 model on mp5 spectra
+%[text] A three-component PLS model for moisture is fitted on the m5 calibration spectra (the component count is fixed for this illustration). It predicts the same 20 test samples measured on both instruments. Any gap between the two sets of points is caused by the instrument alone, because the samples and their reference values are identical.
+template = patworks.Pipeline({patworks.preprocessing.MeanCenter(), ...
+    patworks.regression.PLS(NumComponents=3, Scale=false)});
+raw = fit(template, cal, cal.Y(:, 1));
+problem = patworks.plot.predicted(raw, m5Test, mp5Test, Names=["m5" "mp5"], ...
+    Title="Unfiltered model on both instruments");
+%%
+%[text] ## 3. What does GLSW learn from the standards?
+%[text] In paired mode GLSW forms the differences mp5 $-$ m5 of the 20 standards. These differences contain no chemistry (each pair is the same sample), only instrument effects. Their principal directions are the nuisance directions; each is shrunk by a factor $1/\\sqrt{1 + \\lambda_k/\\alpha^2}$, where $\\lambda_k$ is the variance of the differences along direction $k$ relative to the largest one. A small $\\alpha$ shrinks strongly, a large $\\alpha$ hardly at all.
+differences = patworks.plot.transfer(m5Standards, mp5Standards, Names=["m5" "mp5"], ...
+    Title="Paired differences GLSW learns from");
+%[text] `Center=false` keeps the mean difference (the instrument bias) in the nuisance estimate, so the filter also removes a systematic offset between the instruments. $\\alpha = 0.1$ is fixed here; the exercises show how to choose it without the test set.
+glsw = fit(patworks.preprocessing.GLSW(Mode="paired", Alpha=0.1, Center=false, NumComponents=10), ...
+    mp5Standards, Metadata=struct('XReference', m5Standards.X));
+fprintf("Attenuation of the %d nuisance directions: %s\n", numel(glsw.Attenuations), ...
+    mat2str(glsw.Attenuations.', 2));
+%%
+%[text] ## 4. Calibrate on filtered spectra and predict both instruments
+%[text] The PLS model is refitted on the filtered m5 calibration spectra. For deployment the fitted filter and the fitted model are chained into one pipeline, so a new spectrum from either instrument is filtered and predicted in one call. If the filter has done its job, the m5 and mp5 points now coincide.
+filtered = fit(template, glsw.transform(cal), cal.Y(:, 1));
+deployed = patworks.Pipeline.fromFittedSteps([{glsw}, filtered.Steps]);
+corrected = patworks.plot.predicted(deployed, m5Test, mp5Test, Names=["m5" "mp5"], ...
+    Title="GLSW-filtered model on both instruments");
 
-%% Public data, response units and provenance
-% The bundled corn study was measured at Cargill and supplied by Mike
-% Blackburn through Eigenvector. Rows are paired samples on m5, mp5 and
-% mp6. Here m5 supplies calibration and
-% mp5 is the instrument to which the procedure is applied. Moisture is the
-% first response, retained in dataset units rather than assumed percentages.
+prediction = [predict(raw, m5Test), predict(raw, mp5Test), ...
+    predict(deployed, m5Test), predict(deployed, mp5Test)];
+rmsep = sqrt(mean((prediction - m5Test.Y(:, 1)).^2, 1)).';
+table(["Unfiltered"; "GLSW"], rmsep([1; 3]), rmsep([2; 4]), ...
+    'VariableNames', ["Model", "RMSEP_m5", "RMSEP_mp5"])
+%[text] Read both columns. The mp5 error shows how much of the instrument effect the filter removed; the m5 error shows what the filter cost on the original instrument. GLSW assumes that the standards' differences are pure nuisance: if a nuisance direction also carries moisture information, shrinking it hurts both instruments, and the m5 error rises. With 20 test samples, differences of a few percent are within noise.
+%%
+%[text] ## Try this
+%[text] - Choose $\\alpha$ without the test set: for $\\alpha$ in `[0.01 0.03 0.1 0.3 1]` refit the filter and the model and compare the cross-validated error of the filtered calibration (folds over `cal`), or the RMS difference of filtered standards in a leave-one-standard-out loop.
+%[text] - Repeat with `Center=true`: the mean instrument difference is then left in the spectra. Which instrument's error changes?
+%[text] - Learn the filter from mp6 instead of mp5 and test on mp5. Does a filter for one instrument help with another?
+testBefore = sqrt(mean((mp5Test.X - m5Test.X).^2, 'all'));
+testAfter = sqrt(mean((glsw.transform(mp5Test.X) - glsw.transform(m5Test.X)).^2, 'all'));
+learnResult = struct('Name', "cornGLSWFiltering", 'Status', "passed", ...
+    'Metrics', struct('CalibrationRows', numel(calibration), 'StandardRows', numel(standards), ...
+        'TestRows', numel(test), 'Alpha', glsw.Alpha, 'PLSComponents', 3, ...
+        'NuisanceDirections', numel(glsw.Attenuations), 'UnfilteredMasterRMSE', rmsep(1), ...
+        'UnfilteredRMSE', rmsep(2), 'FilteredMasterRMSE', rmsep(3), 'FilteredRMSE', rmsep(4), ...
+        'TestRMSBefore', testBefore, 'TestRMSAfter', testAfter), ...
+    'Figures', [problem.Figure, differences.Figure, corrected.Figure], ...
+    'Rows', struct('Calibration', calibration, 'Standards', standards, 'Test', test), ...
+    'Models', struct('Raw', raw, 'Filtered', filtered, 'Filter', glsw, 'Deployed', deployed), ...
+    'Predictions', struct('Raw', prediction(:, 2), 'Filtered', prediction(:, 4), ...
+        'Master', prediction(:, 3)));
 
-data=patworks.datasets.loadStudy('corn');
-master=data.Blocks.m5; slave=data.Blocks.mp5; y=data.y(:); wavelength=data.XAxis;
-assert(size(master,1)==80 && isequal(size(master),size(slave)) && numel(y)==80, ...
-    'patworks:learn:CornPairing','Expected 80 paired corn samples.');
-
-%% Keep calibration, paired standards and test rows separate
-% Rows 1:40 fit regressors, 41:60 provide instrument differences, and 61:80
-% measure held-out error. No test spectra or responses select alpha or the
-% component count. This fixed row split illustrates the protocol; establish
-% representative, independent campaigns before using it operationally.
-
-calibration=(1:40).'; standards=(41:60).'; test=(61:80).';
-alpha=.1; components=3;
-
-%% Fit a bounded paired GLSW filter
-% Paired mode forms mp5-minus-m5 differences. Center=false includes the
-% mean difference in the nuisance second moment. ApplyMean=false applies the
-% SAME linear filter to both instruments. The filter is a weighting, not
-% a physical inverse of the instrument. Relative normalization divides
-% nuisance eigenvalues by their maximum, making alpha dimensionless in
-% this convention. Alpha is fixed here; small alpha attenuates more strongly.
-
-filterTemplate=patworks.preprocessing.GLSW( ...
-    Mode="paired",Alpha=alpha,Normalization="relative", ...
-    Center=false,ApplyMean=false,NumComponents=10);
-filter=filterTemplate.fit(slave(standards,:), ...
-    Metadata=struct('XReference',master(standards,:)));
-masterFiltered=filter.transform(master(calibration,:));
-
-%% Calibrate raw and filtered predictors using only calibration rows
-% Every point model contains its own fitted centering. Fixed three-component
-% native PLS keeps this comparison focused on the nuisance filter. For
-% tuning, place all response-driven choices inside training CV with NJobs=1;
-% independent standards can be a declared external calibration resource.
-% Never learn the filter from the held-out batch being evaluated.
-
-pointTemplate=patworks.Pipeline({patworks.preprocessing.StandardScaler(WithStd=false), ...
-    patworks.regression.PLS(NumComponents=components,Scale=false)});
-rawPoint=pointTemplate.fit(master(calibration,:),y(calibration));
-filteredPoint=pointTemplate.fit(masterFiltered,y(calibration));
-rawPrediction=rawPoint.predict(slave(test,:));
-filteredPrediction=filteredPoint.predict(filter.transform(slave(test,:)));
-masterPrediction=filteredPoint.predict(filter.transform(master(test,:)));
-rawRMSE=sqrt(mean((rawPrediction-y(test)).^2));
-filteredRMSE=sqrt(mean((filteredPrediction-y(test)).^2));
-masterRMSE=sqrt(mean((masterPrediction-y(test)).^2));
-rawDifferences=slave(standards,:)-master(standards,:);
-filteredDifferences=filter.transform(slave(standards,:))-filter.transform(master(standards,:));
-
-%% Inspect what the filter attenuates
-% The left panel displays only standards used to learn the filter. It is a
-% diagnostic, not independent evidence of predictive performance. Thin
-% nuisance factors avoid constructing a dense 700-by-700 filter matrix.
-
-learnFigures(end+1)=figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    'Visible','on','Name','Corn GLSW: paired nuisance information','Color','w', ...
-    'Position',[100 100 1200 480]);
-layout=tiledlayout(learnFigures(end),1,2,'TileSpacing','compact');
-ax=nexttile(layout);
-plot(ax,wavelength,sqrt(mean(rawDifferences.^2,1)),'Color',palette(1,:),'LineWidth',1.4);
-hold(ax,'on');
-plot(ax,wavelength,sqrt(mean(filteredDifferences.^2,1)),'Color',palette(2,:),'LineWidth',1.4);
-xlabel(ax,'Wavelength (nm)'); ylabel(ax,'RMS paired spectral difference');
-title(ax,'Standards-only diagnostic'); legend(ax,{'Raw','Both instruments filtered'},'Location','best');
-grid(ax,'on'); ax=nexttile(layout);
-scatter(ax,1:numel(filter.Attenuations),filter.Attenuations,65, ...
-    filter.Eigenvalues,'filled'); colormap(ax,continuous); colorbar(ax);
-xlabel(ax,'Retained nuisance direction'); ylabel(ax,'Multiplicative attenuation');
-title(ax,'Color: uncentered nuisance eigenvalue'); ylim(ax,[0 1.05]); grid(ax,'on');
-
-%% Evaluate held-out predictions with unchanged sample identity
-% The raw and filtered procedures use the same 20 test samples. The m5
-% result indicates same-instrument performance of the filtered calibration.
-% A lower standards discrepancy alone cannot establish a better regressor.
-
-learnFigures(end+1)=figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    'Visible','on','Name','Corn GLSW: independent prediction comparison','Color','w', ...
-    'Position',[100 100 1200 480]);
-layout=tiledlayout(learnFigures(end),1,2,'TileSpacing','compact');
-ax=nexttile(layout);
-scatter(ax,y(test),rawPrediction,48,palette(1,:),'o','DisplayName','Raw mp5'); hold(ax,'on');
-scatter(ax,y(test),filteredPrediction,48,palette(2,:),'s','DisplayName','GLSW mp5');
-limits=[min(y(test)),max(y(test))]; plot(ax,limits,limits,'k--','DisplayName','Identity');
-xlabel(ax,'Observed moisture (dataset units)'); ylabel(ax,'Predicted moisture (dataset units)');
-title(ax,'Fitted procedures on held-out rows'); legend(ax,'Location','best'); grid(ax,'on');
-ax=nexttile(layout); bars=bar(ax,[rawRMSE filteredRMSE masterRMSE],'FaceColor','flat');
-bars.CData=palette(1:3,:); xticks(ax,1:3); xticklabels(ax,{'Raw mp5','GLSW mp5','GLSW m5'});
-ylabel(ax,'Held-out RMSE (dataset units)'); title(ax,'Report every comparison'); grid(ax,'on');
-
-%% Interpretation: nuisance attenuation can remove analyte signal
-% GLSW encodes a scientific assumption: measured paired differences identify
-% unwanted variation. Real sample chemistry, pairing errors or unrelated
-% changes in standards can violate it. Strong weighting can remove useful
-% moisture information too. These errors describe this fixed split; they
-% are not a guarantee for a new instrument, campaign or response.
-
-patworks.internal.learn.styleFigures(learnFigures);
-learnMetrics=struct('CalibrationRows',40,'StandardRows',20,'TestRows',20, ...
-    'Channels',size(master,2),'Alpha',alpha,'PLSComponents',components, ...
-    'NuisanceDirections',numel(filter.Attenuations),'UnfilteredRMSE',rawRMSE, ...
-    'FilteredRMSE',filteredRMSE,'FilteredMasterRMSE',masterRMSE, ...
-    'StandardRMSBefore',sqrt(mean(rawDifferences.^2,'all')), ...
-    'StandardRMSAfter',sqrt(mean(filteredDifferences.^2,'all')));
-
-%% Exercises and fitted handoff
-% Use standards-only or nested development validation to compare a small
-% alpha grid. Compare paired centering conventions explicitly. Repeat on
-% mp6 without claiming that an alpha selected for mp5 must transfer.
-% Deployment retains BOTH Filter and Filtered; call transform, then predict.
-
-clear learnCleanup
-learnResult=struct('Name',"cornGLSWFiltering",'Status',"passed", ...
-    'Metrics',learnMetrics,'Figures',learnFigures, ...
-    'Rows',struct('Calibration',calibration,'Standards',standards,'Test',test), ...
-    'Models',struct('Raw',rawPoint,'Filtered',filteredPoint,'Filter',filter), ...
-    'Predictions',struct('Raw',rawPrediction,'Filtered',filteredPrediction,'Master',masterPrediction));
-disp(learnMetrics)
+%[appendix]{"version":"1.0"}
+%---
+%[metadata:view]
+%   data: {"layout":"inline"}
+%---

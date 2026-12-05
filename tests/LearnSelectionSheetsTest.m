@@ -15,7 +15,7 @@ classdef LearnSelectionSheetsTest < matlab.unittest.TestCase
     methods (Test)
         function eachSourceHasASectionedEducationalNarrative(testCase,sheet)
             source=fileread(sourceFile(sheet));
-            testCase.verifyGreaterThanOrEqual(numel(regexp(source,'(?m)^%% ','match')),8);
+            testCase.verifyGreaterThanOrEqual(numel(regexp(source,'(?m)^(%% |%\[text\] ## )','match')),8);
             testCase.verifyNotEmpty(regexp(source,'(?mi)^%.*exercise','once'));
             testCase.verifyNotEmpty(regexp(source,'(?mi)^%.*(interpret|assumption|limitation)','once'));
             testCase.verifyEmpty(regexp(source, ...
