@@ -172,7 +172,7 @@ end
 
 function source = sheetFile(name)
     root = fileparts(fileparts(mfilename('fullpath')));
-    source = fullfile(root,'examples','learn','source',name+".m");
+    source = fullfile(root,'examples','learn',name+".m");
 end
 
 function sheet = executeSheet(testCase,name)

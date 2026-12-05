@@ -32,7 +32,7 @@ employer or third-party restricted material (see CONTRIBUTING.md).
 - Anything that learns from data (centering, scaling, scatter correction,
   variable selection, tuning) is fitted inside training splits only.
 - Path discipline: `patworks.setup` adds only the repository root. Never use
-  `addpath(genpath(...))`, never add `+patworks` or `examples/learn/source`,
+  `addpath(genpath(...))`, never add `+patworks`,
   never call `restoredefaultpath`, never save `pathdef.m`.
 - Public API changes also update `+patworks/Contents.m`,
   `functionSignatures.json`, the relevant `docs/` guide, `CHANGELOG.md`, and

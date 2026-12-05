@@ -40,9 +40,9 @@ install it or publish it.
    displays the PLS component selection plot and returns the external RMSEP.
 
 MATLAB registers the add-on paths and restores them at startup. The installer
-maps the toolbox root, `examples` and `examples/learn`. Readable Learn sources,
-`docs`, `skills` and `third_party` are included without their own path entries.
-Do not add `+package` folders or `examples/learn/source` directly to the path.
+maps the toolbox root, `examples` and `examples/learn`. `docs`, `skills` and
+`third_party` are included without their own path entries. Do not add
+`+package` folders directly to the path.
 
 When switching from a checkout, remove its old path entry and work from a
 different Current Folder; MATLAB prioritizes the Current Folder over add-ons.
@@ -52,9 +52,10 @@ Check the active copy with `which patworks.Pipeline -all` and
 ## Use a source checkout
 
 Add only the checkout root, then call `patworks.setup`. Add `examples` and
-`examples/learn` when opening demonstrations or live sheets. The readable
-companions under `examples/learn/source` share names with the `.mlx` files
-and should not be added to the same execution path.
+`examples/learn` when opening demonstrations or Learn sheets. Each Learn
+sheet is one plain-text Live Script (`examples/learn/<name>.m`): it opens in
+the Live Editor with formatted text and inline figures, and runs like any
+script.
 
 ```matlab
 patworks.setup
@@ -94,10 +95,8 @@ fermentation CSV loaders retain table/matrix outputs. Authors and source
 terms are in [the study notice](../third_party/PUBLIC_STUDIES_NOTICE.md).
 No vendor DataSet classes or external engine source are packaged.
 
-All 19 Learn source/live pairs run without external vendor installations.
-Readable-source and rebuilt-live checks are separate release gates; see
-[Learn status](LEARN_PORT.md). Source migration does not certify an older
-`.mlx` file or an already installed earlier toolbox.
+All Learn sheets run without external vendor installations; see
+[Learn status](LEARN_PORT.md).
 
 ## Earlier versions
 

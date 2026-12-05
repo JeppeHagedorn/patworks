@@ -104,7 +104,7 @@ end
 
 function file=sourceFile(name)
     root=fileparts(fileparts(mfilename('fullpath')));
-    file=fullfile(root,'examples','learn','source',string(name)+".m");
+    file=fullfile(root,'examples','learn',string(name)+".m");
 end
 function proof=runStudy(name,fresh)
     if nargin<2, fresh=false; end

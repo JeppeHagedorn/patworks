@@ -16,7 +16,7 @@ before it is merged.
    patworks.setup        % adds only the repository root to the path
    ```
 
-   Never add `+patworks` or `examples/learn/source` to the path, never use
+   Never add `+patworks` to the path, never use
    `addpath(genpath(...))`, and never save a `pathdef.m`. Tests and tools
    restore the caller's path themselves.
 

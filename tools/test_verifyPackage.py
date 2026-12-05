@@ -170,7 +170,6 @@ class PackageVerificationTest(unittest.TestCase):
 
     def test_folder_definitions_reject_escape_extra_paths_and_java(self):
         for folder in [dict(path="../escape", languages=["matlab"]),
-                       dict(path="examples/learn/source", languages=["matlab"]),
                        dict(path="examples", languages=["java"])]:
             with self.subTest(folder=folder):
                 original = deepcopy(self.definition["folders"])

@@ -30,7 +30,7 @@ end
 
 function verifyIndependentBody(testCase,name)
     scopeTestRoot=fileparts(fileparts(mfilename('fullpath')));
-    scopeTestFile=fullfile(scopeTestRoot,'examples','learn','source', ...
+    scopeTestFile=fullfile(scopeTestRoot,'examples','learn', ...
         string(name)+".m");
     scopeTestBody=fileread(scopeTestFile);
     firstLocal=regexp(scopeTestBody,'(?m)^function(?:\s|$)','start','once');

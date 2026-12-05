@@ -85,7 +85,7 @@ function report = buildToolbox(settings)
         platforms.Mac=platforms.Maci64;platforms=rmfield(platforms,'Maci64');
     end
     options.SupportedPlatforms=platforms;
-    guide = fullfile(stage,'examples','learn','exploreDatasets.mlx');
+    guide = fullfile(stage,'examples','learn','exploreDatasets.m');
     if isfile(guide)
         options.ToolboxGettingStartedGuide = guide;
     end

@@ -19,7 +19,7 @@ description: Use PATworks MATLAB (R2026b) for spectral preprocessing, independen
 
 ## Locate the toolbox and contract
 
-Find `patworks.setup` with MATLAB `which`; the parent of `+patworks` is `toolboxRoot`. For a source checkout, add only the folder containing `+patworks` to the path, then call `patworks.setup`. Use a single active copy (`which('patworks.Pipeline','-all')`). Never use `addpath(genpath(...))`, `import patworks.*`, unqualified `setup`, or add `+package` or `examples/learn/source` folders to the MATLAB path.
+Find `patworks.setup` with MATLAB `which`; the parent of `+patworks` is `toolboxRoot`. For a source checkout, add only the folder containing `+patworks` to the path, then call `patworks.setup`. Use a single active copy (`which('patworks.Pipeline','-all')`). Never use `addpath(genpath(...))`, `import patworks.*`, unqualified `setup`, or add `+package` folders to the MATLAB path.
 
 PATworks targets **MATLAB R2026b** using native `patworks.*` implementations (there is no `chemotools.*` package or external PLS_Toolbox / DataSet / Python runtime dependency). Serial native methods run in base MATLAB; Parallel Computing Toolbox enables automatic bounded `parfor` scheduling (`NJobs="auto"`, capped at 6 workers; pass `NJobs=1` or `[]` for strict serial execution — see `docs/PARALLEL_EXECUTION.md`); Statistics and Machine Learning Toolbox enables optional `MatlabEstimator`, DoE, and explanation bridges. Check local `help patworks.<namespace>.<name>` on the active copy before guessing options.
 

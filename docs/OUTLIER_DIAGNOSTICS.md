@@ -105,8 +105,8 @@ also passed on two thread workers and two process workers, including a
 worker call that correctly used serial nested execution.
 
 The three-figure generated-data demo passed and its plots were visually
-reviewed. The enhanced `beerInnerRelations` Learn source and rebuilt clean
-`.mlx` passed independently with identical metrics. Local evidence and
+reviewed. The enhanced `beerInnerRelations` Learn sheet passed with the same
+metrics. Local evidence and
 source hashes are recorded in `artifacts/outlier_diagnostics/VALIDATION.json`.
 These features are included in
 [PATworks 0.12.0](../release/0.12.0/PATworks_MATLAB_0.12.0.mltbx).

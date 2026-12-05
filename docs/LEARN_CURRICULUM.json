@@ -16,14 +16,13 @@
       "Title": "Choose and fit spectral preprocessing",
       "Track": "Beer",
       "Dataset": "beer",
-      "Source": "examples/learn/source/beerPreprocessing.m",
-      "LiveScript": "examples/learn/beerPreprocessing.mlx",
       "PLSDemos": [
         "dems/snvdemo.m",
         "dems/savgoldemo.m",
         "dems/emscorrdemo.m"
       ],
-      "Objective": "Fit scatter references inside each fold; compare recipes fairly."
+      "Objective": "Fit scatter references inside each fold; compare recipes fairly.",
+      "File": "examples/learn/beerPreprocessing.m"
     },
     {
       "Number": 2,
@@ -31,14 +30,13 @@
       "Title": "Build and validate a beer PLS calibration",
       "Track": "Beer",
       "Dataset": "beer",
-      "Source": "examples/learn/source/beerPLSCalibration.m",
-      "LiveScript": "examples/learn/beerPLSCalibration.mlx",
       "PLSDemos": [
         "dems/plsdemo.m",
         "dems/choosecompdemo.m",
         "dems/crossvaldemo.m"
       ],
-      "Objective": "Separate apparent, out-of-fold and held-out prediction error."
+      "Objective": "Separate apparent, out-of-fold and held-out prediction error.",
+      "File": "examples/learn/beerPLSCalibration.m"
     },
     {
       "Number": 3,
@@ -46,13 +44,12 @@
       "Title": "Read the inner relations of PLS components",
       "Track": "Beer",
       "Dataset": "beer",
-      "Source": "examples/learn/source/beerInnerRelations.m",
-      "LiveScript": "examples/learn/beerInnerRelations.mlx",
       "PLSDemos": [
         "dems/plsdemo.m",
         "dems/plotscoresdemo.m"
       ],
-      "Objective": "Interpret sequential response scores and fitted calibration relations."
+      "Objective": "Interpret sequential response scores and fitted calibration relations.",
+      "File": "examples/learn/beerInnerRelations.m"
     },
     {
       "Number": 4,
@@ -60,13 +57,12 @@
       "Title": "Trace influential beer spectra to wavelengths",
       "Track": "Beer",
       "Dataset": "beer",
-      "Source": "examples/learn/source/beerInfluenceDiagnostics.m",
-      "LiveScript": "examples/learn/beerInfluenceDiagnostics.mlx",
       "PLSDemos": [
         "dems/plsdemo.m",
         "dems/plotscoresdemo.m"
       ],
-      "Objective": "Connect original sample identity, leverage and residual contributions."
+      "Objective": "Connect original sample identity, leverage and residual contributions.",
+      "File": "examples/learn/beerInfluenceDiagnostics.m"
     },
     {
       "Number": 5,
@@ -74,13 +70,12 @@
       "Title": "Validate the complete interval PLS search",
       "Track": "Beer",
       "Dataset": "beer",
-      "Source": "examples/learn/source/beerIntervalSelection.m",
-      "LiveScript": "examples/learn/beerIntervalSelection.mlx",
       "PLSDemos": [
         "dems/iplsdemo.m",
         "dems/crossvaldemo.m"
       ],
-      "Objective": "Repeat interval and component selection inside outer validation."
+      "Objective": "Repeat interval and component selection inside outer validation.",
+      "File": "examples/learn/beerIntervalSelection.m"
     },
     {
       "Number": 6,
@@ -88,13 +83,12 @@
       "Title": "Assess interval selection stability",
       "Track": "Beer",
       "Dataset": "beer",
-      "Source": "examples/learn/source/beerSelectionStability.m",
-      "LiveScript": "examples/learn/beerSelectionStability.mlx",
       "PLSDemos": [
         "dems/iplsdemo.m",
         "dems/ensembledemo.m"
       ],
-      "Objective": "Distinguish repeated selection frequency from statistical significance."
+      "Objective": "Distinguish repeated selection frequency from statistical significance.",
+      "File": "examples/learn/beerSelectionStability.m"
     },
     {
       "Number": 7,
@@ -102,13 +96,12 @@
       "Title": "Calibrate honest prediction intervals",
       "Track": "Beer",
       "Dataset": "beer",
-      "Source": "examples/learn/source/beerPredictionIntervals.m",
-      "LiveScript": "examples/learn/beerPredictionIntervals.mlx",
       "PLSDemos": [
         "dems/plsdemo.m",
         "dems/ensembledemo.m"
       ],
-      "Objective": "Keep proper training, conformal calibration and test samples separate."
+      "Objective": "Keep proper training, conformal calibration and test samples separate.",
+      "File": "examples/learn/beerPredictionIntervals.m"
     },
     {
       "Number": 8,
@@ -116,12 +109,11 @@
       "Title": "Transfer a corn calibration between instruments",
       "Track": "Corn",
       "Dataset": "corn",
-      "Source": "examples/learn/source/cornCalibrationTransfer.m",
-      "LiveScript": "examples/learn/cornCalibrationTransfer.mlx",
       "PLSDemos": [
         "dems/caltransferdemo.m"
       ],
-      "Objective": "Fit target-to-source maps using disjoint paired standards."
+      "Objective": "Fit target-to-source maps using disjoint paired standards.",
+      "File": "examples/learn/cornCalibrationTransfer.m"
     },
     {
       "Number": 9,
@@ -129,12 +121,11 @@
       "Title": "Filter paired instrument differences with GLSW",
       "Track": "Corn",
       "Dataset": "corn",
-      "Source": "examples/learn/source/cornGLSWFiltering.m",
-      "LiveScript": "examples/learn/cornGLSWFiltering.mlx",
       "PLSDemos": [
         "dems/glswdemo.m"
       ],
-      "Objective": "Learn nuisance directions from standards and reuse the fitted filter."
+      "Objective": "Learn nuisance directions from standards and reuse the fitted filter.",
+      "File": "examples/learn/cornGLSWFiltering.m"
     },
     {
       "Number": 10,
@@ -142,12 +133,11 @@
       "Title": "Fuse aligned corn instrument blocks",
       "Track": "Corn",
       "Dataset": "corn",
-      "Source": "examples/learn/source/cornMultiblockFusion.m",
-      "LiveScript": "examples/learn/cornMultiblockFusion.mlx",
       "PLSDemos": [
         "dems/multiblockdemo.m"
       ],
-      "Objective": "Preserve sample identity while fitting block scaling on training rows."
+      "Objective": "Preserve sample identity while fitting block scaling on training rows.",
+      "File": "examples/learn/cornMultiblockFusion.m"
     },
     {
       "Number": 11,
@@ -155,13 +145,12 @@
       "Title": "Compare fluorescence tensor models",
       "Track": "Multiway",
       "Dataset": "dorrit",
-      "Source": "examples/learn/source/fluorescenceMultiwayModels.m",
-      "LiveScript": "examples/learn/fluorescenceMultiwayModels.mlx",
       "PLSDemos": [
         "dems/parafacdemo.m",
         "dems/mpcademo.m"
       ],
-      "Objective": "Respect the sample mode and compare held-out tensor reconstruction."
+      "Objective": "Respect the sample mode and compare held-out tensor reconstruction.",
+      "File": "examples/learn/fluorescenceMultiwayModels.m"
     },
     {
       "Number": 12,
@@ -169,13 +158,12 @@
       "Title": "Monitor a fitted calibration across instrument cohorts",
       "Track": "Corn",
       "Dataset": "corn",
-      "Source": "examples/learn/source/cornDeploymentMonitoring.m",
-      "LiveScript": "examples/learn/cornDeploymentMonitoring.mlx",
       "PLSDemos": [
         "dems/mpcademo.m",
         "dems/plsdemo.m"
       ],
-      "Objective": "Reuse reference distributions without treating cohorts as a time series."
+      "Objective": "Reuse reference distributions without treating cohorts as a time series.",
+      "File": "examples/learn/cornDeploymentMonitoring.m"
     },
     {
       "Number": 13,
@@ -183,13 +171,12 @@
       "Title": "Plan a response-surface experiment",
       "Track": "DoE",
       "Dataset": "simulated",
-      "Source": "examples/learn/source/experimentalDesignPlanning.m",
-      "LiveScript": "examples/learn/experimentalDesignPlanning.mlx",
       "PLSDemos": [
         "dems/factdesdemo.m",
         "dems/doptimaldemo.m"
       ],
-      "Objective": "Use physical bounds, replicated runs and explicitly simulated responses."
+      "Objective": "Use physical bounds, replicated runs and explicitly simulated responses.",
+      "File": "examples/learn/experimentalDesignPlanning.m"
     },
     {
       "Number": 14,
@@ -197,13 +184,12 @@
       "Title": "Quantify bootstrap bands, resampling regimes and JaB+ intervals",
       "Track": "Beer",
       "Dataset": "beer",
-      "Source": "examples/learn/source/beerBootstrapUncertainty.m",
-      "LiveScript": "examples/learn/beerBootstrapUncertainty.mlx",
       "PLSDemos": [
         "dems/plsdemo.m",
         "dems/ensembledemo.m"
       ],
-      "Objective": "Contrast pointwise BCa vs simultaneous sup-t bands, wild/block resampling, and finite 95% QueryX Jackknife+-after-Bootstrap intervals."
+      "Objective": "Contrast pointwise BCa vs simultaneous sup-t bands, wild/block resampling, and finite 95% QueryX Jackknife+-after-Bootstrap intervals.",
+      "File": "examples/learn/beerBootstrapUncertainty.m"
     },
     {
       "Number": 15,
@@ -211,14 +197,13 @@
       "Title": "Screen preprocessing and variable-selection pipelines without leakage",
       "Track": "Beer",
       "Dataset": "beer",
-      "Source": "examples/learn/source/beerPipelineScreening.m",
-      "LiveScript": "examples/learn/beerPipelineScreening.mlx",
       "PLSDemos": [
         "dems/plsdemo.m",
         "dems/iplsdemo.m",
         "dems/crossvaldemo.m"
       ],
-      "Objective": "Screen combinatorial preprocessing and wavelength grids with fold-isolated prefixes, compare filter-vs-cut stage order, read the RMSECV/RMSEC Pareto ratio cloud, and verify standalone reconstruction parity."
+      "Objective": "Screen combinatorial preprocessing and wavelength grids with fold-isolated prefixes, compare filter-vs-cut stage order, read the RMSECV/RMSEC Pareto ratio cloud, and verify standalone reconstruction parity.",
+      "File": "examples/learn/beerPipelineScreening.m"
     }
   ]
 }

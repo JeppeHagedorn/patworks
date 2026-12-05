@@ -191,19 +191,15 @@ function report = verifyAddonLifecycle(previousPackage,currentPackage,options)
         entries=string(strsplit(path,pathsep));
         examplesPresent=any(strcmpi(entries,installedExamples));
         learnPresent=any(strcmpi(entries,fullfile(installedExamples,'learn')));
-        sourceRoot=string(fullfile(installedExamples,'learn','source'));
-        sourcePresent=any(strcmpi(entries,sourceRoot) | ...
-            startsWith(entries,sourceRoot+filesep,IgnoreCase=ispc));
-        if options.ExamplesOnPath && (~examplesPresent || ~learnPresent || sourcePresent)
+        if options.ExamplesOnPath && (~examplesPresent || ~learnPresent)
             error('patworks:addonLifecycle:PublicPathMapping', ...
-                'Public examples/Learn must be mapped, with source companions excluded.');
+                'Public examples/Learn must be mapped.');
         elseif ~options.ExamplesOnPath && examplesPresent
             error('patworks:addonLifecycle:ExamplesOnDefaultPath', ...
                 'The installed toolbox must not add examples to the default path.');
         end
         report.PublicExamplesOnDefaultPath=examplesPresent;
         report.LearnOnDefaultPath=learnPresent;
-        report.SourceCompanionsOnDefaultPath=sourcePresent;
         beforeIntroPath = path;
         starter = patworks.GettingStarted;
         assert(strcmp(path,beforeIntroPath), ...
