@@ -25,7 +25,7 @@ function result = demoSNV(options)
     % @end
     axRaw.Tag = 'SNVRaw';
     formatAxes(axRaw,'Raw held-out scans','Intensity (a.u.)');
-    subtitle(axRaw,sprintf('%d scans from %d specimens',size(raw,1),numel(unique(d.Test.Groups))));
+    greySubtitle(axRaw,sprintf('%d scans from %d specimens',size(raw,1),numel(unique(d.Test.Groups))));
     demoSupport.observe(mode,fig);
 
     demoSupport.reviewStep(mode,2,"Compare two scans of one specimen", ...
@@ -90,8 +90,17 @@ function result = demoSNV(options)
 end
 
 function formatAxes(ax,heading,yLabel)
+    % House style: left-aligned bold title, units in both axis labels.
     patworks.plotting.internal.styleAxes(ax,Mode="spectral");
-    title(ax,heading); xlabel(ax,'Wavelength (nm)'); ylabel(ax,yLabel);
+    title(ax,heading,'FontWeight','bold');
+    ax.TitleHorizontalAlignment = 'left';
+    xlabel(ax,'Wavelength (nm)'); ylabel(ax,yLabel);
+end
+
+function greySubtitle(ax,text)
+    % The subtitle names the data in grey under the title.
+    handle = subtitle(ax,text);
+    handle.Color = [0.38 0.38 0.38];
 end
 
 function selectPair(rawAxes,rawLines,snvAxes,snvLines,group,id)
@@ -112,6 +121,6 @@ function markPair(ax,lines,group,id)
     ax.Children = [selected(:);other(:)];
     lines(rows(2)).LineStyle = '--';
     gap = sqrt(mean((lines(rows(1)).YData-lines(rows(2)).YData).^2));
-    subtitle(ax,sprintf('Specimen %d  |  solid %d, dashed %d  |  RMS gap %.3g', ...
+    greySubtitle(ax,sprintf('Specimen %d  |  solid %d, dashed %d  |  RMS gap %.3g', ...
         id,rows(1),rows(2),gap));
 end
