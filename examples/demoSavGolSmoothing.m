@@ -2,7 +2,7 @@ function result = demoSavGolSmoothing(options)
     %demoSavGolSmoothing - Compare smoothing windows and peak preservation
     %   RESULT = demoSavGolSmoothing compares two windows with clean truth.
     %
-    %   RESULT = demoSavGolSmoothing(Visible='off') hides the figure.
+    %   RESULT = demoSavGolSmoothing(Visible='off') hides the figures.
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
@@ -11,26 +11,28 @@ function result = demoSavGolSmoothing(options)
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
     end
-    demoSupport.reviewStep(options.PauseBetweenSteps,1,"Compare smoothing windows and peak preservation", ...
+    mode = options.PauseBetweenSteps;
+    demoSupport.reviewStep(mode,1,"Compare smoothing windows and peak preservation", ...
         "Zoom in on the narrow band near 1530 nm. Compare the noisy apex and shoulders with the clean trace before choosing a smoothing window.");
     % @demo 1
     d = demoSupport.makeSpectra();
-    inputFigure = demoSupport.plotInput(d.Axis,[d.Test.Noisy(1,:);d.Test.Clean(1,:)], ...
-        "The noisy scan and its simulated clean counterpart","Wavelength (nm)","Intensity (a.u.)",options.Visible,["Observed","Clean truth"]);
+    band = [1470 1590];
+    scan = wavelengthData(d.Axis,[d.Test.Noisy(1,:); d.Test.Clean(1,:)]);
+    inputPlot = patworks.plot.spectra(scan.window(band(1),band(2)), ColorBy=["Observed" "Clean truth"], ...
+        Title="Narrow band before smoothing", Subtitle="Held-out scan 1 and its simulated clean spectrum", ...
+        Visible=options.Visible);
     % @end
-    xlim(inputFigure.CurrentAxes,[1470 1590]);
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(mode,inputPlot.Figure);
+
+    demoSupport.reviewStep(mode,2,"Smooth the narrow band with seven channels", ...
+        "At 1530 nm, compare the smoothed apex and shoulders with the clean reference. Look for residual high-frequency noise.");
     windows = [7 21];
     errors = zeros(1,2);
-    demoSupport.reviewStep(options.PauseBetweenSteps,2,"Smooth the narrow band with seven channels", ...
-        "At 1530 nm, compare the smoothed apex and shoulders with the clean reference. Look for residual high-frequency noise.");
-    fig = demoSupport.newFigure('SavGol smoothing: noise versus peak shape',Visible=options.Visible);
-    patworks.plotting.internal.lightFigure(fig);
-    layout = tiledlayout(fig,1,2,'TileSpacing','compact','Padding','compact');
-    for index=1:2
+    figures = gobjects(1,2);
+    for index = 1:2
         if index==2
-            demoSupport.observe(options.PauseBetweenSteps,fig);
-            demoSupport.reviewStep(options.PauseBetweenSteps,3,"Widen the window to 21 channels", ...
+            demoSupport.observe(mode,figures(1));
+            demoSupport.reviewStep(mode,3,"Widen the window to 21 channels", ...
                 "Compare the same peak with the seven-channel result. What happened to the noise, height and width?");
         end
         % @demo 2 3
@@ -40,18 +42,25 @@ function result = demoSavGolSmoothing(options)
         corrected = fitted.transform(d.Test.Noisy);
         errors(index) = sqrt(mean((corrected-d.Test.Clean).^2,'all'));
         % @end
-        ax = nexttile(layout); patworks.plotting.internal.styleAxes(ax,Mode="spectral");
-        plot(ax,d.Axis,[d.Test.Noisy(1,:);d.Test.Clean(1,:);corrected(1,:)].');
-        xlim(ax,[1470 1590]); xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Intensity');
-        title(ax,sprintf('Narrow peak: window %d, degree 2',windows(index)));
-        patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Noisy','Clean truth','Smoothed','Location','best'));
+        % Same scan, same zoom: observed, clean truth and the smoothed curve.
+        comparison = wavelengthData(d.Axis,[d.Test.Noisy(1,:); d.Test.Clean(1,:); corrected(1,:)]);
+        smoothedPlot = patworks.plot.spectra(comparison.window(band(1),band(2)), ...
+            ColorBy=["Observed" "Clean truth" "Smoothed"], ...
+            Title=sprintf("Savitzky-Golay window %d, degree 2",windows(index)), ...
+            Subtitle=sprintf("Held-out scan 1  ·  RMSE to clean truth over all test scans %.3g",errors(index)), ...
+            Visible=options.Visible);
+        figures(index) = smoothedPlot.Figure;
     end
     metrics = struct('WindowLengths',windows,'HeldOutRMSE',errors, ...
         'UnsmoothedRMSE',sqrt(mean((d.Test.Noisy-d.Test.Clean).^2,'all')));
-    result = demoSupport.result(mfilename,fig,metrics, ...
+    result = demoSupport.result(mfilename,[inputPlot.Figure figures],metrics, ...
         'A larger window reduces noise but can distort narrow peaks; settings depend on the spectral grid.');
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
-    if demoSupport.showSteps(options.PauseBetweenSteps)
+    if demoSupport.showSteps(mode)
         disp(result.Metrics);
     end
+end
+
+function data = wavelengthData(wavelength,X)
+    %wavelengthData - Synthetic spectra (one per row) on their wavelength axis
+    data = patworks.SpectralData(X,Axis=wavelength,AxisName="Wavelength",AxisUnits="nm",Name="synthetic");
 end
