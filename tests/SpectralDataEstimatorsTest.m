@@ -29,7 +29,7 @@ classdef SpectralDataEstimatorsTest < matlab.unittest.TestCase
             for k = 1:numel(expected)
                 message = sprintf('%s output %d differs.', estimator, k);
                 if isnumeric(expected{k})
-                    testCase.verifyEqual(actual{k}, expected{k}, AbsTol=1e-12, message);
+                    testCase.verifyEqual(actual{k}, expected{k}, message, AbsTol=1e-12);
                 else
                     testCase.verifyEqual(actual{k}, expected{k}, message);
                 end
