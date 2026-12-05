@@ -127,11 +127,19 @@ classdef PlotApiTest < matlab.unittest.TestCase
             yhat = predict(testCase.Model, test);
             testCase.verifyEqual(h.Info.Metrics.RMSE(2), sqrt(mean((yhat - test.Y).^2)), RelTol=1e-12);
             testCase.verifyEqual(h.Info.Metrics.Bias(2), mean(yhat - test.Y), AbsTol=1e-12);
+            residual = yhat - test.Y;
+            testCase.verifyEqual(h.Info.Metrics.SEP(2), std(residual), RelTol=1e-12);
+            line = polyfit(test.Y, yhat, 1);
+            testCase.verifyEqual(h.Info.Metrics.Slope(2), line(1), RelTol=1e-10);
+            fitted = polyval(line, test.Y);
+            testCase.verifyEqual(h.Info.Metrics.Syx(2), sqrt(sum((yhat - fitted).^2) / (numel(yhat) - 2)), RelTol=1e-10);
+            testCase.verifyEqual(numel(splitlines(string(h.Graphics.Metrics.String))), 4);
             testCase.verifyEqual(height(h.Data), d.NumSamples);
             testCase.verifyEqual(h.Axes.XLim, h.Axes.YLim);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Reference API (mg)");
             card = string(h.Graphics.Metrics.String);
             testCase.verifyTrue(any(contains(card, "RMSEP")) && any(contains(card, "mg")));
+            testCase.verifyTrue(any(contains(card, "SEP")) && any(contains(card, "Slope")) && any(contains(card, "Syx")));
         end
 
         function predictedSkipsMissingReferences(testCase)

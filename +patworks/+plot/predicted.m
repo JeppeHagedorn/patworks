@@ -2,7 +2,9 @@ function h = predicted(model, data, more, options)
     %predicted - Plot predicted against reference values
     %   H = patworks.plot.predicted(MODEL,D) predicts the SpectralData D with
     %   MODEL and plots prediction against reference, with the 1:1 line and
-    %   a metrics card (RMSE, R², bias, in the response units).
+    %   a metrics card per set: RMSE, SEP and bias on the first line, R²,
+    %   slope and Syx on the second (patworks.regression.internal.
+    %   predictionMetrics; errors in the response units).
     %
     %   H = patworks.plot.predicted(MODEL,CAL,TEST) overlays two sets, for
     %   example calibration and an external test set. Sets are named by
@@ -16,7 +18,8 @@ function h = predicted(model, data, more, options)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample (Set, SampleID, Reference, Predicted,
-    %   Residual); H.Info.Metrics has one row per set.
+    %   Residual); H.Info.Metrics has one row per set with N, RMSE, SEP,
+    %   Bias, R2, Slope, Intercept and Syx.
     %
     %   Example:
     %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
@@ -48,8 +51,8 @@ function h = predicted(model, data, more, options)
     end
 
     rows = cell(numel(sets), 1);
-    metrics = table('Size', [0 6], 'VariableTypes', ["string","string","double","double","double","double"], ...
-        'VariableNames', ["Set","Metric","N","RMSE","R2","Bias"]);
+    metrics = table('Size', [0 10], 'VariableTypes', ["string","string", repmat("double", 1, 8)], ...
+        'VariableNames', ["Set","Metric","N","RMSE","SEP","Bias","R2","Slope","Intercept","Syx"]);
     for k = 1:numel(sets)
         d = sets{k};
         prediction = predict(model, d);
@@ -60,10 +63,9 @@ function h = predicted(model, data, more, options)
         rows{k} = table(repmat(names(k), nnz(keep), 1), string(d.SampleID(keep)), reference(keep), ...
             prediction(keep), residual(keep), ...
             'VariableNames', {'Set','SampleID','Reference','Predicted','Residual'});
-        e = residual(keep);
-        ss = sum((reference(keep) - mean(reference(keep))).^2);
-        metrics(end+1, :) = {names(k), metricName(names(k)), nnz(keep), sqrt(mean(e.^2)), ...
-            1 - sum(e.^2) / ss, mean(e)}; %#ok<AGROW>
+        s = patworks.regression.internal.predictionMetrics(reference(keep), prediction(keep));
+        metrics(end+1, :) = {names(k), metricName(names(k)), s.NumSamples, s.RMSE, s.SEP, ...
+            s.Bias, s.R2, s.Slope, s.Intercept, s.Syx}; %#ok<AGROW>
     end
     data = vertcat(rows{:});
 
@@ -85,15 +87,15 @@ function h = predicted(model, data, more, options)
     xlim(ax, limits); ylim(ax, limits);
     daspect(ax, [1 1 1]);
 
-    card = strings(height(metrics), 1);
+    % Two lines per set keep two sets within the four-line card limit.
+    card = strings(2 * height(metrics), 1);
+    fmt = @(v) patworks.plot.internal.formatValue(v);
+    withUnits = @(v) fmt(v) + unitSuffix(units);
     for k = 1:height(metrics)
-        rmse = patworks.plot.internal.formatValue(metrics.RMSE(k));
-        if strlength(units) > 0
-            rmse = rmse + " " + units;
-        end
-        card(k) = sprintf("%s %s  ·  R² %s  ·  Bias %s", metrics.Metric(k), rmse, ...
-            patworks.plot.internal.formatValue(metrics.R2(k)), ...
-            patworks.plot.internal.formatValue(metrics.Bias(k)));
+        card(2*k - 1) = sprintf("%s %s  ·  SEP %s  ·  Bias %s", metrics.Metric(k), ...
+            withUnits(metrics.RMSE(k)), withUnits(metrics.SEP(k)), withUnits(metrics.Bias(k)));
+        card(2*k) = sprintf("   R² %s  ·  Slope %s  ·  Syx %s", fmt(metrics.R2(k)), ...
+            fmt(metrics.Slope(k)), withUnits(metrics.Syx(k)));
     end
     graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
     graphics.Legend = [];
@@ -112,6 +114,13 @@ function h = predicted(model, data, more, options)
         "Reference " + responseText, "Predicted " + responseText);
     info = struct('Metrics', metrics, 'Limits', limits, 'Response', r);
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function text = unitSuffix(units)
+    text = "";
+    if strlength(units) > 0
+        text = " " + units;
+    end
 end
 
 function name = setName(d, k, supplied)

@@ -124,7 +124,9 @@ The house style (`docs/VISUAL_STYLE.md`) applies, tightened:
 - **Limits and reference lines:** coral dashed for statistical limits, grey
   dotted for zero and 1:1 lines, never more than two limit lines per plot.
 - **Metrics card** (bottom right, never over data): at most four lines, three
-  significant figures, e.g. `RMSECV 1.84 mg · R² 0.962 · Bias −0.03 · 5 LV`.
+  significant figures, errors in response units. Prediction plots use two
+  lines per set: `RMSEP 1.84 mg · SEP 1.80 mg · Bias −0.03 mg` and
+  `R² 0.962 · Slope 0.981 · Syx 1.71 mg` (from `predictionMetrics`).
 - **Legends** only when there is more than one series; colorbars always
   labelled with name and units.
 - **Data tips** show `SampleID`, the plotted values and any `ColorBy` value.
