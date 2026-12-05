@@ -1,182 +1,76 @@
-%beerPredictionIntervals - Separate point-model fitting from interval calibration
-%   Run the sections in order. Proper/calibration indices, the fitted point
-%   estimator, conformal scores, interval bounds and learnResult remain.
+%[text] # Beer: honest prediction intervals with split conformal calibration
+%[text] A point prediction of original extract is only half an answer; a brewer also wants to know how far off it can be. Split conformal prediction turns any fitted model into one with prediction intervals, and the recipe is short: fit the model on one set of samples, measure its absolute errors on a second, separate set, and use a high quantile of those errors as the interval half-width.
+%[text] The whole method rests on keeping three roles apart: *proper training* rows fit preprocessing, choose the number of latent variables and fit PLS; *calibration* rows only score the fitted model; *test* rows only check the result. Data: 40 calibration and 20 test beers, Vis-NIR spectra 400–2250 nm (Nørgaard et al., Appl. Spectrosc. 2000; credited to Lars Nørgaard and coauthors).
+%[text:tableOfContents]{"heading":"Outline"}
+%%
+%[text] ## 1. Load the beers
+%[text] `patworks.datasets.load("beer")` returns one `SpectralData` with the supplied 40/20 split in its `Role` column. The test beers stay untouched until section 5.
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+test = d.role("test");
+d
+%%
+%[text] ## 2. Split the forty beers into proper training and calibration
+%[text] Thirty beers will build the model and ten will calibrate the intervals. The split is made first, before any modelling choice, so the ten calibration responses cannot influence the model they later judge.
+holdout = patworks.modelSelection.makeSplits(cal.NumSamples, Method="holdout", ...
+    TestFraction=0.25, Seed=7501);
+proper = cal.rows(holdout.TrainIndices);
+calib = cal.rows(holdout.TestIndices);
+fprintf("Proper training: %d beers; interval calibration: %d; test: %d\n", ...
+    proper.NumSamples, calib.NumSamples, test.NumSamples);
+%%
+%[text] ## 3. How many latent variables? Ask the proper-training beers only
+%[text] A Savitzky-Golay smoother and mean centring feed PLS with 1 to 4 LVs, compared in three folds of the 30 proper-training beers. Choosing the LVs on all 40 beers would let the calibration beers leak into the model.
+prepFactory = @(~) patworks.Pipeline({ ...
+    patworks.preprocessing.SavGol(Window=11, PolyOrder=2), patworks.preprocessing.MeanCenter()});
+properSplits = patworks.modelSelection.makeSplits(proper.NumSamples, NumFolds=3, Seed=7502);
+search = patworks.modelSelection.plsPathSearch(prepFactory, struct('Name', "SG11 + MC"), 1:4, ...
+    proper.X, proper.Y, Splits=properSplits, ModelOptions=struct('Scale', false), NJobs=1);
+patworks.plot.cvCurve(search, proper);
+%%
+%[text] ## 4. Fit on proper training, calibrate on the other ten
+%[text] `SplitConformalRegressor` takes an *unfitted* pipeline. `fitCalibration` fits it on the proper-training beers and stores the sorted absolute errors of the ten calibration beers. The model is never refitted on all 40 beers afterwards: the stored errors describe this exact model, and a refit would make them describe a different one.
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SavGol(Window=11, PolyOrder=2), patworks.preprocessing.MeanCenter(), ...
+    patworks.regression.PLS(NumComponents=search.BestNumComponents, Scale=false)});
+conformal = patworks.regression.SplitConformalRegressor(template, Coverage=0.90, Seed=7503);
+conformal = conformal.fitCalibration(proper.X, proper.Y, calib.X, calib.Y);
+model = conformal.FittedEstimator;
+calibScores = conformal.CalibrationScores
+%[text] For $m$ calibration errors and coverage $1-\\alpha$, the half-width is the error of rank $\\lceil (m+1)(1-\\alpha) \\rceil$. With $m = 10$ and 90 % that is rank 10: the largest calibration error.
+%%
+%[text] ## 5. Apply the intervals to the test beers
+%[text] Every test beer gets the same half-width around its prediction. Read the plot as: each bar is one beer's 90 % interval, square markers are beers whose reference value falls outside. With 20 test beers, the observed coverage moves in steps of 5 %, so expect it to scatter around the nominal 90 % rather than hit it.
+[low, high, prediction, rankInfo] = conformal.predictInterval(test.X);
+fprintf("90 %% intervals: rank %d of %d, half-width %.2f %s\n", rankInfo.QuantileRank, ...
+    rankInfo.CalibrationCount, rankInfo.Quantiles, test.ResponseUnits(1));
+patworks.plot.intervals(conformal, test);
+%[text] Ask for 95 % and the required rank is $\\lceil 11 \\cdot 0.95 \\rceil = 11$, more errors than ten beers can supply. The method then honestly returns unbounded intervals rather than pretending.
+[~, ~, ~, rankInfo95] = conformal.predictInterval(test.X, Coverage=0.95);
+fprintf("95 %%: rank %d of %d, unbounded: %d\n", rankInfo95.QuantileRank, rankInfo95.CalibrationCount, rankInfo95.Unbounded);
+%%
+%[text] ## 6. What the guarantee does and does not cover
+%[text] Split conformal intervals cover a *new* sample with at least the nominal probability on average, provided calibration and future samples are exchangeable (drawn the same way from the same population). The supplied beer test set was picked systematically from extract-sorted data, so here the coverage is an illustration, not a proof. The intervals are also marginal: one width for every beer, not a statement about a particular spectrum. Section 4 of `beerBootstrapUncertainty` builds intervals that adapt to each sample while using all 40 beers.
+testRMSE = patworks.metrics.rmse(test.Y, prediction);
+coverage = mean(test.Y >= low & test.Y <= high);
+fprintf("Test RMSEP %.2f %s; observed coverage %.0f %% (nominal 90 %%)\n", ...
+    testRMSE, test.ResponseUnits(1), 100 * coverage);
 
-%% Objectives and context: a prediction interval needs separate calibration
-% Construct split-conformal absolute-residual intervals for beer extract.
-% Distinguish proper-training rows, interval-calibration rows and the supplied
-% test set. Select PLS complexity without using interval-calibration or test
-% responses. Explain finite-sample quantile ranks and the exchangeability
-% assumption, rather than treating observed coverage as a guarantee.
-%
-% Inspired by PLS_Toolbox dems/ensembledemo.m and its discussion of
-% predictive uncertainty. This lesson uses native SplitConformalRegressor;
-% it does not reproduce all vendor ensemble or interval algorithms. Beer
-% measurements are credited to Lars Nørgaard and coauthors and bundled as
-% an attributed numeric study.
+learnResult = struct('Name', "beerPredictionIntervals", 'Status', "passed", ...
+    'Metrics', struct('CalibrationRows', cal.NumSamples, 'TestRows', test.NumSamples, ...
+        'ProperTrainingRows', proper.NumSamples, 'IntervalCalibrationRows', calib.NumSamples, ...
+        'SelectedComponents', search.BestNumComponents, 'NominalCoverage', 0.90, ...
+        'QuantileRank', rankInfo.QuantileRank, 'HalfWidth', rankInfo.Quantiles, ...
+        'ObservedTestCoverage', coverage, 'TestRMSE', testRMSE, ...
+        'ExchangeabilityEstablished', false));
+%%
+%[text] ## Try this
+%[text] - Change `Seed=7501` in section 2 to two or three other values, decided in advance, and compare the half-widths. Ten calibration errors give a coarse quantile; never pick the split with the nicest test coverage.
+%[text] - Set `TestFraction=0.5`: twenty calibration beers make 95 % intervals finite, at the price of a model fitted on fewer beers.
+%[text] - When replicate scans belong to one physical sample, pass `CalibrationGroups` to `fitCalibration` so each sample contributes one error, not several near-identical ones.
 
-beerOriginalPath = path;
-beerOriginalStream = RandStream.getGlobalStream;
-beerOriginalState = beerOriginalStream.State;
-beerSessionCleanup = onCleanup(@()patworks.internal.learn.restoreSession( ...
-    beerOriginalPath,beerOriginalStream,beerOriginalState));
-learnFigures = gobjects(0);
-
-%% Load forty calibration rows and keep the twenty supplied test rows aside
-% The original test sampling was systematic after sorting extract. Neither
-% that design nor these twenty observations establishes exchangeability
-% with future production. We use the data to illustrate the mechanics and
-% explicitly report observed coverage without claiming a coverage guarantee.
-
-beerData = patworks.datasets.loadStudy("beer");
-beerData = rmfield(beerData,'SourceFile');
-Xcal = beerData.X; ycal = beerData.y(:);
-Xtest = beerData.XTest; ytest = beerData.yTest(:);
-axisValues = beerData.XAxis;
-assert(isequal(size(Xcal),[40 926]) && isequal(size(Xtest),[20 926]), ...
-    'learn:BeerShape','Expected the supplied beer partition.');
-
-%% Split the forty rows into thirty proper-training and ten calibration rows
-% This seeded split happens before choosing complexity. The ten residual
-% calibration responses must not fit preprocessing, latent variables or the
-% component count. Calibration here means interval calibration; Xcal names
-% the original forty-row block to retain the loader's terminology.
-
-intervalSplit = patworks.modelSelection.makeSplits(40,Method="holdout", ...
-    TestFraction=.25,Seed=7501);
-properRows = intervalSplit.TrainIndices;
-intervalCalibrationRows = intervalSplit.TestIndices;
-assert(isempty(intersect(properRows,intervalCalibrationRows)), ...
-    'learn:BeerIntervalOverlap','Proper and interval-calibration rows must be disjoint.');
-fprintf('Proper training: %d; interval calibration: %d; supplied test: %d.\n', ...
-    numel(properRows),numel(intervalCalibrationRows),numel(ytest));
-
-%% Choose components only within the thirty proper-training rows
-% A fixed SG-plus-centering recipe and one through four components keep the
-% exercise small. Fresh preprocessing is fitted within each proper-training
-% CV fold. Selecting components on all forty rows first would leak the ten
-% interval-calibration responses into model selection.
-
-preprocessingFactory = @(~)patworks.Pipeline({ ...
-    patworks.preprocessing.SavGol(Window=11,PolyOrder=2), ...
-    patworks.preprocessing.StandardScaler(WithStd=false)});
-properSplits = patworks.modelSelection.makeSplits(numel(properRows), ...
-    NumFolds=3,Seed=7502);
-properSearch = patworks.modelSelection.plsPathSearch(preprocessingFactory, ...
-    struct(),1:4,Xcal(properRows,:),ycal(properRows),Splits=properSplits, ...
-    ModelOptions=struct('Scale',false),Scoring="rmse",NJobs=1, ...
-    ErrorAction="error",Refit=true);
-disp(properSearch.Results(:,{'NumComponents','MeanScore','Rank'}))
-
-%% Fit a fresh selected point model and calibrate absolute residuals separately
-% SplitConformalRegressor requires an unfitted estimator template. Build a
-% fresh selected recipe, fit only the thirty proper-training rows, and then
-% score the ten independent calibration rows. No post-calibration refit on
-% all forty rows is allowed, because it would change the calibrated predictor.
-
-pointTemplate = patworks.Pipeline({preprocessingFactory(struct()), ...
-    patworks.regression.PLS( ...
-    NumComponents=properSearch.BestNumComponents,Scale=false)});
-conformalTemplate = patworks.regression.SplitConformalRegressor(pointTemplate, ...
-    Coverage=.90,Method="marginal",Seed=7503);
-conformalModel = conformalTemplate.fitCalibration( ...
-    Xcal(properRows,:),ycal(properRows), ...
-    Xcal(intervalCalibrationRows,:),ycal(intervalCalibrationRows));
-fittedModel = conformalModel.FittedEstimator;
-intervalCalibrationPrediction = conformalModel.predict(Xcal(intervalCalibrationRows,:));
-calibrationResiduals = abs(ycal(intervalCalibrationRows)-intervalCalibrationPrediction);
-
-%% Apply the fitted ninety-percent intervals to the supplied test spectra
-% For m=10 calibration scores, ceil((m+1)*.90)=10: the largest absolute
-% calibration residual sets the half-width. At .95 the requested rank is
-% eleven and the finite-sample method correctly returns unbounded intervals.
-% These are individual-response prediction intervals, not confidence bands
-% for a fitted mean, nor uncertainty estimates conditional on each spectrum.
-
-[intervalLower,intervalUpper,testPrediction,intervalInfo] = ...
-    conformalModel.predictInterval(Xtest,Coverage=.90);
-intervalHits = ytest>=intervalLower & ytest<=intervalUpper;
-observedCoverage = mean(intervalHits);
-meanIntervalWidth = mean(intervalUpper-intervalLower);
-testRMSE = patworks.metrics.rmse(ytest,testPrediction);
-assert(~intervalInfo.Unbounded && all(isfinite(intervalLower)) && ...
-    all(isfinite(intervalUpper)),'learn:BeerFiniteIntervals', ...
-    'Ninety-percent intervals with ten calibration rows should be finite.');
-
-%% Plot proper-training selection, calibration rank and final intervals
-% All displayed test errors are descriptive observations after selecting the
-% workflow. Ten calibration scores yield a coarse quantile and twenty test
-% rows yield coverage steps of five percentage points. Small changes in this
-% split can change width considerably; do not select a seed by test coverage.
-
-beerColors = patworks.plotting.internal.colorMap('viridis');
-beerCategories = patworks.plotting.internal.colorMap('tab10');
-learnFigures(end+1) = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    Visible="on",Name="Beer: independently calibrated intervals", ...
-    Color="white",Units="pixels",Position=[80 80 1600 1000]);
-beerLayout = tiledlayout(learnFigures(end),2,2,TileSpacing="compact",Padding="compact");
-beerAx = nexttile(beerLayout);
-plot(beerAx,properSearch.Results.NumComponents,properSearch.Results.MeanScore, ...
-    '-o',Color=beerCategories(1,:),LineWidth=1.5);
-xlabel(beerAx,'PLS components'); ylabel(beerAx,'Proper-training CV RMSE');
-title(beerAx,'Only thirty rows choose complexity'); grid(beerAx,'on');
-beerAx = nexttile(beerLayout);
-plot(beerAx,1:10,sort(calibrationResiduals),'-o', ...
-    Color=beerCategories(2,:),LineWidth=1.5); hold(beerAx,'on');
-xline(beerAx,intervalInfo.QuantileRank,'--',Color=beerCategories(4,:));
-yline(beerAx,intervalInfo.Quantiles,'--',Color=beerCategories(4,:));
-xlabel(beerAx,'Sorted interval-calibration rank'); ylabel(beerAx,'Absolute residual (response units)');
-title(beerAx,'90% uses rank ten of ten'); grid(beerAx,'on');
-beerAx = nexttile(beerLayout);
-errorbar(beerAx,ytest,testPrediction,testPrediction-intervalLower, ...
-    intervalUpper-testPrediction,'.',Color=[.55 .55 .55],LineWidth=1); hold(beerAx,'on');
-beerIntervalPlot = patworks.plotting.PredictedVsActualPlot(ytest,testPrediction, ...
-    ColorBy=ytest,ColorMode="continuous",Colormap=beerColors, ...
-    ColorbarLabel="Observed extract (supplied units)");
-beerIntervalPlot.render(beerAx,Title="Fitted point predictions and 90% intervals", ...
-    XLabel="Observed extract",YLabel="Predicted extract and interval");
-beerAx = nexttile(beerLayout);
-beerBars = bar(beerAx,1:20,abs(ytest-testPrediction),FaceColor='flat');
-beerBars.CData = repmat(beerCategories(3,:),20,1);
-beerBars.CData(~intervalHits,:) = repmat(beerCategories(4,:),nnz(~intervalHits),1);
-hold(beerAx,'on'); yline(beerAx,intervalInfo.Quantiles,'--',Color=beerCategories(4,:),LineWidth=1.5);
-xlabel(beerAx,'Row within supplied test block'); ylabel(beerAx,'Absolute test residual');
-title(beerAx,sprintf('Observed coverage: %d/20, an illustration',nnz(intervalHits)));
-grid(beerAx,'on');
-
-%% Interpret and retain the fitted calibration record
-% Formal split-conformal marginal coverage requires exchangeable calibration
-% and future units and an independently fixed point predictor. The workflow
-% enforces disjoint learning roles; it cannot establish those sampling
-% assumptions for this historical, response-sorted vendor split. A narrow
-% interval and high coverage on twenty rows do not prove robustness to a
-% different instrument, concentration domain or matrix composition.
-
-patworks.internal.learn.styleFigures(learnFigures);
-clear beerSessionCleanup
-beerRNGPreserved = isequal(RandStream.getGlobalStream,beerOriginalStream) && ...
-    isequal(beerOriginalStream.State,beerOriginalState);
-assert(beerRNGPreserved,'learn:BeerRNG','The caller random stream must be preserved.');
-learnResult = struct('Name',"beerPredictionIntervals",'Status',"passed", ...
-    'Metrics',struct('CalibrationRows',40,'TestRows',20,'Variables',size(Xcal,2), ...
-    'ProperTrainingRows',numel(properRows),'IntervalCalibrationRows',numel(intervalCalibrationRows), ...
-    'SelectedComponents',properSearch.BestNumComponents,'NominalCoverage',.90, ...
-    'QuantileRank',intervalInfo.QuantileRank,'ObservedTestCoverage',observedCoverage, ...
-    'MeanIntervalWidth',meanIntervalWidth,'TestRMSE',testRMSE, ...
-    'ExchangeabilityEstablished',false,'RefitAfterIntervalCalibration',false, ...
-    'RNGPreserved',beerRNGPreserved),'Figures',learnFigures);
-disp(learnResult.Metrics)
-
-%% Exercises: examine assumptions before demanding narrower intervals
-% 1. Ask predictInterval for Coverage=.95 and inspect Unbounded and rank.
-%    Explain why clipping infinity would misstate the finite-sample method.
-% 2. Plan more independent calibration samples before new data collection.
-% 3. Prespecify several proper/calibration splits and report variability;
-%    do not choose the split with the most attractive supplied-test result.
-% 4. For batches or replicates, define exchangeable groups and calibrate
-%    group-max scores rather than assuming individual rows are independent.
-% 5. Open beerBootstrapUncertainty to compare this 30/10 split-conformal
-%    construction with patworks.modelSelection.bootstrapPLS(...,QueryX=Xtest),
-%    which retains all forty calibration rows and produces finite, locally
-%    adaptive 95% Jackknife+-after-Bootstrap intervals.
+%[appendix]{"version":"1.0"}
+%---
+%[metadata:view]
+%   data: {"layout":"inline"}
+%---

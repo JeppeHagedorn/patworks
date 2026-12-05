@@ -4,11 +4,15 @@ classdef LearnHelperScopeTest < matlab.unittest.TestCase
         PublicStudySheet = { ...
             'beerPreprocessing','beerPLSCalibration','beerInnerRelations', ...
             'beerInfluenceDiagnostics','beerIntervalSelection', ...
-            'beerSelectionStability','beerPredictionIntervals', ...
-            'beerBootstrapUncertainty','beerPipelineScreening', ...
+            'beerSelectionStability', ...
             'cornCalibrationTransfer','cornGLSWFiltering', ...
             'cornMultiblockFusion','fluorescenceMultiwayModels', ...
             'cornDeploymentMonitoring'}
+        % Plain-text Live Scripts that draw with patworks.plot and keep no
+        % learnResult.Figures bookkeeping.
+        LiveSheet = {'beerPredictionIntervals','beerBootstrapUncertainty', ...
+            'beerPipelineScreening','exploreDatasets','glucoseMonitoring', ...
+            'coffeeClassification'}
     end
     methods (TestClassSetup)
         function addPackageRoot(testCase)
@@ -20,6 +24,10 @@ classdef LearnHelperScopeTest < matlab.unittest.TestCase
         function publicStudyBodyDoesNotDependOnLocalScope(testCase,PublicStudySheet)
             verifyIndependentBody(testCase,PublicStudySheet);
         end
+
+        function liveSheetBodyDoesNotDependOnLocalScope(testCase,LiveSheet)
+            verifyIndependentBody(testCase,LiveSheet,false);
+        end
     end
     methods (Test,TestTags={'Learn'})
         function nativeDesignBodyDoesNotDependOnLocalScope(testCase)
@@ -28,7 +36,12 @@ classdef LearnHelperScopeTest < matlab.unittest.TestCase
     end
 end
 
-function verifyIndependentBody(testCase,name)
+function verifyIndependentBody(testCase,name,checkFigures)
+    arguments
+        testCase
+        name
+        checkFigures (1,1) logical = true
+    end
     scopeTestRoot=fileparts(fileparts(mfilename('fullpath')));
     scopeTestFile=fullfile(scopeTestRoot,'examples','learn', ...
         string(name)+".m");
@@ -65,10 +78,12 @@ function verifyIndependentBody(testCase,name)
     testCase.verifyTrue(isgraphics(scopeTestSentinel));
     testCase.verifyEqual(scopeTestSentinel.UserData,"caller state");
     testCase.verifyGreaterThanOrEqual(numel(scopeTestCreated),1);
-    testCase.verifyLessThanOrEqual(numel(scopeTestCreated),4);
-    testCase.verifyTrue(all(isgraphics(scopeTestResult.Figures,'figure')));
-    testCase.verifyEqual(numel(scopeTestResult.Figures),numel(scopeTestCreated));
-    testCase.verifyTrue(all(ismember(scopeTestResult.Figures,scopeTestCreated)));
+    if checkFigures
+        testCase.verifyLessThanOrEqual(numel(scopeTestCreated),4);
+        testCase.verifyTrue(all(isgraphics(scopeTestResult.Figures,'figure')));
+        testCase.verifyEqual(numel(scopeTestResult.Figures),numel(scopeTestCreated));
+        testCase.verifyTrue(all(ismember(scopeTestResult.Figures,scopeTestCreated)));
+    end
     testCase.verifyNotEmpty(jsonencode(scopeTestResult.Metrics));
 end
 

@@ -1,342 +1,85 @@
-%coffeeClassification - Classify coffee origins with a PLS-DA pipeline
-%   Run this script section by section to explore the bundled coffee data,
-%   learn preprocessing within training folds, and evaluate held-out rows.
-%   The script leaves the fitted model and learnResult in the workspace.
-
-%% Classify coffee origins from their spectral fingerprints
-% This example follows the PATworks coffee classification notebook. The
-% question is whether spectra can distinguish the three labelled origins:
-% Brasil, Ethiopia, and Vietnam. PLS-DA works directly with these labels;
-% there is no need to encode them as arbitrary numbers.
-%
-% We reserve a test set before fitting any preprocessing or PCA. Training
-% folds choose the component count; the test set evaluates the final model.
-% The fixed preprocessing recipe comes from the source notebook.
-%
-% These are brewed-coffee ATR-MIR spectra. Brewing methods also differ in
-% this dataset, so this small example demonstrates classification within
-% the supplied data rather than establishing a general origin assay.
-
-coffeeSourceURL = "https://chemotools.org/learn/pls_classification.html";
-coffeeInitialRngState = rng;
-
-%% Load the spectra and reserve an untouched, stratified test set
-% Rows are samples and columns are spectral variables. Matrix output gives
-% numeric spectra, string labels, and the original column coordinates.
-% The bundled coordinates are indices 0:1840, without physical units.
-% makeSplits uses its own seeded stream and preserves the global RNG.
-
-[coffeeSpectra,coffeeOrigins,coffeeInfo] = ...
-    patworks.datasets.loadCoffee(Output="matrix");
-coffeeOrigins = string(coffeeOrigins(:));
-coffeePositions = coffeeInfo.Axis;
-coffeeClasses = unique(coffeeOrigins,"sorted");
-assert(isequal(size(coffeeSpectra),[60 1841]), ...
-    'learn:CoffeeShape','Expected 60 spectra and 1841 variables.');
-assert(all(isfinite(coffeeSpectra),"all"), ...
-    'learn:CoffeeFinite','Coffee spectra must be finite.');
-
-coffeeHoldout = patworks.modelSelection.makeSplits( ...
-    size(coffeeSpectra,1),Method="holdout",Labels=coffeeOrigins, ...
-    TestFraction=0.20,Seed=42);
-coffeeTrainingRows = coffeeHoldout.TrainIndices;
-coffeeTestRows = coffeeHoldout.TestIndices;
-coffeeXTrain = coffeeSpectra(coffeeTrainingRows,:);
-coffeeYTrain = coffeeOrigins(coffeeTrainingRows);
-coffeeXTest = coffeeSpectra(coffeeTestRows,:);
-coffeeYTest = coffeeOrigins(coffeeTestRows);
-assert(isempty(intersect(coffeeTrainingRows,coffeeTestRows)), ...
-    'learn:CoffeeOverlap','Training and test rows must be disjoint.');
-
-%% Explore class counts and training spectra
-% There are 20 samples per class. Stratification reserves four per class,
-% leaving 48 training spectra and 12 test spectra. Only training spectra
-% appear in the exploratory plots below.
-%
-% SpectraPlot applies the same categorical colormap used for the PCA views.
-% Differences in baseline and overall intensity motivate preprocessing.
-
-coffeeClassCounts = zeros(numel(coffeeClasses),3);
-for coffeeClassIndex = 1:numel(coffeeClasses)
-    coffeeClass = coffeeClasses(coffeeClassIndex);
-    coffeeClassCounts(coffeeClassIndex,:) = [ ...
-        sum(coffeeOrigins==coffeeClass), ...
-        sum(coffeeYTrain==coffeeClass),sum(coffeeYTest==coffeeClass)];
-end
-coffeeCountTable = table(coffeeClasses,coffeeClassCounts(:,1), ...
-    coffeeClassCounts(:,2),coffeeClassCounts(:,3), ...
-    VariableNames={'Origin','Total','Training','Test'});
-disp(coffeeCountTable)
-
-coffeeExplorationFigure = figure('Visible','on','Units','pixels','DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    Name="Coffee: explore training data", ...
-    Color="white",Position=[80 100 1200 440]);
-coffeeExplorationLayout = tiledlayout(coffeeExplorationFigure,1,2, ...
-    TileSpacing="compact",Padding="compact");
-coffeeCountAxes = nexttile(coffeeExplorationLayout);
-bar(coffeeCountAxes,coffeeClassCounts(:,2:3),"stacked");
-coffeeCountAxes.XTick = 1:numel(coffeeClasses);
-coffeeCountAxes.XTickLabel = coffeeClasses;
-ylabel(coffeeCountAxes,"Number of spectra");
-title(coffeeCountAxes,"A test set reserved within each origin");
-legend(coffeeCountAxes,{"Training","Test"},Location="best");
-grid(coffeeCountAxes,"on");
-
-coffeeRawAxes = nexttile(coffeeExplorationLayout);
-coffeeRawDisplay = patworks.plotting.SpectraPlot( ...
-    coffeePositions,coffeeXTrain,ColorBy=coffeeYTrain, ...
-    ColorMode="categorical",Colormap="tab10");
-coffeeRawDisplay.render(coffeeRawAxes, ...
-    Title="Raw spectra: training rows only", ...
-    XLabel="Spectral position (bundled index)",YLabel="Absorbance (a.u.)", ...
-    LineWidth=0.8);
-
-%% Use two principal components for a training-only overview
-% Center each variable without dividing by its standard deviation. Then
-% fit a two-component PCA to the training rows. This picture summarizes
-% variation; it does not choose the number of PLS-DA components.
-%
-% A fitted MATLAB value must be retained. fitTransform returns both the
-% scores and the fitted pipeline, which can later project new spectra.
-
-coffeeRawPcaTemplate = patworks.Pipeline({ ...
-    patworks.preprocessing.StandardScaler(WithStd=false), ...
-    patworks.decomposition.PCA(NumComponents=2)});
-[coffeeRawScores,coffeeRawPca] = ...
-    coffeeRawPcaTemplate.fitTransform(coffeeXTrain);
-
-%% Assemble the notebook's preprocessing recipe
-% SNV normalizes each spectrum. The 21-point linear Savitzky-Golay step
-% calculates a first derivative: Derivative=1 matches the source recipe.
-% RangeSelector keeps Python positions 10:1350, meaning 10 through 1349.
-% MATLAB therefore uses Start=11 and End=1351, with End exclusive.
-% Finally, center the retained variables without variance scaling.
-%
-% The factory creates an unfitted pipeline for each training fold. The
-% preview fit here is for training-only graphics; cross-validation will
-% create fresh pipelines and learn each fold's centering independently.
-
-coffeeRecipe = struct('Window',21,'PolyOrder',1, ...
-    'Start',11,'End',1351);
-coffeePreprocessingFactory = @(recipe) patworks.Pipeline({ ...
+%[text] # Coffee: classify the origin of brewed coffee with PLS-DA
+%[text] Can a mid-infrared spectrum tell where the beans came from? The bundled coffee set has 60 ATR-MIR spectra of brewed coffee, 20 each from Brasil, Ethiopia and Vietnam (the source's spelling). PLS-DA finds latent variables that separate the classes and assigns each spectrum to the nearest class centre in that score space.
+%[text] The workflow is the one every classifier needs: reserve a test set first, choose preprocessing and the number of latent variables inside the training set, and look at the test set once at the end. Brewing methods also differ in this small set, so a good result shows that the spectra separate these 60 coffees, not that origin can be assayed in general. (Adapted from the chemotools PLS classification tutorial.)
+%[text:tableOfContents]{"heading":"Outline"}
+%%
+%[text] ## 1. Load the spectra into a SpectralData
+%[text] `patworks.datasets.load` covers the regression studies; the coffee set comes as a matrix and a label vector from `loadCoffee`. Wrapping them in a `SpectralData` with a `Class` column takes one call, after which subsetting and plots keep labels and spectra aligned. The supplied axis is a column index (0 to 1840), not a wavenumber.
+[X, origin, coffeeInfo] = patworks.datasets.loadCoffee(Output="matrix");
+d = patworks.SpectralData(X, Axis=coffeeInfo.Axis, AxisName="Position", ...
+    Samples=table(string(origin(:)), 'VariableNames', "Class"), Name="coffee", ...
+    Info=struct('SignalLabel', "Absorbance (a.u.)"));
+d
+groupsummary(d.Samples, "Class")
+%%
+%[text] ## 2. Reserve a test set before anything else
+%[text] A stratified holdout keeps 20 % of each origin aside: 12 test spectra, 48 for training. Only training spectra appear in the plots until section 6. The raw spectra already differ between origins, but also in baseline and overall level within an origin, which motivates preprocessing.
+holdout = patworks.modelSelection.makeSplits(d.NumSamples, Method="holdout", ...
+    Labels=d.Samples.Class, TestFraction=0.20, Seed=42);
+trainSet = d.rows(holdout.TrainIndices);
+test = d.rows(holdout.TestIndices);
+patworks.plot.spectra(trainSet, ColorBy="Class", Title="Training spectra");
+%%
+%[text] ## 3. Does preprocessing make the origins easier to see?
+%[text] Principal component scores give an unsupervised view: no labels are used to compute them, the colours are added afterwards. On the raw, mean-centred spectra the first two PCs mostly describe level and baseline differences.
+rawPCA = fit(patworks.Pipeline({patworks.preprocessing.MeanCenter(), ...
+    patworks.decomposition.PCA(NumComponents=2)}), trainSet);
+patworks.plot.scores(rawPCA, trainSet, ColorBy="Class", Title="PCA of raw spectra");
+%[text] The recipe from the source tutorial: SNV removes the level of each spectrum, a 21-point first-derivative Savitzky-Golay filter removes the baseline, the range selector keeps axis positions 10 to 1349 (`End` is exclusive) and mean centring finishes. After it, the origins should form much tighter groups.
+prepFactory = @(~) patworks.Pipeline({ ...
     patworks.preprocessing.SNV(), ...
-    patworks.preprocessing.SavGol( ...
-        Window=recipe.Window,PolyOrder=recipe.PolyOrder,Derivative=1), ...
-    patworks.preprocessing.RangeSelector(Start=recipe.Start,End=recipe.End), ...
-    patworks.preprocessing.StandardScaler(WithStd=false)});
-coffeePreviewTemplate = coffeePreprocessingFactory(coffeeRecipe);
-[coffeeProcessedTrain,coffeePreviewPreprocessing] = ...
-    coffeePreviewTemplate.fitTransform(coffeeXTrain);
-coffeeRetainedPositions = coffeePositions( ...
-    coffeeRecipe.Start:coffeeRecipe.End-1);
-assert(size(coffeeProcessedTrain,2)==1340 && ...
-    all(isfinite(coffeeProcessedTrain),"all"), ...
-    'learn:CoffeePreprocessing','Expected 1340 finite retained variables.');
+    patworks.preprocessing.SavGol(Window=21, PolyOrder=1, Derivative=1), ...
+    patworks.preprocessing.RangeSelector(Start=10, End=1350, XAxis=d.Axis), ...
+    patworks.preprocessing.MeanCenter()});
+prep = prepFactory([]);
+prepPCA = fit(patworks.Pipeline([prep.Steps, {patworks.decomposition.PCA(NumComponents=2)}]), trainSet);
+patworks.plot.scores(prepPCA, trainSet, ColorBy="Class", Title="PCA after preprocessing");
+%%
+%[text] ## 4. How many latent variables?
+%[text] Four stratified folds of the training spectra, each containing all three origins, compare PLS-DA with 1 to 6 LVs. The preprocessing is refitted in every fold. The score is balanced accuracy, the mean of the per-class recalls; a classifier that guesses scores about 1/3.
+cvSplits = patworks.modelSelection.makeSplits(trainSet.NumSamples, Method="stratified", ...
+    Labels=trainSet.Samples.Class, NumFolds=4, Seed=43);
+search = patworks.modelSelection.plsdaPathSearch(prepFactory, struct('Name', "SNV + SG21 d1 + range + MC"), ...
+    1:6, trainSet.X, trainSet.Samples.Class, Splits=cvSplits, ModelOptions=struct('Scale', false), ...
+    Scoring="balancedAccuracy");
+patworks.plot.cvCurve(search);
+fprintf("Chosen: %d LVs, cross-validated balanced accuracy %.2f\n", search.BestNumComponents, search.BestScore);
+%%
+%[text] ## 5. Fit the final model
+%[text] Refit the same pipeline on all 48 training spectra with the chosen number of LVs. Its latent-variable scores show how the classes separate in the space where PLS-DA makes its decision; colours are the true origins.
+model = fit(patworks.Pipeline([prep.Steps, ...
+    {patworks.classification.PLSDA(NumComponents=search.BestNumComponents, Scale=false)}]), ...
+    trainSet, trainSet.Samples.Class);
+patworks.plot.scores(model, trainSet, ColorBy="Class", Ellipse=false, Title="PLS-DA scores of the training set");
+%%
+%[text] ## 6. One look at the test set
+%[text] The 12 test spectra now meet the fitted model for the first time. Rows of the confusion matrix are the true origins, columns the predicted ones; the diagonal holds the correct assignments.
+patworks.plot.confusion(model, test);
+predicted = predict(model, test);
+classes = unique(d.Samples.Class);
+testAccuracy = patworks.metrics.accuracy(test.Samples.Class, predicted);
+testBalanced = patworks.metrics.balancedAccuracy(test.Samples.Class, predicted, ClassOrder=classes);
+table(test.SampleID, test.Samples.Class, string(predicted), 'VariableNames', ["Sample", "Origin", "Predicted"])
+%[text] With 12 test spectra each mistake moves the accuracy by about 8 percentage points, so read the result as "few or many errors", not as a precise rate.
+%%
+%[text] ## 7. How clear-cut are the assignments?
+%[text] PLS-DA assigns each spectrum to the nearest class centre in score space. Plotting the distance to two class centres (a Coomans-style plot) shows whether a test spectrum is clearly closer to one of them or sits near the dotted boundary, where a small change in the spectrum could flip the assignment.
+patworks.plot.classScores(model, test, Classes=classes(1:2).');
 
-coffeeProcessedPcaTemplate = patworks.decomposition.PCA(NumComponents=2);
-[coffeeProcessedScores,coffeeProcessedPca] = ...
-    coffeeProcessedPcaTemplate.fitTransform(coffeeProcessedTrain);
-coffeePreprocessingFigure = figure('Visible','on','Units','pixels','DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    Name="Coffee: preprocessing and PCA", ...
-    Color="white",Position=[100 120 1450 450]);
-coffeePreprocessingLayout = tiledlayout(coffeePreprocessingFigure,1,3, ...
-    TileSpacing="compact",Padding="compact");
+learnResult = struct('Name', "coffeeClassification", 'Status', "passed", ...
+    'Metrics', struct('Spectra', d.NumSamples, 'Variables', d.NumVariables, ...
+        'TrainingRows', trainSet.NumSamples, 'TestRows', test.NumSamples, ...
+        'ClassCount', numel(classes), 'Folds', numel(cvSplits), ...
+        'NumComponents', search.BestNumComponents, 'CVBalancedAccuracy', search.BestScore, ...
+        'TestAccuracy', testAccuracy, 'TestBalancedAccuracy', testBalanced));
+%%
+%[text] ## Try this
+%[text] - Compare `classes(2:3)` in section 7: which pair of origins is hardest to tell apart?
+%[text] - Drop the derivative from `prepFactory` and rerun sections 3 and 4. Does the cross-validated accuracy follow what the PCA plots suggest?
+%[text] - Try `patworks.classification.SIMCA(NumComponents=2)` in section 5: SIMCA models each class separately and may assign a spectrum to no class at all.
 
-coffeeRawPcaAxes = nexttile(coffeePreprocessingLayout);
-coffeeRawScoresDisplay = patworks.plotting.ScoresPlot( ...
-    coffeeRawScores,ColorBy=coffeeYTrain,ColorMode="categorical", ...
-    Colormap="tab10");
-coffeeRawScoresDisplay.render(coffeeRawPcaAxes, ...
-    Title="Before preprocessing: training PCA",XLabel="PC1",YLabel="PC2");
-
-coffeeProcessedAxes = nexttile(coffeePreprocessingLayout);
-coffeeProcessedDisplay = patworks.plotting.SpectraPlot( ...
-    coffeeRetainedPositions,coffeeProcessedTrain,ColorBy=coffeeYTrain, ...
-    ColorMode="categorical",Colormap="tab10");
-coffeeProcessedDisplay.render(coffeeProcessedAxes, ...
-    Title="SNV, derivative, range cut, centering", ...
-    XLabel="Spectral position (bundled index)", ...
-    YLabel="Centered first derivative (index spacing)",LineWidth=0.8);
-
-coffeeProcessedPcaAxes = nexttile(coffeePreprocessingLayout);
-coffeeProcessedScoresDisplay = patworks.plotting.ScoresPlot( ...
-    coffeeProcessedScores,ColorBy=coffeeYTrain,ColorMode="categorical", ...
-    Colormap="tab10");
-coffeeProcessedScoresDisplay.render(coffeeProcessedPcaAxes, ...
-    Title="After preprocessing: training PCA",XLabel="PC1",YLabel="PC2");
-
-%% Choose the PLS-DA component count inside stratified training folds
-% Four validation folds each contain all three classes. No fold sees test
-% rows. Balanced accuracy averages the recall of the three origins; one
-% third is the chance level for uniform random guesses in this dataset.
-%
-% Compare one through six components. plsdaPathSearch fits preprocessing
-% once per fold, then reuses a single PLS path for these component counts.
-% This gives the same leading-component classification as separate native
-% fits. Scale=false retains the center-only recipe above. Ties select the
-% first candidate, so listing counts in ascending order prefers simplicity.
-
-coffeeCvSplits = patworks.modelSelection.makeSplits( ...
-    numel(coffeeYTrain),Method="stratified",Labels=coffeeYTrain, ...
-    NumFolds=4,Seed=43);
-for coffeeFoldIndex = 1:numel(coffeeCvSplits)
-    coffeeFoldTrain = coffeeCvSplits(coffeeFoldIndex).TrainIndices;
-    coffeeFoldValidation = coffeeCvSplits(coffeeFoldIndex).TestIndices;
-    assert(numel(unique(coffeeYTrain(coffeeFoldTrain)))==numel(coffeeClasses) && ...
-        numel(unique(coffeeYTrain(coffeeFoldValidation)))==numel(coffeeClasses), ...
-        'learn:CoffeeFoldClasses','Every fold must retain every origin.');
-end
-
-coffeeComponentCandidates = 1:6;
-coffeeSearch = patworks.modelSelection.plsdaPathSearch( ...
-    coffeePreprocessingFactory,coffeeRecipe,coffeeComponentCandidates, ...
-    coffeeXTrain,coffeeYTrain,Splits=coffeeCvSplits, ...
-    ModelOptions=struct('Scale',false),Scoring="balancedAccuracy", ...
-    ErrorAction="error",Refit=true);
-disp(coffeeSearch.Results(:,{'NumComponents','MeanScore','Rank','Status'}))
-fprintf('Selected %d PLS-DA components; CV balanced accuracy %.3f.\n', ...
-    coffeeSearch.BestNumComponents,coffeeSearch.BestScore);
-
-%% Apply the refitted winner to the test spectra once
-% Refit=true has fitted a fresh winning pipeline to all 48 training rows.
-% The test spectra now receive that fitted preprocessing and classifier.
-% No test result is used to revise the recipe or component count.
-%
-% PLS-DA assigns the nearest class centroid in its fitted score space.
-% predictProba applies a softmax to negative centroid distances. Despite
-% the function name, these scores are not calibrated class probabilities.
-
-coffeeWinningPipeline = coffeeSearch.BestEstimator;
-coffeePredictedOrigins = coffeeWinningPipeline.predict(coffeeXTest);
-coffeeFittedPreprocessing = coffeeWinningPipeline.Steps{1};
-coffeeClassifier = coffeeWinningPipeline.Steps{2};
-coffeeProcessedTest = coffeeFittedPreprocessing.transform(coffeeXTest);
-coffeeSoftmaxScores = coffeeClassifier.predictProba(coffeeProcessedTest);
-coffeeTestAccuracy = patworks.metrics.accuracy( ...
-    coffeeYTest,coffeePredictedOrigins);
-[coffeeTestBalancedAccuracy,coffeeTestDetails] = ...
-    patworks.metrics.balancedAccuracy(coffeeYTest,coffeePredictedOrigins, ...
-        ClassOrder=coffeeClasses);
-[coffeeConfusion,coffeeConfusionOrder] = patworks.metrics.confusionMatrix( ...
-    coffeeYTest,coffeePredictedOrigins,ClassOrder=coffeeClasses);
-coffeeCvAccuracy = patworks.metrics.accuracy( ...
-    coffeeYTrain,coffeeSearch.BestCV.OutOfFoldPredictions);
-coffeeHeldOutResults = table(coffeeTestRows,coffeeYTest,coffeePredictedOrigins, ...
-    VariableNames={'OriginalRow','ObservedOrigin','PredictedOrigin'});
-disp(coffeeHeldOutResults)
-fprintf('Held-out accuracy %.3f; balanced accuracy %.3f (%d spectra).\n', ...
-    coffeeTestAccuracy,coffeeTestBalancedAccuracy,numel(coffeeYTest));
-
-%% Read the validation curve, confusion matrix, and class scores together
-% The curve uses training-fold results. The confusion matrix counts the
-% untouched test rows, with observed origins in rows and predictions in
-% columns. Each softmax bar corresponds to one row of the table above.
-% A large score can express a preference without measuring its reliability.
-
-coffeeValidationFigure = figure('Visible','on','Units','pixels','DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    Name="Coffee: validate the classifier", ...
-    Color="white",Position=[120 140 1450 450]);
-coffeeValidationLayout = tiledlayout(coffeeValidationFigure,1,3, ...
-    TileSpacing="compact",Padding="compact");
-coffeeCvAxes = nexttile(coffeeValidationLayout);
-plot(coffeeCvAxes,coffeeSearch.Results.NumComponents, ...
-    coffeeSearch.Results.MeanScore,"-o",LineWidth=1.5);
-hold(coffeeCvAxes,"on");
-plot(coffeeCvAxes,coffeeSearch.BestNumComponents,coffeeSearch.BestScore, ...
-    "p",MarkerSize=13,MarkerFaceColor=[255 127 14]/255, ...
-    MarkerEdgeColor="black");
-yline(coffeeCvAxes,1/numel(coffeeClasses),":","Uniform guess");
-coffeeCvAxes.XTick = coffeeComponentCandidates;
-xlim(coffeeCvAxes,[0.75 6.25]);
-ylim(coffeeCvAxes,[0 1.05]);
-xlabel(coffeeCvAxes,"PLS-DA components");
-ylabel(coffeeCvAxes,"Mean fold balanced accuracy");
-title(coffeeCvAxes,"Training folds choose the model");
-grid(coffeeCvAxes,"on");
-
-coffeeConfusionAxes = nexttile(coffeeValidationLayout);
-imagesc(coffeeConfusionAxes,coffeeConfusion);
-axis(coffeeConfusionAxes,"image");
-colormap(coffeeConfusionAxes,patworks.plotting.internal.colorMap('viridis'));
-coffeeConfusionAxes.XTick = 1:numel(coffeeConfusionOrder);
-coffeeConfusionAxes.YTick = 1:numel(coffeeConfusionOrder);
-coffeeConfusionAxes.XTickLabel = coffeeConfusionOrder;
-coffeeConfusionAxes.YTickLabel = coffeeConfusionOrder;
-xlabel(coffeeConfusionAxes,"Predicted origin");
-ylabel(coffeeConfusionAxes,"Observed origin");
-title(coffeeConfusionAxes,sprintf('Test accuracy %.1f%%', ...
-    100*coffeeTestAccuracy));
-coffeeConfusionColorbar = colorbar(coffeeConfusionAxes);
-coffeeConfusionColorbar.Label.String = 'Number of spectra';
-for coffeeObservedIndex = 1:numel(coffeeClasses)
-    for coffeePredictedIndex = 1:numel(coffeeClasses)
-        coffeeTextColor = "white";
-        if coffeeConfusion(coffeeObservedIndex,coffeePredictedIndex) > ...
-                max(coffeeConfusion,[],"all")/2
-            coffeeTextColor = "black";
-        end
-        text(coffeeConfusionAxes,coffeePredictedIndex,coffeeObservedIndex, ...
-            string(coffeeConfusion(coffeeObservedIndex,coffeePredictedIndex)), ...
-            HorizontalAlignment="center",FontWeight="bold",Color=coffeeTextColor);
-    end
-end
-
-coffeeScoreAxes = nexttile(coffeeValidationLayout);
-coffeeScoreBars = bar(coffeeScoreAxes,coffeeSoftmaxScores,"stacked");
-coffeeClassColors = patworks.plotting.getColorsFromLabels( ...
-    coffeeClassifier.Classes,"tab10");
-for coffeeClassIndex = 1:numel(coffeeScoreBars)
-    coffeeScoreBars(coffeeClassIndex).FaceColor = ...
-        coffeeClassColors(coffeeClassIndex,1:3);
-end
-ylim(coffeeScoreAxes,[0 1]);
-xlabel(coffeeScoreAxes,"Held-out spectrum (table row)");
-ylabel(coffeeScoreAxes,"Centroid softmax score");
-title(coffeeScoreAxes,"Scores are not calibrated probabilities");
-legend(coffeeScoreAxes,cellstr(coffeeClassifier.Classes),Location="best");
-
-%% Retain a reproducible result for comparison and further learning
-% The two-component PCA views explained the data visually. Cross-validation
-% selected the classifier's component count independently. A new experiment
-% could compare recipes within these same training folds; it should keep
-% the test set reserved until the modelling choices are complete.
-%
-% The split is native and stratified, so its numerical scores need not
-% match the source notebook's Python split. Check the workflow and recorded
-% counts rather than expecting one particular accuracy value.
-
-assert(all(isfinite(coffeeRawScores),"all") && ...
-    all(isfinite(coffeeProcessedScores),"all") && ...
-    all(isfinite(coffeeProcessedTest),"all") && ...
-    all(isfinite(coffeeSoftmaxScores),"all") && ...
-    all(isfinite(coffeeSearch.Results.MeanScore)), ...
-    'learn:CoffeeFiniteOutputs','Model and validation outputs must be finite.');
-assert(all(coffeeSearch.Results.Status=="passed") && ...
-    all(ismember(coffeePredictedOrigins,coffeeClasses)) && ...
-    max(abs(sum(coffeeSoftmaxScores,2)-1))<1e-12 && ...
-    sum(coffeeConfusion,"all")==numel(coffeeYTest), ...
-    'learn:CoffeeValidation','Classification outputs are inconsistent.');
-assert(isequal(rng,coffeeInitialRngState), ...
-    'learn:CoffeeRandomState','The script must preserve the global RNG.');
-
-coffeeMetrics = struct('SpectraRows',size(coffeeSpectra,1), ...
-    'VariablesBefore',size(coffeeSpectra,2), ...
-    'VariablesAfter',size(coffeeProcessedTrain,2), ...
-    'TrainingRows',numel(coffeeYTrain),'TestRows',numel(coffeeYTest), ...
-    'ClassCount',numel(coffeeClasses),'Folds',numel(coffeeCvSplits), ...
-    'NumComponents',coffeeSearch.BestNumComponents, ...
-    'CVBalancedAccuracy',coffeeSearch.BestScore, ...
-    'CVAccuracy',coffeeCvAccuracy,'TestAccuracy',coffeeTestAccuracy, ...
-    'TestBalancedAccuracy',coffeeTestBalancedAccuracy, ...
-    'Classes',coffeeClasses,'ConfusionCounts',coffeeConfusion, ...
-    'PerClassRecall',coffeeTestDetails.ClassRecall);
-patworks.internal.learn.styleFigures([coffeeExplorationFigure, ...
-    coffeePreprocessingFigure,coffeeValidationFigure]);
-learnResult = struct('Name',"coffeeClassification",'Status',"passed", ...
-    'Metrics',coffeeMetrics,'SourceURL',coffeeSourceURL, ...
-    'Figures',[coffeeExplorationFigure coffeePreprocessingFigure ...
-        coffeeValidationFigure]);
-disp(learnResult.Metrics)
+%[appendix]{"version":"1.0"}
+%---
+%[metadata:view]
+%   data: {"layout":"inline"}
+%---

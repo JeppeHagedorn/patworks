@@ -1,268 +1,89 @@
-%% Glucose monitoring with PLS
-% Follow a calibration-to-monitoring workflow using the bundled PATworks
-% fermentation data. The calibration set has paired spectra and HPLC
-% glucose values. The online set contains many spectra and a separate HPLC
-% time series. This MATLAB adaptation follows the upstream Learn notebook,
-% fits preprocessing within folds, and explains the assumed online timing.
-%
-% Run patworks.setup from the project root before opening this tutorial. The main
-% workflow needs MATLAB and PATworks.
+%[text] # Glucose: from calibration runs to monitoring new bioreactor runs
+%[text] An in-line spectroscopic glucose model is calibrated on some fermentation runs and then used to follow new ones. This sheet walks that path with the bundled glucose study: 786 spectra (357–3085 cm⁻¹) from five bioreactor runs, each with an off-line glucose reference. Three runs calibrate the model; the other two play the role of new runs.
+%[text] The central lesson is about validation. Spectra from one run are taken minutes apart and look alike, so cross-validation must hold out whole runs. Holding out random spectra instead lets near-twins from the same run sit on both sides of a fold, and the error estimate becomes too good to be true. (Data contributed by the PATworks author; also distributed with OneButtonChemometrics.)
+%[text:tableOfContents]{"heading":"Outline"}
+%%
+%[text] ## 1. Load the runs
+%[text] `patworks.datasets.load("glucose")` returns all spectra in one `SpectralData` with a `Batch` column naming the run. Rows are in acquisition order within each run.
+d = patworks.datasets.load("glucose");
+d
+runs = groupsummary(table(d.Samples.Batch, d.Y(:, 1), 'VariableNames', ["Batch", "Glucose"]), ...
+    "Batch", ["min", "max"], "Glucose")
+%%
+%[text] ## 2. What do the spectra look like?
+%[text] Colour encodes the reference glucose. Large differences in overall intensity between spectra come from the optics and the broth, not from glucose. We keep the fingerprint region, 400–1800 cm⁻¹, where the glucose bands are; this is a fixed choice of columns, not something learned from the data.
+patworks.plot.spectra(d, ColorBy=d.ResponseNames(1), Title="All glucose spectra");
+fingerprint = d.window(400, 1800);
+%%
+%[text] ## 3. Calibration runs and new runs
+%[text] Runs 1–3 calibrate the model. Runs 4 and 5 are set aside entirely: they stand in for future production runs and are used only in sections 6 and 7.
+cal = fingerprint.where("Batch", [1 2 3]);
+newRuns = fingerprint.where("Batch", [4 5]);
+fprintf("Calibration: %d spectra from runs 1-3; new runs: %d spectra from runs 4-5\n", ...
+    cal.NumSamples, newRuns.NumSamples);
+%%
+%[text] ## 4. Cross-validation that respects the runs
+%[text] Leave-one-run-out gives three folds, each holding out one complete run. The grid shows it: every column is a spectrum, grouped by run, and each fold (row) tests one run (orange) on a model trained on the other two (blue).
+runSplits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="loo", Groups=cal.Samples.Batch);
+patworks.plot.splits(runSplits, cal, GroupBy="Batch", Title="Leave one run out");
+%[text] Compare a random three-fold split of the same spectra: every run now appears in training and test of every fold.
+randomSplits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="kfold", NumFolds=3, Seed=7);
+patworks.plot.splits(randomSplits, cal, GroupBy="Batch", Title="Random folds mix the runs");
+%%
+%[text] ## 5. Preprocessing and the number of latent variables
+%[text] A first-derivative Savitzky-Golay filter removes the sloping baseline, SNV removes the intensity differences, and mean centring prepares for PLS. All three are refitted inside every training fold. The leave-one-run-out error is computed for 1 to 12 LVs, and `ScoreTolerance` takes the smallest model within 5 % of the best.
+prepFactory = @(~) patworks.Pipeline({ ...
+    patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), ...
+    patworks.preprocessing.SNV(), patworks.preprocessing.MeanCenter()});
+search = patworks.modelSelection.plsPathSearch(prepFactory, struct('Name', "SG15 d1 + SNV + MC"), ...
+    1:12, cal.X, cal.Y, Splits=runSplits, Aggregation="pooled", ScoreTolerance=0.05, ...
+    ModelOptions=struct('Scale', false));
+numLVs = search.BestNumComponents;
+patworks.plot.cvCurve(search, cal);
 
-assert(~isempty(which('patworks.Pipeline')), ...
-    'patworks:learn:SetupRequired', ...
-    'Run patworks.setup from the PATworks project root first.');
-sourceURL = "https://chemotools.org/learn/pls_regression.html";
-learnFigures = gobjects(0);
+prep = prepFactory([]);
+template = patworks.Pipeline([prep.Steps, {patworks.regression.PLS(NumComponents=numLVs, Scale=false)}]);
+model = fit(template, cal);
+patworks.plot.preprocessing(model, cal, Steps=2, ColorBy=cal.ResponseNames(1));
+%[text] How much does the choice of folds matter? The same pipeline, cross-validated with random folds, typically reports a smaller error, because each held-out spectrum has close neighbours from its own run in the training set. Only the run-wise number says something about a new run.
+byRun = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=runSplits, ...
+    Scoring="rmse", Aggregation="pooled");
+shuffled = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=randomSplits, ...
+    Scoring="rmse", Aggregation="pooled");
+table(["Leave one run out"; "Random 3-fold"], [byRun.PooledScore; shuffled.PooledScore], ...
+    'VariableNames', ["Folds", "RMSECV"])
+%%
+%[text] ## 6. How well does it predict the new runs?
+%[text] The model fitted on runs 1–3 predicts runs 4 and 5 without any refitting. Compare the RMSEP of the new runs with the leave-one-run-out RMSECV: if they are similar, cross-validation told the truth. The residual plot asks whether errors grow with concentration or differ between runs.
+patworks.plot.predicted(model, cal, newRuns, Names=["Runs 1-3 (calibration)", "Runs 4-5 (new)"]);
+patworks.plot.residuals(model, newRuns, Versus="reference", ColorBy="Batch", Limits=true);
 
-%% Load the paired calibration data
-% Each row is one spectrum; each column is a spectral channel. The loader
-% preserves the numeric wavenumber coordinates separately from the matrix.
-% Only this 21-row calibration set is used to select model complexity.
-
-[Xtrain,ytrain,trainInfo] = ...
-    patworks.datasets.loadFermentationTrain(Output="matrix");
-wavenumbers = trainInfo.Axis;
-ytrain = ytrain(:);
-assert(trainInfo.ResponseAligned && size(Xtrain,1)==numel(ytrain), ...
-    'patworks:learn:CalibrationAlignment', ...
-    'Calibration spectra and glucose references must be paired.');
-assert(isequal(size(Xtrain),[21 1047]) && all(isfinite(Xtrain),'all'), ...
-    'patworks:learn:CalibrationData','Unexpected bundled calibration data.');
-assert(numel(wavenumbers)==size(Xtrain,2) && all(isfinite(ytrain)), ...
-    'patworks:learn:CalibrationAxis','Check the spectral axis and responses.');
-calibrationSummary = table(size(Xtrain,1),size(Xtrain,2),min(ytrain), ...
-    mean(ytrain),max(ytrain),'VariableNames', ...
-    {'Spectra','Channels','MinGlucose_g_L','MeanGlucose_g_L','MaxGlucose_g_L'});
-disp(calibrationSummary)
-disp(table((1:5).',ytrain(1:5),'VariableNames',{'CalibrationRow','Glucose_g_L'}))
-
-%% Explore the raw spectra
-% Colors encode the paired glucose concentrations. The enlarged region is a
-% visual aid. The model below applies an explicit spectral selection.
-
-glucoseColors = patworks.plotting.internal.colorMap('viridis');
-learnCategoryColors = patworks.plotting.internal.colorMap('tab10');
-colorIndices = 1+round(255*(ytrain-min(ytrain))/max(max(ytrain)-min(ytrain),eps));
-learnFigures(end+1) = figure('Visible','on','Units','pixels','DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    'Name','Glucose: raw calibration spectra', ...
-    'Color','w','Position',[100 100 1200 450]);
-rawLayout = tiledlayout(learnFigures(end),1,2,'TileSpacing','compact');
-for panel = 1:2
-    ax = nexttile(rawLayout);
-    traces = plot(ax,wavenumbers,Xtrain.');
-    for row = 1:numel(traces)
-        traces(row).Color = glucoseColors(colorIndices(row),:);
-    end
-    colormap(ax,glucoseColors); clim(ax,[min(ytrain) max(ytrain)]);
-    colorbarHandle = colorbar(ax); colorbarHandle.Label.String = 'Glucose (g/L)';
-    xlabel(ax,'Wavenumber (cm^{-1})'); ylabel(ax,'Absorbance'); grid(ax,'on');
+newRunIDs = [4; 5];
+rmsep = zeros(2, 1);
+for k = 1:2
+    oneRun = newRuns.where("Batch", newRunIDs(k));
+    rmsep(k) = patworks.metrics.rmse(oneRun.Y, predict(model, oneRun));
 end
-title(nexttile(rawLayout,1),'All calibration channels');
-ax = nexttile(rawLayout,2);
-xlim(ax,[950 1500]); title(ax,'Fingerprint region: visual zoom');
+table(newRunIDs, rmsep, 'VariableNames', ["Run", "RMSEP"])
+%%
+%[text] ## 7. Follow the new runs over time
+%[text] In operation the model produces a glucose trajectory per run; the hollow markers are the reference values. The study stores no time stamps, so the x-axis is the acquisition order (run 4 first, then run 5). Look for a trajectory that tracks the references, and for stretches where it drifts away from them.
+patworks.plot.trajectory(model, newRuns, GroupBy="Batch");
 
-%% Define fresh preprocessing and reproducible calibration folds
-% Match the upstream notebook's executed code: RangeSelector(950,1500), endpoint
-% linear correction, a 15-channel quadratic first derivative, and column
-% mean centering. The notebook's prose also mentions 1550; its model code
-% uses 1500. RangeSelector selects the nearest coordinate positions and excludes
-% the end position. Savitzky-Golay differentiates with channel spacing one,
-% as in the source example; the derivative unit is intensity per channel.
-%
-% The factory constructs a new preprocessing value for each training fold.
-% Its centering statistics are learned from that fold alone. Preprocessing
-% never sees a held-out spectrum during fitting. makeSplits uses a local
-% random stream, so the seed does not reset MATLAB's global random stream.
+learnResult = struct('Name', "glucoseMonitoring", 'Status', "passed", ...
+    'Metrics', struct('Spectra', d.NumSamples, 'Runs', numel(unique(d.Samples.Batch)), ...
+        'FingerprintChannels', cal.NumVariables, 'CalibrationSpectra', cal.NumSamples, ...
+        'NewRunSpectra', newRuns.NumSamples, 'NumComponents', numLVs, ...
+        'RMSECVByRun', byRun.PooledScore, 'RMSECVRandomFolds', shuffled.PooledScore, ...
+        'RMSEPNewRuns', patworks.metrics.rmse(newRuns.Y, predict(model, newRuns))));
+%%
+%[text] ## Try this
+%[text] - Rotate the roles: calibrate on runs 2–5 and treat run 1 as the new run. Does the RMSEP stay close to the run-wise RMSECV?
+%[text] - Add `Chart="ewma"` to the trajectory plot with `ChartReference` set to the first spectra of a run, and see when the chart signals as glucose is consumed.
+%[text] - Replace SNV with `patworks.preprocessing.EMSC(Order=2)` in `prepFactory` and compare the run-wise RMSECV.
 
-preprocessingSettings = struct('XAxis',wavenumbers);
-preprocessingFactory = @(settings) patworks.Pipeline({ ...
-    patworks.preprocessing.RangeSelector( ...
-        Start=950,End=1500,XAxis=settings.XAxis), ...
-    patworks.preprocessing.LinearBaseline(), ...
-    patworks.preprocessing.SavGol( ...
-        Window=15,PolyOrder=2,Derivative=1), ...
-    patworks.preprocessing.StandardScaler(WithStd=false)});
-splits = patworks.modelSelection.makeSplits(size(Xtrain,1), ...
-    Method="kfold",NumFolds=10,Seed=2300);
-
-%% Select one through ten PLS components without preprocessing leakage
-% Native PLS uses Scale=false: the chosen spectral channels are mean
-% centered without autoscaling. plsPathSearch fits one largest-component
-% PLS path per fold and scores its leading component models. This shares
-% work within a fold while retaining independently fitted preprocessing
-% between folds.
-%
-% The criterion is the mean of the ten fold MAEs, matching the type of
-% score used in the Python search. The winner is determined by these data
-% rather than hard-coding the notebook's reported six components.
-% Refit=true then learns one complete pipeline from all calibration rows.
-
-componentCounts = 1:10;
-search = patworks.modelSelection.plsPathSearch( ...
-    preprocessingFactory,preprocessingSettings,componentCounts,Xtrain,ytrain, ...
-    Splits=splits,Scoring="mae",ModelOptions=struct('Scale',false),Refit=true);
-disp(search.Results(:,{'NumComponents','MeanScore','Rank','Status'}))
-fittedPipeline = search.BestEstimator;
-bestComponents = search.BestNumComponents;
-outOfFoldGlucose = search.BestCV.OutOfFoldPredictions;
-apparentGlucose = fittedPipeline.predict(Xtrain);
-assert(search.BestCV.IsPartition && all(search.BestCV.TestCounts==1), ...
-    'patworks:learn:FoldCoverage','Every calibration row must be held out once.');
-assert(all(isfinite(outOfFoldGlucose),'all') && all(isfinite(apparentGlucose),'all'), ...
-    'patworks:learn:CalibrationPredictions','Calibration predictions must be finite.');
-foldMeanMAE = search.BestScore;
-pooledOOFMAE = mean(abs(outOfFoldGlucose-ytrain));
-apparentMAE = mean(abs(apparentGlucose-ytrain));
-fprintf('Selected %d components; mean fold MAE %.3f g/L.\n',bestComponents,foldMeanMAE);
-
-%% Inspect the final calibration preprocessing
-% Plot the prefix from the already refitted winning pipeline. This
-% full-data prefix is used for future prediction; it was not reused inside
-% the search. The bundled grid yields 409 selected channels because the
-% nearest end position is excluded even when the exact value is absent.
-
-fittedPreprocessing = fittedPipeline.Steps{1};
-Xprocessed = fittedPreprocessing.transform(Xtrain);
-processedMetadata = fittedPreprocessing.transformMetadata(struct('XAxis',wavenumbers));
-selectedAxis = processedMetadata.XAxis;
-assert(size(Xprocessed,2)==numel(selectedAxis) && numel(selectedAxis)==409, ...
-    'patworks:learn:SelectedAxis','Selected spectral coordinates must match the data.');
-learnFigures(end+1) = figure('Visible','on','Units','pixels','DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    'Name','Glucose: fitted preprocessing', ...
-    'Color','w','Position',[100 100 1100 450]);
-ax = axes(learnFigures(end));
-traces = plot(ax,selectedAxis,Xprocessed.');
-for row = 1:numel(traces)
-    traces(row).Color = glucoseColors(colorIndices(row),:);
-end
-colormap(ax,glucoseColors); clim(ax,[min(ytrain) max(ytrain)]);
-colorbarHandle = colorbar(ax); colorbarHandle.Label.String = 'Glucose (g/L)';
-xlabel(ax,'Wavenumber (cm^{-1})'); ylabel(ax,'Centered first derivative (per channel)');
-title(ax,'Selected range, linear correction, Savitzky-Golay, mean centering'); grid(ax,'on');
-
-%% Separate cross-validation from apparent fit
-% Every out-of-fold point was predicted by a model that excluded its row.
-% These same folds selected the component count, so the selected OOF error
-% is a tuning estimate, not an independent final performance measurement. A
-% new test batch or nested validation is needed for an independent
-% estimate. With only 21 calibration rows, fold errors can vary widely.
-%
-% Apparent predictions use the final model on its own training rows and can
-% be more optimistic. The pooled OOF MAE can differ slightly from mean fold
-% MAE because the ten folds have unequal sizes. Neither is an online RMSE.
-
-learnFigures(end+1) = figure('Visible','on','Units','pixels','DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    'Name','Glucose: component selection and fit', ...
-    'Color','w','Position',[100 100 1450 500]);
-cvLayout = tiledlayout(learnFigures(end),1,3,'TileSpacing','compact');
-ax = nexttile(cvLayout);
-plot(ax,search.Results.NumComponents,search.Results.MeanScore,'o-','LineWidth',1.3);
-hold(ax,'on'); plot(ax,bestComponents,foldMeanMAE,'p','Color',learnCategoryColors(2,:),'MarkerSize',12,'MarkerFaceColor',learnCategoryColors(2,:));
-xlabel(ax,'PLS components'); ylabel(ax,'Mean fold MAE (g/L)');
-title(ax,'Ten-fold component search'); grid(ax,'on'); xticks(ax,componentCounts);
-xlim(ax,[min(componentCounts)-.5 max(componentCounts)+.5]);
-identityLimits = [min([ytrain;outOfFoldGlucose;apparentGlucose]), ...
-    max([ytrain;outOfFoldGlucose;apparentGlucose])];
-scatterLimits = identityLimits+[-2 2];
-ax = nexttile(cvLayout);
-scatter(ax,ytrain,outOfFoldGlucose,38,'filled'); hold(ax,'on');
-plot(ax,identityLimits,identityLimits,'k--');
-xlabel(ax,'HPLC glucose (g/L)'); ylabel(ax,'Out-of-fold prediction (g/L)');
-title(ax,{'OOF: used to select components',sprintf('Pooled MAE %.3f g/L',pooledOOFMAE)});
-axis(ax,'equal'); axis(ax,'square');
-xlim(ax,scatterLimits); ylim(ax,scatterLimits); grid(ax,'on');
-ax = nexttile(cvLayout);
-scatter(ax,ytrain,apparentGlucose,38,'filled'); hold(ax,'on');
-plot(ax,identityLimits,identityLimits,'k--');
-xlabel(ax,'HPLC glucose (g/L)'); ylabel(ax,'Training-set prediction (g/L)');
-title(ax,{'Apparent fit: all calibration rows',sprintf('MAE %.3f g/L',apparentMAE)});
-axis(ax,'equal'); axis(ax,'square');
-xlim(ax,scatterLimits); ylim(ax,scatterLimits); grid(ax,'on');
-
-%% Apply the fitted pipeline to the online spectra
-% Do not refit centering, preprocessing or PLS on the online batch. The
-% separate HPLC table has 34 rows, not 1629 paired responses. Its actual
-% time column is preserved. Row numbers cannot be used as response matches.
-
-[Xonline,onlineHPLC,onlineInfo] = ...
-    patworks.datasets.loadFermentationTest(Output="matrix");
-assert(isequal(size(Xonline),[1629 1047]) && size(onlineHPLC,1)==34, ...
-    'patworks:learn:OnlineData','Unexpected bundled online data dimensions.');
-assert(~onlineInfo.ResponseAligned && isequal(onlineInfo.Axis,wavenumbers), ...
-    'patworks:learn:OnlineAxis','Online and calibration spectral axes must match.');
-onlineGlucose = fittedPipeline.predict(Xonline);
-assert(isequal(size(onlineGlucose),[1629 1]) && all(isfinite(onlineGlucose)), ...
-    'patworks:learn:OnlinePredictions','All online spectra need finite predictions.');
-timeColumn = find(onlineInfo.ResponseNames=="time");
-glucoseColumn = find(onlineInfo.ResponseNames=="glucose");
-assert(isscalar(timeColumn) && isscalar(glucoseColumn), ...
-    'patworks:learn:HPLCColumns','Expected explicit HPLC time and glucose columns.');
-hplcTimeHours = onlineHPLC(:,timeColumn);
-hplcGlucose = onlineHPLC(:,glucoseColumn);
-
-%% View the trajectory with an explicit acquisition-time assumption
-% The upstream plotting code assumes a 1.25-minute spectral cadence; its
-% prose elsewhere also mentions 1.5 minutes. These files supply no
-% per-spectrum timestamps. Use 1.25 minutes and a zero start solely for
-% this illustration. The first spectrum is at assumed time zero, followed
-% by exact cadence steps. The HPLC samples retain the recorded times in
-% hours and unmodified glucose.
-%
-% A visual overlay does not validate temporal pairing. We do not add the
-% upstream plot's 4 g/L HPLC offset, interpolate reference labels, shift
-% times to improve agreement, or calculate an online prediction error.
-% Confirm the acquisition clock and sampling correspondence before
-% quantitative scoring.
-
-assumedCadenceMinutes = 1.25;
-assumedSpectralTimeHours = (0:size(Xonline,1)-1).'*assumedCadenceMinutes/60;
-displayRows = unique(round(linspace(1,size(Xonline,1),45)));
-onlineShown = fittedPreprocessing.transform(Xonline(displayRows,:));
-onlineColorIndices = 1+round(255*(onlineGlucose-min(onlineGlucose))/ ...
-    max(max(onlineGlucose)-min(onlineGlucose),eps));
-learnFigures(end+1) = figure('Visible','on','Units','pixels','DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    'Name','Glucose: fitted online predictions', ...
-    'Color','w','Position',[100 100 1450 500]);
-onlineLayout = tiledlayout(learnFigures(end),1,2,'TileSpacing','compact');
-ax = nexttile(onlineLayout);
-traces = plot(ax,selectedAxis,onlineShown.');
-for row = 1:numel(traces)
-    traces(row).Color = glucoseColors(onlineColorIndices(displayRows(row)),:);
-end
-colormap(ax,glucoseColors); clim(ax,[min(onlineGlucose) max(onlineGlucose)]);
-colorbarHandle = colorbar(ax); colorbarHandle.Label.String = 'Predicted glucose (g/L)';
-xlabel(ax,'Wavenumber (cm^{-1})'); ylabel(ax,'Centered first derivative (per channel)');
-title(ax,'45 displayed spectra; all 1629 predicted'); grid(ax,'on');
-ax = nexttile(onlineLayout);
-plot(ax,assumedSpectralTimeHours,onlineGlucose,'LineWidth',1.3); hold(ax,'on');
-plot(ax,hplcTimeHours,hplcGlucose,'o','Color',learnCategoryColors(2,:),'MarkerFaceColor',learnCategoryColors(2,:));
-xlabel(ax,'Time (h)'); ylabel(ax,'Glucose (g/L)'); grid(ax,'on');
-title(ax,{'Online trajectory: illustrative timing','HPLC measurements shown without an offset'});
-legend(ax,{'PLS: assumed 1.25 min cadence, zero origin','HPLC: recorded reference times'}, ...
-    'Location','best');
-
-%% Keep the fitted model and recorded observations
-% fittedPipeline accepts new raw spectra with the same channel order. Keep
-% it together with wavenumbers and the dataset provenance. The online plot
-% remains an application example until the two acquisition clocks are
-% aligned. The original chemotools Learn notebook is at sourceURL.
-
-learnMetrics = struct('CalibrationRows',size(Xtrain,1), ...
-    'InputChannels',size(Xtrain,2),'SelectedChannels',numel(selectedAxis), ...
-    'NumFolds',numel(splits),'CandidateComponents',componentCounts, ...
-    'BestNumComponents',bestComponents,'CVFoldMeanMAE_g_L',foldMeanMAE, ...
-    'PooledOOFMAE_g_L',pooledOOFMAE,'ApparentMAE_g_L',apparentMAE, ...
-    'OnlineSpectraRows',size(Xonline,1),'OnlineHPLCRows',size(onlineHPLC,1), ...
-    'AssumedCadenceMinutes',assumedCadenceMinutes,'OnlineAlignmentValidated',false, ...
-    'PreprocessingFitCalls',search.Work.PreprocessingFitCalls, ...
-    'PLSFitCalls',search.Work.PLSFitCalls);
-patworks.internal.learn.styleFigures(learnFigures);
-learnResult = struct('Name',"glucoseMonitoring",'Status',"passed", ...
-    'Metrics',learnMetrics,'Figures',learnFigures,'SourceURL',sourceURL, ...
-    'SourceCommit',trainInfo.SourceCommit);
-disp(learnMetrics)
-
+%[appendix]{"version":"1.0"}
+%---
+%[metadata:view]
+%   data: {"layout":"inline"}
+%---

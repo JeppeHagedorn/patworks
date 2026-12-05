@@ -2,7 +2,7 @@ classdef LearnBeerSheetsTest < matlab.unittest.TestCase
     %LearnBeerSheetsTest - Verify the beer lessons and their calibration references
 
     properties (TestParameter)
-        sheetName = {"beerPredictionIntervals","beerBootstrapUncertainty", ...
+        liveSheetName = {"beerPredictionIntervals","beerBootstrapUncertainty", ...
             "beerPipelineScreening"}
         liveSheet = {"beerPreprocessing","beerPLSCalibration", ...
             "beerInnerRelations","beerInfluenceDiagnostics"}
@@ -16,26 +16,6 @@ classdef LearnBeerSheetsTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function sourcesAreNarrativeScripts(testCase,sheetName)
-            source = sheetFile(sheetName);
-            testCase.assertTrue(isfile(source),'The readable lesson is missing.');
-            contents = fileread(source);
-            sections = regexp(contents,'(?m)^%%[^\r\n]*','match');
-
-            testCase.verifyGreaterThanOrEqual(numel(sections),7);
-            testCase.verifyLessThanOrEqual(numel(sections),10);
-            testCase.verifyTrue(contains(lower(contents),'objectives'));
-            testCase.verifyTrue(contains(lower(contents),'exercises'));
-            testCase.verifyTrue(contains(contents,'Inspired by PLS_Toolbox dems/'));
-            testCase.verifyTrue(contains(contents,'patworks.datasets.loadStudy("beer")'));
-            testCase.verifyTrue(contains(contents,'Lars N'));
-            testCase.verifyFalse(contains(contents,'loadPLSToolboxDemo'));
-            testCase.verifyTrue(contains(contents,'onCleanup'));
-            testCase.verifyEmpty(regexp(contents,'(?m)^\s*(clear\s+all|close\s+all|addpath\s*\(|cd\s*\()','once'));
-            testCase.verifyEmpty(regexp(contents,'[A-Za-z]:[\\/]','once'));
-            testCase.verifyEmpty(regexp(contents,'(?m)^function\s+learnResult\s*=','once'));
-        end
-
         function liveScriptsTeachWithPublicData(testCase,liveSheet)
             contents = fileread(sheetFile(liveSheet));
             sections = regexp(contents,'(?m)^%\[text\] ## ','match');
@@ -53,6 +33,25 @@ classdef LearnBeerSheetsTest < matlab.unittest.TestCase
             testCase.verifyEmpty(regexp(contents,'(?m)^function\s','once'));
             testCase.verifyNotEmpty(regexp(contents, ['%\[appendix\]\{"version":"1.0"\}\s*%---\s*' ...
                 '%\[metadata:view\]\s*%   data: \{"layout":"inline"\}\s*%---\s*$'],'once'));
+        end
+
+        function liveSheetsAreStructuredLiveScripts(testCase,liveSheetName)
+            source = sheetFile(liveSheetName);
+            testCase.assertTrue(isfile(source),'The Live Script is missing.');
+            contents = fileread(source);
+            sections = regexp(contents,'(?m)^%\[text\] ## ','match');
+
+            testCase.verifyGreaterThanOrEqual(numel(sections),5);
+            testCase.verifyLessThanOrEqual(numel(sections),10);
+            testCase.verifyTrue(startsWith(contents,'%[text] # '));
+            testCase.verifyTrue(contains(contents,'%[text] ## Try this'));
+            testCase.verifyTrue(contains(contents,'patworks.datasets.load("beer")'));
+            testCase.verifyTrue(contains(contents,'Lars N'));
+            testCase.verifyTrue(contains(contents,'%[appendix]{"version":"1.0"}'));
+            testCase.verifyFalse(contains(contents,'onCleanup'));
+            testCase.verifyEmpty(regexp(contents,'(?m)^\s*(clear\s+all|close\s+all|addpath\s*\(|cd\s*\()','once'));
+            testCase.verifyEmpty(regexp(contents,'[A-Za-z]:[\\/]','once'));
+            testCase.verifyEmpty(regexp(contents,'(?m)^function\s','once'));
         end
     end
 
@@ -131,51 +130,56 @@ classdef LearnBeerSheetsTest < matlab.unittest.TestCase
         end
 
         function predictionIntervalsUseProperTrainingOnlyAndExactConformalRank(testCase)
-            sheet = executeSheet(testCase,"beerPredictionIntervals");
-            residuals = sort(abs(sheet.ycal(sheet.IntervalCalibrationRows)- ...
-                sheet.IntervalCalibrationPrediction));
+            sheet = executeLiveSheet(testCase,"beerPredictionIntervals");
+            proper = sheet.Split.TrainIndices;
+            calibration = sheet.Split.TestIndices;
+            residuals = sort(abs(sheet.Calib.Y-sheet.Model.predict(sheet.Calib.X)));
             expectedRank = ceil((numel(residuals)+1)*.90);
 
-            testCase.verifyEmpty(intersect(sheet.ProperRows,sheet.IntervalCalibrationRows));
-            testCase.verifyEqual(sort([sheet.ProperRows;sheet.IntervalCalibrationRows]),(1:40).');
-            testCase.verifyEqual(numel(sheet.ProperRows),30);
-            testCase.verifyEqual(numel(sheet.IntervalCalibrationRows),10);
-            testCase.verifyEqual(sheet.IntervalInfo.QuantileRank,expectedRank);
-            testCase.verifyEqual(sheet.ConformalModel.CalibrationScores,residuals,AbsTol=1e-12);
-            testCase.verifyEqual(sheet.IntervalUpper-sheet.TestPrediction, ...
+            testCase.verifyEmpty(intersect(proper,calibration));
+            testCase.verifyEqual(sort([proper;calibration]),(1:40).');
+            testCase.verifyEqual(sheet.Proper.X,sheet.Cal.X(proper,:));
+            testCase.verifyEqual(sheet.Calib.X,sheet.Cal.X(calibration,:));
+            testCase.verifyEqual(numel(proper),30);
+            testCase.verifyEqual(numel(calibration),10);
+            testCase.verifyEqual(sheet.Info.QuantileRank,expectedRank);
+            testCase.verifyEqual(sheet.Conformal.CalibrationScores,residuals,AbsTol=1e-12);
+            testCase.verifyEqual(sheet.Upper-sheet.Prediction, ...
                 repmat(residuals(expectedRank),20,1),AbsTol=1e-12);
-            testCase.verifyEqual(sheet.TestPrediction-sheet.IntervalLower, ...
+            testCase.verifyEqual(sheet.Prediction-sheet.Lower, ...
                 repmat(residuals(expectedRank),20,1),AbsTol=1e-12);
-            testCase.verifyEqual(size(sheet.FittedModel.Steps{end}.XScores,1),30);
-            testCase.verifyEqual(sheet.ProperSearch.Execution.Method,"serial");
+            testCase.verifyEqual(size(sheet.Model.Steps{end}.XScores,1),30);
+            testCase.verifyEqual(sheet.Search.Execution.Method,"serial");
+            testCase.verifyTrue(sheet.Info95.Unbounded);
             testCase.verifyFalse(sheet.Result.Metrics.ExchangeabilityEstablished);
         end
 
         function bootstrapUncertaintyCoversSupTResamplingModesAndFinite95JaB(testCase)
-            sheet = executeSheet(testCase,"beerBootstrapUncertainty");
-            reg = sheet.BootCase.RegressionCoefficients;
+            sheet = executeLiveSheet(testCase,"beerBootstrapUncertainty");
+            reg = sheet.Boot.RegressionCoefficients;
+            jab = sheet.Boot.QueryPrediction;
 
-            testCase.verifyEqual(sheet.BootCase.NumValid,80);
+            testCase.verifyEqual(sheet.Boot.NumValid,80);
             testCase.verifyEqual(sheet.BootWild.NumValid,80);
             testCase.verifyEqual(sheet.BootBlock.NumValid,80);
             testCase.verifyTrue(all(reg.SimultaneousUpper(:,1)-reg.SimultaneousLower(:,1) >= ...
                 reg.Upper(:,1)-reg.Lower(:,1)-1e-12));
             testCase.verifyLessThanOrEqual(sheet.Result.Metrics.SimultaneousNonzeroChannels, ...
                 sheet.Result.Metrics.PointwiseNonzeroChannels);
-            testCase.verifyTrue(all(isfinite(sheet.JaBPrediction.Lower) & ...
-                isfinite(sheet.JaBPrediction.Upper)));
-            testCase.verifyTrue(all(sheet.JaBPrediction.Lower < sheet.JaBPrediction.Upper));
-            testCase.verifyEqual(size(sheet.FittedModel.Steps{end}.XScores,1),40);
-            testCase.verifyEqual(sheet.CalSearch.Execution.Method,"serial");
+            testCase.verifyTrue(all(isfinite(jab.Lower) & isfinite(jab.Upper)));
+            testCase.verifyTrue(all(jab.Lower < jab.Upper));
+            testCase.verifyEqual(jab.Nominal,sheet.Model.predict(sheet.Test.X),AbsTol=1e-10);
+            testCase.verifyEqual(size(sheet.Model.Steps{end}.XScores,1),40);
+            testCase.verifyEqual(sheet.Search.Execution.Method,"serial");
         end
 
         function pipelineScreeningProvesOrderPhysicsSweetSpotAndReconstructionParity(testCase)
-            sheet = executeSheet(testCase,"beerPipelineScreening");
+            sheet = executeLiveSheet(testCase,"beerPipelineScreening");
             metrics = sheet.Result.Metrics;
 
             testCase.verifyEqual(sheet.Screening.Execution.Method,"serial");
-            testCase.verifyEqual(nnz(sheet.KeepMask),464);
-            testCase.verifyTrue(all(sheet.Xcal(:,sheet.KeepMask) < 2.5,'all'));
+            testCase.verifyEqual(nnz(sheet.Keep),464);
+            testCase.verifyTrue(all(sheet.Cal.X(:,sheet.Keep) < 2.5,'all'));
             testCase.verifyLessThan(metrics.OrderBMinRMSECV,metrics.OrderAMinRMSECV);
             testCase.verifyLessThan(metrics.OrderBMinRMSECV,metrics.CutFirstMinRMSECV);
             testCase.verifyGreaterThan(metrics.BoundaryMaxDiff,1e-4);
@@ -185,9 +189,8 @@ classdef LearnBeerSheetsTest < matlab.unittest.TestCase
             testCase.verifyLessThan(metrics.SelectedComponents,metrics.MinRMSECVLVs);
             testCase.verifyLessThanOrEqual(metrics.RMSECParityDelta,1e-13);
             testCase.verifyLessThanOrEqual(metrics.RMSECVParityDelta,1e-13);
-            testCase.verifyEqual(size(sheet.FittedModel.Steps{end}.XScores,1),40);
-            testCase.verifyEqual(sheet.TestPrediction, ...
-                sheet.FittedModel.predict(sheet.Xtest,Metadata=struct('XAxis',sheet.AxisValues)),AbsTol=1e-13);
+            testCase.verifyEqual(size(sheet.Model.Steps{end}.XScores,1),40);
+            testCase.verifyEqual(sheet.TestPrediction,sheet.Model.predict(sheet.Test),AbsTol=1e-13);
         end
     end
 end
@@ -197,7 +200,9 @@ function source = sheetFile(name)
     source = fullfile(root,'examples','learn',name+".m");
 end
 
-function sheet = executeSheet(testCase,name)
+function sheet = executeLiveSheet(testCase,name)
+    % Run a plain-text Live Script in this function workspace and check that
+    % it leaves the caller's path, random stream and figures alone.
     originalFigures = findall(groot,'Type','figure');
     visibility = get(groot,'DefaultFigureVisible');
     visibilityCleanup = onCleanup(@()set(groot,'DefaultFigureVisible',visibility)); %#ok<NASGU>
@@ -209,51 +214,44 @@ function sheet = executeSheet(testCase,name)
     originalStream = RandStream.getGlobalStream;
     originalState = originalStream.State;
     source = sheetFile(name);
-    testCase.assertTrue(isfile(source),'The readable lesson is missing.');
+    testCase.assertTrue(isfile(source),'The Live Script is missing.');
     run(char(source));
+    % Read the sheet's variables dynamically, so that names which are also
+    % functions resolve to the variables the script created.
+    created = who;
+    ws = struct();
+    for index = 1:numel(created)
+        ws.(created{index}) = eval(created{index});
+    end
     testCase.verifyEqual(path,originalPath);
     testCase.verifySameHandle(RandStream.getGlobalStream,originalStream);
     testCase.verifyEqual(originalStream.State,originalState);
     testCase.verifyTrue(isgraphics(sentinel));
     testCase.verifyEqual(sentinel.UserData,"untouched");
-    testCase.verifyEqual(string(learnResult.Name),name);
-    testCase.verifyEqual(string(learnResult.Status),"passed");
-    testCase.verifySize(Xcal,[40 926]);
-    testCase.verifySize(Xtest,[20 926]);
-    testCase.verifyEqual(learnResult.Metrics.CalibrationRows,40);
-    testCase.verifyEqual(learnResult.Metrics.TestRows,20);
-    testCase.verifyTrue(all(structfun(@isscalar,learnResult.Metrics)));
-    portable = string(jsonencode(learnResult.Metrics));
+    result = ws.learnResult;
+    testCase.verifyEqual(string(result.Name),name);
+    testCase.verifyEqual(string(result.Status),"passed");
+    testCase.verifySize(ws.cal.X,[40 926]);
+    testCase.verifySize(ws.test.X,[20 926]);
+    testCase.verifyEqual(result.Metrics.CalibrationRows,40);
+    testCase.verifyEqual(result.Metrics.TestRows,20);
+    testCase.verifyTrue(all(structfun(@isscalar,result.Metrics)));
+    portable = string(jsonencode(result.Metrics));
     testCase.verifyFalse(contains(portable,"SourceFile"));
     testCase.verifyEmpty(regexp(char(portable),'[A-Za-z]:[\\/]','once'));
-    testCase.verifyTrue(all(isgraphics(learnFigures)));
-    fontObjects = findall(learnFigures,'-property','FontName');
-    testCase.verifyTrue(all(string(get(fontObjects,'FontName'))=="Helvetica"));
-    fontSizeObjects = findall(learnFigures,'-property','FontSize');
-    fontSizes = cell2mat(get(fontSizeObjects,'FontSize'));
-    testCase.verifyEqual(fontSizes,14*ones(size(fontSizes)));
-    sheet = struct('Result',learnResult,'Xcal',Xcal,'ycal',ycal, ...
-        'Xtest',Xtest,'ytest',ytest,'FittedModel',fittedModel);
+    sheet = struct('Result',result,'Cal',ws.cal,'Test',ws.test,'Model',ws.model,'Search',[]);
     switch name
         case "beerPredictionIntervals"
-            sheet.ProperRows = properRows;
-            sheet.IntervalCalibrationRows = intervalCalibrationRows;
-            sheet.IntervalCalibrationPrediction = intervalCalibrationPrediction;
-            sheet.ProperSearch = properSearch; sheet.ConformalModel = conformalModel;
-            sheet.IntervalLower = intervalLower; sheet.IntervalUpper = intervalUpper;
-            sheet.TestPrediction = testPrediction; sheet.IntervalInfo = intervalInfo;
+            sheet.Search = ws.search; sheet.Split = ws.holdout;
+            sheet.Proper = ws.proper; sheet.Calib = ws.calib; sheet.Conformal = ws.conformal;
+            sheet.Lower = ws.low; sheet.Upper = ws.high; sheet.Prediction = ws.prediction;
+            sheet.Info = ws.rankInfo; sheet.Info95 = ws.rankInfo95;
         case "beerBootstrapUncertainty"
-            sheet.CalSearch = calSearch;
-            sheet.BootCase = bootCase;
-            sheet.BootWild = bootWild;
-            sheet.BootBlock = bootBlock;
-            sheet.JaBPrediction = jabPrediction;
-            sheet.TestPrediction = testPrediction;
+            sheet.Search = ws.search; sheet.Boot = ws.boot;
+            sheet.BootWild = ws.bootWild; sheet.BootBlock = ws.bootBlock;
         case "beerPipelineScreening"
-            sheet.KeepMask = keepMask;
-            sheet.AxisValues = axisValues;
-            sheet.Screening = screening;
-            sheet.TestPrediction = testPrediction;
+            sheet.Keep = ws.keep; sheet.Screening = ws.screening;
+            sheet.TestPrediction = ws.testPrediction;
     end
 end
 
