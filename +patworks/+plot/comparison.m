@@ -101,7 +101,6 @@ function h = comparison(result, options)
         data = table(ids, split, rows.Observed, errorA, errorB, ...
             'VariableNames', {'SampleID','Split','Observed','ErrorA','ErrorB'});
         info.FractionBetterB = mean(errorB < errorA);
-        cardLocation = "southeast";
     else
         [labels, pairs, rmseA, rmseB, level] = groupRows(result, rows, response, options.Level);
         delta = rmseB - rmseA;
@@ -126,10 +125,6 @@ function h = comparison(result, options)
             'VariableNames', {'Group','Pairs','RMSE_A','RMSE_B','DeltaRMSE'});
         info.Level = level;
         info.NumGroupsBetterB = nnz(delta < 0);
-        cardLocation = "southeast";
-        if nnz(delta > 0) > nnz(delta < 0)
-            cardLocation = "northwest";   % keep the card clear of the longest bars
-        end
     end
 
     card = sprintf("RMSE %s %s  ·  %s %s", names(1), withUnits(info.RMSE_A, options.Units), ...
@@ -140,7 +135,7 @@ function h = comparison(result, options)
             patworks.plot.internal.formatValue(info.DeltaRMSEUpper));
     end
     card(end+1, 1) = deltaText + "  ·  n = " + string(info.Pairs);
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location=cardLocation);
+    graphics.Metrics = patworks.plot.internal.card(ax, card);
     graphics.Legend = [];
 
     titleText = options.Title;

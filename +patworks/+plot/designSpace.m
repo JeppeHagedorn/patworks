@@ -194,8 +194,8 @@ function h = designSpace(design, surface, options)
         for name = string(fieldnames(fixed)).'
             held(end+1, 1) = name + " = " + valueText(fixed.(name)); %#ok<AGROW>
         end
-        graphics.Metrics = patworks.plotting.internal.metricsBox(ax, ...
-            "Held at " + strjoin(held(1:min(end, 3)), ", "), Location="southeast");
+        graphics.Metrics = patworks.plot.internal.card(ax, ...
+            "Held at " + strjoin(held(1:min(end, 3)), ", "));
     end
 
     subtitleText = options.Subtitle;

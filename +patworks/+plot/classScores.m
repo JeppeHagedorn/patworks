@@ -188,7 +188,7 @@ function h = classScores(model, data, options)
         card = sprintf("Nearer %s %d  ·  nearer %s %d", names(1), info.NumNearerA, ...
             names(2), info.NumNearerB);
     end
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="auto");
+    graphics.Metrics = patworks.plot.internal.card(ax, card);
 
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)

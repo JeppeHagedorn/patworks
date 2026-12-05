@@ -108,7 +108,7 @@ function h = regions(selector, data, options)
         end
         card(end+1, 1) = scoreText;
     end
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
+    graphics.Metrics = patworks.plot.internal.card(ax, card);
 
     yText = options.YLabel;
     if ismissing(yText)

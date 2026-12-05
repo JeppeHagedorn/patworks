@@ -137,7 +137,7 @@ function h = transfer(primary, secondary, transferred, options)
         card = card + "  ·  after " + patworks.plot.internal.formatValue(rmsAfter);
         card(2, 1) = "Reduction " + patworks.plot.internal.formatValue(reduction) + " %";
     end
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
+    graphics.Metrics = patworks.plot.internal.card(ax, card);
 
     if ~ismissing(options.Title)
         titleText = options.Title;

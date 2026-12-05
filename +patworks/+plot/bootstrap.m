@@ -125,7 +125,7 @@ function h = bootstrap(result, data, options)
     if isfield(result, 'NumValid')
         card(end+1, 1) = sprintf("%d bootstrap fits  ·  %s", result.NumValid, upper2(result));
     end
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
+    graphics.Metrics = patworks.plot.internal.card(ax, card);
 
     titleText = options.Title;
     if ismissing(titleText)

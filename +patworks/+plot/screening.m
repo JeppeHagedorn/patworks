@@ -171,7 +171,7 @@ function h = screening(result, options)
         card(end+1, 1) = sprintf("%s LV  ·  %s variables", ...
             patworks.plot.internal.formatValue(nComp(k)), patworks.plot.internal.formatValue(nVars(k)));
     end
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
+    graphics.Metrics = patworks.plot.internal.card(ax, card);
 
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
