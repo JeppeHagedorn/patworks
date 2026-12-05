@@ -86,6 +86,10 @@ classdef SpectralDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(m.XAxis, d.Axis);
             testCase.verifyEqual(m.XAxisUnits, "nm");
             testCase.verifyEqual(m.SampleIDs, d.SampleID);
+            unitless = patworks.SpectralData(d.X, Axis=d.Axis);
+            testCase.verifyFalse(isfield(unitless.metadata(), 'XAxisUnits'));
+            schema = fit(patworks.io.FeatureSchema(), unitless.X, Metadata=unitless.metadata());
+            testCase.verifyEqual(schema.Schema.XAxis, d.Axis);   % no empty unit name to reject
             text = evalc('disp(d)');
             testCase.verifyTrue(contains(text, "6 samples x 5 variables"));
             testCase.verifyTrue(contains(text, "calibration (4)"));

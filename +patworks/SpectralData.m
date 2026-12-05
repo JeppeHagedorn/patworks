@@ -268,8 +268,13 @@ classdef SpectralData
 
         function m = metadata(obj)
             %metadata - Estimator metadata (XAxis, XAxisUnits, SampleIDs)
-            m = struct('XAxis', obj.Axis, 'XAxisUnits', obj.AxisUnits, ...
+            %   XAxisUnits is left out when the axis has no units, because
+            %   feature schemas accept only a nonempty unit name.
+            m = struct('XAxis', obj.Axis, ...
                 'SampleIDs', reshape(string(obj.Samples.SampleID), [], 1));
+            if strlength(obj.AxisUnits) > 0
+                m.XAxisUnits = obj.AxisUnits;
+            end
         end
 
         function text = axisLabel(obj)
