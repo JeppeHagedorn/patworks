@@ -1,0 +1,170 @@
+classdef MethodPerformanceTest < matlab.unittest.TestCase
+    methods (Test)
+        function curvatureSurvivesPerfectAgreement(t)
+            d = curvatureStudy();
+            a = assess(d,IndependentUnit="ReportID",LinearityLimit=.2,BiasLimit=.2);
+            t.verifyEqual(a.Agreement.Slope,1,AbsTol=1e-12);
+            t.verifyEqual(a.Agreement.Intercept,0,AbsTol=1e-12);
+            t.verifyEqual(a.Agreement.Bias,0,AbsTol=1e-12);
+            t.verifyEqual(a.Agreement.MaxDeparture,.36,AbsTol=1e-12);
+            t.verifyEqual(a.Levels.Bias,[.36;-.18;-.36;-.18;.36],AbsTol=1e-12);
+            t.verifyTrue(any(a.Criteria.Status=="outside criterion"));
+        end
+        function nestedComponentsHaveKnownValues(t)
+            d = nestedStudy();
+            a = assess(d,ScansPerResult=4,NumSimulations=0);
+            % Classical balanced ANOVA mean squares are 2, 16, 128, 1024.
+            v = [2;7;28;112];
+            t.verifyEqual(a.Components.Variance,v,AbsTol=1e-9);
+            t.verifyEqual(a.Precision.SD,sqrt([.5;7.5;35.5;147.5]),AbsTol=1e-8);
+        end
+        function scanAveragingOnlyReducesScanVariance(t)
+            d = nestedStudy();
+            a = assess(d,NumSimulations=0);
+            b = assess(d,ScansPerResult=4,NumSimulations=0);
+            t.verifyEqual(a.Precision.SD.^2-b.Precision.SD.^2,repmat(1.5,4,1),AbsTol=1e-8);
+        end
+        function confoundedTermsAreDisclosed(t)
+            d = nestedStudy();
+            d.Analyst = d.Day;
+            a = assess(d,NumSimulations=0);
+            rows = ismember(a.Components.Source,["Day","Analyst"]);
+            t.verifyTrue(all(isnan(a.Components.Variance(rows))));
+            t.verifyEqual(a.Precision.SD(3),sqrt(37),AbsTol=1e-8);
+            t.verifyTrue(any(contains(a.Design.Notes,"Day") & contains(a.Design.Notes,"Analyst")));
+        end
+        function singleLabCannotSupportReproducibility(t)
+            d = nestedStudy();
+            a = assess(d(d.Lab==1,:),Scope="reproducibility",PrecisionLimit=100);
+            t.verifyTrue(isnan(a.Precision.SD(4)));
+            t.verifyEqual(a.Criteria.Status(a.Criteria.Characteristic=="Precision"),"insufficient evidence");
+        end
+        function deterministicPrecisionUncertainty(t)
+            d = nestedStudy();
+            initial = rng;
+            a = assess(d,NumSimulations=80,Seed=12);
+            b = assess(d,NumSimulations=80,Seed=12);
+            t.verifyEqual(rng,initial);
+            t.verifyEqual(a.Precision.Upper,b.Precision.Upper,AbsTol=1e-10);
+            t.verifyTrue(all(a.Precision.Upper>a.Precision.Lower));
+        end
+        function unequalScanCountsGiveEqualWeightToReports(t)
+            d = table([10;10;10;10],[12;12;12;8],["a";"a";"a";"b"], ...
+                VariableNames=["Reference","Result","ReportID"]);
+            a = assess(d,IndependentUnit="ReportID");
+            t.verifyEqual(a.Levels.Bias,0,AbsTol=1e-12);
+            t.verifyEqual(a.Levels.Reports,2);
+            t.verifyEqual(sort(a.Reports.Scans),[1;3]);
+        end
+        function repeatedDecimalTargetRetainsExactLevelAndScans(t)
+            target = .9;
+            result = (1:30)';
+            d = table(repmat(target,30,1),result,ones(30,1),ones(30,1), ...
+                VariableNames=["Reference","Result","ReportID","Preparation"]);
+            a = assess(d,PrecisionByLevel=true,NumSimulations=0);
+            t.verifyEqual(a.Reports.Reference,target);
+            t.verifyEqual(a.Levels.Reference,target);
+            t.verifyEqual(a.PrecisionByLevel.SD(a.PrecisionByLevel.Scope=="scan"), ...
+                std(result),AbsTol=1e-10);
+        end
+        function noInventedIndependentResults(t)
+            d = curvatureStudy();
+            d.Lab = ones(height(d),1);
+            a = assess(d,IndependentUnit="Lab",ErrorLimit=.5);
+            t.verifyTrue(all(isnan(a.Levels.FutureLower)));
+            t.verifyTrue(all(a.Criteria.Status=="insufficient evidence"));
+        end
+        function intervalForIndividualWiderThanMean(t)
+            a = assess(curvatureStudy(),IndependentUnit="ReportID",ErrorLimit=.6);
+            t.verifyGreaterThan(a.Levels.FutureUpper,a.Levels.BiasUpper);
+            t.verifyTrue(all(isfinite(a.Levels.FutureLower)));
+        end
+        function missingAndZeroReference(t)
+            d = table([0;0;NaN],[.1;.2;NaN],VariableNames=["Reference","Result"]);
+            a = assess(d);
+            t.verifyTrue(isnan(a.Levels.RecoveryPercent));
+            t.verifyEqual(a.Design.MissingResults,1);
+            t.verifyTrue(isnan(a.Agreement.Slope));
+        end
+        function noCriteriaProducesNoVerdict(t)
+            a = assess(curvatureStudy());
+            t.verifyEqual(a.Conclusion,"no criteria supplied");
+        end
+        function signalAndAgreementAreDifferent(t)
+            d = curvatureStudy();
+            d.Signal = 3*d.Reference+4;
+            a = assess(d,SignalUnits="AU",IndependentUnit="ReportID",VarianceRatio=1);
+            t.verifyEqual(a.Sensitivity.Slope,3,AbsTol=1e-12);
+            t.verifyEqual(a.Sensitivity.Units,"AU / mg/mL");
+            t.verifyGreaterThan(a.Agreement.DemingSlope,0);
+        end
+        function blankLowLevelAndSystemChecks(t)
+            d = table([0;0;0;1;1;2;2;3;3;5;5;5], ...
+                [0;0;0;1;1.1;2;2;3;3;5.05;5.4;NaN], ...
+                [-1;0;1;2;2;4;4;6;6;10;10;10], ...
+                [repmat("blank",3,1);repmat("low-level",2,1);repmat("validation",4,1);repmat("system-check",3,1)], ...
+                VariableNames=["Reference","Result","Signal","Role"]);
+            d.ReportID = (1:height(d))';
+            a = assess(d,CheckLimit=.1,IndependentUnit="ReportID");
+            t.verifyEqual(a.Sensitivity.BlankSD,1,AbsTol=1e-12);
+            t.verifyEqual(a.Sensitivity.EstimatedDL,1.65,AbsTol=1e-12);
+            t.verifyEqual(a.Sensitivity.EstimatedQL,5,AbsTol=1e-12);
+            t.verifyEqual(a.LowLevels.Reports,2);
+            t.verifyEqual(a.SystemChecks.Status,["within criterion";"outside criterion";"insufficient evidence"]);
+            t.verifyEqual(a.Agreement.Reports,4);
+        end
+        function duplicateScansRejected(t)
+            d = curvatureStudy(); d.ScanID = ones(height(d),1);
+            t.verifyError(@()assess(d),'patworks:validation:ScanID');
+        end
+        function inconsistentReportReferencesRejected(t)
+            d = curvatureStudy(); d.ReportID(:) = 1;
+            t.verifyError(@()assess(d),'patworks:validation:MixedReport');
+        end
+        function conditionSpecificEvidence(t)
+            d = curvatureStudy();
+            e = d; d.Condition(:) = "static"; e.Condition(:) = "moving";
+            e.ReportID = e.ReportID+height(d); e.Result = e.Result+1;
+            a = assess([d;e],IndependentUnit="ReportID");
+            t.verifyEqual(sort(a.Agreement.Bias),[0;1],AbsTol=1e-12);
+        end
+        function userCanAssessPrecisionWithoutAssays(t)
+            d = nestedStudy(); d.Level = repmat("control",height(d),1);
+            d.Reference(:) = NaN;
+            a = assess(d,NumSimulations=0);
+            t.verifyEqual(a.Precision.SD(1),sqrt(2),AbsTol=1e-9);
+            t.verifyEmpty(a.Levels);
+        end
+        function reportAndPlotUseStoredEstimates(t)
+            a = assess(curvatureStudy(),IndependentUnit="ReportID",BiasLimit=.4);
+            f = patworks.validation.plotMethodPerformance(a,Visible="off");
+            t.addTeardown(@close,f);
+            t.verifyGreaterThanOrEqual(numel(findall(f,'Type','axes')),2);
+            dest = fullfile(t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'assessment');
+            saved = patworks.validation.writeMethodPerformanceReport(a,dest);
+            t.verifyTrue(isfile(saved.HTMLFile));
+            t.verifyTrue(isfile(fullfile(dest,'levels.csv')));
+            t.verifyTrue(contains(fileread(saved.HTMLFile),'mg/mL'));
+        end
+    end
+end
+
+function a = assess(data,varargin)
+    a = patworks.validation.assessMethodPerformance(data,'Units',"mg/mL",varargin{:});
+end
+
+function d = curvatureStudy()
+    reference = repelem((10:5:30)',4);
+    bias = repelem([.36;-.18;-.36;-.18;.36],4);
+    result = reference+bias+repmat([-.06;-.02;.02;.06],5,1);
+    d = table(reference,result,(1:20)',repmat("standard",20,1), ...
+        VariableNames=["Reference","Result","ReportID","Condition"]);
+end
+
+function d = nestedStudy()
+    [scan,prep,day,lab] = ndgrid([-1;1],[-1;1],[-1;1],[-1;1]);
+    y = 50+scan+2*prep+4*day+8*lab;
+    p = findgroups(lab(:),day(:),prep(:));
+    d = table(repmat(50,16,1),y(:),p,findgroups(lab(:),day(:)),findgroups(lab(:)), ...
+        VariableNames=["Reference","Result","Preparation","Day","Lab"]);
+end

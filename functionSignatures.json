@@ -1,0 +1,413 @@
+{
+  "_schemaVersion": "1.0.0",
+  "patworks.Pipeline": {
+    "inputs": [
+      {"name": "steps", "kind": "required", "type": ["cell", "vector"]}
+    ]
+  },
+  "patworks.datasets.loadStudy": {
+    "inputs": [
+      {"name": "name", "kind": "required", "type": [["choices={'beer','corn','dorrit','iris','tablets','barley','straw','glucose'}"]]}
+    ]
+  },
+  "patworks.preprocessing.SavGol": {
+    "inputs": [
+      {"name": "Window", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "PolyOrder", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Derivative", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "PaddingMode", "kind": "namevalue", "type": [["choices={'nearest','reflect','mirror','constant','wrap','interp'}"]]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.preprocessing.SNV": {
+    "inputs": []
+  },
+  "patworks.preprocessing.EMSC": {
+    "inputs": [
+      {"name": "Method", "kind": "namevalue"},
+      {"name": "Order", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Reference", "kind": "namevalue"},
+      {"name": "Interferences", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "Weights", "kind": "namevalue", "type": ["numeric", "vector"]}
+    ]
+  },
+  "patworks.preprocessing.MeanCenter": {
+    "inputs": []
+  },
+  "patworks.preprocessing.StandardScaler": {
+    "inputs": [
+      {"name": "WithMean", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "WithStd", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.preprocessing.AsLS": {
+    "inputs": [
+      {"name": "Penalty", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Lambda", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MaxIterAfterWarmstart", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "SolverType", "kind": "namevalue"},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.preprocessing.AirPLS": {
+    "inputs": [
+      {"name": "Lambda", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MaxIterAfterWarmstart", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "SolverType", "kind": "namevalue"},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.decomposition.PCA": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue"},
+      {"name": "Whiten", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Solver", "kind": "namevalue", "type": [["choices={'auto','full','randomized'}"]]},
+      {"name": "RandomState", "kind": "namevalue"},
+      {"name": "Oversamples", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "PowerIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
+  "patworks.regression.PLS": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Algorithm", "kind": "namevalue", "type": [["numeric", "scalar"], ["choices={'ikpls1','ikpls2','simpls','dspls'}"]]},
+      {"name": "DType", "kind": "namevalue", "type": [["choices={'double','single'}"]]}
+    ]
+  },
+  "patworks.regression.bayesianCLS": {
+    "inputs": [
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "pureSpectra", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Constraint", "kind": "namevalue", "type": [["choices={'simplex','nonnegative','unconstrained'}"]]},
+      {"name": "BaselineOrder", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "NumDraws", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumWarmup", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "NumChains", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.doe.designSpaceMC": {
+    "inputs": [
+      {"name": "models", "kind": "required"},
+      {"name": "specs", "kind": "required", "type": ["numeric", "ncols=2"]},
+      {"name": "PlotFactors", "kind": "namevalue"},
+      {"name": "FixedValues", "kind": "namevalue", "type": ["struct"]},
+      {"name": "GridSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "NumSimulations", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "Mode", "kind": "namevalue", "type": [["choices={'predictive','mean'}"]]},
+      {"name": "MinProbability", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]}
+    ]
+  },
+  "patworks.validation.propagateSpectralUncertainty": {
+    "inputs": [
+      {"name": "fittedModel", "kind": "required"},
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "NoiseSD", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "ShiftSD", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "BaselineOffsetSD", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "BaselineSlopeSD", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "MultiplicativeSD", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "NumSimulations", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "DecomposeVariance", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]}
+    ]
+  },
+  "patworks.outliers.mccvOutlierMap": {
+    "inputs": [
+      {"name": "template", "kind": "required"},
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "y", "kind": "required", "type": ["numeric"]},
+      {"name": "NumIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "TrainFraction", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Groups", "kind": "namevalue"},
+      {"name": "SampleIDs", "kind": "namevalue"},
+      {"name": "ThresholdZ", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.inspector.PCAInspector": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "XTrain", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "YTrain", "kind": "ordered"},
+      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "YTest", "kind": "namevalue"},
+      {"name": "XVal", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "YVal", "kind": "namevalue"},
+      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "StepNames", "kind": "namevalue"}
+    ]
+  },
+  "patworks.inspector.PLSInspector": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "XTrain", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "YTrain", "kind": "required", "type": ["numeric"]},
+      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "YTest", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "XVal", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "YVal", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "StepNames", "kind": "namevalue"}
+    ]
+  },
+  "patworks.inspector.PreprocessingInspector": {
+    "inputs": [
+      {"name": "pipeline", "kind": "required"},
+      {"name": "Xtrain", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "ytrain", "kind": "ordered"},
+      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "YTest", "kind": "namevalue"},
+      {"name": "XVal", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "YVal", "kind": "namevalue"},
+      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "StepNames", "kind": "namevalue"}
+    ]
+  },
+  "patworks.inspector.plsInnerRelations": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Y", "kind": "required", "type": ["numeric"]},
+      {"name": "Components", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "YScoreMode", "kind": "namevalue", "type": [["choices={'deflated','unit-direction','direct-scores','projection'}"]]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]}
+    ]
+  },
+  "patworks.inspector.summarizeWorkflow": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "XTrain", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "YTrain", "kind": "ordered"},
+      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "YTest", "kind": "namevalue"},
+      {"name": "CVResult", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Groups", "kind": "namevalue"},
+      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "XAxisUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "ResponseUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "PrettyJSON", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.metrics.sep": {
+    "inputs": [
+      {"name": "yTrue", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "yPred", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "SampleWeights", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "VectorAsSamples", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.metrics.syx": {
+    "inputs": [
+      {"name": "yTrue", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "yPred", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "SampleWeights", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "VectorAsSamples", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.metrics.slope": {
+    "inputs": [
+      {"name": "yTrue", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "yPred", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "SampleWeights", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "VectorAsSamples", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.metrics.regressionStatistics": {
+    "inputs": [
+      {"name": "observed", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "predicted", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Cohorts", "kind": "namevalue"},
+      {"name": "Batches", "kind": "namevalue"},
+      {"name": "SpecimenIDs", "kind": "namevalue"},
+      {"name": "ScanIDs", "kind": "namevalue"},
+      {"name": "Conditions", "kind": "namevalue"},
+      {"name": "ResponseNames", "kind": "namevalue"},
+      {"name": "NumBootstraps", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
+  "patworks.metrics.pairedModelComparison": {
+    "inputs": [
+      {"name": "a", "kind": "required"},
+      {"name": "b", "kind": "required"},
+      {"name": "SampleInfo", "kind": "namevalue"},
+      {"name": "CandidateSampleInfo", "kind": "namevalue"},
+      {"name": "ModelNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "NumBootstraps", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "BootstrapUnit", "kind": "namevalue", "type": [["choices={'','specimen','batch'}"]]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
+  "patworks.plotting.OutlierTriagePlot": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "XTrain", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "YTrain", "kind": "required", "type": ["numeric"]},
+      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "YTest", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "TargetIndex", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "ViewMode", "kind": "namevalue", "type": [["choices={'2d','3d'}"]]}
+    ]
+  },
+  "patworks.modelSelection.bootstrapPCA": {
+    "inputs": [
+      {"name": "template", "kind": "required"},
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "NumBootstraps", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=50"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Method", "kind": "namevalue", "type": [["choices={'bca','bc','percentile','basic'}"]]},
+      {"name": "Resample", "kind": "namevalue", "type": [["choices={'samples','groups','moving-block'}"]]},
+      {"name": "Groups", "kind": "namevalue"},
+      {"name": "BlockLength", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "Alignment", "kind": "namevalue", "type": [["choices={'correlation','procrustes','none'}"]]},
+      {"name": "ProcrustesMode", "kind": "namevalue", "type": [["choices={'scores','loadings','both'}"]]},
+      {"name": "AllowReflection", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "KeepBootstraps", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Jackknife", "kind": "namevalue", "type": [["choices={'on','off','auto'}"]]},
+      {"name": "RandomState", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "SampleMetadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "MaxMemoryMB", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "ExtraComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Quantities", "kind": "namevalue", "type": ["string"]}
+    ]
+  },
+  "patworks.modelSelection.bootstrapPLS": {
+    "inputs": [
+      {"name": "template", "kind": "required"},
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Y", "kind": "required", "type": ["numeric"]},
+      {"name": "NumBootstraps", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=50"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Method", "kind": "namevalue", "type": [["choices={'bca','bc','percentile','basic'}"]]},
+      {"name": "Resample", "kind": "namevalue", "type": [["choices={'samples','groups','moving-block','wild-rademacher','wild-mammen'}"]]},
+      {"name": "Groups", "kind": "namevalue"},
+      {"name": "BlockLength", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "QueryX", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "QueryMetadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Alignment", "kind": "namevalue", "type": [["choices={'correlation','procrustes','none'}"]]},
+      {"name": "ProcrustesMode", "kind": "namevalue", "type": [["choices={'scores','loadings','both'}"]]},
+      {"name": "AllowReflection", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "KeepBootstraps", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Jackknife", "kind": "namevalue", "type": [["choices={'on','off','auto'}"]]},
+      {"name": "RandomState", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "SampleMetadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "MaxMemoryMB", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Quantities", "kind": "namevalue", "type": ["string"]}
+    ]
+  },
+  "patworks.plotting.plotBootstrapCI": {
+    "inputs": [
+      {"name": "results", "kind": "required", "type": ["struct"]},
+      {"name": "what", "kind": "ordered", "type": [["choices={'vip','loadings','scores','reg','weights'}"]]},
+      {"name": "components", "kind": "ordered", "type": ["numeric", "vector"]},
+      {"name": "Style", "kind": "namevalue", "type": [["choices={'band','errorbar'}"]]},
+      {"name": "BandType", "kind": "namevalue", "type": [["choices={'pointwise','simultaneous'}"]]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"]]},
+      {"name": "Figure", "kind": "namevalue"},
+      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "ShowZero", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Threshold", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Highlight", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Color", "kind": "namevalue"},
+      {"name": "LineWidth", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MaxPlots", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.modelSelection.stepGrid": {
+    "inputs": [
+      {"name": "constructor", "kind": "required", "type": ["function_handle"]},
+      {"name": "Filter", "kind": "namevalue", "type": ["function_handle"]}
+    ]
+  },
+  "patworks.modelSelection.intervalSteps": {
+    "inputs": [
+      {"name": "numFeatures", "kind": "required", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Width", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "Step", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "PhysicalIntervals", "kind": "namevalue", "type": ["numeric", "ncols=2"]},
+      {"name": "MandatoryFeatures", "kind": "namevalue"},
+      {"name": "ExcludedFeatures", "kind": "namevalue"},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]}
+    ]
+  },
+  "patworks.modelSelection.screenPLS": {
+    "inputs": [
+      {"name": "stages", "kind": "required", "type": ["cell"]},
+      {"name": "components", "kind": "required", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "y", "kind": "required", "type": ["numeric"]},
+      {"name": "Splits", "kind": "namevalue"},
+      {"name": "FoldIDs", "kind": "namevalue"},
+      {"name": "Groups", "kind": "namevalue"},
+      {"name": "Mode", "kind": "namevalue", "type": [["choices={'grid','random'}"]]},
+      {"name": "MaxPipelines", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "MaxRatio", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "RMSECVTolerance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "TopK", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "ModelOptions", "kind": "namevalue", "type": ["struct"]},
+      {"name": "ErrorAction", "kind": "namevalue", "type": [["choices={'record','error'}"]]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "SampleMetadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "SampleWeights", "kind": "namevalue"},
+      {"name": "Refit", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.modelSelection.reconstructScreenedPipeline": {
+    "inputs": [
+      {"name": "screeningResult", "kind": "required", "type": ["struct"]},
+      {"name": "modelID", "kind": "required", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.plotting.ScreeningRatioPlot": {
+    "inputs": [
+      {"name": "screeningResult", "kind": "required", "type": ["struct"]},
+      {"name": "ColorBy", "kind": "namevalue", "type": [["choices={'components','variables','r2','family','selection'}"]]},
+      {"name": "MaxRatio", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "RMSECVLimit", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "ShowPareto", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "ShowThresholds", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "ShowMetrics", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "SelectedModelID", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.inspector.ScreeningInspector": {
+    "inputs": [
+      {"name": "screeningResult", "kind": "required", "type": ["struct"]},
+      {"name": "XTrain", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "YTrain", "kind": "required", "type": ["numeric"]},
+      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "YTest", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "MaxRatio", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "RMSECVTolerance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]}
+    ]
+  }
+}

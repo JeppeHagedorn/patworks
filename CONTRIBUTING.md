@@ -1,0 +1,141 @@
+# Contributing to PATworks
+
+PATworks is a native MATLAB R2026b toolbox. This guide covers how to set up a
+checkout, the conventions the code follows, and the checks a change must pass
+before it is merged.
+
+## Setup
+
+1. Use **MATLAB R2026b**. Parallel Computing Toolbox and Statistics and Machine
+   Learning Toolbox are optional for users. `runPATworksTests` exercises them,
+   so without them use the base CI profile in [`docs/CI.md`](docs/CI.md),
+   which reports their tests as expected skips.
+2. Open the repository root and run:
+
+   ```matlab
+   patworks.setup        % adds only the repository root to the path
+   ```
+
+   Never add `+patworks` or `examples/learn/source` to the path, never use
+   `addpath(genpath(...))`, and never save a `pathdef.m`. Tests and tools
+   restore the caller's path themselves.
+
+## Code conventions
+
+- **Data layout.** Samples in rows, variables in columns. All sample, variable
+  and component indices are 1-based.
+- **Value classes.** Transformers, estimators, selectors and `Pipeline` are
+  value classes. `fit` returns the fitted object
+  (`fitted = template.fit(X,y)`); nothing is mutated in place.
+- **Inputs.** Validate public inputs in `arguments` blocks. Use name-value
+  options (`NumComponents=3`), and end every function with `end`.
+- **Errors.** Raise errors with namespaced identifiers,
+  `patworks:<area>:<Reason>` (for example `patworks:io:FileNames`), so tests
+  can assert on them.
+- **Help text.** Start each public file with an H1 line (`%name - summary`),
+  a short usage section and a `See also` line.
+- **No vendor runtimes.** Do not call PLS_Toolbox, `DataSet`, Python or other
+  external engines from toolbox code. Python is allowed only in `tools/` and
+  `tests/python/` for generating reference fixtures.
+- **Leakage.** Anything that learns from data, including centering, scaling,
+  scatter correction, wavelength selection and hyperparameter search, must be
+  fitted inside training splits only.
+
+Path-scoped rules in [`.claude/rules/`](.claude/rules/) load automatically
+when Claude Code edits matching files, and apply to human contributors too:
+
+- [Numerics](.claude/rules/numerics.md): no
+  reflection (`isprop`, `isa`, option parsing) inside per-fold or per-LV
+  loops, vectorized component-path metrics, `rcond`/Cholesky guards on
+  normal-equation shortcuts, and reproducible `RandStream` substreams in
+  `parfor`.
+- [Plotting and reports](.claude/rules/plotting.md):
+  viridis and tab10 palettes, coral red (`#E15759`) for limits, shared helpers
+  (`styleAxes`, `metricsBox`, `enableInteractiveLegend`, `attachDataTips`) and
+  an explicit light theme. See [`docs/VISUAL_STYLE.md`](docs/VISUAL_STYLE.md).
+
+For performance work, measure before and after with `timeit`, confirm
+numerical agreement (≤ `1e-13` where the algorithm is deterministic), and
+record results in [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
+
+## Tests
+
+- Tests are `matlab.unittest` classes named `tests/<Name>Test.m`. Shared
+  numeric references live in `tests/fixtures/`.
+- Add or update tests in the same change as the code. Bug fixes need a test
+  that fails without the fix.
+- Tag Windows-only tests with `Windows`; they are skipped elsewhere.
+- Interactive demo walkthroughs pause for input in a desktop session. Run the
+  full suite in batch mode (`matlab -batch ...`) or through `buildtool`.
+
+```matlab
+runtests("tests/DatasetsTest.m")   % one class while iterating
+runPATworksTests                   % full suite, strict discovery
+```
+
+## Quality gates
+
+From the repository root:
+
+```matlab
+buildtool                % check -> discovery -> test -> coverage
+buildtool package        % also builds the .mltbx under release/
+```
+
+| Gate | Requirement |
+| --- | --- |
+| `check` | Code Analyzer reports **zero errors** over the package, examples, skills, tests and build tools. Warnings are recorded in `artifacts/build/code-issues.sarif`. |
+| `discovery` | Every `tests/**/*Test.m` file loads and produces at least one test case. |
+| `test` | All test cases pass. JUnit and coverage reports are written to `artifacts/build/`. |
+| `coverage` | Line coverage is reported (no fixed threshold). |
+
+CI ([`.github/workflows/matlab.yml`](.github/workflows/matlab.yml)) runs the
+same checks through `tools/ciValidate.m` on Windows and Ubuntu for every push
+and pull request. See [`docs/CI.md`](docs/CI.md) for the optional-toolbox
+profiles.
+
+## Adding or renaming public API
+
+When a public function, class or demo is added or renamed, also update:
+
+- [`+patworks/Contents.m`](+patworks/Contents.m), the package index.
+- [`functionSignatures.json`](functionSignatures.json), for tab completion.
+- [`examples/+demoSupport/registeredDemos.m`](examples/+demoSupport/registeredDemos.m)
+  and [`demos.xml`](demos.xml), for new demos.
+- [`buildUtilities/tbxManifest.m`](buildUtilities/tbxManifest.m), if a new
+  resource file (data, figure, doc asset) must ship in the toolbox. Files not
+  on the allowlist are left out of the `.mltbx`. Developer-only files belong in
+  `tests/`, `tools/` or `.github/`.
+- The relevant guide in `docs/` and the README capability table.
+- [`CHANGELOG.md`](CHANGELOG.md), under the upcoming version.
+
+`docs/METHODS_COVERAGE.md` and `docs/METHODS_COVERAGE.json` are generated by
+`tools/auditMethods.py`; regenerate them rather than editing by hand.
+
+## Third-party code and data
+
+PATworks' own code is MIT-licensed ([`LICENSE`](LICENSE)). Code, palettes or
+data adapted from elsewhere keep their original terms:
+
+- Keep the original author header in adapted files and name the source,
+  version and licence.
+- Add or update the matching notice in [`third_party/`](third_party/), and the
+  *Components under other terms* list in `LICENSE` if the licence differs
+  from MIT.
+- Do not add code whose licence forbids redistribution or restricts
+  commercial use. The robust estimators (`+patworks/+internal/+robust/`) are
+  independent implementations written from the published papers; keep them
+  that way and do not port code from other robust-statistics libraries.
+- New datasets need an entry in
+  [`studies/catalog.json`](+patworks/+datasets/data/studies/catalog.json)
+  (source, credit, citation, terms, SHA-256) and a section in
+  [`third_party/PUBLIC_STUDIES_NOTICE.md`](third_party/PUBLIC_STUDIES_NOTICE.md).
+
+## Commits and pull requests
+
+- Work on a branch and open a pull request against `main`.
+- Keep commits focused, with a summary line in the imperative mood
+  ("Add GLSW alpha search").
+- CI must pass before merging.
+- Do not commit generated output (`artifacts/`, `release/`, `outputs/`); it is
+  ignored by `.gitignore`.

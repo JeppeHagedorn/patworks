@@ -1,0 +1,167 @@
+function h=plotBootstrapCI(results,what,components,options)
+    %plotBootstrapCI - Plot pointwise or simultaneous sup-t bootstrap confidence bands
+    %   H = plotBootstrapCI(R) plots the first available quantity from native
+    %   bootstrapPCA/bootstrapPLS results, preferring VIP. H returns native
+    %   figure, axes, estimate-line, interval and threshold-marker handles.
+    %
+    %   H = plotBootstrapCI(R,WHAT,C,BandType="simultaneous") selects
+    %   loadings, weights, reg, vip or scores for columns C using either
+    %   BandType="pointwise" (default Lower/Upper) or BandType="simultaneous"
+    %   (studentized sup-t SimultaneousLower/SimultaneousUpper). Style="band"
+    %   preserves missing-CI gaps; Style="errorbar" plots interval bars.
+    %   VIP defaults to Threshold=1; filled/open markers distinguish lower
+    %   bounds above it from point estimates whose intervals cross it.
+    %
+    %   Visible, Figure, XAxis, Color and MaxPlots configure presentation.
+    %   Defaults use local R2026b light theme and tab10/Viridis palettes
+    %   without modifying graphics root. Pooled score percentile limits
+    %   remain descriptive. KU-origin bootstrap lineage retained.
+    %
+    %   See also patworks.modelSelection.bootstrapPCA, patworks.modelSelection.bootstrapPLS
+    arguments
+        results (1,1) {mustBeA(results,'struct')}
+        what {mustBeTextScalar}=""
+        components {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=[]
+        options.Style {mustBeTextScalar,mustBeMember(options.Style,["band","errorbar"])}="band"
+        options.BandType {mustBeTextScalar,mustBeMember(options.BandType,["pointwise","simultaneous"])}="pointwise"
+        options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}="on"
+        options.Figure=[]
+        options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite}=[]
+        options.ShowZero (1,1) {mustBeA(options.ShowZero,'logical')}=true
+        options.Threshold {mustBeNumeric,mustBeReal,mustBeFinite}=[]
+        options.Highlight (1,1) {mustBeA(options.Highlight,'logical')}=true
+        options.Color=[]
+        options.LineWidth (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=1.5
+        options.MaxPlots (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=6
+    end
+    names=["VIP","Loadings","Scores","RegressionCoefficients","Weights"];
+    available=names(arrayfun(@(name)isfield(results,name),names));
+    if isempty(available) || ~isfield(results,'Confidence') || ~isfield(results,'Method')
+        error('patworks:bootstrap:PlotResult','Supply native bootstrap results with at least one quantity.');
+    end
+    field=string(what);
+    if strlength(field)==0,field=available(1);else
+        switch lower(field)
+            case "vip",field="VIP";
+            case "loadings",field="Loadings";
+            case "scores",field="Scores";
+            case {"reg","regressioncoefficients"},field="RegressionCoefficients";
+            case "weights",field="Weights";
+            otherwise,error('patworks:bootstrap:PlotQuantity','Unknown bootstrap quantity.');
+        end
+    end
+    if ~ismember(field,available),error('patworks:bootstrap:PlotQuantity','The requested quantity was not bootstrapped.');end
+    block=results.(field);original=block.Original;
+    if options.BandType=="simultaneous"
+        if ~all(isfield(block,{'SimultaneousLower','SimultaneousUpper'}))
+            error('patworks:bootstrap:PlotResult','Simultaneous sup-t bounds are not present in this bootstrap result.');
+        end
+        lowerLimit=block.SimultaneousLower;upperLimit=block.SimultaneousUpper;
+    else
+        lowerLimit=block.Lower;upperLimit=block.Upper;
+    end
+    if ~isequal(size(original),size(lowerLimit),size(upperLimit))
+        error('patworks:bootstrap:PlotResult','Estimate and CI arrays must have matching sizes.');
+    end
+    [n,count]=size(original);
+    if isempty(components),components=1:min(count,options.MaxPlots);end
+    if ~isvector(components) || any(components>count)
+        error('patworks:bootstrap:PlotComponents','Requested components exceed the available quantity columns.');
+    end
+    components=reshape(components,1,[]);x=options.XAxis;
+    if isempty(x)
+        if field=="Scores" && isfield(block,'SampleIndices'),x=block.SampleIndices;
+        elseif field~="Scores" && isfield(results,'XAxis') && ~isempty(results.XAxis),x=results.XAxis;
+        else,x=1:n;end
+    end
+    if ~isvector(x) || numel(x)~=n
+        error('patworks:bootstrap:PlotAxis','XAxis must contain one coordinate per plotted row.');
+    end
+    x=reshape(double(x),1,[]);palette=patworks.plotting.internal.colorMap('tab10');
+    color=palette(1,:);if ~isempty(options.Color),color=patworks.plotting.internal.colorRgb(options.Color);end
+    threshold=options.Threshold;
+    if isempty(threshold) && field=="VIP",threshold=1;end
+    if ~isempty(threshold) && ~isscalar(threshold)
+        error('patworks:bootstrap:PlotThreshold','Threshold must be scalar.');
+    end
+    if isempty(options.Figure)
+        fig=figure('Visible',char(options.Visible),'DefaultAxesColorOrder',palette, ...
+            'Colormap',patworks.plotting.internal.colorMap('viridis'),'Color','white', ...
+            'Units','pixels','Position',[100 100 1100 max(400,240*numel(components))]);
+        patworks.plotting.internal.lightFigure(fig);
+    else
+        fig=options.Figure;
+        if ~isscalar(fig) || ~isgraphics(fig,'figure')
+            error('patworks:bootstrap:PlotFigure','Figure must be a live native figure handle.');
+        end
+    end
+    S=patworks.plotting.Style;
+    h=struct('Figure',fig,'Axes',gobjects(1,numel(components)), ...
+        'Lines',{cell(1,numel(components))},'Intervals',{cell(1,numel(components))}, ...
+        'Markers',{cell(1,numel(components))});
+    layout=tiledlayout(fig,numel(components),1,'TileSpacing','compact','Padding','compact');
+    for index=1:numel(components)
+        component=components(index);ax=nexttile(layout);
+        patworks.plotting.internal.styleAxes(ax,Mode="spectral",Compact=numel(components)>=3);
+        hold(ax,'on');
+        if options.Style=="band"
+            interval=band(ax,x,lowerLimit(:,component),upperLimit(:,component),color);
+            line=plot(ax,x,original(:,component),'-','Color',color,'LineWidth',options.LineWidth);
+        else
+            midpoint=(lowerLimit(:,component)+upperLimit(:,component))/2;
+            half=(upperLimit(:,component)-lowerLimit(:,component))/2;
+            interval=errorbar(ax,x,midpoint,half,half,'LineStyle','none','Color',color,'CapSize',3);
+            line=plot(ax,x,original(:,component),'o-','Color',color,'LineWidth',options.LineWidth,'MarkerSize',3.5);
+        end
+        patworks.plotting.internal.attachDataTips(line, ...
+            {'Lower CI',lowerLimit(:,component);'Upper CI',upperLimit(:,component)}, ...
+            XLabel='Coordinate',YLabel=char(field));
+        markers=gobjects(0);
+        if options.ShowZero
+            yline(ax,0,':','Color',patworks.plotting.internal.colorRgb(S.ZeroLineColor));
+        end
+        if ~isempty(threshold)
+            yline(ax,threshold,'--','Color',palette(4,:),'LineWidth',1.3);
+            if options.Highlight
+                beyond=lowerLimit(:,component)>threshold;
+                crossing=original(:,component)>threshold & ~beyond;
+                markers=[plot(ax,x(beyond),original(beyond,component),'.','Color',palette(4,:),'MarkerSize',13); ...
+                    plot(ax,x(crossing),original(crossing,component),'o','Color',palette(4,:),'MarkerSize',5.5)];
+            end
+        end
+        if field=="Scores" && isfield(results,'ScoreGlobalLimits')
+            if isfinite(results.ScoreGlobalLimits.Lower(component))
+                yline(ax,results.ScoreGlobalLimits.Lower(component),'-.','Color',[.5 .5 .5]);
+            end
+            if isfinite(results.ScoreGlobalLimits.Upper(component))
+                yline(ax,results.ScoreGlobalLimits.Upper(component),'-.','Color',[.5 .5 .5]);
+            end
+        end
+        bandLabel = upperText(results.Method);
+        if options.BandType=="simultaneous"
+            bandLabel = "Simultaneous sup-t";
+        end
+        title(ax,sprintf('%s %d (%g%% %s, %d valid fits)',char(field),component, ...
+            100*results.Confidence,bandLabel,results.NumValid), ...
+            'FontName',S.FontName,'FontWeight','bold','Interpreter','none');
+        if index==numel(components)
+            if field=="Scores",xlabel(ax,'Sample','FontName',S.FontName);
+            elseif isfield(results,'XAxisLabel'),xlabel(ax,results.XAxisLabel,'FontName',S.FontName,'Interpreter','none');
+            else,xlabel(ax,'Spectral Variable','FontName',S.FontName);end
+        end
+        h.Axes(index)=ax;h.Lines{index}=line;
+        h.Intervals{index}=interval;h.Markers{index}=markers;
+    end
+end
+function handles=band(ax,x,lo,hi,color)
+    valid=isfinite(lo) & isfinite(hi);edges=diff([false;valid(:);false]);
+    first=find(edges==1);last=find(edges==-1)-1;handles=gobjects(numel(first),1);
+    for segment=1:numel(first)
+        rows=first(segment):last(segment);
+        handles(segment)=patch(ax,[x(rows) fliplr(x(rows))], ...
+            [lo(rows).' fliplr(hi(rows).')],color,'FaceAlpha',.2,'EdgeColor','none');
+    end
+end
+function value=upperText(value)
+    value=char(upper(string(value)));
+end

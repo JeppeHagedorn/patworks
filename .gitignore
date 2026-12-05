@@ -1,0 +1,10 @@
+/upstream/
+/artifacts/
+/outputs/
+/.venv/
+/release/
+/.buildtool/
+__pycache__/
+*.asv
+*.m~
+/.claude/worktrees/

@@ -1,0 +1,266 @@
+function result = permutationTest(workflow, X, y, options)
+    %permutationTest - Test a complete workflow by response randomization
+    %   RESULT = permutationTest(WORKFLOW, X, Y, NumPermutations=N, Direction=D)
+    %   evaluates WORKFLOW(X, Y) against N response permutations (default 199),
+    %   respecting optional ExchangeabilityBlocks and whole-unit Groups.
+    %
+    %   See also nestedValidate, crossValidate
+
+    arguments
+        workflow (1,1) {mustBeA(workflow, 'function_handle')}
+        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+        y
+        options.NumPermutations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 199
+        options.Direction {mustBeTextScalar, mustBeMember(options.Direction, ["maximize", "minimize"])} = "maximize"
+        options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
+        options.ExchangeabilityBlocks = []
+        options.Groups = []
+        options.Permutations = []
+        options.ReturnPermutations (1,1) {mustBeA(options.ReturnPermutations, 'logical')} = false
+        options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+    end
+
+    serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
+    X = patworks.internal.matrix(X);
+    n = size(X, 1);
+    if isvector(y) && numel(y) == n
+        y = y(:);
+    end
+    if ~ismatrix(y) || size(y, 1) ~= n || isempty(y) || ...
+            (isnumeric(y) && (~isreal(y) || any(~isfinite(y), 'all')))
+        error('patworks:modelSelection:ResponseSize', ...
+            'Y must contain finite responses or labels in sample rows.');
+    end
+
+    [groups, unitRows, unitBlocks, blockValues, unitCount] = ...
+        resolveExchangeability(options.ExchangeabilityBlocks, options.Groups, n);
+
+    supplied = options.Permutations;
+    if ~isempty(supplied)
+        if isvector(supplied) && numel(supplied) == n
+            supplied = supplied(:);
+        end
+        if ~isnumeric(supplied) || ~isreal(supplied) || ~ismatrix(supplied) || ...
+                size(supplied, 1) ~= n || any(~isfinite(supplied), 'all') || ...
+                any(sort(supplied, 1) ~= (1:n).', 'all')
+            error('patworks:modelSelection:PermutationIndices', ...
+                'Each supplied column must permute all original row indices once.');
+        end
+        supplied = double(supplied);
+        drawCount = size(supplied, 2);
+        validateAssignments(supplied, groups, unitRows, unitBlocks);
+    else
+        drawCount = double(options.NumPermutations);
+    end
+
+    original = RandStream.getGlobalStream();
+    originalState = original.State;
+    cleanup = onCleanup(@() restoreRandom(original, originalState));
+
+    permutationStream = RandStream('mt19937ar', 'Seed', double(options.Seed));
+    workflowSeed = mod(double(options.Seed) + 1, 4294967296);
+    observed = evaluateWorkflow(workflow, X, y, workflowSeed);
+
+    null = zeros(drawCount, 1);
+    keepPerms = options.ReturnPermutations;
+    retained = zeros(n, drawCount * double(keepPerms));
+
+    estimate = double(drawCount) * double(numel(X));
+    execution = patworks.internal.parallelPlan(drawCount, NJobs=options.NJobs, ...
+        WorkEstimate=estimate, TaskName="workflow-permutations");
+    if execution.Method == "parallel"
+        chunkCount = min(drawCount, 4 * execution.Concurrency);
+        edges = floor(linspace(0, drawCount, chunkCount + 1));
+        starts = edges(1:end - 1) + 1;
+        stops = edges(2:end);
+        states = cell(chunkCount, 1);
+        if isempty(supplied)
+            chunk = 1;
+            for draw = 1:drawCount
+                if draw == starts(chunk)
+                    states{chunk} = permutationStream.State;
+                    if chunk < chunkCount
+                        chunk = chunk + 1;
+                    end
+                end
+                generateRows(permutationStream, n, blockValues, unitBlocks, unitRows);
+            end
+        end
+        originalExecution = execution;
+        execution = patworks.internal.parallelPlan(chunkCount, ...
+            NJobs=originalExecution.Concurrency, WorkEstimate=estimate, ...
+            TaskName="workflow-permutation-chunks");
+        execution.NJobsRequested = originalExecution.NJobsRequested;
+        execution.Reason = originalExecution.Reason;
+        execution.WorkItems = drawCount;
+        chunks = patworks.internal.executeTasks(@(index) evaluateChunk( ...
+            index, workflow, X, y, supplied, starts, stops, states, workflowSeed, ...
+            blockValues, unitBlocks, unitRows, keepPerms), execution);
+        for chunk = 1:chunkCount
+            colRange = starts(chunk):stops(chunk);
+            null(colRange) = chunks{chunk}.Statistics;
+            if keepPerms
+                retained(:, colRange) = chunks{chunk}.Permutations;
+            end
+        end
+    else
+        for draw = 1:drawCount
+            if isempty(supplied)
+                rows = generateRows(permutationStream, n, blockValues, unitBlocks, unitRows);
+            else
+                rows = supplied(:, draw);
+            end
+            null(draw) = evaluateWorkflow(workflow, X, y(rows, :), workflowSeed);
+            if keepPerms
+                retained(:, draw) = rows;
+            end
+        end
+        execution.WorkItems = drawCount;
+    end
+
+    if ~keepPerms
+        retained = [];
+    end
+    if string(options.Direction) == "maximize"
+        extreme = nnz(null >= observed);
+    else
+        extreme = nnz(null <= observed);
+    end
+
+    result = struct( ...
+        'ObservedStatistic', observed, 'NullStatistics', null, ...
+        'PValue', (1 + extreme) / (1 + drawCount), 'Direction', string(options.Direction), ...
+        'NumPermutations', drawCount, 'NumEvaluations', drawCount + 1, ...
+        'ExtremeCount', extreme, 'Permutations', retained, 'Seed', double(options.Seed), ...
+        'NumExchangeabilityBlocks', numel(blockValues), 'NumPermutationUnits', unitCount, ...
+        'Execution', execution);
+    clear cleanup
+end
+
+function [groups, unitRows, unitBlocks, blockValues, unitCount] = ...
+        resolveExchangeability(blockLabels, groupLabels, n)
+    blocks = labelCodes(blockLabels, n);
+    if isempty(blocks)
+        blocks = ones(n, 1);
+    end
+    groups = labelCodes(groupLabels, n);
+    if isempty(groups)
+        groups = (1:n).';
+    end
+    unitCount = max(groups);
+    unitRows = cell(unitCount, 1);
+    unitBlocks = zeros(unitCount, 1);
+    sizes = accumarray(groups, 1);
+    for unit = 1:unitCount
+        unitRows{unit} = find(groups == unit);
+        groupBlocks = unique(blocks(unitRows{unit}));
+        if numel(groupBlocks) ~= 1
+            error('patworks:modelSelection:PermutationExchangeability', ...
+                'Each whole group must belong to one exchangeability block.');
+        end
+        unitBlocks(unit) = groupBlocks;
+    end
+    blockValues = unique(unitBlocks);
+    for block = blockValues(:).'
+        if numel(unique(sizes(unitBlocks == block))) ~= 1
+            error('patworks:modelSelection:PermutationExchangeability', ...
+                'Groups exchanged within a block must have equal row counts.');
+        end
+    end
+end
+
+function rows = generateRows(stream, n, blockValues, unitBlocks, unitRows)
+    rows = (1:n).';
+    for block = blockValues(:).'
+        targets = find(unitBlocks == block);
+        sources = targets(randperm(stream, numel(targets)));
+        for position = 1:numel(targets)
+            rows(unitRows{targets(position)}) = unitRows{sources(position)};
+        end
+    end
+end
+
+function result = evaluateChunk(index, workflow, X, y, supplied, starts, stops, states, seed, ...
+        blockValues, unitBlocks, unitRows, retain)
+    original = RandStream.getGlobalStream();
+    state = original.State;
+    cleanup = onCleanup(@() restoreRandom(original, state));
+
+    n = size(X, 1);
+    first = starts(index);
+    last = stops(index);
+    count = last - first + 1;
+    stream = RandStream('mt19937ar', 'Seed', 0);
+    if isempty(supplied)
+        stream.State = states{index};
+    end
+    perms = zeros(n, count * double(retain));
+    stats = zeros(count, 1);
+    for offset = 1:count
+        draw = first + offset - 1;
+        if isempty(supplied)
+            rows = generateRows(stream, n, blockValues, unitBlocks, unitRows);
+        else
+            rows = supplied(:, draw);
+        end
+        stats(offset) = evaluateWorkflow(workflow, X, y(rows, :), seed);
+        if retain
+            perms(:, offset) = rows;
+        end
+    end
+    if ~retain
+        perms = [];
+    end
+    result = struct('Statistics', stats, 'Permutations', perms);
+    clear cleanup
+end
+
+function codes = labelCodes(value, n)
+    if isempty(value)
+        codes = [];
+        return
+    end
+    valid = isnumeric(value) || islogical(value) || isstring(value) || ...
+        iscellstr(value) || iscategorical(value);
+    if ~valid || ~isvector(value) || numel(value) ~= n || ...
+            (isnumeric(value) && (~isreal(value) || any(~isfinite(value), 'all'))) || ...
+            (isstring(value) && any(ismissing(value), 'all')) || ...
+            (iscategorical(value) && any(isundefined(value), 'all'))
+        error('patworks:modelSelection:PermutationExchangeability', ...
+            'Group/block labels must contain one finite nonmissing label per row.');
+    end
+    [~, ~, codes] = unique(value(:), 'stable');
+end
+
+function validateAssignments(permutations, groups, unitRows, unitBlocks)
+    for draw = 1:size(permutations, 2)
+        for target = 1:numel(unitRows)
+            sourceRows = permutations(unitRows{target}, draw);
+            source = groups(sourceRows(1));
+            if unitBlocks(source) ~= unitBlocks(target) || ...
+                    ~isequal(sourceRows, unitRows{source})
+                error('patworks:modelSelection:PermutationExchangeability', ...
+                    'Supplied permutations must preserve whole groups and exchangeability blocks.');
+            end
+        end
+    end
+end
+
+function value = evaluateWorkflow(workflow, X, y, seed)
+    original = RandStream.getGlobalStream();
+    state = original.State;
+    cleanup = onCleanup(@() restoreRandom(original, state));
+    RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
+    value = workflow(X, y);
+    if ~isnumeric(value) || ~isreal(value) || ~isscalar(value) || ~isfinite(value)
+        error('patworks:modelSelection:InvalidScore', ...
+            'The complete workflow must return one finite real statistic.');
+    end
+    value = double(value);
+    clear cleanup
+end
+
+function restoreRandom(stream, state)
+    stream.State = state;
+    RandStream.setGlobalStream(stream);
+end

@@ -1,0 +1,72 @@
+function drawPerformance(a,condition,errorAxes,precisionAxes)
+    % Shared drawing code for the interactive study and exported report.
+    S = patworks.plotting.Style;
+    palette = patworks.plotting.internal.colorMap('tab10');
+    blue = palette(1,:); orange = palette(2,:); red = palette(4,:);
+    p = a.Precision(a.Precision.Condition==condition,:);
+    l = a.Levels(a.Levels.Condition==condition,:);
+    r = a.Reports(a.Reports.Condition==condition & a.Reports.Role=="validation",:);
+    unit = a.Options.Units;
+    cla(errorAxes,'reset');
+    patworks.plotting.internal.styleAxes(errorAxes,Mode="scatter",Compact=true);
+    hold(errorAxes,'on');
+    yline(errorAxes,0,'-','Color',patworks.plotting.internal.colorRgb(S.ZeroLineColor), ...
+        'LineWidth',1.0,'HandleVisibility','off');
+    hRep = scatter(errorAxes,r.Reference,r.Error,28,[.52 .56 .60],'filled', ...
+        'MarkerFaceAlpha',.50,'DisplayName','Reported results');
+    patworks.plotting.internal.attachDataTips(hRep,{},XLabel="Reference ("+unit+")",YLabel="Error ("+unit+")");
+    if ~isempty(l)
+        observed = isfinite(l.FutureLower) & isfinite(l.FutureUpper);
+        if any(observed)
+            errorbar(errorAxes,l.Reference(observed),l.Bias(observed), ...
+                l.Bias(observed)-l.FutureLower(observed),l.FutureUpper(observed)-l.Bias(observed), ...
+                'LineStyle','none','Color',blue,'LineWidth',1.3,'CapSize',5, ...
+                'DisplayName','Individual prediction interval');
+        end
+        hBias = plot(errorAxes,l.Reference,l.Bias,'o-','Color',blue,'MarkerFaceColor',blue, ...
+            'MarkerEdgeColor','white','LineWidth',S.LineWidth,'MarkerSize',6.5,'DisplayName','Mean bias');
+        patworks.plotting.internal.attachDataTips(hBias,{},XLabel="Reference ("+unit+")",YLabel="Mean bias ("+unit+")");
+        if any(isfinite(l.ProjectedUpper))
+            plot(errorAxes,l.Reference,l.ProjectedUpper,'--','Color',orange, ...
+                'LineWidth',1.4,'DisplayName','Projected error limits');
+            plot(errorAxes,l.Reference,l.ProjectedLower,'--','Color',orange, ...
+                'LineWidth',1.4,'HandleVisibility','off');
+        end
+    end
+    limits = [a.Options.ErrorLimit,a.Options.ProjectedErrorLimit];
+    for limit = unique(limits(isfinite(limits)))
+        yline(errorAxes,limit,':','Color',red,'LineWidth',1.4,'DisplayName',"Allowable error ±"+limit);
+        yline(errorAxes,-limit,':','Color',red,'LineWidth',1.4,'HandleVisibility','off');
+    end
+    xlabel(errorAxes,"Reference ("+unit+")",'FontName',S.FontName,'Interpreter','none');
+    ylabel(errorAxes,"Result minus reference ("+unit+")",'FontName',S.FontName,'Interpreter','none');
+    title(errorAxes,"Error Across Measured Range",'FontName',S.FontName,'FontWeight','bold');
+    patworks.plotting.internal.enableInteractiveLegend(errorAxes,'Location','best');
+
+    cla(precisionAxes,'reset');
+    patworks.plotting.internal.styleAxes(precisionAxes,Mode="bar",Compact=true);
+    hold(precisionAxes,'on');
+    tick = (1:height(p))';
+    scopeLabels = ["Scan","Repeatability","Intermediate","Reproducibility"];
+    for k = find(isfinite(p.SD))'
+        if all(isfinite([p.Lower(k),p.Upper(k)]))
+            plot(precisionAxes,[k k],[p.Lower(k) p.Upper(k)],'-','Color',blue,'LineWidth',1.6);
+        end
+        hSd = plot(precisionAxes,k,p.SD(k),'o','Color','white','MarkerFaceColor',blue,'MarkerSize',8,'LineWidth',0.8);
+        patworks.plotting.internal.attachDataTips(hSd,{'Scope',scopeLabels(min(k,numel(scopeLabels)))}, ...
+            XLabel='Scope index',YLabel="SD ("+unit+")");
+    end
+    for k = find(~isfinite(p.SD))'
+        text(precisionAxes,k,0,'N/E','FontName',S.FontName,'FontSize',S.AnnotationFontSize, ...
+            'HorizontalAlignment','center','VerticalAlignment','bottom');
+    end
+    xlim(precisionAxes,[.5 4.5]); xticks(precisionAxes,tick);
+    xticklabels(precisionAxes,scopeLabels);
+    if isfinite(a.Options.PrecisionLimit)
+        yline(precisionAxes,a.Options.PrecisionLimit,':','SD criterion','Color',red,'LineWidth',1.4);
+    end
+    ylim(precisionAxes,[0 Inf]);
+    ylabel(precisionAxes,"SD ("+unit+")",'FontName',S.FontName,'Interpreter','none');
+    title(precisionAxes,"Precision ("+a.Options.ScansPerResult+" scan(s) / prep)", ...
+        'FontName',S.FontName,'FontWeight','bold');
+end

@@ -1,0 +1,205 @@
+# Developer verification
+
+PATworks `0.18.0` uses native MATLAB R2026b algorithms and bundled credited
+numeric studies. No PLS_Toolbox or DataSet provider is needed
+by the maintained runtime, examples or tests. Python supports development
+references, static inventories and archive inspection; ordinary toolbox use
+needs no Python. Tools and tests are excluded from the installed toolbox.
+
+Windows MATLAB R2026b is the required minimum release and active validation
+target. All 70 registered gallery demos and all 19 light-theme Learn
+source/live pairs target R2026b. Consult [release status](../docs/RELEASE.md)
+and [`CHANGELOG.md`](../CHANGELOG.md) for current scope, and per-release
+`VALIDATION.json` files for historical archive snapshots.
+
+## Native tests and release gates
+
+From the source checkout:
+
+```matlab
+patworks.setup
+buildtool package
+```
+
+`buildtool package` follows the check, discovery, test, coverage and package
+chain. For tests alone, call `results = runPATworksTests`; it discovers every
+`tests/**/*Test.m` explicitly and fails on unsuccessful results. With `tools`
+on the path, `validateRelease` instead runs code checks, the complete suite,
+coverage reporting and the demo gallery without installing or packaging. `buildToolbox` is the mechanical packaging helper; invoking it alone
+is not evidence that the other quality gates passed.
+
+For an independently labelled local profile:
+
+```matlab
+report = ciValidate(Profile="R2026b-win-current", ...
+    RequirePCT=true,RequireStatistics=true);
+```
+
+`ciValidate` records analysis, exact test identities, failures/incomplete cases,
+coverage and callable product observations under `artifacts/ci/<profile>`.
+`Mode="base-path"` checks unavailable optional product paths; it does not
+uninstall products or emulate absent licences. Missing optional MathWorks
+products can produce explicitly recorded assumption skips. Skips are not
+passing cases, and a release requiring those routes needs their own checks.
+See [CI.md](../docs/CI.md) for prepared hosted profiles and report semantics.
+
+A fresh-process `smokePackagedToolbox` run extracts the actual `.mltbx` and
+checks its resolution, startup, data, models and graphics. Use the completed
+versioned archive, not a source directory:
+
+```matlab
+smokePackagedToolbox(fullfile(pwd,'release','0.11.0', ...
+    'PATworks_MATLAB_0.11.0.mltbx'))
+```
+
+The release-adjacent `release/0.11.0/VALIDATION.json` is authoritative for
+archive hashes, extracted-payload checks and temporary-registration status.
+Extraction alone does not install or publish the toolbox. Source/package
+hashes and per-version evidence bind the tested files to that archive.
+
+### Verify the 0.13 workflows in R2026b
+
+In a fresh R2026b process, provide the archive to test and an empty evidence
+directory. An extracted or installed toolbox root also works for a preflight.
+
+```matlab
+addpath('tools')
+verify013Workflows('release/0.13.0/PATworks_MATLAB_0.13.0.mltbx', ...
+    'artifacts/workflows-0.13')
+```
+
+The verifier restricts the session path to MathWorks installation folders
+and the nominated PATworks payload. It exercises Poisson scaling and Huber
+PLS with grouped forward validation, exports specimen statistics and plots,
+reloads a calibrated target detector, builds a two-demo gallery and runs the
+packaged CV skill recipe. `workflow-evidence.json` records the results,
+resolved source paths and the SHA-256 for an archive input.
+
+### Verify the 0.14 workflows in R2026b
+
+Start a fresh MATLAB R2026b session at the repository root and choose a new
+or empty evidence directory.
+
+```matlab
+addpath('tools')
+verify014Workflows('release/0.14.0/PATworks_MATLAB_0.14.0.mltbx', ...
+    'artifacts/014_validation/archive_workflows')
+```
+
+The verifier extracts the archive, isolates the MATLAB path and runs all
+nine 0.14 demonstrations. Open `gallery/index.html` to review the figures.
+`paired-report/comparison.html` links the held-out predictions, metrics
+and specimen-bootstrap intervals. The verifier recomputes both model
+RMSEs from the exported predictions and checks the beer and corn study
+files against their catalog hashes. `workflow-evidence.json` records the
+archive digest, resolved entry points, data credits and output digests.
+For a source preflight, supply the directory containing `+patworks` in
+place of the archive and use a separate output directory.
+
+## Retained analytical research contracts
+
+```matlab
+addpath('tools')
+report = runPLSReview;
+```
+
+The historical runner name is retained. Its default and supported mode is
+now `Mode="native"`: analytical DS/PDS/EPO tests run on a default MATLAB path,
+with strict discovery, source hashes, Code Analyzer output, JUnit and summary
+reports. It restores the caller's path, folder, figures and random stream.
+The retired `Mode="vendor"` fails with `patworks:NativeOnly` before changing
+state. See [the retained test README](../tests/pls_review/README.md).
+
+## Pinned Python references
+
+Reference regeneration uses the upstream commit
+`d6e26c5bd5e652722e74d242021f8b327de34599` and project-local Python environment:
+
+```powershell
+git clone https://github.com/paucablop/chemotools.git upstream/chemotools
+git -C upstream/chemotools checkout d6e26c5bd5e652722e74d242021f8b327de34599
+python -m venv --system-site-packages .venv
+.venv/Scripts/python.exe -m pip install -r tools/requirements-reference.txt
+.venv/Scripts/python.exe tools/generate_reference_fixtures.py
+```
+
+The generator imports actual pinned upstream objects and saves calibration
+and held-out numerical fixtures. Additional `reference_*.py` and RNG/feature
+name/discovery generators cover their named public surfaces. Once generated,
+MATLAB verification uses the saved fixtures without a Python installation.
+The upstream checkout and private development environment are not packaged.
+
+Random fixtures retain complete stream state. Graphics references retain
+numerical coordinates, histogram edges, labels, legends and confidence
+geometry; native rendering uses MATLAB. Fixture counts and file presence do
+not establish all-option or cross-platform equivalence.
+
+## Inventories and demonstrations
+
+```powershell
+python -B tools/auditPort.py
+python -B tools/auditSklearn.py
+python -B tools/auditDemoCoverage.py
+python -B tools/auditMethods.py --check
+```
+
+The audits separate pinned Python mappings from native companions and retain
+source credit. `allEstimators` intentionally preserves the original 53-estimator
+catalog; it is not a catalog of every later native model. Demo constructor
+coverage and historical saved execution reports are separate evidence.
+See [method coverage](../docs/METHODS_COVERAGE.md).
+
+The [examples index](../examples/README.md) lists 51 registered demos plus the
+standalone native workflows. Run `runDemos` from the examples path to produce
+local PNG, JSON and HTML gallery artifacts. Current names include
+`demoPreprocessingWorkflow`, `demoBeerTuning`, `demoSpectralDiagnostics`,
+`demoModelExpansion` and `demoMultiwayModels`. Beer, iris, corn
+and Dorrit resources are bundled with author credits through `patworks.datasets.loadStudy`.
+Optional MATLAB estimator/DoE/explanation examples declare their Statistics
+requirements. Runner durations include graphics/export/I/O and are not
+numerical-kernel benchmarks.
+
+## Performance and parallel verification
+
+Run benchmark processes sequentially so they do not compete for resources.
+Inspect each function's help for its actual workload, labels and overwrite
+policy. Current native entry points include:
+
+```matlab
+benchmarkPort('native',Profile=true)
+benchmarkVSN('native')
+benchmarkModelExpansion
+benchmarkNativeModels(Name="native_current",Reference=false,Profile=true)
+```
+
+`benchmarkVSN` measures native learning and application, checking the latter
+against an independent weighted correction equation. It needs no external VSN
+implementation. `benchmarkModelExpansion` uses native GLSW/contribution code.
+The optional `benchmarkNativeModels(Reference=true)` reference is MATLAB's
+Statistics SVM implementation; retired external engine adapters are not used.
+Exact embedding workloads also report quality rather than assuming coordinate
+identity. Historical [performance](../docs/PERFORMANCE.md) and
+[native benchmark](../docs/NATIVE_MODEL_BENCHMARKS.md) reports retain their
+original runtime and reference conditions.
+
+Warmup, profiling, fitting and prediction have separate roles. Data generation,
+imports and output writing should remain outside numerical timing regions.
+Require correctness checks before timing comparisons; keep slower/noisy cases
+and actual thread/pool settings. No historical R2024b ratio establishes an
+R2026b gain for a new algorithm or workload.
+
+`verifyNativeModelPools` and `verifyR2026bNativePools` test
+their documented serial/parallel contracts. The R2026b helper creates temporary
+two-worker thread/process pools and requires that no caller pool is already
+open. Reusable model APIs instead preserve existing caller pools. These gate
+durations are not speed benchmarks. Keep MATLAB runtimes coordinated and do
+not launch competing sessions during release or performance work.
+
+## Hosted CI
+
+The prepared [workflow](../.github/workflows/matlab.yml) defines Windows/Ubuntu
+R2024b jobs and optional latest-release/PCT/Statistics profiles. Prepared jobs
+do not establish actual hosted execution or compatibility. The workflow uses
+saved fixtures and does not require Python or external vendor engines at runtime;
+it does not install or publish a PATworks archive. Licensing and execution
+records remain separate from local source validation; see [CI.md](../docs/CI.md).

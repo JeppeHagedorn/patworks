@@ -1,0 +1,174 @@
+function [rotated, R, history, information] = orthomax(input, options)
+    %ORTHOMAX - Rotate native loadings with an orthogonal quartic criterion
+    %   [A, R, H, INFO] = ORTHOMAX(LOADINGS) maximizes the orthomax quartic
+    %   criterion via Clarkson-Jennrich (1988) planar rotations (A = LOADINGS*R,
+    %   R'*R = I). Method selects "varimax" (gamma=1), "quartimax" (0),
+    %   "equamax" (K/2), or "parsimax"; Gamma overrides explicitly, and
+    %   Normalize=true applies Kaiser row scaling during optimization.
+    %
+    %   Fitted PCA/RotatedPCA, PCR/PLS/PLSDA, or Pipeline objects return
+    %   corresponding RotatedPCA, RotatedPredictor, or Pipeline values
+    %   without refitting calibration data.
+    %
+    %   See also RotatedPCA, RotatedPredictor, SparsePCA
+
+    arguments
+        input
+        options.Method {mustBeTextScalar, mustBeMember(options.Method, ["varimax", "quartimax", "equamax", "parsimax"])} = "varimax"
+        options.Gamma = []
+        options.Normalize (1,1) {mustBeA(options.Normalize, 'logical')} = false
+        options.Tolerance (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1e-6
+        options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1000
+    end
+
+    if ~isnumeric(input)
+        [rotated, R, history, information] = rotateFittedModel(input, options);
+        return
+    end
+
+    A = patworks.internal.matrix(input);
+    [n, k] = size(A);
+    gamma = resolveGamma(options.Gamma, string(options.Method), n, k);
+    original = A;
+    scale = max(abs(A), [], 'all');
+    if scale == 0
+        scale = 1;
+    end
+    A = A / scale;
+    criterionScale = scale;
+    if options.Normalize
+        lengths = vecnorm(A, 2, 2);
+        lengths(lengths == 0) = 1;
+        A = A ./ lengths;
+        criterionScale = 1;
+    end
+
+    R = eye(k);
+    value = objective(A, gamma);
+    normalized = value;
+    converged = k == 1 || all(A == 0, 'all');
+    iterations = 0;
+    reason = "criterion-tolerance";
+
+    for iteration = 1:options.MaxIterations
+        if converged
+            break
+        end
+        previousA = A;
+        priorR = R;
+        priorValue = value;
+
+        % Clarkson-Jennrich planar quartic maximization across all column pairs
+        for first = 1:k - 1
+            for second = first + 1:k
+                x = A(:, first);
+                y = A(:, second);
+                u = x.^2 - y.^2;
+                v = 2 * x .* y;
+                centeredCross = sum(u .* v) - gamma * sum(u) * sum(v) / n;
+                contrast = sum(u.^2 - v.^2) - gamma * (sum(u)^2 - sum(v)^2) / n;
+                angle = atan2(2 * centeredCross, contrast) / 4;
+                c = cos(angle);
+                s = sin(angle);
+                plane = [c, -s; s, c];
+                pair = [first, second];
+                A(:, pair) = A(:, pair) * plane;
+                R(:, pair) = R(:, pair) * plane;
+            end
+        end
+
+        value = objective(A, gamma);
+        iterations = iteration;
+        if value < priorValue - 64 * eps(max(abs([value, priorValue])))
+            A = previousA;
+            R = priorR;
+            value = priorValue;
+            reason = "roundoff-stagnation";
+            converged = true;
+        else
+            converged = abs(value - priorValue) <= options.Tolerance * max(abs(value), eps);
+        end
+        normalized(end + 1) = value; %#ok<AGROW>
+    end
+
+    if ~converged
+        reason = "iteration-limit";
+    end
+
+    rotated = original * R;
+    [~, order] = sort(sum((rotated / scale).^2, 1), 'descend');
+    signs = sign(sum((rotated(:, order) / scale).^3, 1));
+    signs(signs == 0) = 1;
+    R = R(:, order) .* signs;
+    rotated = original * R;
+    if any(~isfinite(rotated), 'all')
+        error('patworks:projection:OrthomaxRange', ...
+            'Rotated values exceed numeric range; rescale loadings.');
+    end
+
+    history = normalized * criterionScale^4;
+    information = struct('Method', string(options.Method), 'Gamma', gamma, ...
+        'Normalize', options.Normalize, 'Converged', converged, 'Iterations', iterations, ...
+        'StopReason', reason, 'CriterionHistory', history, ...
+        'NormalizedCriterionHistory', normalized, 'CriterionScale', criterionScale, ...
+        'Redistribution', "Author provenance retained; see third_party/KU_PROVENANCE_NOTICE.md");
+end
+
+function [rotated, R, history, info] = rotateFittedModel(input, options)
+    if isa(input, 'patworks.Pipeline')
+        if ~input.IsFitted
+            error('patworks:NotFitted', 'Fit the PCA pipeline before rotation.');
+        end
+        steps = input.Steps;
+        args = namedargs2cell(options);
+        [steps{end}, R, history, info] = patworks.decomposition.orthomax(steps{end}, args{:});
+        rotated = patworks.Pipeline.fromFittedSteps(steps);
+        return
+    end
+    isPredictor = isa(input, 'patworks.regression.PLS') || ...
+        isa(input, 'patworks.regression.PCR');
+    isPCA = isa(input, 'patworks.decomposition.PCA') || ...
+        isa(input, 'patworks.decomposition.RotatedPCA');
+    if ~isPredictor && ~isPCA
+        A = patworks.internal.matrix(input); %#ok<NASGU>
+    end
+    if ~input.IsFitted
+        error('patworks:NotFitted', 'Fit the latent model before rotation.');
+    end
+    args = namedargs2cell(options);
+    [~, R, history, info] = patworks.decomposition.orthomax(input.XLoadings, args{:});
+    if isPredictor
+        rotated = patworks.decomposition.RotatedPredictor(input, R, RotationInfo=info);
+    else
+        rotated = patworks.decomposition.RotatedPCA.fromPCA(input, R, RotationInfo=info);
+    end
+end
+
+function value = objective(A, gamma)
+    value = sum(A.^4, 'all') - gamma / size(A, 1) * sum(sum(A.^2, 1).^2);
+    if ~isfinite(value)
+        error('patworks:projection:OrthomaxRange', ...
+            'Criterion exceeds numeric range.');
+    end
+end
+
+function gamma = resolveGamma(gamma, method, n, k)
+    if isempty(gamma)
+        switch method
+            case "varimax"
+                gamma = 1;
+            case "quartimax"
+                gamma = 0;
+            case "equamax"
+                gamma = k / 2;
+            case "parsimax"
+                gamma = 0;
+                if n + k > 2
+                    gamma = n * (k - 1) / (n + k - 2);
+                end
+        end
+    elseif ~isnumeric(gamma) || ~isreal(gamma) || ~isscalar(gamma) || ~isfinite(gamma) || gamma < 0
+        error('patworks:projection:OrthomaxGamma', ...
+            'Gamma must be a finite nonnegative numeric scalar.');
+    end
+end

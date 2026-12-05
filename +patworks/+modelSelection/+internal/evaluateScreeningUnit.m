@@ -1,0 +1,524 @@
+function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components, cfg)
+    %evaluateScreeningUnit - Evaluate one prefix-tree unit across calibration & CV folds
+    %   Computes hoisted row-stateless prefixes ONCE on full X, traverses
+    %   downstream sample-dependent branches depth-first per training fold
+    %   so shared prefixes (e.g. MSC -> {MeanCenter, AutoScale} -> {Full, VIP, SR})
+    %   are fitted once per fold, and evaluates all requested PLS components
+    %   simultaneously via vectorized IKPLS/SIMPLS/DSPLS paths.
+
+    tStart = tic;
+    unit = plan.WorkUnits{unitIdx};
+    anchor = unit.AnchorNode;
+    excluded = [];
+    if isfield(unit, 'ExcludeNodes')
+        excluded = unit.ExcludeNodes;
+    end
+
+    % Collect all target leaf nodes inside this unit's subtree
+    if unit.DirectRootOnly
+        subtreeNodes = 1;
+    else
+        subtreeNodes = collectSubtreeNodes(anchor, plan.Children, excluded);
+    end
+    leafMask = ismember(plan.PipeLeafNode, subtreeNodes);
+    if unit.DirectRootOnly
+        leafMask = plan.PipeLeafNode == 1;
+    end
+    pipeIndices = find(leafMask);
+    if isempty(pipeIndices)
+        unitOut = struct('PipeIndices', zeros(0, 1), 'PipeResults', {{}}, 'Seconds', toc(tStart));
+        return
+    end
+    uniqueLeafNodes = unique(plan.PipeLeafNode(pipeIndices));
+
+    nSamples = size(X, 1);
+    nFolds = numel(splits);
+    nComp = numel(components);
+    qTargets = size(y, 2);
+
+    % Build map from leafNode -> local index 1..nLeaves
+    nLeaves = numel(uniqueLeafNodes);
+    leafCalPred = cell(nLeaves, 1);
+    leafOOF = cell(nLeaves, 1);
+    leafNumVars = nan(nLeaves, 1);
+    leafSupport = cell(nLeaves, 1);
+    leafActive = false(nLeaves, nComp);
+    leafErrID = strings(nLeaves, nComp);
+    leafErrMsg = strings(nLeaves, nComp);
+    for leafInitIdx = 1:nLeaves
+        leafOOF{leafInitIdx} = nan(nComp, nSamples, qTargets);
+    end
+
+    % Step 1: Advance from root (1) to `anchor`!
+    % If `anchor` is row-stateless (`NodePrefixStateless(anchor) == true`),
+    % transform full `X` along the chain `1 -> ... -> anchor` ONCE!
+    if anchor == 1
+        calX = X;
+        calMeta = cfg.FullMeta;
+        calSupport = 1:size(X, 2);
+    elseif plan.NodePrefixStateless(anchor)
+        try
+            [calX, calMeta, calSupport] = transformStatelessChain( ...
+                anchor, plan, X, y, cfg.FullMeta);
+        catch problem
+            unitOut = failEntireUnit(pipeIndices, uniqueLeafNodes, plan, nComp, problem, cfg, tStart);
+            return
+        end
+    else
+        % `anchor` is a direct sample-dependent child of root (parent == 1)
+        calX = [];
+        calMeta = struct();
+        calSupport = [];
+    end
+
+    % Step 2: Traverse subtree from `anchor`!
+    if anchor == 1 && unit.DirectRootOnly
+        evalLeafNode(1, X, 1, cfg.FullMeta, 1:size(X, 2), initRawFolds(X, splits, cfg));
+    elseif plan.NodePrefixStateless(anchor)
+        % Traverse maximal stateless nodes inside this unit first on `calX`!
+        traverseStatelessSubtree(anchor, calX, calMeta, calSupport);
+    else
+        % `anchor` is sample-dependent child of root: fit on full cal + all folds
+        rawFolds = initRawFolds(X, splits, cfg);
+        traverseDependentSubtree(anchor, X, cfg.FullMeta, 1:size(X, 2), rawFolds);
+    end
+
+    % Step 3: Package metrics for each pipeline mapped to `uniqueLeafNodes`
+    pipeResults = cell(numel(pipeIndices), 1);
+    for k = 1:numel(pipeIndices)
+        pIdx = pipeIndices(k);
+        lNode = plan.PipeLeafNode(pIdx);
+        leafIdx = find(uniqueLeafNodes == lNode, 1);
+        pipeResults{k} = scoreLeafModels( ...
+            leafIdx, y, splits, components, cfg, leafCalPred{leafIdx}, leafOOF{leafIdx}, ...
+            leafNumVars(leafIdx), leafSupport{leafIdx}, leafActive(leafIdx, :), ...
+            leafErrID(leafIdx, :), leafErrMsg(leafIdx, :));
+    end
+
+    unitOut = struct( ...
+        'PipeIndices', pipeIndices(:), ...
+        'PipeResults', {pipeResults}, ...
+        'Seconds', toc(tStart));
+
+    % ---- Nested traversal helpers (clean lexical access to leaf accumulators) ----
+    function traverseStatelessSubtree(u, uX, uMeta, uSupport)
+        if ismember(u, uniqueLeafNodes)
+            uFolds = sliceStatelessFolds(uX, uMeta, splits, cfg);
+            evalLeafNode(u, uX, u, uMeta, uSupport, uFolds);
+        end
+        ch = setdiff(plan.Children{u}, excluded, 'stable');
+        if isempty(ch)
+            return
+        end
+        statelessCh = ch(plan.NodePrefixStateless(ch));
+        depCh = ch(~plan.NodePrefixStateless(ch));
+
+        for c = statelessCh
+            step = getStepPrototype(c, plan);
+            try
+                [cX, cMeta, cSupport] = applySingleStepCal(step, uX, y, uMeta, uSupport);
+                traverseStatelessSubtree(c, cX, cMeta, cSupport);
+            catch problem
+                recordSubtreeFailure(c, problem);
+            end
+        end
+
+        if ~isempty(depCh)
+            uFolds = sliceStatelessFolds(uX, uMeta, splits, cfg);
+            for c = depCh
+                traverseDependentSubtree(c, uX, uMeta, uSupport, uFolds);
+            end
+        end
+    end
+
+    function traverseDependentSubtree(u, parentCalX, parentCalMeta, parentSupport, parentFolds)
+        step = getStepPrototype(u, plan);
+        try
+            [uCalX, uCalMeta, uSupport] = applySingleStepCal( ...
+                step, parentCalX, y, parentCalMeta, parentSupport);
+            uFolds = applySingleStepFolds(step, parentFolds, y, splits);
+        catch problem
+            recordSubtreeFailure(u, problem);
+            return
+        end
+
+        if ismember(u, uniqueLeafNodes)
+            evalLeafNode(u, uCalX, u, uCalMeta, uSupport, uFolds);
+        end
+
+        ch = setdiff(plan.Children{u}, excluded, 'stable');
+        for c = ch
+            traverseDependentSubtree(c, uCalX, uCalMeta, uSupport, uFolds);
+        end
+    end
+
+    function evalLeafNode(u, uCalX, ~, ~, uSupport, uFolds)
+        li = find(uniqueLeafNodes == u, 1);
+        leafNumVars(li) = size(uCalX, 2);
+        leafSupport{li} = uSupport;
+
+        % Determine feasible components across calibration AND every training fold
+        minDim = min(size(uCalX));
+        for f = 1:nFolds
+            minDim = min(minDim, min(size(uFolds(f).TrainX)));
+        end
+        feasible = components <= minDim & size(uCalX, 2) >= 1;
+        for cIdx = find(~feasible)
+            failComp(li, cIdx, MException('patworks:regression:TooManyComponents', ...
+                'NumComponents exceeds min(samples, features) on calibration or training split.'));
+        end
+        reqIdx = find(feasible);
+        if isempty(reqIdx)
+            return
+        end
+        maxReq = max(components(reqIdx));
+
+        try
+            % 1. Full calibration fit -> RMSEC path for `components(reqIdx)`
+            calPath = fitPredictPLSPath(uCalX, y, uCalX, maxReq, cfg);
+            leafCalPred{li} = calPath;
+
+            % 2. Fold CV fits -> Out-of-fold predictions for `components(reqIdx)`
+            oof = leafOOF{li};
+            for f = 1:nFolds
+                trIdx = splits(f).TrainIndices;
+                teIdx = splits(f).TestIndices;
+                foldPath = fitPredictPLSPath( ...
+                    uFolds(f).TrainX, y(trIdx, :), uFolds(f).TestX, maxReq, cfg);
+                for cIdx = reqIdx
+                    lv = components(cIdx);
+                    oof(cIdx, teIdx, :) = foldPath(lv, :, :);
+                end
+            end
+            leafOOF{li} = oof;
+            leafActive(li, reqIdx) = true;
+        catch problem
+            for cIdx = reqIdx
+                failComp(li, cIdx, problem);
+            end
+        end
+    end
+
+    function recordSubtreeFailure(subRoot, problem)
+        subNodes = collectSubtreeNodes(subRoot, plan.Children, excluded);
+        affected = find(ismember(uniqueLeafNodes, subNodes));
+        for aIdx = affected(:).'
+            for cIdx = 1:nComp
+                failComp(aIdx, cIdx, problem);
+            end
+        end
+    end
+
+    function failComp(li, cIdx, problem)
+        if cfg.ErrorAction == "error"
+            rethrow(problem);
+        end
+        leafActive(li, cIdx) = false;
+        leafErrID(li, cIdx) = string(problem.identifier);
+        leafErrMsg(li, cIdx) = string(problem.message);
+    end
+end
+
+function nodes = collectSubtreeNodes(rootNode, childrenList, excluded)
+    nodes = rootNode;
+    queue = rootNode;
+    while ~isempty(queue)
+        curr = queue(1);
+        queue(1) = [];
+        ch = childrenList{curr};
+        if ~isempty(excluded)
+            ch = setdiff(ch, excluded, 'stable');
+        end
+        if ~isempty(ch)
+            nodes = [nodes, ch]; %#ok<AGROW>
+            queue = [queue, ch]; %#ok<AGROW>
+        end
+    end
+end
+
+function step = getStepPrototype(nodeID, plan)
+    s = plan.NodeStage(nodeID);
+    c = plan.NodeChoice(nodeID);
+    step = plan.StageCells{s}{c};
+end
+
+function [curX, curMeta, support] = transformStatelessChain(targetNode, plan, X, y, fullMeta)
+    chain = zeros(1, 0);
+    curr = targetNode;
+    while curr > 1
+        chain(end + 1) = curr; %#ok<AGROW>
+        curr = plan.ParentNode(curr);
+    end
+    chain = fliplr(chain);
+    curX = X;
+    curMeta = fullMeta;
+    support = 1:size(X, 2);
+    for nodeID = chain
+        step = getStepPrototype(nodeID, plan);
+        [curX, curMeta, support] = applySingleStepCal(step, curX, y, curMeta, support);
+    end
+end
+
+function [nextX, nextMeta, nextSupport] = applySingleStepCal(step, curX, y, curMeta, curSupport)
+    [nextX, fitted] = step.fitTransform(curX, y, Metadata=curMeta);
+    if ismethod(fitted, 'transformMetadata')
+        nextMeta = fitted.transformMetadata(curMeta);
+    else
+        nextMeta = curMeta;
+    end
+    nextSupport = updateSupportIndices(fitted, curSupport, size(curX, 2), size(nextX, 2));
+end
+
+function nextFolds = applySingleStepFolds(step, parentFolds, y, splits)
+    nFolds = numel(splits);
+    nextFolds = parentFolds;
+    for f = 1:nFolds
+        trIdx = splits(f).TrainIndices;
+        [trX, fitted] = step.fitTransform( ...
+            parentFolds(f).TrainX, y(trIdx, :), Metadata=parentFolds(f).TrainMeta);
+        teX = fitted.transform(parentFolds(f).TestX, Metadata=parentFolds(f).TestMeta);
+        nextFolds(f).TrainX = trX;
+        nextFolds(f).TestX = teX;
+        if ismethod(fitted, 'transformMetadata')
+            nextFolds(f).TrainMeta = fitted.transformMetadata(parentFolds(f).TrainMeta);
+            nextFolds(f).TestMeta = fitted.transformMetadata(parentFolds(f).TestMeta);
+        end
+    end
+end
+
+function folds = initRawFolds(X, splits, cfg)
+    nFolds = numel(splits);
+    folds = repmat(struct('TrainX', [], 'TestX', [], 'TrainMeta', struct(), 'TestMeta', struct()), 1, nFolds);
+    for f = 1:nFolds
+        folds(f).TrainX = X(splits(f).TrainIndices, :);
+        folds(f).TestX = X(splits(f).TestIndices, :);
+        folds(f).TrainMeta = cfg.TrainMeta{f};
+        folds(f).TestMeta = cfg.TestMeta{f};
+    end
+end
+
+function folds = sliceStatelessFolds(statelessX, statelessMeta, splits, cfg)
+    nFolds = numel(splits);
+    folds = repmat(struct('TrainX', [], 'TestX', [], 'TrainMeta', struct(), 'TestMeta', struct()), 1, nFolds);
+    for f = 1:nFolds
+        folds(f).TrainX = statelessX(splits(f).TrainIndices, :);
+        folds(f).TestX = statelessX(splits(f).TestIndices, :);
+        trM = cfg.TrainMeta{f};
+        teM = cfg.TestMeta{f};
+        if isfield(statelessMeta, 'XAxis')
+            trM.XAxis = statelessMeta.XAxis;
+            teM.XAxis = statelessMeta.XAxis;
+        end
+        if isfield(statelessMeta, 'FeatureNames')
+            trM.FeatureNames = statelessMeta.FeatureNames;
+            teM.FeatureNames = statelessMeta.FeatureNames;
+        end
+        if isfield(statelessMeta, 'XExternal')
+            trM.XExternal = statelessMeta.XExternal;
+            teM.XExternal = statelessMeta.XExternal;
+        end
+        if isfield(statelessMeta, 'XSource')
+            trM.XSource = statelessMeta.XSource;
+            teM.XSource = statelessMeta.XSource;
+        end
+        folds(f).TrainMeta = trM;
+        folds(f).TestMeta = teM;
+    end
+end
+
+function nextSupport = updateSupportIndices(fitted, curSupport, pIn, pOut)
+    if ismethod(fitted, 'getSupport')
+        mask = logical(fitted.getSupport());
+        if numel(mask) == numel(curSupport)
+            nextSupport = curSupport(mask);
+            return
+        end
+    end
+    if isprop(fitted, 'OutputIndices') && numel(fitted.OutputIndices) == pOut && ...
+            all(fitted.OutputIndices >= 1 & fitted.OutputIndices <= numel(curSupport))
+        nextSupport = curSupport(fitted.OutputIndices);
+    elseif pOut == pIn
+        nextSupport = curSupport;
+    else
+        nextSupport = [];
+    end
+end
+
+function path = fitPredictPLSPath(trainX, trainY, evalX, maxComp, cfg)
+    nEval = size(evalX, 1);
+    qTargets = size(trainY, 2);
+    if cfg.FastIKPLS && size(trainX, 1) >= 2 && isnumeric(trainX) && isreal(trainX) && ...
+            all(isfinite(trainX(:))) && all(isfinite(evalX(:)))
+        state = patworks.regression.internal.fitIKPLS( ...
+            trainX, trainY, maxComp, cfg.Scale, cfg.Algorithm, cfg.DType, false);
+        pIn = size(trainX, 2);
+        if cfg.Scale
+            scaledEval = (cast(evalX, cfg.DType) - state.XMean) ./ state.XStd;
+        else
+            scaledEval = cast(evalX, cfg.DType) - state.XMean;
+        end
+        coefs = reshape(permute(state.ComponentCoefficients, [2, 3, 1]), pIn, qTargets * maxComp);
+        rawPred = permute(reshape(scaledEval * coefs, nEval, qTargets, maxComp), [3, 1, 2]);
+        if cfg.Scale
+            path = double(rawPred .* reshape(state.YStd, 1, 1, []) + reshape(state.YMean, 1, 1, []));
+        else
+            path = double(rawPred + reshape(state.YMean, 1, 1, []));
+        end
+    else
+        model = cfg.NewModel(maxComp).fit(trainX, trainY);
+        path = double(model.predictAllComponents(evalX));
+    end
+end
+
+function res = scoreLeafModels( ...
+        ~, y, ~, components, cfg, calPath, oofTensor, ...
+        numVars, supportIdx, activeMask, errID, errMsg)
+    nComp = numel(components);
+    nSamples = size(y, 1);
+    qTargets = size(y, 2);
+    rmsec = nan(nComp, 1);
+    rmsecv = nan(nComp, 1);
+    ratio = nan(nComp, 1);
+    r2Cal = nan(nComp, 1);
+    r2CV = nan(nComp, 1);
+    biasCV = nan(nComp, 1);
+    sepCV = nan(nComp, 1);
+    syxCV = nan(nComp, 1);
+    slopeCV = nan(nComp, 1);
+    status = repmat("failed", nComp, 1);
+
+    evalIdx = cfg.PooledIndices;
+    yEval = y(evalIdx, :);
+    wAll = cfg.Weights;
+    wEval = [];
+    if ~isempty(wAll)
+        wEval = wAll(evalIdx);
+    end
+
+    for cIdx = 1:nComp
+        if ~activeMask(cIdx)
+            continue
+        end
+        lv = components(cIdx);
+        predCal = reshape(calPath(lv, :, :), nSamples, qTargets);
+        predCV = reshape(oofTensor(cIdx, evalIdx, :), numel(evalIdx), qTargets);
+        if ~all(isfinite(predCal(:))) || ~all(isfinite(predCV(:)))
+            errID(cIdx) = "patworks:modelSelection:InvalidScore";
+            errMsg(cIdx) = "Nonfinite calibration or cross-validation predictions.";
+            continue
+        end
+
+        errCal = predCal - y;
+        errCV = predCV - yEval;
+        if isempty(wAll)
+            rmsec(cIdx) = sqrt(mean(errCal(:).^2));
+            rmsecv(cIdx) = sqrt(mean(errCV(:).^2));
+            bVec = mean(errCV, 1);
+            biasCV(cIdx) = mean(bVec);
+            if size(errCV, 1) >= 2
+                sepCV(cIdx) = mean(std(errCV, 0, 1));
+            end
+            r2Cal(cIdx) = quickR2(y, predCal);
+            r2CV(cIdx) = quickR2(yEval, predCV);
+            [slopeCV(cIdx), syxCV(cIdx)] = quickSlopeSyx(yEval, predCV);
+        else
+            rmsec(cIdx) = patworks.metrics.rmse(y, predCal, SampleWeights=wAll);
+            rmsecv(cIdx) = patworks.metrics.rmse(yEval, predCV, SampleWeights=wEval);
+            r2Cal(cIdx) = patworks.metrics.r2(y, predCal, SampleWeights=wAll);
+            r2CV(cIdx) = patworks.metrics.r2(yEval, predCV, SampleWeights=wEval);
+            sepCV(cIdx) = patworks.metrics.sep(yEval, predCV, SampleWeights=wEval);
+            syxCV(cIdx) = patworks.metrics.syx(yEval, predCV, SampleWeights=wEval);
+            slopeCV(cIdx) = patworks.metrics.slope(yEval, predCV, SampleWeights=wEval);
+            wNorm = wEval(:) / sum(wEval);
+            biasCV(cIdx) = mean(sum(wNorm .* errCV, 1));
+        end
+
+        if rmsec(cIdx) > 0
+            ratio(cIdx) = rmsecv(cIdx) / rmsec(cIdx);
+        elseif rmsecv(cIdx) == 0
+            ratio(cIdx) = 1;
+        else
+            ratio(cIdx) = Inf;
+        end
+        status(cIdx) = "passed";
+    end
+
+    res = struct( ...
+        'NumVariables', numVars, ...
+        'SupportIndices', uint32(supportIdx(:).'), ...
+        'RMSEC', rmsec, ...
+        'RMSECV', rmsecv, ...
+        'Ratio', ratio, ...
+        'R2Cal', r2Cal, ...
+        'R2CV', r2CV, ...
+        'BiasCV', biasCV, ...
+        'SEPCV', sepCV, ...
+        'SyxCV', syxCV, ...
+        'SlopeCV', slopeCV, ...
+        'Status', status, ...
+        'ErrorIdentifier', errID(:), ...
+        'ErrorMessage', errMsg(:), ...
+        'OOFTensor', oofTensor);
+end
+
+function val = quickR2(yTrue, yPred)
+    ssRes = sum((yTrue - yPred).^2, 1);
+    ssTot = sum((yTrue - mean(yTrue, 1)).^2, 1);
+    valid = ssTot > 0;
+    if ~any(valid)
+        val = NaN;
+    else
+        val = mean(1 - ssRes(valid) ./ ssTot(valid));
+    end
+end
+
+function [slopeVal, syxVal] = quickSlopeSyx(yTrue, yPred)
+    n = size(yTrue, 1);
+    if n < 2
+        slopeVal = NaN;
+        syxVal = NaN;
+        return
+    end
+    dy = yTrue - mean(yTrue, 1);
+    dp = yPred - mean(yPred, 1);
+    den = sum(dy.^2, 1);
+    valid = den > 0;
+    if ~any(valid)
+        slopeVal = NaN;
+        syxVal = NaN;
+        return
+    end
+    slopes = nan(1, size(yTrue, 2));
+    slopes(valid) = sum(dy(:, valid) .* dp(:, valid), 1) ./ den(valid);
+    slopeVal = mean(slopes(valid));
+    if n >= 3
+        fitRes = dp(:, valid) - slopes(valid) .* dy(:, valid);
+        syxVal = mean(vecnorm(fitRes, 2, 1) / sqrt(n - 2));
+    else
+        syxVal = NaN;
+    end
+end
+
+function unitOut = failEntireUnit(pipeIndices, ~, ~, nComp, problem, cfg, tStart)
+    if cfg.ErrorAction == "error"
+        rethrow(problem);
+    end
+    emptyRes = struct( ...
+        'NumVariables', NaN, ...
+        'SupportIndices', uint32([]), ...
+        'RMSEC', nan(nComp, 1), ...
+        'RMSECV', nan(nComp, 1), ...
+        'Ratio', nan(nComp, 1), ...
+        'R2Cal', nan(nComp, 1), ...
+        'R2CV', nan(nComp, 1), ...
+        'BiasCV', nan(nComp, 1), ...
+        'SEPCV', nan(nComp, 1), ...
+        'SyxCV', nan(nComp, 1), ...
+        'SlopeCV', nan(nComp, 1), ...
+        'Status', repmat("failed", nComp, 1), ...
+        'ErrorIdentifier', repmat(string(problem.identifier), nComp, 1), ...
+        'ErrorMessage', repmat(string(problem.message), nComp, 1), ...
+        'OOFTensor', []);
+    pipeResults = repmat({emptyRes}, numel(pipeIndices), 1);
+    unitOut = struct('PipeIndices', pipeIndices(:), 'PipeResults', {pipeResults}, 'Seconds', toc(tStart));
+end

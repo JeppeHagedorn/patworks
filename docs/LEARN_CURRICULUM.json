@@ -1,0 +1,224 @@
+{
+  "SchemaVersion": 1,
+  "Created": "2026-11-14",
+  "MinimumMATLABRelease": "R2026b",
+  "NewSheetCount": 17,
+  "ExistingSheets": [
+    "exploreDatasets",
+    "glucoseMonitoring",
+    "coffeeClassification"
+  ],
+  "DataPolicy": "Credited public study datasets are bundled as numeric arrays. Live scripts have readable source companions; the seventeen extended sheets ship without saved execution output.",
+  "Sheets": [
+    {
+      "Number": 1,
+      "Name": "beerPreprocessing",
+      "Title": "Choose and fit spectral preprocessing",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "Source": "examples/learn/source/beerPreprocessing.m",
+      "LiveScript": "examples/learn/beerPreprocessing.mlx",
+      "PLSDemos": [
+        "dems/snvdemo.m",
+        "dems/savgoldemo.m",
+        "dems/emscorrdemo.m"
+      ],
+      "Objective": "Fit scatter references inside each fold; compare recipes fairly."
+    },
+    {
+      "Number": 2,
+      "Name": "beerPLSCalibration",
+      "Title": "Build and validate a beer PLS calibration",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "Source": "examples/learn/source/beerPLSCalibration.m",
+      "LiveScript": "examples/learn/beerPLSCalibration.mlx",
+      "PLSDemos": [
+        "dems/plsdemo.m",
+        "dems/choosecompdemo.m",
+        "dems/crossvaldemo.m"
+      ],
+      "Objective": "Separate apparent, out-of-fold and held-out prediction error."
+    },
+    {
+      "Number": 3,
+      "Name": "beerInnerRelations",
+      "Title": "Read the inner relations of PLS components",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "Source": "examples/learn/source/beerInnerRelations.m",
+      "LiveScript": "examples/learn/beerInnerRelations.mlx",
+      "PLSDemos": [
+        "dems/plsdemo.m",
+        "dems/plotscoresdemo.m"
+      ],
+      "Objective": "Interpret sequential response scores and fitted calibration relations."
+    },
+    {
+      "Number": 4,
+      "Name": "beerInfluenceDiagnostics",
+      "Title": "Trace influential beer spectra to wavelengths",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "Source": "examples/learn/source/beerInfluenceDiagnostics.m",
+      "LiveScript": "examples/learn/beerInfluenceDiagnostics.mlx",
+      "PLSDemos": [
+        "dems/plsdemo.m",
+        "dems/plotscoresdemo.m"
+      ],
+      "Objective": "Connect original sample identity, leverage and residual contributions."
+    },
+    {
+      "Number": 5,
+      "Name": "beerIntervalSelection",
+      "Title": "Validate the complete interval PLS search",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "Source": "examples/learn/source/beerIntervalSelection.m",
+      "LiveScript": "examples/learn/beerIntervalSelection.mlx",
+      "PLSDemos": [
+        "dems/iplsdemo.m",
+        "dems/crossvaldemo.m"
+      ],
+      "Objective": "Repeat interval and component selection inside outer validation."
+    },
+    {
+      "Number": 6,
+      "Name": "beerSelectionStability",
+      "Title": "Assess interval selection stability",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "Source": "examples/learn/source/beerSelectionStability.m",
+      "LiveScript": "examples/learn/beerSelectionStability.mlx",
+      "PLSDemos": [
+        "dems/iplsdemo.m",
+        "dems/ensembledemo.m"
+      ],
+      "Objective": "Distinguish repeated selection frequency from statistical significance."
+    },
+    {
+      "Number": 7,
+      "Name": "beerPredictionIntervals",
+      "Title": "Calibrate honest prediction intervals",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "Source": "examples/learn/source/beerPredictionIntervals.m",
+      "LiveScript": "examples/learn/beerPredictionIntervals.mlx",
+      "PLSDemos": [
+        "dems/plsdemo.m",
+        "dems/ensembledemo.m"
+      ],
+      "Objective": "Keep proper training, conformal calibration and test samples separate."
+    },
+    {
+      "Number": 8,
+      "Name": "cornCalibrationTransfer",
+      "Title": "Transfer a corn calibration between instruments",
+      "Track": "Corn",
+      "Dataset": "corn",
+      "Source": "examples/learn/source/cornCalibrationTransfer.m",
+      "LiveScript": "examples/learn/cornCalibrationTransfer.mlx",
+      "PLSDemos": [
+        "dems/caltransferdemo.m"
+      ],
+      "Objective": "Fit target-to-source maps using disjoint paired standards."
+    },
+    {
+      "Number": 9,
+      "Name": "cornGLSWFiltering",
+      "Title": "Filter paired instrument differences with GLSW",
+      "Track": "Corn",
+      "Dataset": "corn",
+      "Source": "examples/learn/source/cornGLSWFiltering.m",
+      "LiveScript": "examples/learn/cornGLSWFiltering.mlx",
+      "PLSDemos": [
+        "dems/glswdemo.m"
+      ],
+      "Objective": "Learn nuisance directions from standards and reuse the fitted filter."
+    },
+    {
+      "Number": 10,
+      "Name": "cornMultiblockFusion",
+      "Title": "Fuse aligned corn instrument blocks",
+      "Track": "Corn",
+      "Dataset": "corn",
+      "Source": "examples/learn/source/cornMultiblockFusion.m",
+      "LiveScript": "examples/learn/cornMultiblockFusion.mlx",
+      "PLSDemos": [
+        "dems/multiblockdemo.m"
+      ],
+      "Objective": "Preserve sample identity while fitting block scaling on training rows."
+    },
+    {
+      "Number": 11,
+      "Name": "fluorescenceMultiwayModels",
+      "Title": "Compare fluorescence tensor models",
+      "Track": "Multiway",
+      "Dataset": "dorrit",
+      "Source": "examples/learn/source/fluorescenceMultiwayModels.m",
+      "LiveScript": "examples/learn/fluorescenceMultiwayModels.mlx",
+      "PLSDemos": [
+        "dems/parafacdemo.m",
+        "dems/mpcademo.m"
+      ],
+      "Objective": "Respect the sample mode and compare held-out tensor reconstruction."
+    },
+    {
+      "Number": 12,
+      "Name": "cornDeploymentMonitoring",
+      "Title": "Monitor a fitted calibration across instrument cohorts",
+      "Track": "Corn",
+      "Dataset": "corn",
+      "Source": "examples/learn/source/cornDeploymentMonitoring.m",
+      "LiveScript": "examples/learn/cornDeploymentMonitoring.mlx",
+      "PLSDemos": [
+        "dems/mpcademo.m",
+        "dems/plsdemo.m"
+      ],
+      "Objective": "Reuse reference distributions without treating cohorts as a time series."
+    },
+    {
+      "Number": 13,
+      "Name": "experimentalDesignPlanning",
+      "Title": "Plan a response-surface experiment",
+      "Track": "DoE",
+      "Dataset": "simulated",
+      "Source": "examples/learn/source/experimentalDesignPlanning.m",
+      "LiveScript": "examples/learn/experimentalDesignPlanning.mlx",
+      "PLSDemos": [
+        "dems/factdesdemo.m",
+        "dems/doptimaldemo.m"
+      ],
+      "Objective": "Use physical bounds, replicated runs and explicitly simulated responses."
+    },
+    {
+      "Number": 14,
+      "Name": "beerBootstrapUncertainty",
+      "Title": "Quantify bootstrap bands, resampling regimes and JaB+ intervals",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "Source": "examples/learn/source/beerBootstrapUncertainty.m",
+      "LiveScript": "examples/learn/beerBootstrapUncertainty.mlx",
+      "PLSDemos": [
+        "dems/plsdemo.m",
+        "dems/ensembledemo.m"
+      ],
+      "Objective": "Contrast pointwise BCa vs simultaneous sup-t bands, wild/block resampling, and finite 95% QueryX Jackknife+-after-Bootstrap intervals."
+    },
+    {
+      "Number": 15,
+      "Name": "beerPipelineScreening",
+      "Title": "Screen preprocessing and variable-selection pipelines without leakage",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "Source": "examples/learn/source/beerPipelineScreening.m",
+      "LiveScript": "examples/learn/beerPipelineScreening.mlx",
+      "PLSDemos": [
+        "dems/plsdemo.m",
+        "dems/iplsdemo.m",
+        "dems/crossvaldemo.m"
+      ],
+      "Objective": "Screen combinatorial preprocessing and wavelength grids with fold-isolated prefixes, compare filter-vs-cut stage order, read the RMSECV/RMSEC Pareto ratio cloud, and verify standalone reconstruction parity."
+    }
+  ]
+}

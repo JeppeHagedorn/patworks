@@ -1,0 +1,297 @@
+classdef NativeBootstrapTest < matlab.unittest.TestCase
+    %NativeBootstrapTest - Verify native latent bootstrap mathematics and state
+    methods (TestClassSetup)
+        function source(testCase)
+            root=fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+    methods (Test)
+        function pcaReferenceMatchesFreshNativeFit(testCase)
+            [X,~]=data();template=patworks.decomposition.PCA(NumComponents=2);
+            [result,model]=patworks.modelSelection.bootstrapPCA(template,X, ...
+                NumBootstraps=50,Method="percentile",RandomState=19,NJobs=1);
+            reference=fit(template,X);
+            testCase.verifyEqual(result.Loadings.Original,reference.XLoadings,AbsTol=1e-13);
+            testCase.verifyEqual(result.Scores.Original,reference.XScores,AbsTol=1e-13);
+            testCase.verifyEqual(model.XLoadings,reference.XLoadings,AbsTol=1e-13);
+            testCase.verifyFalse(template.IsFitted);
+            testCase.verifyEqual(result.NumValid+result.NumFailed,50);
+        end
+        function caseDrawsUseIndependentMrgSubstreamsWithoutChangingRng(testCase)
+            [X,~]=data();before=rng;
+            result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
+                Method="percentile",RandomState=31,NJobs=1);
+            stream=RandStream('mrg32k3a','Seed',31);stream.Substream=7;
+            expected=randi(stream,size(X,1),size(X,1),1);
+            testCase.verifyEqual(result.ResampleIndices{7},expected);
+            testCase.verifyEqual(rng,before);
+        end
+        function pcaPercentilesMatchIndependentInterpolation(testCase)
+            [X,~]=data();
+            result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=60, ...
+                Method="percentile",Confidence=.9,KeepBootstraps=true,RandomState=19,NJobs=1);
+            values=reshape(result.Loadings.Bootstraps(2,1,:),[],1);
+            testCase.verifyEqual(result.Loadings.Lower(2,1),independentQuantile(values,.05),AbsTol=1e-12);
+            testCase.verifyEqual(result.Loadings.Upper(2,1),independentQuantile(values,.95),AbsTol=1e-12);
+            testCase.verifyEqual(result.Loadings.ValidCounts(2,1),nnz(isfinite(values)));
+        end
+        function basicIntervalsReflectEmpiricalQuantiles(testCase)
+            [X,~]=data();
+            result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=60, ...
+                Method="basic",Confidence=.9,KeepBootstraps=true,RandomState=19,NJobs=1);
+            values=reshape(result.Loadings.Bootstraps(2,1,:),[],1);theta=result.Loadings.Original(2,1);
+            testCase.verifyEqual(result.Loadings.Lower(2,1),2*theta-independentQuantile(values,.95),AbsTol=1e-12);
+            testCase.verifyEqual(result.Loadings.Upper(2,1),2*theta-independentQuantile(values,.05),AbsTol=1e-12);
+        end
+        function bcaMatchesIndependentTextbookFormula(testCase)
+            [X,~]=data();
+            result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=60, ...
+                Method="bca",Confidence=.9,KeepBootstraps=true,RandomState=19,NJobs=1);
+            block=result.Loadings;values=reshape(block.Bootstraps(2,1,:),[],1);
+            jack=reshape(block.JackknifeEstimates(2,1,:),[],1);
+            expected=independentBca(block.Original(2,1),values,jack,.1);
+            testCase.verifyEqual(block.Lower(2,1),expected(1),AbsTol=1e-11);
+            testCase.verifyEqual(block.Upper(2,1),expected(2),AbsTol=1e-11);
+            testCase.verifyEqual(result.Jackknife.NumFits,size(X,1));
+            testCase.verifyEqual(result.Method,"bca");
+        end
+        function disabledJackknifeReportsBcFallback(testCase)
+            [X,~]=data();
+            result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
+                Method="bca",Jackknife="off",RandomState=19,NJobs=1);
+            testCase.verifyEqual(result.RequestedMethod,"bca");
+            testCase.verifyEqual(result.Method,"bc");
+            testCase.verifyFalse(result.Jackknife.Used);
+            testCase.verifyEqual(result.Loadings.Acceleration,zeros(size(result.Loadings.Original)));
+        end
+        function degenerateJackknifeAndGlobalScoresAreLabelledHonestly(testCase)
+            t=(-8:9).';X=[t zeros(size(t)) zeros(size(t))];
+            result=patworks.modelSelection.bootstrapPCA(1,X,NumBootstraps=50, ...
+                Method="bca",KeepBootstraps=true,RandomState=3,NJobs=1);
+            testCase.verifyTrue(all(result.Loadings.DegenerateJackknife,'all'));
+            testCase.verifyEqual(result.Loadings.Acceleration,zeros(3,1));
+            testCase.verifyEqual(result.Loadings.Lower,result.Loadings.Original,AbsTol=1e-12);
+            testCase.verifyEqual(result.ScoreGlobalLimits.Method,"pooled-percentile");
+            testCase.verifyFalse(isfield(result.ScoreGlobalLimits,'Acceleration'));
+        end
+        function groupsRemainWholeAndJackknifeDeletesGroups(testCase)
+            [X,~]=data();groups=repelem(["A";"B";"C";"D";"E";"F"],3);
+            result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
+                Resample="groups",Groups=groups,Method="bca",RandomState=7,NJobs=1);
+            testCase.verifyTrue(all(cellfun(@(i)wholeGroups(i,groups),result.ResampleIndices)));
+            testCase.verifyEqual(result.Jackknife.NumFits,6);
+            testCase.verifyEqual(result.NumGroups,6);
+        end
+        function inBagScoreCountsRetainOriginalRowsAndMultiplicity(testCase)
+            [X,~]=data();
+            result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
+                Method="percentile",KeepBootstraps=true,RandomState=8,NJobs=1);
+            expected=accumarray(vertcat(result.ResampleIndices{result.Diagnostics.Success}),1,[size(X,1) 1]);
+            testCase.verifyEqual(result.Scores.ValidCounts(:,1),expected);
+            testCase.verifyEqual(result.Scores.SampleIndices,(1:size(X,1)).');
+            testCase.verifyEqual(size(result.Scores.Lower),[size(X,1) 2]);
+        end
+        function nativePreprocessingIsRefittedForEveryBootstrapDraw(testCase)
+            [X,Y]=data();template=patworks.Pipeline({patworks.preprocessing.StandardScaler(), ...
+                patworks.regression.PLS(NumComponents=2,Scale=false)});
+            [result,reference]=patworks.modelSelection.bootstrapPLS(template,X,Y, ...
+                NumBootstraps=50,Method="percentile",KeepBootstraps=true,RandomState=12,NJobs=1);
+            rows=result.ResampleIndices{1};independent=fit(template,X(rows,:),Y(rows,:));
+            testCase.verifyEqual(result.RegressionCoefficients.Bootstraps(:,:,1), ...
+                independent.Steps{end}.Coef.',AbsTol=1e-12);
+            testCase.verifyEqual(reference.Steps{1}.Mean,mean(X,1),AbsTol=1e-13);
+        end
+        function tensorSampleMetadataPreservesDimensionsAndDrawOrder(testCase)
+            [X,Y]=data();n=size(X,1);tensor=reshape(1:n*6,n,2,3)/1000;
+            prefix=patworks.adaptation.MetadataFunctionTransformer( ...
+                Func=@tensorAdjusted,Metadata="Tensor");
+            template=patworks.Pipeline({prefix, ...
+                patworks.regression.PLS(NumComponents=2,Scale=false)});
+            [result,reference]=patworks.modelSelection.bootstrapPLS(template,X,Y, ...
+                NumBootstraps=50,Method="bca",Quantities="reg",KeepBootstraps=true, ...
+                SampleMetadata=struct('Tensor',tensor),RandomState=12,NJobs=1);
+            full=fit(template,X,Y,Metadata=struct('Tensor',tensor));
+            rows=result.ResampleIndices{7};
+            draw=fit(template,X(rows,:),Y(rows,:),Metadata=struct('Tensor',tensor(rows,:,:)));
+            testCase.verifyEqual(reference.Steps{1}.transform(X,Metadata=struct('Tensor',tensor)), ...
+                X+tensor(:,2,3),AbsTol=1e-14);
+            testCase.verifyEqual(result.RegressionCoefficients.Original,full.Steps{end}.Coef.',AbsTol=1e-12);
+            testCase.verifyEqual(result.RegressionCoefficients.Bootstraps(:,:,7),draw.Steps{end}.Coef.',AbsTol=1e-12);
+            testCase.verifyEqual(result.NumValid,50);
+            testCase.verifyEqual(result.Jackknife.NumFailed,0);
+        end
+        function plsRegressionAndVipAreInvariantToComponentAlignment(testCase)
+            [X,Y]=data();template=patworks.regression.PLS(NumComponents=2,Scale=false);
+            plain=patworks.modelSelection.bootstrapPLS(template,X,Y,NumBootstraps=50, ...
+                Method="percentile",Alignment="none",KeepBootstraps=true,RandomState=9,NJobs=1);
+            aligned=patworks.modelSelection.bootstrapPLS(template,X,Y,NumBootstraps=50, ...
+                Method="percentile",Alignment="procrustes",KeepBootstraps=true,RandomState=9,NJobs=1);
+            testCase.verifyEqual(aligned.RegressionCoefficients.Bootstraps,plain.RegressionCoefficients.Bootstraps);
+            testCase.verifyEqual(aligned.VIP.Bootstraps,plain.VIP.Bootstraps);
+            reference=template.fit(X,Y);
+            testCase.verifyEqual(aligned.RegressionCoefficients.Original,reference.Coef.');
+        end
+        function correlationAlignmentHasNonnegativeMatchedCorrelations(testCase)
+            [X,~]=data();
+            result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
+                Method="percentile",ExtraComponents=1,Alignment="correlation",RandomState=13,NJobs=1);
+            correlations=result.Diagnostics.CorrelationsAfter(result.Diagnostics.Success,:);
+            testCase.verifyGreaterThanOrEqual(min(correlations,[],'all'),-1e-12);
+            testCase.verifyEqual(size(result.Loadings.Original),[size(X,2) 2]);
+        end
+        function procrustesDoesNotIncreaseItsAlignmentObjective(testCase)
+            [X,~]=data();
+            result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
+                Method="percentile",Alignment="procrustes",ProcrustesMode="both", ...
+                AllowReflection=false,RandomState=13,NJobs=1);
+            ok=result.Diagnostics.Success;
+            testCase.verifyLessThanOrEqual(result.Diagnostics.AlignmentObjectiveAfter(ok), ...
+                result.Diagnostics.AlignmentObjectiveBefore(ok)+1e-12);
+            testCase.verifyGreaterThan(result.Diagnostics.RotationDeterminant(ok),0);
+        end
+        function rankDeficientReplicatesAreRecordedAndNotRethrown(testCase)
+            X=[zeros(4,3);ones(4,3)];groups=repelem(["a";"b"],4);
+            result=patworks.modelSelection.bootstrapPCA(1,X,NumBootstraps=50, ...
+                Method="percentile",Resample="groups",Groups=groups,RandomState=3,NJobs=1);
+            testCase.verifyGreaterThan(result.NumFailed,0);
+            testCase.verifyGreaterThan(result.NumValid,0);
+            testCase.verifyEqual(result.NumValid+result.NumFailed,50);
+            testCase.verifyEqual(nnz(result.Diagnostics.Success),result.NumValid);
+            testCase.verifyTrue(any(strlength(result.Diagnostics.ErrorIdentifiers)>0));
+        end
+        function fittedTemplatesAreRejected(testCase)
+            [X,Y]=data();pca=fit(patworks.decomposition.PCA(NumComponents=2),X);
+            pls=fit(patworks.regression.PLS(NumComponents=2),X,Y);
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(pca,X), 'patworks:bootstrap:FittedTemplate');
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPLS(pls,X,Y), 'patworks:bootstrap:FittedTemplate');
+        end
+        function passthroughAndDropBranchesRemainValidNativePreprocessing(testCase)
+            [X,~]=data();
+            prefix=patworks.compose.ColumnTransformer({'retained',"passthrough",1:5; ...
+                'discarded',"drop",6},PrefixFeatureNames=false);
+            template=patworks.Pipeline({prefix,patworks.decomposition.PCA(NumComponents=2)});
+            result=patworks.modelSelection.bootstrapPCA(template,X,NumBootstraps=50, ...
+                Method="percentile",RandomState=19,NJobs=1);
+            reference=fit(patworks.decomposition.PCA(NumComponents=2),X(:,1:5));
+            testCase.verifyEqual(result.Loadings.Original,reference.XLoadings,AbsTol=1e-12);
+            testCase.verifyEqual(result.NumValid,50);
+            testCase.verifyEqual(numel(result.FeatureNames),5);
+        end
+        function hiddenLatentAndNonlinearBranchesRejectBeforeFitting(testCase)
+            [X,~]=data();
+            latent=patworks.compose.ColumnTransformer({'latent', ...
+                patworks.decomposition.PCA(NumComponents=2),1:size(X,2)});
+            pipeline=patworks.Pipeline({latent,patworks.decomposition.PCA(NumComponents=1)});
+            nonlinear=patworks.compose.FeatureUnion({'embedding', ...
+                patworks.decomposition.UMAP(NumComponents=2,NJobs=1)});
+            other=patworks.Pipeline({nonlinear,patworks.decomposition.PCA(NumComponents=1)});
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(pipeline,X), ...
+                'patworks:bootstrap:Preprocessing');
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(other,X), ...
+                'patworks:bootstrap:Preprocessing');
+        end
+        function nestedBranchPipelinesCannotHideLatentPreprocessing(testCase)
+            [X,Y]=data();
+            pcaBranch=patworks.Pipeline({patworks.preprocessing.StandardScaler(), ...
+                patworks.decomposition.PCA(NumComponents=2)});
+            plsBranch=patworks.Pipeline({patworks.preprocessing.StandardScaler(), ...
+                patworks.regression.PLS(NumComponents=2)});
+            pcaPrefix=patworks.compose.FeatureUnion({'nested',pcaBranch});
+            plsPrefix=patworks.compose.FeatureUnion({'nested',plsBranch});
+            pcaTemplate=patworks.Pipeline({pcaPrefix,patworks.decomposition.PCA(NumComponents=2)});
+            plsTemplate=patworks.Pipeline({plsPrefix,patworks.regression.PLS(NumComponents=2)});
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(pcaTemplate,X, ...
+                NumBootstraps=50,NJobs=1),'patworks:bootstrap:Preprocessing');
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPLS(plsTemplate,X,Y, ...
+                NumBootstraps=50,NJobs=1),'patworks:bootstrap:Preprocessing');
+        end
+        function classificationSubclassIsNotAContinuousPLSBootstrap(testCase)
+            [X,Y]=data();template=patworks.classification.PLSDA(NumComponents=2);
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPLS(template,X,Y, ...
+                NumBootstraps=50,NJobs=1),'patworks:bootstrap:Template');
+        end
+        function hiddenFittedBranchesRejectAndDirectLatentPrefixRejects(testCase)
+            [X,~]=data();fitted=fit(patworks.preprocessing.StandardScaler(),X);
+            union=patworks.compose.FeatureUnion({'scaled',fitted});
+            pipeline=patworks.Pipeline({union,patworks.decomposition.PCA(NumComponents=1)});
+            latent=patworks.Pipeline({patworks.regression.PLS(NumComponents=2), ...
+                patworks.decomposition.PCA(NumComponents=1)});
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(pipeline,X), ...
+                'patworks:bootstrap:FittedTemplate');
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(latent,X), ...
+                'patworks:bootstrap:Preprocessing');
+        end
+        function plotsUseTab10AndReturnNativeHandles(testCase)
+            [X,Y]=data();
+            result=patworks.modelSelection.bootstrapPLS(2,X,Y,NumBootstraps=50, ...
+                Method="percentile",RandomState=3,NJobs=1);
+            h=patworks.plotting.plotBootstrapCI(result,"vip",Visible="off");
+            testCase.addTeardown(@()close(h.Figure));
+            map=patworks.plotting.internal.colorMap('tab10');
+            testCase.verifyTrue(isgraphics(h.Figure));
+            testCase.verifyEqual(numel(h.Axes),size(Y,2));
+            testCase.verifyEqual(h.Lines{1}.Color,map(1,:));
+            testCase.verifyEqual(h.Axes(1).ColorOrder,map);
+        end
+        function invalidResamplingAndQuantitiesReject(testCase)
+            [X,Y]=data();
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPLS(2,X,Y,Resample="wild"), ...
+                'MATLAB:validators:mustBeMember');
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(2,X,Quantities="vip"), ...
+                'patworks:bootstrap:Quantities');
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(2,X,Resample="groups"), ...
+                'patworks:bootstrap:Groups');
+        end
+    end
+    methods (Test,TestTags={'Parallel','PCT'})
+        function parforReplicatesAndIntervalsMatchSerial(testCase)
+            requirePool(testCase);[X,Y]=data();
+            serial=patworks.modelSelection.bootstrapPLS(2,X,Y,NumBootstraps=50, ...
+                Method="bca",KeepBootstraps=true,RandomState=17,NJobs=1);
+            before=rng;
+            parallel=testCase.verifyWarningFree(@()patworks.modelSelection.bootstrapPLS(2,X,Y, ...
+                NumBootstraps=50,Method="bca",KeepBootstraps=true,RandomState=17,NJobs=6));
+            testCase.verifyEqual(rng,before);
+            testCase.verifyEqual(parallel.ResampleIndices,serial.ResampleIndices);
+            testCase.verifyEqual(parallel.RegressionCoefficients.Bootstraps,serial.RegressionCoefficients.Bootstraps,AbsTol=1e-12);
+            testCase.verifyEqual(parallel.Loadings.Lower,serial.Loadings.Lower,AbsTol=1e-12);
+            testCase.verifyEqual(parallel.Execution.Bootstrap.Backend,"parfor");
+            testCase.verifyEqual(parallel.Execution.Jackknife.Backend,"parfor");
+        end
+    end
+end
+function [X,Y]=data()
+    stream=RandStream('mt19937ar','Seed',317);t=randn(stream,18,3);
+    X=t*randn(stream,3,6)+.05*randn(stream,18,6);
+    Y=t*[2 .5;-1 2;.4 -1]+.03*randn(stream,18,2);
+end
+function Y=tensorAdjusted(X,metadata)
+    if ~isequal(size(metadata.Tensor),[size(X,1) 2 3])
+        error('patworks:test:TensorMetadataShape','Sample metadata must retain its trailing tensor dimensions.');
+    end
+    Y=X+metadata.Tensor(:,2,3);
+end
+function q=independentQuantile(values,probability)
+    values=sort(values(isfinite(values)));n=numel(values);
+    q=interp1((0:n-1)/(n-1),values,probability,'linear');
+end
+function limits=independentBca(theta,values,jack,alpha)
+    values=values(isfinite(values));jack=jack(isfinite(jack));n=numel(values);
+    fraction=(nnz(values<theta)+.5*nnz(values==theta))/n;
+    fraction=max(.5/n,min(1-.5/n,fraction));z=-sqrt(2)*erfcinv(2*fraction);
+    delta=mean(jack)-jack;acceleration=sum(delta.^3)/(6*sum(delta.^2)^1.5);
+    normal=[-sqrt(2)*erfcinv(alpha),-sqrt(2)*erfcinv(2-alpha)];
+    probability=.5*erfc(-(z+(z+normal)./(1-acceleration*(z+normal)))/sqrt(2));
+    limits=[independentQuantile(values,probability(1)),independentQuantile(values,probability(2))];
+end
+function answer=wholeGroups(rows,groups)
+    [~,~,codes]=unique(groups);sizes=accumarray(codes,1);counts=accumarray(codes(rows),1,[numel(sizes) 1]);
+    answer=all(mod(counts,sizes)==0);
+end
+function pool=requirePool(testCase)
+    testCase.assumeTrue(exist('gcp','file')==2 && license('test','Distrib_Computing_Toolbox'));
+    pool=gcp('nocreate');
+    if isempty(pool),pool=parpool('Threads',patworks.internal.parallelWorkerLimit());testCase.addTeardown(@()delete(pool));end
+    testCase.assumeGreaterThanOrEqual(pool.NumWorkers,2);
+end

@@ -1,0 +1,13 @@
+function fig=newFigure(name,position)
+    %newFigure - Create a Learn figure with explicit local styling
+    %   FIG = newFigure(NAME,POSITION) creates a visible white figure with
+    %   the supplied pixel position and Helvetica 14-point defaults.
+    %
+    %   See also figure, styleFigures
+    fig=figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
+        'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
+        Name=name,Visible='on',WindowStyle='normal',Color='white',Units='pixels',Position=position, ...
+        DefaultAxesFontName='Helvetica',DefaultAxesFontSize=14, ...
+        DefaultTextFontName='Helvetica',DefaultTextFontSize=14);
+    patworks.plotting.internal.lightFigure(fig);
+end

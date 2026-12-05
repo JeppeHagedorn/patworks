@@ -1,0 +1,507 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "sourceCommit": "d6e26c5bd5e652722e74d242021f8b327de34599",
+    "sourceFunction": "chemotools.adaptation.validation.check_metadata_function",
+    "sourcePath": "chemotools/adaptation/validation.py",
+    "sourceSha256": "73d0e42bd17ece9d2538c71e8628b56f9fb6d536168d794e6e688df05ef51db0",
+    "pythonVersion": "3.11.9",
+    "numpyVersion": "2.4.6",
+    "sklearnVersion": "1.9.1",
+    "caseCount": 13,
+    "nativeConvention": "func(X, metadataStruct), or func(X) without metadata"
+  },
+  "cases": [
+    {
+      "name": "identity",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": true,
+      "status": "success",
+      "output": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "calls": 1,
+      "errorType": "",
+      "errorMessage": "",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": ""
+    },
+    {
+      "name": "array_metadata",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {
+        "reference": {
+          "shape": [
+            2,
+            3
+          ],
+          "data": [
+            0.1,
+            0.3,
+            0.2,
+            0.5,
+            0.4,
+            0.8
+          ]
+        },
+        "factor": {
+          "shape": [
+            2,
+            1
+          ],
+          "data": [
+            2.0,
+            0.5
+          ]
+        }
+      },
+      "preserveFeatures": true,
+      "status": "success",
+      "output": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.8,
+          1.35,
+          3.6,
+          2.25,
+          7.2,
+          3.6
+        ]
+      },
+      "calls": 1,
+      "errorType": "",
+      "errorMessage": "",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": ""
+    },
+    {
+      "name": "execute_once",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": true,
+      "status": "success",
+      "output": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          2.0,
+          4.0,
+          3.0,
+          6.0,
+          5.0,
+          9.0
+        ]
+      },
+      "calls": 1,
+      "errorType": "",
+      "errorMessage": "",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": ""
+    },
+    {
+      "name": "feature_change_allowed",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": false,
+      "status": "success",
+      "output": {
+        "shape": [
+          2,
+          1
+        ],
+        "data": [
+          1.0,
+          3.0
+        ]
+      },
+      "calls": 1,
+      "errorType": "",
+      "errorMessage": "",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": ""
+    },
+    {
+      "name": "feature_change_rejected",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": true,
+      "status": "error",
+      "output": {
+        "shape": [
+          0,
+          0
+        ],
+        "data": []
+      },
+      "calls": 1,
+      "errorType": "ValueError",
+      "errorMessage": "`func` changed the number of features: expected 3, got 1.",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": "patworks:adaptation:OutputContract"
+    },
+    {
+      "name": "row_change_rejected",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": true,
+      "status": "error",
+      "output": {
+        "shape": [
+          0,
+          0
+        ],
+        "data": []
+      },
+      "calls": 1,
+      "errorType": "ValueError",
+      "errorMessage": "`func` changed the number of samples: expected 2, got 1.",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": "patworks:adaptation:OutputContract"
+    },
+    {
+      "name": "nan_output",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": true,
+      "status": "error",
+      "output": {
+        "shape": [
+          0,
+          0
+        ],
+        "data": []
+      },
+      "calls": 1,
+      "errorType": "ValueError",
+      "errorMessage": "`<lambda>` must return a numeric 2-D array: Input func output contains NaN.",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": "patworks:adaptation:OutputContract"
+    },
+    {
+      "name": "inf_output",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": true,
+      "status": "error",
+      "output": {
+        "shape": [
+          0,
+          0
+        ],
+        "data": []
+      },
+      "calls": 1,
+      "errorType": "ValueError",
+      "errorMessage": "`<lambda>` must return a numeric 2-D array: Input func output contains infinity or a value too large for dtype('float64').",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": "patworks:adaptation:OutputContract"
+    },
+    {
+      "name": "complex_output",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": true,
+      "status": "error",
+      "output": {
+        "shape": [
+          0,
+          0
+        ],
+        "data": []
+      },
+      "calls": 1,
+      "errorType": "ValueError",
+      "errorMessage": "`<lambda>` must return a numeric 2-D array: Complex data not supported\n[[1.+1.j 2.+1.j 4.+1.j]\n [3.+1.j 5.+1.j 8.+1.j]]\n",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": "patworks:adaptation:OutputContract"
+    },
+    {
+      "name": "non_numeric_output",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": true,
+      "status": "error",
+      "output": {
+        "shape": [
+          0,
+          0
+        ],
+        "data": []
+      },
+      "calls": 1,
+      "errorType": "ValueError",
+      "errorMessage": "`<lambda>` must return a numeric 2-D array: dtype='numeric' is not compatible with arrays of bytes/strings.Convert your data to numeric values explicitly instead.",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": "patworks:adaptation:OutputContract"
+    },
+    {
+      "name": "reserved_X",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {
+        "X": {
+          "shape": [
+            2,
+            3
+          ],
+          "data": [
+            1.0,
+            3.0,
+            2.0,
+            5.0,
+            4.0,
+            8.0
+          ]
+        }
+      },
+      "preserveFeatures": true,
+      "status": "error",
+      "output": {
+        "shape": [
+          0,
+          0
+        ],
+        "data": []
+      },
+      "calls": 0,
+      "errorType": "ValueError",
+      "errorMessage": "[check_metadata_function] `X` cannot be requested in `metadata` because it is reserved by the estimator API.",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": "patworks:adaptation:MetadataNames"
+    },
+    {
+      "name": "reserved_y",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {
+        "y": {
+          "shape": [
+            2,
+            1
+          ],
+          "data": [
+            1.0,
+            2.0
+          ]
+        }
+      },
+      "preserveFeatures": true,
+      "status": "error",
+      "output": {
+        "shape": [
+          0,
+          0
+        ],
+        "data": []
+      },
+      "calls": 0,
+      "errorType": "ValueError",
+      "errorMessage": "[check_metadata_function] `y` cannot be requested in `metadata` because it is reserved by the estimator API.",
+      "callableExceptionPreserved": false,
+      "nativeErrorIdentifier": "patworks:adaptation:MetadataNames"
+    },
+    {
+      "name": "callable_error",
+      "X": {
+        "shape": [
+          2,
+          3
+        ],
+        "data": [
+          1.0,
+          3.0,
+          2.0,
+          5.0,
+          4.0,
+          8.0
+        ]
+      },
+      "metadata": {},
+      "preserveFeatures": true,
+      "status": "error",
+      "output": {
+        "shape": [
+          0,
+          0
+        ],
+        "data": []
+      },
+      "calls": 1,
+      "errorType": "RuntimeError",
+      "errorMessage": "metadata callable sentinel",
+      "callableExceptionPreserved": true,
+      "nativeErrorIdentifier": "patworks:test:MetadataCallable"
+    }
+  ]
+}

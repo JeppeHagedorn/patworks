@@ -1,0 +1,1067 @@
+{
+  "sourceCommit": "d6e26c5bd5e652722e74d242021f8b327de34599",
+  "estimators": [
+    {
+      "name": "AddNoise",
+      "matlab": "patworks.augmentation.AddNoise",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "AirPLS",
+      "matlab": "patworks.preprocessing.AirPLS",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "ArPLS",
+      "matlab": "patworks.preprocessing.ArPLS",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "AsLS",
+      "matlab": "patworks.preprocessing.AsLS",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "BandNormalizer",
+      "matlab": "patworks.preprocessing.BandNormalizer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "BaselineShift",
+      "matlab": "patworks.augmentation.BaselineShift",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "ConstantBaseline",
+      "matlab": "patworks.preprocessing.ConstantBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "DModX",
+      "matlab": "patworks.outliers.DModX",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "DirectOrthogonalization",
+      "matlab": "patworks.preprocessing.DirectOrthogonalization",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "DirectStandardization",
+      "matlab": "patworks.adaptation.DirectStandardization",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "EMSC",
+      "matlab": "patworks.preprocessing.EMSC",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "EPO",
+      "matlab": "patworks.preprocessing.EPO",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "FractionalShift",
+      "matlab": "patworks.augmentation.FractionalShift",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "GaussianBroadening",
+      "matlab": "patworks.augmentation.GaussianBroadening",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "HotellingT2",
+      "matlab": "patworks.outliers.HotellingT2",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "IndexSelector",
+      "matlab": "patworks.preprocessing.IndexSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ]
+    },
+    {
+      "name": "IndexShift",
+      "matlab": "patworks.augmentation.IndexShift",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "IntensityConverter",
+      "matlab": "patworks.preprocessing.IntensityConverter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "Leverage",
+      "matlab": "patworks.outliers.Leverage",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "LinearBaseline",
+      "matlab": "patworks.preprocessing.LinearBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "MSC",
+      "matlab": "patworks.preprocessing.MSC",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "MeanFilter",
+      "matlab": "patworks.preprocessing.MeanFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "MedianFilter",
+      "matlab": "patworks.preprocessing.MedianFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "MetadataFunctionTransformer",
+      "matlab": "patworks.adaptation.MetadataFunctionTransformer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "ModifiedSincFilter",
+      "matlab": "patworks.preprocessing.ModifiedSincFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "NonNegativeClip",
+      "matlab": "patworks.preprocessing.NonNegativeClip",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "NorrisWilliamsDerivative",
+      "matlab": "patworks.preprocessing.NorrisWilliamsDerivative",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "OPLSFilter",
+      "matlab": "patworks.preprocessing.OPLSFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "OSC",
+      "matlab": "patworks.preprocessing.OSC",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "PLS",
+      "matlab": "patworks.regression.PLS",
+      "types": [
+        "regressor",
+        "transformer"
+      ]
+    },
+    {
+      "name": "PLSDA",
+      "matlab": "patworks.classification.PLSDA",
+      "types": [
+        "classifier",
+        "regressor",
+        "transformer"
+      ]
+    },
+    {
+      "name": "ParetoScaler",
+      "matlab": "patworks.preprocessing.ParetoScaler",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "PeakNormalizer",
+      "matlab": "patworks.preprocessing.PeakNormalizer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "PiecewiseDirectStandardization",
+      "matlab": "patworks.adaptation.PiecewiseDirectStandardization",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "PolynomialBaseline",
+      "matlab": "patworks.preprocessing.PolynomialBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "QResiduals",
+      "matlab": "patworks.outliers.QResiduals",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "RNV",
+      "matlab": "patworks.preprocessing.RNV",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "RangeNormalizer",
+      "matlab": "patworks.preprocessing.RangeNormalizer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "RangeSelector",
+      "matlab": "patworks.preprocessing.RangeSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ]
+    },
+    {
+      "name": "ReferenceBaseline",
+      "matlab": "patworks.preprocessing.ReferenceBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "RubberbandBaseline",
+      "matlab": "patworks.preprocessing.RubberbandBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SNV",
+      "matlab": "patworks.preprocessing.SNV",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SRSelector",
+      "matlab": "patworks.featureSelection.SRSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ]
+    },
+    {
+      "name": "SavGol",
+      "matlab": "patworks.preprocessing.SavGol",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "ScatterShift",
+      "matlab": "patworks.augmentation.ScatterShift",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SpectralSpaceTransform",
+      "matlab": "patworks.adaptation.SpectralSpaceTransform",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SpectrumScale",
+      "matlab": "patworks.augmentation.SpectrumScale",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SplineBaseline",
+      "matlab": "patworks.preprocessing.SplineBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "StudentizedResiduals",
+      "matlab": "patworks.outliers.StudentizedResiduals",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "VIPSelector",
+      "matlab": "patworks.featureSelection.VIPSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ]
+    },
+    {
+      "name": "VectorNormalizer",
+      "matlab": "patworks.preprocessing.VectorNormalizer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "WhittakerFilter",
+      "matlab": "patworks.preprocessing.WhittakerFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "XAxisInterpolator",
+      "matlab": "patworks.adaptation.XAxisInterpolator",
+      "types": [
+        "transformer"
+      ]
+    }
+  ],
+  "displays": [
+    {
+      "name": "DistancesPlot",
+      "matlab": "patworks.plotting.DistancesPlot"
+    },
+    {
+      "name": "ExplainedVariancePlot",
+      "matlab": "patworks.plotting.ExplainedVariancePlot"
+    },
+    {
+      "name": "FeatureSelectionPlot",
+      "matlab": "patworks.plotting.FeatureSelectionPlot"
+    },
+    {
+      "name": "LoadingsPlot",
+      "matlab": "patworks.plotting.LoadingsPlot"
+    },
+    {
+      "name": "PredictedVsActualPlot",
+      "matlab": "patworks.plotting.PredictedVsActualPlot"
+    },
+    {
+      "name": "QQPlot",
+      "matlab": "patworks.plotting.QQPlot"
+    },
+    {
+      "name": "ResidualDistributionPlot",
+      "matlab": "patworks.plotting.ResidualDistributionPlot"
+    },
+    {
+      "name": "ScoresPlot",
+      "matlab": "patworks.plotting.ScoresPlot"
+    },
+    {
+      "name": "SpectraPlot",
+      "matlab": "patworks.plotting.SpectraPlot"
+    },
+    {
+      "name": "YResidualsPlot",
+      "matlab": "patworks.plotting.YResidualsPlot"
+    }
+  ],
+  "functions": [
+    {
+      "name": "addConfidenceEllipse",
+      "matlab": "patworks.plotting.addConfidenceEllipse",
+      "pythonName": "add_confidence_ellipse"
+    },
+    {
+      "name": "addOffset",
+      "matlab": "patworks.adaptation.addOffset",
+      "pythonName": "add_offset"
+    },
+    {
+      "name": "annotatePoints",
+      "matlab": "patworks.plotting.annotatePoints",
+      "pythonName": "annotate_points"
+    },
+    {
+      "name": "calculateYLimForXLim",
+      "matlab": "patworks.plotting.calculateYLimForXLim",
+      "pythonName": "calculate_ylim_for_xlim"
+    },
+    {
+      "name": "checkMetadataFunction",
+      "matlab": "patworks.adaptation.checkMetadataFunction",
+      "pythonName": "check_metadata_function"
+    },
+    {
+      "name": "divideByReference",
+      "matlab": "patworks.adaptation.divideByReference",
+      "pythonName": "divide_by_reference"
+    },
+    {
+      "name": "getColorsFromLabels",
+      "matlab": "patworks.plotting.getColorsFromLabels",
+      "pythonName": "get_colors_from_labels"
+    },
+    {
+      "name": "isDisplayable",
+      "matlab": "patworks.plotting.isDisplayable",
+      "pythonName": "is_displayable"
+    },
+    {
+      "name": "scaleByFactor",
+      "matlab": "patworks.adaptation.scaleByFactor",
+      "pythonName": "scale_by_factor"
+    },
+    {
+      "name": "setupFigure",
+      "matlab": "patworks.plotting.setupFigure",
+      "pythonName": "setup_figure"
+    },
+    {
+      "name": "subtractReference",
+      "matlab": "patworks.adaptation.subtractReference",
+      "pythonName": "subtract_reference"
+    }
+  ],
+  "nativeCompanions": [
+    {
+      "name": "BatchMonitor",
+      "matlab": "patworks.monitoring.BatchMonitor",
+      "types": [
+        "outlier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "BiasCorrectedRegressor",
+      "matlab": "patworks.regression.BiasCorrectedRegressor",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "BlockScaler",
+      "matlab": "patworks.preprocessing.BlockScaler",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "CARSSelector",
+      "matlab": "patworks.featureSelection.CARSSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "CLS",
+      "matlab": "patworks.regression.CLS",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "CenteredVectorNormalizer",
+      "matlab": "patworks.preprocessing.CenteredVectorNormalizer",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "ColumnTransformer",
+      "matlab": "patworks.compose.ColumnTransformer",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "ConsistencyRegressor",
+      "matlab": "patworks.regression.ConsistencyRegressor",
+      "types": [
+        "transformer",
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "CovSelSelector",
+      "matlab": "patworks.featureSelection.CovSelSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "DomainInvariantPLS",
+      "matlab": "patworks.regression.DomainInvariantPLS",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "FeatureModeScaler",
+      "matlab": "patworks.preprocessing.FeatureModeScaler",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "FeatureSchema",
+      "matlab": "patworks.io.FeatureSchema",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "FeatureUnion",
+      "matlab": "patworks.compose.FeatureUnion",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "FittedImputer",
+      "matlab": "patworks.preprocessing.FittedImputer",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "FoldPLSSelector",
+      "matlab": "patworks.featureSelection.FoldPLSSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "GLSW",
+      "matlab": "patworks.preprocessing.GLSW",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "GroupCenter",
+      "matlab": "patworks.preprocessing.GroupCenter",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "HampelFilter",
+      "matlab": "patworks.preprocessing.HampelFilter",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "HuberPLS",
+      "matlab": "patworks.regression.HuberPLS",
+      "types": [
+        "regressor",
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MCR",
+      "matlab": "patworks.decomposition.MCR",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MCUVESelector",
+      "matlab": "patworks.featureSelection.MCUVESelector",
+      "types": [
+        "transformer",
+        "selector"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MLPCA",
+      "matlab": "patworks.multiway.MLPCA",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MLR",
+      "matlab": "patworks.regression.MLR",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MatlabEstimator",
+      "matlab": "patworks.compose.MatlabEstimator",
+      "types": [
+        "classifier",
+        "regressor"
+      ],
+      "requiredProducts": [
+        "Statistics and Machine Learning Toolbox"
+      ],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MeanCenter",
+      "matlab": "patworks.preprocessing.MeanCenter",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MinMaxScaler",
+      "matlab": "patworks.preprocessing.MinMaxScaler",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MultiBlockRegressor",
+      "matlab": "patworks.regression.MultiBlockRegressor",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MultiwayPCA",
+      "matlab": "patworks.multiway.MultiwayPCA",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "NPLS",
+      "matlab": "patworks.multiway.NPLS",
+      "types": [
+        "regressor",
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "PARAFAC",
+      "matlab": "patworks.multiway.PARAFAC",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "PCA",
+      "matlab": "patworks.decomposition.PCA",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "PCR",
+      "matlab": "patworks.regression.PCR",
+      "types": [
+        "regressor",
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "PQN",
+      "matlab": "patworks.preprocessing.PQN",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "PairedBarlowRegressor",
+      "matlab": "patworks.regression.PairedBarlowRegressor",
+      "types": [
+        "transformer",
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "PiecewiseSpectralRegistration",
+      "matlab": "patworks.adaptation.PiecewiseSpectralRegistration",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "Pipeline",
+      "matlab": "patworks.Pipeline",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "PoissonScaler",
+      "matlab": "patworks.preprocessing.PoissonScaler",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "PredictionEnsemble",
+      "matlab": "patworks.regression.PredictionEnsemble",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "PredictorEnvelope",
+      "matlab": "patworks.regression.PredictorEnvelope",
+      "types": [
+        "transformer",
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "RecursivePLSSelector",
+      "matlab": "patworks.featureSelection.RecursivePLSSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "ResidualControlChart",
+      "matlab": "patworks.monitoring.ResidualControlChart",
+      "types": [
+        "outlier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "ResponseSurfaceModel",
+      "matlab": "patworks.doe.ResponseSurfaceModel",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "RobustPCA",
+      "matlab": "patworks.decomposition.RobustPCA",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "RobustPLS",
+      "matlab": "patworks.regression.RobustPLS",
+      "types": [
+        "regressor",
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "RotatedPCA",
+      "matlab": "patworks.decomposition.RotatedPCA",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "RotatedPredictor",
+      "matlab": "patworks.decomposition.RotatedPredictor",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SBC",
+      "matlab": "patworks.regression.SBC",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SIMCA",
+      "matlab": "patworks.classification.SIMCA",
+      "types": [
+        "classifier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SIMCADerivative",
+      "matlab": "patworks.preprocessing.SIMCADerivative",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SPASelector",
+      "matlab": "patworks.featureSelection.SPASelector",
+      "types": [
+        "transformer",
+        "selector"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SPORT",
+      "matlab": "patworks.regression.SPORT",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SVMDA",
+      "matlab": "patworks.classification.SVMDA",
+      "types": [
+        "classifier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SparsePCA",
+      "matlab": "patworks.decomposition.SparsePCA",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SpectralBandFeatures",
+      "matlab": "patworks.preprocessing.SpectralBandFeatures",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SpectralRegistration",
+      "matlab": "patworks.adaptation.SpectralRegistration",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SplitConformalRegressor",
+      "matlab": "patworks.regression.SplitConformalRegressor",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "StandardScaler",
+      "matlab": "patworks.preprocessing.StandardScaler",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SubsetSNV",
+      "matlab": "patworks.preprocessing.SubsetSNV",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "TSNE",
+      "matlab": "patworks.decomposition.TSNE",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "Tucker",
+      "matlab": "patworks.multiway.Tucker",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "UMAP",
+      "matlab": "patworks.decomposition.UMAP",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "VSN",
+      "matlab": "patworks.preprocessing.VSN",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "VastScaler",
+      "matlab": "patworks.preprocessing.VastScaler",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    }
+  ]
+}

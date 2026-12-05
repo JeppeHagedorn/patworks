@@ -1,0 +1,192 @@
+function result=limitOfDetection(model,X,Y,options)
+    %limitOfDetection - Estimate multivariate detection-limit intervals
+    %   R = limitOfDetection(MODEL,X,Y) evaluates a fitted native PLS or
+    %   PCR model on its calibration spectra and reference responses.
+    %   A fitted Pipeline is unwrapped using its fitted preprocessing. Spectral
+    %   noise and sensitivity refer to the terminal estimator input domain.
+    %
+    %   R = limitOfDetection(...,SpectralVariance=VX,ResponseVariance=VY)
+    %   supplies measurement variances explicitly. MLR requires VX because
+    %   a full-rank linear fit supplies no spectral noise reconstruction.
+    %   Otherwise VX uses latent-model spectral reconstruction residuals.
+    %
+    %   R = limitOfDetection(...,CVPredictions=YCROSS) uses supplied OOF
+    %   prediction MSE for response variance. The default uses calibration
+    %   residual SSE divided by residual degrees of freedom. No CV is run.
+    %
+    %   R = limitOfDetection(...,Multiplier=[],Alpha=A,Beta=B) uses normal
+    %   quantiles for the false-positive and false-negative probabilities.
+    %   The default multiplier is 3.3; LOQFactor defaults to 10/3.3.
+    %
+    %   TestSpectra/TestResponses enable independent pseudounivariate test
+    %   limits. BlankSpectra selects spectral residual variance. Legacy=true
+    %   uses the historical average-leverage and test-residual conventions.
+    %   Undefined response limits remain NaN with explicit Reasons.
+    %
+    %   See also patworks.regression.PLS, patworks.regression.PCR
+    arguments
+        model
+        X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+        Y {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+        options.SpectralVariance {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative}=[]
+        options.ResponseVariance {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative}=[]
+        options.CVPredictions {mustBeNumeric,mustBeReal,mustBeFinite}=[]
+        options.BlankSpectra {mustBeNumeric,mustBeReal,mustBeFinite}=[]
+        options.TestSpectra {mustBeNumeric,mustBeReal,mustBeFinite}=[]
+        options.TestResponses {mustBeNumeric,mustBeReal,mustBeFinite}=[]
+        options.Multiplier {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=3.3
+        options.Alpha (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Alpha,0),mustBeLessThan(options.Alpha,1)}=.05
+        options.Beta (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Beta,0),mustBeLessThan(options.Beta,1)}=.05
+        options.LOQFactor (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=10/3.3
+        options.YColumns {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=[]
+        options.Legacy (1,1) {mustBeA(options.Legacy,'logical')}=false
+        options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
+        options.BlankMetadata (1,1) {mustBeA(options.BlankMetadata,'struct')}=struct()
+        options.TestMetadata (1,1) {mustBeA(options.TestMetadata,'struct')}=struct()
+    end
+    X=patworks.internal.matrix(X);Y=patworks.internal.matrix(Y);
+    [estimator,Z]=terminal(model,X,options.Metadata);
+    accepted=isa(estimator,'patworks.regression.PLS') && ~isa(estimator,'patworks.classification.PLSDA') || ...
+        isa(estimator,'patworks.regression.PCR') || isa(estimator,'patworks.regression.MLR');
+    if ~accepted,error('patworks:metrics:LODModel','Use a fitted native PLS, PCR or MLR model, optionally in a Pipeline.');end
+    n=size(X,1);q=size(Y,2);p=size(Z,2);
+    if n~=size(Y,1) || n<3 || size(estimator.Coef,1)~=q
+        error('patworks:metrics:LODCalibration','Supply matching calibration rows and all fitted response columns.');
+    end
+    prediction=patworks.internal.matrix(predict(model,X,Metadata=options.Metadata));
+    [scores,residuals,hasIntercept]=geometry(estimator,Z);
+    if ~hasIntercept
+        error('patworks:metrics:LODCenteredModel','The detection-limit equations require a centered model with an intercept.');
+    end
+    centeredScores=double(scores)-mean(double(scores),1);[U,D,~]=svd(centeredScores,'econ');d=diag(D);
+    r=sum(d>max(size(centeredScores))*eps(max(d,[],'omitnan')));
+    leverage=sum(U(:,1:r).^2,2);
+    multiplier=options.Multiplier;
+    if isempty(multiplier),multiplier=-sqrt(2)*(erfcinv(2*(1-options.Alpha))+erfcinv(2*(1-options.Beta)));end
+    if ~isscalar(multiplier) || ~isfinite(multiplier) || multiplier<=0
+        error('patworks:metrics:LODMultiplier','The specified or probability-derived multiplier must be positive and finite.');
+    end
+    vx=options.SpectralVariance;vxsource="value";
+    if isempty(vx)
+        if isa(estimator,'patworks.regression.MLR')
+            error('patworks:metrics:LODInstrumentVariance','Supply SpectralVariance for MLR; its predictor fit does not identify instrument noise.');
+        end
+        E=residuals;vxsource="calibration-residual";
+        if ~isempty(options.BlankSpectra)
+            [~,blank]=terminal(model,patworks.internal.matrix(options.BlankSpectra),options.BlankMetadata);
+            [~,E]=geometry(estimator,blank);vxsource="blank-residual";
+        end
+        if options.Legacy
+            if isempty(options.BlankSpectra),error('patworks:metrics:LODLegacy','Legacy mode requires BlankSpectra and independent TestResponses/TestSpectra.');end
+            vx=mean(var(E,0,1));vxsource="legacy-test-column-variance";
+        else,vx=mean(E(:).^2);end
+    end
+    if ~isscalar(vx),error('patworks:metrics:LODInstrumentVariance','SpectralVariance must be one scalar in estimator-input squared units.');end
+    vy=options.ResponseVariance;vysource="value";
+    testPrediction=[];
+    if ~isempty(options.TestSpectra)
+        testPrediction=predict(model,options.TestSpectra,Metadata=options.TestMetadata);
+        if ~isequal(size(testPrediction),size(options.TestResponses))
+            error('patworks:metrics:LODTestResponses','Supply one complete TestResponses matrix matching TestSpectra.');
+        end
+    elseif ~isempty(options.TestResponses)
+        error('patworks:metrics:LODTestResponses','TestResponses requires TestSpectra.');
+    end
+    if isempty(vy)
+        if options.Legacy
+            if isempty(testPrediction),error('patworks:metrics:LODLegacy','Legacy mode requires independent test predictions and references.');end
+            vy=var(options.TestResponses-testPrediction,0,1);vysource="legacy-test-residual";
+        elseif ~isempty(options.CVPredictions)
+            if ~isequal(size(options.CVPredictions),size(Y)),error('patworks:metrics:LODCVPredictions','CVPredictions must match calibration responses.');end
+            vy=mean((Y-options.CVPredictions).^2,1);vysource="cv";
+        else
+            dof=n-r-double(hasIntercept);
+            if dof<=0,error('patworks:metrics:LODResponseVariance','The fit has no residual degrees of freedom; supply ResponseVariance or CVPredictions.');end
+            vy=sum((Y-prediction).^2,1)/dof;vysource="calibration-residual";
+        end
+    end
+    if isscalar(vy),vy=repmat(vy,1,q);end
+    if ~isvector(vy) || numel(vy)~=q,error('patworks:metrics:LODResponseVariance','ResponseVariance must be scalar or one value per fitted response.');end
+    vy=reshape(vy,1,[]);columns=options.YColumns;
+    if isempty(columns),columns=1:q;end
+    if ~isvector(columns) || any(columns>q) || numel(unique(columns))~=numel(columns)
+        error('patworks:metrics:LODResponseColumns','YColumns must contain unique fitted response indices.');
+    end
+    columns=reshape(double(columns),1,[]);count=numel(columns);blank=nan(1,count);
+    result=struct('LODMin',blank,'LODMax',blank,'LOQMin',blank,'LOQMax',blank, ...
+        'PseudounivariateLOD',blank,'PseudounivariateLOQ',blank,'TestPseudounivariateLOD',blank, ...
+        'H0Min',blank,'H0Max',blank,'PseudoH0',blank,'TestPseudoH0',blank,'Sensitivity',blank,'AnalyticalSensitivity',blank, ...
+        'SpectralVariance',double(vx),'ResponseVariance',vy(columns), ...
+        'PseudoVariance',blank,'PseudoSlope',blank,'Defined',false(1,count),'Reasons',strings(1,count));
+    for index=1:count
+        column=columns(index);y=Y(:,column);yh=prediction(:,column);
+        location=mean(yh);coordinates=U(:,1:r)'*(yh-location);ynorm=norm(coordinates);
+        yc=U(:,1:r)*coordinates;normb=norm(double(estimator.Coef(column,:)));
+        if options.Legacy,location=mean(y);yc=y-location;ynorm=norm(yc);end
+        if ynorm==0 || normb==0
+            result.Reasons(index)="constant-response-or-zero-sensitivity";continue
+        end
+        low=(location/ynorm)^2;
+        if options.Legacy,high=low+mean(leverage);else,high=low+max(0,max(leverage-(yc/ynorm).^2));end
+        h=[low high]+1/n;
+        limits=double(multiplier)*hypot(normb*sqrt(vx)*sqrt(1+h),sqrt(h)*sqrt(vy(column)));
+        result.LODMin(index)=limits(1);result.LODMax(index)=limits(2);
+        result.LOQMin(index)=options.LOQFactor*limits(1);result.LOQMax(index)=options.LOQFactor*limits(2);
+        result.H0Min(index)=low;result.H0Max(index)=high;result.Sensitivity(index)=1/normb;
+        result.AnalyticalSensitivity(index)=1/(normb*sqrt(vx));
+        [pu,variance,slope,pseudoH0]=pseudo(y,yh,double(multiplier),low,options.Legacy);
+        result.PseudounivariateLOD(index)=pu;result.PseudounivariateLOQ(index)=options.LOQFactor*pu;
+        result.PseudoVariance(index)=variance;result.PseudoSlope(index)=slope;
+        result.PseudoH0(index)=pseudoH0;
+        if ~isempty(testPrediction)
+            [result.TestPseudounivariateLOD(index),~,~,result.TestPseudoH0(index)]=pseudo(options.TestResponses(:,column), ...
+                testPrediction(:,column),double(multiplier),low,options.Legacy);
+        end
+        result.Defined(index)=all(isfinite(limits));
+        if ~isfinite(pu),result.Reasons(index)="pseudounivariate-slope-or-degrees-undefined";end
+    end
+    result.NumCalibrationSamples=n;result.NumModelVariables=p;result.GeometryRank=r;
+    result.YColumns=columns;result.Multiplier=double(multiplier);result.Alpha=double(options.Alpha);
+    result.Beta=double(options.Beta);result.LOQFactor=double(options.LOQFactor);result.Legacy=options.Legacy;
+    result.Leverage=leverage;result.SpectralVarianceSource=vxsource;result.ResponseVarianceSource=vysource;
+    result.SensitivityDomain="estimator-input-after-prefix";
+    result.LeverageConvention="exact-fitted-zero-response-plane";
+    if options.Legacy,result.LeverageConvention="legacy-observed-response-approximation";end
+    result.PseudounivariateConvention="predicted-on-reference";
+    if options.Legacy,result.PseudounivariateConvention="legacy-reference-on-predicted";end
+    result.Assumptions="Local linear calibration geometry and scalar isotropic spectral noise in the stated estimator-input domain";
+    result.Reference="Allegrini and Olivieri (2014), DOI 10.1021/ac501786u";
+end
+function [estimator,Z]=terminal(model,X,metadata)
+    if ~isobject(model) || ~isscalar(model) || ~isprop(model,'IsFitted') || ~model.IsFitted
+        error('patworks:NotFitted','Supply a fitted native regression model.');
+    end
+    Z=X;estimator=model;
+    while isa(estimator,'patworks.Pipeline')
+        steps=estimator.Steps;
+        for index=1:numel(steps)-1
+            Z=steps{index}.transform(Z,Metadata=metadata);
+            metadata=steps{index}.transformMetadata(metadata);
+        end
+        estimator=steps{end};
+    end
+end
+function [scores,E,hasIntercept]=geometry(model,Z)
+    if isa(model,'patworks.regression.PLS')
+        scores=model.transform(Z);E=Z-model.inverseTransform(scores);hasIntercept=true;
+    elseif isa(model,'patworks.regression.PCR')
+        scores=model.transform(Z);E=(Z-model.XMean)-(scores*model.XLoadings').*model.XScale;hasIntercept=model.FitIntercept;
+    else
+        scores=(Z-model.XMean)./model.XScale;E=zeros(size(Z));hasIntercept=model.FitIntercept;
+    end
+end
+function [lod,variance,slope,h0]=pseudo(y,yh,k,legacyH0,legacy)
+    n=numel(y);yc=y-mean(y);pc=yh-mean(yh);denominator=sum(yc.^2);
+    if legacy,denominator=sum(pc.^2);end
+    lod=NaN;variance=NaN;slope=NaN;h0=NaN;
+    if n<=2 || denominator==0,return;end
+    if legacy,h0=legacyH0;else,h0=(mean(y)/norm(yc))^2;end
+    slope=sum(yc.*pc)/denominator;
+    if legacy,variance=var(y-yh);else,variance=sum((pc-slope*yc).^2)/(n-2);end
+    if slope>0,lod=k/slope*sqrt((1+h0+1/n)*variance);end
+end

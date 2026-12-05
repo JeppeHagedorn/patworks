@@ -1,0 +1,279 @@
+classdef RemainingBaselineTest < matlab.unittest.TestCase
+    %RemainingBaselineTest - Verify remaining baseline methods and intervals
+
+    properties (TestParameter)
+        iterativeCase = struct( ...
+            'arplsBanded', struct('kind', "arpls", 'solver', "banded"), ...
+            'arplsSparse', struct('kind', "arpls", 'solver', "sparse"), ...
+            'aslsBanded', struct('kind', "asls", 'solver', "banded"), ...
+            'aslsSparse', struct('kind', "asls", 'solver', "sparse"));
+    end
+
+    methods (Test)
+        function iterativeMethodsLearnFirstSpectrumOnly(testCase, iterativeCase)
+            X = positiveSpectra();
+            template = makeIterative(iterativeCase);
+
+            firstOnly = template.fit(X(1, :));
+            fullBatch = template.fit(X);
+
+            testCase.verifyEqual(fullBatch.InitialWeights_, ...
+                firstOnly.InitialWeights_, AbsTol=1e-12);
+        end
+
+        function iterativePredictionIsRowIndependent(testCase, iterativeCase)
+            X = positiveSpectra();
+            template = makeIterative(iterativeCase);
+            fitted = template.fit(X);
+
+            batch = fitted.transform(X([3 1], :));
+            separate = [fitted.transform(X(3, :)); fitted.transform(X(1, :))];
+
+            testCase.verifyEqual(batch, separate, AbsTol=1e-10);
+        end
+
+        function iterativeZeroSpectraStayZero(testCase, iterativeCase)
+            template = makeIterative(iterativeCase);
+
+            Y = template.fitTransform(zeros(2, 9));
+
+            testCase.verifyEqual(Y, zeros(2, 9), AbsTol=1e-12);
+        end
+
+        function aslsBandedPreservesThreeVariableConvention(testCase)
+            template = patworks.preprocessing.AsLS(Lambda=1, Penalty=0.5);
+
+            Y = template.fitTransform([0 1 0]);
+
+            testCase.verifyEqual(Y, [-4 18 -4]/23, AbsTol=1e-12);
+        end
+
+        function aslsSparsePreservesThreeVariableConvention(testCase)
+            template = patworks.preprocessing.AsLS( ...
+                Lambda=1, Penalty=0.5, SolverType="sparse");
+
+            Y = template.fitTransform([0 1 0]);
+
+            testCase.verifyEqual(Y, [-4 8 -4]/13, AbsTol=1e-12);
+        end
+
+        function zeroSchedulingIsRejectedExplicitly(testCase)
+            testCase.verifyError(@() patworks.preprocessing.ArPLS(NJobs=0), ...
+                'patworks:InvalidNJobs');
+            testCase.verifyError(@() patworks.preprocessing.AsLS(NJobs=0), ...
+                'patworks:InvalidNJobs');
+            testCase.verifyError(@() patworks.preprocessing.RubberbandBaseline(NJobs=0), ...
+                'patworks:InvalidNJobs');
+        end
+
+        function defaultSplineMatchesEndpointLine(testCase)
+            template = patworks.preprocessing.SplineBaseline();
+
+            Y = template.fitTransform([1 4 3; 2 7 4]);
+
+            testCase.verifyEqual(Y, [0 2 0; 0 4 0], AbsTol=1e-12);
+        end
+
+        function threeSplineAnchorsReproduceQuadraticAndExtrapolate(testCase)
+            X = (0:6).^2;
+            template = patworks.preprocessing.SplineBaseline(Indices=[2 4 6]);
+
+            Y = template.fitTransform(X);
+
+            testCase.verifyEqual(Y, zeros(1, 7), AbsTol=1e-11);
+        end
+
+        function fourSplineAnchorsReproduceCubic(testCase)
+            grid = 0:8;
+            X = grid.^3 + 0.5*grid.^2 + 2*grid + 3;
+            template = patworks.preprocessing.SplineBaseline(Indices=[1 3 6 9]);
+
+            Y = template.fitTransform(X);
+
+            testCase.verifyEqual(Y, zeros(1, 9), AbsTol=1e-10);
+        end
+
+        function splineRejectsUnorderedAnchors(testCase)
+            template = patworks.preprocessing.SplineBaseline(Indices=[3 2]);
+
+            testCase.verifyError(@() template.fit([1 2 3]), ...
+                'patworks:baseline:InvalidIndices');
+        end
+
+        function splineRejectsOneVariable(testCase)
+            template = patworks.preprocessing.SplineBaseline();
+
+            testCase.verifyError(@() template.fit(3), ...
+                'patworks:baseline:InvalidIndices');
+        end
+
+        function rubberbandRemovesLowerHull(testCase)
+            template = patworks.preprocessing.RubberbandBaseline();
+
+            Y = template.fitTransform([1 6 2 9 3]);
+
+            testCase.verifyEqual(Y, [0 4.5 0 6.5 0], AbsTol=1e-12);
+        end
+
+        function rubberbandTreatsRowsIndependently(testCase)
+            template = patworks.preprocessing.RubberbandBaseline();
+
+            Y = template.fitTransform([0 1 10 3 4; 1 2 3 4 5]);
+
+            testCase.verifyEqual(Y, [0 0 8 0 0; zeros(1, 5)], AbsTol=1e-12);
+        end
+
+        function rubberbandHandlesOneVariable(testCase)
+            template = patworks.preprocessing.RubberbandBaseline();
+
+            Y = template.fitTransform([4; 7]);
+
+            testCase.verifyEqual(Y, [0; 0], AbsTol=1e-12);
+        end
+
+        function rubberbandHandlesTwoVariables(testCase)
+            template = patworks.preprocessing.RubberbandBaseline();
+
+            Y = template.fitTransform([4 7; 2 3]);
+
+            testCase.verifyEqual(Y, zeros(2, 2), AbsTol=1e-12);
+        end
+
+        function nonnegativeClipsNegativeValues(testCase)
+            template = patworks.preprocessing.NonNegativeClip();
+
+            Y = template.fitTransform([-2 0 3; 4 -5 -6]);
+
+            testCase.verifyEqual(Y, [0 0 3; 4 0 0], AbsTol=1e-12);
+        end
+
+        function nonnegativeCanUseAbsoluteValues(testCase)
+            template = patworks.preprocessing.NonNegativeClip(Mode="abs");
+
+            Y = template.fitTransform([-2 0 3; 4 -5 -6]);
+
+            testCase.verifyEqual(Y, [2 0 3; 4 5 6], AbsTol=1e-12);
+        end
+
+        function missingReferenceReturnsInput(testCase)
+            X = [1 3 4; 2 7 9];
+            template = patworks.preprocessing.ReferenceBaseline();
+
+            Y = template.fitTransform(X);
+
+            testCase.verifyEqual(Y, X, AbsTol=1e-12);
+        end
+
+        function plainSubtractionIgnoresScalingInterval(testCase)
+            template = patworks.preprocessing.ReferenceBaseline( ...
+                Reference=[1 2 3], Start=3, End=1, XAxis=[100 200]);
+
+            Y = template.fitTransform([3 5 7]);
+
+            testCase.verifyEqual(Y, [2 3 4], AbsTol=1e-12);
+        end
+
+        function scalingIntervalHasExclusiveEnd(testCase)
+            reference = [1 2 4 8];
+            X = [3*reference + [5 0 0 7]; 2*reference + [3 0 0 11]];
+            template = patworks.preprocessing.ReferenceBaseline( ...
+                Reference=reference, ScaleReference=true, Start=2, End=4);
+
+            [Y, fitted] = template.fitTransform(X);
+
+            testCase.verifyEqual(fitted.ScalingIndices, [2 3]);
+            testCase.verifyEqual(Y, [5 0 0 7; 3 0 0 11], AbsTol=1e-12);
+        end
+
+        function defaultScalingIncludesLastVariable(testCase)
+            reference = [1 2 4 8];
+            template = patworks.preprocessing.ReferenceBaseline( ...
+                Reference=reference, ScaleReference=true);
+
+            [Y, fitted] = template.fitTransform([2*reference; 3*reference]);
+
+            testCase.verifyEqual(fitted.ScalingIndices, 1:4);
+            testCase.verifyEqual(fitted.EndIndex, 5);
+            testCase.verifyEqual(Y, zeros(2, 4), AbsTol=1e-12);
+        end
+
+        function scalingCoordinatesExcludeTheResolvedEnd(testCase)
+            template = patworks.preprocessing.ReferenceBaseline( ...
+                Reference=ones(1, 4), ScaleReference=true, ...
+                Start=17, End=32, XAxis=[10 20 30 40]);
+
+            [Y, fitted] = template.fitTransform([9 2 8 7]);
+
+            testCase.verifyEqual(fitted.ScalingIndices, 2);
+            testCase.verifyEqual(fitted.ScalingAxis, 20);
+            testCase.verifyEqual(Y, [7 0 6 5], AbsTol=1e-12);
+        end
+
+        function defaultCoordinateStartMatchesUpstreamZero(testCase)
+            template = patworks.preprocessing.ReferenceBaseline( ...
+                Reference=ones(1, 4), ScaleReference=true, XAxis=[-2 -1 0 1]);
+
+            [Y, fitted] = template.fitTransform([9 9 2 2]);
+
+            testCase.verifyEqual(fitted.Start, 0);
+            testCase.verifyEqual(fitted.StartIndex, 3);
+            testCase.verifyEqual(Y, [7 7 0 0], AbsTol=1e-12);
+        end
+
+        function scalingSupportsDescendingAxis(testCase)
+            template = patworks.preprocessing.ReferenceBaseline( ...
+                Reference=ones(1, 4), ScaleReference=true, ...
+                Start=30, End=10, XAxis=[40 30 20 10]);
+
+            [Y, fitted] = template.fitTransform([9 2 2 7]);
+
+            testCase.verifyEqual(fitted.ScalingIndices, [2 3]);
+            testCase.verifyEqual(Y, [7 0 0 5], AbsTol=1e-12);
+        end
+
+        function scalingRejectsZeroReferenceNormDuringPrediction(testCase)
+            template = patworks.preprocessing.ReferenceBaseline( ...
+                Reference=zeros(1, 3), ScaleReference=true);
+            fitted = template.fit([1 2 3]);
+
+            testCase.verifyError(@() fitted.transform([1 2 3]), ...
+                'patworks:baseline:ZeroReferenceNorm');
+        end
+
+        function subtractionRejectsWrongReferenceWidth(testCase)
+            template = patworks.preprocessing.ReferenceBaseline(Reference=[1 2]);
+
+            testCase.verifyError(@() template.fit([1 2 3]), ...
+                'patworks:baseline:ReferenceSize');
+        end
+
+        function scalingRejectsReversedInterval(testCase)
+            template = patworks.preprocessing.ReferenceBaseline( ...
+                Reference=ones(1, 3), ScaleReference=true, Start=3, End=2);
+
+            testCase.verifyError(@() template.fit([1 2 3]), ...
+                'patworks:baseline:InvalidInterval');
+        end
+    end
+end
+
+function transformer = makeIterative(iterativeCase)
+    switch iterativeCase.kind
+        case "arpls"
+            transformer = patworks.preprocessing.ArPLS( ...
+                Lambda=9, MaxIterations=4, MaxIterAfterWarmstart=2, ...
+                SolverType=iterativeCase.solver);
+        case "asls"
+            transformer = patworks.preprocessing.AsLS( ...
+                Lambda=9, MaxIterations=4, MaxIterAfterWarmstart=2, ...
+                SolverType=iterativeCase.solver);
+    end
+end
+
+function X = positiveSpectra()
+    grid = linspace(-1, 1, 17);
+    sampleIndices = (1:3).';
+    X = 2 + 0.1*sampleIndices + ...
+        (0.8 + 0.05*sampleIndices).*exp(-((grid + 0.2)/0.3).^2) + ...
+        0.1*grid + 0.02*cos((5 + sampleIndices).*grid);
+end

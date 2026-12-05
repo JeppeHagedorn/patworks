@@ -1,0 +1,90 @@
+function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
+        X, y, splits, prepCandidates, prepFactory, p, axis, options, direction, refit)
+    %precomputeIntervalFolds - Fit full-spectrum preprocessing once per (setting, fold)
+    %   Returns S-by-F FOLDCACHE, PREPWORK, and optional PATHOPTS struct.
+
+    callerStream = RandStream.getGlobalStream();
+    callerState = callerStream.State;
+    restoreCaller = onCleanup(@() restoreStream(callerStream, callerState));
+
+    S = numel(prepCandidates);
+    F = numel(splits);
+    sampleNames = patworks.modelSelection.internal.sliceMetadata( ...
+        options.Metadata, options.SampleMetadata, [], size(X, 1));
+
+    trainMeta = cell(1, F);
+    testMeta = cell(1, F);
+    for f = 1:F
+        trainMeta{f} = patworks.modelSelection.internal.sliceMetadata( ...
+            options.Metadata, options.SampleMetadata, splits(f).TrainIndices, sampleNames);
+        testMeta{f} = patworks.modelSelection.internal.sliceMetadata( ...
+            options.Metadata, options.SampleMetadata, splits(f).TestIndices, sampleNames);
+    end
+
+    template = struct('TrainX', [], 'TestX', [], 'Error', [], 'Seconds', 0, 'HasStages', false);
+    foldCache = repmat(template, S, F);
+    prepWork = struct('PreprocessingFitCalls', 0);
+
+    for s = 1:S
+        stageSetting = struct('Settings', prepCandidates(s));
+        for f = 1:F
+            tStart = tic;
+            trIdx = splits(f).TrainIndices;
+            teIdx = splits(f).TestIndices;
+            try
+                stagePipe = patworks.modelSelection.internal.intervalPrefix( ...
+                    stageSetting, prepFactory, p, axis, options.Metadata);
+                if isempty(stagePipe)
+                    foldCache(s, f).TrainX = X(trIdx, :);
+                    foldCache(s, f).TestX = X(teIdx, :);
+                else
+                    patworks.modelSelection.internal.validatePrefix(stagePipe);
+                    prepWork.PreprocessingFitCalls = prepWork.PreprocessingFitCalls + 1;
+                    [trX, fittedStage] = stagePipe.fitTransform( ...
+                        X(trIdx, :), y(trIdx, :), Metadata=trainMeta{f});
+                    foldCache(s, f).TrainX = trX;
+                    foldCache(s, f).TestX = fittedStage.transform(X(teIdx, :), Metadata=testMeta{f});
+                    foldCache(s, f).HasStages = true;
+                end
+            catch problem
+                if strcmp(options.ErrorAction, 'error')
+                    rethrow(problem);
+                end
+                foldCache(s, f).Error = problem;
+            end
+            foldCache(s, f).Seconds = toc(tStart);
+        end
+    end
+
+    if nargout >= 3
+        if nargin < 9 || isempty(direction)
+            direction = options.Direction;
+        end
+        if nargin < 10
+            refit = options.Refit;
+        end
+        pathOpts = buildIntervalPathOpts(options, foldCache, prepWork.PreprocessingFitCalls, direction, refit);
+    end
+    clear restoreCaller
+end
+
+function pathOpts = buildIntervalPathOpts(options, foldCache, prepFits, direction, refit)
+    pathOpts = struct( ...
+        'Splits', options.Splits, 'Groups', {options.Groups}, 'FoldIDs', options.FoldIDs, ...
+        'ModelOptions', options.ModelOptions, 'Scoring', options.Scoring, 'ScoreTolerance', [], ...
+        'Direction', direction, 'ErrorAction', options.ErrorAction, 'Refit', refit, ...
+        'Metadata', options.Metadata, 'SampleMetadata', options.SampleMetadata, ...
+        'SampleWeights', options.SampleWeights, 'Aggregation', options.Aggregation, ...
+        'NJobs', options.NJobs);
+    if ~any([foldCache.HasStages]) && isempty([foldCache.Error])
+        pathOpts.FeatureSliceOnly = true;
+    else
+        pathOpts.PrecomputedFolds = foldCache;
+        pathOpts.PrecomputedPrepFits = prepFits;
+    end
+end
+
+function restoreStream(stream, state)
+    RandStream.setGlobalStream(stream);
+    stream.State = state;
+end

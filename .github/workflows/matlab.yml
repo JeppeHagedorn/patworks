@@ -1,0 +1,97 @@
+name: PATworks MATLAB
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      latest:
+        description: Also test the latest stable MATLAB release
+        type: boolean
+        default: false
+      parallel_toolbox:
+        description: Include the Parallel Computing Toolbox profile
+        type: boolean
+        default: false
+      statistics_toolbox:
+        description: Include the Statistics and Machine Learning Toolbox profile
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: matlab-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Private repositories get no automatic MATLAB licence on GitHub-hosted
+  # runners; a MathWorks batch licensing token (secret MLM_LICENSE_TOKEN) is
+  # required. Without it, skip MATLAB instead of failing every push.
+  licence:
+    name: MATLAB licence available
+    runs-on: ubuntu-24.04
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - id: check
+        env:
+          TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=MATLAB skipped::No MLM_LICENSE_TOKEN secret is set. Run reportPATworksTests in MATLAB instead (see CLAUDE.md)."
+          fi
+
+  validate:
+    needs: licence
+    if: needs.licence.outputs.available == 'true'
+    name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+        release: ${{ fromJSON(inputs.latest && '["R2026b","latest"]' || '["R2026b"]') }}
+        profile: ${{ fromJSON(inputs.parallel_toolbox && inputs.statistics_toolbox && '["base","pct","statistics","pct-statistics"]' || inputs.parallel_toolbox && '["base","pct"]' || inputs.statistics_toolbox && '["base","statistics"]' || '["base"]') }}
+    env:
+      PATWORKS_CI_PROFILE: ${{ matrix.release }}-${{ matrix.os }}-${{ matrix.profile }}
+      PATWORKS_CI_MODE: ${{ matrix.profile == 'base' && 'base-path' || 'current' }}
+      PATWORKS_CI_REQUIRE_PCT: ${{ contains(matrix.profile, 'pct') }}
+      PATWORKS_CI_REQUIRE_STATISTICS: ${{ contains(matrix.profile, 'statistics') }}
+    steps:
+      - name: Check out source and reference fixtures
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up MATLAB and selected optional products
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: ${{ matrix.release }}
+          products: ${{ matrix.profile == 'pct-statistics' && 'Parallel_Computing_Toolbox Statistics_and_Machine_Learning_Toolbox' || matrix.profile == 'pct' && 'Parallel_Computing_Toolbox' || matrix.profile == 'statistics' && 'Statistics_and_Machine_Learning_Toolbox' || '' }}
+
+      - name: Analyze and run every explicit test class
+        uses: matlab-actions/run-command@v2
+        env:
+          MLM_LICENSE_TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
+        with:
+          command: >-
+            addpath('tools');
+            ciValidate(Profile=getenv('PATWORKS_CI_PROFILE'),
+            Mode=getenv('PATWORKS_CI_MODE'),
+            RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
+            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'));
+
+      - name: Upload JUnit, coverage, analysis and environment reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matlab-${{ env.PATWORKS_CI_PROFILE }}
+          path: artifacts/ci/${{ env.PATWORKS_CI_PROFILE }}/
+          if-no-files-found: warn
+          retention-days: 14

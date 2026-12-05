@@ -1,0 +1,219 @@
+classdef OutliersTest < matlab.unittest.TestCase
+    %OutliersTest - Verify model residual thresholds and batch conventions
+
+    methods (Test)
+        function qResidualsUseOriginalUnitReconstruction(testCase)
+            [X,model] = OutliersTest.pcaExample();
+            template = patworks.outliers.QResiduals(model,Method="percentile");
+
+            [values,fitted] = template.fitPredictResiduals(X);
+
+            testCase.verifyEqual(values,ones(4,1),AbsTol=1e-12);
+            testCase.verifyEqual(fitted.CriticalValue,1,AbsTol=1e-12);
+            testCase.verifyEqual(fitted.predict(X),ones(4,1));
+            testCase.verifyEqual(fitted.predict([0 5]),-1);
+            testCase.verifyFalse(template.IsFitted);
+            testCase.verifyTrue(fitted.IsFitted);
+        end
+
+        function qChiSquareUsesResidualCovarianceMoments(testCase)
+            [X,model] = OutliersTest.pcaExample();
+            probability = erf(1/sqrt(2));
+            detector = patworks.outliers.QResiduals( ...
+                model,Method="chi-square",Confidence=probability);
+
+            detector = detector.fit(X);
+
+            testCase.verifyEqual(detector.CriticalValue,4/3,AbsTol=1e-11);
+        end
+
+        function qJacksonMudholkarMatchesSingleResidualDirection(testCase)
+            [X,model] = OutliersTest.pcaExample();
+            detector = patworks.outliers.QResiduals(model,Confidence=0.5);
+
+            detector = detector.fit(X);
+
+            testCase.verifyEqual(detector.CriticalValue,(4/3)*(7/9)^3,AbsTol=1e-12);
+        end
+
+        function dmodxUsesModelTrainingDegreesOfFreedom(testCase)
+            [X,model] = OutliersTest.pcaExample();
+            detector = patworks.outliers.DModX(model);
+
+            detector = detector.fit(X);
+
+            testCase.verifyEqual(detector.TrainSSE,4,AbsTol=1e-12);
+            testCase.verifyEqual(detector.A0,1);
+            testCase.verifyEqual(detector.predictResiduals(X), ...
+                ones(4,1)/sqrt(2),AbsTol=1e-12);
+        end
+
+        function dmodxCanDisableMeanCenteringAdjustment(testCase)
+            [X,model] = OutliersTest.pcaExample();
+            detector = patworks.outliers.DModX(model,MeanCentered=false);
+
+            detector = detector.fit(X);
+
+            testCase.verifyEqual(detector.A0,0);
+            testCase.verifyEqual(detector.predictResiduals(X), ...
+                sqrt(3/4)*ones(4,1),AbsTol=1e-12);
+        end
+
+        function hotellingUsesPCASampleEigenvaluesAndFQuantile(testCase)
+            X = [-1 0;0 0;1 0];
+            model = fit(patworks.decomposition.PCA(NumComponents=1),X);
+            detector = patworks.outliers.HotellingT2(model,Confidence=0.5);
+
+            detector = detector.fit(X);
+
+            testCase.verifyEqual(detector.predictResiduals(X),[1;0;1],AbsTol=1e-12);
+            testCase.verifyEqual(detector.CriticalValue,2/3,AbsTol=1e-11);
+            testCase.verifyEqual(detector.predict(X),[-1;1;-1]);
+        end
+
+        function hotellingUsesPLSPopulationScoreVariance(testCase)
+            X = (1:4).';
+            model = fit(patworks.regression.PLS(NumComponents=1), ...
+                X,2*X+3);
+            detector = fit(patworks.outliers.HotellingT2(model),X);
+
+            values = detector.predictResiduals(X);
+
+            testCase.verifyEqual(values,[1.8;0.2;0.2;1.8],AbsTol=1e-12);
+        end
+
+        function leverageIsRecomputedForEachPredictionBatch(testCase)
+            [X,model] = OutliersTest.pcaExample();
+            detector = fit(patworks.outliers.Leverage(model),X);
+            future = [1 0;2 0;3 0];
+
+            complete = detector.predictResiduals(future);
+            subset = detector.predictResiduals(future(1:2,:));
+
+            testCase.verifyEqual(complete,[1;4;9]/14,AbsTol=1e-12);
+            testCase.verifyEqual(subset,[1;4]/5,AbsTol=1e-12);
+            testCase.verifyEqual(detector.CriticalValue,0.25,AbsTol=1e-12);
+            testCase.verifyEqual(detector.predict(future),[1;-1;-1]);
+        end
+
+        function leverageRejectsSingularCurrentBatch(testCase)
+            [X,model] = OutliersTest.pcaExample();
+            detector = fit(patworks.outliers.Leverage(model),X);
+
+            testCase.verifyError(@() detector.predictResiduals(zeros(3,2)), ...
+                'patworks:outliers:SingularScores');
+        end
+
+        function studentizedResidualsPreserveSignsAndBatchScaling(testCase)
+            X = (1:6).';
+            y = 2*X+[0.2;-0.1;0.15;-0.2;0.1;-0.15];
+            model = fit(patworks.regression.PLS(NumComponents=1),X,y);
+            detector = fit(patworks.outliers.StudentizedResiduals( ...
+                model,Confidence=0.5),X,y);
+            future = [1;2;4;5];
+            residual = [-5;-0.1;0.1;5];
+            ynew = model.predict(future)+residual;
+            scores = model.transform(future);
+            leverage = scores.^2/sum(scores.^2);
+            spread = sqrt(sum(residual.^2)/3);
+            expected = residual./(spread*sqrt(1-leverage));
+
+            values = detector.predictResiduals(future,ynew);
+            flags = detector.predict(future,ynew);
+
+            testCase.verifyEqual(values,expected,AbsTol=1e-12);
+            testCase.verifyEqual(flags(1),1);
+            testCase.verifyEqual(flags(end),-1);
+        end
+
+        function studentizedMultipleResponsesFlattenSampleFirst(testCase)
+            X = (1:8).';
+            noise = [0.2;-0.1;0.15;-0.2;0.1;-0.15;0.12;-0.08];
+            y = [2*X+noise -3*X+flipud(noise)];
+            model = fit(patworks.regression.PLS(NumComponents=1),X,y);
+            detector = fit(patworks.outliers.StudentizedResiduals(model),X,y);
+            future = [1;3;5;8];
+            residual = [1 2;-1 0.5;0.5 -2;2 -1];
+            scores = model.transform(future);
+            leverage = scores.^2/sum(scores.^2);
+            spread = sqrt(sum(residual.^2,1)/3);
+            expectedMatrix = residual./(spread.*sqrt(1-leverage));
+
+            values = detector.predictResiduals(future,model.predict(future)+residual);
+
+            testCase.verifySize(values,[8 1]);
+            testCase.verifyEqual(values,reshape(expectedMatrix.',[],1),AbsTol=1e-12);
+        end
+
+        function studentizedRequiresObservedResponses(testCase)
+            X = (1:6).';
+            y = 2*X+[0.2;-0.1;0.15;-0.2;0.1;-0.15];
+            model = fit(patworks.regression.PLS(NumComponents=1),X,y);
+            detector = fit(patworks.outliers.StudentizedResiduals(model),X,y);
+
+            testCase.verifyError(@() detector.predictResiduals(X), ...
+                'patworks:outliers:MissingResponses');
+            testCase.verifyError(@() detector.scoreSamples(X), ...
+                'patworks:outliers:MissingResponses');
+        end
+
+        function studentizedRejectsPCAAndStringClassificationLabels(testCase)
+            [X,pca] = OutliersTest.pcaExample();
+            classifier = fit(patworks.classification.PLSDA(NumComponents=1), ...
+                X,["first";"first";"second";"second"]);
+            pcaDetector = patworks.outliers.StudentizedResiduals(pca);
+            classDetector = patworks.outliers.StudentizedResiduals(classifier);
+
+            testCase.verifyError(@() pcaDetector.fit(X,ones(4,1)), ...
+                'patworks:outliers:ContinuousPLSRequired');
+            testCase.verifyError(@() classDetector.fit( ...
+                X,["first";"first";"second";"second"]), ...
+                'patworks:outliers:NumericResponsesRequired');
+        end
+
+        function modelPipelinesReuseAlreadyFittedPreprocessing(testCase)
+            X = [-3 1 2;-2 2 4;-1 3 1;1 4 3;2 5 2;3 7 4];
+            pipeline = fit(patworks.Pipeline({ ...
+                patworks.preprocessing.StandardScaler(), ...
+                patworks.decomposition.PCA(NumComponents=1)}),X);
+            prefix = pipeline.Steps{1};
+            estimator = pipeline.Steps{2};
+            direct = fit(patworks.outliers.QResiduals( ...
+                estimator,Method="percentile"),prefix.transform(X));
+
+            detector = fit(patworks.outliers.QResiduals( ...
+                pipeline,Method="percentile"),X);
+
+            testCase.verifyEqual(detector.predictResiduals(X), ...
+                direct.predictResiduals(prefix.transform(X)),AbsTol=1e-12);
+            testCase.verifyEqual(detector.CriticalValue,direct.CriticalValue,AbsTol=1e-12);
+            testCase.verifyEqual(detector.Preprocessing{1}.Mean,prefix.Mean,AbsTol=eps);
+        end
+
+        function scoreSamplesAndValidationFlagPreserveStatistics(testCase)
+            [X,model] = OutliersTest.pcaExample();
+            detector = fit(patworks.outliers.QResiduals( ...
+                model,Method="percentile"),X);
+
+            testCase.verifyEqual(detector.scoreSamples(X), ...
+                detector.predictResiduals(X,Validate=false),AbsTol=eps);
+            testCase.verifyError(@() detector.predict(ones(3,3)), ...
+                'patworks:FeatureMismatch');
+        end
+
+        function requiresAnAlreadyFittedUnderlyingModel(testCase)
+            detector = patworks.outliers.QResiduals( ...
+                patworks.decomposition.PCA(NumComponents=1));
+
+            testCase.verifyError(@() detector.fit(ones(4,2)), ...
+                'patworks:NotFitted');
+        end
+    end
+
+    methods (Static, Access = private)
+        function [X,model] = pcaExample()
+            X = [-2 -1;-2 1;2 -1;2 1];
+            model = fit(patworks.decomposition.PCA(NumComponents=1),X);
+        end
+    end
+end

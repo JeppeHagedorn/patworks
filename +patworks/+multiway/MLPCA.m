@@ -1,0 +1,198 @@
+classdef MLPCA
+    %MLPCA - Fit an uncentered entrywise uncertainty-weighted PCA subspace
+    %   MODEL = patworks.multiway.MLPCA(NumComponents=R).fit(X,
+    %   StandardDeviations=S) minimizes sum(((X - T*V') ./ S).^2, 'all')
+    %   over rank-R reconstructed matrices: maximum-likelihood PCA for
+    %   independent Gaussian errors with known standard deviations. The fit
+    %   starts at the uncentered SVD and alternates weighted least-squares
+    %   row and column sweeps (thin QR solves) until the relative decrease
+    %   of the weighted objective reaches Tolerance. Equal uncertainties
+    %   return the exact uncentered SVD optimum without iterating.
+    %
+    %   T = MODEL.transform(XNEW, StandardDeviations=SNEW) solves each new
+    %   row's independent-error weighted least-squares projection.
+    %   MODEL.inverseTransform(T) restores T*Loadings'; MODEL.reconstruct()
+    %   returns the training or newly projected matrix.
+    %
+    %   References:
+    %   Wentzell, P.D., Andrews, D.T., Hamilton, D.C., Faber, K. & Kowalski,
+    %   B.R. (1997) Maximum likelihood principal component analysis,
+    %   J. Chemometrics 11, 339-366.
+    %   Andrews, D.T. & Wentzell, P.D. (1997) Applications of maximum
+    %   likelihood principal component analysis: incomplete data sets and
+    %   calibration transfer, Anal. Chim. Acta 350, 341-352.
+    %
+    %   See also patworks.decomposition.PCA, MultiwayPCA, PARAFAC, Tucker
+
+    properties (SetAccess = private)
+        NumComponents = 2
+        MaxIterations = 1000
+        Tolerance = 1e-10
+        NJobs = "auto"
+        IsFitted = false
+        NumSamples = 0
+        NumFeaturesIn = 0
+        NumFeaturesOut = 0
+        NumComponentsFitted = 0
+        NumTargets = 0
+        InputRank = 0
+        Loadings = []
+        TrainingScores = []
+        SingularValues = []
+        Objective = NaN
+        ObjectiveHistory = []
+        NormalizedObjectiveHistory = []
+        LogObjectiveHistory = []
+        LogObjective = NaN
+        Converged = false
+        ExitFlag = NaN
+        NumIterations = 0
+        TerminationReason = "not-fitted"
+        Execution = struct()
+    end
+
+    methods
+        function obj = MLPCA(options)
+            arguments
+                options.NumComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 2
+                options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1000
+                options.Tolerance (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive, mustBeLessThan(options.Tolerance, 1)} = 1e-10
+                options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+            end
+            obj.NumComponents = double(options.NumComponents);
+            obj.MaxIterations = double(options.MaxIterations);
+            obj.Tolerance = double(options.Tolerance);
+            obj.NJobs = options.NJobs;
+        end
+
+        function obj = fit(obj, X, options)
+            %FIT - Fit the maximum-likelihood subspace for known entrywise errors
+            %   MODEL = MODEL.fit(X, StandardDeviations=S) requires one
+            %   strictly positive standard deviation per entry of X.
+            arguments
+                obj
+                X
+                options.StandardDeviations = []
+            end
+            [X, S] = patworks.multiway.internal.checkUncertainMatrix(X, options.StandardDeviations);
+            [n, p] = size(X);
+            R = obj.NumComponents;
+            if R >= min(n, p)
+                error('patworks:multiway:Ranks', ...
+                    'NumComponents must be smaller than both matrix dimensions (%d-by-%d).', n, p);
+            end
+            result = patworks.multiway.internal.fitWeightedPCA( ...
+                X, S, R, obj.MaxIterations, obj.Tolerance, obj.NJobs);
+            obj.NumSamples = n;
+            obj.NumFeaturesIn = p;
+            obj.NumFeaturesOut = R;
+            obj.NumComponentsFitted = R;
+            obj.NumTargets = 0;
+            obj.InputRank = result.InputRank;
+            obj.Loadings = result.Loadings;
+            obj.TrainingScores = result.Scores;
+            obj.SingularValues = result.SingularValues;
+            obj.Objective = result.Objective;
+            obj.LogObjective = result.LogObjective;
+            obj.ObjectiveHistory = result.ObjectiveHistory;
+            obj.NormalizedObjectiveHistory = result.NormalizedObjectiveHistory;
+            obj.LogObjectiveHistory = result.LogObjectiveHistory;
+            obj.Converged = result.Converged;
+            obj.ExitFlag = result.ExitFlag;
+            obj.NumIterations = result.NumIterations;
+            obj.TerminationReason = result.TerminationReason;
+            obj.Execution = result.Execution;
+            obj.IsFitted = true;
+        end
+
+        function [scores, details] = transform(obj, X, options)
+            %TRANSFORM - Weighted least-squares scores of new rows
+            %   [T, DETAILS] = MODEL.transform(X, StandardDeviations=S)
+            %   projects each row with its own uncertainties onto the
+            %   fitted loadings. DETAILS reports PatternCount,
+            %   QRFactorizations and the Execution plan.
+            arguments
+                obj
+                X
+                options.StandardDeviations = []
+            end
+            patworks.multiway.internal.TensorOps.requireFitted(obj.IsFitted, "MLPCA");
+            [X, S] = patworks.multiway.internal.checkUncertainMatrix(X, options.StandardDeviations);
+            if size(X, 2) ~= obj.NumFeaturesIn
+                error('patworks:multiway:ShapeMismatch', ...
+                    'New observations need %d columns.', obj.NumFeaturesIn);
+            end
+            [scores, details] = patworks.multiway.internal.projectWeightedRows( ...
+                X, S, obj.Loadings, obj.NJobs);
+        end
+
+        function [scores, obj] = fitTransform(obj, X, options)
+            %fitTransform - Fit once and return the training weighted scores
+            arguments
+                obj
+                X
+                options.StandardDeviations = []
+            end
+            obj = obj.fit(X, StandardDeviations=options.StandardDeviations);
+            scores = obj.TrainingScores;
+        end
+
+        function X = inverseTransform(obj, scores)
+            %inverseTransform - Reconstruct uncentered rows from ML scores
+            patworks.multiway.internal.TensorOps.requireFitted(obj.IsFitted, "MLPCA");
+            if ~isnumeric(scores) || ~isreal(scores) || ~ismatrix(scores) || ...
+                    issparse(scores) || size(scores, 2) ~= obj.NumComponentsFitted || ...
+                    any(~isfinite(scores), 'all')
+                error('patworks:multiway:Scores', ...
+                    'Supply finite real dense scores with NumComponentsFitted columns.');
+            end
+            X = double(scores) * obj.Loadings.';
+            if any(~isfinite(X), 'all')
+                error('patworks:multiway:MLPCARange', ...
+                    'The reconstruction exceeds the finite double-precision range.');
+            end
+        end
+
+        function X = reconstruct(obj, observations, options)
+            %RECONSTRUCT - Restore the training or newly projected rows
+            arguments
+                obj
+                observations = []
+                options.StandardDeviations = []
+            end
+            patworks.multiway.internal.TensorOps.requireFitted(obj.IsFitted, "MLPCA");
+            if isempty(observations)
+                if ~isempty(options.StandardDeviations)
+                    error('patworks:multiway:Uncertainties', ...
+                        'Provide observations with new uncertainties.');
+                end
+                scores = obj.TrainingScores;
+            else
+                scores = obj.transform(observations, StandardDeviations=options.StandardDeviations);
+            end
+            X = obj.inverseTransform(scores);
+        end
+
+        function data = diagnostics(obj, X, options)
+            %DIAGNOSTICS - Return independent-error weighted row residuals
+            arguments
+                obj
+                X
+                options.StandardDeviations = []
+            end
+            [scores, details] = obj.transform(X, StandardDeviations=options.StandardDeviations);
+            reconstructed = obj.inverseTransform(scores);
+            [X, deviations] = patworks.multiway.internal.checkUncertainMatrix(X, options.StandardDeviations);
+            weighted = sum(((X - reconstructed) ./ deviations).^2, 2);
+            if any(~isfinite(weighted))
+                error('patworks:multiway:MLPCARange', ...
+                    'The diagnostic objective exceeds the finite double-precision range.');
+            end
+            data = struct( ...
+                'Scores', scores, 'Reconstruction', reconstructed, ...
+                'WeightedResiduals', weighted, 'Converged', obj.Converged, ...
+                'ExitFlag', obj.ExitFlag, 'NumIterations', obj.NumIterations, ...
+                'TerminationReason', obj.TerminationReason, 'Projection', details);
+        end
+    end
+end

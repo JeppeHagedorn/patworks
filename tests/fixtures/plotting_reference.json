@@ -1,0 +1,3525 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "sourceCommit": "d6e26c5bd5e652722e74d242021f8b327de34599",
+    "matplotlibVersion": "3.10.7",
+    "caseCount": 19
+  },
+  "cases": [
+    {
+      "name": "spectra_default",
+      "className": "SpectraPlot",
+      "inputs": [
+        {
+          "shape": [
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            1,
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X-axis",
+      "yLabel": "Y-axis",
+      "title": "",
+      "legend": [
+        "Spectrum 0",
+        "Spectrum 1",
+        "Spectrum 2",
+        "Spectrum 3"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.0,
+              1.5,
+              2.4,
+              1.9,
+              1.0,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 0"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.4,
+              1.1,
+              2.1,
+              2.3,
+              1.4,
+              0.9
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 1"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              0.8,
+              1.3,
+              1.9,
+              1.6,
+              1.3,
+              1.1
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 2"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.2,
+              1.6,
+              2.7,
+              2.0,
+              1.1,
+              0.7
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 3"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "spectra_custom_labels",
+      "className": "SpectraPlot",
+      "inputs": [
+        {
+          "shape": [
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"Labels\": [\"a\", \"b\", \"c\", \"d\"]}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            1,
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X-axis",
+      "yLabel": "Y-axis",
+      "title": "",
+      "legend": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.0,
+              1.5,
+              2.4,
+              1.9,
+              1.0,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "a"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.4,
+              1.1,
+              2.1,
+              2.3,
+              1.4,
+              0.9
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "b"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              0.8,
+              1.3,
+              1.9,
+              1.6,
+              1.3,
+              1.1
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "c"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.2,
+              1.6,
+              2.7,
+              2.0,
+              1.1,
+              0.7
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "d"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "spectra_categorical",
+      "className": "SpectraPlot",
+      "inputs": [
+        {
+          "shape": [
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"ColorBy\": [\"A\", \"B\", \"A\", \"B\"]}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            1,
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X-axis",
+      "yLabel": "Y-axis",
+      "title": "",
+      "legend": [
+        "A",
+        "B"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.0,
+              1.5,
+              2.4,
+              1.9,
+              1.0,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "A"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              0.8,
+              1.3,
+              1.9,
+              1.6,
+              1.3,
+              1.1
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child1"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.4,
+              1.1,
+              2.1,
+              2.3,
+              1.4,
+              0.9
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "B"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.2,
+              1.6,
+              2.7,
+              2.0,
+              1.1,
+              0.7
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child3"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "spectra_continuous",
+      "className": "SpectraPlot",
+      "inputs": [
+        {
+          "shape": [
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"ColorBy\": [0.1, 0.3, 0.6, 1.2], \"ColorMode\": \"continuous\", \"Colormap\": \"viridis\"}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            1,
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X-axis",
+      "yLabel": "Y-axis",
+      "title": "",
+      "legend": [],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.0,
+              1.5,
+              2.4,
+              1.9,
+              1.0,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child0"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.4,
+              1.1,
+              2.1,
+              2.3,
+              1.4,
+              0.9
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child1"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              0.8,
+              1.3,
+              1.9,
+              1.6,
+              1.3,
+              1.1
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child2"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.2,
+              1.6,
+              2.7,
+              2.0,
+              1.1,
+              0.7
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child3"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "spectra_zoom",
+      "className": "SpectraPlot",
+      "inputs": [
+        {
+          "shape": [
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{}",
+      "renderOptionsJson": "{\"XLim\": [1000, 1200]}",
+      "data": {
+        "X": {
+          "shape": [
+            1,
+            6
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X-axis",
+      "yLabel": "Y-axis",
+      "title": "",
+      "legend": [
+        "Spectrum 0",
+        "Spectrum 1",
+        "Spectrum 2",
+        "Spectrum 3"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.0,
+              1.5,
+              2.4,
+              1.9,
+              1.0,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 0"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.4,
+              1.1,
+              2.1,
+              2.3,
+              1.4,
+              0.9
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 1"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              0.8,
+              1.3,
+              1.9,
+              1.6,
+              1.3,
+              1.1
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 2"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.2,
+              1.6,
+              2.7,
+              2.0,
+              1.1,
+              0.7
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 3"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "selection_descending",
+      "className": "FeatureSelectionPlot",
+      "inputs": [
+        {
+          "shape": [
+            6
+          ],
+          "data": [
+            1400.0,
+            1300.0,
+            1200.0,
+            1100.0,
+            1000.0,
+            900.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        {
+          "shape": [
+            6
+          ],
+          "data": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            1.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"SelectionColor\": \"orange\", \"SelectionAlpha\": 0.3}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            1,
+            6
+          ],
+          "data": [
+            1400.0,
+            1300.0,
+            1200.0,
+            1100.0,
+            1000.0,
+            900.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            6
+          ],
+          "data": [
+            1.0,
+            1.4,
+            0.8,
+            1.2,
+            1.5,
+            1.1,
+            1.3,
+            1.6,
+            2.4,
+            2.1,
+            1.9,
+            2.7,
+            1.9,
+            2.3,
+            1.6,
+            2.0,
+            1.0,
+            1.4,
+            1.3,
+            1.1,
+            0.8,
+            0.9,
+            1.1,
+            0.7
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Support": {
+          "shape": [
+            1,
+            6
+          ],
+          "data": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            1.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "ExcludedRegions": {
+          "shape": [
+            2,
+            2
+          ],
+          "data": [
+            1200.0,
+            1000.0,
+            1300.0,
+            1000.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X-axis",
+      "yLabel": "Y-axis",
+      "title": "",
+      "legend": [
+        "Spectrum 0",
+        "Spectrum 1",
+        "Spectrum 2",
+        "Spectrum 3",
+        "Excluded Features"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1400.0,
+              1300.0,
+              1200.0,
+              1100.0,
+              1000.0,
+              900.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.0,
+              1.5,
+              2.4,
+              1.9,
+              1.0,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 0"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1400.0,
+              1300.0,
+              1200.0,
+              1100.0,
+              1000.0,
+              900.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.4,
+              1.1,
+              2.1,
+              2.3,
+              1.4,
+              0.9
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 1"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1400.0,
+              1300.0,
+              1200.0,
+              1100.0,
+              1000.0,
+              900.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              0.8,
+              1.3,
+              1.9,
+              1.6,
+              1.3,
+              1.1
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 2"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1400.0,
+              1300.0,
+              1200.0,
+              1100.0,
+              1000.0,
+              900.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.2,
+              1.6,
+              2.7,
+              2.0,
+              1.1,
+              0.7
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Spectrum 3"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "scores_default",
+      "className": "ScoresPlot",
+      "inputs": [
+        {
+          "shape": [
+            4,
+            3
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1,
+            0.1,
+            -0.4,
+            0.9,
+            -0.8,
+            0.5,
+            0.8,
+            -0.3,
+            0.2
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.1,
+            -0.4,
+            0.9,
+            -0.8
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "PC1",
+      "yLabel": "PC2",
+      "title": "",
+      "legend": [
+        "Data"
+      ],
+      "lineData": [],
+      "scatterData": [
+        {
+          "shape": [
+            4,
+            2
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1,
+            0.1,
+            -0.4,
+            0.9,
+            -0.8
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "ellipses": []
+    },
+    {
+      "name": "scores_components_ellipse",
+      "className": "ScoresPlot",
+      "inputs": [
+        {
+          "shape": [
+            4,
+            3
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1,
+            0.1,
+            -0.4,
+            0.9,
+            -0.8,
+            0.5,
+            0.8,
+            -0.3,
+            0.2
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"Components\": [1, 3], \"ConfidenceEllipse\": 0.9, \"Annotations\": [\"a\", \"b\", \"c\", \"d\"]}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.5,
+            0.8,
+            -0.3,
+            0.2
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "PC1",
+      "yLabel": "PC3",
+      "title": "",
+      "legend": [
+        "Data"
+      ],
+      "lineData": [],
+      "scatterData": [
+        {
+          "shape": [
+            4,
+            2
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1,
+            0.5,
+            0.8,
+            -0.3,
+            0.2
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "ellipses": [
+        {
+          "center": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.3,
+              0.3
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "width": 5.124328242947767,
+          "height": 1.5345088728321237,
+          "angle": 164.54336215893576
+        }
+      ]
+    },
+    {
+      "name": "scores_categorical",
+      "className": "ScoresPlot",
+      "inputs": [
+        {
+          "shape": [
+            4,
+            3
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1,
+            0.1,
+            -0.4,
+            0.9,
+            -0.8,
+            0.5,
+            0.8,
+            -0.3,
+            0.2
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"ColorBy\": [\"A\", \"B\", \"A\", \"B\"], \"Label\": \"Train\"}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.1,
+            -0.4,
+            0.9,
+            -0.8
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "PC1",
+      "yLabel": "PC2",
+      "title": "",
+      "legend": [
+        "Train - A",
+        "Train - B"
+      ],
+      "lineData": [],
+      "scatterData": [
+        {
+          "shape": [
+            2,
+            2
+          ],
+          "data": [
+            -1.1,
+            1.7,
+            0.1,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        {
+          "shape": [
+            2,
+            2
+          ],
+          "data": [
+            0.5,
+            0.1,
+            -0.4,
+            -0.8
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "ellipses": []
+    },
+    {
+      "name": "scores_continuous",
+      "className": "ScoresPlot",
+      "inputs": [
+        {
+          "shape": [
+            4,
+            3
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1,
+            0.1,
+            -0.4,
+            0.9,
+            -0.8,
+            0.5,
+            0.8,
+            -0.3,
+            0.2
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"ColorBy\": [0.1, 0.3, 0.6, 1.2]}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.1,
+            -0.4,
+            0.9,
+            -0.8
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "PC1",
+      "yLabel": "PC2",
+      "title": "",
+      "legend": [
+        "Data"
+      ],
+      "lineData": [],
+      "scatterData": [
+        {
+          "shape": [
+            4,
+            2
+          ],
+          "data": [
+            -1.1,
+            0.5,
+            1.7,
+            0.1,
+            0.1,
+            -0.4,
+            0.9,
+            -0.8
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "ellipses": []
+    },
+    {
+      "name": "loadings_default",
+      "className": "LoadingsPlot",
+      "inputs": [
+        {
+          "shape": [
+            6,
+            3
+          ],
+          "data": [
+            1.0,
+            1.5,
+            2.4,
+            1.9,
+            1.0,
+            0.8,
+            1.4,
+            1.1,
+            2.1,
+            2.3,
+            1.4,
+            0.9,
+            0.8,
+            1.3,
+            1.9,
+            1.6,
+            1.3,
+            1.1
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            6,
+            1
+          ],
+          "data": [
+            0.0,
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            5.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            6,
+            1
+          ],
+          "data": [
+            1.0,
+            1.5,
+            2.4,
+            1.9,
+            1.0,
+            0.8
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X-axis",
+      "yLabel": "Y-axis",
+      "title": "PC1 Loadings",
+      "legend": [],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              0.0,
+              1.0,
+              2.0,
+              3.0,
+              4.0,
+              5.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.0,
+              1.5,
+              2.4,
+              1.9,
+              1.0,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "PC1"
+        },
+        {
+          "x": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              1.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              0.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child1"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "loadings_multiple",
+      "className": "LoadingsPlot",
+      "inputs": [
+        {
+          "shape": [
+            6,
+            3
+          ],
+          "data": [
+            1.0,
+            1.5,
+            2.4,
+            1.9,
+            1.0,
+            0.8,
+            1.4,
+            1.1,
+            2.1,
+            2.3,
+            1.4,
+            0.9,
+            0.8,
+            1.3,
+            1.9,
+            1.6,
+            1.3,
+            1.1
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"Components\": [1, 3], \"FeatureNames\": [900.0, 1000.0, 1100.0, 1200.0, 1300.0, 1400.0], \"ComponentLabel\": \"LV\"}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            6,
+            1
+          ],
+          "data": [
+            900.0,
+            1000.0,
+            1100.0,
+            1200.0,
+            1300.0,
+            1400.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            6,
+            2
+          ],
+          "data": [
+            1.0,
+            1.5,
+            2.4,
+            1.9,
+            1.0,
+            0.8,
+            0.8,
+            1.3,
+            1.9,
+            1.6,
+            1.3,
+            1.1
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X-axis",
+      "yLabel": "Y-axis",
+      "title": "Loadings: LV1, LV3",
+      "legend": [
+        "LV1",
+        "LV3"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.0,
+              1.5,
+              2.4,
+              1.9,
+              1.0,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "LV1"
+        },
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              900.0,
+              1000.0,
+              1100.0,
+              1200.0,
+              1300.0,
+              1400.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              0.8,
+              1.3,
+              1.9,
+              1.6,
+              1.3,
+              1.1
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "LV3"
+        },
+        {
+          "x": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              1.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              0.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child2"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "loadings_text",
+      "className": "LoadingsPlot",
+      "inputs": [
+        {
+          "shape": [
+            6,
+            3
+          ],
+          "data": [
+            1.0,
+            1.5,
+            2.4,
+            1.9,
+            1.0,
+            0.8,
+            1.4,
+            1.1,
+            2.1,
+            2.3,
+            1.4,
+            0.9,
+            0.8,
+            1.3,
+            1.9,
+            1.6,
+            1.3,
+            1.1
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"FeatureNames\": [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\"]}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            6,
+            1
+          ],
+          "data": [
+            0.0,
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            5.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            6,
+            1
+          ],
+          "data": [
+            1.0,
+            1.5,
+            2.4,
+            1.9,
+            1.0,
+            0.8
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X-axis",
+      "yLabel": "Y-axis",
+      "title": "PC1 Loadings",
+      "legend": [],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              6
+            ],
+            "data": [
+              0.0,
+              1.0,
+              2.0,
+              3.0,
+              4.0,
+              5.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              6
+            ],
+            "data": [
+              1.0,
+              1.5,
+              2.4,
+              1.9,
+              1.0,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "PC1"
+        },
+        {
+          "x": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              1.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              0.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child1"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "distances_default",
+      "className": "DistancesPlot",
+      "inputs": [
+        {
+          "shape": [
+            4
+          ],
+          "data": [
+            0.3,
+            0.7,
+            0.2,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.0,
+            1.0,
+            2.0,
+            3.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.3,
+            0.7,
+            0.2,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "Sample Index",
+      "yLabel": "Distance",
+      "title": "",
+      "legend": [
+        "Data"
+      ],
+      "lineData": [],
+      "scatterData": [
+        {
+          "shape": [
+            4,
+            2
+          ],
+          "data": [
+            0.0,
+            1.0,
+            2.0,
+            3.0,
+            0.3,
+            0.7,
+            0.2,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "ellipses": []
+    },
+    {
+      "name": "distances_limits",
+      "className": "DistancesPlot",
+      "inputs": [
+        {
+          "shape": [
+            4
+          ],
+          "data": [
+            0.3,
+            0.7,
+            0.2,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"X\": [0.1, 0.3, 0.6, 1.2], \"ConfidenceLines\": [0.7, 0.8], \"Marker\": \"s\"}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.1,
+            0.3,
+            0.6,
+            1.2
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.3,
+            0.7,
+            0.2,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "X",
+      "yLabel": "Distance",
+      "title": "",
+      "legend": [
+        "Data"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.7,
+              0.7
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              1.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child1"
+        },
+        {
+          "x": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              1.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.8,
+              0.8
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "_child2"
+        }
+      ],
+      "scatterData": [
+        {
+          "shape": [
+            4,
+            2
+          ],
+          "data": [
+            0.1,
+            0.3,
+            0.6,
+            1.2,
+            0.3,
+            0.7,
+            0.2,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "ellipses": []
+    },
+    {
+      "name": "distances_categorical",
+      "className": "DistancesPlot",
+      "inputs": [
+        {
+          "shape": [
+            4
+          ],
+          "data": [
+            0.3,
+            0.7,
+            0.2,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"ColorBy\": [\"A\", \"B\", \"A\", \"B\"]}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.0,
+            1.0,
+            2.0,
+            3.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            4,
+            1
+          ],
+          "data": [
+            0.3,
+            0.7,
+            0.2,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "Sample Index",
+      "yLabel": "Distance",
+      "title": "",
+      "legend": [
+        "Data - A",
+        "Data - B"
+      ],
+      "lineData": [],
+      "scatterData": [
+        {
+          "shape": [
+            2,
+            2
+          ],
+          "data": [
+            0.0,
+            2.0,
+            0.3,
+            0.2
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        {
+          "shape": [
+            2,
+            2
+          ],
+          "data": [
+            1.0,
+            3.0,
+            0.7,
+            0.9
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "ellipses": []
+    },
+    {
+      "name": "variance_default",
+      "className": "ExplainedVariancePlot",
+      "inputs": [
+        {
+          "shape": [
+            4
+          ],
+          "data": [
+            0.6,
+            0.21,
+            0.12,
+            0.04
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            1,
+            4
+          ],
+          "data": [
+            1.0,
+            2.0,
+            3.0,
+            4.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            1,
+            4
+          ],
+          "data": [
+            0.6,
+            0.21,
+            0.12,
+            0.04
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Cumulative": {
+          "shape": [
+            1,
+            4
+          ],
+          "data": [
+            0.6,
+            0.8099999999999999,
+            0.9299999999999999,
+            0.97
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "Component",
+      "yLabel": "Explained Variance Ratio",
+      "title": "",
+      "legend": [
+        "Cumulative",
+        "95% Threshold",
+        "Individual"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              4
+            ],
+            "data": [
+              1.0,
+              2.0,
+              3.0,
+              4.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              4
+            ],
+            "data": [
+              0.6,
+              0.8099999999999999,
+              0.9299999999999999,
+              0.97
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Cumulative"
+        },
+        {
+          "x": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              1.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.95,
+              0.95
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "95% Threshold"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "variance_no_threshold",
+      "className": "ExplainedVariancePlot",
+      "inputs": [
+        {
+          "shape": [
+            4
+          ],
+          "data": [
+            0.6,
+            0.21,
+            0.12,
+            0.04
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"Threshold\": []}",
+      "renderOptionsJson": "{}",
+      "data": {
+        "X": {
+          "shape": [
+            1,
+            4
+          ],
+          "data": [
+            1.0,
+            2.0,
+            3.0,
+            4.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            1,
+            4
+          ],
+          "data": [
+            0.6,
+            0.21,
+            0.12,
+            0.04
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Cumulative": {
+          "shape": [
+            1,
+            4
+          ],
+          "data": [
+            0.6,
+            0.8099999999999999,
+            0.9299999999999999,
+            0.97
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "Component",
+      "yLabel": "Explained Variance Ratio",
+      "title": "",
+      "legend": [
+        "Cumulative",
+        "Individual"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              4
+            ],
+            "data": [
+              1.0,
+              2.0,
+              3.0,
+              4.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              4
+            ],
+            "data": [
+              0.6,
+              0.8099999999999999,
+              0.9299999999999999,
+              0.97
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Cumulative"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    },
+    {
+      "name": "variance_custom",
+      "className": "ExplainedVariancePlot",
+      "inputs": [
+        {
+          "shape": [
+            4
+          ],
+          "data": [
+            0.6,
+            0.21,
+            0.12,
+            0.04
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      ],
+      "optionsJson": "{\"Threshold\": 0.9}",
+      "renderOptionsJson": "{\"BarOptions\": {\"Width\": 0.5, \"Color\": \"orange\"}, \"LineOptions\": {\"Color\": \"purple\", \"LineWidth\": 2}}",
+      "data": {
+        "X": {
+          "shape": [
+            1,
+            4
+          ],
+          "data": [
+            1.0,
+            2.0,
+            3.0,
+            4.0
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Y": {
+          "shape": [
+            1,
+            4
+          ],
+          "data": [
+            0.6,
+            0.21,
+            0.12,
+            0.04
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        },
+        "Cumulative": {
+          "shape": [
+            1,
+            4
+          ],
+          "data": [
+            0.6,
+            0.8099999999999999,
+            0.9299999999999999,
+            0.97
+          ],
+          "text": false,
+          "nanIndices": [],
+          "positiveInfIndices": [],
+          "negativeInfIndices": []
+        }
+      },
+      "xLabel": "Component",
+      "yLabel": "Explained Variance Ratio",
+      "title": "",
+      "legend": [
+        "Cumulative",
+        "90% Threshold",
+        "Individual"
+      ],
+      "lineData": [
+        {
+          "x": {
+            "shape": [
+              4
+            ],
+            "data": [
+              1.0,
+              2.0,
+              3.0,
+              4.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              4
+            ],
+            "data": [
+              0.6,
+              0.8099999999999999,
+              0.9299999999999999,
+              0.97
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "Cumulative"
+        },
+        {
+          "x": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.0,
+              1.0
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "y": {
+            "shape": [
+              2
+            ],
+            "data": [
+              0.9,
+              0.9
+            ],
+            "text": false,
+            "nanIndices": [],
+            "positiveInfIndices": [],
+            "negativeInfIndices": []
+          },
+          "label": "90% Threshold"
+        }
+      ],
+      "scatterData": [],
+      "ellipses": []
+    }
+  ],
+  "utilities": {
+    "categoricalLabels": {
+      "shape": [
+        4
+      ],
+      "data": [
+        "A",
+        "B",
+        "A",
+        "B"
+      ],
+      "text": true,
+      "nanIndices": [],
+      "positiveInfIndices": [],
+      "negativeInfIndices": []
+    },
+    "categoricalColors": {
+      "shape": [
+        4,
+        4
+      ],
+      "data": [
+        0.12156862745098039,
+        0.5490196078431373,
+        0.12156862745098039,
+        0.5490196078431373,
+        0.4666666666666667,
+        0.33725490196078434,
+        0.4666666666666667,
+        0.33725490196078434,
+        0.7058823529411765,
+        0.29411764705882354,
+        0.7058823529411765,
+        0.29411764705882354,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "text": false,
+      "nanIndices": [],
+      "positiveInfIndices": [],
+      "negativeInfIndices": []
+    },
+    "continuousLabels": {
+      "shape": [
+        4
+      ],
+      "data": [
+        0.1,
+        0.3,
+        0.6,
+        1.2
+      ],
+      "text": false,
+      "nanIndices": [],
+      "positiveInfIndices": [],
+      "negativeInfIndices": []
+    },
+    "viridisColors": {
+      "shape": [
+        4,
+        4
+      ],
+      "data": [
+        0.267004,
+        0.229739,
+        0.127568,
+        0.369214,
+        0.004874,
+        0.322361,
+        0.566949,
+        0.788888,
+        0.329415,
+        0.545706,
+        0.550556,
+        0.382914,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "text": false,
+      "nanIndices": [],
+      "positiveInfIndices": [],
+      "negativeInfIndices": []
+    },
+    "ylim": {
+      "shape": [
+        2
+      ],
+      "data": [
+        1.02,
+        2.7800000000000002
+      ],
+      "text": false,
+      "nanIndices": [],
+      "positiveInfIndices": [],
+      "negativeInfIndices": []
+    },
+    "ellipseX": {
+      "shape": [
+        4
+      ],
+      "data": [
+        -1.1,
+        0.5,
+        1.7,
+        0.1
+      ],
+      "text": false,
+      "nanIndices": [],
+      "positiveInfIndices": [],
+      "negativeInfIndices": []
+    },
+    "ellipseY": {
+      "shape": [
+        4
+      ],
+      "data": [
+        0.1,
+        -0.4,
+        0.9,
+        -0.8
+      ],
+      "text": false,
+      "nanIndices": [],
+      "positiveInfIndices": [],
+      "negativeInfIndices": []
+    },
+    "ellipseCenter": {
+      "shape": [
+        2
+      ],
+      "data": [
+        0.3,
+        -0.05000000000000002
+      ],
+      "text": false,
+      "nanIndices": [],
+      "positiveInfIndices": [],
+      "negativeInfIndices": []
+    },
+    "ellipseWidth": 5.994747661687047,
+    "ellipseHeight": 2.9797911478936543
+  }
+}

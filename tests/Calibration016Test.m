@@ -1,0 +1,91 @@
+classdef Calibration016Test < matlab.unittest.TestCase
+    methods (Test)
+        function recursiveUpdateMatchesWeightedPLS(t)
+            [x,y] = example();
+            first = patworks.regression.PLS(NumComponents=1,Scale=false);
+            first = first.fit(x,y);
+            w = abs(first.Coef)/max(abs(first.Coef));
+            next = first.fit(x.*w,y);
+            w2 = w.*abs(next.Coef);
+            s = patworks.featureSelection.RecursivePLSSelector(NumComponents=1,Iterations=2,Threshold=.1);
+            s = s.fit(x,y);
+            t.verifyEqual(s.WeightPath,[ones(1,3);w;w2/max(w2)],AbsTol=1e-9);
+            t.verifyEqual(s.transform(x),x(:,s.getSupport()));
+            t.verifyEqual(s.getSupport(),s.WeightPath(end,:)>=.1);
+        end
+        function responseAndRankValidated(t)
+            [x,y] = example();
+            s = patworks.featureSelection.RecursivePLSSelector();
+            t.verifyError(@()s.fit(x,[y y]),'patworks:rpls:Response');
+            t.verifyError(@()s.fit(x,ones(size(y))),'patworks:rpls:Response');
+            e = patworks.regression.PredictorEnvelope(Dimension=3,NumBasis=3);
+            t.verifyError(@()e.fit(x(:,[1 1 1]),y),'patworks:envelope:Rank');
+        end
+        function envelopeFindsSmallSignalUnderLargeNuisance(t)
+            a = (-4:4)'; [s,d]=ndgrid(a,a); x = [100*s(:)+d(:),100*s(:)-d(:)];
+            y = 7+3*d(:);
+            m = patworks.regression.PredictorEnvelope(Dimension=1);
+            m = m.fit(x,y);
+            t.verifyEqual(m.predict(x),y,AbsTol=1e-6);
+            t.verifyEqual(m.Coefficients,[1.5;-1.5],AbsTol=1e-6);
+            t.verifyEqual(m.Basis'*m.Basis,1,AbsTol=1e-10);
+        end
+        function fullEnvelopeEqualsLeastSquares(t)
+            [x,y] = example();
+            m = patworks.regression.PredictorEnvelope(Dimension=3,NumBasis=3);
+            m = m.fit(x,y);
+            t.verifyEqual(m.predict(x),[ones(length(y),1) x]*([ones(length(y),1) x]\y),AbsTol=1e-8);
+            t.verifySize(m.transform(x),[length(y) 3]);
+        end
+        function envelopeDropsDirectionsBelowCovarianceResolution(t)
+            [x,y]=example(); x=[x,1e-12*sin((1:length(y))'*.31)];
+            m=patworks.regression.PredictorEnvelope(Dimension=2,NumBasis=4);
+            m=m.fit(x,y);
+            t.verifyEqual(m.TrainingRank,3);
+            t.verifyTrue(all(isfinite(m.predict(x))));
+            t.verifyLessThanOrEqual(diff(m.ObjectivePath),zeros(numel(m.ObjectivePath)-1,1));
+        end
+        function barlowUsesOnlyAvailableLabelsAndIsDeterministic(t)
+            [x,y] = example(); y(2:2:end)=NaN;
+            m = patworks.regression.PairedBarlowRegressor(Dimension=2,Epochs=20);
+            original = rng; a=m.fitPaired(x,x+.05*sin(x),y); b=m.fitPaired(x,x+.05*sin(x),y);
+            t.verifyEqual(a.predict(x),b.predict(x),AbsTol=1e-12);
+            t.verifyEqual(rng,original);
+            t.verifyEqual(a.LabeledCount,nnz(isfinite(y)));
+            t.verifyLessThanOrEqual(a.Loss(end),a.Loss(1)+1e-10);
+            t.verifyEqual(a.predict(x),a.Intercept+(x-a.Center)*a.Coefficients,AbsTol=1e-9);
+            t.verifyError(@()m.fitPaired(x,x(2:end,:),y),'patworks:semi:Pairs');
+        end
+        function consistencyHasSupervisedLimitAndUsesUnlabelledPairs(t)
+            [x,y] = example(); y(2:2:end)=NaN;
+            m = patworks.regression.ConsistencyRegressor(Ridge=.001,ConsistencyWeight=0);
+            m = m.fitPaired(x,x,y);
+            k=isfinite(y); z=x(k,:)-mean(x(k,:),1);
+            expected=(z'*z/nnz(k)+.001*eye(3))\(z'*(y(k)-mean(y(k)))/nnz(k));
+            t.verifyEqual(m.Coefficients,expected,AbsTol=1e-8);
+            n=patworks.regression.ConsistencyRegressor(Ridge=.001,ConsistencyWeight=4);
+            n=n.fitPaired(x,x.*[1 1 2],y);
+            t.verifyLessThan(abs(n.Coefficients(3)),abs(expected(3)));
+            t.verifyError(@()m.fitPaired(x,x,nan(size(y))),'patworks:semi:Labels');
+        end
+        function knownInputsAndGroupingForBatchSelection(t)
+            [x,y] = example(); pool=[x(1,:);x(1,:);x(end,:);x(5,:)];
+            [ids,info]=patworks.modelSelection.selectAssayBatch(x,y,pool,["A";"A";"B";"C"],BatchSize=2);
+            t.verifySize(unique(ids),[2 1]);
+            t.verifyEqual(height(info),3);
+            t.verifyTrue(all(ismember(ids,info.ID)));
+        end
+        function teacherAndSyntheticPairsUseLocalRandomStream(t)
+            [x,y]=example(); y(2:2:end)=NaN;
+            m=patworks.regression.ConsistencyRegressor(Method="teacher",SyntheticCount=8, ...
+                GANEpochs=5,TeacherUpdates=4);
+            before=rng; m=m.fitPaired(x,x+.02*sin(x),y);
+            t.verifyEqual(rng,before); t.verifyTrue(all(isfinite(m.predict(x))));
+            t.verifyEqual(m.SyntheticCountUsed,8);
+            t.verifyTrue(all(m.PseudoLabelCounts<=nnz(isnan(y))+8));
+        end
+    end
+end
+function [x,y] = example()
+    a=(1:32)'; x=[sin(a),cos(2*a),mod(a,5)]; y=x*[2;-.4;1]+.1*cos(a);
+end

@@ -1,0 +1,206 @@
+function result = mccvOutlierMap(template, X, y, options)
+    %mccvOutlierMap - Monte Carlo cross-validation Mean-SD chemometric outlier map
+    %   R = patworks.outliers.mccvOutlierMap(TEMPLATE, X, Y) repeatedly
+    %   splits calibration samples (or whole Groups) into random training
+    %   and validation subsets, refits TEMPLATE, and classifies each sample
+    %   from its out-of-sample MeanAbsError and ErrorSD ("inlier",
+    %   "y-error-suspect", "leverage-sensitive", or "joint-outlier").
+    %
+    %   TEMPLATE may be a positive integer NumComponents (fast IKPLS1), an
+    %   unfitted PLS, or an unfitted Pipeline ending in a regressor.
+    %
+    %   See also patworks.plotting.plotMCCVOutliers, patworks.outliers.CooksDistance
+
+    arguments
+        template
+        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+        y {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+        options.NumIterations (1,1) double {mustBeInteger, mustBeGreaterThanOrEqual(options.NumIterations, 20)} = 250
+        options.TrainFraction (1,1) double {mustBeGreaterThanOrEqual(options.TrainFraction, 0.5), mustBeLessThanOrEqual(options.TrainFraction, 0.95)} = 0.80
+        options.Groups = []
+        options.SampleIDs = []
+        options.ThresholdZ (1,1) double {mustBePositive, mustBeFinite} = 3.0
+        options.Metadata (1,1) struct = struct()
+        options.Seed (1,1) double {mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
+        options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+    end
+
+    X = patworks.internal.matrix(X);
+    [N, P] = size(X);
+    yMat = patworks.regression.internal.responseMatrix(y, N);
+    if size(yMat, 2) ~= 1
+        error('patworks:outliers:SingleTargetRequired', ...
+            'mccvOutlierMap requires a single-column response vector Y.');
+    end
+
+    isIntegerRank = isnumeric(template) && isscalar(template) && ...
+        isfinite(template) && template >= 1 && fix(template) == template;
+    if isIntegerRank
+        estimator = patworks.regression.PLS( ...
+            NumComponents=double(template), Scale=false);
+    else
+        patworks.modelSelection.internal.validateEstimator(template, true);
+        estimator = template;
+    end
+
+    fastPLS = isa(estimator, 'patworks.regression.PLS') && ...
+        ~isa(estimator, 'patworks.classification.PLSDA') && isnumeric(estimator.Algorithm);
+    plsSpec = struct();
+    minTrain = 4;
+    if fastPLS
+        plsSpec = struct( ...
+            'NumComponents', estimator.NumComponents, ...
+            'Scale', estimator.Scale, ...
+            'Algorithm', estimator.Algorithm, ...
+            'DType', estimator.DType);
+        minTrain = plsSpec.NumComponents + 2;
+    end
+
+    if isempty(options.SampleIDs)
+        sampleIDs = "Sample " + string(1:N).';
+    else
+        sampleIDs = reshape(string(options.SampleIDs), N, 1);
+    end
+
+    hasGroups = ~isempty(options.Groups);
+    if hasGroups
+        if numel(options.Groups) ~= N
+            error('patworks:outliers:GroupMismatch', ...
+                'Groups must have one entry per sample (%d).', N);
+        end
+        [~, ~, groupCodes] = unique(options.Groups(:), 'stable');
+        nUnits = max(groupCodes);
+        if nUnits < 4
+            error('patworks:outliers:TooFewGroups', ...
+                'At least 4 distinct groups are required for grouped MCCV.');
+        end
+        unitMembers = accumarray(groupCodes, (1:N).', [nUnits, 1], @(v) {v});
+        nTrainUnits = max(2, min(nUnits - 1, round(options.TrainFraction * nUnits)));
+    else
+        nUnits = N;
+        unitMembers = {};
+        nTrainUnits = max(minTrain, min(N - 1, round(options.TrainFraction * N)));
+    end
+    if nTrainUnits < minTrain && ~hasGroups
+        error('patworks:outliers:TooFewSamples', ...
+            'Training subset size (%d) is too small for model complexity.', nTrainUnits);
+    end
+
+    [~, callerCleanup] = patworks.internal.mcStreams(options.Seed, 1, true); %#ok<ASGLU>
+    serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
+
+    B = options.NumIterations;
+    execPlan = patworks.internal.parallelPlan(B, NJobs=options.NJobs, ...
+        WorkEstimate=double(N * P) * B * 4, TaskName="mccvOutlierMap");
+
+    cfg = struct( ...
+        'HasGroups', hasGroups, ...
+        'NumUnits', nUnits, ...
+        'NumTrainUnits', nTrainUnits, ...
+        'UnitMembers', {unitMembers}, ...
+        'FastPLS', fastPLS, ...
+        'PLSSpec', plsSpec, ...
+        'Estimator', estimator, ...
+        'Metadata', options.Metadata, ...
+        'Seed', options.Seed);
+
+    shared = patworks.internal.poolConstant( ...
+        struct('X', X, 'YMat', yMat, 'Cfg', cfg), execPlan);
+    outputs = patworks.internal.executeTasks( ...
+        @(b) runSplitTask(b, shared.Value.X, shared.Value.YMat, shared.Value.Cfg), execPlan);
+
+    errMatrix = NaN(N, B);
+    for b = 1:B
+        out = outputs{b};
+        if out.Success
+            errMatrix(out.TestIdx, b) = out.Errors;
+        end
+    end
+
+    counts = sum(isfinite(errMatrix), 2);
+    meanAbsErr = mean(abs(errMatrix), 2, 'omitnan');
+    meanSignedErr = mean(errMatrix, 2, 'omitnan');
+    errSD = std(errMatrix, 0, 2, 'omitnan');
+    rmsePerSample = sqrt(mean(errMatrix.^2, 2, 'omitnan'));
+
+    validMask = counts >= 2 & isfinite(meanAbsErr) & isfinite(errSD);
+    meanCutoff = madCutoff(meanAbsErr(validMask), options.ThresholdZ);
+    sdCutoff = madCutoff(errSD(validMask), options.ThresholdZ);
+
+    highMean = validMask & (meanAbsErr > meanCutoff);
+    highSD = validMask & (errSD > sdCutoff);
+    category = repmat("inlier", N, 1);
+    category(highMean & ~highSD) = "y-error-suspect";
+    category(~highMean & highSD) = "leverage-sensitive";
+    category(highMean & highSD) = "joint-outlier";
+
+    sampleTbl = table( ...
+        (1:N).', sampleIDs, counts, meanAbsErr, meanSignedErr, errSD, rmsePerSample, category, ...
+        'VariableNames', {'SampleIndex', 'SampleID', 'TestCount', 'MeanAbsError', ...
+        'MeanSignedError', 'ErrorSD', 'SampleRMSE', 'Category'});
+
+    pooledSq = errMatrix(isfinite(errMatrix)).^2;
+    overallMCCVRMSE = sqrt(mean(pooledSq));
+
+    result = struct( ...
+        'SampleTable', sampleTbl, ...
+        'MeanAbsError', meanAbsErr, ...
+        'MeanSignedError', meanSignedErr, ...
+        'ErrorSD', errSD, ...
+        'TestCount', counts, ...
+        'Category', category, ...
+        'FlaggedIndices', find(category ~= "inlier"), ...
+        'MeanCutoff', meanCutoff, ...
+        'SDCutoff', sdCutoff, ...
+        'ThresholdZ', options.ThresholdZ, ...
+        'PooledRMSE', overallMCCVRMSE, ...
+        'NumIterations', B, ...
+        'TrainFraction', options.TrainFraction, ...
+        'Seed', options.Seed, ...
+        'Execution', execPlan);
+end
+
+function cutoff = madCutoff(values, z)
+    scaleFactor = 1.482602218505602;
+    center = median(values);
+    spread = scaleFactor * median(abs(values - center));
+    cutoff = center + z * max(spread, eps(max(center, 1)));
+end
+
+function out = runSplitTask(b, X, y, cfg)
+    st = patworks.internal.mcStreams(cfg.Seed, b);
+    N = size(X, 1);
+    perm = randperm(st, cfg.NumUnits);
+    trUnits = perm(1:cfg.NumTrainUnits);
+    if cfg.HasGroups
+        trIdx = sort(vertcat(cfg.UnitMembers{trUnits}));
+        inTr = false(N, 1);
+        inTr(trIdx) = true;
+        teIdx = find(~inTr);
+    else
+        trIdx = sort(trUnits(:));
+        teIdx = sort(perm(cfg.NumTrainUnits + 1:end).');
+    end
+    out = struct('Success', false, 'TestIdx', teIdx, 'Errors', []);
+    try
+        if cfg.FastPLS
+            k = min([cfg.PLSSpec.NumComponents, numel(trIdx) - 1, size(X, 2)]);
+            if k < 1
+                return
+            end
+            state = patworks.regression.internal.fitIKPLS( ...
+                X(trIdx, :), y(trIdx, :), k, cfg.PLSSpec.Scale, ...
+                cfg.PLSSpec.Algorithm, cfg.PLSSpec.DType, false);
+            centeredTest = X(teIdx, :) - double(state.XMean);
+            yhat = centeredTest * double(state.Coef.') + double(state.Intercept);
+        else
+            innerScope = patworks.internal.serialExecutionScope(1); %#ok<NASGU>
+            fitted = cfg.Estimator.fit(X(trIdx, :), y(trIdx, :), Metadata=cfg.Metadata);
+            yhat = double(fitted.predict(X(teIdx, :), Metadata=cfg.Metadata));
+        end
+        out.Errors = yhat - y(teIdx, :);
+        out.Success = all(isfinite(out.Errors));
+    catch
+        out.Success = false;
+    end
+end

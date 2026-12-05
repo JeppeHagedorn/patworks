@@ -1,0 +1,22 @@
+% Distribution policy documentation. Builds use an explicit
+% allowlisted staging folder and ToolboxFiles in tools/buildToolbox.m.
+tests
+tools
+buildUtilities
+buildfile.m
+runTests.m
+artifacts
+outputs
+upstream
+.venv
+.git
+.github
+.claude
+CLAUDE.md
+release
+**/*.py
+**/*.pyc
+**/*.asv
+% Only the five public-study MAT resources explicitly named in
+% buildUtilities/tbxManifest.m enter the distribution.
+**/__pycache__

@@ -1,0 +1,9 @@
+function mustBeNJobs(value)
+    %mustBeNJobs - Validate serial or signed nonzero worker requests
+    if ~isnumeric(value) || ~isreal(value) || ...
+            (~isempty(value) && (~isscalar(value) || ~isfinite(value) || ...
+            fix(value)~=value || value==0))
+        error('patworks:InvalidNJobs', ...
+            'NJobs must be empty or a finite nonzero integer.');
+    end
+end

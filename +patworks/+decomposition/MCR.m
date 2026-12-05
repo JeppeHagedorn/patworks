@@ -1,0 +1,317 @@
+classdef MCR
+    %MCR - Resolve mixtures with native constrained alternating least squares
+    %   OBJ = MCR(NumComponents=K) models X = C*S + E without centering
+    %   following Tauler (1995). FIT(OBJ,X) resolves constrained factors;
+    %   PREDICT solves for new concentrations holding S fixed; RECONSTRUCT
+    %   returns C*S in input units.
+    %
+    %   OBJ = MCR(InitialSpectra=S,KnownSpectra=F,Closure=true,NumStarts=R)
+    %   configures initialization, fixed spectral entries (NaN free), row
+    %   closure sum(C,2)=ClosureTotal, and multi-start seeded optimization.
+    %
+    %   See also patworks.regression.CLS, patworks.multiway.PARAFAC
+
+    properties (SetAccess = private)
+        NumComponents = 2
+        InitialSpectra = []
+        KnownSpectra = []
+        ConcentrationNonnegative = true
+        SpectrumNonnegative = true
+        Closure = false
+        ClosureTotal = 1
+        MaxIterations = 200
+        Tolerance = 1e-8
+        RandomState = 0
+        NumStarts = 1
+        NJobs = "auto"
+        IsFitted = false
+        NumFeaturesIn = 0
+        NumFeaturesOut = 0
+        Spectra = []
+        CalibrationConcentrations = []
+        ObjectiveHistory = []
+        NormalizedObjectiveHistory = []
+        NumIterations = 0
+        Converged = false
+        ConvergenceStatus = "unfitted"
+        StartObjectives = []
+        NormalizedStartObjectives = []
+        SelectedStart = 0
+        Execution = struct()
+    end
+
+    methods
+        function obj = MCR(options)
+            arguments
+                options.NumComponents (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 2
+                options.InitialSpectra {mustBeNumeric,mustBeReal,mustBeFinite} = []
+                options.KnownSpectra {mustBeNumeric,mustBeReal} = []
+                options.ConcentrationNonnegative {mustBeA(options.ConcentrationNonnegative,'logical')} = true
+                options.SpectrumNonnegative {mustBeA(options.SpectrumNonnegative,'logical')} = true
+                options.Closure (1,1) {mustBeA(options.Closure,'logical')} = false
+                options.ClosureTotal (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1
+                options.MaxIterations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 200
+                options.Tolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1e-8
+                options.RandomState (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.RandomState,4294967295)} = 0
+                options.NumStarts (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+            end
+            obj.NumComponents = double(options.NumComponents);
+            obj.InitialSpectra = options.InitialSpectra;
+            obj.KnownSpectra = options.KnownSpectra;
+            obj.ConcentrationNonnegative = options.ConcentrationNonnegative;
+            obj.SpectrumNonnegative = options.SpectrumNonnegative;
+            obj.Closure = options.Closure;
+            obj.ClosureTotal = double(options.ClosureTotal);
+            obj.MaxIterations = double(options.MaxIterations);
+            obj.Tolerance = double(options.Tolerance);
+            obj.RandomState = double(options.RandomState);
+            obj.NumStarts = double(options.NumStarts);
+            obj.NJobs = options.NJobs;
+        end
+
+        function obj = fit(obj, X, Y, options)
+            %FIT - Resolve factors using current calibration samples only
+            %   FITTED = FIT(OBJ,X,[],Metadata=M) estimates constrained C and S.
+            %
+            %   See also predict, diagnostics
+            arguments
+                obj
+                X
+                Y = []
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+            end
+            if ~isempty(Y)
+                error('patworks:regression:UnexpectedResponses', ...
+                    'MCR fits a predictor block without response targets.');
+            end
+            X = patworks.internal.matrix(X);
+            obj.IsFitted = false;
+            if obj.NumComponents >= min(size(X))
+                error('patworks:regression:TooManyComponents', ...
+                    'MCR components must be fewer than samples and variables.');
+            end
+
+            [cmask, smask, known] = constraints(obj, size(X, 2));
+            if ~isempty(obj.InitialSpectra)
+                if ~isequal(size(obj.InitialSpectra), [obj.NumComponents, size(X, 2)])
+                    error('patworks:regression:InitialSpectraSize', ...
+                        'InitialSpectra must have NumComponents rows and input width columns.');
+                end
+                if any(obj.InitialSpectra(smask, :) < 0, 'all')
+                    error('patworks:regression:NegativeInitialSpectra', ...
+                        'Initial spectra violate requested nonnegativity.');
+                end
+            end
+
+            workEst = double(numel(X)) * obj.NumComponents^2 * obj.MaxIterations * obj.NumStarts;
+            execution = patworks.internal.parallelPlan(obj.NumStarts, NJobs=obj.NJobs, ...
+                WorkEstimate=workEst, TaskName="MCR independent starts");
+            innerJobs = obj.NJobs;
+            if execution.Method == "parallel"
+                innerJobs = 1;
+            end
+
+            starts = patworks.internal.executeTasks( ...
+                @(index) runStart(obj, X, index, cmask, smask, known, innerJobs), execution);
+            objectives = cellfun(@(s) s.ObjectiveHistory(end), starts);
+            normalizedObjectives = cellfun(@(s) s.NormalizedObjectiveHistory(end), starts);
+            [~, winner] = min(normalizedObjectives);
+            chosen = starts{winner};
+
+            obj.Spectra = chosen.Spectra;
+            obj.CalibrationConcentrations = chosen.Concentrations;
+            obj.ObjectiveHistory = chosen.ObjectiveHistory;
+            obj.NormalizedObjectiveHistory = chosen.NormalizedObjectiveHistory;
+            obj.NumIterations = chosen.Iterations;
+            obj.Converged = chosen.Converged;
+            obj.ConvergenceStatus = chosen.Status;
+            obj.StartObjectives = objectives;
+            obj.NormalizedStartObjectives = normalizedObjectives;
+            obj.SelectedStart = winner;
+            obj.NumFeaturesIn = size(X, 2);
+            obj.NumFeaturesOut = obj.NumComponents;
+            obj.Execution = struct('Starts', execution, ...
+                'Concentrations', chosen.ConcentrationExecution, 'Spectra', chosen.SpectralExecution);
+            obj.IsFitted = true;
+        end
+
+        function [C, data] = predict(obj, X, options)
+            %PREDICT - Solve new concentrations using fitted spectra
+            arguments
+                obj
+                X
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+            end
+            data = obj.diagnostics(X);
+            C = data.Concentrations;
+        end
+
+        function data = diagnostics(obj, X)
+            %DIAGNOSTICS - Calculate held-out concentration and residual data
+            if ~obj.IsFitted
+                error('patworks:NotFitted', 'Fit the MCR model first.');
+            end
+            X = patworks.internal.matrix(X);
+            if size(X, 2) ~= obj.NumFeaturesIn
+                error('patworks:FeatureMismatch', 'Spectral width must match calibration.');
+            end
+            [cmask, ~, ~] = constraints(obj, size(X, 2));
+            [tol, limit, total] = solverSettings(obj);
+            [C, execution] = patworks.regression.internal.mixtureBlock( ...
+                obj.Spectra.', X.', cmask, [], total, obj.NJobs, tol, limit);
+            C = C.';
+            reconstruction = C * obj.Spectra;
+            residual = X - reconstruction;
+            data = struct('Concentrations', C, 'Reconstruction', reconstruction, ...
+                'Residuals', residual, 'QResiduals', sum(residual.^2, 2), ...
+                'Execution', execution, 'ConvergenceStatus', obj.ConvergenceStatus);
+        end
+
+        function Xhat = reconstruct(obj, X)
+            %RECONSTRUCT - Return the reference-spectrum mixture reconstruction
+            data = obj.diagnostics(X);
+            Xhat = data.Reconstruction;
+        end
+
+        function value = score(obj, X, C, options)
+            %SCORE - Evaluate predicted concentrations against known amounts
+            arguments
+                obj
+                X
+                C
+                options.SampleWeights = []
+            end
+            value = patworks.metrics.r2(C, obj.predict(X), ...
+                SampleWeights=options.SampleWeights, VectorAsSamples=false);
+        end
+    end
+end
+
+function [tol, limit, total] = solverSettings(obj)
+    tol = min(obj.Tolerance, 1e-10);
+    limit = max(500, 10 * obj.NumComponents);
+    total = [];
+    if obj.Closure
+        total = obj.ClosureTotal;
+    end
+end
+
+function [cmask, smask, known] = constraints(obj, width)
+    cmask = expandMask(obj.ConcentrationNonnegative, obj.NumComponents);
+    smask = expandMask(obj.SpectrumNonnegative, obj.NumComponents);
+    known = nan(obj.NumComponents, width);
+    if ~isempty(obj.KnownSpectra)
+        F = obj.KnownSpectra;
+        if ~ismatrix(F) || size(F, 1) > obj.NumComponents || size(F, 2) ~= width || any(isinf(F), 'all')
+            error('patworks:regression:KnownSpectraSize', ...
+                'KnownSpectra must be finite/NaN with input width and at most NumComponents rows.');
+        end
+        known(1:size(F, 1), :) = F;
+    end
+    if any(known(smask, :) < 0, 'all')
+        error('patworks:regression:NegativeFixedSpectra', ...
+            'Known spectra violate requested nonnegativity.');
+    end
+end
+
+function mask = expandMask(mask, count)
+    if isscalar(mask)
+        mask = repmat(mask, count, 1);
+    elseif isvector(mask) && numel(mask) == count
+        mask = mask(:);
+    else
+        error('patworks:regression:ConstraintSize', ...
+            'A nonnegativity mask must be scalar or match component count.');
+    end
+end
+
+function result = runStart(obj, X, index, cmask, smask, known, nJobs)
+    stream = RandStream('mt19937ar', 'Seed', mod(double(obj.RandomState) + index - 1, 2^32));
+    if ~isempty(obj.InitialSpectra) && index == 1
+        S = double(obj.InitialSpectra);
+    else
+        S = rand(stream, obj.NumComponents, size(X, 2));
+        S(~smask, :) = S(~smask, :) - 0.5;
+        level = norm(X, 'fro') / sqrt(numel(X));
+        if level == 0
+            level = 1;
+        end
+        S = S * level;
+    end
+
+    fixed = isfinite(known);
+    S(fixed) = known(fixed);
+    [tol, limit, total] = solverSettings(obj);
+    [C, cexecution] = patworks.regression.internal.mixtureBlock( ...
+        S.', X.', cmask, [], total, nJobs, tol, limit);
+    C = C.';
+
+    dataScale = max(abs(X), [], 'all');
+    if dataScale == 0
+        dataScale = 1;
+    end
+    referenceEnergy = sum((X / dataScale).^2, 'all');
+    if referenceEnergy == 0
+        referenceEnergy = 1;
+    end
+
+    [objective, absolute] = objectiveValue(X, C, S, dataScale, referenceEnergy);
+    history = zeros(obj.MaxIterations + 1, 1);
+    history(1) = absolute;
+    normalizedHistory = zeros(obj.MaxIterations + 1, 1);
+    normalizedHistory(1) = objective;
+
+    iterations = 0;
+    converged = false;
+    status = "maximum-iterations";
+    sexecution = struct('Method', "fixed", 'Backend', "known-spectra", 'Concurrency', 1);
+
+    for iteration = 1:obj.MaxIterations
+        [candidateS, sexecution] = patworks.regression.internal.mixtureBlock( ...
+            C, X, smask, known, [], nJobs, tol, limit);
+        [candidateC, cexecution] = patworks.regression.internal.mixtureBlock( ...
+            candidateS.', X.', cmask, [], total, nJobs, tol, limit);
+        candidateC = candidateC.';
+        [next, absolute] = objectiveValue(X, candidateC, candidateS, dataScale, referenceEnergy);
+
+        if next > objective
+            if next - objective <= obj.Tolerance * max(objective, eps)
+                converged = true;
+                status = "numerical-stationarity";
+            else
+                status = "nondecreasing-step-rejected";
+            end
+            break
+        end
+
+        iterations = iteration;
+        S = candidateS;
+        C = candidateC;
+        history(iteration + 1) = absolute;
+        normalizedHistory(iteration + 1) = next;
+        improvement = objective - next;
+        objective = next;
+        if improvement <= obj.Tolerance * max(normalizedHistory(iteration), eps)
+            converged = true;
+            status = "relative-objective-tolerance";
+            break
+        end
+    end
+
+    result = struct('Spectra', S, 'Concentrations', C, ...
+        'ObjectiveHistory', history(1:iterations+1), ...
+        'NormalizedObjectiveHistory', normalizedHistory(1:iterations+1), ...
+        'Iterations', iterations, 'Converged', converged, 'Status', status, ...
+        'ConcentrationExecution', cexecution, 'SpectralExecution', sexecution);
+end
+
+function [normalized, absolute] = objectiveValue(X, C, S, dataScale, referenceEnergy)
+    residual = X - C * S;
+    normalized = sum((residual / dataScale).^2, 'all') / referenceEnergy;
+    absolute = sum(residual.^2, 'all');
+    if ~isfinite(normalized)
+        error('patworks:regression:NumericalRange', ...
+            'The normalized MCR objective exceeded floating-point range.');
+    end
+end

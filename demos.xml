@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<demos>
+   <name>PATworks</name>
+   <type>toolbox</type>
+   <icon>HelpIcon.DEMOS</icon>
+   <description isCdata="no"><p>Native MATLAB R2026b chemometrics, spectral preprocessing, Monte Carlo diagnostics, and PAT method validation.</p></description>
+   <demosection>
+      <label>Guided Live Editor Curriculum</label>
+      <demoitem>
+         <label>Explore Bundled Spectral Datasets</label>
+         <type>M-mlx</type>
+         <source>examples/learn/exploreDatasets</source>
+         <file>examples/learn/exploreDatasets.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Inline Glucose Fermentation Monitoring</label>
+         <type>M-mlx</type>
+         <source>examples/learn/glucoseMonitoring</source>
+         <file>examples/learn/glucoseMonitoring.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Coffee Species Classification with PLS-DA</label>
+         <type>M-mlx</type>
+         <source>examples/learn/coffeeClassification</source>
+         <file>examples/learn/coffeeClassification.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Choose and fit spectral preprocessing</label>
+         <type>M-mlx</type>
+         <source>examples/learn/beerPreprocessing</source>
+         <file>examples/learn/beerPreprocessing.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Build and validate a beer PLS calibration</label>
+         <type>M-mlx</type>
+         <source>examples/learn/beerPLSCalibration</source>
+         <file>examples/learn/beerPLSCalibration.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Read the inner relations of PLS components</label>
+         <type>M-mlx</type>
+         <source>examples/learn/beerInnerRelations</source>
+         <file>examples/learn/beerInnerRelations.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Trace influential beer spectra to wavelengths</label>
+         <type>M-mlx</type>
+         <source>examples/learn/beerInfluenceDiagnostics</source>
+         <file>examples/learn/beerInfluenceDiagnostics.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Validate the complete interval PLS search</label>
+         <type>M-mlx</type>
+         <source>examples/learn/beerIntervalSelection</source>
+         <file>examples/learn/beerIntervalSelection.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Assess interval selection stability</label>
+         <type>M-mlx</type>
+         <source>examples/learn/beerSelectionStability</source>
+         <file>examples/learn/beerSelectionStability.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Calibrate honest prediction intervals</label>
+         <type>M-mlx</type>
+         <source>examples/learn/beerPredictionIntervals</source>
+         <file>examples/learn/beerPredictionIntervals.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Quantify bootstrap bands, resampling regimes and JaB+ intervals</label>
+         <type>M-mlx</type>
+         <source>examples/learn/beerBootstrapUncertainty</source>
+         <file>examples/learn/beerBootstrapUncertainty.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Screen preprocessing and variable-selection pipelines without leakage</label>
+         <type>M-mlx</type>
+         <source>examples/learn/beerPipelineScreening</source>
+         <file>examples/learn/beerPipelineScreening.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Transfer a corn calibration between instruments</label>
+         <type>M-mlx</type>
+         <source>examples/learn/cornCalibrationTransfer</source>
+         <file>examples/learn/cornCalibrationTransfer.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Filter paired instrument differences with GLSW</label>
+         <type>M-mlx</type>
+         <source>examples/learn/cornGLSWFiltering</source>
+         <file>examples/learn/cornGLSWFiltering.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Fuse aligned corn instrument blocks</label>
+         <type>M-mlx</type>
+         <source>examples/learn/cornMultiblockFusion</source>
+         <file>examples/learn/cornMultiblockFusion.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Compare fluorescence tensor models</label>
+         <type>M-mlx</type>
+         <source>examples/learn/fluorescenceMultiwayModels</source>
+         <file>examples/learn/fluorescenceMultiwayModels.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Monitor a fitted calibration across instrument cohorts</label>
+         <type>M-mlx</type>
+         <source>examples/learn/cornDeploymentMonitoring</source>
+         <file>examples/learn/cornDeploymentMonitoring.mlx</file>
+      </demoitem>
+      <demoitem>
+         <label>Plan a response-surface experiment</label>
+         <type>M-mlx</type>
+         <source>examples/learn/experimentalDesignPlanning</source>
+         <file>examples/learn/experimentalDesignPlanning.mlx</file>
+      </demoitem>
+   </demosection>
+   <demosection>
+      <label>PAT Workflows &amp; Interactive Galleries</label>
+      <demoitem>
+         <label>End-to-End PAT Calibration &amp; Future-Lot Validation</label>
+         <type>M-file</type>
+         <source>examples/demoPATDevelopment</source>
+         <file>examples/demoPATDevelopment.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Interactive R2026b Viridis &amp; tab10 Plot Gallery</label>
+         <type>M-file</type>
+         <source>examples/demoPlotGallery</source>
+         <file>examples/demoPlotGallery.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Fold-Local Wavelength &amp; Interval Selection</label>
+         <type>M-file</type>
+         <source>examples/demoWavelengthSelection</source>
+         <file>examples/demoWavelengthSelection.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Subspace Rotation, Sparse PCA, Bootstrap CI &amp; SBC</label>
+         <type>M-file</type>
+         <source>examples/demoSubspaceAndBootstrap</source>
+         <file>examples/demoSubspaceAndBootstrap.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Simultaneous sup-t, Wild/Block Bootstrap &amp; JaB+ Intervals</label>
+         <type>M-file</type>
+         <source>examples/demoBootstrapWorkflows</source>
+         <file>examples/demoBootstrapWorkflows.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Intact Tablets End-to-End Screening &amp; Calibration Transfer (Live .m)</label>
+         <type>M-file</type>
+         <source>examples/tabletsChemometricWalkthrough</source>
+         <file>examples/tabletsChemometricWalkthrough.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Combinatorial Preprocessing &amp; Variable-Selection Screening</label>
+         <type>M-file</type>
+         <source>examples/demoPipelineScreening</source>
+         <file>examples/demoPipelineScreening.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Analytical Method Performance &amp; Suitability</label>
+         <type>M-file</type>
+         <source>examples/demoMethodPerformance</source>
+         <file>examples/demoMethodPerformance.m</file>
+      </demoitem>
+   </demosection>
+</demos>

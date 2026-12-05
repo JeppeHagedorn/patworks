@@ -1,0 +1,227 @@
+function report = ciValidate(options)
+    %ciValidate - Analyze and run the complete suite in an isolated profile
+    %   REPORT = ciValidate writes JUnit, Cobertura, SARIF and a compact
+    %   environment/result summary under artifacts/ci. Every test class is
+    %   loaded explicitly. Analysis errors, test failures and unexpected
+    %   incomplete tests fail the gate after available reports are saved.
+    %
+    %   REPORT = ciValidate(Profile=NAME,Mode="base-path") restores default
+    %   paths, removes Statistics/PCT product paths and verifies that fitrsvm
+    %   and gcp cannot be resolved. This simulates missing callable products;
+    %   it does not establish their physical absence from the installation.
+    %
+    %   REPORT = ciValidate(RequirePCT=true,RequireStatistics=true) requires
+    %   those optional products to be callable. Expected dependency skips
+    %   are counted and listed separately. Session path, figure visibility,
+    %   thread limit and global random stream/state are restored on exit.
+    %
+    %   See also codeIssues, matlab.unittest.TestSuite.fromFile,
+    %       matlab.unittest.plugins.CodeCoveragePlugin
+    arguments
+        options.Profile {mustBeTextScalar} = ""
+        options.Mode {mustBeMember(options.Mode,["current","base-path"])} = "current"
+        options.RequirePCT (1,1) {mustBeA(options.RequirePCT,'logical')} = false
+        options.RequireStatistics (1,1) {mustBeA(options.RequireStatistics,'logical')} = false
+        options.Threads (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
+            mustBeInteger,mustBePositive} = 6
+    end
+    root = fileparts(fileparts(mfilename('fullpath')));
+    originalPath = path;
+    originalVisibility = get(groot,'DefaultFigureVisible');
+    originalFigures = findall(groot,'Type','figure');
+    originalThreads = maxNumCompThreads;
+    originalStream = RandStream.getGlobalStream();
+    originalState = originalStream.State;
+    cleanup = onCleanup(@() restoreSession(originalPath,originalVisibility, ...
+        originalFigures,originalThreads,originalStream,originalState)); %#ok<NASGU>
+    beforeProducts = ver;
+    mode = string(options.Mode);
+    removedPaths = strings(0,1);
+    if mode=="base-path"
+        restoredefaultpath;
+        entries = string(strsplit(path,pathsep));
+        prefixes = fullfile(string(matlabroot),"toolbox",["stats","parallel","distcomp"]);
+        prefixes(end+1) = fullfile(string(matlabroot),"toolbox","shared","statslib");
+        remove = false(size(entries));
+        normalized = replace(entries,'\','/');
+        for index=1:numel(prefixes)
+            prefix = replace(string(prefixes(index)),'\','/');
+            remove = remove | strcmpi(normalized,prefix) | ...
+                startsWith(normalized,prefix+"/",IgnoreCase=true);
+        end
+        removedPaths = entries(remove).';
+        path(strjoin(entries(~remove),pathsep));
+        rehash path;
+        if ~isempty(which('fitrsvm')) || ~isempty(which('gcp'))
+            error('patworks:ci:BasePathIsolationFailed', ...
+                'Base-path isolation must hide fitrsvm and gcp.');
+        end
+    end
+    addpath(root,fullfile(root,'tools'),fullfile(root,'tests'),fullfile(root,'examples'));
+    set(groot,'DefaultFigureVisible','off');
+    maxNumCompThreads(double(options.Threads));
+    profile = string(options.Profile);
+    if profile==""
+        profile = string(version('-release'))+"_"+string(computer('arch'))+"_"+mode;
+    end
+    if isempty(regexp(profile,'^[A-Za-z0-9][A-Za-z0-9_-]*$','once'))
+        error('patworks:ci:InvalidProfile', ...
+            'Profile must contain only letters, numbers, underscores or hyphens.');
+    end
+    destination = fullfile(root,'artifacts','ci',profile);
+    if ~isfolder(destination), mkdir(destination); end
+    summaryFile = fullfile(destination,'summary.json');
+    files = struct('Summary',summaryFile,'JUnit',fullfile(destination,'tests.xml'), ...
+        'Coverage',fullfile(destination,'coverage.xml'), ...
+        'Analysis',fullfile(destination,'code-issues.sarif'));
+    availability = struct('PCT',exist('gcp','file')==2 && ...
+        license('test','Distrib_Computing_Toolbox'), ...
+        'Statistics',exist('fitrsvm','file')==2 && license('test','Statistics_Toolbox'), ...
+        'PLSToolbox',~isempty(which('pls')) && ~isempty(which('preprocess')), ...
+        'DataSet',exist('isdataset','file')==2);
+    report = struct('Profile',profile,'Mode',mode,'Release',version('-release'), ...
+        'MATLABVersion',version,'Architecture',computer('arch'), ...
+        'DateUTC',string(datetime('now',TimeZone='UTC')), ...
+        'Threads',maxNumCompThreads,'Status',"started", ...
+        'CallableDependencies',availability, ...
+        'ProductsBeforePathRestriction',beforeProducts, ...
+        'ProductsAfterPathRestriction',ver, ...
+        'RemovedPaths',removedPaths,'PhysicalProductAbsenceVerified',false, ...
+        'Artifacts',files);
+    try
+        if options.RequirePCT && ~availability.PCT || ...
+                options.RequireStatistics && ~availability.Statistics
+            error('patworks:ci:RequiredProductUnavailable', ...
+                'A required optional product is not callable and licensed.');
+        end
+        sources = sourceFiles(root);
+        issues = codeIssues(sources,CodeAnalyzerConfiguration="factory");
+        export(issues,files.Analysis,FileFormat="sarif",SourceRoot=root);
+        report.Analysis = struct('Files',numel(issues.Files), ...
+            'Errors',nnz(issues.Issues.Severity=="error"), ...
+            'Warnings',nnz(issues.Issues.Severity=="warning"), ...
+            'Information',nnz(issues.Issues.Severity=="info"));
+        if report.Analysis.Errors>0
+            error('patworks:ci:AnalysisErrors','Code analysis reported %d errors.',report.Analysis.Errors);
+        end
+        testFiles = dir(fullfile(root,'tests','**','*Test.m'));
+        paths = sort(string(fullfile({testFiles.folder},{testFiles.name})));
+        if isempty(paths)
+            error('patworks:ci:NoTests','No explicit test-class files were found.');
+        end
+        suites = cell(1,numel(paths));
+        for index=1:numel(paths)
+            suites{index} = matlab.unittest.TestSuite.fromFile(paths(index));
+            if isempty(suites{index})
+                error('patworks:ci:EmptyTestClass','Test class %s produced no tests.',paths(index));
+            end
+        end
+        suite = [suites{:}];
+        runner = matlab.unittest.TestRunner.withTextOutput;
+        runner.addPlugin(matlab.unittest.plugins.DiagnosticsRecordingPlugin());
+        runner.addPlugin(matlab.unittest.plugins.XMLPlugin.producingJUnitFormat(files.JUnit));
+        format = matlab.unittest.plugins.codecoverage.CoberturaFormat(files.Coverage);
+        runner.addPlugin(matlab.unittest.plugins.CodeCoveragePlugin.forFolder( ...
+            fullfile(root,'+patworks'),IncludingSubfolders=true,Producing=format));
+        results = runner.run(suite);
+        incomplete = incompleteDetails(results,availability,suite);
+        report.Tests = struct('Files',numel(paths),'Discovered',numel(suite), ...
+            'ExecutedResults',numel(results),'Passed',nnz([results.Passed]), ...
+            'Failed',nnz([results.Failed]),'Incomplete',nnz([results.Incomplete]), ...
+            'ExpectedOptionalSkips',nnz([incomplete.ExpectedOptional]), ...
+            'UnexpectedIncomplete',nnz(~[incomplete.ExpectedOptional]), ...
+            'FailedNames',string({results([results.Failed]).Name}), ...
+            'IncompleteDetails',incomplete);
+        document = xmlread(files.Coverage);
+        report.LineCoverage = str2double(string(document.getDocumentElement().getAttribute('line-rate')));
+        if ~isfinite(report.LineCoverage)
+            error('patworks:ci:InvalidCoverage','Coverage report has no finite line rate.');
+        end
+        report.BranchCoverageMeasured = false;
+        report.Status = "passed";
+        if report.Tests.ExpectedOptionalSkips>0, report.Status = "passed-with-optional-skips"; end
+        if report.Tests.Failed>0 || report.Tests.UnexpectedIncomplete>0 || ...
+                numel(results)~=numel(suite)
+            error('patworks:ci:TestGateFailed', ...
+                'CI recorded %d failures and %d unexpected incomplete tests.', ...
+                report.Tests.Failed,report.Tests.UnexpectedIncomplete);
+        end
+    catch problem
+        report.Status = "failed";
+        report.ErrorIdentifier = string(problem.identifier);
+        report.ErrorMessage = string(problem.message);
+        writeSummary(summaryFile,report);
+        rethrow(problem);
+    end
+    writeSummary(summaryFile,report);
+    fprintf('Profile %s: %d passed, %d failed, %d optional skips; %.1f%% line coverage.\n', ...
+        profile,report.Tests.Passed,report.Tests.Failed, ...
+        report.Tests.ExpectedOptionalSkips,100*report.LineCoverage);
+end
+
+function files = sourceFiles(root)
+    folders = ["+patworks","examples","skills","buildUtilities","tools","tests"];
+    pieces = cell(1,numel(folders)+1);
+    for index=1:numel(folders)
+        listing = dir(fullfile(root,folders(index),'**','*.m'));
+        pieces{index} = string(fullfile({listing.folder},{listing.name}));
+    end
+    listing = dir(fullfile(root,'*.m'));
+    pieces{end} = string(fullfile({listing.folder},{listing.name}));
+    files = unique([pieces{:}]);
+end
+
+function output = incompleteDetails(results,availability,suite)
+    parallelSuite=suite.selectIf(matlab.unittest.selectors.HasTag('Parallel') | ...
+        matlab.unittest.selectors.HasTag('PCT'));
+    parallelNames=string({parallelSuite.Name});
+    windowsSuite=suite.selectIf(matlab.unittest.selectors.HasTag('Windows'));
+    windowsNames=string({windowsSuite.Name});
+    indices = find([results.Incomplete]);
+    output = repmat(struct('Name',"",'ExpectedOptional',false,'Reason',"", ...
+        'Diagnostic',""),1,numel(indices));
+    for index=1:numel(indices)
+        result = results(indices(index)); name = string(result.Name);
+        reason = "";
+        if ~result.Failed
+            if ~ispc && ismember(name,windowsNames)
+                reason = "This test exercises Windows filesystem or .NET behavior.";
+            elseif (ismember(name,parallelNames) || startsWith(name,["ParallelExecutionTest/","ParallelSearchTest/", ...
+                    "ParallelPolicyTest/","ParallelAutoSearchTest/","ParallelSVMSearchTest/", ...
+                    "ParallelPathSearchTest/","ParallelCrossValidationTest/", ...
+                    "ParallelNestedValidationTest/","ParallelImputedCrossValidationTest/", ...
+                    "ParallelResamplingTest/","ParallelCVSafetyTest/"])) && ~availability.PCT
+                reason = "Parallel Computing Toolbox is not callable/licensed.";
+            elseif startsWith(name,["MatlabEstimatorTest/","ExplainSVMTest/", ...
+                    "ExplainMathWorksTest/","DOEDesignTest/","DOEBudgetBoundaryTest/", ...
+                    "ParallelSVMSearchTest/"]) && ~availability.Statistics
+                reason = "Statistics and Machine Learning Toolbox is not callable/licensed.";
+
+            end
+        end
+        diagnostic = "";
+        if isfield(result.Details,'DiagnosticRecord')
+            records = result.Details.DiagnosticRecord;
+            diagnostic = strjoin(string({records.Report}),newline);
+        end
+        output(index) = struct('Name',name,'ExpectedOptional',reason~="", ...
+            'Reason',reason,'Diagnostic',diagnostic);
+    end
+end
+
+function writeSummary(file,report)
+    id = fopen(file,'w','n','UTF-8');
+    if id<0, error('patworks:ci:ReportWriteFailed','Could not write %s.',file); end
+    cleanup = onCleanup(@() fclose(id)); %#ok<NASGU>
+    fprintf(id,'%s',jsonencode(report,PrettyPrint=true));
+end
+
+function restoreSession(oldPath,visibility,oldFigures,threads,stream,state)
+    path(oldPath);
+    set(groot,'DefaultFigureVisible',visibility);
+    figures = findall(groot,'Type','figure');
+    close(figures(~ismember(figures,oldFigures)));
+    maxNumCompThreads(threads);
+    RandStream.setGlobalStream(stream);
+    stream.State = state;
+end

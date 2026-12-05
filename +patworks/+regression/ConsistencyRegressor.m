@@ -1,0 +1,116 @@
+classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
+    %ConsistencyRegressor - Semi-supervised regression on weak/strong views.
+    %   M.fitPaired(WEAK,STRONG,Y) uses NaN for unassayed specimens.
+    %   Method="paired" penalizes predicted differences between views;
+    %   Method="teacher" trains on accepted weak-view pseudo-labels with
+    %   optional adversarial score-space augmentation (SyntheticCount).
+
+    properties (SetAccess = private)
+        Ridge
+        ConsistencyWeight
+        Method
+        TeacherUpdates
+        MaxDisagreement
+        SyntheticCount
+        GANEpochs
+        Seed
+        SyntheticCountUsed = 0
+        PseudoLabelCounts = []
+    end
+
+    methods
+        function obj = ConsistencyRegressor(opts)
+            arguments
+                opts.Ridge (1,1) double {mustBePositive,mustBeFinite} = 1e-4
+                opts.ConsistencyWeight (1,1) double {mustBeNonnegative,mustBeFinite} = 1
+                opts.Method (1,1) string {mustBeMember(opts.Method,["paired","teacher"])} = "paired"
+                opts.TeacherUpdates (1,1) double {mustBeInteger,mustBePositive} = 8
+                opts.MaxDisagreement (1,1) double {mustBePositive} = Inf
+                opts.SyntheticCount (1,1) double {mustBeInteger,mustBeNonnegative} = 0
+                opts.GANEpochs (1,1) double {mustBeInteger,mustBePositive} = 100
+                opts.Seed (1,1) double {mustBeInteger,mustBeNonnegative} = 271
+            end
+            if opts.SyntheticCount > 0 && opts.Method ~= "teacher"
+                error('patworks:semi:Generator', ...
+                    'Synthetic training pairs require the teacher method.');
+            end
+            obj.Ridge = opts.Ridge;
+            obj.ConsistencyWeight = opts.ConsistencyWeight;
+            obj.Method = opts.Method;
+            obj.TeacherUpdates = opts.TeacherUpdates;
+            obj.MaxDisagreement = opts.MaxDisagreement;
+            obj.SyntheticCount = opts.SyntheticCount;
+            obj.GANEpochs = opts.GANEpochs;
+            obj.Seed = opts.Seed;
+        end
+    end
+
+    methods (Access = protected)
+        function obj = trainPaired(obj, x, v, y)
+            lab = isfinite(y);
+            obj.Center = mean(x(lab, :), 1);
+            obj.Intercept = mean(y(lab));
+            x = x - obj.Center;
+            v = v - obj.Center;
+            y = y - obj.Intercept;
+
+            if size(x, 2) > 2 * size(x, 1)
+                [~, ~, basis] = svd([x; v], 'econ');
+                x = x * basis;
+                v = v * basis;
+            else
+                basis = [];
+            end
+
+            train = x(lab, :);
+            target = y(lab);
+            n = nnz(lab);
+            dim = size(x, 2);
+            A = (train' * train) / n + obj.Ridge * eye(dim);
+            rhs = (train' * target) / n;
+
+            obj.PseudoLabelCounts = [];
+            obj.SyntheticCountUsed = 0;
+            offset = 0;
+
+            if obj.Method == "paired"
+                delta = x - v;
+                coef = (A + obj.ConsistencyWeight * (delta' * delta) / size(delta, 1)) \ rhs;
+            else
+                weak = x(~lab, :);
+                strong = v(~lab, :);
+                if obj.SyntheticCount > 0
+                    [sw, ss] = patworks.regression.internal.syntheticScorePairs( ...
+                        x, v, obj.SyntheticCount, obj.GANEpochs, obj.Seed);
+                    weak = [weak; sw];
+                    strong = [strong; ss];
+                    obj.SyntheticCountUsed = size(sw, 1);
+                end
+                coef = A \ rhs;
+                obj.PseudoLabelCounts = zeros(obj.TeacherUpdates, 1);
+                base = blkdiag(A, 1);
+                for step = 1:obj.TeacherUpdates
+                    pseudo = weak * coef + offset;
+                    accepted = abs(pseudo - (strong * coef + offset)) <= obj.MaxDisagreement;
+                    m = nnz(accepted);
+                    obj.PseudoLabelCounts(step) = m;
+                    if m == 0 || obj.ConsistencyWeight == 0
+                        break
+                    end
+                    U = strong(accepted, :);
+                    w = obj.ConsistencyWeight / m;
+                    aug = [U, ones(m, 1)];
+                    params = (base + w * (aug' * aug)) \ ([rhs; 0] + w * (aug' * pseudo(accepted)));
+                    coef = params(1:end-1);
+                    offset = params(end);
+                end
+            end
+
+            if ~isempty(basis)
+                coef = basis * coef;
+            end
+            obj.Coefficients = coef;
+            obj.Intercept = obj.Intercept + offset;
+        end
+    end
+end

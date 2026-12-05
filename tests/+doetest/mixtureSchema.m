@@ -1,0 +1,6 @@
+function schema=mixtureSchema()
+    %mixtureSchema - Build one constrained three-solvent composition
+    schema=patworks.doe.FactorSchema(["Water","Ethanol","Acetone"], ...
+        Types=["mixture","mixture","mixture"],Bounds=[0 1;0 1;0 1], ...
+        Units=["fraction","fraction","fraction"]);
+end

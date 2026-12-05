@@ -1,0 +1,423 @@
+classdef AdaptationTest < matlab.unittest.TestCase
+    %AdaptationTest - Verify transfer maps, interpolation, and metadata calls
+
+    properties (TestParameter)
+        transferKind = struct('direct', "ds", 'piecewise', "pds", 'spectralSpace', "sst");
+        pdsCase = struct( ...
+            'denseScaled', struct('storage', "dense", 'scale', true), ...
+            'denseUnscaled', struct('storage', "dense", 'scale', false), ...
+            'bandScaled', struct('storage', "band", 'scale', true), ...
+            'bandUnscaled', struct('storage', "band", 'scale', false));
+        interpolationCase = struct( ...
+            'linear', struct('method', "linear", 'expected', [1 2.5 4 6.5 9]), ...
+            'cubic', struct('method', "cubic", 'expected', [1 2.25 4 6.25 9]), ...
+            'pchip', struct('method', "pchip", 'expected', [1 2.28125 4 6.21875 9]));
+        helperCase = struct( ...
+            'subtract', struct('func', "subtractReference", 'key', "reference", ...
+                'value', [0.5; 1], 'expected', [0.5 1.5 2.5; 3 4 5]), ...
+            'divide', struct('func', "divideByReference", 'key', "reference", ...
+                'value', [1 2 3], 'expected', [1 1 1; 4 2.5 2]), ...
+            'scale', struct('func', "scaleByFactor", 'key', "factor", ...
+                'value', [2; 3], 'expected', [2 4 6; 12 15 18]), ...
+            'offset', struct('func', "addOffset", 'key', "offset", ...
+                'value', 2, 'expected', [3 4 5; 6 7 8]));
+    end
+
+    methods (Test)
+        function absentSourceEmitsIdentityWarning(testCase, transferKind)
+            template = makeTransfer(transferKind);
+
+            testCase.verifyWarning(@() template.fit([1 2; 3 4]), ...
+                'patworks:adaptation:MissingSource');
+        end
+
+        function absentSourceReturnsInput(testCase, transferKind)
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                'patworks:adaptation:MissingSource'));
+            template = makeTransfer(transferKind);
+            fitted = template.fit([1 2; 3 4]);
+
+            actual = fitted.transform([5 6]);
+
+            testCase.verifyEqual(actual, [5 6], AbsTol=1e-12);
+            testCase.verifyFalse(fitted.SourceProvided);
+        end
+
+        function sourceStandardsMustBePaired(testCase, transferKind)
+            template = makeTransfer(transferKind);
+            metadata = struct('XSource', ones(4, 3));
+
+            testCase.verifyError(@() template.fit(ones(3, 3), Metadata=metadata), ...
+                'patworks:adaptation:SourceSize');
+        end
+
+        function directStandardizationLearnsGlobalMap(testCase)
+            mapping = [2 0.1 0; 0 3 0.2; 0.3 0 4];
+            template = patworks.adaptation.DirectStandardization();
+
+            fitted = template.fit(eye(3), Metadata=struct('XSource', mapping));
+            actual = fitted.transform([1 2 3]);
+
+            testCase.verifyEqual(actual, [1 2 3]*mapping, AbsTol=1e-12);
+            testCase.verifySize(fitted.V, [3 3]);
+        end
+
+        function directStandardizationHandlesRankDeficiency(testCase)
+            X = [1 2; 2 4; 3 6];
+            template = patworks.adaptation.DirectStandardization();
+
+            fitted = template.fit(X, Metadata=struct('XSource', 2*X));
+            actual = fitted.transform([4 8]);
+
+            testCase.verifyEqual(actual, [8 16], AbsTol=1e-11);
+        end
+
+        function directZeroRankMapRemainsZero(testCase)
+            template = patworks.adaptation.DirectStandardization();
+
+            fitted = template.fit(zeros(3, 2), Metadata=struct('XSource', ones(3, 2)));
+            actual = fitted.transform([1 2]);
+
+            testCase.verifyEqual(actual, [0 0], AbsTol=1e-12);
+        end
+
+        function piecewiseMapsIncludeLocalCenteringAndScaling(testCase, pdsCase)
+            [X, source, Xtest, expected] = affineStandards();
+            template = patworks.adaptation.PiecewiseDirectStandardization( ...
+                WindowLength=1, NumComponents=1, ...
+                Storage=pdsCase.storage, Scale=pdsCase.scale);
+
+            fitted = template.fit(X, Metadata=struct('XSource', source));
+            actual = fitted.transform(Xtest);
+
+            testCase.verifyEqual(actual, expected, AbsTol=1e-10);
+        end
+
+        function bandStoragePreservesOversizedHalfWindow(testCase)
+            [X, source, Xtest, expected] = affineStandards();
+            template = patworks.adaptation.PiecewiseDirectStandardization( ...
+                NumComponents=1, Storage="band");
+
+            fitted = template.fit(X, Metadata=struct('XSource', source));
+            actual = fitted.transform(Xtest);
+
+            testCase.verifySize(fitted.CoefBand, [5 51]);
+            testCase.verifyEmpty(fitted.T);
+            testCase.verifyEqual(fitted.InteriorStart, 6);
+            testCase.verifyEqual(fitted.InteriorEnd, 6);
+            testCase.verifyEqual(actual, expected, AbsTol=1e-10);
+        end
+
+        function piecewiseRejectsComponentsBeyondBoundaryWindow(testCase)
+            [X, source] = affineStandards();
+            template = patworks.adaptation.PiecewiseDirectStandardization( ...
+                WindowLength=1, NumComponents=3);
+
+            testCase.verifyError(@() template.fit(X, Metadata=struct('XSource', source)), ...
+                'patworks:adaptation:TooManyComponents');
+        end
+
+        function spectralSpaceMapsAnAffineSharedLatentSignal(testCase)
+            [X, source, Xtest, expected] = affineStandards();
+            template = patworks.adaptation.SpectralSpaceTransform(NumComponents=1);
+
+            fitted = template.fit(X, Metadata=struct('XSource', source));
+            actual = fitted.transform(Xtest);
+
+            testCase.verifyEqual(actual, expected, AbsTol=1e-10);
+            testCase.verifySize(fitted.T, [5 5]);
+        end
+
+        function spectralSpaceUsesPopulationDomainDeviations(testCase)
+            [X, source, Xtest, expected] = affineStandards();
+            template = patworks.adaptation.SpectralSpaceTransform( ...
+                NumComponents=1, WithStd=true);
+
+            fitted = template.fit(X, Metadata=struct('XSource', source));
+            actual = fitted.transform(Xtest);
+
+            testCase.verifyEqual(fitted.TargetStd, std(X, 1, 1), AbsTol=1e-12);
+            testCase.verifyEqual(actual, expected, AbsTol=1e-10);
+        end
+
+        function spectralSpaceWarnsForConstantTargetVariables(testCase)
+            template = patworks.adaptation.SpectralSpaceTransform( ...
+                NumComponents=1, WithStd=true);
+            metadata = struct('XSource', [1 3; 2 5; 3 7]);
+
+            testCase.verifyWarning(@() template.fit([1 2; 1 4; 1 6], Metadata=metadata), ...
+                'patworks:adaptation:ConstantTarget');
+        end
+
+        function spectralSpaceWarnsForConstantSourceVariables(testCase)
+            template = patworks.adaptation.SpectralSpaceTransform( ...
+                NumComponents=1, WithStd=true);
+            metadata = struct('XSource', [3 2; 3 5; 3 8]);
+
+            testCase.verifyWarning(@() template.fit([1 2; 2 4; 3 6], Metadata=metadata), ...
+                'patworks:adaptation:ConstantSource');
+        end
+
+        function interpolationMatchesKnownValues(testCase, interpolationCase)
+            template = patworks.adaptation.XAxisInterpolator( ...
+                CommonXAxis=1:0.5:3, Method=interpolationCase.method);
+
+            [actual, fitted] = template.fitTransform([1 4 9; 2 8 18], ...
+                Metadata=struct('XAxis', [1 2 3]));
+
+            testCase.verifyEqual(actual, ...
+                [interpolationCase.expected; 2*interpolationCase.expected], AbsTol=1e-12);
+            testCase.verifyEqual(fitted.NumFeaturesIn, 3);
+            testCase.verifyEqual(fitted.NumFeaturesOut, 5);
+        end
+
+        function interpolationPreservesSingleRowOrientation(testCase, interpolationCase)
+            template = patworks.adaptation.XAxisInterpolator( ...
+                CommonXAxis=1:0.5:3, Method=interpolationCase.method);
+
+            actual = template.fitTransform([1 4 9], Metadata=struct('XAxis', [1 2 3]));
+
+            testCase.verifySize(actual, [1 5]);
+            testCase.verifyEqual(actual, interpolationCase.expected, AbsTol=1e-12);
+        end
+
+        function interpolationSupportsPerRowAxes(testCase, interpolationCase)
+            template = patworks.adaptation.XAxisInterpolator( ...
+                CommonXAxis=[1 1.5 2], Method=interpolationCase.method);
+
+            actual = template.fitTransform([1 3 5; 1 4 7], ...
+                Metadata=struct('XAxis', [0 1 2; 1 2 3]));
+
+            testCase.verifyEqual(actual, [3 4 5; 1 2.5 4], AbsTol=1e-12);
+        end
+
+        function interpolationAllowsEndpointFills(testCase, interpolationCase)
+            template = patworks.adaptation.XAxisInterpolator( ...
+                CommonXAxis=0:4, Method=interpolationCase.method, Left=[], Right=[]);
+
+            actual = template.fitTransform([1 4 9], Metadata=struct('XAxis', [1 2 3]));
+
+            testCase.verifyEqual(actual, [1 1 4 9 9], AbsTol=1e-12);
+        end
+
+        function interpolationDefaultsToNanOutsideInputAxis(testCase)
+            template = patworks.adaptation.XAxisInterpolator(CommonXAxis=0:4);
+
+            actual = template.fitTransform([1 4 9], Metadata=struct('XAxis', [1 2 3]));
+
+            testCase.verifyTrue(all(isnan(actual([1 end]))));
+            testCase.verifyEqual(actual(2:4), [1 4 9], AbsTol=1e-12);
+        end
+
+        function interpolationUpdatesCoordinatesAndNames(testCase)
+            template = patworks.adaptation.XAxisInterpolator(CommonXAxis=[1 1.5 2]);
+            fitted = template.fit([1 4 9]);
+
+            actual = fitted.transformMetadata(struct('XAxis', [1 2 3], 'other', 7));
+
+            testCase.verifyEqual(actual.XAxis, [1 1.5 2], AbsTol=1e-12);
+            testCase.verifyEqual(actual.FeatureNames, ["x_1" "x_1.5" "x_2"]);
+            testCase.verifyEqual(actual.other, 7);
+            testCase.verifyEqual(fitted.getFeatureNamesOut(), actual.FeatureNames);
+        end
+
+        function interpolationRequiresPredictionAxisMetadata(testCase)
+            template = patworks.adaptation.XAxisInterpolator(CommonXAxis=[1 2]);
+            fitted = template.fit([1 4 9]);
+
+            testCase.verifyError(@() fitted.transform([1 4 9]), ...
+                'patworks:adaptation:MissingAxis');
+        end
+
+        function interpolationRejectsUnorderedPredictionCoordinates(testCase)
+            template = patworks.adaptation.XAxisInterpolator(CommonXAxis=[1 2]);
+            fitted = template.fit([1 4 9]);
+
+            testCase.verifyError(@() fitted.transform([1 4 9], ...
+                Metadata=struct('XAxis', [1 1 3])), 'patworks:adaptation:InvalidAxis');
+        end
+
+        function interpolationRejectsInvalidCommonGrid(testCase)
+            template = patworks.adaptation.XAxisInterpolator(CommonXAxis=[2 1]);
+
+            testCase.verifyError(@() template.fit([1 4 9]), ...
+                'patworks:adaptation:InvalidAxis');
+        end
+
+        function interpolationRejectsZeroScheduling(testCase)
+            testCase.verifyError(@() patworks.adaptation.XAxisInterpolator( ...
+                CommonXAxis=[1 2], NJobs=0), 'patworks:InvalidNJobs');
+        end
+
+        function predefinedMetadataFunctionsUseRawFieldNames(testCase, helperCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func=helperCase.func, Metadata=helperCase.key);
+            metadata = struct(char(helperCase.key), helperCase.value);
+
+            actual = template.fitTransform([1 2 3; 4 5 6], Metadata=metadata);
+
+            testCase.verifyEqual(actual, helperCase.expected, AbsTol=1e-12);
+        end
+
+        function metadataFunctionAcceptsQualifiedBuiltinHandle(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func=@patworks.adaptation.addOffset, Metadata="offset");
+
+            actual = template.fitTransform([1 2], Metadata=struct('offset', 3));
+
+            testCase.verifyEqual(actual, [4 5], AbsTol=1e-12);
+        end
+
+        function customFunctionReceivesOnlyDeclaredMetadata(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func=@(X, m) X + m.offset + 100*isfield(m, 'ignored'), Metadata="offset");
+
+            actual = template.fitTransform([1 2], ...
+                Metadata=struct('offset', 2, 'ignored', 7));
+
+            testCase.verifyEqual(actual, [3 4], AbsTol=1e-12);
+        end
+
+        function fittingDoesNotExecuteCustomFunction(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func=@throwExecuted);
+
+            fitted = template.fit([1 2]);
+
+            testCase.verifyTrue(fitted.IsFitted);
+            testCase.verifyError(@() fitted.transform([1 2]), 'test:FunctionExecuted');
+        end
+
+        function missingRequestedMetadataFailsDuringTransformation(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func="addOffset", Metadata="offset");
+            fitted = template.fit([1 2]);
+
+            testCase.verifyError(@() fitted.transform([1 2], Metadata=struct('Offset', 3)), ...
+                'patworks:adaptation:MissingMetadata');
+        end
+
+        function callableMetadataDeclarationIsCheckedDuringFitting(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func="subtractReference", Metadata="offset");
+
+            testCase.verifyError(@() template.fit([1 2]), ...
+                'patworks:adaptation:FunctionSignature');
+        end
+
+        function duplicateMetadataNamesAreRejected(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func="addOffset", Metadata=["offset" "offset"]);
+
+            testCase.verifyError(@() template.fit([1 2]), ...
+                'patworks:adaptation:MetadataNames');
+        end
+
+        function reservedMetadataNamesAreRejected(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func=@(X, m) X, Metadata="X");
+
+            testCase.verifyError(@() template.fit([1 2]), ...
+                'patworks:adaptation:MetadataNames');
+        end
+
+        function validationCanBeDisabledForRawInputs(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func=@(X) X, Validate=false);
+            raw = struct('arbitrary', {{'a', 'b'}});
+
+            [actual, fitted] = template.fitTransform(raw);
+            changedWidth = fitted.transform([1 NaN 3]);
+
+            testCase.verifyEqual(actual, raw);
+            testCase.verifyEqual(changedWidth, [1 NaN 3]);
+            testCase.verifyEqual(fitted.NumFeaturesIn, 0);
+        end
+
+        function rawModeStillRequiresFitting(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func=@(X) X, Validate=false);
+
+            testCase.verifyError(@() template.transform('raw input'), 'patworks:NotFitted');
+        end
+
+        function ordinaryTransformerDoesNotValidateCallableOutput(testCase)
+            template = patworks.adaptation.MetadataFunctionTransformer(Func=@(X) X(:, 1));
+
+            actual = template.fitTransform([1 2; 3 4]);
+
+            testCase.verifyEqual(actual, [1; 3], AbsTol=1e-12);
+        end
+
+        function eagerValidationExecutesFunctionOnce(testCase)
+            [func, getCount] = countedFunction();
+
+            actual = patworks.adaptation.checkMetadataFunction(func, [1 2]);
+
+            testCase.verifyEqual(actual, [1 2], AbsTol=1e-12);
+            testCase.verifyEqual(getCount(), 1);
+        end
+
+        function eagerValidationEnforcesFeaturePreservation(testCase)
+            testCase.verifyError(@() ...
+                patworks.adaptation.checkMetadataFunction( ...
+                @(X) X(:, 1), [1 2; 3 4]), 'patworks:adaptation:OutputContract');
+        end
+
+        function eagerValidationCanAllowChangedFeatureCount(testCase)
+            actual = patworks.adaptation.checkMetadataFunction( ...
+                @(X) X(:, 1), [1 2; 3 4], PreserveFeatures=false);
+
+            testCase.verifyEqual(actual, [1; 3], AbsTol=1e-12);
+        end
+
+        function eagerValidationRejectsNonfiniteOutput(testCase)
+            testCase.verifyError(@() ...
+                patworks.adaptation.checkMetadataFunction( ...
+                @(X) NaN(size(X)), [1 2]), 'patworks:adaptation:OutputContract');
+        end
+
+        function referenceDivisionRejectsZeroValues(testCase)
+            testCase.verifyError(@() ...
+                patworks.adaptation.divideByReference([1 2], [1 0]), ...
+                'patworks:adaptation:ZeroReference');
+        end
+    end
+end
+
+function transformer = makeTransfer(kind)
+    switch kind
+        case "ds"
+            transformer = patworks.adaptation.DirectStandardization();
+        case "pds"
+            transformer = patworks.adaptation.PiecewiseDirectStandardization();
+        case "sst"
+            transformer = patworks.adaptation.SpectralSpaceTransform();
+    end
+end
+
+function [X, source, Xtest, expected] = affineStandards()
+    offsets = 2:6;
+    X = (1:6).'*(1:5) + offsets;
+    Xtest = [7; 8]*(1:5) + offsets;
+    source = 1.5*X + 0.1*(1:5);
+    expected = 1.5*Xtest + 0.1*(1:5);
+end
+
+function [func, getCount] = countedFunction()
+    count = 0;
+    func = @apply;
+    getCount = @readCount;
+
+    function Y = apply(X, ~)
+        count = count + 1;
+        Y = X;
+    end
+    function value = readCount()
+        value = count;
+    end
+end
+
+function Y = throwExecuted(~,~) %#ok<STOUT>
+    error('test:FunctionExecuted','Executed');
+end

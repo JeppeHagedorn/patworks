@@ -1,0 +1,155 @@
+classdef RemainingNormalizationTest < matlab.unittest.TestCase
+    %RemainingNormalizationTest - Verify robust and band normalization
+
+    methods (Test)
+        function robustDefaultUsesInterpolatedLowerQuartile(testCase)
+            model = patworks.preprocessing.RNV();
+
+            actual = model.fitTransform(1:8);
+
+            expected = ((1:8)-2.75)/(0.5+1e-10);
+            testCase.verifyEqual(actual,expected,AbsTol=1e-12);
+        end
+
+        function robustPercentileUsesNumpyLinearConvention(testCase)
+            model = patworks.preprocessing.RNV( ...
+                Percentile=50,Epsilon=0);
+
+            actual = model.fitTransform([0 2 10 12]);
+
+            testCase.verifyEqual(actual,[-6 -4 4 6],AbsTol=1e-12);
+        end
+
+        function robustHundredthPercentileUsesAllValues(testCase)
+            model = patworks.preprocessing.RNV( ...
+                Percentile=100,Epsilon=0);
+
+            actual = model.fitTransform([1 3 5]);
+
+            expected = [-4 -2 0]/sqrt(8/3);
+            testCase.verifyEqual(actual,expected,AbsTol=1e-12);
+        end
+
+        function robustMinimumPercentileWarnsForZeroSpread(testCase)
+            model = patworks.preprocessing.RNV(Percentile=0);
+
+            testCase.verifyWarning(@() model.fitTransform([1 2 3]), ...
+                'patworks:scatter:ZeroRobustSpread');
+        end
+
+        function robustStatisticsComeFromEachTransformedRow(testCase)
+            model = patworks.preprocessing.RNV(Epsilon=0);
+            fitted = model.fit([1:8; 3:10]);
+
+            actual = fitted.transform([11:18; 2*(1:8)]);
+
+            expected = repmat(((1:8)-2.75)/0.5,2,1);
+            testCase.verifyEqual(actual,expected,AbsTol=1e-12);
+            testCase.verifyFalse(model.IsFitted);
+        end
+
+        function bandDefaultExcludesLastVariable(testCase)
+            model = patworks.preprocessing.BandNormalizer();
+
+            actual = model.fitTransform([2 4 6 100]);
+
+            testCase.verifyEqual(actual,[0.5 1 1.5 25],AbsTol=1e-12);
+        end
+
+        function bandPositiveEndIsExclusive(testCase)
+            model = patworks.preprocessing.BandNormalizer(Start=2,End=4);
+
+            [actual,fitted] = model.fitTransform([2 4 6 100]);
+
+            testCase.verifyEqual(actual,[2 4 6 100]/5,AbsTol=1e-12);
+            testCase.verifyEqual(fitted.Indices,[2 3]);
+        end
+
+        function bandEndBeyondWidthIncludesTheLastVariable(testCase)
+            model = patworks.preprocessing.BandNormalizer(End=4);
+
+            actual = model.fitTransform([2 4 6]);
+
+            testCase.verifyEqual(actual,[0.5 1 1.5],AbsTol=1e-12);
+        end
+
+        function suppliedAxisKeepsTheDefaultZeroCoordinate(testCase)
+            model = patworks.preprocessing.BandNormalizer( ...
+                End=2,XAxis=[0 0.5 1 2]);
+
+            [actual,fitted] = model.fitTransform([2 4 6 100]);
+
+            testCase.verifyEqual(fitted.Start,0,AbsTol=eps);
+            testCase.verifyEqual(actual,[0.5 1 1.5 25],AbsTol=1e-12);
+        end
+
+        function areaUsesActualNonuniformCoordinates(testCase)
+            model = patworks.preprocessing.BandNormalizer( ...
+                Start=100,End=160,XAxis=[100 110 130 160], ...
+                Aggregation="area");
+
+            actual = model.fitTransform([2 4 6 100]);
+
+            testCase.verifyEqual(actual,[2 4 6 100]/130,AbsTol=1e-12);
+        end
+
+        function baselineCorrectionOnlyChangesTheScalingFactor(testCase)
+            model = patworks.preprocessing.BandNormalizer(BaselineCorrection=true);
+
+            actual = model.fitTransform([1 8 3 9]);
+
+            testCase.verifyEqual(actual,[1 8 3 9]/2,AbsTol=1e-12);
+        end
+
+        function baselineInterpolationUsesPhysicalCoordinates(testCase)
+            model = patworks.preprocessing.BandNormalizer( ...
+                Start=0,End=4,XAxis=[0 1 3 4], ...
+                Aggregation="area",BaselineCorrection=true);
+
+            actual = model.fitTransform([2 10 8 100]);
+
+            testCase.verifyEqual(actual,[2 10 8 100]/9,AbsTol=1e-12);
+        end
+
+        function bandCoordinateTiesSelectTheFirstPosition(testCase)
+            model = patworks.preprocessing.BandNormalizer( ...
+                Start=105,End=145,XAxis=[100 110 130 160]);
+
+            [actual,fitted] = model.fitTransform([2 4 6 100]);
+
+            testCase.verifyEqual(fitted.Indices,[1 2]);
+            testCase.verifyEqual(actual,[2 4 6 100]/3,AbsTol=1e-12);
+        end
+
+        function zeroBandFactorsWarnInsteadOfScaling(testCase)
+            model = patworks.preprocessing.BandNormalizer();
+
+            testCase.verifyWarning(@() model.fitTransform([0 0 10]), ...
+                'patworks:scale:ZeroBandFactor');
+        end
+
+        function areaRequiresAnAxis(testCase)
+            model = patworks.preprocessing.BandNormalizer(Aggregation="area");
+
+            testCase.verifyError(@() model.fit([1 2 3]), ...
+                'patworks:scale:AreaRequiresAxis');
+        end
+
+        function rejectsAReversedExclusiveInterval(testCase)
+            model = patworks.preprocessing.BandNormalizer(Start=3,End=2);
+
+            testCase.verifyError(@() model.fit([1 2 3]), ...
+                'patworks:scale:InvalidBand');
+        end
+
+        function bandFactorsAreRecalculatedForFutureRows(testCase)
+            model = patworks.preprocessing.BandNormalizer();
+            fitted = model.fit([2 4 6 100]);
+
+            actual = fitted.transform([4 8 12 200]);
+
+            testCase.verifyEqual(actual,[0.5 1 1.5 25],AbsTol=1e-12);
+            testCase.verifyFalse(model.IsFitted);
+        end
+    end
+end

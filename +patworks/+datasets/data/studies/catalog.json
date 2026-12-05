@@ -1,0 +1,178 @@
+{
+  "SchemaVersion": 1,
+  "PreparedDate": "2026-12-02",
+  "Studies": [
+    {
+      "Name": "beer",
+      "Task": "regression",
+      "Authors": [
+        "Lars Nørgaard",
+        "University of Copenhagen Chemometrics (formerly KVL)",
+        "Carlsberg A/S"
+      ],
+      "Description": "Visual/near-infrared beer spectra and original extract concentration; original public iToolbox numeric data.",
+      "SplitDescription": "Original public 40/20 calibration/test sets in supplied order; systematic test selection in extract-sorted data.",
+      "SourceURL": "https://ucphchemometrics.com/186-2/algorithms/",
+      "DownloadURL": "https://sid.erda.dk/share_redirect/hIYFM57jLf/iToolbox.zip",
+      "SourceSHA256": "702f53c1f67e9584fb3c485c43f13e9e3d84c369f9fd9e4eaf5f7b8c69d481f2",
+      "PublicDownloadVerified": true,
+      "Citation": "L. Nørgaard, A. Saudland, J. Wagner, J. P. Nielsen, L. Munck and S. B. Engelsen (2000). Interval Partial Least-Squares Regression (iPLS): A Comparative Chemometric Study with an Example from Near-Infrared Spectroscopy. Applied Spectroscopy 54(3), 413-419. https://doi.org/10.1366/0003702001949500",
+      "Terms": "Public-use/as-is author distribution; retain author credits and citation. Original README accompanies the dataset notice.",
+      "Selection": "No signal or response changes; preserve supplied calibration/test ordering.",
+      "File": "beer.mat",
+      "SHA256": "a07c00fb7a3938e0a7e2359cbc9e8bfefb1902b5dbc8a0430ff2fe2f7a35120f",
+      "Bytes": 365413,
+      "Conversion": "Plain numeric/cell/struct MAT v5; no external class or executable source included."
+    },
+    {
+      "Name": "iris",
+      "Task": "classification",
+      "Authors": [
+        "R. A. Fisher",
+        "Edgar Anderson"
+      ],
+      "Description": "Anderson/Fisher Iris measurements, corrected Bezdek version from the UCI archive.",
+      "SplitDescription": "All 150 observations; construct a holdout before tuning.",
+      "SourceURL": "https://archive.ics.uci.edu/dataset/53/iris",
+      "DownloadURL": "https://archive.ics.uci.edu/static/public/53/iris.zip",
+      "SourceSHA256": "0fed2a99db77ec533a62dc66894d3ec6df3b58b6a8f3cf4a6b47e4086b7f97dc",
+      "PublicDownloadVerified": true,
+      "Citation": "Fisher, R. (1936). Iris [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C56C76",
+      "Terms": "Creative Commons Attribution 4.0 International; https://creativecommons.org/licenses/by/4.0/",
+      "Selection": "Numeric MAT conversion of bezdekIris.data, preserving all rows and cm measurements; no numeric changes.",
+      "File": "iris.mat",
+      "SHA256": "5914b182ff74bf09f88dc7f0b96ec33fb44bb558c8743644808227f2cdcc7f91",
+      "Bytes": 2179,
+      "Conversion": "Plain numeric/cell/struct MAT v5; no external class or executable source included."
+    },
+    {
+      "Name": "corn",
+      "Task": "regression",
+      "Authors": [
+        "Cargill",
+        "Mike Blackburn",
+        "Eigenvector Research"
+      ],
+      "Description": "Aligned corn near-infrared spectra from m5, mp5 and mp6 with four reference responses.",
+      "SplitDescription": "80 aligned samples across three instruments; create disjoint calibration, standards and test sets.",
+      "SourceURL": "https://eigenvector.com/resources/data-sets/",
+      "DownloadURL": "https://eigenvector.com/wp-content/uploads/2019/06/corn.mat_.zip",
+      "SourceSHA256": "e28fd4be274a54ca57b1f2c67ef5a8bf4981f8314bcc73e4c64836fe658c46b5",
+      "PublicDownloadVerified": true,
+      "Citation": "Data acquired at Cargill; distribution courtesy of Mike Blackburn; hosted by Eigenvector Research, Inc.",
+      "Terms": "Public download from Eigenvector archive, with Cargill/Mike Blackburn distribution acknowledgement. Original archive information retained in corn_primary.mat and corn_plain.mat. No additional dataset-specific use conditions stated on the source page.",
+      "Selection": "Preserve all 80 rows and all 700 wavelengths in original order. X=m5spec.data; Y=propvals.data(:,1); Blocks=m5/mp5/mp6; Responses=propvals.data. No numeric transformation.",
+      "File": "corn.mat",
+      "SHA256": "6efb03015533d37b066679a9065f6660a155f92693fbf893a444a13a877c6979",
+      "Bytes": 1367151,
+      "Conversion": "Plain numeric/cell/struct MAT v5; no external class or executable source included."
+    },
+    {
+      "Name": "dorrit",
+      "Task": "multiway",
+      "Authors": [
+        "Dorrit Baunsgaard",
+        "Rasmus Bro",
+        "University of Copenhagen Chemometrics"
+      ],
+      "Description": "Fluorescence EEM mixtures using the public archive's documented included samples and channels.",
+      "SplitDescription": "23 included samples in original order; split on sample mode before fitting.",
+      "SourceURL": "https://ucphchemometrics.com/dorrit-eem/",
+      "DownloadURL": "https://sid.erda.dk/share_redirect/aRo4Zu63tP/Dorrit%20fluorescence%20data.zip",
+      "SourceSHA256": "161f4091abdf6898c476dab4722ad440a13292cf10f1f158b9c686e0e23dab25",
+      "PublicDownloadVerified": true,
+      "Citation": "Jordi Riu and Rasmus Bro (2003), Jack-knife technique for outlier detection and estimation of standard errors in PARAFAC models, Chemometrics and Intelligent Laboratory Systems 65(1), 35-49.",
+      "Terms": "The UCPH datasets page grants public use subject to any individual specifics and provides materials as-is without group liability. Dorrit page requests reporting results back as a courtesy and suggests the Riu/Bro citation. Original readme copyright 1996-2002 Rasmus Bro, all rights reserved, retained verbatim in dorrit_primary_README.html. No contact messages were sent.",
+      "Selection": "Apply only the primary public EEM.includ selections, retain original order and raw response values. No interpolation, imputation, fitting or numerical scaling.",
+      "File": "dorrit.mat",
+      "SHA256": "da27dd8d7fd4fbbc75f9c00db1030916685c7c5d1cc2d05ef969c0b10fc0ca40",
+      "Bytes": 152806,
+      "Conversion": "Plain numeric/cell/struct MAT v5; no external class or executable source included."
+    },
+    {
+      "Name": "tablets",
+      "Task": "regression",
+      "Authors": [
+        "Foss NIRSystems (Silver Spring, MD)",
+        "IDRC 2002 Chambersburg Shootout Organizers",
+        "Eigenvector Research (archive distribution)"
+      ],
+      "Description": "NIR diffuse transmission spectra (600-1898 nm, 2 nm step) of intact pharmaceutical tablets on two Foss Multitab spectrometers with active-ingredient assay (152-239 mg, nominal 200 mg, reference precision +/- 1.3 mg), tablet weight, and hardness.",
+      "SplitDescription": "195 calibration tablets (X, y; 155 primary + 40 transfer standards on Instrument 1) and 460 external test tablets on Primary Instrument 1 (XTest, yTest) and Secondary Instrument 2 (XTest2), plus 40 paired transfer standards (TransferStandards.Primary/Secondary) and dual-spectrometer Blocks.",
+      "SourceURL": "https://eigenvector.com/resources/data-sets/",
+      "DownloadURL": "",
+      "SourceSHA256": "129a32ec9e194e568cbd96a200c88aabeb347156081b5dfbb0120372fdd6c22a",
+      "PublicDownloadVerified": false,
+      "Citation": "IDRC 2002 (Chambersburg) Pharmaceutical Tablet NIR Shootout Dataset; Foss NIRSystems Multitab diffuse transmission measurements distributed via Eigenvector Research and OneButtonChemometrics.",
+      "Terms": "Public chemometric benchmark dataset; original organizer and distributor credits retained.",
+      "Selection": "Preserve all 155 calibration, 40 validation, and 460 test tablets across all 650 wavelengths (600:2:1898 nm) on both spectrometers and all three reference responses (weight, hardness, assay).",
+      "File": "tablets.mat",
+      "SHA256": "893860d8ce643fbba86dee54f574b0e7e760c94917958e4104ea450f73bb8320",
+      "Bytes": 11689975,
+      "Conversion": "Plain numeric/cell/struct MAT v7; no external DataSet class or executable source included."
+    },
+    {
+      "Name": "barley",
+      "Task": "regression",
+      "Authors": [
+        "Lars Munck",
+        "Birthe M?ller Jespersen",
+        "University of Copenhagen Chemometrics"
+      ],
+      "Description": "NIR reflectance spectra (1100-2498 nm, 700 channels) of milled barley seeds across three barley mutants (Normal N+, Protein P, Carbohydrate C) and three growth environments (Greenhouse G, Outdoor pots O, Field F) with Kjeldahl reference protein (%).",
+      "SplitDescription": "308 assayed calibration measurements across 298 sample codes (X, y, SampleIDs, GrowthLocation) plus 80 unassayed validation spectra (XUnassayed); lock replicate SampleIDs together during cross-validation.",
+      "SourceURL": "https://github.com/kris302/OneButtonChemometrics",
+      "DownloadURL": "",
+      "SourceSHA256": "e4062be7d386ddb9e3ff526108cf9dae5283b970974ac1d99af69d0cb597e8a6",
+      "PublicDownloadVerified": false,
+      "Citation": "Lars Munck and Birthe M?ller Jespersen, University of Copenhagen. Distributed in OneButtonChemometrics benchmark collection.",
+      "Terms": "Original author credit retained (Lars Munck and Birthe M?ller Jespersen); numeric conversion of benchmark dataset.",
+      "Selection": "Preserve all 308 calibration spectra, Kjeldahl protein values, sample/location codes, and 80 unassayed validation spectra across 1100:2:2498 nm.",
+      "File": "barley.mat",
+      "SHA256": "31c2d77c4bf48066e317542be0b5c56319cd4ff51d840361a787bb52cbb10407",
+      "Bytes": 1060563,
+      "Conversion": "Plain numeric/cell/struct MAT v7; no external DataSet class or executable source included."
+    },
+    {
+      "Name": "straw",
+      "Task": "regression",
+      "Authors": [
+        "Jane Lindedam",
+        "University of Copenhagen Chemometrics"
+      ],
+      "Description": "Vis-NIR spectra (400-1098 nm visible + 1100-2496 nm NIR, 1049 finite channels) of wheat/barley straw across 9 European locations (Abed, Fyn, Holstebro, Hornsherred, Rothamsted, Sejet, S?toften, Tystofte, Taastrup) and 3 harvest years (2006-2008) for enzymatic sugar-release bioenergy screening.",
+      "SplitDescription": "909 assayed calibration samples (X, y, SampleIDs) and 203 unassayed validation spectra (XUnassayed); channel 1050 (2498 nm) containing 104 NaN detector endpoints is excluded and recorded in DroppedNaNWavelengthsNm.",
+      "SourceURL": "https://github.com/kris302/OneButtonChemometrics",
+      "DownloadURL": "",
+      "SourceSHA256": "27e4dc5f648064b0aded3ff08b1c448698f92e6672d1d1c1f773184a57dc7c5b",
+      "PublicDownloadVerified": false,
+      "Citation": "Jane Lindedam, University of Copenhagen. Enzymatic sugar-release Vis-NIR straw study distributed in OneButtonChemometrics.",
+      "Terms": "Original author credit retained (Jane Lindedam); numeric conversion of benchmark dataset.",
+      "Selection": "Retain all 909 calibration rows and 203 unassayed validation rows on the 1049 finite wavelengths (400:2:2496 nm); drop NaN endpoint 2498 nm.",
+      "File": "straw.mat",
+      "SHA256": "4f38e05ed6adfb266120e81ca666cfe0650f39a518092362296d778353f5c751",
+      "Bytes": 8069262,
+      "Conversion": "Plain numeric/cell/struct MAT v7; no external DataSet class or executable source included."
+    },
+    {
+      "Name": "glucose",
+      "Task": "regression",
+      "Authors": [
+        "JeppeHagedorn (PATworks author)"
+      ],
+      "Description": "Multi-run bioreactor vibrational spectra (786 measurements x 2729 wavenumbers, 357-3085 cm^-1) with reference glucose concentration (0.1-47.8 g/L) across five fermentation runs.",
+      "SplitDescription": "786 measurements grouped into 5 distinct bioreactor runs in BatchID; always group cross-validation splits by BatchID to prevent intra-batch autocorrelation leakage.",
+      "SourceURL": "https://github.com/kris302/OneButtonChemometrics",
+      "DownloadURL": "",
+      "SourceSHA256": "1818b29605388054cd13d60c9b602be33f5b08727322de294576f516a4a5a904",
+      "PublicDownloadVerified": false,
+      "Citation": "Bioreactor glucose dataset (XY_glc) contributed by the PATworks author; also distributed in OneButtonChemometrics.",
+      "Terms": "The author's own data, redistributed with PATworks for use with the toolbox.",
+      "Selection": "Preserve all 786 spectra, 2729 wavenumbers (357:1:3085 cm^-1), glucose references, and 5-run BatchID vector.",
+      "File": "glucose.mat",
+      "SHA256": "daf1ba540bdbf3b183972d997ae180f4238c08e010322f00e43b4f1f0fef3d24",
+      "Bytes": 8962518,
+      "Conversion": "Plain numeric/cell/struct MAT v7; no external DataSet class or executable source included."
+    }
+  ]
+}

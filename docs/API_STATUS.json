@@ -1,0 +1,1701 @@
+{
+  "sourceCommit": "d6e26c5bd5e652722e74d242021f8b327de34599",
+  "scope": "Upstream Python chemotools __all__ exports, chemotools.adaptation.functions, and chemotools.adaptation.validation.check_metadata_function",
+  "warning": "This automated inventory does not infer complete equivalence from file or fixture counts. completionProven is not computed by this tool; consult the separate contract audit and runtime validation scope.",
+  "canonicalPublicSymbolCount": 88,
+  "implementationFilesPresent": 88,
+  "symbols": [
+    {
+      "python": "chemotools.adaptation.DirectStandardization",
+      "matlab": "patworks.adaptation.DirectStandardization",
+      "implementationFile": "+patworks/+adaptation/DirectStandardization.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "adaptation_DirectStandardization_identity",
+        "adaptation_DirectStandardization_default"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.adaptation.MetadataFunctionTransformer",
+      "matlab": "patworks.adaptation.MetadataFunctionTransformer",
+      "implementationFile": "+patworks/+adaptation/MetadataFunctionTransformer.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "adaptation_metadata_subtract_reference",
+        "adaptation_metadata_divide_by_reference",
+        "adaptation_metadata_scale_by_factor",
+        "adaptation_metadata_add_offset",
+        "adaptation_metadata_subtract_reference_per_sample",
+        "adaptation_metadata_scale_by_factor_per_sample",
+        "adaptation_metadata_full_reference",
+        "adaptation_metadata_no_validation"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.adaptation.PiecewiseDirectStandardization",
+      "matlab": "patworks.adaptation.PiecewiseDirectStandardization",
+      "implementationFile": "+patworks/+adaptation/PiecewiseDirectStandardization.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "adaptation_PiecewiseDirectStandardization_identity",
+        "adaptation_PiecewiseDirectStandardization_default",
+        "adaptation_pds_dense_scale_True",
+        "adaptation_pds_dense_scale_False",
+        "adaptation_pds_band_scale_True",
+        "adaptation_pds_band_scale_False",
+        "adaptation_pds_band_oversized_window",
+        "adaptation_pds_one_component",
+        "feature_names_reference.json:pds"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.adaptation.SpectralSpaceTransform",
+      "matlab": "patworks.adaptation.SpectralSpaceTransform",
+      "implementationFile": "+patworks/+adaptation/SpectralSpaceTransform.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "adaptation_SpectralSpaceTransform_identity",
+        "adaptation_SpectralSpaceTransform_default",
+        "adaptation_sst_mean_True_std_True",
+        "adaptation_sst_mean_False_std_False",
+        "adaptation_sst_mean_False_std_True",
+        "adaptation_sst_one_component"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.adaptation.XAxisInterpolator",
+      "matlab": "patworks.adaptation.XAxisInterpolator",
+      "implementationFile": "+patworks/+adaptation/XAxisInterpolator.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "adaptation_interpolation_linear",
+        "adaptation_interpolation_cubic",
+        "adaptation_interpolation_pchip",
+        "adaptation_interpolation_linear_fills",
+        "adaptation_interpolation_cubic_fills",
+        "adaptation_interpolation_pchip_fills",
+        "adaptation_interpolation_endpoint_fills",
+        "adaptation_interpolation_per_row_axes",
+        "feature_names_reference.json:interpolator"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.augmentation.AddNoise",
+      "matlab": "patworks.augmentation.AddNoise",
+      "implementationFile": "+patworks/+augmentation/AddNoise.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "augmentation_reference.json:noise_gaussian_scale0_0",
+        "augmentation_reference.json:noise_gaussian_scale0_07",
+        "augmentation_reference.json:noise_poisson_scale0_0",
+        "augmentation_reference.json:noise_poisson_scale0_07",
+        "augmentation_reference.json:noise_exponential_scale0_0",
+        "augmentation_reference.json:noise_exponential_scale0_07",
+        "augmentation_reference.json:noise_gaussian_odd_cache",
+        "augmentation_reference.json:noise_poisson_both_algorithms"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.augmentation.BaselineShift",
+      "matlab": "patworks.augmentation.BaselineShift",
+      "implementationFile": "+patworks/+augmentation/BaselineShift.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "augmentation_reference.json:baseline_scale0_0",
+        "augmentation_reference.json:baseline_scale0_3"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.augmentation.FractionalShift",
+      "matlab": "patworks.augmentation.FractionalShift",
+      "implementationFile": "+patworks/+augmentation/FractionalShift.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "augmentation_reference.json:fractional_linear",
+        "augmentation_reference.json:fractional_zero_linear",
+        "augmentation_reference.json:fractional_zeros",
+        "augmentation_reference.json:fractional_zero_zeros",
+        "augmentation_reference.json:fractional_constant",
+        "augmentation_reference.json:fractional_zero_constant",
+        "augmentation_reference.json:fractional_extend",
+        "augmentation_reference.json:fractional_zero_extend",
+        "augmentation_reference.json:fractional_mirror",
+        "augmentation_reference.json:fractional_zero_mirror",
+        "augmentation_reference.json:fractional_minimum_magnitude",
+        "augmentation_reference.json:fractional_fixed_magnitude",
+        "augmentation_reference.json:fractional_oversized_mirror",
+        "augmentation_reference.json:fractional_two_features",
+        "augmentation_reference.json:fractional_three_features"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.augmentation.GaussianBroadening",
+      "matlab": "patworks.augmentation.GaussianBroadening",
+      "implementationFile": "+patworks/+augmentation/GaussianBroadening.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "augmentation_reference.json:broadening_reflect",
+        "augmentation_reference.json:broadening_constant",
+        "augmentation_reference.json:broadening_nearest",
+        "augmentation_reference.json:broadening_mirror",
+        "augmentation_reference.json:broadening_wrap",
+        "augmentation_reference.json:broadening_default",
+        "augmentation_reference.json:broadening_zero_truncate",
+        "augmentation_reference.json:broadening_small_width",
+        "augmentation_reference.json:broadening_oversized_kernel"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.augmentation.IndexShift",
+      "matlab": "patworks.augmentation.IndexShift",
+      "implementationFile": "+patworks/+augmentation/IndexShift.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "augmentation_reference.json:index_linear",
+        "augmentation_reference.json:index_zeros",
+        "augmentation_reference.json:index_constant",
+        "augmentation_reference.json:index_wrap",
+        "augmentation_reference.json:index_extend",
+        "augmentation_reference.json:index_mirror",
+        "augmentation_reference.json:index_default",
+        "augmentation_reference.json:index_oversized_wrap",
+        "augmentation_reference.json:index_constant_replaces_original_zeros"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.augmentation.ScatterShift",
+      "matlab": "patworks.augmentation.ScatterShift",
+      "implementationFile": "+patworks/+augmentation/ScatterShift.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "augmentation_reference.json:scatter_order0",
+        "augmentation_reference.json:scatter_order1",
+        "augmentation_reference.json:scatter_order2",
+        "augmentation_reference.json:scatter_order4",
+        "augmentation_reference.json:scatter_default",
+        "augmentation_reference.json:scatter_multiplicative_only",
+        "augmentation_reference.json:scatter_additive_only",
+        "augmentation_reference.json:scatter_single_feature"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.augmentation.SpectrumScale",
+      "matlab": "patworks.augmentation.SpectrumScale",
+      "implementationFile": "+patworks/+augmentation/SpectrumScale.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "augmentation_reference.json:spectrum_scale0_0",
+        "augmentation_reference.json:spectrum_scale0_3",
+        "augmentation_reference.json:spectrum_wide_scale"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.AirPls",
+      "matlab": "patworks.preprocessing.AirPLS",
+      "implementationFile": "+patworks/+preprocessing/AirPLS.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "airpls_default",
+        "airpls_sparse",
+        "airpls_iteration_cap"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.ArPls",
+      "matlab": "patworks.preprocessing.ArPLS",
+      "implementationFile": "+patworks/+preprocessing/ArPLS.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "arpls_default",
+        "arpls_sparse",
+        "arpls_iteration_cap",
+        "arpls_zero_lambda"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.AsLs",
+      "matlab": "patworks.preprocessing.AsLS",
+      "implementationFile": "+patworks/+preprocessing/AsLS.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "asls_default",
+        "asls_sparse",
+        "asls_iteration_cap",
+        "asls_zero_lambda"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.ConstantBaselineCorrection",
+      "matlab": "patworks.preprocessing.ConstantBaseline",
+      "implementationFile": "+patworks/+preprocessing/ConstantBaseline.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "constant_default",
+        "constant_interval",
+        "constant_axis"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.CubicSplineCorrection",
+      "matlab": "patworks.preprocessing.SplineBaseline",
+      "implementationFile": "+patworks/+preprocessing/SplineBaseline.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "cubic_spline_default",
+        "cubic_spline_two_interior_anchors",
+        "cubic_spline_three_anchors",
+        "cubic_spline_four_anchors",
+        "cubic_spline_interior_anchors"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.LinearCorrection",
+      "matlab": "patworks.preprocessing.LinearBaseline",
+      "implementationFile": "+patworks/+preprocessing/LinearBaseline.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "linear",
+        "feature_names_reference.json:linear"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.NonNegative",
+      "matlab": "patworks.preprocessing.NonNegativeClip",
+      "implementationFile": "+patworks/+preprocessing/NonNegativeClip.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "nonnegative_default",
+        "nonnegative_abs"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.PolynomialCorrection",
+      "matlab": "patworks.preprocessing.PolynomialBaseline",
+      "implementationFile": "+patworks/+preprocessing/PolynomialBaseline.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "polynomial_default",
+        "polynomial_quadratic",
+        "polynomial_indices"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.RubberbandCorrection",
+      "matlab": "patworks.preprocessing.RubberbandBaseline",
+      "implementationFile": "+patworks/+preprocessing/RubberbandBaseline.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "rubberband_default",
+        "rubberband_explicit_serial"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.baseline.SubtractReference",
+      "matlab": "patworks.preprocessing.ReferenceBaseline",
+      "implementationFile": "+patworks/+preprocessing/ReferenceBaseline.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "subtract_reference_identity",
+        "subtract_reference_plain",
+        "subtract_reference_scaled",
+        "subtract_reference_scaled_interval",
+        "subtract_reference_scaled_clipped_end",
+        "subtract_reference_scaled_axis",
+        "subtract_reference_axis_default_start",
+        "subtract_reference_axis_default_end"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.classification.PLSDA",
+      "matlab": "patworks.classification.PLSDA",
+      "implementationFile": "+patworks/+classification/PLSDA.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "models_reference.json:multiclass_strings_alg1",
+        "models_reference.json:multiclass_strings_alg2",
+        "models_reference.json:binary_numeric",
+        "models_reference.json:multiclass_centered",
+        "models_reference.json:one_class",
+        "feature_names_reference.json:plsda"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.cross_decomposition.ExternalParameterOrthogonalization",
+      "matlab": "patworks.preprocessing.EPO",
+      "implementationFile": "+patworks/+preprocessing/EPO.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "projection_epo_identity",
+        "projection_epo_external_default",
+        "projection_epo_grouped",
+        "projection_epo_singletons",
+        "projection_epo_truncates_component_count"
+      ],
+      "deprecatedPythonAlias": true,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.cross_decomposition.OrthogonalSignalCorrection",
+      "matlab": "patworks.preprocessing.OSC",
+      "implementationFile": "+patworks/+preprocessing/OSC.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "projection_osc_default",
+        "projection_osc_wold_multivariate",
+        "projection_osc_sjoblom_multivariate",
+        "projection_osc_sjoblom_two",
+        "projection_osc_fearn_multivariate",
+        "projection_osc_fearn_two",
+        "projection_osc_sjoblom_controls",
+        "projection_osc_fearn_rank_deficient_response"
+      ],
+      "deprecatedPythonAlias": true,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.cross_decomposition.PLSRegression",
+      "matlab": "patworks.regression.PLS",
+      "implementationFile": "+patworks/+regression/PLS.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "models_reference.json:univariate_alg1_centered",
+        "models_reference.json:multivariate_alg1_centered",
+        "models_reference.json:univariate_alg1_scaled",
+        "models_reference.json:multivariate_alg1_scaled",
+        "models_reference.json:univariate_alg2_centered",
+        "models_reference.json:multivariate_alg2_centered",
+        "models_reference.json:univariate_alg2_scaled",
+        "models_reference.json:multivariate_alg2_scaled",
+        "models_reference.json:single_precision",
+        "models_reference.json:copy_false",
+        "models_reference.json:wide_predictors",
+        "models_reference.json:more_responses_than_predictors_alg1",
+        "models_reference.json:more_responses_than_predictors_alg2",
+        "models_reference.json:rank_deficient_alg1",
+        "models_reference.json:rank_deficient_alg2",
+        "models_reference.json:constant_response",
+        "models_reference.json:constant_predictors",
+        "feature_names_reference.json:pls"
+      ],
+      "deprecatedPythonAlias": true,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.datasets.load_coffee",
+      "matlab": "patworks.datasets.loadCoffee",
+      "implementationFile": "+patworks/+datasets/loadCoffee.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.datasets.load_fermentation_train",
+      "matlab": "patworks.datasets.loadFermentationTrain",
+      "implementationFile": "+patworks/+datasets/loadFermentationTrain.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.datasets.load_fermentation_test",
+      "matlab": "patworks.datasets.loadFermentationTest",
+      "implementationFile": "+patworks/+datasets/loadFermentationTest.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.derivative.NorrisWilliams",
+      "matlab": "patworks.preprocessing.NorrisWilliamsDerivative",
+      "implementationFile": "+patworks/+preprocessing/NorrisWilliamsDerivative.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "norris_first_nearest",
+        "norris_second_nearest",
+        "norris_first_constant",
+        "norris_second_constant",
+        "norris_first_reflect",
+        "norris_second_reflect",
+        "norris_first_wrap",
+        "norris_second_wrap",
+        "norris_first_mirror",
+        "norris_second_mirror",
+        "norris_width4_gap2_deriv1",
+        "norris_width4_gap3_deriv1",
+        "norris_width4_gap2_deriv2",
+        "norris_width3_gap1_deriv1",
+        "norris_width3_gap1_deriv2",
+        "norris_width3_gap4_deriv2"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.derivative.SavitzkyGolay",
+      "matlab": "patworks.preprocessing.SavGol",
+      "implementationFile": "+patworks/+preprocessing/SavGol.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "sg_derivative_odd_nearest",
+        "sg_derivative_even_nearest",
+        "sg_derivative_odd_mirror",
+        "sg_derivative_even_mirror",
+        "sg_derivative_odd_constant",
+        "sg_derivative_even_constant",
+        "sg_derivative_odd_wrap",
+        "sg_derivative_even_wrap",
+        "sg_derivative_odd_interp",
+        "sg_derivative_even_interp",
+        "sg_second_derivative",
+        "sg_derivative_default"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.feature_selection.IndexSelector",
+      "matlab": "patworks.preprocessing.IndexSelector",
+      "implementationFile": "+patworks/+preprocessing/IndexSelector.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "select_index_all",
+        "select_index_duplicates",
+        "select_index_negative",
+        "select_index_mask",
+        "select_index_coordinates"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.feature_selection.RangeCut",
+      "matlab": "patworks.preprocessing.RangeSelector",
+      "implementationFile": "+patworks/+preprocessing/RangeSelector.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "select_range_default",
+        "select_range_exclusive",
+        "select_range_negative_end",
+        "select_range_clipped",
+        "select_range_coordinates"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.feature_selection.SRSelector",
+      "matlab": "patworks.featureSelection.SRSelector",
+      "implementationFile": "+patworks/+featureSelection/SRSelector.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "model_selection_reference.json:SRSelector_single_alg1_scale0",
+        "model_selection_reference.json:SRSelector_multi_alg1_scale0",
+        "model_selection_reference.json:SRSelector_single_alg1_scale1",
+        "model_selection_reference.json:SRSelector_multi_alg1_scale1",
+        "model_selection_reference.json:SRSelector_single_alg2_scale0",
+        "model_selection_reference.json:SRSelector_multi_alg2_scale0",
+        "model_selection_reference.json:SRSelector_single_alg2_scale1",
+        "model_selection_reference.json:SRSelector_multi_alg2_scale1",
+        "model_selection_reference.json:SRSelector_pipeline_alg1",
+        "model_selection_reference.json:SRSelector_pipeline_alg2",
+        "model_selection_reference.json:SRSelector_classification",
+        "model_selection_reference.json:SRSelector_independently_calibrated_model",
+        "model_selection_reference.json:SRSelector_threshold_zero"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.feature_selection.VIPSelector",
+      "matlab": "patworks.featureSelection.VIPSelector",
+      "implementationFile": "+patworks/+featureSelection/VIPSelector.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "model_selection_reference.json:VIPSelector_single_alg1_scale0",
+        "model_selection_reference.json:VIPSelector_multi_alg1_scale0",
+        "model_selection_reference.json:VIPSelector_single_alg1_scale1",
+        "model_selection_reference.json:VIPSelector_multi_alg1_scale1",
+        "model_selection_reference.json:VIPSelector_single_alg2_scale0",
+        "model_selection_reference.json:VIPSelector_multi_alg2_scale0",
+        "model_selection_reference.json:VIPSelector_single_alg2_scale1",
+        "model_selection_reference.json:VIPSelector_multi_alg2_scale1",
+        "model_selection_reference.json:VIPSelector_pipeline_alg1",
+        "model_selection_reference.json:VIPSelector_pipeline_alg2",
+        "model_selection_reference.json:VIPSelector_classification",
+        "model_selection_reference.json:VIPSelector_independently_calibrated_model",
+        "model_selection_reference.json:VIPSelector_threshold_zero"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.inspector.PCAInspector",
+      "matlab": "patworks.inspector.PCAInspector",
+      "implementationFile": "+patworks/+inspector/PCAInspector.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "inspectors_reference.json:pca_one_component",
+        "inspectors_reference.json:pca_default_full_svd",
+        "inspectors_reference.json:pca_explicit_full_svd",
+        "inspectors_reference.json:pca_scaled",
+        "inspectors_reference.json:pca_selected_physical_axis",
+        "inspectors_reference.json:pca_successive_selectors",
+        "inspectors_reference.json:pca_snv_scaled",
+        "inspectors_reference.json:pca_inspector_training_subset",
+        "inspectors_reference.json:pca_wide_reduced",
+        "inspectors_reference.json:pca_only_training_split"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.inspector.PLSRegressionInspector",
+      "matlab": "patworks.inspector.PLSInspector",
+      "implementationFile": "+patworks/+inspector/PLSInspector.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "inspectors_reference.json:pls_one_component",
+        "inspectors_reference.json:pls_univariate_algorithm1",
+        "inspectors_reference.json:pls_multivariate_algorithm1",
+        "inspectors_reference.json:pls_univariate_algorithm2",
+        "inspectors_reference.json:pls_multivariate_algorithm2",
+        "inspectors_reference.json:pls_multivariate_unscaled",
+        "inspectors_reference.json:pls_scaled_prefix",
+        "inspectors_reference.json:pls_selected_prefix",
+        "inspectors_reference.json:pls_snv_scaled_prefix",
+        "inspectors_reference.json:pls_inspector_training_subset",
+        "inspectors_reference.json:pls_only_training_split"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.inspector.PreprocessingInspector",
+      "matlab": "patworks.inspector.PreprocessingInspector",
+      "implementationFile": "+patworks/+inspector/PreprocessingInspector.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "preprocessing_inspector_reference.json:scaled_pca_physical_axis",
+        "preprocessing_inspector_reference.json:successive_selectors_physical_axis",
+        "preprocessing_inspector_reference.json:selection_implicit_index_axis",
+        "preprocessing_inspector_reference.json:snv_preprocessing_only",
+        "preprocessing_inspector_reference.json:single_training_split",
+        "preprocessing_inspector_reference.json:text_color_targets"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.models.PLSRegression",
+      "matlab": "patworks.regression.PLS",
+      "implementationFile": "+patworks/+regression/PLS.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "models_reference.json:univariate_alg1_centered",
+        "models_reference.json:multivariate_alg1_centered",
+        "models_reference.json:univariate_alg1_scaled",
+        "models_reference.json:multivariate_alg1_scaled",
+        "models_reference.json:univariate_alg2_centered",
+        "models_reference.json:multivariate_alg2_centered",
+        "models_reference.json:univariate_alg2_scaled",
+        "models_reference.json:multivariate_alg2_scaled",
+        "models_reference.json:single_precision",
+        "models_reference.json:copy_false",
+        "models_reference.json:wide_predictors",
+        "models_reference.json:more_responses_than_predictors_alg1",
+        "models_reference.json:more_responses_than_predictors_alg2",
+        "models_reference.json:rank_deficient_alg1",
+        "models_reference.json:rank_deficient_alg2",
+        "models_reference.json:constant_response",
+        "models_reference.json:constant_predictors",
+        "feature_names_reference.json:pls"
+      ],
+      "deprecatedPythonAlias": true,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.outliers.DModX",
+      "matlab": "patworks.outliers.DModX",
+      "implementationFile": "+patworks/+outliers/DModX.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "outliers_reference.json:pca_dmodx",
+        "outliers_reference.json:pls_dmodx",
+        "outliers_reference.json:pls_uncentered_dmodx",
+        "outliers_reference.json:scaled_pca_dmodx",
+        "outliers_reference.json:selected_pca_dmodx_raw_width_dof",
+        "outliers_reference.json:plsda_dmodx",
+        "outliers_reference.json:pca_full_rank_dmodx_nan"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.outliers.HotellingT2",
+      "matlab": "patworks.outliers.HotellingT2",
+      "implementationFile": "+patworks/+outliers/HotellingT2.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "outliers_reference.json:pca_hotellingt2",
+        "outliers_reference.json:pls_hotellingt2",
+        "outliers_reference.json:pls_algorithm2_hotelling",
+        "outliers_reference.json:scaled_pca_hotellingt2",
+        "outliers_reference.json:plsda_hotellingt2"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.outliers.QResiduals",
+      "matlab": "patworks.outliers.QResiduals",
+      "implementationFile": "+patworks/+outliers/QResiduals.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "outliers_reference.json:pca_q_jackson_mudholkar",
+        "outliers_reference.json:pca_q_chi_square",
+        "outliers_reference.json:pca_q_percentile",
+        "outliers_reference.json:pls_q_jackson_mudholkar",
+        "outliers_reference.json:pls_q_chi_square",
+        "outliers_reference.json:pls_q_percentile",
+        "outliers_reference.json:scaled_pca_qresiduals",
+        "outliers_reference.json:snv_scaled_pls_q",
+        "outliers_reference.json:plsda_qresiduals",
+        "outliers_reference.json:pca_full_rank_q_chi_square",
+        "outliers_reference.json:pca_full_rank_q_jackson_mudholkar",
+        "outliers_reference.json:pca_wide_q"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.outliers.Leverage",
+      "matlab": "patworks.outliers.Leverage",
+      "implementationFile": "+patworks/+outliers/Leverage.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "outliers_reference.json:pca_leverage",
+        "outliers_reference.json:pls_leverage",
+        "outliers_reference.json:scaled_pca_leverage",
+        "outliers_reference.json:plsda_leverage"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.outliers.StudentizedResiduals",
+      "matlab": "patworks.outliers.StudentizedResiduals",
+      "implementationFile": "+patworks/+outliers/StudentizedResiduals.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "outliers_reference.json:studentized_1response",
+        "outliers_reference.json:studentized_2response",
+        "outliers_reference.json:scaled_pls_studentized",
+        "outliers_reference.json:studentized_plsda_numeric_algorithm1",
+        "outliers_reference.json:studentized_plsda_numeric_algorithm2",
+        "outliers_reference.json:studentized_plsda_numeric_scaled_pipeline",
+        "outliers_reference.json:studentized_plsda_broadcast_observations"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.physics.IntensityConversion",
+      "matlab": "patworks.preprocessing.IntensityConverter",
+      "implementationFile": "+patworks/+preprocessing/IntensityConverter.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "physics_absorbance_to_transmittance",
+        "physics_transmittance_to_absorbance",
+        "physics_reflectance_to_kubelka_munk",
+        "physics_kubelka_munk_to_reflectance",
+        "physics_reflectance_to_pseudoabsorbance",
+        "physics_pseudoabsorbance_to_reflectance"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.Display",
+      "matlab": "patworks.plotting.Display",
+      "implementationFile": "+patworks/+plotting/Display.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.is_displayable",
+      "matlab": "patworks.plotting.isDisplayable",
+      "implementationFile": "+patworks/+plotting/isDisplayable.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.BasePlot",
+      "matlab": "patworks.plotting.BasePlot",
+      "implementationFile": "+patworks/+plotting/BasePlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.SpectraPlot",
+      "matlab": "patworks.plotting.SpectraPlot",
+      "implementationFile": "+patworks/+plotting/SpectraPlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_reference.json:spectra_default",
+        "plotting_reference.json:spectra_custom_labels",
+        "plotting_reference.json:spectra_categorical",
+        "plotting_reference.json:spectra_continuous",
+        "plotting_reference.json:spectra_zoom"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.FeatureSelectionPlot",
+      "matlab": "patworks.plotting.FeatureSelectionPlot",
+      "implementationFile": "+patworks/+plotting/FeatureSelectionPlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_reference.json:selection_descending"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.ScoresPlot",
+      "matlab": "patworks.plotting.ScoresPlot",
+      "implementationFile": "+patworks/+plotting/ScoresPlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_reference.json:scores_default",
+        "plotting_reference.json:scores_components_ellipse",
+        "plotting_reference.json:scores_categorical",
+        "plotting_reference.json:scores_continuous"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.LoadingsPlot",
+      "matlab": "patworks.plotting.LoadingsPlot",
+      "implementationFile": "+patworks/+plotting/LoadingsPlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_reference.json:loadings_default",
+        "plotting_reference.json:loadings_multiple",
+        "plotting_reference.json:loadings_text"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.DistancesPlot",
+      "matlab": "patworks.plotting.DistancesPlot",
+      "implementationFile": "+patworks/+plotting/DistancesPlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_reference.json:distances_default",
+        "plotting_reference.json:distances_limits",
+        "plotting_reference.json:distances_categorical"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.ExplainedVariancePlot",
+      "matlab": "patworks.plotting.ExplainedVariancePlot",
+      "implementationFile": "+patworks/+plotting/ExplainedVariancePlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_reference.json:variance_default",
+        "plotting_reference.json:variance_no_threshold",
+        "plotting_reference.json:variance_custom"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.YResidualsPlot",
+      "matlab": "patworks.plotting.YResidualsPlot",
+      "implementationFile": "+patworks/+plotting/YResidualsPlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_diagnostics_reference.json:residuals_default",
+        "plotting_diagnostics_reference.json:residuals_x_band",
+        "plotting_diagnostics_reference.json:residuals_boolean_false_band",
+        "plotting_diagnostics_reference.json:residuals_categorical",
+        "plotting_diagnostics_reference.json:residuals_continuous",
+        "plotting_diagnostics_reference.json:residuals_multiy"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.QQPlot",
+      "matlab": "patworks.plotting.QQPlot",
+      "implementationFile": "+patworks/+plotting/QQPlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_diagnostics_reference.json:qq_default",
+        "plotting_diagnostics_reference.json:qq_band_annotated",
+        "plotting_diagnostics_reference.json:qq_boolean_false_band",
+        "plotting_diagnostics_reference.json:qq_multiy",
+        "plotting_diagnostics_reference.json:qq_constant"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.ResidualDistributionPlot",
+      "matlab": "patworks.plotting.ResidualDistributionPlot",
+      "implementationFile": "+patworks/+plotting/ResidualDistributionPlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_diagnostics_reference.json:distribution_default",
+        "plotting_diagnostics_reference.json:distribution_fd",
+        "plotting_diagnostics_reference.json:distribution_doane",
+        "plotting_diagnostics_reference.json:distribution_scott",
+        "plotting_diagnostics_reference.json:distribution_rice",
+        "plotting_diagnostics_reference.json:distribution_sturges",
+        "plotting_diagnostics_reference.json:distribution_sqrt",
+        "plotting_diagnostics_reference.json:distribution_stone",
+        "plotting_diagnostics_reference.json:distribution_count",
+        "plotting_diagnostics_reference.json:distribution_edges",
+        "plotting_diagnostics_reference.json:distribution_multiy",
+        "plotting_diagnostics_reference.json:distribution_last_target",
+        "plotting_diagnostics_reference.json:distribution_constant",
+        "plotting_diagnostics_reference.json:distribution_render_bins"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.PredictedVsActualPlot",
+      "matlab": "patworks.plotting.PredictedVsActualPlot",
+      "implementationFile": "+patworks/+plotting/PredictedVsActualPlot.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "plotting_diagnostics_reference.json:predicted_default",
+        "plotting_diagnostics_reference.json:predicted_labeled",
+        "plotting_diagnostics_reference.json:predicted_categorical",
+        "plotting_diagnostics_reference.json:predicted_continuous",
+        "plotting_diagnostics_reference.json:predicted_no_ideal",
+        "plotting_diagnostics_reference.json:predicted_multiy"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.setup_figure",
+      "matlab": "patworks.plotting.setupFigure",
+      "implementationFile": "+patworks/+plotting/setupFigure.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.get_colors_from_labels",
+      "matlab": "patworks.plotting.getColorsFromLabels",
+      "implementationFile": "+patworks/+plotting/getColorsFromLabels.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.add_confidence_ellipse",
+      "matlab": "patworks.plotting.addConfidenceEllipse",
+      "implementationFile": "+patworks/+plotting/addConfidenceEllipse.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.annotate_points",
+      "matlab": "patworks.plotting.annotatePoints",
+      "implementationFile": "+patworks/+plotting/annotatePoints.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.calculate_ylim_for_xlim",
+      "matlab": "patworks.plotting.calculateYLimForXLim",
+      "implementationFile": "+patworks/+plotting/calculateYLimForXLim.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.DATASET_COLORS",
+      "matlab": "patworks.plotting.Style.DatasetColors",
+      "implementationFile": "+patworks/+plotting/Style.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.plotting.DATASET_MARKERS",
+      "matlab": "patworks.plotting.Style.DatasetMarkers",
+      "implementationFile": "+patworks/+plotting/Style.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.projection.DirectOrthogonalization",
+      "matlab": "patworks.preprocessing.DirectOrthogonalization",
+      "implementationFile": "+patworks/+preprocessing/DirectOrthogonalization.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "projection_do_default",
+        "projection_do_multivariate_two",
+        "projection_do_rank_deficient_response"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.projection.ExternalParameterOrthogonalization",
+      "matlab": "patworks.preprocessing.EPO",
+      "implementationFile": "+patworks/+preprocessing/EPO.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "projection_epo_identity",
+        "projection_epo_external_default",
+        "projection_epo_grouped",
+        "projection_epo_singletons",
+        "projection_epo_truncates_component_count"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.projection.OrthogonalPLS",
+      "matlab": "patworks.preprocessing.OPLSFilter",
+      "implementationFile": "+patworks/+preprocessing/OPLSFilter.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "projection_opls_default",
+        "projection_opls_multivariate_two"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.projection.OrthogonalSignalCorrection",
+      "matlab": "patworks.preprocessing.OSC",
+      "implementationFile": "+patworks/+preprocessing/OSC.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "projection_osc_default",
+        "projection_osc_wold_multivariate",
+        "projection_osc_sjoblom_multivariate",
+        "projection_osc_sjoblom_two",
+        "projection_osc_fearn_multivariate",
+        "projection_osc_fearn_two",
+        "projection_osc_sjoblom_controls",
+        "projection_osc_fearn_rank_deficient_response"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.regression.PLSRegression",
+      "matlab": "patworks.regression.PLS",
+      "implementationFile": "+patworks/+regression/PLS.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "models_reference.json:univariate_alg1_centered",
+        "models_reference.json:multivariate_alg1_centered",
+        "models_reference.json:univariate_alg1_scaled",
+        "models_reference.json:multivariate_alg1_scaled",
+        "models_reference.json:univariate_alg2_centered",
+        "models_reference.json:multivariate_alg2_centered",
+        "models_reference.json:univariate_alg2_scaled",
+        "models_reference.json:multivariate_alg2_scaled",
+        "models_reference.json:single_precision",
+        "models_reference.json:copy_false",
+        "models_reference.json:wide_predictors",
+        "models_reference.json:more_responses_than_predictors_alg1",
+        "models_reference.json:more_responses_than_predictors_alg2",
+        "models_reference.json:rank_deficient_alg1",
+        "models_reference.json:rank_deficient_alg2",
+        "models_reference.json:constant_response",
+        "models_reference.json:constant_predictors",
+        "feature_names_reference.json:pls"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.scale.BandScaler",
+      "matlab": "patworks.preprocessing.BandNormalizer",
+      "implementationFile": "+patworks/+preprocessing/BandNormalizer.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "band_default_excludes_last",
+        "band_exclusive_indices",
+        "band_full_width",
+        "band_mean_with_baseline",
+        "band_mean_nonuniform_axis",
+        "band_area_nonuniform_axis",
+        "band_area_with_baseline"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.scale.MinMaxScaler",
+      "matlab": "patworks.preprocessing.RangeNormalizer",
+      "implementationFile": "+patworks/+preprocessing/RangeNormalizer.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "minmax_range",
+        "minmax_max_only"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.scale.NormScaler",
+      "matlab": "patworks.preprocessing.VectorNormalizer",
+      "implementationFile": "+patworks/+preprocessing/VectorNormalizer.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "norm_l1",
+        "norm_l2",
+        "norm_l3"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.scale.ParetoScaler",
+      "matlab": "patworks.preprocessing.ParetoScaler",
+      "implementationFile": "+patworks/+preprocessing/ParetoScaler.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "pareto_default",
+        "pareto_center",
+        "pareto_autoscale",
+        "pareto_no_center",
+        "feature_names_reference.json:pareto"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.scale.PointScaler",
+      "matlab": "patworks.preprocessing.PeakNormalizer",
+      "implementationFile": "+patworks/+preprocessing/PeakNormalizer.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "point_default",
+        "point_index",
+        "point_axis"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.scatter.ExtendedMultiplicativeScatterCorrection",
+      "matlab": "patworks.preprocessing.EMSC",
+      "implementationFile": "+patworks/+preprocessing/EMSC.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "emsc_mean",
+        "emsc_median_order_one",
+        "emsc_weighted",
+        "emsc_interferences",
+        "emsc_weighted_reference_interferences"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.scatter.MultiplicativeScatterCorrection",
+      "matlab": "patworks.preprocessing.MSC",
+      "implementationFile": "+patworks/+preprocessing/MSC.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "msc_mean",
+        "msc_median",
+        "msc_weighted_reference"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.scatter.RobustNormalVariate",
+      "matlab": "patworks.preprocessing.RNV",
+      "implementationFile": "+patworks/+preprocessing/RNV.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "rnv_default",
+        "rnv_middle_percentile",
+        "rnv_minimum_percentile",
+        "rnv_maximum_percentile",
+        "rnv_without_epsilon",
+        "rnv_with_epsilon"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.scatter.StandardNormalVariate",
+      "matlab": "patworks.preprocessing.SNV",
+      "implementationFile": "+patworks/+preprocessing/SNV.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "snv",
+        "feature_names_reference.json:snv"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.smooth.MeanFilter",
+      "matlab": "patworks.preprocessing.MeanFilter",
+      "implementationFile": "+patworks/+preprocessing/MeanFilter.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "mean_nearest_width3",
+        "mean_nearest_width4",
+        "mean_constant_width3",
+        "mean_constant_width4",
+        "mean_reflect_width3",
+        "mean_reflect_width4",
+        "mean_wrap_width3",
+        "mean_wrap_width4",
+        "mean_mirror_width3",
+        "mean_mirror_width4",
+        "mean_width1",
+        "mean_oversized_mirror"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.smooth.MedianFilter",
+      "matlab": "patworks.preprocessing.MedianFilter",
+      "implementationFile": "+patworks/+preprocessing/MedianFilter.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "median_nearest",
+        "median_constant",
+        "median_reflect",
+        "median_wrap",
+        "median_mirror",
+        "median_grid_constant",
+        "median_grid_mirror",
+        "median_grid_wrap",
+        "median_oversized_reflect"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.smooth.ModifiedSincFilter",
+      "matlab": "patworks.preprocessing.ModifiedSincFilter",
+      "implementationFile": "+patworks/+preprocessing/ModifiedSincFilter.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "sinc_nearest",
+        "sinc_samples_nearest",
+        "sinc_constant",
+        "sinc_samples_constant",
+        "sinc_wrap",
+        "sinc_samples_wrap",
+        "sinc_mirror",
+        "sinc_samples_mirror",
+        "sinc_interp",
+        "sinc_samples_interp",
+        "sinc_order2",
+        "sinc_order4",
+        "sinc_order6",
+        "sinc_order8",
+        "sinc_order10",
+        "sinc_order12",
+        "sinc_no_corrections",
+        "sinc_alpha",
+        "sinc_short_kernel"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.smooth.SavitzkyGolayFilter",
+      "matlab": "patworks.preprocessing.SavGol",
+      "implementationFile": "+patworks/+preprocessing/SavGol.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "sg_smooth_nearest",
+        "sg_smooth_mirror",
+        "sg_smooth_constant",
+        "sg_smooth_wrap",
+        "sg_smooth_interp",
+        "sg_smooth_default",
+        "sg_smooth_samples_nearest",
+        "sg_smooth_samples_constant",
+        "sg_smooth_samples_wrap",
+        "sg_smooth_samples_mirror",
+        "sg_smooth_samples_interp",
+        "sg_smooth_samples_short_interp"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.smooth.WhittakerSmooth",
+      "matlab": "patworks.preprocessing.WhittakerFilter",
+      "implementationFile": "+patworks/+preprocessing/WhittakerFilter.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "whittaker_default",
+        "whittaker_sparse",
+        "whittaker_weighted"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.utils.all_displays",
+      "matlab": "patworks.utils.allDisplays",
+      "implementationFile": "+patworks/+utils/allDisplays.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.utils.all_estimators",
+      "matlab": "patworks.utils.allEstimators",
+      "implementationFile": "+patworks/+utils/allEstimators.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.utils.all_functions",
+      "matlab": "patworks.utils.allFunctions",
+      "implementationFile": "+patworks/+utils/allFunctions.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.adaptation.functions.subtract_reference",
+      "matlab": "patworks.adaptation.subtractReference",
+      "implementationFile": "+patworks/+adaptation/subtractReference.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "adaptation_metadata_subtract_reference",
+        "adaptation_metadata_subtract_reference_per_sample",
+        "adaptation_metadata_full_reference"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.adaptation.functions.divide_by_reference",
+      "matlab": "patworks.adaptation.divideByReference",
+      "implementationFile": "+patworks/+adaptation/divideByReference.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "adaptation_metadata_divide_by_reference"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.adaptation.functions.scale_by_factor",
+      "matlab": "patworks.adaptation.scaleByFactor",
+      "implementationFile": "+patworks/+adaptation/scaleByFactor.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "adaptation_metadata_scale_by_factor",
+        "adaptation_metadata_scale_by_factor_per_sample"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.adaptation.functions.add_offset",
+      "matlab": "patworks.adaptation.addOffset",
+      "implementationFile": "+patworks/+adaptation/addOffset.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "adaptation_metadata_add_offset",
+        "adaptation_metadata_no_validation"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    },
+    {
+      "python": "chemotools.adaptation.validation.check_metadata_function",
+      "matlab": "patworks.adaptation.checkMetadataFunction",
+      "implementationFile": "+patworks/+adaptation/checkMetadataFunction.m",
+      "implementationPresent": true,
+      "numericalFixtureCases": [
+        "metadata_validation_reference.json:identity",
+        "metadata_validation_reference.json:array_metadata",
+        "metadata_validation_reference.json:execute_once",
+        "metadata_validation_reference.json:feature_change_allowed",
+        "metadata_validation_reference.json:feature_change_rejected",
+        "metadata_validation_reference.json:row_change_rejected",
+        "metadata_validation_reference.json:nan_output",
+        "metadata_validation_reference.json:inf_output",
+        "metadata_validation_reference.json:complex_output",
+        "metadata_validation_reference.json:non_numeric_output",
+        "metadata_validation_reference.json:reserved_X",
+        "metadata_validation_reference.json:reserved_y",
+        "metadata_validation_reference.json:callable_error"
+      ],
+      "deprecatedPythonAlias": false,
+      "completionProven": false
+    }
+  ],
+  "historicalRuntimeValidation": {
+    "release": "2024b",
+    "testFileCount": 42,
+    "testCount": 1093,
+    "passed": 1093,
+    "failed": 0,
+    "incomplete": 0,
+    "sourceReport": "artifacts/validation.json"
+  },
+  "discoveryAdapterDifferences": [
+    "allEstimators preserves source estimator names and mixin filters, excluding native-only companions such as PCA.",
+    "allDisplays returns ten concrete native plot implementations; upstream's suffix filter returns only the abstract Display protocol.",
+    "allFunctions returns supported native public plotting/adaptation functions, excluding incidental Python implementation helpers, discovery itself, and datasets.",
+    "All discovery results are sorted N-by-2 cell arrays of names and constructor/function handles; discovery does not execute the callables."
+  ],
+  "sourceDiscoveredFunctionsNotExposedAsPublicNativeCallables": [
+    {
+      "name": "add_colorbar",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "add_confidence_lines",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "apply_limits",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "apply_row_slices",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "apply_rows",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "calculate_decoded_spectrum",
+      "module": "chemotools.outliers._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "calculate_leverage",
+      "module": "chemotools.outliers._leverage",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "calculate_residual_spectrum",
+      "module": "chemotools.outliers._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "calculate_studentized_residuals",
+      "module": "chemotools.outliers._studentized_residuals",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "compute_DtD_banded",
+      "module": "chemotools.utils._linear_algebra",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "compute_DtD_sparse",
+      "module": "chemotools.utils._linear_algebra",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_loadings_plot",
+      "module": "chemotools.inspector.helpers._loadings_variance",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_model_distances_plot",
+      "module": "chemotools.inspector.helpers._distances",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_predicted_vs_actual_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_preprocessing_step_plot",
+      "module": "chemotools.inspector.helpers._preprocessing",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_q_vs_y_residuals_plot",
+      "module": "chemotools.inspector.helpers._distances",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_qq_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_regression_distances_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_residual_distribution_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_scores_plot_multi_dataset",
+      "module": "chemotools.inspector.helpers._scores",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_scores_plot_single_dataset",
+      "module": "chemotools.inspector.helpers._scores",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_spectra_plots_multi_dataset",
+      "module": "chemotools.inspector.helpers._spectra",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_spectra_plots_single_dataset",
+      "module": "chemotools.inspector.helpers._spectra",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_variance_plot",
+      "module": "chemotools.inspector.helpers._loadings_variance",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_x_vs_y_scores_plots",
+      "module": "chemotools.inspector.helpers._scores",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_y_residual_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "deprecated_parameter_constraint",
+      "module": "chemotools._deprecation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "detect_categorical",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "ensure_axes",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_default_colormap",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_default_loadings_components",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_default_scores_components",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_model_parameters",
+      "module": "chemotools._validation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_xlabel_for_features",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "has_member",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "import_optional_dependency",
+      "module": "chemotools._optional",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "is_deprecated_parameter",
+      "module": "chemotools._deprecation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "normalize_components",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "normalize_datasets",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "parallel_map_reduce",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "prepare_annotations",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "prepare_color_values",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "resolve_renamed_parameter",
+      "module": "chemotools._deprecation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "row_chunks",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "row_slices",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "scatter_with_colormap",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "select_components",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "set_default_axis_labels",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "split_figure_plot_kwargs",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "validate_and_extract_model",
+      "module": "chemotools._validation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "validate_data",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "whittaker_solver_factory",
+      "module": "chemotools.utils._whittaker_solvers",
+      "nativePublicCallable": null
+    }
+  ],
+  "sourceDiscoveredFunctionCount": 63,
+  "nativeDiscoveredPublicFunctionCount": 11
+}

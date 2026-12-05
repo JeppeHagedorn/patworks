@@ -1,0 +1,16 @@
+IKPLS-derived MATLAB implementation
+
+The Improved Kernel PLS recurrence and response-score pseudoinverse in
++patworks/+regression/+internal (fitIKPLS.m) are adapted from IKPLS 6.1.2.
+
+Upstream author: Ole-Christian Galbo Engstrom (Ole-Christian Galbo Engstrøm)
+Upstream project: https://github.com/sm00thix/ikpls
+Upstream version: 6.1.2
+License: Apache License, Version 2.0; see IKPLS_LICENSE.txt.
+
+The MATLAB implementation changes array storage, validation, value-object
+integration, and matrix operations for MATLAB. The original Python package
+is needed only to produce independent reference fixtures.
+
+The surrounding PATworks code is covered by the repository LICENSE file;
+upstream chemotools credits are in CHEMOTOOLS_LICENSE.txt.

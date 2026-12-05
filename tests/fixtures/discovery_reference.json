@@ -1,0 +1,811 @@
+{
+  "sourceCommit": "d6e26c5bd5e652722e74d242021f8b327de34599",
+  "estimators": [
+    {
+      "name": "AddNoise",
+      "matlab": "patworks.augmentation.AddNoise",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "AirPLS",
+      "matlab": "patworks.preprocessing.AirPLS",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "ArPLS",
+      "matlab": "patworks.preprocessing.ArPLS",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "AsLS",
+      "matlab": "patworks.preprocessing.AsLS",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "BandNormalizer",
+      "matlab": "patworks.preprocessing.BandNormalizer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "BaselineShift",
+      "matlab": "patworks.augmentation.BaselineShift",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "ConstantBaseline",
+      "matlab": "patworks.preprocessing.ConstantBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "DModX",
+      "matlab": "patworks.outliers.DModX",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "DirectOrthogonalization",
+      "matlab": "patworks.preprocessing.DirectOrthogonalization",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "DirectStandardization",
+      "matlab": "patworks.adaptation.DirectStandardization",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "EMSC",
+      "matlab": "patworks.preprocessing.EMSC",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "EPO",
+      "matlab": "patworks.preprocessing.EPO",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "FractionalShift",
+      "matlab": "patworks.augmentation.FractionalShift",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "GaussianBroadening",
+      "matlab": "patworks.augmentation.GaussianBroadening",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "HotellingT2",
+      "matlab": "patworks.outliers.HotellingT2",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "IndexSelector",
+      "matlab": "patworks.preprocessing.IndexSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ]
+    },
+    {
+      "name": "IndexShift",
+      "matlab": "patworks.augmentation.IndexShift",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "IntensityConverter",
+      "matlab": "patworks.preprocessing.IntensityConverter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "Leverage",
+      "matlab": "patworks.outliers.Leverage",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "LinearBaseline",
+      "matlab": "patworks.preprocessing.LinearBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "MSC",
+      "matlab": "patworks.preprocessing.MSC",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "MeanFilter",
+      "matlab": "patworks.preprocessing.MeanFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "MedianFilter",
+      "matlab": "patworks.preprocessing.MedianFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "MetadataFunctionTransformer",
+      "matlab": "patworks.adaptation.MetadataFunctionTransformer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "ModifiedSincFilter",
+      "matlab": "patworks.preprocessing.ModifiedSincFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "NonNegativeClip",
+      "matlab": "patworks.preprocessing.NonNegativeClip",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "NorrisWilliamsDerivative",
+      "matlab": "patworks.preprocessing.NorrisWilliamsDerivative",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "OPLSFilter",
+      "matlab": "patworks.preprocessing.OPLSFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "OSC",
+      "matlab": "patworks.preprocessing.OSC",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "PLS",
+      "matlab": "patworks.regression.PLS",
+      "types": [
+        "regressor",
+        "transformer"
+      ]
+    },
+    {
+      "name": "PLSDA",
+      "matlab": "patworks.classification.PLSDA",
+      "types": [
+        "classifier",
+        "regressor",
+        "transformer"
+      ]
+    },
+    {
+      "name": "ParetoScaler",
+      "matlab": "patworks.preprocessing.ParetoScaler",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "PeakNormalizer",
+      "matlab": "patworks.preprocessing.PeakNormalizer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "PiecewiseDirectStandardization",
+      "matlab": "patworks.adaptation.PiecewiseDirectStandardization",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "PolynomialBaseline",
+      "matlab": "patworks.preprocessing.PolynomialBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "QResiduals",
+      "matlab": "patworks.outliers.QResiduals",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "RNV",
+      "matlab": "patworks.preprocessing.RNV",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "RangeNormalizer",
+      "matlab": "patworks.preprocessing.RangeNormalizer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "RangeSelector",
+      "matlab": "patworks.preprocessing.RangeSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ]
+    },
+    {
+      "name": "ReferenceBaseline",
+      "matlab": "patworks.preprocessing.ReferenceBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "RubberbandBaseline",
+      "matlab": "patworks.preprocessing.RubberbandBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SNV",
+      "matlab": "patworks.preprocessing.SNV",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SRSelector",
+      "matlab": "patworks.featureSelection.SRSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ]
+    },
+    {
+      "name": "SavGol",
+      "matlab": "patworks.preprocessing.SavGol",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "ScatterShift",
+      "matlab": "patworks.augmentation.ScatterShift",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SpectralSpaceTransform",
+      "matlab": "patworks.adaptation.SpectralSpaceTransform",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SpectrumScale",
+      "matlab": "patworks.augmentation.SpectrumScale",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "SplineBaseline",
+      "matlab": "patworks.preprocessing.SplineBaseline",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "StudentizedResiduals",
+      "matlab": "patworks.outliers.StudentizedResiduals",
+      "types": [
+        "outlier"
+      ]
+    },
+    {
+      "name": "VIPSelector",
+      "matlab": "patworks.featureSelection.VIPSelector",
+      "types": [
+        "transformer",
+        "selector"
+      ]
+    },
+    {
+      "name": "VectorNormalizer",
+      "matlab": "patworks.preprocessing.VectorNormalizer",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "WhittakerFilter",
+      "matlab": "patworks.preprocessing.WhittakerFilter",
+      "types": [
+        "transformer"
+      ]
+    },
+    {
+      "name": "XAxisInterpolator",
+      "matlab": "patworks.adaptation.XAxisInterpolator",
+      "types": [
+        "transformer"
+      ]
+    }
+  ],
+  "displays": [
+    {
+      "name": "DistancesPlot",
+      "matlab": "patworks.plotting.DistancesPlot"
+    },
+    {
+      "name": "ExplainedVariancePlot",
+      "matlab": "patworks.plotting.ExplainedVariancePlot"
+    },
+    {
+      "name": "FeatureSelectionPlot",
+      "matlab": "patworks.plotting.FeatureSelectionPlot"
+    },
+    {
+      "name": "LoadingsPlot",
+      "matlab": "patworks.plotting.LoadingsPlot"
+    },
+    {
+      "name": "PredictedVsActualPlot",
+      "matlab": "patworks.plotting.PredictedVsActualPlot"
+    },
+    {
+      "name": "QQPlot",
+      "matlab": "patworks.plotting.QQPlot"
+    },
+    {
+      "name": "ResidualDistributionPlot",
+      "matlab": "patworks.plotting.ResidualDistributionPlot"
+    },
+    {
+      "name": "ScoresPlot",
+      "matlab": "patworks.plotting.ScoresPlot"
+    },
+    {
+      "name": "SpectraPlot",
+      "matlab": "patworks.plotting.SpectraPlot"
+    },
+    {
+      "name": "YResidualsPlot",
+      "matlab": "patworks.plotting.YResidualsPlot"
+    }
+  ],
+  "functions": [
+    {
+      "name": "addConfidenceEllipse",
+      "matlab": "patworks.plotting.addConfidenceEllipse",
+      "pythonName": "add_confidence_ellipse"
+    },
+    {
+      "name": "addOffset",
+      "matlab": "patworks.adaptation.addOffset",
+      "pythonName": "add_offset"
+    },
+    {
+      "name": "annotatePoints",
+      "matlab": "patworks.plotting.annotatePoints",
+      "pythonName": "annotate_points"
+    },
+    {
+      "name": "calculateYLimForXLim",
+      "matlab": "patworks.plotting.calculateYLimForXLim",
+      "pythonName": "calculate_ylim_for_xlim"
+    },
+    {
+      "name": "checkMetadataFunction",
+      "matlab": "patworks.adaptation.checkMetadataFunction",
+      "pythonName": "check_metadata_function"
+    },
+    {
+      "name": "divideByReference",
+      "matlab": "patworks.adaptation.divideByReference",
+      "pythonName": "divide_by_reference"
+    },
+    {
+      "name": "getColorsFromLabels",
+      "matlab": "patworks.plotting.getColorsFromLabels",
+      "pythonName": "get_colors_from_labels"
+    },
+    {
+      "name": "isDisplayable",
+      "matlab": "patworks.plotting.isDisplayable",
+      "pythonName": "is_displayable"
+    },
+    {
+      "name": "scaleByFactor",
+      "matlab": "patworks.adaptation.scaleByFactor",
+      "pythonName": "scale_by_factor"
+    },
+    {
+      "name": "setupFigure",
+      "matlab": "patworks.plotting.setupFigure",
+      "pythonName": "setup_figure"
+    },
+    {
+      "name": "subtractReference",
+      "matlab": "patworks.adaptation.subtractReference",
+      "pythonName": "subtract_reference"
+    }
+  ],
+  "sourceDisplays": [
+    {
+      "name": "Display",
+      "module": "chemotools.plotting._base"
+    }
+  ],
+  "sourceFunctions": [
+    {
+      "name": "add_colorbar",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "add_confidence_ellipse",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": "patworks.plotting.addConfidenceEllipse"
+    },
+    {
+      "name": "add_confidence_lines",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "add_offset",
+      "module": "chemotools.adaptation.functions",
+      "nativePublicCallable": "patworks.adaptation.addOffset"
+    },
+    {
+      "name": "annotate_points",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": "patworks.plotting.annotatePoints"
+    },
+    {
+      "name": "apply_limits",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "apply_row_slices",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "apply_rows",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "calculate_decoded_spectrum",
+      "module": "chemotools.outliers._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "calculate_leverage",
+      "module": "chemotools.outliers._leverage",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "calculate_residual_spectrum",
+      "module": "chemotools.outliers._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "calculate_studentized_residuals",
+      "module": "chemotools.outliers._studentized_residuals",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "calculate_ylim_for_xlim",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": "patworks.plotting.calculateYLimForXLim"
+    },
+    {
+      "name": "check_metadata_function",
+      "module": "chemotools.adaptation.validation",
+      "nativePublicCallable": "patworks.adaptation.checkMetadataFunction"
+    },
+    {
+      "name": "compute_DtD_banded",
+      "module": "chemotools.utils._linear_algebra",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "compute_DtD_sparse",
+      "module": "chemotools.utils._linear_algebra",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_loadings_plot",
+      "module": "chemotools.inspector.helpers._loadings_variance",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_model_distances_plot",
+      "module": "chemotools.inspector.helpers._distances",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_predicted_vs_actual_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_preprocessing_step_plot",
+      "module": "chemotools.inspector.helpers._preprocessing",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_q_vs_y_residuals_plot",
+      "module": "chemotools.inspector.helpers._distances",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_qq_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_regression_distances_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_residual_distribution_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_scores_plot_multi_dataset",
+      "module": "chemotools.inspector.helpers._scores",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_scores_plot_single_dataset",
+      "module": "chemotools.inspector.helpers._scores",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_spectra_plots_multi_dataset",
+      "module": "chemotools.inspector.helpers._spectra",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_spectra_plots_single_dataset",
+      "module": "chemotools.inspector.helpers._spectra",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_variance_plot",
+      "module": "chemotools.inspector.helpers._loadings_variance",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_x_vs_y_scores_plots",
+      "module": "chemotools.inspector.helpers._scores",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "create_y_residual_plot",
+      "module": "chemotools.inspector.helpers._regression",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "deprecated_parameter_constraint",
+      "module": "chemotools._deprecation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "detect_categorical",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "divide_by_reference",
+      "module": "chemotools.adaptation.functions",
+      "nativePublicCallable": "patworks.adaptation.divideByReference"
+    },
+    {
+      "name": "ensure_axes",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_colors_from_labels",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": "patworks.plotting.getColorsFromLabels"
+    },
+    {
+      "name": "get_default_colormap",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_default_loadings_components",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_default_scores_components",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_model_parameters",
+      "module": "chemotools._validation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "get_xlabel_for_features",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "has_member",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "import_optional_dependency",
+      "module": "chemotools._optional",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "is_deprecated_parameter",
+      "module": "chemotools._deprecation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "is_displayable",
+      "module": "chemotools.plotting._base",
+      "nativePublicCallable": "patworks.plotting.isDisplayable"
+    },
+    {
+      "name": "normalize_components",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "normalize_datasets",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "parallel_map_reduce",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "prepare_annotations",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "prepare_color_values",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "resolve_renamed_parameter",
+      "module": "chemotools._deprecation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "row_chunks",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "row_slices",
+      "module": "chemotools._parallel",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "scale_by_factor",
+      "module": "chemotools.adaptation.functions",
+      "nativePublicCallable": "patworks.adaptation.scaleByFactor"
+    },
+    {
+      "name": "scatter_with_colormap",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "select_components",
+      "module": "chemotools.inspector.core.utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "set_default_axis_labels",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "setup_figure",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": "patworks.plotting.setupFigure"
+    },
+    {
+      "name": "split_figure_plot_kwargs",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "subtract_reference",
+      "module": "chemotools.adaptation.functions",
+      "nativePublicCallable": "patworks.adaptation.subtractReference"
+    },
+    {
+      "name": "validate_and_extract_model",
+      "module": "chemotools._validation",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "validate_data",
+      "module": "chemotools.plotting._utils",
+      "nativePublicCallable": null
+    },
+    {
+      "name": "whittaker_solver_factory",
+      "module": "chemotools.utils._whittaker_solvers",
+      "nativePublicCallable": null
+    }
+  ],
+  "adapterDifferences": [
+    "allEstimators preserves source estimator names and mixin filters, excluding native-only companions such as PCA.",
+    "allDisplays returns ten concrete native plot implementations; upstream's suffix filter returns only the abstract Display protocol.",
+    "allFunctions returns supported native public plotting/adaptation functions, excluding incidental Python implementation helpers, discovery itself, and datasets.",
+    "All discovery results are sorted N-by-2 cell arrays of names and constructor/function handles; discovery does not execute the callables."
+  ]
+}

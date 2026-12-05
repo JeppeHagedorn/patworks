@@ -1,0 +1,208 @@
+classdef SPORT
+    %SPORT - Combine ordered spectral preprocessings by SO-PLS
+    %   M = SPORT(VIEWS,Components=A) specifies one nonnegative
+    %   PLS component count per view ([] for raw spectra or an unfitted
+    %   transformer). FIT learns complementary score subspaces sequentially;
+    %   PREDICT returns total predictions and per-view additive contributions.
+    %
+    %   See also PLS, MultiBlockRegressor, patworks.Pipeline
+
+    properties (SetAccess = private)
+        Views = {}                % Unfitted preprocessing specifications
+        Components = []           % Requested component counts in view order
+        FittedViews = {}          % Preprocessing learned from calibration
+        BlockMeans = {}           % Training means in each view's units
+        PriorScoreCoefficients = {} % Earlier scores to current block
+        Models = {}               % Centered PLS models of residual blocks
+        ComponentsFitted = []     % Retained stable counts, including zeros
+        FeatureSchema = []        % Fitted physical feature identities
+        YMean = []                % Intercept common to all views
+        NumFeaturesIn = 0
+        NumFeaturesOut = 1
+        NumTargets = 1
+        IsFitted = false
+    end
+
+    methods
+        function obj = SPORT(views, options)
+            arguments
+                views cell {mustBeVector,mustBeNonempty} = {[]}
+                options.Components {mustBeNumeric,mustBeReal,mustBeInteger,mustBeNonnegative,mustBeFinite} = []
+            end
+            obj.Views = reshape(views, 1, []);
+            for k = 1:numel(views)
+                if ~isequal(views{k}, [])
+                    patworks.regression.internal.validateSpectralView(views{k});
+                end
+            end
+            counts = options.Components;
+            if isempty(counts)
+                counts = ones(size(obj.Views));
+            end
+            if ~isvector(counts) || numel(counts) ~= numel(views)
+                error('patworks:regression:SPORTComponents', ...
+                    'Specify one component count per preprocessing view.');
+            end
+            obj.Components = double(reshape(counts, 1, []));
+        end
+
+        function obj = fit(obj, X, y, options)
+            %fit - Calibrate ordered views on the same training specimens
+            arguments
+                obj (1,1) patworks.regression.SPORT
+                X
+                y
+                options.Metadata (1,1) struct = struct()
+            end
+            X = patworks.internal.matrix(X);
+            [n, obj.NumFeaturesIn] = size(X);
+            if n < 2
+                error('patworks:regression:SPORTSamples', 'Supply at least two training specimens.');
+            end
+            y = patworks.regression.internal.responseMatrix(y, n, 1);
+
+            obj.FeatureSchema = [];
+            if any(isfield(options.Metadata, {'XAxis', 'FeatureNames'}))
+                obj.FeatureSchema = patworks.io.FeatureSchema().fit(X, Metadata=options.Metadata);
+            end
+
+            count = numel(obj.Views);
+            obj.FittedViews = cell(1, count);
+            obj.BlockMeans = cell(1, count);
+            obj.PriorScoreCoefficients = cell(1, count);
+            obj.Models = cell(1, count);
+            obj.ComponentsFitted = zeros(1, count);
+            obj.YMean = mean(y);
+            if all(y == y(1))
+                obj.YMean = y(1);
+            end
+
+            residual = y - obj.YMean;
+            responseFloor = n * eps * norm(residual);
+            scores = zeros(n, min(n - 1, sum(obj.Components)));
+            used = 0;
+
+            for k = 1:count
+                if obj.Components(k) == 0 || used == n - 1 || norm(residual) <= responseFloor
+                    continue
+                end
+                block = X;
+                if ~isempty(obj.Views{k})
+                    [block, obj.FittedViews{k}] = obj.Views{k}.fitTransform(X, y, Metadata=options.Metadata);
+                    block = patworks.internal.matrix(block);
+                    if size(block, 1) ~= n
+                        error('patworks:regression:SPORTViewRows', ...
+                            'Every preprocessing view must preserve specimens.');
+                    end
+                end
+
+                p = size(block, 2);
+                if obj.Components(k) > min(n - 1, p)
+                    error('patworks:regression:TooManyComponents', ...
+                        'Requested components exceed the centered dimensions of view %d.', k);
+                end
+
+                center = mean(block, 1);
+                fixed = all(block == block(1, :), 1);
+                center(fixed) = block(1, fixed);
+                obj.BlockMeans{k} = center;
+                block = block - center;
+                blockFloor = max(n, p) * eps * norm(block, 'fro');
+
+                previous = scores(:, 1:used);
+                adjustment = previous \ block;
+                obj.PriorScoreCoefficients{k} = adjustment;
+                block = block - previous * adjustment;
+                if norm(block, 'fro') <= blockFloor
+                    continue
+                end
+
+                requested = min(obj.Components(k), n - 1 - used);
+                model = patworks.regression.PLS( ...
+                    NumComponents=requested, Scale=false).fit(block, residual);
+                retained = model.MaxStableComponents;
+                if retained == 0
+                    continue
+                end
+
+                obj.Models{k} = model;
+                obj.ComponentsFitted(k) = retained;
+                scores(:, used + (1:retained)) = model.XScores(:, 1:retained);
+                used = used + retained;
+                residual = residual - model.predict(block);
+            end
+            obj.IsFitted = true;
+        end
+
+        function [y, contributions] = predict(obj, X, options)
+            %predict - Predict using the stored centers and score projections
+            arguments
+                obj (1,1) patworks.regression.SPORT
+                X
+                options.Metadata (1,1) struct = struct()
+            end
+            if ~obj.IsFitted
+                error('patworks:NotFitted', 'Fit the SPORT model first.');
+            end
+            X = patworks.internal.matrix(X);
+            if size(X, 2) ~= obj.NumFeaturesIn
+                error('patworks:FeatureMismatch', 'Input feature count changed.');
+            end
+            if ~isempty(obj.FeatureSchema)
+                X = obj.FeatureSchema.transform(X, Metadata=options.Metadata);
+            end
+
+            n = size(X, 1);
+            scores = zeros(n, sum(obj.ComponentsFitted));
+            contributions = zeros(n, numel(obj.Views));
+            used = 0;
+            for k = find(obj.ComponentsFitted > 0)
+                block = X;
+                if ~isempty(obj.FittedViews{k})
+                    block = obj.FittedViews{k}.transform(X, Metadata=options.Metadata);
+                end
+                block = block - obj.BlockMeans{k} - scores(:, 1:used) * obj.PriorScoreCoefficients{k};
+                model = obj.Models{k};
+                contributions(:, k) = model.predict(block);
+                retained = obj.ComponentsFitted(k);
+                nextScores = model.transform(block);
+                scores(:, used + (1:retained)) = nextScores(:, 1:retained);
+                used = used + retained;
+            end
+            y = obj.YMean + sum(contributions, 2);
+        end
+
+        function data = diagnostics(obj, X, y, options)
+            %diagnostics - Return predictions, per-view contributions, residuals, and metrics
+            arguments
+                obj (1,1) patworks.regression.SPORT
+                X
+                y = []
+                options.Metadata (1,1) struct = struct()
+            end
+            [prediction, contributions] = obj.predict(X, Metadata=options.Metadata);
+            data = struct('Predictions', prediction, 'Contributions', contributions, ...
+                'Residuals', [], 'Metrics', []);
+            if ~isempty(y)
+                y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), 1);
+                data.Residuals = y - prediction;
+                data.Metrics = patworks.regression.internal.predictionMetrics(y, prediction);
+            end
+        end
+
+        function value = score(obj, X, y, options)
+            %score - Calculate R-squared on independent predictions
+            arguments
+                obj
+                X
+                y
+                options.Metadata (1,1) struct = struct()
+                options.SampleWeights = []
+            end
+            prediction = obj.predict(X, Metadata=options.Metadata);
+            y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), 1);
+            value = patworks.metrics.r2(y, prediction, ...
+                SampleWeights=options.SampleWeights, VectorAsSamples=false);
+        end
+    end
+end

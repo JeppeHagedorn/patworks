@@ -1,0 +1,299 @@
+function result = runCVFolds(template, X, y, options, imputer)
+    %runCVFolds - Evaluate ordinary and missing-data models on identical folds
+    %   A supplied imputer learns its replacement values inside each fold.
+    %   Both entry points use the same scorer, seeds, and aggregation.
+
+    serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
+    isFactory = isa(template, 'function_handle');
+    if ~isFactory
+        patworks.modelSelection.internal.validateEstimator(template);
+    end
+    sampleCount = size(X, 1);
+    y = validateResponses(y, sampleCount);
+    [splits, coverage, foldIDs, foldValues] = patworks.modelSelection.internal.resolveSplits( ...
+        options.Splits, options.FoldIDs, sampleCount);
+    patworks.modelSelection.internal.checkSplitGroups(splits, options.Groups, sampleCount);
+
+    weights = validateWeights(options.SampleWeights, sampleCount);
+    scorer = validateScorer(options.Scoring, options.Aggregation);
+    sampleNames = patworks.modelSelection.internal.sliceMetadata( ...
+        options.Metadata, options.SampleMetadata, [], sampleCount);
+
+    numberOfFolds = numel(splits);
+    originalStream = RandStream.getGlobalStream;
+    originalState = originalStream.State;
+    restoreCaller = onCleanup(@() restoreStream(originalStream, originalState));
+
+    taskName = "cross-validation folds";
+    if ~isempty(imputer)
+        taskName = "imputed cross-validation folds";
+    end
+    jobs = options.NJobs;
+    preserveSharedStream = (ischar(jobs) || isstring(jobs)) && ~isFactory && ...
+        ~patworks.internal.isParallelWorker() && ~hasIndependentAugmentation(template);
+    if preserveSharedStream
+        jobs = 1;
+        sharedStreamScope = patworks.internal.serialExecutionScope(jobs); %#ok<NASGU>
+    end
+    execution = patworks.internal.parallelPlan(numberOfFolds, ...
+        NJobs=jobs, WorkEstimate=numel(X) * numberOfFolds, TaskName=taskName);
+    if preserveSharedStream
+        execution.NJobsRequested = "auto";
+        execution.Reason = "shared-augmentation-stream";
+    end
+
+    independentStreams = execution.Method == "parallel" || patworks.internal.isParallelWorker();
+    if independentStreams && ~isFactory
+        requireIndependentAugmentation(template);
+    end
+
+    shared = patworks.internal.poolConstant( ...
+        struct('X', X, 'Y', {y}, 'Splits', splits, 'Options', options, ...
+        'SampleNames', {sampleNames}, 'Weights', weights), execution);
+    tasks = patworks.internal.executeTasks( ...
+        @(fold) evaluateFold(template, isFactory, shared.Value.X, shared.Value.Y, ...
+            shared.Value.Splits, fold, shared.Value.Options, ...
+            shared.Value.SampleNames, shared.Value.Weights, scorer, ...
+            independentStreams, imputer), ...
+        execution);
+
+    result = assembleCVResult( ...
+        tasks, splits, coverage, foldIDs, foldValues, scorer, execution, ...
+        sampleCount, options, imputer);
+    result = patworks.modelSelection.internal.finalizeCVScore( ...
+        result, splits, y, weights, options.Aggregation);
+    result.Groups = options.Groups(:);
+    clear restoreCaller
+end
+
+function weights = validateWeights(weights, sampleCount)
+    if isempty(weights)
+        return
+    end
+    if ~isnumeric(weights) || ~isreal(weights) || ~isvector(weights) || ...
+            numel(weights) ~= sampleCount || any(~isfinite(weights(:)) | weights(:) < 0) || ...
+            ~any(weights(:) > 0)
+        error('patworks:modelSelection:InvalidWeights', ...
+            'SampleWeights must be finite nonnegative row weights with positive sum.');
+    end
+    weights = double(weights(:));
+    if ~isfinite(sum(weights))
+        error('patworks:modelSelection:InvalidWeights', ...
+            'SampleWeights must have a finite positive sum.');
+    end
+end
+
+function scorer = validateScorer(scorer, aggregation)
+    if aggregation == "pooled" && ~isa(scorer, 'function_handle') && strcmpi(scorer, 'model')
+        error('patworks:modelSelection:PooledModelScore', ...
+            'Choose a named metric or callback for pooled scoring across fitted models.');
+    end
+    if ~isa(scorer, 'function_handle')
+        if ~(ischar(scorer) && isrow(scorer) || isstring(scorer) && isscalar(scorer))
+            error('patworks:modelSelection:InvalidScoring', 'Supply a metric name or callback.');
+        end
+        if ~strcmpi(scorer, 'model')
+            patworks.metrics.definition(scorer);
+        end
+    end
+end
+
+function result = assembleCVResult( ...
+        tasks, splits, coverage, foldIDs, foldValues, scorer, execution, ...
+        sampleCount, options, imputer)
+    numberOfFolds = numel(splits);
+    isPartition = all(coverage == 1);
+    result = struct( ...
+        'OutOfFoldPredictions', [], 'FoldScores', zeros(numberOfFolds, 1), ...
+        'MeanScore', NaN, 'FoldIDs', foldIDs, 'FoldValues', foldValues, ...
+        'FittedModels', {{}}, 'TrainIndices', {{}}, 'TestIndices', {{}}, ...
+        'SplitPredictions', {cell(numberOfFolds, 1)}, 'TestCounts', coverage, ...
+        'IsPartition', isPartition, 'Scoring', scorer, 'Execution', execution);
+    if ~isempty(imputer)
+        result.FittedImputers = {};
+        if options.ReturnModels
+            result.FittedImputers = cell(numberOfFolds, 1);
+        end
+    end
+    if options.ReturnModels
+        result.FittedModels = cell(numberOfFolds, 1);
+    end
+    if options.ReturnIndices
+        result.TrainIndices = cell(numberOfFolds, 1);
+    end
+    if options.ReturnIndices || ~isPartition
+        result.TestIndices = cell(numberOfFolds, 1);
+    end
+
+    for fold = 1:numberOfFolds
+        trainRows = splits(fold).TrainIndices;
+        testRows = splits(fold).TestIndices;
+        predictions = tasks{fold}.Predictions;
+        result.SplitPredictions{fold} = predictions;
+        if isPartition
+            if fold == 1
+                result.OutOfFoldPredictions = repmat(predictions(1, :), sampleCount, 1);
+            elseif size(predictions, 2) ~= size(result.OutOfFoldPredictions, 2)
+                error('patworks:modelSelection:PredictionSize', ...
+                    'All folds must predict the same number of response columns.');
+            end
+            result.OutOfFoldPredictions(testRows, :) = predictions;
+        end
+        result.FoldScores(fold) = tasks{fold}.Score;
+        if options.ReturnModels
+            result.FittedModels{fold} = tasks{fold}.Fitted;
+            if ~isempty(imputer)
+                result.FittedImputers{fold} = tasks{fold}.Imputer;
+            end
+        end
+        if options.ReturnIndices
+            result.TrainIndices{fold} = trainRows;
+        end
+        if options.ReturnIndices || ~isPartition
+            result.TestIndices{fold} = testRows;
+        end
+    end
+    result.MeanScore = mean(result.FoldScores);
+end
+
+function result = evaluateFold( ...
+        template, isFactory, X, y, splits, fold, options, names, weights, scorer, independentStreams, imputer)
+    original = RandStream.getGlobalStream;
+    state = original.State;
+    cleanup = onCleanup(@() restoreStream(original, state));
+    seed = mod(double(options.Seed) + fold - 1, 4294967296);
+    RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
+
+    trainRows = splits(fold).TrainIndices;
+    testRows = splits(fold).TestIndices;
+    trainingMetadata = patworks.modelSelection.internal.sliceMetadata( ...
+        options.Metadata, options.SampleMetadata, trainRows, names);
+    testMetadata = patworks.modelSelection.internal.sliceMetadata( ...
+        options.Metadata, options.SampleMetadata, testRows, names);
+
+    trainX = X(trainRows, :);
+    testX = X(testRows, :);
+    if ~isempty(imputer)
+        fittedImputer = imputer.fit(trainX);
+        trainX = fittedImputer.transform(trainX);
+        testX = fittedImputer.transform(testX);
+        % Model/factory draws use the fold seed independently of imputation
+        RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
+    end
+
+    current = template;
+    if isFactory
+        current = template();
+        patworks.modelSelection.internal.validateEstimator(current, true);
+        if independentStreams
+            requireIndependentAugmentation(current);
+        end
+    end
+    fitted = current.fit(trainX, y(trainRows, :), Metadata=trainingMetadata);
+    predicted = fitted.predict(testX, Metadata=testMetadata);
+    if ~ismatrix(predicted) || size(predicted, 1) ~= numel(testRows)
+        error('patworks:modelSelection:PredictionSize', ...
+            'Each prediction must have one row per test sample.');
+    end
+
+    value = scoreFold(fitted, testX, y(testRows, :), predicted, testMetadata, ...
+        weights, testRows, scorer, options.Aggregation);
+    result = struct('Predictions', {predicted}, 'Score', value, 'Fitted', []);
+    if options.ReturnModels
+        result.Fitted = fitted;
+        if ~isempty(imputer)
+            result.Imputer = fittedImputer;
+        end
+    end
+    clear cleanup
+end
+
+function value = scoreFold(fitted, testX, truth, predicted, testMetadata, weights, testRows, scorer, aggregation)
+    foldWeights = [];
+    zeroWeight = false;
+    if ~isempty(weights)
+        foldWeights = weights(testRows);
+        zeroWeight = ~any(foldWeights > 0);
+        if aggregation ~= "pooled" && zeroWeight
+            error('patworks:modelSelection:InvalidWeights', ...
+                'Every test split needs positive total weight.');
+        end
+    end
+    if zeroWeight
+        value = NaN;
+    elseif isa(scorer, 'function_handle')
+        if isempty(foldWeights)
+            value = scorer(truth, predicted);
+        else
+            value = scorer(truth, predicted, foldWeights);
+        end
+    elseif strcmpi(scorer, 'model')
+        value = patworks.internal.scoreEstimator(fitted, testX, truth, testMetadata, foldWeights);
+    else
+        value = patworks.metrics.evaluate(truth, predicted, ...
+            Metric=scorer, SampleWeights=foldWeights, VectorAsSamples=false);
+    end
+    legacyUndefined = ~isa(scorer, 'function_handle') && strcmpi(scorer, 'model') && ...
+        isnumeric(value) && isscalar(value) && isnan(value);
+    if ~isnumeric(value) || ~isreal(value) || ~isscalar(value) || ...
+            (~isfinite(value) && ~legacyUndefined && ~(aggregation == "pooled" && isnan(value)))
+        error('patworks:modelSelection:InvalidScore', ...
+            'Scoring must return a finite real numeric scalar.');
+    end
+end
+
+function requireIndependentAugmentation(value)
+    if ~hasIndependentAugmentation(value)
+        error('patworks:modelSelection:UnseededParallelEstimator', ...
+            ['Parallel cross-validation augmenters require integer RandomState ' ...
+             'seeds. Use NJobs=1 for shared or default native streams.']);
+    end
+end
+
+function independent = hasIndependentAugmentation(value)
+    independent = true;
+    if ~isobject(value)
+        return
+    end
+    if isa(value, 'patworks.augmentation.Augmenter')
+        seed = value.RandomState;
+        independent = isnumeric(seed) && isreal(seed) && isscalar(seed) && ...
+            isfinite(seed) && seed >= 0 && seed <= 4294967295 && fix(seed) == seed;
+    elseif isa(value, 'patworks.Pipeline')
+        independent = all(cellfun(@hasIndependentAugmentation, value.Steps));
+    elseif isa(value, 'patworks.compose.ColumnTransformer')
+        independent = all(cellfun(@hasIndependentAugmentation, value.Branches(:, 2)));
+    end
+    if independent && isprop(value, 'Preprocessing') && isa(value.Preprocessing, 'patworks.Transformer')
+        independent = hasIndependentAugmentation(value.Preprocessing);
+    end
+end
+
+function restoreStream(stream, state)
+    RandStream.setGlobalStream(stream);
+    stream.State = state;
+end
+
+function y = validateResponses(y, count)
+    accepted = isnumeric(y) || islogical(y) || isstring(y) || ...
+        iscellstr(y) || iscategorical(y);
+    if ~accepted || isempty(y) || ~ismatrix(y)
+        error('patworks:modelSelection:ResponseSize', ...
+            'Y must contain numeric responses or supported class labels.');
+    end
+    if isvector(y) && numel(y) == count
+        y = y(:);
+    end
+    if size(y, 1) ~= count
+        error('patworks:modelSelection:ResponseSize', ...
+            'Y must contain one row per sample.');
+    end
+    if isnumeric(y)
+        mustBeReal(y);
+        mustBeFinite(y);
+    elseif iscategorical(y) && any(isundefined(y), 'all')
+        error('patworks:modelSelection:ResponseSize', 'Class labels cannot be undefined.');
+    elseif isstring(y) && any(ismissing(y), 'all')
+        error('patworks:modelSelection:ResponseSize', 'Class labels cannot be missing.');
+    end
+end

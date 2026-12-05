@@ -1,0 +1,311 @@
+function result = nestedValidate(searchFcn, X, y, options)
+    %nestedValidate - Evaluate a complete search on independent outer folds
+    %   RESULT = nestedValidate(SEARCH, X, Y, OuterSplits=S) calls
+    %   SEARCH(XTRAIN, YTRAIN, INNERSPLITS, CONTEXT) independently on each
+    %   outer training fold, evaluating BestEstimator strictly on held-out
+    %   outer test samples without leakage.
+    %
+    %   See also gridSearch, plsPathSearch, intervalPLSSearch, makeSplits
+
+    arguments
+        searchFcn (1,1) {mustBeA(searchFcn, 'function_handle')}
+        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+        y
+        options.OuterSplits = []
+        options.NumInnerFolds (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeGreaterThanOrEqual(options.NumInnerFolds, 2)} = 3
+        options.InnerSplitsFcn = []
+        options.InnerDesign (1,1) struct = struct()
+        options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
+        options.Groups = []
+        options.Scoring = "rmse"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "mean-fold"
+        options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+        options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
+        options.SampleWeights = []
+        options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+    end
+
+    serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
+    X = patworks.internal.matrix(X);
+    n = size(X, 1);
+    if isvector(y) && numel(y) == n
+        y = y(:);
+    end
+    if ~ismatrix(y) || size(y, 1) ~= n || isempty(y)
+        error('patworks:modelSelection:ResponseSize', 'Y must have one row per sample.');
+    end
+    validateInnerDesignOptions(options, n);
+
+    [outer, coverage] = patworks.modelSelection.internal.validateSplits(options.OuterSplits, n);
+    groupCodes = patworks.modelSelection.internal.splitLabelCodes( ...
+        options.Groups, n, 'Groups', 'patworks:modelSelection:NestedGroups');
+    ensureGroupSeparation(outer, groupCodes);
+    sampleNames = patworks.modelSelection.internal.sliceMetadata( ...
+        options.Metadata, options.SampleMetadata, [], n);
+
+    weights = options.SampleWeights;
+    if ~isempty(weights)
+        weights = patworks.metrics.internal.weights(weights, n);
+    end
+    if ~isa(options.Scoring, 'function_handle')
+        patworks.metrics.definition(options.Scoring);
+    end
+
+    originalStream = RandStream.getGlobalStream;
+    originalState = originalStream.State;
+    restoreCaller = onCleanup(@() restoreStream(originalStream, originalState));
+
+    foldCount = numel(outer);
+    execution = patworks.internal.parallelPlan(foldCount, ...
+        NJobs=options.NJobs, ...
+        WorkEstimate=numel(X) * foldCount * double(options.NumInnerFolds), ...
+        TaskName="nested-validation outer folds");
+    tasks = patworks.internal.executeTasks( ...
+        @(fold) evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNames, weights, groupCodes), ...
+        execution);
+
+    searches = cell(foldCount, 1);
+    localSplits = cell(foldCount, 1);
+    originalSplits = cell(foldCount, 1);
+    predictions = cell(foldCount, 1);
+    truths = cell(foldCount, 1);
+    testRows = cell(foldCount, 1);
+    foldScores = zeros(foldCount, 1);
+    pooledWeights = cell(foldCount, 1);
+
+    for fold = 1:foldCount
+        test = outer(fold).TestIndices;
+        localSplits{fold} = tasks{fold}.Inner;
+        originalSplits{fold} = tasks{fold}.MappedInner;
+        foldScores(fold) = tasks{fold}.Score;
+        searches{fold} = tasks{fold}.Search;
+        predictions{fold} = tasks{fold}.Predictions;
+        truths{fold} = y(test, :);
+        testRows{fold} = test;
+        if ~isempty(weights)
+            pooledWeights{fold} = weights(test);
+        end
+    end
+
+    allPredictions = vertcat(predictions{:});
+    allTruth = vertcat(truths{:});
+    allRows = vertcat(testRows{:});
+    allWeights = vertcat(pooledWeights{:});
+    outOfFold = [];
+    if all(coverage == 1)
+        outOfFold = repmat(allPredictions(1, :), n, 1);
+        outOfFold(allRows, :) = allPredictions;
+    end
+
+    pooledScore = scoreOuter(options.Scoring, allTruth, allPredictions, allWeights, false);
+    finalScore = mean(foldScores);
+    if options.Aggregation == "pooled"
+        finalScore = pooledScore;
+    end
+
+    result = struct( ...
+        'Searches', {searches}, 'OuterSplits', outer, ...
+        'InnerSplitsLocal', {localSplits}, 'InnerSplitsOriginal', {originalSplits}, ...
+        'SplitPredictions', {predictions}, 'FoldScores', foldScores, ...
+        'MeanScore', mean(foldScores), 'PooledScore', pooledScore, ...
+        'PooledPredictions', {allPredictions}, 'PooledTruth', {allTruth}, ...
+        'PooledSampleIndices', allRows, 'OutOfFoldPredictions', {outOfFold}, ...
+        'TestCounts', coverage, 'IsPartition', all(coverage == 1), ...
+        'Scoring', options.Scoring, 'Execution', execution, ...
+        'PooledWeights', allWeights, 'Groups', {options.Groups(:)}, ...
+        'Aggregation', options.Aggregation, 'Score', finalScore);
+    clear restoreCaller
+end
+
+function validateInnerDesignOptions(options, n)
+    if ~isempty(options.InnerSplitsFcn) && ...
+            ~(isa(options.InnerSplitsFcn, 'function_handle') && isscalar(options.InnerSplitsFcn))
+        error('patworks:modelSelection:NestedInnerFactory', ...
+            'InnerSplitsFcn must be empty or one function handle.');
+    end
+    designFields = fieldnames(options.InnerDesign);
+    if ~isempty(designFields) && ~isempty(options.InnerSplitsFcn)
+        error('patworks:modelSelection:NestedInnerDesign', ...
+            'Choose InnerDesign or InnerSplitsFcn.');
+    end
+    if any(ismember(designFields, {'Groups', 'Seed'}))
+        error('patworks:modelSelection:NestedInnerDesign', ...
+            'Set Groups and Seed on nestedValidate so both levels use the same independent units.');
+    end
+    for field = ["Labels", "FoldIDs"]
+        if isfield(options.InnerDesign, field)
+            values = options.InnerDesign.(field);
+            if ~isempty(values) && (~isvector(values) || numel(values) ~= n)
+                error('patworks:modelSelection:NestedInnerDesign', ...
+                    'InnerDesign.%s needs one value per original row.', field);
+            end
+        end
+    end
+end
+
+function result = evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNames, weights, groupCodes)
+    original = RandStream.getGlobalStream;
+    state = original.State;
+    cleanup = onCleanup(@() restoreStream(original, state));
+    seed = mod(double(options.Seed) + fold - 1, 4294967296);
+    RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
+
+    train = outer(fold).TrainIndices;
+    test = outer(fold).TestIndices;
+    trainSampleMeta = patworks.modelSelection.internal.sliceMetadata( ...
+        struct(), options.SampleMetadata, train, sampleNames);
+    context = struct( ...
+        'Metadata', options.Metadata, ...
+        'SampleMetadata', trainSampleMeta, ...
+        'SampleWeights', [], ...
+        'Groups', [], ...
+        'TrainIndices', train, ...
+        'Seed', seed, ...
+        'FoldIndex', fold);
+    if ~isempty(weights)
+        context.SampleWeights = weights(train);
+    end
+    if ~isempty(groupCodes)
+        context.Groups = groupCodes(train);
+    end
+
+    inner = buildInnerSplits(X, y, train, context, seed, options);
+    ensureGroupSeparation(inner, context.Groups);
+    mapped = inner;
+    for index = 1:numel(inner)
+        mapped(index).TrainIndices = train(inner(index).TrainIndices);
+        mapped(index).TestIndices = train(inner(index).TestIndices);
+        if isfield(inner, 'GapIndices')
+            mapped(index).GapIndices = train(inner(index).GapIndices);
+        end
+    end
+
+    selected = searchFcn(X(train, :), y(train, :), inner, context);
+    fitted = selectedEstimator(selected);
+    testMeta = patworks.modelSelection.internal.sliceMetadata( ...
+        options.Metadata, options.SampleMetadata, test, sampleNames);
+    if isempty(fieldnames(testMeta))
+        predicted = fitted.predict(X(test, :));
+    else
+        predicted = fitted.predict(X(test, :), Metadata=testMeta);
+    end
+    if ~ismatrix(predicted) || size(predicted, 1) ~= numel(test) || size(predicted, 2) ~= size(y, 2)
+        error('patworks:modelSelection:PredictionSize', ...
+            'Outer predictions must match the held-out response shape.');
+    end
+
+    scoringWeights = [];
+    if ~isempty(weights)
+        scoringWeights = weights(test);
+    end
+    if options.Aggregation == "pooled" && ~isempty(scoringWeights) && ~any(scoringWeights > 0)
+        value = NaN;
+    else
+        value = scoreOuter(options.Scoring, y(test, :), predicted, scoringWeights, ...
+            options.Aggregation == "pooled");
+    end
+    result = struct( ...
+        'Search', selected, ...
+        'Predictions', {predicted}, ...
+        'Inner', inner, ...
+        'MappedInner', mapped, ...
+        'Score', value);
+    clear cleanup
+end
+
+function inner = buildInnerSplits(X, y, train, context, seed, options)
+    if ~isempty(options.InnerSplitsFcn)
+        inner = options.InnerSplitsFcn(X(train, :), y(train, :), context);
+        inner = patworks.modelSelection.internal.validateSplits(inner, numel(train));
+        return
+    end
+    unitCount = numel(train);
+    if ~isempty(context.Groups)
+        unitCount = numel(unique(context.Groups));
+    end
+    if unitCount < 2
+        error('patworks:modelSelection:NestedInnerSamples', ...
+            'Every outer training set needs at least two samples/groups.');
+    end
+
+    design = options.InnerDesign;
+    method = "kfold";
+    if isfield(design, 'Method')
+        method = string(design.Method);
+    end
+    sequence = (1:numel(train)).';
+    if any(method == ["time", "group-time", "contiguous", "venetian"])
+        [~, sequence] = sort(train);
+    end
+    for field = ["Labels", "FoldIDs"]
+        if isfield(design, field) && ~isempty(design.(field))
+            values = design.(field);
+            design.(field) = values(train(sequence));
+        end
+    end
+    if ~isfield(design, 'NumFolds') && ~any(method == ["loo", "predefined"])
+        design.NumFolds = min(double(options.NumInnerFolds), unitCount);
+    end
+    if ~isempty(context.Groups) && method ~= "time"
+        design.Groups = context.Groups(sequence);
+    end
+    design.Seed = seed;
+    args = namedargs2cell(design);
+    inner = patworks.modelSelection.makeSplits(numel(train), args{:});
+    for index = 1:numel(inner)
+        inner(index).TrainIndices = sequence(inner(index).TrainIndices);
+        inner(index).TestIndices = sequence(inner(index).TestIndices);
+        if isfield(inner, 'GapIndices')
+            inner(index).GapIndices = sequence(inner(index).GapIndices);
+        end
+    end
+end
+
+function restoreStream(stream, state)
+    RandStream.setGlobalStream(stream);
+    stream.State = state;
+end
+
+function fitted = selectedEstimator(result)
+    valid = isstruct(result) && isscalar(result) && isfield(result, 'BestEstimator');
+    if valid
+        fitted = result.BestEstimator;
+        valid = isobject(fitted) && isscalar(fitted) && ~isa(fitted, 'handle') && ...
+            ismethod(fitted, 'predict') && isprop(fitted, 'IsFitted') && ...
+            isscalar(fitted.IsFitted) && isequal(fitted.IsFitted, true);
+    end
+    if ~valid
+        error('patworks:modelSelection:NestedSearchResult', ...
+            'Search must return a scalar structure with a fitted value BestEstimator.');
+    end
+end
+
+function ensureGroupSeparation(splits, codes)
+    if isempty(codes)
+        return
+    end
+    for index = 1:numel(splits)
+        if ~isempty(intersect(codes(splits(index).TrainIndices), codes(splits(index).TestIndices)))
+            error('patworks:modelSelection:NestedGroupLeakage', ...
+                'Training and validation rows must not share a group at either level.');
+        end
+    end
+end
+
+function value = scoreOuter(scoring, truth, prediction, weights, allowUndefined)
+    if isa(scoring, 'function_handle')
+        if isempty(weights)
+            value = scoring(truth, prediction);
+        else
+            value = scoring(truth, prediction, weights);
+        end
+    else
+        value = patworks.metrics.evaluate(truth, prediction, ...
+            Metric=scoring, SampleWeights=weights, VectorAsSamples=false);
+    end
+    if ~isnumeric(value) || ~isreal(value) || ~isscalar(value) || ...
+            (~isfinite(value) && ~(allowUndefined && isnan(value)))
+        error('patworks:modelSelection:InvalidScore', ...
+            'Outer scoring must return one finite real numeric scalar.');
+    end
+end

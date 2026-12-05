@@ -1,0 +1,134 @@
+classdef MonteCarloSuiteTest < matlab.unittest.TestCase
+    %MonteCarloSuiteTest - Verify Phase 3 MCMC, MC QbD Design Space, uncertainty propagation, MCCV, and bootstrap extensions
+
+    methods (TestClassSetup)
+        function addProject(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (Test)
+        function bayesianCLSRecoversSimplexMixtureWithLinearBaselineDrift(testCase)
+            stream = RandStream('mt19937ar', 'Seed', 3101);
+            p = 400;
+            grid = linspace(-1, 1, p);
+            S = [exp(-((grid + 0.4)/0.18).^2); ...
+                 exp(-((grid - 0.0)/0.22).^2); ...
+                 exp(-((grid - 0.45)/0.16).^2)];
+            trueC = [0.55 0.30 0.15; 0.10 0.25 0.65];
+            drift = [0.25 + 0.15*grid; -0.10 + 0.20*grid];
+            X = trueC * S + drift + 0.008 * randn(stream, 2, p);
+
+            res = patworks.regression.bayesianCLS(X, S, Constraint="simplex", ...
+                BaselineOrder=1, NumDraws=600, NumWarmup=250, NumChains=3, Seed=42, NJobs=1);
+
+            testCase.verifyEqual(sum(res.PosteriorMean, 2), [1; 1], AbsTol=1e-12);
+            testCase.verifyTrue(all(res.CredibleLower(:) >= 0 & res.CredibleUpper(:) <= 1));
+            testCase.verifyEqual(res.PosteriorMean, trueC, AbsTol=0.025);
+            testCase.verifyTrue(all(res.CredibleLower <= trueC & trueC <= res.CredibleUpper, 'all'));
+            testCase.verifyTrue(all(res.Diagnostics.SplitRHat(:) < 1.10));
+            testCase.verifyTrue(all(res.Diagnostics.ESS(:) > 50));
+        end
+
+        function designSpaceMCAndPlotCaptureJointMultiCQACompliance(testCase)
+            stream = RandStream('mt19937ar', 'Seed', 3102);
+            schema = patworks.doe.FactorSchema(["Temperature","Speed"], ...
+                Bounds=[50 90; 100 300], Units=["degC","rpm"]);
+            [T, Sp] = meshgrid(linspace(50, 90, 5), linspace(100, 300, 5));
+            runs = table(T(:), Sp(:), 'VariableNames', {'Temperature','Speed'});
+            % CQA 1 centered optimal around (70, 200); CQA 2 increases with Temperature
+            y1 = 98 - 0.015*(runs.Temperature - 70).^2 - 0.0004*(runs.Speed - 200).^2 + 0.25*randn(stream, 25, 1);
+            y2 = 0.8 + 0.03*(runs.Temperature - 50) + 0.08*randn(stream, 25, 1);
+            rsm = patworks.doe.ResponseSurfaceModel(schema, runs, [y1 y2], Model="quadratic");
+
+            ds = patworks.doe.designSpaceMC(rsm, [95 102; 0.5 1.7], ...
+                GridSize=25, NumSimulations=2000, MinProbability=0.90, ...
+                ResponseNames=["Assay","Impurity"], Seed=77);
+
+            testCase.verifySize(ds.JointProbability, [25 25]);
+            testCase.verifyGreaterThan(ds.DesignSpaceFraction, 0.05);
+            testCase.verifyLessThan(ds.DesignSpaceFraction, 0.95);
+            testCase.verifyTrue(all(ds.JointProbability <= min(ds.MarginalProbability, [], 3) + 1e-12, 'all'));
+
+            [fig, ax, h] = patworks.plotting.plotDesignSpace(ds, DesignRuns=runs, Visible="off");
+            cleanup = onCleanup(@() close(fig)); %#ok<NASGU>
+            testCase.verifyTrue(isgraphics(ax, 'axes'));
+            testCase.verifyTrue(isgraphics(h.Boundary));
+            testCase.verifyTrue(isgraphics(h.MetricsBox));
+        end
+
+        function propagateSpectralUncertaintyDecomposesInstrumentSources(testCase)
+            stream = RandStream('mt19937ar', 'Seed', 3103);
+            wn = linspace(900, 1700, 200);
+            c = linspace(1, 10, 40).';
+            peak = exp(-((wn - 1300)/45).^2);
+            X = c * peak + 0.005 * randn(stream, 40, 200);
+            pipe = patworks.Pipeline({ ...
+                patworks.preprocessing.SNV(), ...
+                patworks.regression.PLS(NumComponents=2, Scale=false)}).fit(X, c);
+
+            rep = patworks.validation.propagateSpectralUncertainty(pipe, X(1:6,:), ...
+                XAxis=wn, NoiseSD=0.01, ShiftSD=1.2, BaselineOffsetSD=0.05, ...
+                NumSimulations=300, Seed=101);
+
+            testCase.verifySize(rep.TotalAnalyticalSD, [6 1]);
+            testCase.verifyTrue(all(rep.IntervalLower < rep.IntervalUpper));
+            % SNV eliminates pure constant additive offset, while shift and noise contribute positive SD
+            testCase.verifyGreaterThan(mean(rep.Components.ShiftSD), 0);
+            testCase.verifyGreaterThan(mean(rep.Components.NoiseSD), 0);
+        end
+
+        function wildMovingBlockSupTAndJackknifePlusBootstrapWorkCleanly(testCase)
+            stream = RandStream('mt19937ar', 'Seed', 3104);
+            X = randn(stream, 36, 40);
+            y = X(:, 1:3) * [2.0; -1.5; 0.8] + 0.1 * randn(stream, 36, 1);
+            Xquery = randn(stream, 8, 40);
+            yQueryTrue = Xquery(:, 1:3) * [2.0; -1.5; 0.8];
+            groups = repelem((1:12).', 3, 1);
+
+            [resCase, ~] = patworks.modelSelection.bootstrapPLS(3, X, y, ...
+                NumBootstraps=80, Method="percentile", QueryX=Xquery, RandomState=12, NJobs=1);
+            testCase.verifyTrue(isfield(resCase, 'OOBPrediction'));
+            testCase.verifyTrue(isfield(resCase, 'QueryPrediction'));
+            testCase.verifyTrue(all(resCase.QueryPrediction.Lower < resCase.QueryPrediction.Upper));
+            covered = mean(resCase.QueryPrediction.Lower <= yQueryTrue & yQueryTrue <= resCase.QueryPrediction.Upper);
+            testCase.verifyGreaterThanOrEqual(covered, 0.75);
+
+            % Simultaneous sup-t band must strictly enclose or equal symmetric studentized width
+            regBlock = resCase.RegressionCoefficients;
+            testCase.verifyTrue(all(regBlock.SimultaneousUpper - regBlock.SimultaneousLower >= ...
+                regBlock.Upper - regBlock.Lower - 1e-12));
+
+            h = patworks.plotting.plotBootstrapCI(resCase, "reg", 1, BandType="simultaneous", Visible="off");
+            cleanupPlot = onCleanup(@() close(h.Figure)); %#ok<NASGU>
+            testCase.verifyTrue(contains(string(h.Axes(1).Title.String), "Simultaneous"));
+
+            % Cluster-wild Mammen and moving-block modes
+            [resWild, ~] = patworks.modelSelection.bootstrapPLS(3, X, y, ...
+                NumBootstraps=60, Method="percentile", Resample="wild-mammen", Groups=groups, RandomState=15, NJobs=1);
+            testCase.verifyEqual(resWild.NumValid, 60);
+
+            [resBlock, ~] = patworks.modelSelection.bootstrapPLS(3, X, y, ...
+                NumBootstraps=60, Method="bc", Resample="moving-block", BlockLength=4, RandomState=19, NJobs=1);
+            testCase.verifyEqual(resBlock.NumValid, 60);
+        end
+
+        function mccvOutlierMapSeparatesYAssaySpikeFromInliers(testCase)
+            stream = RandStream('mt19937ar', 'Seed', 3105);
+            X = randn(stream, 45, 50);
+            y = X(:, 1:3) * [1.8; -1.2; 0.9] + 0.05 * randn(stream, 45, 1);
+            % Corrupt reference lab value on Sample 2 without corrupting X(2,:)
+            y(2) = y(2) + 6.0;
+
+            mccv = patworks.outliers.mccvOutlierMap(3, X, y, NumIterations=120, Seed=55, NJobs=1);
+            testCase.verifyTrue(ismember(2, mccv.FlaggedIndices));
+            testCase.verifyTrue(ismember(mccv.Category(2), ["y-error-suspect","joint-outlier"]));
+
+            [fig, ax, h] = patworks.plotting.plotMCCVOutliers(mccv, Visible="off");
+            cleanup = onCleanup(@() close(fig)); %#ok<NASGU>
+            testCase.verifyTrue(isgraphics(ax, 'axes'));
+            testCase.verifyTrue(isgraphics(h.MeanCutoffLine));
+        end
+    end
+end

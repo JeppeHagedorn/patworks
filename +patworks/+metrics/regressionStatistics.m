@@ -1,0 +1,265 @@
+function result = regressionStatistics(observed,predicted,options)
+    %regressionStatistics - Summarize validation error by response and cohort
+    %   R = patworks.metrics.regressionStatistics(Y,YP) compares observed
+    %   and predicted matrices with observations in rows and responses in
+    %   columns. R.Summary reports RMSE, MAE, bias, bias-corrected SEP,
+    %   Syx (standard error of estimate around the fitted line), R2, and
+    %   the slope and intercept of predicted versus observed.
+    %
+    %   R = patworks.metrics.regressionStatistics(...,Cohorts=C,Batches=B)
+    %   returns a summary per cohort and response plus separate statistics
+    %   per cohort, batch and response in R.ByBatch. A NaN in either
+    %   member of a pair is counted in MissingPairs for that response.
+    %
+    %   R = patworks.metrics.regressionStatistics(...,SpecimenIDs=S)
+    %   also scores each specimen's mean prediction with equal weight.
+    %   Each row must be a distinct physical scan. Optional ScanIDs are
+    %   checked for uniqueness within each cohort. Within a cohort and
+    %   specimen, all finite observed values for a response must agree.
+    %   SpecimenMeans records the usable scan counts for each response.
+    %   Conditions=C separates Repeatability by acquisition condition.
+    %   Its pooled SD uses within-specimen sums of squares and degrees
+    %   of freedom, keeping supplied batches separate within specimens.
+    %
+    %   R = patworks.metrics.regressionStatistics(...,NumBootstraps=500)
+    %   samples whole batches with replacement within each cohort. Supply
+    %   Batches explicitly. R.Intervals gives percentile limits at the
+    %   requested Confidence, default 0.95. Seed controls a local stream.
+    %
+    %   See also patworks.plotting.plotRegressionResiduals,
+    %       patworks.inspector.PLSInspector
+    arguments
+        observed {mustBeNumeric,mustBeReal,mustBeNonempty}
+        predicted {mustBeNumeric,mustBeReal,mustBeNonempty}
+        options.Cohorts = []
+        options.Batches = []
+        options.SpecimenIDs = []
+        options.ScanIDs = []
+        options.Conditions = []
+        options.ResponseNames = []
+        options.NumBootstraps (1,1) double {mustBeInteger,mustBeFinite,mustBeNonnegative} = 0
+        options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = .95
+        options.Seed (1,1) double {mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
+    end
+    if ~ismatrix(observed) || ~isequal(size(observed),size(predicted)) || ...
+            issparse(observed) || issparse(predicted) || any(isinf(observed),'all') || any(isinf(predicted),'all')
+        error('patworks:metrics:ValidationMatrices', ...
+            'Observed and predicted must be matching dense matrices containing finite values or NaNs.');
+    end
+    observed = double(observed);
+    predicted = double(predicted);
+    [n,r] = size(observed);
+    cohorts = labels(options.Cohorts,n,"Cohorts");
+    if isempty(cohorts), cohorts = repmat("all",n,1); end
+    batches = labels(options.Batches,n,"Batches");
+    specimens = labels(options.SpecimenIDs,n,"SpecimenIDs");
+    scanIDs = labels(options.ScanIDs,n,"ScanIDs");
+    if ~isempty(scanIDs) && height(unique(table(cohorts,scanIDs),'rows'))~=n
+        error('patworks:metrics:DuplicateScans', ...
+            'Each cohort must contain at most one prediction per physical ScanID.');
+    end
+    conditions = labels(options.Conditions,n,"Conditions");
+    if ~isempty(conditions) && isempty(specimens)
+        error('patworks:metrics:ValidationSpecimens','Conditions require SpecimenIDs.');
+    end
+    names = labels(options.ResponseNames,r,"ResponseNames");
+    if isempty(names), names = "Response "+(1:r)'; end
+    if numel(unique(names))~=r
+        error('patworks:metrics:ValidationLabels','Response names must be distinct.');
+    end
+    if options.NumBootstraps==1 || (options.NumBootstraps>0 && isempty(batches))
+        error('patworks:metrics:ValidationBootstrap', ...
+            'For intervals, supply one batch ID per observation and at least two bootstrap replicates.');
+    end
+
+    groups = unique(cohorts,'stable');
+    cohortTables = cell(numel(groups),1);
+    batchTables = cell(numel(groups),1);
+    intervalTables = cell(numel(groups),1);
+    stream = RandStream('mt19937ar','Seed',options.Seed);
+    metricNames = ["RMSE","MAE","Bias","SEP","Syx","R2","Slope","Intercept"];
+    for g = 1:numel(groups)
+        rows = find(cohorts==groups(g));
+        y = observed(rows,:);
+        p = predicted(rows,:);
+        [values,count] = measures(y,p);
+        cohortTables{g} = metricTable(groups(g),names,numel(rows),count,values,metricNames);
+        if isempty(batches), continue; end
+        [batchNames,~,batchIDs] = unique(batches(rows),'stable');
+        members = accumarray(batchIDs,(1:numel(rows))',[],@(x){x});
+        perBatch = cell(numel(members),1);
+        represented = zeros(r,1);
+        for b = 1:numel(members)
+            idx = members{b};
+            [batchValues,batchCount] = measures(y(idx,:),p(idx,:));
+            represented = represented + (batchCount>0);
+            t = metricTable(groups(g),names,numel(idx),batchCount,batchValues,metricNames);
+            perBatch{b} = addvars(t,repmat(batchNames(b),r,1),'After','Cohort','NewVariableNames','Batch');
+        end
+        batchTables{g} = vertcat(perBatch{:});
+        cohortTables{g}.NumBatches = represented;
+        if options.NumBootstraps>0
+            intervalTables{g} = clusterIntervals(y,p,members,represented,values, ...
+                groups(g),names,metricNames,stream,options.NumBootstraps,options.Confidence);
+        end
+    end
+    result = struct('Summary',vertcat(cohortTables{:}),'ByBatch',table(),'Intervals',table(), ...
+        'Observed',observed,'Predicted',predicted,'Residuals',predicted-observed, ...
+        'ResponseNames',names,'Cohorts',cohorts,'Batches',batches, ...
+        'NumBootstraps',options.NumBootstraps,'Confidence',options.Confidence,'Seed',options.Seed);
+    if ~isempty(batches), result.ByBatch = vertcat(batchTables{:}); end
+    if options.NumBootstraps>0, result.Intervals = vertcat(intervalTables{:}); end
+    result.SpecimenMeans = table();
+    result.SpecimenSummary = table();
+    result.Repeatability = table();
+    if ~isempty(specimens)
+        if isempty(conditions), conditions = repmat("all",n,1); end
+        [result.SpecimenMeans,result.SpecimenSummary,result.Repeatability] = ...
+            specimenStatistics(observed,predicted,cohorts,batches,specimens,conditions,names,metricNames);
+    end
+end
+
+function [details,summary,repeatability] = specimenStatistics(y,p,cohorts,batches,specimens,conditions,names,metrics)
+    % Group within cohort, where the same specimen can have a separate
+    % prediction for each independently fitted or evaluated model.
+    idTable = table(cohorts,specimens,'VariableNames',{'Cohort','SpecimenID'});
+    [ids,~,group] = unique(idTable,'rows','stable');
+    members = accumarray(group,(1:numel(group))',[],@(v){v});
+    count = zeros(height(ids),numel(names));
+    reference = nan(size(count));
+    prediction = nan(size(count));
+    for i = 1:height(ids)
+        rows = members{i};
+        observed = y(rows,:);
+        ref = patworks.metrics.internal.specimenReference(observed,ids.SpecimenID(i),names);
+        estimates = p(rows,:);
+        estimates(isnan(observed)) = NaN;
+        count(i,:) = sum(~isnan(estimates),1);
+        reference(i,:) = ref;
+        prediction(i,:) = mean(estimates,1,'omitnan');
+    end
+    % MATLAB column order here gives a full specimen table per response.
+    details = repmat(ids,numel(names),1);
+    details.Response = reshape(repelem(names,height(ids)),[],1);
+    details.Scans = repmat(cellfun(@numel,members),numel(names),1);
+    details.ValidPairs = count(:);
+    details.Observed = reference(:);
+    details.MeanPrediction = prediction(:);
+    details.Residual = prediction(:)-reference(:);
+    cohortNames = unique(ids.Cohort,'stable');
+    tables = cell(numel(cohortNames),1);
+    for c = 1:numel(cohortNames)
+        selected = ids.Cohort==cohortNames(c);
+        [values,n] = measures(reference(selected,:),prediction(selected,:));
+        tables{c} = metricTable(cohortNames(c),names,nnz(selected),n,values,metrics);
+    end
+    summary = vertcat(tables{:});
+
+    cells = table(cohorts,conditions,specimens,'VariableNames',{'Cohort','Condition','SpecimenID'});
+    if ~isempty(batches), cells.Batch = batches; end
+    [design,~,unit] = unique(cells,'rows','stable');
+    scans = accumarray(unit,(1:numel(unit))',[],@(v){v});
+    nScans = zeros(height(design),numel(names));
+    sumSquares = zeros(size(nScans));
+    for i = 1:height(design)
+        rows = scans{i};
+        estimates = p(rows,:);
+        estimates(isnan(y(rows,:))) = NaN;
+        nScans(i,:) = sum(~isnan(estimates),1);
+        deviations = estimates-mean(estimates,1,'omitnan');
+        sumSquares(i,:) = sum(deviations.^2,1,'omitnan');
+    end
+    [strata,~,stratum] = unique(design(:,{'Cohort','Condition'}),'rows','stable');
+    tables = cell(height(strata),1);
+    for i = 1:height(strata)
+        selected = stratum==i;
+        counts = nScans(selected,:);
+        df = sum(max(counts-1,0),1)';
+        ss = sum(sumSquares(selected,:),1)';
+        sd = nan(size(df));
+        sd(df>0) = sqrt(ss(df>0)./df(df>0));
+        tables{i} = [repmat(strata(i,:),numel(names),1), ...
+            table(names,sum(counts,1)',sum(counts>1,1)',df,ss,sd, ...
+            'VariableNames',{'Response','ValidScans','ReplicatedSets', ...
+            'DegreesOfFreedom','WithinSumSquares','PooledSD'})];
+    end
+    repeatability = vertcat(tables{:});
+end
+
+function out = labels(value,n,name)
+    if isempty(value), out = strings(0,1); return; end
+    if ischar(value) && isrow(value), value = string(value); end
+    if ~(isnumeric(value) || islogical(value) || isstring(value) || iscellstr(value) || iscategorical(value)) || ...
+            ~isvector(value) || numel(value)~=n || any(ismissing(value),'all') || ...
+            (isnumeric(value) && (~isreal(value) || any(~isfinite(value),'all')))
+        error('patworks:metrics:ValidationLabels','%s requires one valid label per entry.',name);
+    end
+    out = string(value(:));
+    if any(strlength(strtrim(out))==0) || numel(unique(out))~=numel(unique(value(:)))
+        error('patworks:metrics:ValidationLabels','Use nonempty, distinguishable labels for %s.',name);
+    end
+end
+
+function [values,count] = measures(y,p)
+    missing = isnan(y) | isnan(p);
+    y(missing) = NaN;
+    p(missing) = NaN;
+    count = sum(~missing,1)';
+    e = p-y;
+    bias = mean(e,1,'omitnan');
+    sep = std(e,0,1,'omitnan');
+    sep(count<2) = NaN;
+    muY = mean(y,1,'omitnan');
+    muP = mean(p,1,'omitnan');
+    % Constant references have no identifiable regression slope or R2.
+    dy = y-muY;
+    sumY2 = sum(dy.^2,1,'omitnan');
+    constant = max(y,[],1,'omitnan')==min(y,[],1,'omitnan');
+    sumY2(constant | count'<2) = NaN;
+    slope = sum(dy.*(p-muP),1,'omitnan')./sumY2;
+    intercept = muP-slope.*muY;
+    fitResid = p-(intercept+slope.*y);
+    syx = sqrt(sum(fitResid.^2,1,'omitnan')./(count'-2));
+    syx(count'<3 | ~isfinite(slope)) = NaN;
+    r2 = 1-sum(e.^2,1,'omitnan')./sumY2;
+    rmse = sqrt(mean(e.^2,1,'omitnan'));
+    mae = mean(abs(e),1,'omitnan');
+    values = [rmse',mae',bias',sep',syx',r2',slope',intercept'];
+end
+
+function out = metricTable(cohort,names,total,count,values,metrics)
+    out = [table(repmat(cohort,numel(names),1),names,count,total-count, ...
+        'VariableNames',{'Cohort','Response','N','MissingPairs'}), ...
+        array2table(values,'VariableNames',metrics)];
+end
+
+function out = clusterIntervals(y,p,members,represented,point,cohort,names,metrics,stream,B,confidence)
+    [nResponses,nMetrics] = size(point);
+    draws = nan(nResponses,nMetrics,B);
+    if numel(members)>=2 && any(represented>=2)
+        for rep = 1:B
+            sampled = randi(stream,numel(members),numel(members),1);
+            indices = vertcat(members{sampled});
+            draws(:,:,rep) = measures(y(indices,:),p(indices,:));
+        end
+    end
+    lower = nan(size(point));
+    upper = nan(size(point));
+    valid = zeros(size(point));
+    tail = (1-confidence)/2;
+    for response = 1:nResponses
+        for metric = 1:nMetrics
+            if represented(response)<2 || ~isfinite(point(response,metric)), continue; end
+            samples = reshape(draws(response,metric,:),[],1);
+            samples = samples(isfinite(samples));
+            valid(response,metric) = numel(samples);
+            if numel(samples)>=2
+                lower(response,metric) = patworks.outliers.internal.linearPercentile(samples,tail);
+                upper(response,metric) = patworks.outliers.internal.linearPercentile(samples,1-tail);
+            end
+        end
+    end
+    out = table(repmat(cohort,numel(point),1),repmat(names,nMetrics,1), ...
+        repelem(metrics(:),nResponses),point(:),lower(:),upper(:),valid(:), ...
+        'VariableNames',{'Cohort','Response','Metric','Estimate','Lower','Upper','ValidReplicates'});
+end

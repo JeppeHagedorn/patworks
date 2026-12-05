@@ -1,0 +1,290 @@
+classdef ProjectionTest < matlab.unittest.TestCase
+    %ProjectionTest - Verify supervised and external projection behavior
+
+    properties (TestParameter)
+        projectionCase = struct( ...
+            'direct', "do", 'opls', "opls", 'wold', "wold", ...
+            'sjoblom', "sjoblom", 'fearn', "fearn", 'external', "epo");
+        supervisedCase = struct('direct', "do", 'opls', "opls", 'osc', "wold");
+        varianceCase = struct('direct', "do", 'opls', "opls");
+        oscMethod = struct('wold', "wold", 'sjoblom', "sjoblom", 'fearn', "fearn");
+        iterativeMethod = struct('wold', "wold", 'sjoblom', "sjoblom");
+    end
+
+    methods (Test)
+        function projectionsPreserveShapeAndProduceFiniteValues(testCase, projectionCase)
+            [X, Y, Xtest] = calibrationData();
+
+            fitted = fitProjection(projectionCase, X, Y);
+            actual = fitted.transform(Xtest);
+
+            testCase.verifySize(actual, size(Xtest));
+            testCase.verifyTrue(all(isfinite(actual), 'all'));
+            testCase.verifyEqual(fitted.NumFeaturesIn, size(X, 2));
+            testCase.verifyEqual(fitted.NumFeaturesOut, size(X, 2));
+            testCase.verifyTrue(fitted.IsFitted);
+        end
+
+        function projectionsRestoreCalibrationMeans(testCase, projectionCase)
+            [X, Y] = calibrationData();
+
+            fitted = fitProjection(projectionCase, X, Y);
+            actual = fitted.transform(X);
+
+            testCase.verifyEqual(mean(actual, 1), mean(X, 1), AbsTol=1e-11);
+        end
+
+        function predictionsDoNotDependOnOtherPredictionRows(testCase, projectionCase)
+            [X, Y, Xtest] = calibrationData();
+            fitted = fitProjection(projectionCase, X, Y);
+
+            batch = fitted.transform(Xtest);
+            single = fitted.transform(Xtest(1, :));
+
+            testCase.verifyEqual(batch(1, :), single, AbsTol=1e-11);
+        end
+
+        function supervisedProjectionRequiresResponses(testCase, supervisedCase)
+            [X, ~] = calibrationData();
+            template = makeProjection(supervisedCase);
+
+            testCase.verifyError(@() template.fit(X), ...
+                'patworks:projection:MissingResponse');
+        end
+
+        function supervisedProjectionRejectsSingleSample(testCase, supervisedCase)
+            template = makeProjection(supervisedCase);
+
+            testCase.verifyError(@() template.fit([1 2 3], 1), ...
+                'patworks:projection:TooFewSamples');
+        end
+
+        function supervisedProjectionRejectsMisalignedResponses(testCase, supervisedCase)
+            template = makeProjection(supervisedCase);
+
+            testCase.verifyError(@() template.fit([1 2; 3 4; 5 6], [1; 2]), ...
+                'patworks:projection:ResponseSize');
+        end
+
+        function zeroVarianceIsRejectedWhereSourceRequiresIt(testCase, varianceCase)
+            template = makeProjection(varianceCase);
+
+            testCase.verifyError(@() template.fit(ones(4, 3), (1:4).'), ...
+                'patworks:projection:ZeroVariance');
+        end
+
+        function directProjectionSupportsConstantResponse(testCase)
+            X = [1 0; -1 0; 0 2; 0 -2];
+            template = patworks.preprocessing.DirectOrthogonalization();
+
+            [actual, fitted] = template.fitTransform(X, ones(4, 1));
+
+            testCase.verifyEqual(actual, [1 0; -1 0; 0 0; 0 0], AbsTol=1e-12);
+            testCase.verifyEqual(fitted.RetainedVarianceRatio, 0.2, AbsTol=1e-12);
+            testCase.verifyEqual(fitted.RemovedVarianceRatio, 0.8, AbsTol=1e-12);
+        end
+
+        function directProjectionSupportsMultipleResponses(testCase)
+            Y = [-1 -1; -1 1; 1 -1; 1 1];
+            nuisance = [1; -1; -1; 1];
+            X = [Y, 3*nuisance];
+            template = patworks.preprocessing.DirectOrthogonalization();
+
+            fitted = template.fit(X, Y);
+            actual = fitted.transform([4 5 6]);
+
+            testCase.verifyEqual(actual, [4 5 0], AbsTol=1e-12);
+        end
+
+        function directBoundIncludesEconomyZeroSingularDirection(testCase)
+            template = patworks.preprocessing.DirectOrthogonalization(NumComponents=2);
+
+            fitted = template.fit([1 2 4; 3 4 9], [1; 2]);
+
+            testCase.verifySize(fitted.XWeightsOrth, [3 2]);
+        end
+
+        function directRejectsMoreThanEconomyComponents(testCase)
+            template = patworks.preprocessing.DirectOrthogonalization(NumComponents=3);
+
+            testCase.verifyError(@() template.fit([1 2 4; 3 4 9], [1; 2]), ...
+                'patworks:projection:TooManyComponents');
+        end
+
+        function oplsMatchesPublishedRetainedVariance(testCase)
+            X = [-2.18 -2.18; 1.84 -0.16; -0.48 1.52; 0.83 0.83];
+            Y = [2; 2; 0; -4];
+            template = patworks.preprocessing.OPLSFilter();
+
+            fitted = template.fit(X, Y);
+
+            testCase.verifyEqual(fitted.RetainedVarianceRatio, ...
+                0.5743272092463821, AbsTol=1e-10);
+            testCase.verifyEqual(fitted.RetainedVarianceRatio + ...
+                fitted.RemovedVarianceRatio, 1, AbsTol=1e-12);
+        end
+
+        function oplsRejectsComponentsBeyondCenteredDimensions(testCase)
+            template = patworks.preprocessing.OPLSFilter(NumComponents=3);
+
+            testCase.verifyError(@() template.fit([1 2; 3 4; 5 6], [1; 2; 3]), ...
+                'patworks:projection:TooManyComponents');
+        end
+
+        function oscRejectsZeroNormScores(testCase, oscMethod)
+            template = patworks.preprocessing.OSC( ...
+                NumComponents=1, Method=oscMethod);
+
+            testCase.verifyError(@() template.fit(zeros(6, 4), (1:6).'), ...
+                'patworks:projection:ZeroNorm');
+        end
+
+        function iterativeOscWarnsWhenIterationCapIsReached(testCase, iterativeMethod)
+            [X, Y] = calibrationData();
+            template = patworks.preprocessing.OSC( ...
+                NumComponents=1, Method=iterativeMethod, ...
+                MaxIterations=1, Tolerance=0);
+
+            testCase.verifyWarning(@() template.fit(X, Y(:, 1)), ...
+                'patworks:projection:Convergence');
+        end
+
+        function fearnRecordsOneStepForEachComponent(testCase)
+            [X, Y] = calibrationData();
+            template = patworks.preprocessing.OSC( ...
+                NumComponents=2, Method="fearn");
+
+            fitted = template.fit(X, Y);
+
+            testCase.verifyEqual(fitted.Iterations, [1 1]);
+        end
+
+        function epoWithoutExternalDataIsIdentity(testCase)
+            template = patworks.preprocessing.EPO();
+            fitted = template.fit([1 2 3]);
+
+            actual = fitted.transform([4 5 6]);
+
+            testCase.verifyEqual(actual, [4 5 6], AbsTol=1e-12);
+            testCase.verifySize(fitted.VExternal, [3 0]);
+        end
+
+        function epoUsesWithinGroupVariationAndDropsSingletons(testCase)
+            X = [1 2 3; 3 4 5; 5 6 7];
+            external = [0 0 0; 2 0 0; 0 10 0; -2 10 0; 999 999 999];
+            metadata = struct('XExternal', external, 'SampleIDs', [1 1 2 2 3]);
+            template = patworks.preprocessing.EPO( ...
+                NumComponents=1);
+
+            fitted = template.fit(X, Metadata=metadata);
+            actual = fitted.transform([10 20 30]);
+
+            testCase.verifyEqual(actual, [3 20 30], AbsTol=1e-12);
+            testCase.verifyEqual(metadata.XExternal, external, AbsTol=1e-12);
+            testCase.verifyEqual(metadata.SampleIDs, [1 1 2 2 3]);
+        end
+
+        function epoAllSingletonsGiveIdentity(testCase)
+            metadata = struct('XExternal', [1 2 3; 2 1 4; 3 4 1; 2 5 3], ...
+                'SampleIDs', ["a" "b" "c" "d"]);
+            template = patworks.preprocessing.EPO();
+
+            fitted = template.fit([1 2 3; 3 4 5], Metadata=metadata);
+            actual = fitted.transform([8 9 10]);
+
+            testCase.verifyEqual(actual, [8 9 10], AbsTol=1e-12);
+            testCase.verifySize(fitted.VExternal, [3 0]);
+        end
+
+        function epoCoalescesNanSampleIDsLikeNumpy(testCase)
+            metadata = struct('XExternal', [0 0 0; 2 0 0; 999 999 999], ...
+                'SampleIDs', [NaN NaN 1]);
+            template = patworks.preprocessing.EPO( ...
+                NumComponents=1);
+
+            fitted = template.fit([1 2 3; 3 4 5], Metadata=metadata);
+            actual = fitted.transform([8 9 10]);
+
+            testCase.verifyEqual(actual, [2 9 10], AbsTol=1e-12);
+        end
+
+        function epoTruncatesComponentsWithoutRankFiltering(testCase)
+            metadata = struct('XExternal', zeros(2, 3));
+            template = patworks.preprocessing.EPO( ...
+                NumComponents=99);
+
+            fitted = template.fit([1 2 3; 3 4 5], Metadata=metadata);
+
+            testCase.verifySize(fitted.VExternal, [3 2]);
+        end
+
+        function epoRejectsMisalignedSampleIDs(testCase)
+            metadata = struct('XExternal', ones(4, 3), 'SampleIDs', [1 1]);
+            template = patworks.preprocessing.EPO();
+
+            testCase.verifyError(@() template.fit([1 2 3], Metadata=metadata), ...
+                'patworks:projection:SampleIDsSize');
+        end
+
+        function epoRejectsIncompatibleExternalWidth(testCase)
+            metadata = struct('XExternal', ones(4, 2));
+            template = patworks.preprocessing.EPO();
+
+            testCase.verifyError(@() template.fit([1 2 3], Metadata=metadata), ...
+                'patworks:projection:ExternalWidth');
+        end
+
+        function pipelineForwardsCalibrationResponses(testCase)
+            [X, Y] = calibrationData();
+            pipeline = patworks.Pipeline({ ...
+                patworks.preprocessing.StandardScaler(WithStd=false), ...
+                patworks.preprocessing.DirectOrthogonalization()});
+            direct = patworks.preprocessing.DirectOrthogonalization();
+
+            actual = pipeline.fitTransform(X, Y);
+            expected = direct.fitTransform(X - mean(X, 1), Y);
+
+            testCase.verifyEqual(actual, expected, AbsTol=1e-10);
+        end
+    end
+end
+
+function transformer = makeProjection(kind)
+    switch kind
+        case "do"
+            transformer = patworks.preprocessing.DirectOrthogonalization();
+        case "opls"
+            transformer = patworks.preprocessing.OPLSFilter();
+        case "epo"
+            transformer = patworks.preprocessing.EPO( ...
+                NumComponents=1);
+        otherwise
+            transformer = patworks.preprocessing.OSC( ...
+                NumComponents=1, Method=kind);
+    end
+end
+
+function fitted = fitProjection(kind, X, Y)
+    template = makeProjection(kind);
+    if kind == "epo"
+        metadata = struct('XExternal', X + 0.1*sin((1:size(X, 1)).'*(1:size(X, 2))));
+        fitted = template.fit(X, Metadata=metadata);
+    else
+        fitted = template.fit(X, Y);
+    end
+end
+
+function [X, Y, Xtest] = calibrationData()
+    grid = linspace(-1, 1, 7);
+    sample = (1:13).';
+    data = 2 + 0.1*sample + ...
+        (0.8 + 0.2*sin(0.3*sample)).*exp(-((grid + 0.3)/0.2).^2) + ...
+        (0.6 + 0.15*cos(0.2*sample)).*exp(-((grid - 0.4)/0.3).^2) + ...
+        0.03*sample.*grid + 0.08*sin(1.7*sample.*grid) + ...
+        0.06*cos(2.3*sample.*(grid + 0.2));
+    sample = (1:9).';
+    Y = [0.4*sin(0.37*sample) + 0.03*sample + 0.01*cos(0.8*sample), ...
+        0.6*cos(0.29*sample) + 0.02*sample.^2];
+    X = data(1:9, :);
+    Xtest = data(10:13, :);
+end

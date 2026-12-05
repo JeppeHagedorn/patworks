@@ -1,0 +1,216 @@
+function result=demoSpectralReaders(options)
+    %demoSpectralReaders - Import generated Raman, SPC and OPUS files natively
+    %   RESULT = demoSpectralReaders writes three small binary layouts and
+    %   imports them through patworks.io.importSpectra. The figure
+    %   shows spectra, time sorting, named OPUS blocks and file provenance.
+    %   The writers are self-contained; installed toolboxes need no tests,
+    %   instrument files or PLS_Toolbox to run this demonstration.
+    %
+    %   RESULT = demoSpectralReaders(Visible="off") hides the figure. The
+    %   example checks generated signal/axis oracles, canonical physical
+    %   units, row identities, timestamps and native source fingerprints.
+    %   Exact generated files and their private temporary folder are removed
+    %   before return. Caller RNG, folder, path and current figure survive.
+    %
+    %   Demos pause between steps interactively and narrate in batch.
+    %   Set PauseBetweenSteps=false to skip narration and pauses.
+    %   See also patworks.io.importSpectra, patworks.io.readSPC,
+    %       patworks.io.readOPUS, patworks.io.readMRSpectra
+    arguments
+        options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}=demoSupport.defaultVisibility()
+        options.PauseBetweenSteps = demoSupport.defaultStepMode()
+    end
+    demoSupport.reviewStep(options.PauseBetweenSteps,1,"Import generated Raman, SPC and OPUS files natively", ...
+        "The subfiles were written in acquisition order with deliberately unsorted timestamps. Predict which original subfile should appear first after sorting.");
+    originalPath=path;originalFolder=pwd;originalStream=RandStream.getGlobalStream;
+    originalState=originalStream.State;originalFigure=get(groot,'CurrentFigure');
+    originalAxes=[];
+    if isgraphics(originalFigure,'figure'),originalAxes=get(originalFigure,'CurrentAxes');end
+    folder=string(tempname);mkdir(folder);
+    files=fullfile(folder,["raman.mrspectra","raman.json","acquisition.spc","measurement.0"]);
+    cleanup=onCleanup(@()finishDemo(files,folder,originalPath,originalFolder, ...
+        originalStream,originalState,originalFigure,originalAxes)); %#ok<NASGU>
+    stream=RandStream('mt19937ar','Seed',1715);
+    coordinate=400:20:1660;n=6;p=numel(coordinate);
+    firstPeak=exp(-((coordinate-840)/100).^2);
+    secondPeak=.75*exp(-((coordinate-1270)/150).^2);
+    concentrations=[linspace(.65,1.15,n)',linspace(1.1,.7,n)'];
+    % @demo 1
+    truth=double(single(concentrations*[firstPeak;secondPeak]+.04+.001*randn(stream,n,p)));
+    modifiedTruth=double(single(.92*truth(1,:)+.035));
+    offsets=[90;0;150;30;120;60];timeOrder=[2;4;6;1;5;3];
+    writeRaman(files(1),files(2),truth,coordinate);
+    writeSPC(files(3),truth,coordinate,offsets);
+    writeOPUS(files(4),truth(1,:),modifiedTruth,coordinate);
+    % @end
+    demoSupport.observe(options.PauseBetweenSteps, ...
+        table((1:n).',offsets,VariableNames=["OriginalSubfile","TimestampOffset_s"]));
+    demoSupport.reviewStep(options.PauseBetweenSteps,2,"Inspect decoded data and file provenance", ...
+        "Check spectra, axes, sample order, and import records before numerical modeling.");
+    % @demo 2
+    raman=patworks.io.importSpectra(files(1),Engine="native");
+    spc=patworks.io.importSpectra(files(3),Engine="native",SortByTime=true);
+    opus=patworks.io.importSpectra(files(4),Engine="native");
+    originalOPUS=patworks.io.importSpectra(files(4),Engine="native",Block="a");
+    imports={raman,spc,opus};
+    errors=[max(abs(raman.X-truth),[],'all'),max(abs(spc.X-truth(timeOrder,:)),[],'all'), ...
+        max(abs(originalOPUS.X-truth(1,:))),max(abs(opus.X-modifiedTruth))];
+    % @end
+    axisErrors=cellfun(@(value)max(abs(value.Metadata.XAxis-coordinate)),imports);
+    unitsOK=all(cellfun(@(value)value.Metadata.XAxisUnits=="cm^-1",imports));
+    schema=fit(patworks.io.FeatureSchema(),spc.X,Metadata=spc.Metadata);
+    baseTime=datetime(2026,11,15,9,37,0);
+    actualOffsets=seconds(spc.SampleMetadata.Timestamp-baseTime);
+    identityOK=isequal(spc.Rows,timeOrder) && ...
+        isequal(spc.SampleMetadata.RowInFile,timeOrder) && ...
+        isequal(spc.SampleMetadata.SubfileIndex,100+timeOrder) && ...
+        isequal(spc.Metadata.SampleIDs,spc.SampleMetadata.SpectrumID);
+    palette=patworks.plotting.internal.colorMap('tab10');
+    continuous=patworks.plotting.internal.colorMap('viridis');
+    fig=demoSupport.newFigure('Native spectral readers: files, identities and provenance',Visible=options.Visible);
+    set(fig,'Units','pixels','Position',[50 50 1400 850],'DefaultAxesFontSize',11);
+    layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
+    ax=nexttile(layout);hold(ax,'on');
+    colors=continuous(round(linspace(1,size(continuous,1),n)),:);
+    for row=1:n,plot(ax,raman.Metadata.XAxis,raman.X(row,:),'Color',colors(row,:),'LineWidth',1.3);end
+    xlabel(ax,'Generated Raman shift (cm^{-1})');ylabel(ax,'Intensity');
+    title(ax,'MRSpectra: two channels × three repetitions');
+    subtitle(ax,'Row-major binary order and JSON coordinates are preserved');
+    ax=nexttile(layout);hold(ax,'on');
+    scatter(ax,actualOffsets,(1:n)',65,colors,'filled');
+    plot(ax,actualOffsets,(1:n)','Color',palette(8,:),'LineWidth',.8);
+    for row=1:n
+        text(ax,actualOffsets(row)+3,row,sprintf('input row %d',spc.Rows(row)), ...
+            'FontSize',10,'VerticalAlignment','middle');
+    end
+    xlim(ax,[-8 195]);ylim(ax,[.5 n+.5]);yticks(ax,1:n);
+    xlabel(ax,'Elapsed from file timestamp (seconds)');ylabel(ax,'Returned row');
+    title(ax,'SPC: SortByTime keeps spectra and identities together');
+    subtitle(ax,"FileTimestamp: "+string(baseTime,'yyyy-MM-dd HH:mm:ss'));
+    ax=nexttile(layout);hold(ax,'on');
+    plot(ax,originalOPUS.Metadata.XAxis,originalOPUS.X,'Color',palette(1,:),'LineWidth',1.4);
+    plot(ax,opus.Metadata.XAxis,opus.X,'Color',palette(2,:),'LineWidth',1.4);
+    xlabel(ax,'Generated wavenumber (cm^{-1})');ylabel(ax,'Signal');
+    title(ax,'OPUS: explicitly choose original or modified block');
+    legend(ax,{'Block="a"','Automatic: "a_2"'},'Location','best');
+    ax=nexttile(layout);axis(ax,'off');
+    hashes=strings(1,numel(imports));
+    for index=1:numel(imports),hashes(index)=imports{index}.Source.SHA256;end
+    lines=["Native importSpectra: MRSpectra | SPC | OPUS"; ...
+        "Physical units: cm^-1 (canonical XAxisUnits)"; ...
+        "SPC original Rows: [2 4 6 1 5 3]"; ...
+        "OPUS time: "+string(opus.SampleMetadata.Timestamp,'yyyy-MM-dd HH:mm:ss'); ...
+        "";"SHA256 fingerprints (first 16 characters):"; ...
+        "  Raman  "+extractBefore(hashes(1),17); ...
+        "  SPC    "+extractBefore(hashes(2),17); ...
+        "  OPUS   "+extractBefore(hashes(3),17); ...
+        "";"Generated inputs are removed before return."; ...
+        "No vendor package or instrument data is used."];
+    text(ax,.01,.97,join(lines,newline),'Units','normalized','VerticalAlignment','top', ...
+        'Interpreter','none','FontName','Consolas','FontSize',10.5);
+    title(ax,'Metadata makes the imported matrix traceable');
+    removeInputs(files,folder);
+    metrics=struct('FormatsRead',3,'RowsPerFormat',[size(raman.X,1),size(spc.X,1),size(opus.X,1)], ...
+        'NativeEngines',all(cellfun(@(value)value.Source.Engine=="native",imports)), ...
+        'VendorDependencyUsed',false,'SignalMaxAbsError',max(errors),'AxisMaxAbsError',max(axisErrors), ...
+        'SampleIDsUnique',all(cellfun(@(value)numel(unique(value.Metadata.SampleIDs))==size(value.X,1),imports)), ...
+        'PhysicalUnitsPreserved',unitsOK,'CanonicalUnitsReachFeatureSchema',schema.Schema.XAxisUnits=="cm^-1", ...
+        'SHA256Lengths',strlength(hashes),'SPCOriginalRows',spc.Rows, ...
+        'SPCTemporalOffsetMaxError',max(abs(actualOffsets-offsets(timeOrder))), ...
+        'SPCSortedIdentityPreserved',identityOK,'OPUSTimestampAvailable',~isnat(opus.SampleMetadata.Timestamp), ...
+        'OPUSSelectedBlock',opus.SampleMetadata.Block,'OPUSOriginalBlock',originalOPUS.SampleMetadata.Block, ...
+        'GeneratedInputsRemoved',~any(isfile(files)) && ~isfolder(folder));
+    note=['The same generated signal is encoded in three independent layouts to check native import behavior. ', ...
+        'SPC time sorting preserves original row identity; OPUS defaults to the last eligible result block. ', ...
+        'Canonical units and SHA256 fingerprints accompany each matrix. ', ...
+        'This demonstrates file handling, not comparability of different instruments or validation of every firmware variant.'];
+    result=demoSupport.result(mfilename,fig,metrics,note);
+    result.TemporaryFolder=folder;result.TemporaryFiles=files;
+    if demoSupport.showSteps(options.PauseBetweenSteps)
+        disp(result.Metrics);
+    end
+end
+function writeRaman(binary,sidecar,X,coordinate)
+    writeBytes(binary,littleEndian(single(X')));
+    dimensions=struct('Shape',[2 3 size(X,2)],'Labels',["Channel","Repetition","Raman shift"], ...
+        'Units',["index","index","cm^-1"],'AxesCoords',{{[0 1],1:3,coordinate}});
+    document=struct('spectraDimensions',dimensions,'Source',"Generated PATworks reader walkthrough");
+    writeBytes(sidecar,unicode2native(jsonencode(document),'UTF-8'));
+end
+function writeSPC(file,X,coordinate,offsets)
+    header=zeros(512,1,'uint8');header=put(header,0,uint8([4 75 0]));
+    header=put(header,3,int8(-128));header=put(header,4,uint32(size(X,2)));
+    header=put(header,8,double(coordinate(1)));header=put(header,16,double(coordinate(end)));
+    header=put(header,24,uint32(size(X,1)));header=put(header,28,uint8([13 0 4]));
+    header=put(header,32,uint32(2026*2^20+11*2^16+15*2^11+9*2^6+37));
+    header=put(header,88,uint8('Generated PATworks SPC demonstration'));
+    chunks=cell(2*size(X,1)+1,1);chunks{1}=header;
+    for row=1:size(X,1)
+        sub=zeros(32,1,'uint8');sub=put(sub,1,int8(-128));sub=put(sub,2,uint16(100+row));
+        sub=put(sub,4,single(offsets(row)));sub=put(sub,20,uint32(8));
+        chunks{2*row}=sub;chunks{2*row+1}=littleEndian(single(X(row,:)));
+    end
+    writeBytes(file,vertcat(chunks{:}));
+end
+function writeOPUS(file,original,modified,coordinate)
+    % Two ordinary data/status pairs, with no dependence on reader internals.
+    values={original,modified};directory=zeros(48,1,'uint8');payload=uint8([]);
+    for block=1:2
+        originalFlag=uint32(0);if block==1,originalFlag=uint32(2^30);end
+        type=uint32(3+4*3+1024*4)+originalFlag;
+        params=[parameter('NPT',int32(numel(coordinate)));parameter('DPF',int32(1)); ...
+            parameter('CSF',double(1));parameter('FXV',double(coordinate(1))); ...
+            parameter('LXV',double(coordinate(end)));parameter('DXU',"WN"); ...
+            parameter('DAT',"15/11/2026");parameter('TIM',"09:40:12.000 (GMT+1)"); ...
+            uint8([double('END') 0 0 0 0 0]')];
+        chunks={littleEndian(single(values{block})),params};types=[type type+uint32(16)];
+        for local=1:2
+            entry=2*(block-1)+local;offset=24+48+numel(payload);
+            directory=put(directory,12*(entry-1),[types(local),uint32(numel(chunks{local})/4),uint32(offset)]);
+            payload=[payload;chunks{local}]; %#ok<AGROW>
+        end
+    end
+    header=zeros(24,1,'uint8');header=put(header,0,uint8([10 10 254 254]));
+    header=put(header,4,double(920622));header=put(header,12,uint32([24 4 4]));
+    writeBytes(file,[header;directory;payload]);
+end
+function bytes=parameter(name,value)
+    if isa(value,'int32'),type=0;data=littleEndian(value);
+    elseif isnumeric(value),type=1;data=littleEndian(double(value));
+    else
+        type=2;data=[uint8(char(value))';uint8(0)];
+        data(end+1:4*ceil(numel(data)/4))=0;
+    end
+    bytes=[uint8([double(name) 0]');littleEndian(uint16([type numel(data)/2]));data];
+end
+function bytes=put(bytes,offset,value)
+    value=littleEndian(value);bytes(offset+(1:numel(value)))=value;
+end
+function bytes=littleEndian(value)
+    [~,~,endian]=computer;if endian=='B',value=swapbytes(value);end
+    bytes=reshape(typecast(value(:),'uint8'),[],1);
+end
+function writeBytes(file,bytes)
+    fid=fopen(file,'wb');
+    if fid<0,error('patworks:demo:FileWrite','Cannot create a generated reader-demo input.');end
+    cleanup=onCleanup(@()fclose(fid)); %#ok<NASGU>
+    written=fwrite(fid,bytes,'uint8');
+    if written~=numel(bytes),error('patworks:demo:FileWrite','A generated reader-demo input was not written completely.');end
+end
+function removeInputs(files,folder)
+    for file=files
+        if isfile(file),delete(file);end
+    end
+    if isfolder(folder),rmdir(folder);end
+end
+function finishDemo(files,folder,oldPath,oldFolder,stream,state,oldFigure,oldAxes)
+    removeInputs(files,folder);
+    stream.State=state;RandStream.setGlobalStream(stream);
+    if ~strcmp(path,oldPath),path(oldPath);end
+    if ~strcmp(pwd,oldFolder),cd(oldFolder);end
+    if isempty(oldFigure),set(groot,'CurrentFigure',[]);
+    elseif isgraphics(oldFigure,'figure')
+        set(groot,'CurrentFigure',oldFigure);
+        if isgraphics(oldAxes,'axes'),set(oldFigure,'CurrentAxes',oldAxes);end
+    end
+end

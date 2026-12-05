@@ -1,0 +1,341 @@
+function result = bayesianCLS(X, pureSpectra, options)
+    %bayesianCLS - Bayesian mixture unmixing via O(K^2) sufficient-statistic MCMC
+    %   R = patworks.regression.bayesianCLS(X, S) infers posterior mixture
+    %   concentrations C in X = C*S + B(lambda) + E for N query spectra X
+    %   (N-by-P) and K pure reference spectra S (K-by-P).
+    %
+    %   Compresses P spectral channels once to K-by-K Gram sufficient
+    %   statistics after optional polynomial baseline projection so each
+    %   MCMC transition evaluates the exact marginal Student-t log-posterior
+    %   in O(K^2) operations.
+    %
+    %   See also patworks.regression.CLS, patworks.internal.mcmcDiagnostics
+
+    arguments
+        X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+        pureSpectra {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+        options.Constraint (1,1) string {mustBeMember(options.Constraint,["simplex","nonnegative","unconstrained"])} = "simplex"
+        options.BaselineOrder (1,1) double {mustBeInteger,mustBeGreaterThanOrEqual(options.BaselineOrder,-1),mustBeLessThanOrEqual(options.BaselineOrder,4)} = -1
+        options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = 0.95
+        options.NumDraws (1,1) double {mustBeInteger,mustBeGreaterThanOrEqual(options.NumDraws,50)} = 1000
+        options.NumWarmup (1,1) double {mustBeInteger,mustBeNonnegative} = 400
+        options.NumChains (1,1) double {mustBeInteger,mustBeGreaterThanOrEqual(options.NumChains,1)} = 4
+        options.PriorAlpha {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1
+        options.PriorPrecision (1,1) double {mustBeReal,mustBeFinite,mustBeNonnegative} = 0
+        options.KeepDraws (1,1) logical = false
+        options.Seed (1,1) double {mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
+        options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+    end
+
+    X = patworks.internal.matrix(X);
+    S = patworks.internal.matrix(pureSpectra);
+    [N, P] = size(X);
+    [K, Ps] = size(S);
+    if P ~= Ps
+        error('patworks:regression:FeatureMismatch', ...
+            'Query spectra X (%d channels) and PureSpectra (%d channels) must have matching widths.', P, Ps);
+    end
+
+    nuisanceDim = options.BaselineOrder + 1;
+    effChannels = P - nuisanceDim;
+    if effChannels <= K
+        error('patworks:regression:InsufficientChannels', ...
+            'Effective spectral channels after baseline projection (%d) must exceed component count (%d).', effChannels, K);
+    end
+
+    alphaVec = double(options.PriorAlpha(:));
+    if isscalar(alphaVec)
+        alphaVec = repmat(alphaVec, K, 1);
+    elseif numel(alphaVec) ~= K
+        error('patworks:regression:PriorDimension', 'PriorAlpha must be scalar or a K-element positive vector.');
+    end
+
+    if nuisanceDim > 0
+        grid = linspace(-1, 1, P).';
+        [Qb, ~] = qr(grid .^ (0:options.BaselineOrder), 0);
+        Sperp = S - (S * Qb) * Qb.';
+        Xperp = X - (X * Qb) * Qb.';
+    else
+        Sperp = S;
+        Xperp = X;
+    end
+
+    G = Sperp * Sperp.';
+    G = 0.5 * (G + G.');
+    H = Xperp * Sperp.';
+    xNormSq = sum(Xperp.^2, 2);
+    totalDraws = options.NumDraws * options.NumChains;
+
+    if options.Constraint == "simplex" && K == 1
+        rss = max(0, xNormSq - 2 * H(:, 1) + G(1, 1));
+        sigmaMean = sqrt(rss / max(1, effChannels - 2));
+        result = struct('PosteriorMean', ones(N, 1), 'PosteriorMedian', ones(N, 1), ...
+            'PosteriorSD', zeros(N, 1), 'CredibleLower', ones(N, 1), 'CredibleUpper', ones(N, 1), ...
+            'MAP', ones(N, 1), 'PosteriorCorrelation', ones(1, 1, N), ...
+            'NoiseSigmaMean', sigmaMean, 'Confidence', options.Confidence, ...
+            'Constraint', options.Constraint, 'BaselineOrder', options.BaselineOrder, ...
+            'Diagnostics', struct('ESS', repmat(totalDraws, N, 1), 'SplitRHat', ones(N, 1), ...
+                'MCSE', zeros(N, 1), 'AcceptanceRate', ones(N, 1)));
+        if options.KeepDraws
+            result.Draws = ones(totalDraws, 1, N);
+        end
+        return
+    end
+
+    [~, callerCleanup] = patworks.internal.mcStreams(options.Seed, 1, true); %#ok<ASGLU>
+    serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
+
+    workEst = double(N) * double(options.NumDraws + options.NumWarmup) * double(options.NumChains) * K^2 * 8;
+    execPlan = patworks.internal.parallelPlan(N, NJobs=options.NJobs, ...
+        WorkEstimate=workEst, TaskName="bayesianCLS MCMC");
+
+    cfg = struct('G', G, 'K', K, 'EffP', effChannels, 'Constraint', options.Constraint, ...
+        'Alpha', alphaVec, 'PriorPrec', options.PriorPrecision, 'Confidence', options.Confidence, ...
+        'NumDraws', options.NumDraws, 'NumWarmup', options.NumWarmup, ...
+        'NumChains', options.NumChains, 'KeepDraws', options.KeepDraws, 'Seed', options.Seed);
+
+    outputs = patworks.internal.executeTasks( ...
+        @(idx) inferSingleSpectrum(H(idx, :).', xNormSq(idx), idx, cfg), execPlan);
+
+    outs = [outputs{:}];
+    diags = [outs.Diag];
+    result = struct( ...
+        'PosteriorMean', vertcat(outs.Mean), 'PosteriorMedian', vertcat(outs.Median), ...
+        'PosteriorSD', vertcat(outs.SD), 'CredibleLower', vertcat(outs.Lower), ...
+        'CredibleUpper', vertcat(outs.Upper), 'MAP', vertcat(outs.MAP), ...
+        'PosteriorCorrelation', reshape([outs.Corr], K, K, N), ...
+        'NoiseSigmaMean', [outs.SigmaMean].', 'Confidence', options.Confidence, ...
+        'Constraint', options.Constraint, 'BaselineOrder', options.BaselineOrder, ...
+        'Execution', execPlan, ...
+        'Diagnostics', struct( ...
+            'ESS', reshape([diags.ESS], K, N).', ...
+            'SplitRHat', reshape([diags.SplitRHat], K, N).', ...
+            'MCSE', reshape([diags.MCSE], K, N).', ...
+            'AcceptanceRate', [outs.AcceptanceRate].', ...
+            'NumDrawsPerChain', options.NumDraws, 'NumChains', options.NumChains));
+    if options.KeepDraws
+        result.Draws = reshape([outs.Draws], totalDraws, K, N);
+    end
+end
+
+function out = inferSingleSpectrum(h, xSq, sampleIdx, cfg)
+    K = cfg.K;
+    G = cfg.G + cfg.PriorPrec * eye(K);
+    cInit = computeConstrainedInit(G, h, cfg.Constraint);
+    rssMin = max(1e-15 * max(xSq, 1), xSq - 2 * (h.' * cInit) + cInit.' * (G * cInit));
+
+    nu0 = 2;
+    s0Sq = rssMin / max(1, cfg.EffP - K);
+    nuPost = cfg.EffP + nu0;
+
+    if cfg.Constraint == "unconstrained"
+        [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained( ...
+            cfg, sampleIdx, G, h, xSq, nu0, s0Sq);
+    else
+        [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC( ...
+            cfg, sampleIdx, G, h, xSq, nu0, s0Sq, nuPost, cInit);
+    end
+
+    diagOut = patworks.internal.mcmcDiagnostics(chains);
+    pooled = reshape(permute(chains, [1 3 2]), cfg.NumDraws * cfg.NumChains, K);
+    sorted = sort(pooled, 1);
+    nTot = size(sorted, 1);
+    loProb = (1 - cfg.Confidence) / 2;
+    loIdx = max(1, min(nTot, 1 + (nTot - 1) * loProb));
+    hiIdx = max(1, min(nTot, 1 + (nTot - 1) * (1 - loProb)));
+    medIdx = 1 + (nTot - 1) * 0.5;
+
+    sdVal = std(pooled, 0, 1);
+    covMat = cov(pooled);
+    denom = sdVal.' * sdVal;
+    corrMat = eye(K);
+    nz = denom > 0;
+    corrMat(nz) = covMat(nz) ./ denom(nz);
+    corrMat(1:K+1:end) = 1;
+
+    draws = [];
+    if cfg.KeepDraws
+        draws = pooled;
+    end
+    out = struct('Mean', mean(pooled, 1), 'Median', interpQuantile(sorted, medIdx), ...
+        'SD', sdVal, 'Lower', interpQuantile(sorted, loIdx), ...
+        'Upper', interpQuantile(sorted, hiIdx), 'MAP', cMAP, 'Corr', corrMat, ...
+        'SigmaMean', sigmaMean, 'Diag', diagOut, 'AcceptanceRate', accRate, 'Draws', draws);
+end
+
+function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx, G, h, xSq, nu0, s0Sq)
+    K = cfg.K;
+    [L, flag] = chol(G, 'lower');
+    if flag ~= 0
+        [V, D] = eig(G, 'vector');
+        D = max(D, max(D) * 1e-12);
+        covMat = V * diag(s0Sq ./ D) * V.';
+        cholScale = chol(0.5 * (covMat + covMat.') + 1e-15 * eye(K), 'lower');
+        cHat = V * ((V.' * h) ./ D);
+    else
+        cHat = L.' \ (L \ h);
+        cholScale = sqrt(s0Sq) * (L \ eye(K)).';
+    end
+
+    rssHat = max(0, xSq - 2 * (h.' * cHat) + cHat.' * (G * cHat));
+    dof = max(3, cfg.EffP - K + nu0);
+    scaleFactor = sqrt((nu0 * s0Sq + rssHat) / dof);
+
+    chains = zeros(cfg.NumDraws, K, cfg.NumChains);
+    sigmaAcc = 0;
+    for ch = 1:cfg.NumChains
+        st = patworks.internal.mcStreams(cfg.Seed, (sampleIdx - 1) * cfg.NumChains + ch);
+        z = randn(st, K, cfg.NumDraws);
+        chi2 = sum(randn(st, dof, cfg.NumDraws).^2, 1);
+        tDraws = cHat + scaleFactor * (cholScale * z) ./ sqrt(chi2 / dof);
+        chains(:, :, ch) = tDraws.';
+        rssDraws = max(0, xSq - 2 * (h.' * tDraws).' + sum((tDraws.' * G) .* tDraws.', 2));
+        sigmaAcc = sigmaAcc + mean(sqrt((nu0 * s0Sq + rssDraws) ./ max(1, chi2(:) - 2)));
+    end
+    accRate = 1.0;
+    cMAP = cHat.';
+    sigmaMean = sigmaAcc / cfg.NumChains;
+end
+
+function [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC(cfg, sampleIdx, G, h, xSq, nu0, s0Sq, nuPost, cInit)
+    K = cfg.K;
+    hess = G / max(s0Sq, realmin);
+    isSimplex = cfg.Constraint == "simplex";
+    quadRss = @(c) max(0, xSq - 2 * (h.' * c) + c.' * (G * c));
+
+    if isSimplex
+        cSafe = max(cInit, 1e-4);
+        cSafe = cSafe / sum(cSafe);
+        zInit = log(cSafe(1:K-1) / cSafe(K));
+        J = diag(cSafe) - cSafe * cSafe.';
+        Jsub = J(:, 1:K-1);
+        Hlogit = Jsub.' * hess * Jsub + 0.25 * eye(K - 1);
+        [Lz, flagZ] = chol(0.5 * (Hlogit + Hlogit.'), 'lower');
+        if flagZ ~= 0
+            propChol = 0.2 * eye(K - 1);
+        else
+            propChol = (2.38 / sqrt(max(1, K - 1))) * (Lz \ eye(K - 1)).';
+        end
+        alphaWeights = cfg.Alpha; % (Alpha - 1) + 1 from softmax Jacobian
+        logPost = @(c) -0.5 * nuPost * log(nu0 * s0Sq + quadRss(c)) + ...
+            sum(alphaWeights .* log(max(c, realmin)));
+        dim = K - 1;
+    else
+        [Lc, flagC] = chol(hess + 1e-6 * trace(hess) / K * eye(K), 'lower');
+        if flagC ~= 0
+            propChol = sqrt(s0Sq / max(diag(G))) * eye(K);
+        else
+            propChol = (2.38 / sqrt(K)) * (Lc \ eye(K)).';
+        end
+        logPost = @(c) -0.5 * nuPost * log(nu0 * s0Sq + quadRss(c));
+        dim = K;
+    end
+
+    chains = zeros(cfg.NumDraws, K, cfg.NumChains);
+    sigmaSamples = zeros(cfg.NumDraws * cfg.NumChains, 1);
+    totalSteps = cfg.NumWarmup + cfg.NumDraws;
+    accTotal = 0;
+    bestLP = -Inf;
+    cMAP = cInit.';
+
+    for ch = 1:cfg.NumChains
+        st = patworks.internal.mcStreams(cfg.Seed, (sampleIdx - 1) * cfg.NumChains + ch);
+        if isSimplex
+            zCur = zInit + 0.15 * propChol * randn(st, dim, 1);
+            cCur = softmaxSimplex(zCur);
+        else
+            zCur = [];
+            cCur = abs(cInit + 0.1 * propChol * randn(st, dim, 1));
+        end
+        lpCur = logPost(cCur);
+        scaleAdapt = 1.0;
+        nAccWarm = 0;
+        nAccKeep = 0;
+
+        for step = 1:totalSteps
+            stepDelta = scaleAdapt * (propChol * randn(st, dim, 1));
+            if isSimplex
+                zProp = zCur + stepDelta;
+                valid = max(abs(zProp)) < 40;
+                if valid
+                    cProp = softmaxSimplex(zProp);
+                end
+            else
+                cProp = abs(cCur + stepDelta);
+                valid = true;
+            end
+
+            if valid
+                lpProp = logPost(cProp);
+                if log(rand(st)) < (lpProp - lpCur)
+                    if isSimplex
+                        zCur = zProp;
+                    end
+                    cCur = cProp;
+                    lpCur = lpProp;
+                    if step <= cfg.NumWarmup
+                        nAccWarm = nAccWarm + 1;
+                    else
+                        nAccKeep = nAccKeep + 1;
+                    end
+                end
+            end
+
+            if step <= cfg.NumWarmup && mod(step, 50) == 0
+                rate = nAccWarm / 50;
+                nAccWarm = 0;
+                if rate < 0.20
+                    scaleAdapt = max(0.05, scaleAdapt * 0.75);
+                elseif rate > 0.55
+                    scaleAdapt = min(5.0, scaleAdapt * 1.25);
+                end
+            end
+
+            if step > cfg.NumWarmup
+                drawIdx = step - cfg.NumWarmup;
+                chains(drawIdx, :, ch) = cCur.';
+                if lpCur > bestLP
+                    bestLP = lpCur;
+                    cMAP = cCur.';
+                end
+                chi2 = sum(randn(st, nuPost, 1).^2);
+                sigmaSamples((ch - 1) * cfg.NumDraws + drawIdx) = ...
+                    sqrt((nu0 * s0Sq + quadRss(cCur)) / max(1, chi2));
+            end
+        end
+        accTotal = accTotal + nAccKeep / cfg.NumDraws;
+    end
+    accRate = accTotal / cfg.NumChains;
+    sigmaMean = mean(sigmaSamples);
+end
+
+function c = softmaxSimplex(z)
+    zFull = [z; 0];
+    w = exp(zFull - max(zFull));
+    c = w / sum(w);
+end
+
+function q = interpQuantile(sortedCols, h)
+    lo = floor(h);
+    hi = ceil(h);
+    q = sortedCols(lo, :) + (h - lo) * (sortedCols(hi, :) - sortedCols(lo, :));
+end
+
+function c = computeConstrainedInit(G, h, constraint)
+    K = numel(h);
+    G_reg = G + 1e-10 * max(trace(G) / K, eps) * eye(K);
+    c = G_reg \ h;
+    if constraint == "nonnegative"
+        c = max(c, 1e-6);
+    elseif constraint == "simplex"
+        u = sort(c, 'descend');
+        cssv = cumsum(u) - 1;
+        rho = find(u - cssv ./ (1:K).' > 0, 1, 'last');
+        c = max(c - cssv(rho) / rho, 0);
+        if sum(c) <= 0
+            c = repmat(1 / K, K, 1);
+        else
+            c = c / sum(c);
+        end
+    end
+end

@@ -1,0 +1,204 @@
+classdef RotatedPredictor
+    %RotatedPredictor - Rotate fitted latent geometry and retain prediction
+    %   MODEL = RotatedPredictor(BASE, R) wraps a fitted native PCR, PLS, or
+    %   PLSDA model. Predictions, coefficients, intercepts, and class labels
+    %   delegate unchanged to BASE, while transform/inverseTransform operate
+    %   in the rotated latent basis with full ScoreCovariance/ScoreWhitening
+    %   Mahalanobis T2. Variance fractions allocate original component
+    %   ratios by R.^2 rather than refitting leading-component paths.
+    %
+    %   See also orthomax, RotatedPCA, patworks.inspector.modelContributions
+
+    properties (SetAccess = private)
+        BaseModel
+        BaseKind = ""
+        ModelKind = ""
+        IsFitted = false
+        NumFeaturesIn = 0
+        NumFeaturesOut = 0
+        NumComponents = 0
+        NumComponentsFitted = 0
+        NumTargets = 0
+        NumSamples = 0
+        Coef = []
+        Intercept = []
+        Classes = []
+        RotationMatrix = []
+        RotationInfo = struct()
+        XLoadings = []
+        XScores = []
+        XWeights = []
+        XRotations = []
+        YLoadings = []
+        ScoreMean = []
+        ScoreCovariance = []
+        ScoreWhitening = []
+        ExplainedVariance = []
+        ExplainedVarianceRatio = []
+        ExplainedXVarianceRatio = []
+        ExplainedYVarianceRatio = []
+        VarianceConvention = "squared-rotation allocation; no refitted leading-component paths"
+    end
+
+    methods
+        function obj = RotatedPredictor(base, R, options)
+            arguments
+                base
+                R {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+                options.RotationInfo (1,1) {mustBeA(options.RotationInfo, 'struct')} = struct()
+            end
+            if ~isa(base, 'patworks.regression.PLS') && ~isa(base, 'patworks.regression.PCR')
+                error('patworks:projection:RotationModel', ...
+                    'Supply a fitted native PCR, PLS or PLSDA.');
+            end
+            if ~base.IsFitted
+                error('patworks:NotFitted', 'Fit the base latent model first.');
+            end
+            k = base.NumComponents;
+            if ~isequal(size(R), [k, k]) || norm(R.' * R - eye(k), 'fro') > 1e-8
+                error('patworks:projection:RotationMatrix', ...
+                    'Rotation must match the full retained component count.');
+            end
+
+            obj.BaseModel = base;
+            obj.RotationMatrix = R;
+            obj.RotationInfo = options.RotationInfo;
+            obj.BaseKind = "pls";
+            obj.ModelKind = "pls";
+            degreesLost = 0;
+            if isa(base, 'patworks.classification.PLSDA')
+                obj.BaseKind = "plsda";
+                obj.Classes = base.Classes;
+            elseif isa(base, 'patworks.regression.PCR')
+                obj.BaseKind = "pcr";
+                obj.ModelKind = "pca";
+                degreesLost = 1;
+            end
+
+            obj.NumFeaturesIn = base.NumFeaturesIn;
+            obj.NumFeaturesOut = k;
+            obj.NumComponents = k;
+            obj.NumComponentsFitted = k;
+            obj.NumTargets = base.NumTargets;
+            obj.NumSamples = size(base.XScores, 1);
+            obj.Coef = base.Coef;
+            obj.Intercept = base.Intercept;
+            obj.XLoadings = double(base.XLoadings) * R;
+            obj.XScores = double(base.XScores) * R;
+            [obj.ScoreMean, obj.ScoreCovariance, obj.ScoreWhitening] = ...
+                patworks.decomposition.internal.latentScoreMetric(obj.XScores, degreesLost);
+            obj.ExplainedVariance = diag(obj.ScoreCovariance);
+
+            squaredR = (R.^2).';
+            if obj.BaseKind == "pcr"
+                obj.ExplainedVarianceRatio = squaredR * base.ExplainedVarianceRatio(:);
+                obj.ExplainedXVarianceRatio = obj.ExplainedVarianceRatio;
+            else
+                obj.XWeights = double(base.XWeights) * R;
+                obj.XRotations = double(base.XRotations) * R;
+                obj.YLoadings = double(base.YLoadings) * R;
+                obj.ExplainedXVarianceRatio = squaredR * base.ExplainedXVarianceRatio(:);
+                obj.ExplainedYVarianceRatio = squaredR * base.ExplainedYVarianceRatio(:);
+                obj.ExplainedVarianceRatio = obj.ExplainedXVarianceRatio;
+            end
+            obj.IsFitted = true;
+        end
+
+        function obj = fit(obj, varargin) %#ok<INUSD>
+            %FIT - Reject refitting a fitted rotated model
+            error('patworks:projection:RotatedRefit', ...
+                'Refit the original model before computing a new rotation.');
+        end
+
+        function value = predict(obj, X, options)
+            %PREDICT - Return the original full-model predictions or labels
+            arguments
+                obj
+                X
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+            end
+            value = obj.BaseModel.predict(X, Metadata=options.Metadata);
+        end
+
+        function value = score(obj, X, y, options)
+            %SCORE - Score unchanged whole-model predictions
+            arguments
+                obj
+                X
+                y
+                options.SampleWeights = []
+            end
+            value = obj.BaseModel.score(X, y, SampleWeights=options.SampleWeights);
+        end
+
+        function [T, U] = transform(obj, X, y, options)
+            %TRANSFORM - Return rotated raw predictor and optional Y scores
+            arguments
+                obj
+                X
+                y = []
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+            end
+            U = [];
+            if obj.BaseKind == "pls" && ~isempty(y)
+                [original, U] = obj.BaseModel.transform(X, y, Metadata=options.Metadata);
+                U = double(U) * obj.RotationMatrix;
+            else
+                original = obj.BaseModel.transform(X, Metadata=options.Metadata);
+            end
+            T = double(original) * obj.RotationMatrix;
+        end
+
+        function T = transformLatent(obj, X)
+            %transformLatent - Project raw scores independently of predictions
+            T = obj.transform(X);
+        end
+
+        function names = getFeatureNamesOut(obj, inputFeatures)
+            %getFeatureNamesOut - Name fitted rotated predictor coordinates
+            arguments
+                obj
+                inputFeatures = []
+            end
+            if ~isempty(inputFeatures) && numel(string(inputFeatures)) ~= obj.NumFeaturesIn
+                error('patworks:FeatureMismatch', ...
+                    'Supply one label per original input variable.');
+            end
+            prefix = "rotatedlv";
+            if obj.BaseKind == "pcr"
+                prefix = "rotatedpc";
+            end
+            names = patworks.decomposition.internal.componentNames(prefix, obj.NumComponents);
+        end
+
+        function metadata = transformMetadata(obj, metadata)
+            %transformMetadata - Replace feature axes with rotated names
+            arguments
+                obj
+                metadata (1,1) {mustBeA(metadata, 'struct')}
+            end
+            metadata = patworks.decomposition.internal.stripAxisMetadata( ...
+                metadata, obj.getFeatureNamesOut());
+        end
+
+        function X = inverseTransform(obj, T)
+            %inverseTransform - Reconstruct the unchanged fitted X subspace
+            T = patworks.internal.matrix(T);
+            if size(T, 2) ~= obj.NumComponents
+                error('patworks:projection:ScoreSize', ...
+                    'Supply the complete rotated score vector.');
+            end
+            original = T * obj.RotationMatrix.';
+            if obj.BaseKind == "pcr"
+                X = (original * obj.BaseModel.XLoadings.') .* obj.BaseModel.XScale + obj.BaseModel.XMean;
+            else
+                X = obj.BaseModel.inverseTransform(original);
+            end
+        end
+
+        function data = diagnostics(obj, X)
+            %DIAGNOSTICS - Return unchanged Q and covariance-correct score T2
+            data = patworks.decomposition.internal.latentDiagnostics(obj, X);
+        end
+    end
+end

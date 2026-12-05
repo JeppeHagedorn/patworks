@@ -1,0 +1,248 @@
+classdef SVMDA
+    %SVMDA - Classify with native linear or Gaussian C-support vectors
+    %   OBJ = SVMDA(Kernel="linear"|"rbf",KernelScale=S,BoxConstraint=C)
+    %   fits independent one-versus-one binary C-SVM models via deterministic
+    %   SMO following Platt (MSR-TR-98-14, 1998).
+    %
+    %   [LABELS,SCORES] = PREDICT(FITTED,X) preserves label types and returns
+    %   pairwise vote scores with bounded-margin tie-breaking.
+    %
+    %   See also SIMCA, PLSDA, patworks.modelSelection.crossValidate
+
+    properties (SetAccess = private)
+        Kernel = "linear"
+        KernelScale = 1
+        BoxConstraint = 1
+        Standardize = true
+        Tolerance = 1e-3
+        MaxIterations = 100000
+        CacheSizeMB = 128
+        ClassWeights = []
+        NJobs = "auto"
+        IsFitted = false
+        NumFeaturesIn = 0
+        NumFeaturesOut = 0
+        NumSamples = 0
+        Classes = []
+        XMean = []
+        XScale = []
+        ClassPairs = []
+        BinaryModels = {}
+        PairwiseWeights = []
+        PairwiseIntercept = []
+        Convergence = {}
+        Converged = false
+        Execution = struct()
+    end
+
+    methods
+        function obj = SVMDA(options)
+            arguments
+                options.Kernel {mustBeTextScalar,mustBeMember(options.Kernel,["linear","rbf"])} = "linear"
+                options.KernelScale (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1
+                options.BoxConstraint (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1
+                options.Standardize (1,1) {mustBeA(options.Standardize,'logical')} = true
+                options.Tolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1e-3
+                options.MaxIterations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 100000
+                options.CacheSizeMB (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 128
+                options.ClassWeights = []
+                options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+            end
+            weight = options.ClassWeights;
+            isEmptyNumeric = isempty(weight) && isnumeric(weight);
+            isPosVector = isnumeric(weight) && isreal(weight) && isvector(weight) && ...
+                all(isfinite(weight) & weight > 0);
+            isBalanced = (ischar(weight) || isstring(weight)) && ...
+                isscalar(string(weight)) && string(weight) == "balanced";
+            if ~(isEmptyNumeric || isPosVector || isBalanced)
+                error('patworks:classification:ClassWeights', ...
+                    'ClassWeights must be empty, positive class weights or balanced.');
+            end
+
+            obj.Kernel = string(options.Kernel);
+            obj.KernelScale = double(options.KernelScale);
+            obj.BoxConstraint = double(options.BoxConstraint);
+            obj.Standardize = options.Standardize;
+            obj.Tolerance = double(options.Tolerance);
+            obj.MaxIterations = double(options.MaxIterations);
+            obj.CacheSizeMB = double(options.CacheSizeMB);
+            obj.ClassWeights = weight;
+            obj.NJobs = options.NJobs;
+        end
+
+        function obj = fit(obj, X, y, options)
+            %FIT - Train independent native binary SVMs on supplied rows
+            arguments
+                obj
+                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                y
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+            end
+            X = double(patworks.internal.matrix(X));
+            [n, p] = size(X);
+            [classes, codes] = patworks.classification.internal.nativeClassLabels(y, n);
+            count = numel(classes);
+            if count < 2
+                error('patworks:classification:Classes', ...
+                    'SVMDA needs at least two observed classes.');
+            end
+
+            weights = obj.ClassWeights;
+            if isempty(weights)
+                weights = ones(count, 1);
+            elseif ischar(weights) || isstring(weights)
+                weights = n ./ (count * accumarray(codes, 1, [count, 1]));
+            elseif numel(weights) ~= count
+                error('patworks:classification:ClassWeights', ...
+                    'Supply one positive weight per observed class.');
+            end
+            weights = double(weights(:));
+
+            obj.IsFitted = false;
+            obj.NumFeaturesIn = p;
+            obj.NumSamples = n;
+            obj.Classes = classes;
+            obj.NumFeaturesOut = count;
+            obj.XMean = zeros(1, p);
+            obj.XScale = ones(1, p);
+            if obj.Standardize
+                obj.XMean = mean(X, 1);
+                obj.XScale = std(X, 0, 1);
+                obj.XScale(obj.XScale == 0) = 1;
+            end
+            standardized = (X - obj.XMean) ./ obj.XScale;
+
+            pairs = nchoosek(1:count, 2);
+            tasks = size(pairs, 1);
+            execution = patworks.internal.parallelPlan(tasks, NJobs=obj.NJobs, ...
+                WorkEstimate=tasks * numel(X) * n, TaskName="native SVM class pairs");
+            settings = struct('Kernel', obj.Kernel, 'KernelScale', obj.KernelScale, ...
+                'Tolerance', obj.Tolerance, 'MaxIterations', obj.MaxIterations, ...
+                'CacheSizeMB', obj.CacheSizeMB / (3 * execution.Concurrency));
+
+            cost = obj.BoxConstraint * weights;
+            if any(~isfinite(cost))
+                error('patworks:classification:ClassWeights', ...
+                    'Weighted box constraints must remain finite.');
+            end
+
+            results = patworks.internal.executeTasks( ...
+                @(index) fitPair(standardized, codes, pairs(index, :), cost, settings), execution);
+            obj.BinaryModels = results;
+            obj.ClassPairs = pairs;
+            obj.Execution = execution;
+            obj.Convergence = cellfun(@(model) model.Convergence, results, UniformOutput=false);
+            obj.Converged = all(cellfun(@(report) report.Converged, obj.Convergence));
+            obj.PairwiseWeights = [];
+            obj.PairwiseIntercept = [];
+            if obj.Kernel == "linear"
+                obj.PairwiseWeights = zeros(p, tasks);
+                obj.PairwiseIntercept = zeros(1, tasks);
+                for index = 1:tasks
+                    weight = results{index}.WeightVector ./ obj.XScale.';
+                    obj.PairwiseWeights(:, index) = weight;
+                    obj.PairwiseIntercept(index) = results{index}.Bias - obj.XMean * weight;
+                end
+            end
+            obj.IsFitted = true;
+        end
+
+        function [labels, scores] = predict(obj, X, options)
+            %PREDICT - Return original labels and deterministic voting scores
+            arguments
+                obj
+                X
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+            end
+            data = obj.diagnostics(X);
+            scores = data.Scores;
+            [~, index] = max(scores, [], 2);
+            labels = obj.Classes(index);
+        end
+
+        function scores = decisionFunction(obj, X, options)
+            %decisionFunction - Return class vote and bounded-margin scores
+            arguments
+                obj
+                X
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+            end
+            data = obj.diagnostics(X);
+            scores = data.Scores;
+        end
+
+        function data = diagnostics(obj, X)
+            %DIAGNOSTICS - Return pairwise margins and class-voting evidence
+            if ~obj.IsFitted
+                error('patworks:NotFitted', 'Fit SVMDA before prediction.');
+            end
+            X = double(patworks.internal.matrix(X));
+            if size(X, 2) ~= obj.NumFeaturesIn
+                error('patworks:FeatureMismatch', 'Predictor width differs from fitted SVMDA.');
+            end
+
+            n = size(X, 1);
+            pairCount = size(obj.ClassPairs, 1);
+            if obj.Kernel == "linear"
+                bias = cellfun(@(model) model.Bias, obj.BinaryModels).';
+                margins = (X - obj.XMean) * obj.PairwiseWeights + bias;
+            else
+                standardized = (X - obj.XMean) ./ obj.XScale;
+                margins = zeros(n, pairCount);
+                for pair = 1:pairCount
+                    model = obj.BinaryModels{pair};
+                    numSV = max(1, numel(model.Coefficients));
+                    batch = max(1, floor(obj.CacheSizeMB * 1024^2 / (24 * numSV)));
+                    for first = 1:batch:n
+                        rows = first:min(n, first + batch - 1);
+                        kernel = patworks.classification.internal.svmKernel( ...
+                            standardized(rows, :), model.SupportVectors, obj.Kernel, obj.KernelScale);
+                        margins(rows, pair) = kernel * model.Coefficients + model.Bias;
+                    end
+                end
+            end
+
+            if any(~isfinite(margins), 'all')
+                error('patworks:classification:NumericalRange', ...
+                    'Prediction exceeded numeric range; rescale predictors.');
+            end
+
+            votes = zeros(n, numel(obj.Classes));
+            tie = zeros(size(votes));
+            for pair = 1:pairCount
+                first = obj.ClassPairs(pair, 1);
+                second = obj.ClassPairs(pair, 2);
+                values = margins(:, pair);
+                bounded = values ./ (1 + abs(values));
+                votes(:, first) = votes(:, first) + (values >= 0);
+                votes(:, second) = votes(:, second) + (values < 0);
+                tie(:, first) = tie(:, first) + bounded;
+                tie(:, second) = tie(:, second) - bounded;
+            end
+            scores = votes + tie / (3 * max(1, pairCount));
+
+            data = struct('Scores', scores, 'Votes', votes, 'PairwiseMargins', margins, ...
+                'Classes', obj.Classes, 'ClassPairs', obj.ClassPairs, 'Converged', obj.Converged, ...
+                'ScoreDefinition', "pair votes plus bounded margin tie-break; not probabilities");
+        end
+
+        function value = score(obj, X, y, options)
+            %SCORE - Return weighted classification accuracy
+            arguments
+                obj
+                X
+                y
+                options.SampleWeights = []
+            end
+            value = patworks.metrics.accuracy(y, obj.predict(X), SampleWeights=options.SampleWeights);
+        end
+    end
+end
+
+function model = fitPair(X, codes, pair, cost, settings)
+    rows = codes == pair(1) | codes == pair(2);
+    labels = ones(nnz(rows), 1);
+    labels(codes(rows) == pair(2)) = -1;
+    bounds = cost(codes(rows));
+    model = patworks.classification.internal.svmBinaryFit(X(rows, :), labels, bounds, settings);
+end

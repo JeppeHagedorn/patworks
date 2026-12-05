@@ -1,0 +1,170 @@
+classdef (Abstract) Transformer
+    %Transformer - Base class for fitted spectral preprocessing
+    %   Subclasses implement a transformation on samples-by-features matrices.
+    %   Instances are values: retain the object returned by FIT.
+    %
+    %   Transformer functions:
+    %       fit          - Fit parameters using calibration samples
+    %       transform    - Apply fitted parameters to new samples
+    %       fitTransform - Fit and return transformed calibration samples
+    %       transformMetadata - Propagate spectral axis metadata
+    %       getFeatureNamesOut - Return original input feature labels
+    %
+    %   Transformer properties:
+    %       IsFitted      - Whether calibration has completed
+    %       NumFeaturesIn - Number of calibration variables
+    %       NumFeaturesOut - Number of output variables when known
+    %
+    %   See also Pipeline, patworks.preprocessing.StandardScaler
+
+    properties (SetAccess = protected)
+        IsFitted (1,1) logical = false
+        NumFeaturesIn (1,1) double = 0
+        NumFeaturesOut (1,1) double = 0
+    end
+
+    methods
+        function obj = fit(obj, X, y, options)
+            %FIT - Learn parameters from calibration spectra
+            %   FITTED = FIT(OBJ,X) fits using a finite real numeric matrix X.
+            %   Rows are samples and columns are spectral variables. Fitting
+            %   again replaces the previous calibration state.
+            %
+            %   FITTED = FIT(OBJ,X,Y,Metadata=M) also provides responses Y
+            %   and a scalar metadata structure to context-aware steps.
+            %   Ordinary preprocessing steps ignore these extra inputs.
+            %
+            %   See also transform, fitTransform
+            arguments
+                obj (1,1) patworks.Transformer
+                X {mustBeNumeric, mustBeReal, mustBeNonempty}
+                y = []
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
+            end
+            X = patworks.internal.matrix(X);
+            obj.IsFitted = false;
+            obj.NumFeaturesIn = size(X, 2);
+            obj.NumFeaturesOut = size(X, 2);
+            obj = obj.fitWithContextCore(X,y,options.Metadata);
+            obj.IsFitted = true;
+        end
+
+        function Y = transform(obj, X, options)
+            %TRANSFORM - Apply a fitted spectral transformation
+            %   Y = TRANSFORM(OBJ,X) uses the stored calibration parameters.
+            %   X must have the same number of columns as the fitting data.
+            %
+            %   Y = TRANSFORM(OBJ,X,Metadata=M) provides prediction metadata.
+            %
+            %   See also fit, fitTransform
+            arguments
+                obj (1,1) patworks.Transformer
+                X {mustBeNumeric, mustBeReal, mustBeNonempty}
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
+            end
+            X = obj.validateTransformInput(X);
+            Y = obj.transformWithContextCore(X,options.Metadata);
+        end
+
+        function [Y, obj] = fitTransform(obj, X, y, options)
+            %fitTransform - Fit and transform calibration spectra
+            %   Y = fitTransform(OBJ,X) fits a copy and transforms X.
+            %
+            %   [Y,FITTED] = fitTransform(...) also returns the fitted value.
+            %   Keep FITTED to transform future spectra without refitting.
+            %
+            %   [...] = fitTransform(OBJ,X,Y,Metadata=M) forwards responses
+            %   and metadata during fitting, and metadata during prediction.
+            %
+            %   See also fit, transform
+            arguments
+                obj (1,1) patworks.Transformer
+                X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+                y = []
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
+            end
+            obj = obj.fit(X,y,Metadata=options.Metadata);
+            Y = obj.transform(X,Metadata=options.Metadata);
+        end
+
+        function metadata = transformMetadata(~,metadata)
+            %transformMetadata - Propagate metadata after a transformation
+            %   M = transformMetadata(OBJ,M) leaves metadata unchanged by
+            %   default. Feature selection and interpolation override this
+            %   hook to update axes or feature labels for later steps.
+            %
+            %   See also Pipeline, transform
+            arguments
+                ~
+                metadata (1,1) {mustBeA(metadata,'struct')}
+            end
+        end
+    end
+
+    methods
+        function names = getFeatureNamesOut(obj, names)
+            %getFeatureNamesOut - Return fitted one-to-one input feature names
+            %   NAMES = getFeatureNamesOut(OBJ) returns x0, x1, and so on
+            %   for the fitted input width. Fitting must complete first.
+            %
+            %   NAMES = getFeatureNamesOut(OBJ,INPUT) returns supplied labels
+            %   as a string row after checking the original input width.
+            %   Overrides handle selection and generated components.
+            %
+            %   See also transformMetadata, patworks.Pipeline
+            arguments
+                obj (1,1) patworks.Transformer
+                names = []
+            end
+            if ~obj.IsFitted
+                error('patworks:NotFitted','Fit the transformer first.');
+            end
+            if isempty(names)
+                names = "x"+string(0:obj.NumFeaturesIn-1);
+            else
+                names = reshape(string(names),1,[]);
+                if numel(names) ~= obj.NumFeaturesIn
+                    error('patworks:FeatureMismatch', ...
+                        'Supply one label per original input variable.');
+                end
+            end
+        end
+    end
+
+    methods (Hidden)
+        function [Y,details] = normalizeRows(~,~) %#ok<STOUT>
+            %normalizeRows - Optional row-normalization reporting hook
+            error('patworks:scale:NormalizationMethod', ...
+                'Select a transformer that divides each spectrum by a scalar.');
+        end
+    end
+    methods (Access = protected)
+        function obj = fitWithContextCore(obj,X,~,~)
+            obj = obj.fitCore(X);
+        end
+
+        function Y = transformWithContextCore(obj,X,~)
+            Y = obj.transformCore(X);
+        end
+
+        function obj = fitCore(obj, ~)
+        end
+
+        function X = validateTransformInput(obj, X)
+            X = patworks.internal.matrix(X);
+            if ~obj.IsFitted
+                error('patworks:NotFitted', ...
+                    'Call fit or fitTransform and retain the returned object.');
+            end
+            if size(X, 2) ~= obj.NumFeaturesIn
+                error('patworks:FeatureMismatch', ...
+                    'Expected %d variables, received %d.', ...
+                    obj.NumFeaturesIn, size(X, 2));
+            end
+        end
+    end
+
+    methods (Abstract, Access = protected)
+        Y = transformCore(obj, X)
+    end
+end

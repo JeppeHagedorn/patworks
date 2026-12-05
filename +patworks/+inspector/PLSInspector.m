@@ -1,0 +1,1025 @@
+classdef PLSInspector < patworks.inspector.internal.ModelInspector
+    %PLSInspector - Inspect fitted continuous-response PLS models
+    %   OBJ = PLSInspector(MODEL,XTRAIN,YTRAIN) retains a fitted
+    %   native regression model or pipeline without refitting any step.
+    %
+    %   OBJ = PLSInspector(...,XTest=X,YTest=Y,XVal=XV,YVal=YV,
+    %   XAxis=A,Confidence=C) adds external datasets and plot coordinates.
+    %   Every supplied predictor split requires matching observed responses.
+    %   Metadata routes fitted metadata-dependent preprocessing. StepNames
+    %   optionally names the native pipeline prefix for source-like summaries.
+    %
+    %   PLSInspector functions:
+    %       getXScores, getYScores, getXLoadings - Latent model arrays
+    %       getXWeights, getXRotations, getRegressionCoefficients - Factors
+    %       getExplainedXVarianceRatio, getExplainedYVarianceRatio - Variance
+    %       getLatentScores, getLatentLoadings - Shared latent-model getters
+    %       getLatentExplainedVariance, latentSummary - Variance and limits
+    %       regressionRMSE, regressionR2, regressionBias - Prediction metrics
+    %       regressionSEP, regressionSyx, regressionSlope - Dispersion and slope
+    %       regressionSummary, summary - Complete native summary structures
+    %       getPredictions, getRegressionStats - Prediction diagnostic data
+    %       getValidationStatistics - Error statistics by cohort and batch
+    %       createPredictedVsActualPlot, createResidualsPlot - Prediction plots
+    %       createQQPlot, createResidualDistributionPlot - Residual plots
+    %       getInnerRelations, createInnerRelationsPlot - Component relations
+    %       createInfluenceExplorer - Linked sample/contribution selection
+    %       inspect, inspectSpectra - Native MATLAB diagnostic orchestration
+    %       closeFigures - Close figures retained by this handle inspector
+    %
+    %   RMSE is the square root of the mean squared error across all targets.
+    %   R2 uniformly averages target scores, and bias averages YPred-YTrue.
+    %   TargetIndex and latent components use one-based MATLAB indices.
+    %   Model/data properties are read-only snapshots; figure caches mutate.
+    %
+    %   See also PCAInspector, PreprocessingInspector,
+    %       patworks.regression.PLS
+
+    properties (Dependent, SetAccess = private)
+        RMSETrain
+        RMSETest
+        RMSEVal
+        R2Train
+        R2Test
+        R2Val
+        SEPTrain
+        SEPTest
+        SEPVal
+        SyxTrain
+        SyxTest
+        SyxVal
+        SlopeTrain
+        SlopeTest
+        SlopeVal
+        LeverageDetector
+        StudentizedDetector
+    end
+    properties (Access = private)
+        YScoresCache = struct()
+        PredictionsCache = struct()
+        LeverageDetectorCache = []
+        StudentizedDetectorCache = []
+    end
+
+    methods
+        function obj = PLSInspector(model, XTrain, YTrain, options)
+            arguments
+                model
+                XTrain {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                YTrain {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                options.XTest = []
+                options.YTest = []
+                options.XVal = []
+                options.YVal = []
+                options.XAxis = []
+                options.Confidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
+                    mustBeGreaterThan(options.Confidence,0), ...
+                    mustBeLessThan(options.Confidence,1)} = 0.95
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
+                options.StepNames = []
+            end
+            obj@patworks.inspector.internal.ModelInspector( ...
+                model,XTrain,YTrain,options,"pls");
+            names = fieldnames(obj.Datasets);
+            for index = 1:numel(names)
+                target = obj.Datasets.(names{index}).Y;
+                if ~isnumeric(target)
+                    error('patworks:inspector:InvalidResponses', ...
+                        'Regression inspection requires numeric continuous responses.');
+                end
+            end
+        end
+
+        function value = get.RMSETrain(obj)
+            value = obj.regressionRMSE('train');
+        end
+        function value = get.RMSETest(obj)
+            value = obj.optionalMetric('test','rmse');
+        end
+        function value = get.RMSEVal(obj)
+            value = obj.optionalMetric('val','rmse');
+        end
+        function value = get.R2Train(obj)
+            value = obj.regressionR2('train');
+        end
+        function value = get.R2Test(obj)
+            value = obj.optionalMetric('test','r2');
+        end
+        function value = get.R2Val(obj)
+            value = obj.optionalMetric('val','r2');
+        end
+        function value = get.SEPTrain(obj)
+            value = obj.regressionSEP('train');
+        end
+        function value = get.SEPTest(obj)
+            value = obj.optionalMetric('test','sep');
+        end
+        function value = get.SEPVal(obj)
+            value = obj.optionalMetric('val','sep');
+        end
+        function value = get.SyxTrain(obj)
+            value = obj.regressionSyx('train');
+        end
+        function value = get.SyxTest(obj)
+            value = obj.optionalMetric('test','syx');
+        end
+        function value = get.SyxVal(obj)
+            value = obj.optionalMetric('val','syx');
+        end
+        function value = get.SlopeTrain(obj)
+            value = obj.regressionSlope('train');
+        end
+        function value = get.SlopeTest(obj)
+            value = obj.optionalMetric('test','slope');
+        end
+        function value = get.SlopeVal(obj)
+            value = obj.optionalMetric('val','slope');
+        end
+        function detector = get.LeverageDetector(obj)
+            if isempty(obj.LeverageDetectorCache)
+                template = patworks.outliers.Leverage(obj.Model,Confidence=obj.Confidence);
+                obj.LeverageDetectorCache = template.fit( ...
+                    obj.Datasets.train.X,obj.Datasets.train.Y,Metadata=obj.Metadata);
+            end
+            detector = obj.LeverageDetectorCache;
+        end
+        function detector = get.StudentizedDetector(obj)
+            if isempty(obj.StudentizedDetectorCache)
+                template = patworks.outliers.StudentizedResiduals( ...
+                    obj.Model,Confidence=obj.Confidence);
+                obj.StudentizedDetectorCache = template.fit( ...
+                    obj.Datasets.train.X,obj.Datasets.train.Y,Metadata=obj.Metadata);
+            end
+            detector = obj.StudentizedDetectorCache;
+        end
+
+        function scores = getXScores(obj, dataset)
+            %getXScores - Return predictor scores for a retained dataset
+            %   T = getXScores(OBJ,DATASET) defaults to the training data.
+            %
+            %   See also getYScores, getXLoadings
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+            end
+            scores = obj.getLatentScores(dataset);
+        end
+
+        function scores = getYScores(obj, dataset)
+            %getYScores - Project observed responses onto fitted Y rotations
+            %   U = getYScores(OBJ,DATASET) uses that split's observed Y.
+            %
+            %   See also getXScores, getPredictions
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+            end
+            data = obj.getDataset(dataset);
+            key = char(dataset);
+            if ~isfield(obj.YScoresCache,key)
+                [~,obj.YScoresCache.(key)] = obj.Estimator.transform( ...
+                    obj.getPreprocessedData(dataset),data.Y);
+            end
+            scores = obj.YScoresCache.(key);
+        end
+
+        function data = getInnerRelations(obj,dataset,options)
+            %getInnerRelations - Return observed-response component relations
+            %   DATA = getInnerRelations(OBJ,DATASET) uses sequentially
+            %   deflated observed responses and the calibrated model/prefix.
+            %
+            %   DATA = getInnerRelations(...,Components=I,YScoreMode=MODE)
+            %   selects original component numbers and an explicit score
+            %   convention. The existing getYScores projection is unchanged.
+            %
+            %   See also createInnerRelationsPlot, plsInnerRelations
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+                options.Components = []
+                options.YScoreMode {mustBeTextScalar,mustBeMember( ...
+                    options.YScoreMode,["deflated","unit-direction","direct-scores","projection"])} = "deflated"
+            end
+            split = obj.getDataset(dataset);
+            data = patworks.inspector.plsInnerRelations(obj.Model,split.X,split.Y, ...
+                Components=options.Components,YScoreMode=options.YScoreMode,Metadata=obj.Metadata);
+        end
+
+        function [figureHandle,axesHandles,display] = createInnerRelationsPlot(obj,options)
+            %createInnerRelationsPlot - Compare corresponding PLS components
+            %   FIG = createInnerRelationsPlot(OBJ) plots every component,
+            %   overlaying available calibration, test and validation data.
+            %   Every comparison line is fitted on calibration scores only.
+            %
+            %   [FIG,AX,DISPLAY] = createInnerRelationsPlot(...,Components=I)
+            %   returns axes and a reusable native display. ColorBy="y"
+            %   colors by TargetIndex; it does not change multiresponse U.
+            %   Set YScoreMode="unit-direction" to retain response-direction
+            %   magnitude in the slope, or "projection" for global Y scores.
+            %
+            %   IncludeTest=false and IncludeValidation=false hide external
+            %   splits. Visible="off" and FigSize support exported figures.
+            %   closeFigures closes this inspector's relation figures.
+            %
+            %   See also getInnerRelations, patworks.plotting.InnerRelationsPlot
+            arguments
+                obj
+                options.Components = []
+                options.YScoreMode {mustBeTextScalar,mustBeMember( ...
+                    options.YScoreMode,["deflated","unit-direction","direct-scores","projection"])} = "deflated"
+                options.ShareYLim = []
+                options.IncludeTest (1,1) {mustBeA(options.IncludeTest,'logical')} = true
+                options.IncludeValidation (1,1) {mustBeA(options.IncludeValidation,'logical')} = true
+                options.ColorBy = "y"
+                options.ColorMode = []
+                options.Colormap = []
+                options.AnnotateBy = []
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = "on"
+                options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = []
+                options.Columns (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 0
+                options.OriginalRows=[]
+                options.TestOriginalRows=[]
+                options.ValidationOriginalRows=[]
+            end
+            obj.targetIndex(options.TargetIndex,size(obj.Datasets.train.Y,2));
+            calibration = obj.getInnerRelations('train',Components=options.Components, ...
+                YScoreMode=options.YScoreMode);
+            includeTest = options.IncludeTest && isfield(obj.Datasets,'test');
+            includeValidation = options.IncludeValidation && isfield(obj.Datasets,'val');
+            splitCount = 1+double(includeTest)+double(includeValidation);
+            settings = struct('ComponentNumbers',calibration.Components, ...
+                'ScoreDefinition',calibration.ScoreDefinition, ...
+                'ColorBy',obj.targetColors(options.ColorBy,'train',splitCount,options.TargetIndex), ...
+                'ColorMode',options.ColorMode, ...
+                'Colormap',options.Colormap, ...
+                'Annotations',obj.annotationValues(options.AnnotateBy,'train'), ...
+                'SampleIDs',obj.Datasets.train.Labels);
+            settings.OriginalRows=options.OriginalRows;
+            if (ischar(options.ColorBy) || isstring(options.ColorBy)) && ...
+                    isscalar(string(options.ColorBy)) && string(options.ColorBy)=="y"
+                settings.ColorbarLabel = "Observed response "+string(options.TargetIndex);
+            end
+            if includeTest
+                settings.TestOriginalRows=options.TestOriginalRows;
+                external = obj.getInnerRelations('test',Components=options.Components, ...
+                    YScoreMode=options.YScoreMode);
+                settings.XTestScores = external.XScores;
+                settings.YTestScores = external.YScores;
+                settings.TestColorBy = obj.targetColors(options.ColorBy,'test',splitCount,options.TargetIndex);
+                settings.TestAnnotations = obj.annotationValues(options.AnnotateBy,'test');
+                settings.TestSampleIDs = obj.Datasets.test.Labels;
+            end
+            if includeValidation
+                settings.ValOriginalRows=options.ValidationOriginalRows;
+                external = obj.getInnerRelations('val',Components=options.Components, ...
+                    YScoreMode=options.YScoreMode);
+                settings.XValScores = external.XScores;
+                settings.YValScores = external.YScores;
+                settings.ValColorBy = obj.targetColors(options.ColorBy,'val',splitCount,options.TargetIndex);
+                settings.ValAnnotations = obj.annotationValues(options.AnnotateBy,'val');
+                settings.ValSampleIDs = obj.Datasets.val.Labels;
+            end
+            args = namedargs2cell(settings);
+            display = patworks.plotting.InnerRelationsPlot( ...
+                calibration.XScores,calibration.YScores,args{:});
+            if isempty(options.ShareYLim)
+                shareY = (string(options.YScoreMode) == "direct-scores");
+            else
+                shareY = logical(options.ShareYLim);
+            end
+            [figureHandle,axesHandles] = display.show(Visible=options.Visible, ...
+                FigSize=options.FigSize,Columns=options.Columns,ShareYLim=shareY);
+            obj.TrackedFigures(end+1) = figureHandle;
+        end
+
+        function [fig,ax,viewer] = createOutlierTriagePlot(obj,options)
+            %createOutlierTriagePlot - Open 2-D or 3-D (Reduced T^2, Reduced Q, Cook's D) triage
+            %   [FIG,AX,VIEW] = createOutlierTriagePlot(OBJ,ViewMode="3d")
+            %   creates an interactive SelectionLink-compatible outlier triage
+            %   display separating good high-leverage anchors from spectral Q
+            %   anomalies and influential reference-assay suspects.
+            %
+            %   See also createInnerRelationsPlot, createCooksDistancePlot,
+            %       patworks.plotting.OutlierTriagePlot
+            arguments
+                obj
+                options.ViewMode {mustBeTextScalar,mustBeMember(options.ViewMode,["2d","3d"])} = "2d"
+                options.IncludeTest (1,1) logical = true
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.AnnotateFlagged (1,1) logical = true
+                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = "on"
+                options.FigSize (1,2) double {mustBePositive,mustBeFinite} = [9.2 6.4]
+            end
+            obj.targetIndex(options.TargetIndex,size(obj.Datasets.train.Y,2));
+            xTest = []; yTest = []; teIDs = [];
+            if options.IncludeTest && isfield(obj.Datasets,'test')
+                xTest = obj.Datasets.test.X;
+                yTest = obj.Datasets.test.Y;
+                teIDs = obj.Datasets.test.Labels;
+            end
+            viewer = patworks.plotting.OutlierTriagePlot(obj.Model, ...
+                obj.Datasets.train.X, obj.Datasets.train.Y, ...
+                XTest=xTest, YTest=yTest, Confidence=obj.Confidence, ...
+                TargetIndex=options.TargetIndex, ViewMode=string(options.ViewMode), ...
+                SampleIDs=obj.Datasets.train.Labels, TestSampleIDs=teIDs, ...
+                Metadata=obj.Metadata);
+            [fig,ax] = viewer.show(Visible=options.Visible, FigSize=options.FigSize, ...
+                AnnotateFlagged=options.AnnotateFlagged);
+            obj.TrackedFigures(end+1) = fig;
+        end
+
+        function data=getRegressionInfluence(obj,options)
+            %getRegressionInfluence - Calculate calibration Cook diagnostics
+            %   DATA = getRegressionInfluence(OBJ) uses the fitted score
+            %   design. Method="refit" repeats deleted-case fits with the
+            %   same settings, including training-only preprocessing.
+            %
+            %   See also createCooksDistancePlot,
+            %       patworks.inspector.regressionInfluence
+            arguments
+                obj
+                options.Components=[]
+                options.Method {mustBeTextScalar,mustBeMember(options.Method,["conditional","refit"])}="conditional"
+                options.NJobs {patworks.internal.mustBeParallelJobs}="auto"
+            end
+            data=patworks.inspector.regressionInfluence(obj.Model, ...
+                obj.Datasets.train.X,obj.Datasets.train.Y,Components=options.Components, ...
+                Metadata=obj.Metadata,Method=options.Method,NJobs=options.NJobs);
+        end
+
+        function [fig,ax,viewer]=createCooksDistancePlot(obj,options)
+            %createCooksDistancePlot - Explore calibration regression influence
+            %   FIG = createCooksDistancePlot(OBJ) opens Cook's distance and
+            %   residual-versus-leverage panels with sample selection.
+            %   [FIG,AX,VIEW] also returns axes and the reusable display.
+            %
+            %   See also getRegressionInfluence, createLatentDiagnosticsPlot,
+            %       patworks.plotting.RegressionInfluencePlot
+            arguments
+                obj
+                options.Components=[]
+                options.InitialComponent=[]
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=1
+                options.Method {mustBeTextScalar,mustBeMember(options.Method,["conditional","refit"])}="conditional"
+                options.NJobs {patworks.internal.mustBeParallelJobs}="auto"
+                options.SampleIDs=[]
+                options.OriginalRows=[]
+                options.Colors=[]
+                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}="on"
+                options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=[12 6]
+            end
+            ids=options.SampleIDs;if isempty(ids),ids=obj.Datasets.train.Labels;end
+            viewer=patworks.plotting.RegressionInfluencePlot(obj.Model, ...
+                obj.Datasets.train.X,obj.Datasets.train.Y,Components=options.Components, ...
+                InitialComponent=options.InitialComponent,Response=options.TargetIndex, ...
+                Method=options.Method,NJobs=options.NJobs,Metadata=obj.Metadata, ...
+                SampleIDs=ids,OriginalRows=options.OriginalRows,Colors=options.Colors);
+            [fig,ax]=viewer.show(Visible=options.Visible,FigSize=options.FigSize);
+            obj.TrackedFigures(end+1)=fig;
+        end
+
+        function loadings = getXLoadings(obj, components)
+            %getXLoadings - Return selected predictor loading columns
+            %   P = getXLoadings(OBJ,I) selects one-based components I.
+            %   Omitting I returns all retained model components.
+            %
+            %   See also getXWeights, getXRotations
+            arguments
+                obj
+                components = []
+            end
+            loadings = patworks.inspector.internal.selectComponents( ...
+                obj.Estimator.XLoadings,components);
+        end
+
+        function weights = getXWeights(obj, components)
+            %getXWeights - Return selected predictor weight columns
+            %   W = getXWeights(OBJ,I) selects one-based components I.
+            %
+            %   See also getXLoadings, getXRotations
+            arguments
+                obj
+                components = []
+            end
+            weights = patworks.inspector.internal.selectComponents( ...
+                obj.Estimator.XWeights,components);
+        end
+
+        function rotations = getXRotations(obj, components)
+            %getXRotations - Return selected predictor projection columns
+            %   R = getXRotations(OBJ,I) selects one-based components I.
+            %
+            %   See also getXWeights, getXScores
+            arguments
+                obj
+                components = []
+            end
+            rotations = patworks.inspector.internal.selectComponents( ...
+                obj.Estimator.XRotations,components);
+        end
+
+        function coefficients = getRegressionCoefficients(obj)
+            %getRegressionCoefficients - Return coefficients, features by targets
+            %   B = getRegressionCoefficients(OBJ) returns original-unit
+            %   coefficients, including all observed response variables.
+            %
+            %   See also getPredictions, getXLoadings
+            coefficients = obj.Estimator.Coef.';
+        end
+
+        function variance = getExplainedXVarianceRatio(obj)
+            %getExplainedXVarianceRatio - Return per-component X variance fractions
+            %   V = getExplainedXVarianceRatio(OBJ) returns a column vector.
+            %
+            %   See also getExplainedYVarianceRatio, summary
+            variance = obj.Estimator.ExplainedXVarianceRatio(:);
+        end
+
+        function variance = getExplainedYVarianceRatio(obj)
+            %getExplainedYVarianceRatio - Return per-component Y variance fractions
+            %   V = getExplainedYVarianceRatio(OBJ) returns a column vector.
+            %
+            %   See also getExplainedXVarianceRatio, summary
+            variance = obj.Estimator.ExplainedYVarianceRatio(:);
+        end
+
+        function variance = getLatentYExplainedVariance(obj)
+            variance = obj.getExplainedYVarianceRatio();
+        end
+
+        function predictions = getPredictions(obj, dataset)
+            %getPredictions - Predict a retained dataset through the fitted prefix
+            %   Y = getPredictions(OBJ,DATASET) caches continuous predictions.
+            %
+            %   See also regressionRMSE, getRegressionStats
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+            end
+            key = char(dataset);
+            if ~isfield(obj.PredictionsCache,key)
+                obj.PredictionsCache.(key) = ...
+                    obj.Estimator.predict(obj.getPreprocessedData(dataset));
+            end
+            predictions = obj.PredictionsCache.(key);
+        end
+
+        function result = getValidationStatistics(obj,options)
+            %getValidationStatistics - Compare responses across retained cohorts
+            %   R = getValidationStatistics(OBJ) summarizes the fitted
+            %   model predictions for train and any test and val datasets.
+            %
+            %   Supply Batches as a struct with a batch vector for each
+            %   retained cohort. NumBootstraps enables within-cohort whole-
+            %   batch intervals. ResponseNames labels the response columns.
+            %   SpecimenIDs, ScanIDs and Conditions accept the same cohort
+            %   structure to describe physical replicates and acquisitions.
+            %
+            %   See also patworks.metrics.regressionStatistics,
+            %       patworks.plotting.plotRegressionResiduals
+            arguments
+                obj
+                options.Batches (1,1) struct = struct()
+                options.SpecimenIDs (1,1) struct = struct()
+                options.ScanIDs (1,1) struct = struct()
+                options.Conditions (1,1) struct = struct()
+                options.ResponseNames = []
+                options.NumBootstraps = 0
+                options.Seed = 2300
+                options.Confidence = obj.Confidence
+            end
+            datasets = fieldnames(obj.Datasets);
+            observed = cell(size(datasets));
+            predicted = cell(size(datasets));
+            cohorts = cell(size(datasets));
+            for i = 1:numel(datasets)
+                name = datasets{i};
+                observed{i} = obj.Datasets.(name).Y;
+                predicted{i} = obj.getPredictions(name);
+                n = size(observed{i},1);
+                cohorts{i} = repmat(string(name),n,1);
+            end
+            rowCounts = cellfun(@(rows)size(rows,1),observed);
+            result = patworks.metrics.regressionStatistics(vertcat(observed{:}), ...
+                vertcat(predicted{:}),Cohorts=vertcat(cohorts{:}), ...
+                Batches=cohortLabels(options.Batches,datasets,rowCounts,"Batches"), ...
+                ScanIDs=cohortLabels(options.ScanIDs,datasets,rowCounts,"ScanIDs"), ...
+                SpecimenIDs=cohortLabels(options.SpecimenIDs,datasets,rowCounts,"SpecimenIDs"), ...
+                Conditions=cohortLabels(options.Conditions,datasets,rowCounts,"Conditions"), ...
+                ResponseNames=options.ResponseNames,NumBootstraps=options.NumBootstraps, ...
+                Seed=options.Seed,Confidence=options.Confidence);
+        end
+
+        function value = regressionRMSE(obj, dataset)
+            %regressionRMSE - Return root mean squared error across all targets
+            %   VALUE = regressionRMSE(OBJ,DATASET) uses observed responses.
+            %
+            %   See also regressionR2, regressionBias, regressionSummary
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+            end
+            data = obj.getDataset(dataset);
+            residual = double(obj.getPredictions(dataset))-double(data.Y);
+            value = sqrt(mean(residual.^2,'all'));
+        end
+
+        function value = regressionR2(obj, dataset)
+            %regressionR2 - Return the uniform mean of response-wise R2 scores
+            %   VALUE = regressionR2(OBJ,DATASET) uses finite constant-target
+            %   conventions from scikit-learn. A single sample returns NaN.
+            %
+            %   See also regressionRMSE, regressionBias
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+            end
+            data = obj.getDataset(dataset);
+            predictions = double(obj.getPredictions(dataset));
+            target = double(data.Y);
+            if size(target,1) < 2
+                value = NaN;
+                return
+            end
+            numerator = sum((predictions-target).^2,1);
+            denominator = sum((target-mean(target,1)).^2,1);
+            scores = 1-numerator./denominator;
+            scores(denominator == 0 & numerator == 0) = 1;
+            scores(denominator == 0 & numerator ~= 0) = 0;
+            value = mean(scores);
+        end
+
+        function value = regressionBias(obj, dataset)
+            %regressionBias - Return the mean prediction-minus-reference error
+            %   VALUE = regressionBias(OBJ,DATASET) averages all targets.
+            %
+            %   See also regressionRMSE, regressionR2, regressionSEP
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+            end
+            data = obj.getDataset(dataset);
+            value = mean(double(obj.getPredictions(dataset))-double(data.Y),'all');
+        end
+
+        function value = regressionSEP(obj, dataset)
+            %regressionSEP - Return averaged bias-corrected standard error of prediction
+            %   VALUE = regressionSEP(OBJ,DATASET) uses ddof = 1 per response.
+            %
+            %   See also regressionRMSE, regressionSyx, regressionSlope
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+            end
+            data = obj.getDataset(dataset);
+            value = patworks.metrics.sep(data.Y,obj.getPredictions(dataset),VectorAsSamples=false);
+        end
+
+        function value = regressionSyx(obj, dataset)
+            %regressionSyx - Return averaged standard error of estimate about the linear fit
+            %   VALUE = regressionSyx(OBJ,DATASET) uses n - 2 degrees of freedom.
+            %
+            %   See also regressionSEP, regressionSlope, regressionRMSE
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+            end
+            data = obj.getDataset(dataset);
+            value = patworks.metrics.syx(data.Y,obj.getPredictions(dataset),VectorAsSamples=false);
+        end
+
+        function value = regressionSlope(obj, dataset)
+            %regressionSlope - Return averaged OLS slope of predicted versus observed
+            %   VALUE = regressionSlope(OBJ,DATASET) averages response slopes.
+            %
+            %   See also regressionSEP, regressionSyx, regressionBias
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+            end
+            data = obj.getDataset(dataset);
+            value = patworks.metrics.slope(data.Y,obj.getPredictions(dataset),VectorAsSamples=false);
+        end
+
+        function information = regressionSummary(obj)
+            %regressionSummary - Return metrics for every available response split
+            %   S = regressionSummary(OBJ) contains Train, Test, Val and a
+            %   Metrics structure indexed by metric and dataset names.
+            %   Missing optional split fields are empty.
+            %
+            %   See also summary, regressionRMSE, regressionR2, regressionSEP
+            information = struct('Train',[],'Test',[],'Val',[], ...
+                'Metrics',struct('RMSE',struct(),'R2',struct(),'Bias',struct(), ...
+                'SEP',struct(),'Syx',struct(),'Slope',struct(),'Intercept',struct()));
+            names = fieldnames(obj.Datasets);
+            for index = 1:numel(names)
+                name = names{index};
+                data = obj.getDataset(name);
+                pred = obj.getPredictions(name);
+                pm = patworks.regression.internal.predictionMetrics(data.Y,pred);
+                metrics = struct('RMSE',obj.regressionRMSE(name), ...
+                    'R2',obj.regressionR2(name),'Bias',obj.regressionBias(name), ...
+                    'SEP',mean(pm.SEP),'Syx',mean(pm.Syx), ...
+                    'Slope',mean(pm.Slope),'Intercept',mean(pm.Intercept));
+                field = [upper(name(1)) name(2:end)];
+                information.(field) = metrics;
+                information.Metrics.RMSE.(name) = metrics.RMSE;
+                information.Metrics.R2.(name) = metrics.R2;
+                information.Metrics.Bias.(name) = metrics.Bias;
+                information.Metrics.SEP.(name) = metrics.SEP;
+                information.Metrics.Syx.(name) = metrics.Syx;
+                information.Metrics.Slope.(name) = metrics.Slope;
+                information.Metrics.Intercept.(name) = metrics.Intercept;
+            end
+        end
+
+        function information = summary(obj)
+            %SUMMARY - Return complete latent and regression model statistics
+            %   S = SUMMARY(OBJ) includes dimensions, preprocessing details,
+            %   calibrated limits, prediction errors, and X/Y variance totals.
+            %
+            %   See also regressionSummary, latentSummary
+            information = obj.merge(obj.baseSummary(),obj.regressionSummary());
+            information.ExplainedXVarianceRatio = obj.getExplainedXVarianceRatio();
+            information.TotalXVariance = 100*sum(information.ExplainedXVarianceRatio);
+            information.ExplainedYVarianceRatio = obj.getExplainedYVarianceRatio();
+            information.TotalYVariance = 100*sum(information.ExplainedYVarianceRatio);
+        end
+
+        function statistics = getRegressionStats(obj, dataset, options)
+            %getRegressionStats - Return selected-target regression diagnostics
+            %   S = getRegressionStats(OBJ,DATASET,TargetIndex=I) returns
+            %   raw X, selected YTrue/YPred, signed batch-local Studentized
+            %   residuals, and current-batch score leverage.
+            %
+            %   See also StudentizedDetector, LeverageDetector, getPredictions
+            arguments
+                obj
+                dataset {mustBeTextScalar} = "train"
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+            end
+            data = obj.getDataset(dataset);
+            predictions = obj.getPredictions(dataset);
+            index = obj.targetIndex(options.TargetIndex,size(data.Y,2));
+            residual = data.Y(:,index)-predictions(:,index);
+            leverage = obj.LeverageDetector.predictResiduals(data.X,Metadata=obj.Metadata);
+            spread = patworks.outliers.internal.realSqrt( ...
+                sum(residual.^2)/(size(data.X,1)-obj.NumComponents));
+            studentized = residual./(spread* ...
+                patworks.outliers.internal.realSqrt(1-leverage));
+            pm = patworks.regression.internal.predictionMetrics(data.Y(:,index),predictions(:,index));
+            statistics = struct('X',data.X,'YTrue',data.Y(:,index), ...
+                'YPred',predictions(:,index),'Studentized',studentized, ...
+                'Leverages',leverage,'RMSE',pm.RMSE,'SEP',pm.SEP,'Syx',pm.Syx, ...
+                'Slope',pm.Slope,'Intercept',pm.Intercept,'Bias',pm.Bias,'R2',pm.R2);
+        end
+
+        function figureHandle = createPredictedVsActualPlot(obj, dataset, options)
+            %createPredictedVsActualPlot - Plot predictions against references
+            %   FIG = createPredictedVsActualPlot(OBJ,DATASET) overlays
+            %   selected splits. TargetIndex selects a one-based response.
+            %
+            %   See also createResidualsPlot, inspect
+            arguments
+                obj
+                dataset = "train"
+                options.ColorBy = "y"
+                options.AnnotateBy = []
+                options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [6 6]
+                options.ColorMode = []
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+            end
+            figureHandle = obj.drawRegressionFigure(dataset,'predicted',options);
+        end
+
+        function figureHandle = createResidualsPlot(obj, dataset, options)
+            %createResidualsPlot - Plot signed Y residuals against predictions
+            %   FIG = createResidualsPlot(OBJ,DATASET) uses side-by-side
+            %   native axes for multiple splits and two-sigma reference bands.
+            %
+            %   See also createPredictedVsActualPlot, createQQPlot
+            arguments
+                obj
+                dataset = "train"
+                options.ColorBy = "y"
+                options.AnnotateBy = []
+                options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 4]
+                options.ColorMode = []
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+            end
+            figureHandle = obj.drawRegressionFigure(dataset,'residuals',options);
+        end
+
+        function figureHandle = createQQPlot(obj, dataset, options)
+            %createQQPlot - Plot residual normal quantiles with confidence bands
+            %   FIG = createQQPlot(OBJ,DATASET) uses the inspector Confidence.
+            %
+            %   See also createResidualDistributionPlot, createResidualsPlot
+            arguments
+                obj
+                dataset = "train"
+                options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [6 6]
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+            end
+            options.ColorBy = [];
+            options.AnnotateBy = [];
+            options.ColorMode = 'continuous';
+            figureHandle = obj.drawRegressionFigure(dataset,'qq',options);
+        end
+
+        function figureHandle = createResidualDistributionPlot(obj, dataset, options)
+            %createResidualDistributionPlot - Plot response residual histograms
+            %   FIG = createResidualDistributionPlot(OBJ,DATASET) shows
+            %   source-default 30-bin histograms with normal reference curves.
+            %
+            %   See also createQQPlot, createResidualsPlot
+            arguments
+                obj
+                dataset = "train"
+                options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 4]
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+            end
+            options.ColorBy = [];
+            options.AnnotateBy = [];
+            options.ColorMode = 'continuous';
+            figureHandle = obj.drawRegressionFigure(dataset,'distribution',options);
+        end
+
+        function figures = inspect(obj, dataset, options)
+            %INSPECT - Create every latent and regression diagnostic figure
+            %   FIGS = INSPECT(OBJ,DATASET,TargetIndex=I) returns source-style
+            %   figure keys. ComponentsScores uses one-based scalar/pair
+            %   views or cells of views. Visible='off' supports batch use.
+            %
+            %   See also InspectorPlotConfig, inspectSpectra, closeFigures
+            arguments
+                obj
+                dataset = "train"
+                options.ComponentsScores = []
+                options.LoadingsComponents = []
+                options.VarianceThreshold (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0.95
+                options.ColorBy = []
+                options.AnnotateBy = []
+                options.PlotConfig = patworks.inspector.InspectorPlotConfig()
+                options.ColorMode {mustBeTextScalar,mustBeMember(options.ColorMode,{'continuous','categorical'})} = 'continuous'
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+            end
+            names = obj.datasetNames(dataset);
+            colorBy = options.ColorBy;
+            if isempty(colorBy) && numel(names) == 1
+                colorBy = "y";
+            end
+            separatedColorBy = colorBy;
+            if isempty(separatedColorBy)
+                separatedColorBy = "y";
+            end
+            obj.targetIndex(options.TargetIndex,size(obj.Datasets.train.Y,2));
+            views = obj.componentViews(options.ComponentsScores);
+            components = options.LoadingsComponents;
+            if isempty(components)
+                components = 1:obj.NumComponents;
+            end
+            obj.closeFigures();
+            config = options.PlotConfig;
+            figures = obj.createLatentScoresFigures(names,views, ...
+                ColorBy=colorBy,AnnotateBy=options.AnnotateBy, ...
+                FigSize=config.ScoresFigSize,ColorMode=options.ColorMode,Visible=options.Visible);
+            figures.variance_x = obj.createLatentVarianceFigure( ...
+                VarianceThreshold=options.VarianceThreshold, ...
+                FigSize=config.VarianceFigSize,Visible=options.Visible);
+            plotObject = patworks.plotting.ExplainedVariancePlot( ...
+                obj.getExplainedYVarianceRatio(),Threshold=options.VarianceThreshold);
+            [figures.variance_y,yVarianceAxes] = plotObject.render(Visible=options.Visible);
+            if isa(obj.Estimator,'patworks.decomposition.RotatedPredictor')
+                title(yVarianceAxes,'Rotated allocation of original Y component variance');
+                xlabel(yVarianceAxes,'Rotated Coordinate');
+                ylabel(yVarianceAxes,'Allocated Y Variance Ratio');
+            end
+            obj.sizeFigure(figures.variance_y,config.VarianceFigSize);
+            figures.loadings_x = obj.createLatentLoadingsFigure(components, ...
+                FigSize=config.LoadingsFigSize,Visible=options.Visible);
+            figures.loadings_weights = obj.drawLoading( ...
+                obj.getXWeights(),components,'X-Weights',config,options.Visible);
+            figures.loadings_rotations = obj.drawLoading( ...
+                obj.getXRotations(),components,'X-Rotations',config,options.Visible);
+            coefficients = obj.getRegressionCoefficients();
+            figures.regression_coefficients = obj.drawLoading(coefficients, ...
+                1:size(coefficients,2),'Regression Coefficients',config,options.Visible);
+            for index = 1:numel(views)
+                pair = views{index};
+                if numel(pair) == 2
+                    T = obj.getXScores();
+                    U = obj.getYScores();
+                    plotObject = patworks.plotting.ScoresPlot([T(:,pair(1)) U(:,pair(2))], ...
+                        Components=[1 2],ColorBy=obj.targetColors( ...
+                        separatedColorBy,'train',1,options.TargetIndex), ...
+                        ColorMode=options.ColorMode, ...
+                        Annotations=obj.annotationValues(options.AnnotateBy,'train'));
+                    [figureHandle,axesHandle] = plotObject.render(Visible=options.Visible);
+                    xlabel(axesHandle,"X-"+obj.ComponentLabel+string(pair(1)));
+                    ylabel(axesHandle,"Y-"+obj.ComponentLabel+string(pair(2)));
+                    obj.sizeFigure(figureHandle,config.ScoresFigSize);
+                    figures.(['x_vs_y_scores_' num2str(index)]) = figureHandle;
+                end
+            end
+            figures.distances_hotelling_q = obj.createLatentDistanceFigure(names, ...
+                ColorBy=colorBy,AnnotateBy=options.AnnotateBy, ...
+                FigSize=config.DistancesFigSize,ColorMode=options.ColorMode,Visible=options.Visible);
+            figures.distances_q_y_residuals = obj.drawQYDistances(names,options,config);
+            statistics = obj.getRegressionStats('train',TargetIndex=options.TargetIndex);
+            limit = patworks.outliers.internal.linearPercentile( ...
+                abs(statistics.Studentized),obj.Confidence);
+            plotObject = patworks.plotting.DistancesPlot(statistics.Studentized, ...
+                X=statistics.Leverages,ColorBy=obj.targetColors( ...
+                separatedColorBy,'train',1,options.TargetIndex), ...
+                ConfidenceLines=[obj.LeverageDetector.CriticalValue limit], ...
+                ColorMode=options.ColorMode);
+            [figures.distances_leverage_studentized,axesHandle] = ...
+                plotObject.render(Visible=options.Visible);
+            yline(axesHandle,-abs(limit),'--','Color',patworks.plotting.Style.ThresholdColor);
+            xlabel(axesHandle,'Leverage');
+            ylabel(axesHandle,'Studentized Residuals');
+            obj.sizeFigure(figures.distances_leverage_studentized,config.DistancesFigSize);
+            figures.predicted_vs_actual = obj.createPredictedVsActualPlot(names, ...
+                ColorBy=colorBy,AnnotateBy=options.AnnotateBy, ...
+                FigSize=config.RegressionFigSize,ColorMode=options.ColorMode, ...
+                TargetIndex=options.TargetIndex,Visible=options.Visible);
+            figures.residuals = obj.createResidualsPlot(names, ...
+                ColorBy=separatedColorBy,AnnotateBy=options.AnnotateBy, ...
+                FigSize=config.RegressionFigSize,ColorMode=options.ColorMode, ...
+                TargetIndex=options.TargetIndex,Visible=options.Visible);
+            figures.qq_plot = obj.createQQPlot(names,FigSize=config.RegressionFigSize, ...
+                TargetIndex=options.TargetIndex,Visible=options.Visible);
+            figures.residual_distribution = obj.createResidualDistributionPlot(names, ...
+                FigSize=config.RegressionFigSize,TargetIndex=options.TargetIndex,Visible=options.Visible);
+            figures = obj.merge(figures,obj.inspectSpectra(names, ...
+                ColorBy=colorBy,FigSize=config.SpectraFigSize, ...
+                ColorMode=options.ColorMode,Visible=options.Visible));
+            obj.trackFigures(figures);
+        end
+    end
+
+    methods (Access = private)
+        function value = optionalMetric(obj, dataset, metric)
+            value = [];
+            if isfield(obj.Datasets,dataset)
+                switch metric
+                    case 'rmse'
+                        value = obj.regressionRMSE(dataset);
+                    case 'r2'
+                        value = obj.regressionR2(dataset);
+                    case 'sep'
+                        value = obj.regressionSEP(dataset);
+                    case 'syx'
+                        value = obj.regressionSyx(dataset);
+                    case 'slope'
+                        value = obj.regressionSlope(dataset);
+                end
+            end
+        end
+
+        function figureHandle = drawRegressionFigure(obj, dataset, kind, options)
+            names = obj.datasetNames(dataset);
+            figureHandle = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
+                'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
+                Visible=options.Visible);
+            patworks.plotting.internal.lightFigure(figureHandle);
+            if strcmp(kind,'predicted')
+                axesHandle = axes(figureHandle);
+                hold(axesHandle,'on');
+            else
+                layout = tiledlayout(figureHandle,1,numel(names));
+            end
+            for index = 1:numel(names)
+                if ~strcmp(kind,'predicted')
+                    axesHandle = nexttile(layout);
+                end
+                data = obj.getDataset(names(index));
+                target = obj.targetIndex(options.TargetIndex,size(data.Y,2));
+                predictions = obj.getPredictions(names(index));
+                ytrue = data.Y(:,target);
+                ypred = predictions(:,target);
+                residual = ytrue-ypred;
+                colors = obj.targetColors( ...
+                    options.ColorBy,names(index),1,target);
+                if strcmp(kind,'predicted') && numel(names) > 1
+                    colors = [];
+                end
+                annotations = obj.annotationValues(options.AnnotateBy,names(index));
+                switch kind
+                    case 'predicted'
+                        nLVs = [];
+                        if index == 1
+                            nLVs = obj.NumComponents;
+                        end
+                        plotObject = patworks.plotting.PredictedVsActualPlot(ytrue,ypred, ...
+                            ColorBy=colors,Label=names(index),AddIdealLine=index == 1, ...
+                            NumComponents=nLVs,ColorMode=options.ColorMode);
+                    case 'residuals'
+                        plotObject = patworks.plotting.YResidualsPlot(residual, ...
+                            XValues=ypred,ColorBy=colors,Annotations=annotations, ...
+                            AddConfidenceBand=2,ColorMode=options.ColorMode);
+                    case 'qq'
+                        plotObject = patworks.plotting.QQPlot(residual, ...
+                            AddConfidenceBand=obj.Confidence);
+                    case 'distribution'
+                        plotObject = patworks.plotting.ResidualDistributionPlot(residual,Bins=30);
+                end
+                if strcmp(kind,'predicted') && numel(names) > 1
+                    plotObject.render(axesHandle, ...
+                        Color=patworks.plotting.Style.DatasetColors.(char(names(index))), ...
+                        Marker=patworks.plotting.Style.DatasetMarkers.(char(names(index))));
+                else
+                    plotObject.render(axesHandle);
+                end
+                title(axesHandle,strrep(kind,'_',' ')+" ("+names(index)+")");
+                if strcmp(kind,'predicted') && ~isempty(annotations)
+                    text(axesHandle,ytrue,ypred,string(annotations));
+                end
+            end
+            dimensions = options.FigSize;
+            if ~strcmp(kind,'predicted')
+                dimensions(1) = dimensions(1)*numel(names);
+            end
+            obj.sizeFigure(figureHandle,dimensions);
+            obj.trackFigures(struct('regression',figureHandle));
+        end
+
+        function figureHandle = drawLoading(obj, data, components, caption, config, visibility)
+            plotObject = patworks.plotting.LoadingsPlot(data, ...
+                FeatureNames=obj.getPreprocessedXAxis(),Components=components,ComponentLabel=obj.ComponentLabel);
+            [figureHandle,axesHandle] = plotObject.render(Visible=visibility);
+            title(axesHandle,caption);
+            obj.sizeFigure(figureHandle,config.LoadingsFigSize);
+        end
+
+        function figureHandle = drawQYDistances(obj, names, options, config)
+            obj.ensureDetectors();
+            figureHandle = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
+                'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
+                Visible=options.Visible);
+            patworks.plotting.internal.lightFigure(figureHandle);
+            axesHandle = axes(figureHandle);
+            hold(axesHandle,'on');
+            for index = 1:numel(names)
+                data = obj.getDataset(names(index));
+                predictions = obj.getPredictions(names(index));
+                residual = data.Y(:,options.TargetIndex)- ...
+                    predictions(:,options.TargetIndex);
+                q = obj.QDetectorCache.predictResiduals(data.X,Metadata=obj.Metadata);
+                plotObject = patworks.plotting.DistancesPlot(q,X=residual, ...
+                    ColorBy=obj.targetColors( ...
+                    options.ColorBy,names(index),numel(names),options.TargetIndex), ...
+                    Annotations=obj.annotationValues(options.AnnotateBy,names(index)), ...
+                    Label=names(index),ColorMode=options.ColorMode);
+                plotObject.render(axesHandle);
+            end
+            yline(axesHandle,obj.QResidualsLimit,'--','Color',patworks.plotting.Style.ThresholdColor);
+            xlabel(axesHandle,'Y Residuals');
+            ylabel(axesHandle,'Q residuals');
+            obj.sizeFigure(figureHandle,config.DistancesFigSize);
+        end
+
+        function colors = targetColors(obj, specification, dataset, count, target)
+            colors = obj.colorValues(specification,dataset,count);
+            if (ischar(specification) || isstring(specification)) && ...
+                    isscalar(string(specification)) && string(specification) == "y"
+                data = obj.getDataset(dataset);
+                colors = data.Y(:,target);
+            end
+        end
+    end
+
+    methods (Static, Access = private)
+        function index = targetIndex(index, count)
+            if index > count
+                error('patworks:inspector:InvalidTarget', ...
+                    'TargetIndex must select one of %d response columns.',count);
+            end
+        end
+    end
+end
+
+function out = cohortLabels(metadata,datasets,rowCounts,name)
+    out = [];
+    if isempty(fieldnames(metadata)), return; end
+    id = "patworks:inspector:Validation"+name;
+    if ~isequal(sort(datasets),sort(fieldnames(metadata)))
+        error(id,'Supply one %s field for every retained cohort.',name);
+    end
+    values = cell(size(datasets));
+    for i = 1:numel(datasets)
+        column = metadata.(datasets{i});
+        if ~isvector(column) || numel(column)~=rowCounts(i)
+            error(id,'%s must match the observations in %s.',name,datasets{i});
+        end
+        values{i} = column(:);
+    end
+    out = vertcat(values{:});
+end

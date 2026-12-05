@@ -1,0 +1,155 @@
+classdef OutliersReferenceTest < matlab.unittest.TestCase
+    %OutliersReferenceTest - Compare complete pinned Python detector output
+
+    properties (TestParameter)
+        outlierCase
+    end
+
+    methods (TestParameterDefinition, Static)
+        function outlierCase = outlierCases()
+            fixtureFile = fullfile(fileparts(mfilename('fullpath')), ...
+                'fixtures','outliers_reference.json');
+            if ~isfile(fixtureFile)
+                outlierCase = struct('fixtureMissing',struct('available',false));
+                return
+            end
+            fixture = jsondecode(fileread(fixtureFile));
+            outlierCase = struct();
+            for index = 1:numel(fixture.cases)
+                entry = fixture.cases(index);
+                entry.available = true;
+                entry.metadata = fixture.metadata;
+                outlierCase.(entry.name) = entry;
+            end
+        end
+    end
+
+    methods (Test, TestTags = {'Reference','Outliers'})
+        function matchesCompleteUpstreamDetectorOutputs(testCase, outlierCase)
+            testCase.assumeTrue(outlierCase.available, ...
+                'Run tools/reference_outliers.py to generate fixtures.');
+            testCase.verifyDetectorCase(outlierCase);
+        end
+    end
+
+    methods (Access = private)
+        function verifyDetectorCase(testCase, entry)
+            testCase.verifyEqual(entry.metadata.sourceCommit, ...
+                'd6e26c5bd5e652722e74d242021f8b327de34599');
+            testCase.verifyEqual(entry.metadata.ikplsVersion,'6.1.2');
+            testCase.verifyEqual(entry.metadata.pcaSolver,'full');
+            Xtrain = OutliersReferenceTest.unpack(entry.Xtrain);
+            ytrain = OutliersReferenceTest.unpack(entry.Ytrain);
+            Xcal = OutliersReferenceTest.unpack(entry.Xcal);
+            ycal = OutliersReferenceTest.unpack(entry.Ycal);
+            Xtest = OutliersReferenceTest.unpack(entry.Xtest);
+            ytest = OutliersReferenceTest.unpack(entry.Ytest);
+            model = OutliersReferenceTest.makeModel(entry);
+            model = model.fit(Xtrain,ytrain);
+            settings = jsondecode(entry.detectorOptionsJson);
+            optionArguments = namedargs2cell(settings);
+            constructor = str2func(['patworks.outliers.' entry.detectorKind]);
+            template = constructor(model,optionArguments{:});
+            detector = template.fit(Xcal,ycal);
+
+            testCase.verifyFalse(template.IsFitted);
+            testCase.verifyTrue(detector.IsFitted);
+            testCase.verifyEqual(detector.NumFeaturesIn,entry.numFeaturesIn);
+            testCase.verifyEqual(detector.NumModelFeatures,entry.numModelFeatures);
+            testCase.verifyEqual(detector.NumComponents,entry.numComponents);
+            testCase.verifyEqual(detector.NumSamples,entry.numSamples);
+            testCase.compare(detector.CriticalValue,entry.criticalValue);
+            testCase.compare(detector.predictResiduals(Xcal,ycal),entry.calStats);
+            testCase.compare(detector.predictResiduals(Xtest,ytest),entry.testStats);
+            testCase.compare(detector.predictResiduals(Xtest,ytest,Validate=false), ...
+                entry.uncheckedStats);
+            testCase.compare(detector.predict(Xcal,ycal),entry.calLabels);
+            testCase.compare(detector.predict(Xtest,ytest),entry.testLabels);
+            [statistics,fitted] = template.fitPredictResiduals(Xcal,ycal);
+            testCase.compare(statistics,entry.fitStats);
+            testCase.compare(fitted.CriticalValue,entry.criticalValue);
+            if ~strcmp(entry.detectorKind,'StudentizedResiduals')
+                testCase.compare(detector.scoreSamples(Xtest),entry.scoreSamples);
+                [labels,labelModel] = template.fitPredict(Xcal,ycal);
+                testCase.compare(labels,entry.fitLabels);
+                testCase.compare(labelModel.CriticalValue,entry.criticalValue);
+            end
+            if strcmp(entry.detectorKind,'DModX')
+                testCase.compare(detector.TrainSSE,entry.trainSSE);
+                testCase.compare(detector.A0,entry.meanAdjustment);
+            end
+            if strcmp(entry.modelKind,'pca')
+                testCase.verifyPCA(detector.Estimator,entry);
+            end
+        end
+
+        function verifyPCA(testCase, model, entry)
+            expectedComponents = OutliersReferenceTest.unpack(entry.pcaComponents);
+            signs = sign(sum(model.Components.*expectedComponents,2));
+            signs(signs == 0) = 1;
+            testCase.compare(model.Components.*signs,entry.pcaComponents);
+            testCase.compare(model.Mean(:),entry.pcaMean);
+            testCase.compare(model.ExplainedVariance,entry.pcaVariance);
+            testCase.compare(model.ExplainedVarianceRatio,entry.pcaVarianceRatio);
+            testCase.compare(model.SingularValues,entry.pcaSingularValues);
+            testCase.compare(model.NoiseVariance,entry.pcaNoiseVariance);
+        end
+
+        function compare(testCase, actual, packed)
+            expected = OutliersReferenceTest.unpack(packed);
+            testCase.verifyEqual(size(actual),size(expected));
+            testCase.verifyEqual(double(actual),expected,AbsTol=2e-9,RelTol=5e-9);
+        end
+    end
+
+    methods (Static, Access = private)
+        function model = makeModel(entry)
+            settings = jsondecode(entry.modelOptionsJson);
+            optionArguments = namedargs2cell(settings);
+            switch entry.modelKind
+                case 'pca'
+                    model = patworks.decomposition.PCA(optionArguments{:});
+                case 'pls'
+                    model = patworks.regression.PLS(optionArguments{:});
+                case 'plsda'
+                    model = patworks.classification.PLSDA(optionArguments{:});
+            end
+            configs = jsondecode(entry.prefixJson);
+            steps = cell(1,numel(configs)+1);
+            for index = 1:numel(configs)
+                config = configs(index);
+                switch config.kind
+                    case 'StandardScaler'
+                        steps{index} = patworks.preprocessing.StandardScaler();
+                    case 'SNV'
+                        steps{index} = patworks.preprocessing.SNV();
+                    case 'IndexSelector'
+                        steps{index} = patworks.preprocessing.IndexSelector( ...
+                            Features=config.features);
+                end
+            end
+            if ~isempty(configs)
+                steps{end} = model;
+                model = patworks.Pipeline(steps);
+            end
+        end
+
+        function value = unpack(packed)
+            dimensions = double(packed.shape(:).');
+            if isempty(dimensions)
+                dimensions = [1 1];
+            elseif isscalar(dimensions)
+                dimensions = [dimensions 1];
+            end
+            if packed.text
+                values = string(packed.data);
+            else
+                values = double(packed.data);
+                values(packed.nanIndices) = NaN;
+                values(packed.positiveInfIndices) = Inf;
+                values(packed.negativeInfIndices) = -Inf;
+            end
+            value = reshape(values,dimensions);
+        end
+    end
+end

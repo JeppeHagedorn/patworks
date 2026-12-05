@@ -1,0 +1,148 @@
+classdef YResidualsPlot < patworks.plotting.BasePlot
+    %YResidualsPlot - Plot residuals by sample index or supplied x values
+    %   OBJ = YResidualsPlot(R) displays residuals at zero-based sample
+    %   coordinates. Vectors represent a single target.
+    %
+    %   OBJ = YResidualsPlot(...,XValues=X,TargetIndex=K,ColorBy=C)
+    %   selects x values, a one-based target and sample coloring. Label,
+    %   Color, Colormap, ColorMode, ColorbarLabel and Annotations are supported.
+    %
+    %   OBJ = YResidualsPlot(...,AddZeroLine=false,AddConfidenceBand=S)
+    %   controls references. Empty S disables the band; either logical value
+    %   selects two population deviations, matching the upstream behavior.
+    %
+    %   YResidualsPlot functions:
+    %       show, render - Create or compose native MATLAB graphics
+    %       getData      - Return points and confidence bounds
+    %
+    %   YResidualsPlot properties:
+    %       Residuals, XValues, TargetIndex - Input settings
+    %       ColorBy, ColorMode, Colormap, ColorbarLabel - Coloring settings
+    %       Annotations, Label, Color - Display settings
+    %       AddZeroLine, AddConfidenceBand - Reference settings
+    %
+    %   See also PredictedVsActualPlot, ResidualDistributionPlot
+    properties (SetAccess=private)
+        Residuals
+        XValues = []
+        TargetIndex = 1
+        ColorBy = []
+        Annotations = []
+        Label = "Residuals"
+        Color = "#4E79A7"
+        Colormap = []
+        AddZeroLine = true
+        AddConfidenceBand = []
+        ColorMode = []
+        ColorbarLabel = "Value"
+    end
+    properties (Access=private)
+        Values
+        Axis
+        Multivariate = false
+    end
+    methods
+        function obj = YResidualsPlot(residuals,options)
+            arguments
+                residuals {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                options.XValues {mustBeNumeric,mustBeReal,mustBeFinite} = []
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.ColorBy = []
+                options.Annotations = []
+                options.Label {mustBeTextScalar} = "Residuals"
+                options.Color = "#4E79A7"
+                options.Colormap = []
+                options.AddZeroLine (1,1) {mustBeA(options.AddZeroLine,'logical')} = true
+                options.AddConfidenceBand = []
+                options.ColorMode = []
+                options.ColorbarLabel {mustBeTextScalar} = "Value"
+            end
+            [obj.Values,obj.Multivariate] = patworks.plotting.internal.diagnosticTarget(residuals,options.TargetIndex);
+            obj.Residuals = residuals;
+            names = fieldnames(options);
+            for k=1:numel(names)
+                obj.(names{k}) = options.(names{k});
+            end
+            patworks.plotting.internal.coloring( ...
+                obj.ColorBy,numel(obj.Values),obj.ColorMode,obj.Colormap);
+            if isempty(obj.XValues)
+                obj.Axis = (1:numel(obj.Values)).';
+            elseif ~isvector(obj.XValues) || numel(obj.XValues)~=numel(obj.Values)
+                error('patworks:plotting:ShapeMismatch','XValues must align with residual samples.');
+            else
+                obj.Axis = obj.XValues(:);
+            end
+        end
+        function data = getData(obj)
+            data = struct('X',obj.Axis,'Y',obj.Values,'BandLower',[],'BandUpper',[],'NStd',[]);
+            if ~isempty(obj.AddConfidenceBand)
+                multiple = obj.AddConfidenceBand;
+                if islogical(multiple)
+                    multiple = 2;
+                end
+                limit = double(multiple)*std(obj.Values,1);
+                data.BandLower = -limit;
+                data.BandUpper = limit;
+                data.NStd = multiple;
+            end
+        end
+    end
+    methods (Access=protected)
+        function mode = axesMode(~)
+            mode = "scatter";
+        end
+        function labels = defaultLabels(obj)
+            text = "Residuals Plot";
+            if obj.Multivariate
+                text = text+" - Target "+string(obj.TargetIndex);
+            end
+            xText = "X Values";
+            if isempty(obj.XValues)
+                xText = "Sample Index";
+            end
+            labels = struct('Title',text,'XLabel',xText,'YLabel',"Residuals");
+        end
+        function renderCore(obj,ax,options)
+            S = patworks.plotting.Style;
+            data = obj.getData();
+            hadLegend = ~isempty(ax.Legend) && isgraphics(ax.Legend);
+            threshRgb = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+            if ~isempty(data.BandLower)
+                yregion(ax,data.BandLower,data.BandUpper, ...
+                    'FaceColor',threshRgb,'FaceAlpha',0.08,'EdgeColor','none', ...
+                    'HandleVisibility','off');
+                yline(ax,data.BandUpper,'--','Color',threshRgb,'LineWidth',1.4, ...
+                    'DisplayName',sprintf('±%.1fσ',data.NStd));
+                yline(ax,data.BandLower,'--','Color',threshRgb,'LineWidth',1.4,'HandleVisibility','off');
+            end
+            if obj.AddZeroLine
+                yline(ax,0,'-','Color',patworks.plotting.internal.colorRgb(S.ZeroLineColor), ...
+                    'LineWidth',1.2,'HandleVisibility','off');
+            end
+            settings = options;
+            fields = {'ColorBy','ColorMode','Colormap','ColorbarLabel','Color','Label'};
+            for k=1:numel(fields)
+                if ~isfield(settings,fields{k})
+                    settings.(fields{k}) = obj.(fields{k});
+                end
+            end
+            settings.XTipLabel = 'X';
+            settings.YTipLabel = 'Residual';
+            settings.Alpha = patworks.plotting.internal.option(options,'Alpha',0.72);
+            settings.SizeData = patworks.plotting.internal.option(options,'SizeData',S.MarkerSize);
+            settings.EdgeColor = patworks.plotting.internal.option(options,'EdgeColor','white');
+            settings.LineWidth = patworks.plotting.internal.option(options,'LineWidth',0.6);
+            patworks.plotting.internal.scatterData(ax,data.X,data.Y,settings);
+            if ~isempty(obj.Annotations)
+                patworks.plotting.annotatePoints(ax,data.X,data.Y,obj.Annotations);
+            end
+            coloring = patworks.plotting.internal.coloring( ...
+                obj.ColorBy,numel(obj.Values),obj.ColorMode,obj.Colormap);
+            if coloring.IsCategorical || strlength(string(settings.Label)) > 0
+                patworks.plotting.internal.updateLegend(ax);
+            elseif ~hadLegend
+                legend(ax,'off');
+            end
+        end
+    end
+end

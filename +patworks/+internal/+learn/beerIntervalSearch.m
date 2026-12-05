@@ -1,0 +1,13 @@
+function result=beerIntervalSearch(X,y,splits,context)
+    %beerIntervalSearch - Repeat the declared beer interval search
+    %   RESULT = beerIntervalSearch(X,Y,SPLITS,CONTEXT) searches eight
+    %   regions and one to five PLS components within the supplied folds.
+    %
+    %   See also patworks.modelSelection.intervalPLSSearch,
+    %   patworks.modelSelection.nestedValidate
+    result=patworks.modelSelection.intervalPLSSearch(X,y, ...
+        Width=ceil(size(X,2)/8),Components=1:5,Splits=splits, ...
+        PreprocessingFactory=@(~) patworks.preprocessing.StandardScaler(WithStd=false), ...
+        ModelOptions=struct('Scale',false),Metadata=context.Metadata, ...
+        SampleMetadata=context.SampleMetadata,ErrorAction='error');
+end

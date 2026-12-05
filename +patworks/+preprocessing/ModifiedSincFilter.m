@@ -1,0 +1,107 @@
+classdef ModifiedSincFilter < patworks.Transformer
+    %ModifiedSincFilter - Smooth spectra using a modified sinc kernel
+    %   OBJ = ModifiedSincFilter(Window=W, N=N, Alpha=A, ...) creates
+    %   an odd-length modified sinc smoother (defaults W=21, N=6, Alpha=4,
+    %   UseCorrections=true, PaddingMode="interp", Axis=2).
+    %
+    %   See also SavGol, WhittakerFilter
+
+    properties (SetAccess = private)
+        Window = 21
+        N = 6
+        Alpha = 4
+        UseCorrections = true
+        PaddingMode = "interp"
+        Axis = 2
+        Kernel = []
+    end
+
+    methods
+        function obj = ModifiedSincFilter(options)
+            arguments
+                options.Window (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeGreaterThanOrEqual(options.Window, 3)} = 21
+                options.N (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeGreaterThanOrEqual(options.N, 2)} = 6
+                options.Alpha (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 4
+                options.UseCorrections (1,1) {mustBeA(options.UseCorrections, 'logical')} = true
+                options.PaddingMode {mustBeTextScalar, mustBeMember(options.PaddingMode, ["interp", "nearest", "mirror", "constant", "wrap"])} = "interp"
+                options.Axis (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Axis, [1 2])} = 2
+            end
+            if mod(options.Window, 2) == 0
+                error('patworks:InvalidWindowLength', ...
+                    'Window must be odd for ModifiedSincFilter.');
+            end
+            if mod(options.N, 2) ~= 0
+                error('patworks:InvalidSincOrder', 'N must be an even integer.');
+            end
+            obj.Window = double(options.Window);
+            obj.N = double(options.N);
+            obj.Alpha = double(options.Alpha);
+            obj.UseCorrections = options.UseCorrections;
+            obj.PaddingMode = string(options.PaddingMode);
+            obj.Axis = double(options.Axis);
+        end
+    end
+
+    methods (Access = protected)
+        function obj = fitCore(obj, ~)
+            halfWindow = (obj.Window - 1) / 2;
+            x = (-halfWindow:halfWindow) / (halfWindow + 1);
+            argument = 0.5 * (obj.N + 4) * x;
+            core = ones(size(argument));
+            nonzero = argument ~= 0;
+            core(nonzero) = sin(pi * argument(nonzero)) ./ (pi * argument(nonzero));
+
+            e1 = exp(-obj.Alpha);
+            e4 = exp(-4 * obj.Alpha);
+            e9 = exp(-9 * obj.Alpha);
+            constraints = [1, 2 * e4, 1; ...
+                e1, e1 + e9, 1; ...
+                -2 * obj.Alpha * e1, 2 * obj.Alpha * (e1 - 3 * e9), 0];
+            coefficients = constraints \ [1; 0; 0];
+            window = coefficients(1) * exp(-obj.Alpha * x.^2) ...
+                + coefficients(2) * (exp(-obj.Alpha * (x - 2).^2) + exp(-obj.Alpha * (x + 2).^2)) ...
+                + coefficients(3);
+
+            kernel = core .* window;
+            if obj.UseCorrections && any(obj.N == [6, 8, 10]) && halfWindow >= obj.N / 2 + 2
+                table = correctionTable(obj.N);
+                kappas = table(:, 1) + table(:, 2) ./ (table(:, 3) - halfWindow).^3;
+                nu = 2 - mod(obj.N / 2, 2);
+                for index = 1:numel(kappas)
+                    kernel = kernel + kappas(index) * window .* x .* sin((2 * (index - 1) + nu) * pi * x);
+                end
+            end
+            kernel = 0.5 * (kernel + fliplr(kernel));
+            normalization = sum(kernel);
+            if ~isfinite(normalization) || abs(normalization) < 1e-15
+                error('patworks:KernelNormalization', ...
+                    'Kernel normalization failed; try different parameters.');
+            end
+            obj.Kernel = kernel / normalization;
+        end
+
+        function Y = transformCore(obj, X)
+            if obj.Axis == 1
+                X = X.';
+            end
+            halfWindow = (obj.Window - 1) / 2;
+            padded = patworks.preprocessing.internal.padRows(X, halfWindow, halfWindow, obj.PaddingMode);
+            Y = conv2(padded, obj.Kernel, 'valid');
+            if obj.Axis == 1
+                Y = Y.';
+            end
+        end
+    end
+end
+
+function table = correctionTable(order)
+    %correctionTable - Return the pinned upstream passband correction table
+    switch order
+        case 6
+            table = [0.00172, 0.02437, 1.64375];
+        case 8
+            table = [0.00440, 0.08821, 2.35938; 0.00615, 0.02472, 3.63594];
+        case 10
+            table = [0.00118, 0.04219, 2.74688; 0.00367, 0.12780, 2.77031];
+    end
+end

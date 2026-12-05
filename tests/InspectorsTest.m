@@ -1,0 +1,296 @@
+classdef InspectorsTest < matlab.unittest.TestCase
+    %InspectorsTest - Verify fitted model inspection and native orchestration
+
+    methods (Test)
+        function pcaGettersPreserveFittedCalibration(testCase)
+            X = [-2 -1;-2 1;2 -1;2 1];
+            model = fit(patworks.decomposition.PCA(NumComponents=1),X);
+            inspector = patworks.inspector.PCAInspector(model,X+10, ...
+                XTest=X+20,XAxis=[100 200]);
+
+            testCase.verifyEqual(inspector.getScores(),model.transform(X+10),AbsTol=1e-12);
+            testCase.verifyEqual(inspector.getScores('test'),model.transform(X+20),AbsTol=1e-12);
+            testCase.verifyEqual(inspector.Estimator.Mean,[0 0],AbsTol=eps);
+            testCase.verifyEqual(inspector.Model.Mean,model.Mean,AbsTol=eps);
+            testCase.verifyEqual(inspector.NumSamples,struct('train',4,'test',4));
+            testCase.verifyEqual(inspector.NumFeatures,2);
+            testCase.verifyEqual(inspector.NumFeaturesIn,2);
+            testCase.verifyEqual(inspector.XAxis,[100 200]);
+            testCase.verifyEmpty(inspector.Transformer);
+        end
+
+        function pcaSummaryRetainsPercentagesAndThresholdFallback(testCase)
+            X = [-3 -1;-3 1;3 -1;3 1];
+            model = fit(patworks.decomposition.PCA(NumComponents=1),X);
+            inspector = patworks.inspector.PCAInspector(model,X);
+
+            information = inspector.summary();
+
+            testCase.verifyEqual(information.ModelType,'PCA');
+            testCase.verifyFalse(information.HasPreprocessing);
+            testCase.verifyEqual(information.ExplainedVarianceRatio,0.9,AbsTol=1e-12);
+            testCase.verifyEqual(information.CumulativeVariance,0.9,AbsTol=1e-12);
+            testCase.verifyEqual(information.PCVariances.PC1,90,AbsTol=1e-12);
+            testCase.verifyEqual(information.TotalVariance,90,AbsTol=1e-12);
+            testCase.verifyEqual(information.VarianceThresholds.Percent99, ...
+                struct('NumComponents',1,'ActualVariance',90),AbsTol=1e-12);
+            testCase.verifyEqual(information.HotellingT2Limit,inspector.HotellingT2Limit);
+        end
+
+        function latentGettersMatchConcretePCAGetters(testCase)
+            [X,~] = InspectorsTest.regressionExample();
+            model = fit(patworks.decomposition.PCA(NumComponents=2),X);
+            inspector = patworks.inspector.PCAInspector(model,X);
+
+            testCase.verifyEqual(inspector.getLatentScores(),inspector.getScores(),AbsTol=eps);
+            testCase.verifyEqual(inspector.getLatentLoadings(),inspector.getLoadings(),AbsTol=eps);
+            testCase.verifyEqual(inspector.getLatentExplainedVariance(), ...
+                inspector.getExplainedVarianceRatio(),AbsTol=eps);
+            testCase.verifyEqual(inspector.getLoadings([2 1]),model.XLoadings(:,[2 1]),AbsTol=eps);
+        end
+
+        function selectorsPreserveRawAndTransformedFeatureCoordinates(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            pipeline = fit(patworks.Pipeline({ ...
+                patworks.preprocessing.IndexSelector(Features=[1 3 4]), ...
+                patworks.preprocessing.StandardScaler(), ...
+                patworks.decomposition.PCA(NumComponents=2)}),X);
+            inspector = patworks.inspector.PCAInspector(pipeline,X,y, ...
+                XAxis=[100 200 300 400],StepNames=["select" "scale"]);
+
+            testCase.verifyEqual(inspector.getPreprocessedXAxis(),[100 300 400]);
+            metadata = inspector.getPreprocessedMetadata();
+            testCase.verifyEqual(metadata.XAxis,[100 300 400]);
+            testCase.verifyEqual(inspector.Transformer.transform(X), ...
+                inspector.getPreprocessedData(),AbsTol=1e-12);
+            information = inspector.summary();
+            testCase.verifyEqual(string({information.PreprocessingSteps.Name}),["select" "scale"]);
+            testCase.verifyEqual(inspector.getDataset().Y,y);
+        end
+
+        function missingCoordinatesRestartIndicesAfterSelection(testCase)
+            [X,~] = InspectorsTest.regressionExample();
+            pipeline = fit(patworks.Pipeline({ ...
+                patworks.preprocessing.IndexSelector(Features=[2 4]), ...
+                patworks.decomposition.PCA(NumComponents=1)}),X);
+            inspector = patworks.inspector.PCAInspector(pipeline,X);
+
+            testCase.verifyEqual(inspector.XAxis,1:4);
+            testCase.verifyEqual(inspector.getPreprocessedXAxis(),[1 2]);
+        end
+
+        function routesMetadataThroughFittedPrefixWithoutRefitting(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            metadata = struct('Offset',3);
+            pipeline = fit(patworks.Pipeline({support.ContextStep(), ...
+                patworks.decomposition.PCA(NumComponents=1)}),X,y,Metadata=metadata);
+            inspector = patworks.inspector.PCAInspector( ...
+                pipeline,X,y,Metadata=metadata);
+
+            actual = inspector.getPreprocessedData();
+            finalMetadata = inspector.getPreprocessedMetadata();
+
+            testCase.verifyEqual(actual,X+mean(y)+3,AbsTol=1e-12);
+            testCase.verifyEqual(finalMetadata.Offset,13);
+            testCase.verifyEqual(inspector.Preprocessing{1}.Offset,mean(y)+3,AbsTol=1e-12);
+        end
+
+        function plsGettersUseObservedResponsesAndAllFactorOrientations(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            responses = [y 2*y+cos((1:size(y,1)).')];
+            model = fit(patworks.regression.PLS(NumComponents=2),X,responses);
+            inspector = patworks.inspector.PLSInspector(model,X,responses, ...
+                XTest=X+0.1,YTest=responses+0.2);
+            [expectedT,expectedU] = model.transform(X+0.1,responses+0.2);
+
+            testCase.verifyEqual(inspector.getXScores('test'),expectedT,AbsTol=1e-12);
+            testCase.verifyEqual(inspector.getYScores('test'),expectedU,AbsTol=1e-12);
+            testCase.verifyEqual(inspector.getXLoadings(2),model.XLoadings(:,2),AbsTol=eps);
+            testCase.verifyEqual(inspector.getXWeights([2 1]),model.XWeights(:,[2 1]),AbsTol=eps);
+            testCase.verifyEqual(inspector.getXRotations(),model.XRotations,AbsTol=eps);
+            testCase.verifyEqual(inspector.getRegressionCoefficients(),model.Coef.',AbsTol=eps);
+            testCase.verifyEqual(inspector.getExplainedXVarianceRatio(),model.ExplainedXVarianceRatio(:));
+            testCase.verifyEqual(inspector.getExplainedYVarianceRatio(),model.ExplainedYVarianceRatio(:));
+        end
+
+        function regressionMetricsAverageResponsesUsingSourceDefinitions(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            responses = [y 3*y];
+            model = fit(patworks.regression.PLS(NumComponents=2),X,responses);
+            predicted = model.predict(X);
+            observed = predicted+[ones(size(y)) 3*ones(size(y))];
+            inspector = patworks.inspector.PLSInspector( ...
+                model,X,observed,XTest=X,YTest=observed);
+
+            testCase.verifyEqual(inspector.RMSETrain,sqrt(5),AbsTol=1e-12);
+            testCase.verifyEqual(inspector.RMSETest,sqrt(5),AbsTol=1e-12);
+            testCase.verifyEqual(inspector.regressionBias(),-2,AbsTol=1e-12);
+            testCase.verifyEqual(inspector.R2Train, ...
+                mean(1-[size(X,1) 9*size(X,1)]./sum((observed-mean(observed)).^2)),AbsTol=1e-12);
+            testCase.verifyEmpty(inspector.RMSEVal);
+            testCase.verifyEmpty(inspector.R2Val);
+        end
+
+        function regressionSummaryContainsAllAvailableSplitsAndVarianceTotals(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            model = fit(patworks.regression.PLS(NumComponents=2),X,y);
+            inspector = patworks.inspector.PLSInspector( ...
+                model,X,y,XTest=X+0.1,YTest=y,XVal=X-0.1,YVal=y);
+
+            information = inspector.summary();
+
+            testCase.verifyEqual(information.Train.RMSE,inspector.RMSETrain);
+            testCase.verifyEqual(information.Test.R2,inspector.R2Test);
+            testCase.verifyEqual(information.Val.Bias,inspector.regressionBias('val'));
+            testCase.verifyEqual(information.Metrics.RMSE.train,inspector.RMSETrain);
+            testCase.verifyEqual(information.TotalXVariance, ...
+                100*sum(model.ExplainedXVarianceRatio),AbsTol=eps);
+            testCase.verifyEqual(information.TotalYVariance, ...
+                100*sum(model.ExplainedYVarianceRatio),AbsTol=eps);
+        end
+
+        function regressionStatisticsSelectOnlyRequestedResponse(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            responses = [y 2*y+sin((1:size(X,1)).')];
+            model = fit(patworks.regression.PLS(NumComponents=2),X,responses);
+            inspector = patworks.inspector.PLSInspector(model,X,responses);
+
+            statistics = inspector.getRegressionStats('train',TargetIndex=2);
+            student = inspector.StudentizedDetector.predictResiduals(X,responses);
+            allTargets = reshape(student,2,[]).';
+
+            testCase.verifyEqual(statistics.Studentized,allTargets(:,2),AbsTol=1e-12);
+            testCase.verifyEqual(statistics.YTrue,responses(:,2));
+            testCase.verifySize(statistics.Leverages,[size(X,1) 1]);
+        end
+
+        function preservesFiniteConstantResponseR2Conventions(testCase)
+            X = (1:8).';
+            model = fit(patworks.regression.PLS(NumComponents=1),X,ones(8,1));
+            perfect = patworks.inspector.PLSInspector(model,X,ones(8,1));
+            imperfect = patworks.inspector.PLSInspector(model,X,2*ones(8,1), ...
+                XTest=1,YTest=2);
+
+            testCase.verifyEqual(perfect.regressionR2(),1);
+            testCase.verifyEqual(imperfect.regressionR2(),0);
+            testCase.verifyTrue(isnan(imperfect.regressionR2('test')));
+        end
+
+        function validatesFittedModelTypeDatasetAndComponentRequests(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            model = fit(patworks.decomposition.PCA(NumComponents=1),X);
+            inspector = patworks.inspector.PCAInspector(model,X);
+
+            testCase.verifyError(@() inspector.getScores('test'), ...
+                'patworks:inspector:DatasetUnavailable');
+            testCase.verifyError(@() inspector.getScores('unknown'), ...
+                'patworks:inspector:DatasetUnavailable');
+            testCase.verifyError(@() inspector.getLoadings(0), ...
+                'patworks:inspector:InvalidComponent');
+            testCase.verifyError(@() patworks.inspector.PLSInspector(model,X,y), ...
+                'patworks:inspector:InvalidModel');
+            testCase.verifyError(@() patworks.inspector.PCAInspector( ...
+                patworks.decomposition.PCA(),X),'patworks:NotFitted');
+        end
+
+        function validatesOptionalSplitWidthsTargetsAndAxisLengths(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            model = fit(patworks.regression.PLS(NumComponents=1),X,y);
+
+            testCase.verifyError(@() patworks.inspector.PLSInspector( ...
+                model,X,y,XTest=X),'patworks:inspector:MissingResponses');
+            testCase.verifyError(@() patworks.inspector.PLSInspector( ...
+                model,X,y,XTest=X(:,1:2),YTest=y),'patworks:inspector:FeatureMismatch');
+            testCase.verifyError(@() patworks.inspector.PLSInspector( ...
+                model,X,y(1:3)),'patworks:inspector:SampleMismatch');
+            testCase.verifyError(@() patworks.inspector.PLSInspector( ...
+                model,X,y,XAxis=[1 2]),'patworks:inspector:InvalidAxis');
+        end
+
+        function rejectsInvalidTargetAndStepNames(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            model = fit(patworks.regression.PLS(NumComponents=1),X,y);
+            inspector = patworks.inspector.PLSInspector(model,X,y);
+
+            testCase.verifyError(@() inspector.getRegressionStats(TargetIndex=2), ...
+                'patworks:inspector:InvalidTarget');
+            testCase.verifyError(@() patworks.inspector.PLSInspector( ...
+                model,X,y,StepNames="extra"),'patworks:inspector:InvalidStepNames');
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics','Inspectors'})
+        function pcaInspectCreatesAllViewsAndReplacesPreviousFigures(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            model = fit(patworks.decomposition.PCA(NumComponents=2),X);
+            inspector = patworks.inspector.PCAInspector(model,X,y,XTest=X+0.1);
+            testCase.addTeardown(@() inspector.closeFigures());
+
+            previous = inspector.inspect(Visible='off');
+            figures = inspector.inspect(["train" "test"],Visible='off');
+
+            testCase.verifyEqual(sort(string(fieldnames(figures))), ...
+                sort(["scores_1";"loadings";"variance";"distances";"raw_spectra"]));
+            testCase.verifyFalse(isgraphics(previous.scores_1));
+            inspector.closeFigures();
+            testCase.verifyFalse(isgraphics(figures.scores_1));
+        end
+
+        function plsInspectCreatesLatentAndSelectedTargetRegressionPlots(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            responses = [y 2*y+sin((1:size(X,1)).')];
+            pipeline = fit(patworks.Pipeline({patworks.preprocessing.StandardScaler(), ...
+                patworks.regression.PLS(NumComponents=2)}),X,responses);
+            inspector = patworks.inspector.PLSInspector(pipeline,X,responses, ...
+                XTest=X+0.1,YTest=responses);
+            testCase.addTeardown(@() inspector.closeFigures());
+
+            figures = inspector.inspect(["train" "test"],TargetIndex=2,Visible='off');
+
+            testCase.verifyTrue(isgraphics(figures.predicted_vs_actual,'figure'));
+            testCase.verifyTrue(isgraphics(figures.qq_plot,'figure'));
+            testCase.verifyTrue(isgraphics(figures.distances_leverage_studentized,'figure'));
+            testCase.verifyTrue(isgraphics(figures.preprocessed_spectra,'figure'));
+            testCase.verifyTrue(isgraphics(figures.x_vs_y_scores_1,'figure'));
+        end
+
+        function oneComponentScoresSupportExplicitSampleIndexAndAnnotations(testCase)
+            [X,y] = InspectorsTest.regressionExample();
+            model = fit(patworks.decomposition.PCA(NumComponents=1),X);
+            inspector = patworks.inspector.PCAInspector(model,X,y);
+            testCase.addTeardown(@() inspector.closeFigures());
+
+            figures = inspector.createLatentScoresFigures('train',1, ...
+                ColorBy='sample_index',AnnotateBy='sample_index',Visible='off');
+            scatterHandle = findobj(figures.scores_1,'Type','Scatter');
+
+            testCase.verifyEqual(scatterHandle(1).XData(:),(1:size(X,1)).');
+            textHandles = findall(figures.scores_1,'Type','Text');
+            annotations = string({textHandles.String});
+            testCase.verifyTrue(all(ismember(string(1:size(X,1)),annotations)));
+        end
+
+        function standaloneScoreViewsDefaultToIndicesAndAutomaticLabelColors(testCase)
+            [X,~] = InspectorsTest.regressionExample();
+            model = fit(patworks.decomposition.PCA(NumComponents=1),X);
+            labels = repmat(["A";"B"],size(X,1)/2,1);
+            inspector = patworks.inspector.PCAInspector(model,X,labels);
+            testCase.addTeardown(@() inspector.closeFigures());
+
+            indices = inspector.createLatentScoresFigures('train',1,Visible='off');
+            point = findobj(indices.scores_1,'Type','Scatter');
+            colored = inspector.inspectSpectra(ColorBy='y',Visible='off');
+
+            testCase.verifyEqual(point(1).XData(:),(1:size(X,1)).');
+            testCase.verifyTrue(isgraphics(colored.raw_spectra,'figure'));
+        end
+    end
+
+    methods (Static, Access = private)
+        function [X,y] = regressionExample()
+            coordinate = (1:18).';
+            X = [sin(coordinate/3) cos(coordinate/4) coordinate/9 sin(coordinate)];
+            y = 2*X(:,1)-X(:,2)+0.5*X(:,3)+0.1*cos(2*coordinate);
+        end
+    end
+end

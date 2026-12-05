@@ -1,0 +1,61 @@
+# Reports from completed cross-validation
+
+To compare two completed runs or two sets of external predictions, use
+`patworks.metrics.pairedModelComparison` followed by `patworks.validation.writePairedModelReport`.
+The report links each difference to its scan, specimen and validation appearance.
+[Paired comparison and worked example](PAIRED_MODEL_COMPARISON.md)
+
+`patworks.validation.writeValidationReport` exports existing predictions and split assignments. It accepts results from `crossValidate`, `nestedValidate` and searches that retain `BestCV`. A report on the winning search candidate describes its selection data. A report from nested validation describes predictions made on the independent outer test rows.
+
+```matlab
+% cv is a completed run. All row-aligned inputs use its original ordering.
+validation = patworks.validation.writeValidationReport(cv, ...
+    OutputFolder="results/beer-cv",Observed=y,SampleIDs=sampleID,Groups=batchID);
+web(validation.HTMLFile)
+```
+
+To include the same evidence alongside the calibration and independent external predictions of a fitted PLS model, pass `ValidationResult=cv` to the existing model report. The calibration responses supplied to the model report must correspond to the rows of the validation run.
+
+```matlab
+modelReport = patworks.validation.writeModelReport(fitted,X,y, ...
+    XTest=Xexternal,YTest=yExternal,OutputFolder="results/beer-model", ...
+    ValidationResult=cv,SampleIDs=sampleID,Groups=batchID);
+web(modelReport.ValidationReportFile)
+```
+
+Choose a new or empty destination. Reports are prepared in a staging folder and published after all artifacts are written. The exporter invokes no estimator or scoring callback. Titles are escaped for HTML and all numerical evidence uses relative filenames.
+
+| File | Data available |
+| --- | --- |
+| `samples.csv` | Every original row with training and test appearance counts. `TestAppearances==0` identifies rows without a held-out prediction. Optional sample identifiers and groups are included. Supplying `Observed` adds all response columns, including those for untested rows. |
+| `membership.csv` | Exact outer or ordinary fold membership with original row, role and position. Plans that retain explicit `GapIndices` label them `gap`. Rows absent from all recorded roles were unused. |
+| `inner-membership.csv` | For a nested run, the outer fold plus inner fold, role, position and original row. The writer checks that each inner row belongs to its outer training set. |
+| `predictions.csv` | One record per held-out appearance. `Observed1` and `Predicted1` describe the first response, with additional columns for other responses. Retained sample weights appear in `Weight`. Repeated splits retain repeated predictions. |
+| `fold-scores.csv` | Recorded score and training/test counts for each outer or ordinary split. Fold ID, repeat and within-repeat fold columns are included where retained. |
+| `validation.json` | The original scoring rule, selected aggregation, mean fold score, pooled test-appearance score when retained, sample coverage and chosen search settings. Nested searches have separate records by outer fold. |
+
+For example, a named weighted RMSE can be checked directly from the prediction export for a single response:
+
+```matlab
+p = readtable(validation.PredictionsFile);
+w = p.Weight;
+pooledRMSE = sqrt(sum(w .* (p.Predicted1-p.Observed1).^2) / sum(w));
+```
+
+For equal weights use `w = ones(height(p),1)`. Every appearance contributes to the pooled score. The mean fold score instead gives each fold equal weight. A single-sample fold can have an undefined R² while pooled R² across the held-out predictions remains defined. Consult the retained scoring and aggregation settings when comparing reports.
+
+## Report the error of a physical specimen
+
+```matlab
+report = patworks.validation.writeValidationReport(cv,OutputFolder="results/specimens", ...
+    SpecimenIDs=specimen,Conditions=acquisitionMode,Batches=runID, ...
+    ResponseNames="Concentration",IncludePlots=true);
+```
+
+All metadata vectors identify original input rows, including untested rows. `Groups` describes the split design. `SpecimenIDs` identifies replicates for reporting. The HTML displays unweighted scan- and specimen-level errors, within-specimen repeatability, a fold map and a residual plot per response. CSV files contain complete tables including counts for missing pairs. Relative artifact paths and the aggregation scope are recorded in `validation.json`. Retained CV weights continue to apply to the original fold and pooled scores.
+
+If any scan was tested more than once or a specimen was scored by different folds, the report computes these diagnostics **within each fold**. The same held-out scan cannot increase the replicate count for one model. The residual display then overlays fold-specific values and the tables identify their fold. For test sets with distinct scans and every specimen scored by one fold, summaries pool the independent test assignments. The report also counts folds with a specimen shared between training and test.
+
+`IncludePlots=true` by itself displays a split map for classification and custom scorers. A named regression metric enables the scan residuals and scan statistics. Supply `ResponseNames` to declare custom numeric regression. `writeModelReport` forwards specimen metadata to its validation report and uses `IncludeValidationPlots` for its figure switch. [Specimen and repeatability definitions](REGRESSION_STATISTICS.md)
+
+Current results retain their membership. Older runs may retain train/test index cells or explicit `FoldIDs`. Where the training assignments are missing, supply the original `Splits` to the standalone writer or `ValidationSplits` to the model report. Arbitrary train/test gaps cannot be recovered from test rows alone. Similarly, use `Observed` for archives that lack pooled truth. An unavailable historical pooled score remains unavailable in the report. Search settings include the retained best parameters, selected feature masks and the public configuration of unfitted PATworks candidate templates. Function handles are described by name, and fitted or external objects by class. The export does not serialize executable callbacks, captured workspaces or fitted model factors.

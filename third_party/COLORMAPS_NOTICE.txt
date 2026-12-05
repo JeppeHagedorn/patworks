@@ -1,0 +1,15 @@
+Perceptually uniform colormaps
+
++patworks/+plotting/+internal/colormaps.json holds 256-level RGB tables of
+viridis, plasma, inferno and magma.
+
+These colormaps were designed by Stefan van der Walt and Nathaniel J. Smith
+(viridis with Eric Firing) for Matplotlib and released into the public domain
+under CC0 1.0 by the mpl-colormaps project:
+https://github.com/BIDS/colormap
+
+No copyright is claimed or required; this notice records their origin.
+
+The tab10 ("Tableau 10") and vega10 palettes in colorMap.m are lists of
+colour values, and the "shap" colormap comes from chemotools (MIT; see
+CHEMOTOOLS_LICENSE.txt).

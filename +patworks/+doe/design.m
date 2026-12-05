@@ -1,0 +1,398 @@
+function plan=design(schema,options)
+    %DESIGN - Plan bounded experiments with explicit models and run IDs
+    %   PLAN = DESIGN(SCHEMA) builds a native full factorial from declared
+    %   levels or numeric bounds. PLAN retains physical/coded tables,
+    %   stable standard-order RunIDs and a separate randomized RunOrder.
+    %
+    %   PLAN = DESIGN(...,Family=F) chooses full-factorial, latin-hypercube,
+    %   mixture, fractional-factorial, central-composite, box-behnken or
+    %   d-optimal. The last four require installed Statistics engines.
+    %   Central composite points are face centered within physical bounds.
+    %
+    %   PLAN = DESIGN(...,NumRuns=N,ForcedRuns=R,Replicates=K,CenterPoints=C)
+    %   sets the total run budget, including forced and center rows. K
+    %   repeats generated runs only. Fixed-size families reject a budget
+    %   mismatch. LHS requires N; constraints that remove LHS rows fail
+    %   the exact budget rather than claiming the result remains an LHS.
+    %   Added forced/center rows and replicates do not preserve one-point
+    %   marginal stratification of the complete augmented plan.
+    %
+    %   PLAN = DESIGN(...,Candidates=T,Model=M,Terms=E) selects a D-optimal
+    %   subset of feasible physical candidates for the stated polynomial
+    %   model. Without T a bounded numeric/mixture grid is generated.
+    %   This exchange search does not certify a global optimum.
+    %
+    %   PLAN = DESIGN(...,ConstraintFcn=F,Blocks=B,HardToChange=H,Seed=S)
+    %   filters candidates with a table-to-logical-column function and
+    %   randomizes within explicit blocks, keeping each whole plot in H
+    %   contiguous. Blocks are not automatically optimized or fitted as
+    %   model effects; restricted randomization needs suitable analysis.
+    %
+    %   See also FactorSchema, planRunSheet, diagnostics, exportPlan
+    arguments
+        schema (1,1) patworks.doe.FactorSchema
+        options.Family {mustBeTextScalar,mustBeMember(options.Family, ...
+            ["full-factorial","fractional-factorial","central-composite", ...
+            "box-behnken","latin-hypercube","d-optimal","mixture"])} = "full-factorial"
+        options.NumRuns = []
+        options.Replicates (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+        options.CenterPoints (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 0
+        options.ForcedRuns {mustBeA(options.ForcedRuns,'table')} = table()
+        options.Candidates {mustBeA(options.Candidates,'table')} = table()
+        options.ConstraintFcn = []
+        options.Model {mustBeTextScalar,mustBeMember(options.Model,["linear","interactions","quadratic"])} = "linear"
+        options.Terms = []
+        options.Generators {mustBeTextScalar} = ""
+        options.MixtureDegree (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 3
+        options.NumTries (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 10
+        options.AvoidDuplicates (1,1) {mustBeA(options.AvoidDuplicates,'logical')} = true
+        options.MaxCandidates (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 50000
+        options.Randomize (1,1) {mustBeA(options.Randomize,'logical')} = true
+        options.Blocks = []
+        options.HardToChange = strings(1,0)
+        options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
+    end
+    family=string(options.Family); p=numel(schema.Names);
+    budget=options.NumRuns;
+    if ~isempty(budget) && (~isnumeric(budget) || ~isreal(budget) || ...
+            ~isscalar(budget) || ~isfinite(budget) || budget<1 || budget~=fix(budget))
+        error('patworks:doe:RunBudget','NumRuns must be a positive integer total budget.');
+    end
+    if ~isempty(options.ConstraintFcn) && ~isa(options.ConstraintFcn,'function_handle')
+        error('patworks:doe:Constraint','ConstraintFcn must be a function handle or empty.');
+    end
+    if family~="d-optimal" && ~isempty(options.Candidates)
+        error('patworks:doe:Candidates','Candidates is supported only for d-optimal designs.');
+    end
+    stream=RandStream('mt19937ar','Seed',double(options.Seed));
+    forced=physicalRuns(schema,options.ForcedRuns);
+    center=centerRuns(schema,double(options.CenterPoints));
+    checkFixed(options.ConstraintFcn,[forced;center]);
+    replicates=double(options.Replicates);
+    if family=="d-optimal"
+        if isempty(budget)
+            error('patworks:doe:RunBudget','D-optimal planning requires a total NumRuns.');
+        end
+        additional=(double(budget)-height(forced)-height(center))/replicates;
+        if additional<0 || additional~=fix(additional)
+            error('patworks:doe:RunBudget','Budget cannot accommodate forced, replicated and center runs.');
+        end
+        candidates=options.Candidates;
+        if isempty(candidates)
+            candidates=gridRuns(schema,double(options.MixtureDegree),true,double(options.MaxCandidates));
+        else
+            candidates=physicalRuns(schema,candidates);
+            if height(candidates)>options.MaxCandidates
+                error('patworks:doe:CandidateBudget','Explicit candidate count exceeds MaxCandidates.');
+            end
+        end
+        original=(1:height(candidates)).';
+        mask=feasible(options.ConstraintFcn,candidates);
+        removed=sum(~mask); candidates=candidates(mask,:); original=original(mask);
+        if isempty(candidates) && additional>0
+            error('patworks:doe:NoFeasibleRuns','No feasible candidate settings remain.');
+        end
+        coded=schema.encode(candidates);
+        [~,uniqueRows]=unique(coded{:,:},'rows','stable');
+        candidates=candidates(uniqueRows,:); original=original(uniqueRows);
+        fixed=[forced;center];
+        [candidateMatrix,modelInfo]=patworks.doe.modelMatrix(schema,candidates, ...
+            Model=options.Model,Terms=options.Terms);
+        fixedMatrix=patworks.doe.modelMatrix(schema,fixed, ...
+            Model=options.Model,Terms=modelInfo.Terms);
+        q=size(candidateMatrix,2);
+        if rank([candidateMatrix;fixedMatrix])<q
+            error('patworks:doe:RankDeficient','Feasible candidates cannot identify the stated model terms.');
+        end
+        if double(budget)<q
+            error('patworks:doe:RunBudget','Total runs cannot be fewer than model terms.');
+        end
+        if options.AvoidDuplicates && ~isempty(fixed)
+            candidateCodes=schema.encode(candidates); fixedCodes=schema.encode(fixed);
+            keep=~ismember(candidateCodes{:,:},fixedCodes{:,:},'rows');
+            candidates=candidates(keep,:); candidateMatrix=candidateMatrix(keep,:);
+            original=original(keep);
+        end
+        candidateCount=height(candidates);
+        if options.AvoidDuplicates && additional>candidateCount
+            error('patworks:doe:RunBudget','Not enough unique feasible candidates for the requested runs.');
+        end
+        candidateIndices=[];
+        if additional==0
+            base=emptyRuns(schema);
+            engine="native:fixed-runs";
+        else
+            requireEngine('candexch');
+            settings=statset('Streams',stream,'UseParallel',false);
+            selected=candexch(candidateMatrix,additional, ...
+                'FixedRows',fixedMatrix/sqrt(replicates),'NumTries',double(options.NumTries), ...
+                'AvoidDuplicates',options.AvoidDuplicates,'Display','off','Options',settings);
+            base=candidates(selected,:); candidateIndices=original(selected);
+            engine="Statistics:candexch";
+        end
+    else
+        engine="native"; candidateIndices=[];
+        switch family
+            case "full-factorial"
+                if any(schema.Types=="mixture")
+                    error('patworks:doe:UnsupportedFamily','Use mixture or d-optimal for compositional factors.');
+                end
+                base=gridRuns(schema,double(options.MixtureDegree),false,double(options.MaxCandidates));
+            case "mixture"
+                if ~any(schema.Types=="mixture")
+                    error('patworks:doe:UnsupportedFamily','A mixture design requires mixture factors.');
+                end
+                base=gridRuns(schema,double(options.MixtureDegree),false,double(options.MaxCandidates));
+            case "latin-hypercube"
+                continuousOnly(schema);
+                if isempty(budget)
+                    error('patworks:doe:RunBudget','Latin hypercube planning requires a total NumRuns.');
+                end
+                count=(double(budget)-height(forced)-height(center))/replicates;
+                if count<1 || count~=fix(count)
+                    error('patworks:doe:RunBudget','The LHS budget must accommodate the fixed and replicated rows.');
+                end
+                if count>options.MaxCandidates
+                    error('patworks:doe:CandidateBudget','LHS count exceeds MaxCandidates.');
+                end
+                values=zeros(count,p);
+                for k=1:p
+                    values(:,k)=2*((randperm(stream,count).'-1+rand(stream,count,1))/count)-1;
+                end
+                base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
+            case "fractional-factorial"
+                continuousOnly(schema); requireEngine('fracfact');
+                if strlength(string(options.Generators))==0
+                    error('patworks:doe:Generators','Fractional factorial planning requires explicit generators.');
+                end
+                letters=char(options.Generators); letters=letters(isletter(letters));
+                checkCount(2^numel(unique(letters)),double(options.MaxCandidates));
+                [values,aliases]=fracfact(char(options.Generators));
+                if size(values,2)~=p
+                    error('patworks:doe:Generators','The generator must supply one column per factor.');
+                end
+                base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
+                engine="Statistics:fracfact";
+            case "central-composite"
+                continuousOnly(schema); requireEngine('ccdesign');
+                checkCount(2^p+2*p,double(options.MaxCandidates));
+                values=ccdesign(p,'Type','faced','Fraction',0,'Center',0);
+                base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
+                engine="Statistics:ccdesign:faced";
+            case "box-behnken"
+                continuousOnly(schema); requireEngine('bbdesign');
+                checkCount(boxBehnkenCount(p),double(options.MaxCandidates));
+                values=bbdesign(p,'Center',0);
+                base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
+                engine="Statistics:bbdesign";
+        end
+        candidateCount=height(base); mask=feasible(options.ConstraintFcn,base);
+        removed=sum(~mask); base=base(mask,:);
+        if isempty(base)
+            error('patworks:doe:NoFeasibleRuns','No feasible generated settings remain.');
+        end
+    end
+    physical=[forced;repmat(base,replicates,1);center];
+    n=height(physical);
+    if ~isempty(budget) && n~=budget
+        error('patworks:doe:RunBudget','Feasible design size differs from the explicit total budget.');
+    end
+    codes=schema.encode(physical);
+    runTypes=[repmat("forced",height(forced),1); ...
+        repmat("design",height(base)*replicates,1);repmat("center",height(center),1)];
+    [~,~,replicateGroup]=unique(codes{:,:},'rows');
+    replicateIndex=zeros(n,1); seen=zeros(max(replicateGroup),1);
+    for row=1:n
+        group=replicateGroup(row); seen(group)=seen(group)+1;
+        replicateIndex(row)=seen(group);
+    end
+    blocks=options.Blocks;
+    if isempty(blocks), blocks=ones(n,1); end
+    if ~(isnumeric(blocks) || islogical(blocks) || isstring(blocks) || iscellstr(blocks) || iscategorical(blocks)) || ...
+            ~isvector(blocks) || numel(blocks)~=n || any(ismissing(blocks)) || ...
+            isnumeric(blocks) && (~isreal(blocks) || any(~isfinite(blocks)))
+        error('patworks:doe:Blocks','Blocks requires one finite/nonmissing label per standard-order run.');
+    end
+    blocks=reshape(blocks,[],1);
+    hard=string(options.HardToChange);
+    if any(ismissing(hard)) || ~all(ismember(hard,schema.Names)) || numel(unique(hard))~=numel(hard)
+        error('patworks:doe:HardToChange','Declare unique known hard-to-change factor names.');
+    end
+    order=(1:n).';
+    if options.Randomize
+        order=randomizedOrder(codes,blocks,hard,stream);
+    end
+    [~,modelInfo]=patworks.doe.modelMatrix(schema,physical, ...
+        Model=options.Model,Terms=options.Terms);
+    provenance=struct('Family',family,'Engine',engine,'Seed',double(options.Seed), ...
+        'Randomized',options.Randomize,'HardToChange',hard, ...
+        'Replicates',replicates,'CenterPoints',double(options.CenterPoints), ...
+        'ForcedRunCount',height(forced),'CandidateCount',candidateCount, ...
+        'RejectedCandidateCount',removed,'ConstraintApplied',~isempty(options.ConstraintFcn), ...
+        'SelectedCandidateIndices',candidateIndices, ...
+        'GlobalOptimumCertified',false, ...
+        'RandomizationScope',"Within fixed blocks; whole-plot settings contiguous; block effects not automatically fitted");
+    provenance.AlgorithmSettings=struct('Generators',string(options.Generators), ...
+        'MixtureDegree',double(options.MixtureDegree),'NumTries',double(options.NumTries), ...
+        'AvoidDuplicates',options.AvoidDuplicates,'MaxCandidates',double(options.MaxCandidates));
+    provenance.ConstraintFunction="";
+    if ~isempty(options.ConstraintFcn)
+        provenance.ConstraintFunction=string(func2str(options.ConstraintFcn));
+    end
+    if family=="fractional-factorial", provenance.Confounding=aliases; end
+    plan=struct('Schema',schema,'PhysicalRuns',physical,'CodedRuns',codes, ...
+        'RunIDs',"RUN-"+compose('%06d',(1:n).'),'RunOrder',order, ...
+        'Blocks',blocks,'RunTypes',runTypes,'ReplicateGroup',replicateGroup, ...
+        'ReplicateIndex',replicateIndex,'Model',string(options.Model), ...
+        'Terms',modelInfo.Terms,'ModelInfo',modelInfo,'Provenance',provenance);
+    plan.Diagnostics=patworks.doe.diagnostics(plan);
+    if family=="d-optimal" && ~plan.Diagnostics.IsFullRank
+        error('patworks:doe:RankDeficient','The selected design cannot estimate the stated model.');
+    end
+end
+
+function runs=physicalRuns(schema,runs)
+    if isempty(runs), runs=emptyRuns(schema); return; end
+    runs=schema.decode(schema.encode(runs));
+end
+
+function runs=emptyRuns(schema)
+    runs=schema.decode(array2table(zeros(0,numel(schema.Names)), ...
+        VariableNames=cellstr(schema.Names)));
+end
+
+function runs=centerRuns(schema,count)
+    if count==0, runs=emptyRuns(schema); return; end
+    if any(schema.Types=="categorical")
+        error('patworks:doe:CenterPoints','Categorical factors have no unique center; supply explicit ForcedRuns.');
+    end
+    values=zeros(1,numel(schema.Names));
+    groups=reshape(unique(schema.MixtureGroups(schema.Types=="mixture"),'stable'),1,[]);
+    for group=groups
+        mask=schema.MixtureGroups==group;
+        lower=schema.Bounds(mask,1).'; capacity=diff(schema.Bounds(mask,:),1,2).';
+        values(mask)=lower+(1-sum(lower))*capacity/sum(capacity);
+    end
+    runs=schema.decode(array2table(repmat(values,count,1), ...
+        VariableNames=cellstr(schema.Names)));
+end
+
+function runs=gridRuns(schema,degree,threeLevels,limit)
+    p=numel(schema.Names); units={}; columns={};
+    handled=false(1,p);
+    for k=1:p
+        if handled(k), continue; end
+        if schema.Types(k)=="mixture"
+            mask=schema.MixtureGroups==schema.MixtureGroups(k);
+            members=find(mask); handled(mask)=true;
+            expected=exp(gammaln(degree+numel(members))-gammaln(degree+1)-gammaln(numel(members)));
+            if expected>limit+1e-6
+                error('patworks:doe:CandidateBudget','Mixture lattice exceeds MaxCandidates.');
+            end
+            lattice=compositions(degree,numel(members))/degree;
+            keep=all(lattice>=schema.Bounds(members,1).'-1e-12 & ...
+                lattice<=schema.Bounds(members,2).'+1e-12,2);
+            units{end+1}=lattice(keep,:); columns{end+1}=members; %#ok<AGROW>
+        else
+            handled(k)=true; columns{end+1}=k; %#ok<AGROW>
+            if schema.Types(k)=="categorical"
+                values=(1:numel(schema.Levels{k})).';
+            else
+                physical=schema.Levels{k};
+                if isempty(physical)
+                    count=2+double(threeLevels);
+                    physical=linspace(schema.Bounds(k,1),schema.Bounds(k,2),count);
+                end
+                values=2*(physical(:)-schema.Bounds(k,1))/diff(schema.Bounds(k,:))-1;
+            end
+            units{end+1}=values; %#ok<AGROW>
+        end
+    end
+    count=prod(cellfun(@(x)size(x,1),units));
+    if count<1
+        error('patworks:doe:NoFeasibleRuns','The selected mixture lattice has no feasible settings.');
+    elseif count>limit
+        error('patworks:doe:CandidateBudget','Cartesian candidate grid exceeds MaxCandidates.');
+    end
+    coded=zeros(1,p);
+    for unit=1:numel(units)
+        values=units{unit}; previous=size(coded,1);
+        coded=repmat(coded,size(values,1),1);
+        coded(:,columns{unit})=repelem(values,previous,1);
+    end
+    runs=schema.decode(array2table(coded,VariableNames=cellstr(schema.Names)));
+end
+
+function values=compositions(total,parts)
+    if parts==1, values=total; return; end
+    blocks=cell(total+1,1);
+    for first=0:total
+        rest=compositions(total-first,parts-1);
+        blocks{first+1}=[repmat(first,size(rest,1),1),rest];
+    end
+    values=vertcat(blocks{:});
+end
+
+function mask=feasible(callback,runs)
+    mask=true(height(runs),1);
+    if isempty(callback) || isempty(runs), return; end
+    mask=callback(runs);
+    if ~islogical(mask) || ~isequal(size(mask),[height(runs),1])
+        error('patworks:doe:Constraint','ConstraintFcn must return one logical column per run.');
+    end
+end
+
+function checkFixed(callback,runs)
+    if any(~feasible(callback,runs))
+        error('patworks:doe:InfeasibleForcedRun','A forced or center setting violates ConstraintFcn.');
+    end
+end
+
+function continuousOnly(schema)
+    if any(schema.Types~="continuous")
+        error('patworks:doe:UnsupportedFamily','This family supports continuous process factors only.');
+    end
+end
+
+function requireEngine(name)
+    if isempty(which(name)) || ~license('test','Statistics_Toolbox')
+        error('patworks:doe:MissingStatisticsToolbox', ...
+            'This design family requires %s and a licensed Statistics and Machine Learning Toolbox.',name);
+    end
+end
+
+function checkCount(count,limit)
+    if count>limit
+        error('patworks:doe:CandidateBudget','The requested design exceeds MaxCandidates before engine execution.');
+    end
+end
+
+function count=boxBehnkenCount(factors)
+    %boxBehnkenCount - Count Statistics Toolbox Box-Behnken noncenter rows
+    special=[6 7 9 10 11 12 16];
+    rows=[48 56 120 160 176 192 384];
+    [found,index]=ismember(factors,special);
+    if found
+        count=rows(index);
+    else
+        count=2*factors*(factors-1);
+    end
+end
+
+function order=randomizedOrder(codes,blocks,hard,stream)
+    labels=unique(blocks,'stable'); order=zeros(0,1);
+    for block=1:numel(labels)
+        rows=find(ismember(blocks,labels(block)));
+        if isempty(hard)
+            order=[order;rows(randperm(stream,numel(rows)))]; %#ok<AGROW>
+        else
+            settings=codes{rows,cellstr(hard)};
+            [~,~,group]=unique(settings,'rows');
+            groups=randperm(stream,max(group));
+            for unit=groups
+                members=rows(group==unit);
+                order=[order;members(randperm(stream,numel(members)))]; %#ok<AGROW>
+            end
+        end
+    end
+end
