@@ -20,7 +20,9 @@ function result = fastMCD(X, h, numTrials, stream)
     %   (H/N)/chi2Cdf(chi2Quantile(H/N,P),P+2). Points with squared raw
     %   distance <= chi2Quantile(0.975,P) are then averaged; their covariance
     %   (normalized by M-1, M the number of such points) is multiplied by the
-    %   same factor at M/N.
+    %   same factor at 0.975, the fraction of an uncontaminated normal sample
+    %   that the cutoff keeps (so the estimate stays consistent when
+    %   outliers are rejected).
     %
     %   If an H-subset with singular covariance is found (at least H points
     %   on a hyperplane) the result has ExactFit=true, the subset mean and
@@ -118,7 +120,7 @@ function result = reweight(X, rawCenter, rawCovariance, subset, logDeterminant)
     if count > p + 1
         candidateCenter = mean(X(weights, :), 1);
         candidate = symmetric(cov(X(weights, :))) * ...
-            patworks.internal.robust.mcdConsistency(count / n, p);
+            patworks.internal.robust.mcdConsistency(0.975, p);
         [candidateFactor, candidateSingular] = factorize(candidate);
         if ~candidateSingular
             center = candidateCenter;

@@ -84,7 +84,7 @@ function report = reportPATworksTests(options)
 end
 
 function message = firstMessage(result)
-    %firstMessage - First informative diagnostic line, at most 300 characters
+    %firstMessage - Diagnostic header plus the lines that follow, at most 500 characters
     message = "";
     if ~isfield(result.Details,'DiagnosticRecord')
         return
@@ -93,17 +93,18 @@ function message = firstMessage(result)
     for record = records(:).'
         reportLines = strtrim(splitlines(string(record.Report)));
         reportLines = reportLines(reportLines ~= "" & ~startsWith(reportLines,["===","---","Stack Information"]));
-        keep = reportLines(contains(reportLines,["Error ID","Framework Diagnostic","Actual","Expected", ...
-            "Error using","Assumption","verify","assert","Message"],IgnoreCase=true));
-        if isempty(keep)
-            keep = reportLines;
+        start = find(contains(reportLines,["Framework Diagnostic","Error ID","Error using", ...
+            "Assumption","Test Diagnostic"],IgnoreCase=true),1);
+        if isempty(start)
+            start = 1;
         end
-        if ~isempty(keep)
-            message = strjoin(keep(1:min(3,end))," | ");
+        if ~isempty(reportLines)
+            message = strjoin(reportLines(start:min(start+5,end))," | ");
             break
         end
     end
-    if strlength(message) > 300
-        message = extractBefore(message,298) + "...";
+    message = regexprep(message,"\s+"," ");
+    if strlength(message) > 500
+        message = extractBefore(message,498) + "...";
     end
 end
