@@ -67,7 +67,7 @@ function h = preprocessing(pipeline, data, options)
 
     names = strings(1, last);
     for k = 1:last
-        names(k) = patworks.plot.internal.describeModel(steps{k});
+        names(k) = patworks.plot.internal.stepName(steps{k});
     end
     dataText = patworks.plot.internal.describeData(d);
 

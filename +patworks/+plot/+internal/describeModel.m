@@ -13,7 +13,7 @@ function [text, estimator, prep] = describeModel(model)
         end
         steps = steps(1:end-1);
     end
-    parts = shortName(estimator);
+    parts = patworks.plot.internal.stepName(estimator);
     k = [];
     if isprop(estimator, 'NumComponentsFitted') && ~isempty(estimator.NumComponentsFitted) ...
             && estimator.NumComponentsFitted > 0
@@ -31,29 +31,9 @@ function [text, estimator, prep] = describeModel(model)
     if ~isempty(steps)
         names = strings(1, numel(steps));
         for k = 1:numel(steps)
-            names(k) = shortName(steps{k});
+            names(k) = patworks.plot.internal.stepName(steps{k});
         end
         parts(end+1) = strjoin(names, " + ");
     end
     text = strjoin(parts, "  ·  ");
-end
-
-function name = shortName(step)
-    pieces = split(string(class(step)), ".");
-    name = pieces(end);
-    switch name
-        case "SavGol"
-            name = "SG" + string(step.Window);
-            if isprop(step, 'Derivative') && step.Derivative > 0
-                name = name + " d" + string(step.Derivative);
-            end
-        case "MeanCenter"
-            name = "MC";
-        case "StandardScaler"
-            name = "Autoscale";
-        case "RangeSelector"
-            name = "Range";
-        case "Pipeline"
-            name = "Pipeline";
-    end
 end
