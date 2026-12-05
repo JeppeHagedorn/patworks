@@ -19,7 +19,7 @@ Use one row per specimen or declared measurement and one column per predictor. S
 
 ## Follow the development workflow
 
-For a visual walkthrough, run `demoPipelineTuning` with the examples on the MATLAB path. Read the grouped CV error for each preprocessing and PLS component count, then follow one held-out spectrum through the selected preprocessing. The prediction plot shows the holdout RMSEP and signed bias in simulated response units. A negative bias means the predictions were lower than the references on average.
+For a visual walkthrough, run `demoPipelineTuning` with the examples on the MATLAB path. Read the grouped CV error for each preprocessing and PLS component count, then look at the held-out spectra before and after the selected preprocessing (`patworks.plot.preprocessing`). The prediction plot (`patworks.plot.predicted`) shows the holdout RMSEP, SEP, bias, slope and Syx in simulated response units. A negative bias means the predictions were lower than the references on average.
 
 ```matlab
 addpath('examples') % Source checkout. The installer adds this path.

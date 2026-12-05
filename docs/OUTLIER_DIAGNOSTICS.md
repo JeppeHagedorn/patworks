@@ -37,9 +37,9 @@ Limits are descriptive percentiles of the **calibration** distances. Query rows 
 ## Cook's distance and deleted-case influence
 
 Run `demoOutlierDiagnostics` and open the second figure for the linked
-Cook's distance and residual-versus-leverage plots. In the checkout,
-`demoPipelineTuning` opens the same diagnostics for the selected pipeline
-in its final stage. For your own fitted model, pass its original calibration
+Cook's distance and residual-versus-leverage plots. `demoPipelineTuning`
+shows Cook's distance for its selected pipeline with
+`patworks.plot.distances(model, cal, Statistic="cooks")`. For your own fitted model, pass its original calibration
 predictors and references in their training row order.
 
 ```matlab
