@@ -1,6 +1,6 @@
 function result=demoNativeModels(options)
     %demoNativeModels - Explore eight native chemometric model families
-    %   RESULT = demoNativeModels creates three figures using generated
+    %   RESULT = demoNativeModels creates seven figures using generated
     %   mixtures, class observations and a smooth manifold. The workflows
     %   use native CLS, MCR, MLR, PCR, SIMCA, SVM-DA, UMAP and exact t-SNE.
     %   Serial execution needs only base MATLAB, with no vendor data.
@@ -30,20 +30,17 @@ function result=demoNativeModels(options)
     originalStream=RandStream.getGlobalStream();originalState=originalStream.State;
     cleanup=onCleanup(@() restoreCaller(originalPath,originalFolder,originalStream,originalState)); %#ok<NASGU>
     stream=RandStream('mt19937ar','Seed',9017);
-    palette=patworks.plotting.internal.colorMap('tab10');
-    continuous=patworks.plotting.internal.colorMap('viridis');
-    [mixtureFigure,mixtureMetrics]=mixtures(stream,options,palette);
-    demoSupport.observe(options.PauseBetweenSteps,mixtureFigure);
+    [mixtureFigures,mixtureMetrics]=mixtures(stream,options);
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Inspect class membership and decision scores", ...
         "Compare the membership boundary with test class assignments. Which samples lie near a boundary?");
     % @demo 3
-    [classFigure,classMetrics]=classification(stream,options,palette,continuous);
+    [classFigures,classMetrics]=classification(stream,options);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,classFigure);
+    demoSupport.observe(options.PauseBetweenSteps,classFigures(1));
     demoSupport.reviewStep(options.PauseBetweenSteps,4,"Inspect the embedding of new rows", ...
         "Compare projecting new rows into a fitted embedding with embedding the observations jointly.");
     % @demo 4
-    [embeddingFigure,embeddingMetrics]=embeddings(stream,options,continuous);
+    [embeddingFigure,embeddingMetrics]=embeddings(stream,options);
     % @end
     metrics=struct('Mixtures',mixtureMetrics,'Classification',classMetrics, ...
         'Embeddings',embeddingMetrics,'NativeFamilies',8,'VendorDependencyUsed',false, ...
@@ -52,31 +49,25 @@ function result=demoNativeModels(options)
         'Regression/classification test rows do not train the models. SIMCA membership and SVM scores are not probabilities. ', ...
         'UMAP keeps the training graph and coordinates fixed for new rows; exact t-SNE is transductive. ', ...
         'These small examples establish API behavior, not deployment accuracy or a timing comparison.'];
-    result=demoSupport.result(mfilename,[mixtureFigure,classFigure,embeddingFigure],metrics,note);
+    result=demoSupport.result(mfilename,[mixtureFigures,classFigures,embeddingFigure],metrics,note);
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
 end
-function [fig,metrics]=mixtures(stream,options,palette)
+function [figures,metrics]=mixtures(stream,options)
     % @demo 1
     coordinate=linspace(0,1,64);
     spectra=[exp(-((coordinate-.30)/.12).^2);.8*exp(-((coordinate-.66)/.16).^2)];
     C=.1+.9*rand(stream,60,2);Ctest=.1+.9*rand(stream,20,2);
     X=C*spectra+.001*randn(stream,60,64);
     Xtest=Ctest*spectra+.001*randn(stream,20,64);
+    pure=patworks.SpectralData(spectra,Axis=coordinate,AxisName="Generated spectral coordinate");
+    purePlot=patworks.plot.spectra(pure,ColorBy=["Component A";"Component B"],YLabel="Intensity", ...
+        Title="Known spectra identify the two mixture factors",Visible=options.Visible);
     % @end
     y=C(:,1)-.4*C(:,2)+.003*randn(stream,60,1);
     ytest=Ctest(:,1)-.4*Ctest(:,2)+.003*randn(stream,20,1);
-    fig=newFigure('Native mixtures and response calibration',options.Visible,[1340 850]);
-    layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
-    % @demo 1
-    ax=nexttile(layout);plot(ax,coordinate,spectra(1,:),'Color',palette(1,:),'LineWidth',1.4);hold(ax,'on');
-    plot(ax,coordinate,spectra(2,:),'Color',palette(2,:),'LineWidth',1.4);
-    % @end
-    title(ax,'Known spectra identify the two mixture factors');
-    xlabel(ax,'Generated spectral coordinate');ylabel(ax,'Intensity');
-    legend(ax,{'Component A','Component B'},'Location','best');
-    demoSupport.observe(options.PauseBetweenSteps,fig);
+    demoSupport.observe(options.PauseBetweenSteps,purePlot.Figure);
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Start with the mixture and prediction models", ...
         "Inspect recovery of known components and external concentration prediction before moving to class membership and embeddings.");
     % @demo 2
@@ -91,25 +82,33 @@ function [fig,metrics]=mixtures(stream,options,palette)
     plain=patworks.regression.CLS(PureSpectra=spectra,Algorithm="ls",NJobs=options.NJobs).fit(X);
     signedTruth=[-.12 .8;.35 .4;.72 .2];signedX=signedTruth*spectra;
     signedLS=plain.predict(signedX);signedNNLS=cls.predict(signedX);
-    ax=nexttile(layout);scatter(ax,Ctest(:,1),estimatedCLS(:,1),35,palette(1,:),'o','filled');hold(ax,'on');
-    scatter(ax,Ctest(:,1),estimatedMCR(:,1),65,palette(2,:),'x','LineWidth',1.3);
-    plot(ax,[0 1],[0 1],'--','Color',palette(8,:));
-    title(ax,'Separate test: component A concentrations');
-    xlabel(ax,'Generated concentration');ylabel(ax,'Estimated concentration');
-    legend(ax,{'Native CLS','MCR with fixed spectra','Identity'},'Location','best');
-    ax=nexttile(layout);scatter(ax,ytest,predictedMLR,35,palette(1,:),'o','filled');hold(ax,'on');
-    scatter(ax,ytest,predictedPCR,55,palette(2,:),'s');
-    limits=[min([ytest;predictedMLR;predictedPCR]),max([ytest;predictedMLR;predictedPCR])];
-    plot(ax,limits,limits,'--','Color',palette(8,:));
-    title(ax,'Separate test: fitted MLR and two-PC regression');
-    xlabel(ax,'Generated response');ylabel(ax,'Predicted response');
-    legend(ax,{'MLR','PCR, two components','Identity'},'Location','best');
-    ax=nexttile(layout);bars=bar(ax,[signedLS(:,1),signedNNLS(:,1)],'grouped');
-    bars(1).FaceColor=palette(1,:);bars(2).FaceColor=palette(2,:);
-    yline(ax,0,'Color',palette(8,:));
-    title(ax,'Constraint example: intentionally signed mixtures');
-    xlabel(ax,'Generated challenge sample');ylabel(ax,'Estimated component A');
-    legend(ax,{'Algorithm = ls','Algorithm = cnnls'},'Location','best');
+
+    % Held-out concentrations (CLS; MCR with the same fixed spectra is in the metrics).
+    concentrations=patworks.SpectralData(Xtest,Axis=coordinate,AxisName="Generated spectral coordinate", ...
+        Y=Ctest,ResponseNames=["Component A","Component B"],Name="separate test");
+    clsPlot=patworks.plot.predicted(cls,concentrations,Names="test", ...
+        Title="CLS: held-out component A concentrations",Visible=options.Visible);
+
+    % MLR and two-PC regression side by side on the same separate test rows.
+    responses=patworks.SpectralData(Xtest,Axis=coordinate,AxisName="Generated spectral coordinate", ...
+        Y=ytest,ResponseNames="Response",Name="separate test");
+    regressionFigure=demoSupport.newFigure('Separate test: MLR and PCR',Visible=options.Visible);
+    layout=tiledlayout(regressionFigure,1,2,'TileSpacing','compact','Padding','compact');
+    patworks.plot.predicted(mlr,responses,Names="test",Title="MLR",Parent=nexttile(layout));
+    patworks.plot.predicted(pcr,responses,Names="test",Title="PCR, two components",Parent=nexttile(layout));
+
+    % Constraint example: least squares can return negative concentrations.
+    [constraintFigure,ax]=patworks.plotting.setupFigure(FigSize=[8.6 5.0],Visible=options.Visible,Mode="bar");
+    hold(ax,'on'); tab10=patworks.plotting.internal.colorMap('tab10');
+    bars=bar(ax,[signedLS(:,1),signedNNLS(:,1)],'grouped');
+    bars(1).FaceColor=tab10(1,:); bars(2).FaceColor=tab10(2,:);
+    bars(1).DisplayName='Algorithm = ls'; bars(2).DisplayName='Algorithm = cnnls';
+    yline(ax,0,':','Color',[0.4 0.4 0.4],'HandleVisibility','off');
+    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
+    patworks.plot.internal.finish(ax,"Constraint example: intentionally signed mixtures", ...
+        "True component A: -0.12, 0.35, 0.72","Generated challenge sample","Estimated component A");
+    figures=[purePlot.Figure,clsPlot.Figure,regressionFigure,constraintFigure];
+    demoSupport.observe(options.PauseBetweenSteps,clsPlot.Figure);
     metrics=struct('TrainingRows',60,'TestRows',20,'Variables',64, ...
         'CLSHeldoutConcentrationRMSE',sqrt(mean((estimatedCLS-Ctest).^2,'all')), ...
         'MCRHeldoutConcentrationRMSE',sqrt(mean((estimatedMCR-Ctest).^2,'all')), ...
@@ -118,7 +117,7 @@ function [fig,metrics]=mixtures(stream,options,palette)
         'MCRSpectraFixed',true,'MCRIterations',mcr.NumIterations,'MCRConverged',mcr.Converged, ...
         'SignedLSMinimum',min(signedLS,[],'all'),'ConstrainedMinimum',min(signedNNLS,[],'all'));
 end
-function [fig,metrics]=classification(stream,options,palette,continuous)
+function [figures,metrics]=classification(stream,options)
     coordinate=(0:15)*(2*pi/16);
     basis=[cos(coordinate);sin(coordinate);cos(2*coordinate)];
     latent=[[-2+.3*randn(stream,30,1),.2*randn(stream,30,1)]; ...
@@ -138,48 +137,24 @@ function [fig,metrics]=classification(stream,options,palette,continuous)
     queries=[[-2 0]*basis(1:2,:);[2 0]*basis(1:2,:);6*basis(3,:)];
     qualification=simca.diagnostics(queries);
     [confusion,classes]=patworks.metrics.confusionMatrix(testLabels,predicted);
-    fig=newFigure('Native open-set SIMCA and closed-set SVM-DA',options.Visible,[1340 850]);
-    layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
-    ax=nexttile(layout);hold(ax,'on');
-    first=scatter(ax,latent(1:30,1),latent(1:30,2),25,palette(1,:),'o','filled');
-    second=scatter(ax,latent(31:60,1),latent(31:60,2),25,palette(2,:),'o','filled');
-    testA=scatter(ax,latentTest(1:10,1),latentTest(1:10,2),55,palette(1,:),'s');
-    testB=scatter(ax,latentTest(11:20,1),latentTest(11:20,2),55,palette(2,:),'s');
-    title(ax,'Generated class coordinates: training and test');
-    xlabel(ax,'Generated latent coordinate 1');ylabel(ax,'Generated latent coordinate 2');
-    legend(ax,[first,second,testA,testB],{'Amber training','Violet training','Amber test','Violet test'},'Location','best');
-    ax=nexttile(layout);imagesc(ax,double(qualification.Membership),[0 1]);
-    colormap(ax,palette([8 1],:));
-    ax.XTick=1:2;ax.XTickLabel=cellstr(simca.Classes);
-    ax.YTick=1:3;ax.YTickLabel={'Known amber','Known violet','Unknown direction'};
-    title(ax,'SIMCA: an unknown can belong to neither class');
-    xlabel(ax,'Independent class model');
-    scale=colorbar(ax);scale.Ticks=[0 1];scale.TickLabels={'No','Yes'};
-    ax=nexttile(layout);imagesc(ax,confusion);colormap(ax,continuous);colorbar(ax);
-    ax.XTick=1:2;ax.XTickLabel=cellstr(string(classes));
-    ax.YTick=1:2;ax.YTickLabel=cellstr(string(classes));
-    xlabel(ax,'Predicted class');ylabel(ax,'Generated class');
-    title(ax,'SVM-DA: held-out counts, not probabilities');
-    annotateCounts(ax,confusion);
-    ax=nexttile(layout);hold(ax,'on');
-    modelIndex=[1;2;1];rowIndex=(1:3).';
-    q=qualification.ReducedQ(sub2ind([3 2],rowIndex,modelIndex));
-    t2=qualification.ReducedT2(sub2ind([3 2],rowIndex,modelIndex));
-    points=gobjects(1,3);role=[1 2 4];
-    for index=1:3
-        points(index)=scatter(ax,max(q(index),1e-4),max(t2(index),1e-4),60,palette(role(index),:),'filled');
-    end
-    ax.XScale='log';ax.YScale='log';
-    xline(ax,1,'--','Color',palette(4,:));yline(ax,1,'--','Color',palette(4,:));
-    xlabel(ax,'Q / class Q limit');ylabel(ax,'T^2 / class T^2 limit');
-    title(ax,'SIMCA calibration limits: both ratios must be at most one');
-    legend(ax,points,{'Known amber, own model','Known violet, own model','Unknown, amber model'},'Location','best');
+
+    % SIMCA is open-set: test rows plus two class centres and one unknown direction.
+    challenge=patworks.SpectralData([Xtest;queries],AxisName="Generated variable",Name="separate test");
+    challengeLabels=[testLabels;"amber centre";"violet centre";"unknown direction"];
+    simcaPlot=patworks.plot.classScores(simca,challenge,Truth=challengeLabels, ...
+        Title="SIMCA: an unknown can belong to neither class",Visible=options.Visible);
+    % SVM-DA is closed-set: every test row is assigned to a class.
+    test=patworks.SpectralData(Xtest,AxisName="Generated variable", ...
+        Samples=table(testLabels,'VariableNames',{'Class'}),Name="separate test");
+    svmPlot=patworks.plot.confusion(svm,test,Title="SVM-DA: held-out counts, not probabilities", ...
+        Visible=options.Visible);
+    figures=[simcaPlot.Figure,svmPlot.Figure];
     metrics=struct('TrainingRows',60,'TestRows',20,'Variables',16, ...
         'SVMHeldoutAccuracy',mean(predicted==testLabels),'SVMConverged',svm.Converged, ...
         'SIMCAMembership',qualification.Membership,'SIMCAUnknownRejected',qualification.IsRejected(3), ...
         'SVMConfusion',confusion,'Classes',classes,'TestRowsUsedForFit',false);
 end
-function [fig,metrics]=embeddings(stream,options,continuous)
+function [fig,metrics]=embeddings(stream,options)
     t=linspace(-2.8,2.8,72).';queryT=linspace(-2.7,2.7,12).';
     coordinate=(0:15)*(2*pi/16);
     basis=[cos(coordinate);sin(coordinate);cos(2*coordinate);sin(2*coordinate)];
@@ -192,6 +167,8 @@ function [fig,metrics]=embeddings(stream,options,continuous)
     [tsneY,tsne]=patworks.decomposition.TSNE(Perplexity=8,MaxIterations=300, ...
         ExaggerationIterations=75,LearningRate=50,RandomState=17,NJobs=options.NJobs).fitTransform(X);
     % @end
+    % Three coordinate systems side by side; no patworks.plot function draws embeddings.
+    continuous=patworks.plotting.internal.colorMap('viridis');
     fig=newFigure('Native manifold exploration and fitted UMAP transform',options.Visible,[1510 560]);
     layout=tiledlayout(fig,1,3,'TileSpacing','compact','Padding','compact');
     ax=nexttile(layout);scatter(ax,sin(t),cos(t),30,t,'filled');
@@ -218,15 +195,6 @@ function fig=newFigure(name,visible,pixels)
     fig=demoSupport.newFigure(name,Visible=visible);
     fig.Units='pixels';fig.Position=[70 70 pixels];
     set(fig,'DefaultAxesFontSize',11);
-end
-function annotateCounts(ax,counts)
-    for row=1:size(counts,1)
-        for column=1:size(counts,2)
-            color='white';if counts(row,column)>.5*max(counts,[],'all'),color='black';end
-            text(ax,column,row,string(counts(row,column)),'Color',color, ...
-                'HorizontalAlignment','center','FontWeight','bold');
-        end
-    end
 end
 function restoreCaller(searchPath,folder,stream,state)
     stream.State=state;RandStream.setGlobalStream(stream);

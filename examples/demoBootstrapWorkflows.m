@@ -1,19 +1,19 @@
 function result = demoBootstrapWorkflows(options)
     %demoBootstrapWorkflows - Compare simultaneous sup-t bands, wild/block resampling, and JaB+ intervals
-    %   RESULT = demoBootstrapWorkflows creates two R2026b figures showcasing
-    %   PATworks v0.18.0 bootstrap inference on controlled spectral campaigns:
-    %     1. Simultaneous studentized sup-t VIP screening via plotBootstrapCI
-    %     2. Pointwise BCa vs simultaneous sup-t coefficient multiplicity control,
-    %        moving-block bootstrap on autocorrelated inline PAT spectra,
-    %        cluster-wild Mammen bootstrap under heteroscedastic reference noise,
-    %        and locally adaptive QueryX Jackknife+-after-Bootstrap intervals.
+    %   RESULT = demoBootstrapWorkflows creates five R2026b figures showcasing
+    %   PATworks bootstrap inference on controlled spectral campaigns:
+    %     1. Simultaneous studentized sup-t VIP screening
+    %     2. Pointwise BCa vs simultaneous sup-t coefficient multiplicity control
+    %     3. Moving-block bootstrap on autocorrelated inline PAT spectra
+    %     4. Cluster-wild Mammen bootstrap under heteroscedastic reference noise
+    %     5. Locally adaptive QueryX Jackknife+-after-Bootstrap intervals
     %
     %   RESULT = demoBootstrapWorkflows(Visible="off",NumBootstraps=60) hides
     %   figures and configures the teaching bootstrap budget (default 80).
     %
     %   See also patworks.modelSelection.bootstrapPLS,
     %       patworks.modelSelection.bootstrapPCA,
-    %       patworks.plotting.plotBootstrapCI
+    %       patworks.plot.bootstrap, patworks.plot.intervals
     arguments
         options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = demoSupport.defaultVisibility()
         options.NumBootstraps (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeGreaterThanOrEqual(options.NumBootstraps,50)} = 80
@@ -34,7 +34,6 @@ function result = demoBootstrapWorkflows(options)
         campaign = simulateCampaigns(stream);
         metadata = struct('XAxis',campaign.Axis,'XAxisUnits',"Wavelength (nm)");
         % @end
-        palette = patworks.plotting.internal.colorMap('tab10');
         template = patworks.Pipeline({ ...
             patworks.preprocessing.StandardScaler(WithStd=false), ...
             patworks.regression.PLS(NumComponents=2,Scale=false)});
@@ -73,117 +72,54 @@ function result = demoBootstrapWorkflows(options)
             table(caseCI.NumValid,blockInlineCI.NumValid,wildCI.NumValid, ...
                 VariableNames=["ValidCaseDraws","ValidBlockDraws","ValidWildDraws"]));
         demoSupport.reviewStep(options.PauseBetweenSteps,3,"Inspect simultaneous sup-t VIP screening and adaptive JaB+ prediction intervals", ...
-            "Plot simultaneous sup-t VIP thresholds with plotBootstrapCI and compare all four inference regimes side by side.");
+            "Plot simultaneous sup-t VIP thresholds and compare the four inference regimes one question at a time.");
         % @demo 3
-        vipHandles = patworks.plotting.plotBootstrapCI(caseCI,"vip",1, ...
-            BandType="simultaneous",Visible=options.Visible);
+        cal = asSpectra(campaign.XCal,campaign.Axis,campaign.YCal,"calibration");
+        test = asSpectra(campaign.XTest,campaign.Axis,campaign.YTest,"test");
+        vipPlot = patworks.plot.bootstrap(caseCI,cal,Quantity="vip",Bands="simultaneous", ...
+            Title="Simultaneous sup-t VIP screening",Visible=options.Visible);
+        coefficientPlot = patworks.plot.bootstrap(caseCI,cal,Quantity="coefficients", ...
+            Title="Pointwise BCa vs simultaneous sup-t bands",Visible=options.Visible);
         % @end
-        vipHandles.Figure.Name = 'Simultaneous sup-t VIP Screening (plotBootstrapCI)';
 
-        overviewFig = demoSupport.newFigure('Bootstrap Regimes: sup-t Bands, Moving-Block, Wild Mammen & JaB+', ...
-            Visible=options.Visible);
-        overviewFig.Units = 'pixels';
-        overviewFig.Position = [90 90 1320 820];
-        layout = tiledlayout(overviewFig,2,2,'TileSpacing','compact','Padding','compact');
-
-        % Tile 1: Pointwise BCa vs Simultaneous sup-t regression coefficients
-        ax1 = nexttile(layout);
-        patworks.plotting.internal.styleAxes(ax1,Mode="spectral",Compact=true);
-        hold(ax1,'on');
+        % How many coefficients outside the analyte band does each band call
+        % significant? The simultaneous band controls this multiplicity.
         reg = caseCI.RegressionCoefficients;
-        hSim = fill(ax1,[campaign.Axis fliplr(campaign.Axis)], ...
-            [reg.SimultaneousLower(:,1).' fliplr(reg.SimultaneousUpper(:,1).')], ...
-            palette(2,:),'FaceAlpha',0.18,'EdgeColor','none','DisplayName','95% Simultaneous sup-t');
-        hPt = fill(ax1,[campaign.Axis fliplr(campaign.Axis)], ...
-            [reg.Lower(:,1).' fliplr(reg.Upper(:,1).')], ...
-            palette(1,:),'FaceAlpha',0.30,'EdgeColor','none','DisplayName','95% Pointwise BCa');
-        hCoef = plot(ax1,campaign.Axis,reg.Original(:,1),'Color',palette(1,:), ...
-            'LineWidth',1.5,'DisplayName','PLS coefficient');
-        yline(ax1,0,':','Color',[0.35 0.35 0.35],'HandleVisibility','off');
         inactive = ~campaign.ActiveSignalMask(:);
         ptFalseExclusions = nnz(inactive & (reg.Lower(:,1) > 0 | reg.Upper(:,1) < 0));
         simFalseExclusions = nnz(inactive & (reg.SimultaneousLower(:,1) > 0 | reg.SimultaneousUpper(:,1) < 0));
-        patworks.plotting.internal.metricsBox(ax1, ...
-            [sprintf("sup-t crit = %.2f",reg.SimultaneousCriticalValue(1)); ...
-             sprintf("Noise excl. (pt / sup-t): %d / %d",ptFalseExclusions,simFalseExclusions)], ...
-            Location="northeast");
-        patworks.plotting.internal.enableInteractiveLegend(legend(ax1,[hCoef,hPt,hSim],'Location','northwest'));
-        title(ax1,'Pointwise BCa vs Simultaneous sup-t Bands');
-        xlabel(ax1,'Wavelength (nm)'); ylabel(ax1,'Regression Coefficient');
+        demoSupport.observe(options.PauseBetweenSteps, ...
+            table(reg.SimultaneousCriticalValue(1),ptFalseExclusions,simFalseExclusions, ...
+                VariableNames=["SupTCritical","PointwiseNoiseExclusions","SimultaneousNoiseExclusions"]));
 
-        % Tile 2: Moving-block vs naive case bootstrap SE on autocorrelated inline PAT stream
-        ax2 = nexttile(layout);
-        patworks.plotting.internal.styleAxes(ax2,Mode="spectral",Compact=true);
-        hold(ax2,'on');
+        % Autocorrelated inline stream: coefficient SD from naive case draws and from moving blocks.
         naiveSD = naiveInlineCI.RegressionCoefficients.StandardDeviation(:,1);
         blockSD = blockInlineCI.RegressionCoefficients.StandardDeviation(:,1);
-        hNaive = plot(ax2,campaign.Axis,naiveSD,'--','Color',palette(8,:), ...
-            'LineWidth',1.4,'DisplayName','Naive i.i.d. case draws');
-        hBlock = plot(ax2,campaign.Axis,blockSD,'-','Color',palette(3,:), ...
-            'LineWidth',1.6,'DisplayName','Moving-block (L = 6)');
         seRatio = median(blockSD ./ max(naiveSD,eps));
-        patworks.plotting.internal.metricsBox(ax2, ...
-            [sprintf("AR(1) rho = %.2f",campaign.InlineRho); ...
-             sprintf("Median SE ratio = %.2fx",seRatio)], ...
-            Location="northeast");
-        patworks.plotting.internal.enableInteractiveLegend(legend(ax2,[hBlock,hNaive],'Location','northwest'));
-        title(ax2,'Autocorrelated PAT Stream: Moving-Block vs Case SE');
-        xlabel(ax2,'Wavelength (nm)'); ylabel(ax2,'Bootstrap Coefficient SD');
+        inlineStream = asSpectra(campaign.XInline,campaign.Axis,campaign.YInline,"inline stream");
+        standardErrors = inlineStream.rows(1:2).withX([naiveSD.'; blockSD.']);
+        sePlot = patworks.plot.spectra(standardErrors, ...
+            ColorBy=["Naive i.i.d. case draws";"Moving-block (L = 6)"], ...
+            YLabel="Bootstrap coefficient SD", ...
+            Title="Autocorrelated PAT stream: moving-block vs case SE", ...
+            Subtitle=sprintf("AR(1) rho = %.2f  ·  median SE ratio %.2fx",campaign.InlineRho,seRatio), ...
+            Visible=options.Visible);
 
-        % Tile 3: Cluster-wild Mammen bootstrap under heteroscedastic reference assay noise
-        ax3 = nexttile(layout);
-        patworks.plotting.internal.styleAxes(ax3,Mode="spectral",Compact=true);
-        hold(ax3,'on');
-        wReg = wildCI.RegressionCoefficients;
-        hWildBand = fill(ax3,[campaign.Axis fliplr(campaign.Axis)], ...
-            [wReg.SimultaneousLower(:,1).' fliplr(wReg.SimultaneousUpper(:,1).')], ...
-            palette(5,:),'FaceAlpha',0.22,'EdgeColor','none','DisplayName','Cluster-wild Mammen sup-t');
-        hWildLine = plot(ax3,campaign.Axis,wReg.Original(:,1),'Color',palette(5,:), ...
-            'LineWidth',1.5,'DisplayName','Fixed-X PLS coefficient');
-        yline(ax3,0,':','Color',[0.35 0.35 0.35],'HandleVisibility','off');
-        patworks.plotting.internal.metricsBox(ax3, ...
-            [sprintf("Specimens = %d (n = %d)",wildCI.NumGroups,size(campaign.XHetero,1)); ...
-             sprintf("Valid draws = %d/%d",wildCI.NumValid,wildCI.NumBootstraps)], ...
-            Location="northeast");
-        patworks.plotting.internal.enableInteractiveLegend(legend(ax3,[hWildLine,hWildBand],'Location','northwest'));
-        title(ax3,'Heteroscedastic Assay Noise: Cluster-Wild Mammen');
-        xlabel(ax3,'Wavelength (nm)'); ylabel(ax3,'Regression Coefficient');
+        % Heteroscedastic assay noise shared by the scans of one specimen.
+        hetero = asSpectra(campaign.XHetero,campaign.Axis,campaign.YHetero,"grouped assay cohort");
+        wildPlot = patworks.plot.bootstrap(wildCI,hetero,Quantity="coefficients",Bands="simultaneous", ...
+            Title="Heteroscedastic assay noise: cluster-wild Mammen sup-t band", ...
+            Subtitle=sprintf("%d specimens  ·  n = %d  ·  %d/%d valid draws",wildCI.NumGroups, ...
+                hetero.NumSamples,wildCI.NumValid,wildCI.NumBootstraps), ...
+            Visible=options.Visible);
 
-        % Tile 4: QueryX Jackknife+-after-Bootstrap locally adaptive prediction intervals
-        ax4 = nexttile(layout);
-        patworks.plotting.internal.styleAxes(ax4,Mode="scatter",Compact=true);
-        hold(ax4,'on');
         % @demo 3
         qp = caseCI.QueryPrediction;
-        [sortedPred,ord] = sort(qp.Nominal);
-        loOrd = qp.Lower(ord);
-        hiOrd = qp.Upper(ord);
-        yTrueOrd = campaign.YTest(ord);
-        idxAxis = (1:numel(ord)).';
         covered = campaign.YTest >= qp.Lower & campaign.YTest <= qp.Upper;
+        jabPlot = patworks.plot.intervals(fullModel,test,Lower=qp.Lower,Upper=qp.Upper,Coverage=0.95, ...
+            Title="QueryX Jackknife+-after-Bootstrap intervals",Visible=options.Visible);
         % @end
         rmsep = patworks.metrics.rmse(campaign.YTest,qp.Nominal);
-        hJaBBand = fill(ax4,[idxAxis; flipud(idxAxis)],[loOrd; flipud(hiOrd)], ...
-            palette(1,:),'FaceAlpha',0.20,'EdgeColor','none','DisplayName','95% JaB+ interval');
-        hNom = plot(ax4,idxAxis,sortedPred,'-','Color',palette(1,:), ...
-            'LineWidth',1.5,'DisplayName','Full-model prediction');
-        inMask = covered(ord);
-        hIn = scatter(ax4,idxAxis(inMask),yTrueOrd(inMask),38,palette(3,:),'o','filled', ...
-            'DisplayName','Test covered');
-        legendItems = [hNom,hJaBBand,hIn];
-        if any(~inMask)
-            hOut = scatter(ax4,idxAxis(~inMask),yTrueOrd(~inMask),46,palette(4,:),'s','filled', ...
-                'DisplayName','Outside interval');
-            legendItems(end+1) = hOut;
-        end
-        patworks.plotting.internal.metricsBox(ax4, ...
-            [sprintf("OOB RMSE = %.3f | RMSEP = %.3f",caseCI.OOBPrediction.RMSE,rmsep); ...
-             sprintf("95%% JaB+ cov = %d/%d (width %.3f)",nnz(covered),numel(covered),mean(qp.Upper-qp.Lower))], ...
-            Location="southeast");
-        patworks.plotting.internal.enableInteractiveLegend(legend(ax4,legendItems,'Location','northwest'));
-        title(ax4,'QueryX Jackknife+-after-Bootstrap (100% Cal Retained)');
-        xlabel(ax4,'Held-Out Test Sample (Ordered by Prediction)');
-        ylabel(ax4,'Analyte Concentration');
 
         metrics = struct( ...
             'NumBootstraps',options.NumBootstraps, ...
@@ -207,7 +143,8 @@ function result = demoBootstrapWorkflows(options)
         note = ['Simultaneous studentized sup-t bands enclose pointwise intervals across all wavelengths without extra refits. ' ...
             'Moving-block draws preserve serial inline drift dependence, cluster-wild Mammen perturbations propagate heteroscedastic assay errors at fixed X, ' ...
             'and QueryX Jackknife+-after-Bootstrap delivers finite-sample intervals while retaining all calibration rows.'];
-        result = demoSupport.result(mfilename,[vipHandles.Figure,overviewFig],metrics,note);
+        figures = [vipPlot.Figure,coefficientPlot.Figure,sePlot.Figure,wildPlot.Figure,jabPlot.Figure];
+        result = demoSupport.result(mfilename,figures,metrics,note);
         result.CaseBootstrap = caseCI;
         result.BlockBootstrap = blockInlineCI;
         result.WildBootstrap = wildCI;
@@ -267,6 +204,12 @@ function campaign = simulateCampaigns(stream)
         'XCal',xCal,'YCal',yCal,'XTest',xTest,'YTest',yTest, ...
         'XInline',xInline,'YInline',yInline,'InlineRho',rho, ...
         'XHetero',xHetero,'YHetero',yHetero,'SpecimenIDs',specimenIDs);
+end
+
+function d = asSpectra(X,axis,y,name)
+    % One campaign's spectra and analyte reference, labelled for the plots.
+    d = patworks.SpectralData(X,Axis=axis,AxisName="Wavelength",AxisUnits="nm", ...
+        Y=y,ResponseNames="Analyte concentration",Name=name);
 end
 
 function restoreCaller(originalPath,originalFolder,stream,state)

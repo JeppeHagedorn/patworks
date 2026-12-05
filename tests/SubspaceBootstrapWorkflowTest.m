@@ -71,7 +71,7 @@ classdef SubspaceBootstrapWorkflowTest < matlab.unittest.TestCase
             after=captureState();
             testCase.verifyEqual(after,before);
             testCase.verifyEqual(wf.Status,"passed");
-            testCase.verifySize(wf.Figures,[1 2]);
+            testCase.verifySize(wf.Figures,[1 5]);
             testCase.verifyTrue(all(isgraphics(wf.Figures,'figure')));
             m=wf.Metrics;
             testCase.verifyEqual(m.CaseValid,50);
@@ -99,13 +99,15 @@ classdef SubspaceBootstrapWorkflowTest < matlab.unittest.TestCase
         end
         function figuresUseTheLocalPATworksPalette(testCase)
             figures=testCase.Result.Figures;
-            testCase.verifySize(figures,[1 3]);
+            testCase.verifySize(figures,[1 9]);
             testCase.verifyTrue(all(isgraphics(figures,'figure')));
-            testCase.verifyEqual(get(figures(1),'DefaultAxesColorOrder'), ...
-                patworks.plotting.internal.colorMap('tab10'),AbsTol=1e-14);
-            testCase.verifyEqual(get(figures(2),'Colormap'), ...
-                patworks.plotting.internal.colorMap('viridis'),AbsTol=1e-14);
-            testCase.verifyEqual(get(figures(3),'Color'),[1 1 1],AbsTol=1e-14);
+            for index=1:numel(figures)
+                testCase.verifyEqual(get(figures(index),'DefaultAxesColorOrder'), ...
+                    patworks.plotting.internal.colorMap('tab10'),AbsTol=1e-14);
+                testCase.verifyEqual(get(figures(index),'Colormap'), ...
+                    patworks.plotting.internal.colorMap('viridis'),AbsTol=1e-14);
+                testCase.verifyEqual(get(figures(index),'Color'),[1 1 1],AbsTol=1e-14);
+            end
         end
     end
 end

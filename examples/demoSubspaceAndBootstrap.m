@@ -1,6 +1,6 @@
 function result=demoSubspaceAndBootstrap(options)
     %demoSubspaceAndBootstrap - Explore subspace rotation, sparse PCA, bootstrap CI, and noise calibration
-    %   RESULT = demoSubspaceAndBootstrap creates three R2026b figures using
+    %   RESULT = demoSubspaceAndBootstrap creates nine R2026b figures using
     %   generated spectra with five strictly separated data roles. It compares
     %   PCA varimax rotation and sparse factors, displays pointwise BCa
     %   bootstrap intervals, and demonstrates science-based noise calibration,
@@ -29,23 +29,22 @@ function result=demoSubspaceAndBootstrap(options)
         stream=RandStream('mt19937ar','Seed',9021);
         data=generatedSpectra(stream);
         % @end
-        palette=patworks.plotting.internal.colorMap('tab10');
         demoSupport.observe(options.PauseBetweenSteps, ...
             table(size(data.Noise,1),size(data.X,1),size(data.Test,1), ...
                 VariableNames=["NoiseCalibrationRows","LabelledTrainingRows","IndependentTestRows"]));
         demoSupport.reviewStep(options.PauseBetweenSteps,2,"Start with loadings and reconstruction", ...
             "Compare PCA, orthogonal rotation, and sparsity on a fixed test set before inspecting uncertainty and detection.");
-        [geometryFigure,geometry]=geometryWorkflow(data,options,palette);
-        demoSupport.observe(options.PauseBetweenSteps,geometryFigure);
+        [geometryFigures,geometry]=geometryWorkflow(data,options);
+        demoSupport.observe(options.PauseBetweenSteps,geometryFigures(2));
         demoSupport.reviewStep(options.PauseBetweenSteps,3,"Resample the calibration", ...
             "Compare pointwise and simultaneous uncertainty across wavelengths. Which coefficients remain distinguishable from zero?");
         % @demo 3
-        [bootstrapFigure,bootstrap]=bootstrapWorkflow(data,options,palette);
+        [bootstrapFigures,bootstrap]=bootstrapWorkflow(data,options);
         % @end
-        demoSupport.observe(options.PauseBetweenSteps,bootstrapFigure);
+        demoSupport.observe(options.PauseBetweenSteps,bootstrapFigures(3));
         demoSupport.reviewStep(options.PauseBetweenSteps,4,"Predict with a known analyte spectrum", ...
             "Compare physical and supervised calibrations, then inspect the effect of a separate transfer correction.");
-        [calibrationFigure,regression]=calibrationWorkflow(data,options,palette);
+        [calibrationFigures,regression]=calibrationWorkflow(data,options);
         roles=struct('RoleLabels',["noise calibration","supervised calibration", ...
             "base-domain test","transfer correction calibration","shifted-domain test"], ...
             'RoleRows',[size(data.Noise,1),size(data.X,1),size(data.Test,1), ...
@@ -58,7 +57,7 @@ function result=demoSubspaceAndBootstrap(options)
             'Bootstrap intervals are conditional on two fixed components, contrasting pointwise BCa and simultaneous sup-t bands alongside QueryX Jackknife+-after-Bootstrap intervals; pooled score limits are descriptive. ', ...
             'Noise calibration assumes a known analyte spectrum and no analyte variation in its noise block. ', ...
             'LoD/LoQ are conditional model calculations, not validated detection capability. Transfer correction uses a separate calibration batch.'];
-        result=demoSupport.result(mfilename,[geometryFigure,bootstrapFigure,calibrationFigure],metrics,note);
+        result=demoSupport.result(mfilename,[geometryFigures,bootstrapFigures,calibrationFigures],metrics,note);
     catch exception
         close(setdiff(findall(groot,'Type','figure'),originalFigures));
         rethrow(exception)
@@ -89,7 +88,7 @@ function data=generatedSpectra(stream)
         'ShiftedTestY',shiftedConcentration);
 end
 
-function [fig,metrics]=geometryWorkflow(data,options,palette)
+function [figures,metrics]=geometryWorkflow(data,options)
     % @demo 2
     pca=patworks.decomposition.PCA(NumComponents=2).fit(data.X);
     [rotated,R,~,rotationInfo]=patworks.decomposition.orthomax(pca,Method="varimax");
@@ -103,31 +102,21 @@ function [fig,metrics]=geometryWorkflow(data,options,palette)
     t2=sum(scores.^2./pca.ExplainedVariance.',2);
     rmse=[sqrt(mean((data.Test-reconstruction).^2,'all')), ...
         sqrt(mean(rotatedInfo.Residuals.^2,'all')),sqrt(mean(sparseInfo.Residuals.^2,'all'))];
-    fig=makeFigure('Subspace Geometry: PCA, Rotation, and Sparsity',options.Visible);
-    layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="spectral",Compact=true);hold(ax,'on');
-    plot(ax,data.Axis,data.Analyte,'Color',palette(1,:),'LineWidth',1.5);
-    plot(ax,data.Axis,data.Interferent,'Color',palette(2,:),'LineWidth',1.5);
-    title(ax,'Generated Analyte and Nuisance Responses');xlabel(ax,'Wavelength (nm)');ylabel(ax,'Intensity per Unit');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,{'Known analyte','Interferent'},'Location','best'));
+    demoSupport.observe(options.PauseBetweenSteps,table(["PCA";"Rotated PCA";"Sparse PCA"],rmse(:), ...
+        VariableNames=["Model","TestReconstructionRMSE"]));
 
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="spectral",Compact=true);hold(ax,'on');
-    plot(ax,data.Axis,pca.XLoadings(:,1),':','Color',palette(1,:),'LineWidth',1.5);
-    plot(ax,data.Axis,pca.XLoadings(:,2),':','Color',palette(2,:),'LineWidth',1.5);
-    plot(ax,data.Axis,rotated.XLoadings(:,1),'-','Color',palette(1,:),'LineWidth',1.5);
-    plot(ax,data.Axis,rotated.XLoadings(:,2),'-','Color',palette(2,:),'LineWidth',1.5);
-    title(ax,'Varimax Rotates Axes Within PCA Subspace');xlabel(ax,'Wavelength (nm)');ylabel(ax,'Loading');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,{'PC 1','PC 2','Rotated 1','Rotated 2'},'Location','best'));
+    % The two generated signals the PCA has to describe.
+    known=asSpectra([data.Analyte;data.Interferent],data.Axis,[],"generated");
+    knownPlot=patworks.plot.spectra(known,ColorBy=["Known analyte";"Interferent"],YLabel="Intensity per unit", ...
+        Title="Generated analyte and nuisance responses",Visible=options.Visible);
+    % Varimax rotates the axes inside the same two-dimensional subspace.
+    rotationFigure=rotationOverlay(data.Axis,pca.XLoadings,rotated.XLoadings,options.Visible);
+    % Sparsity changes the subspace: most loadings are exactly zero.
+    calibration=asSpectra(data.X,data.Axis,data.Y,"supervised calibration");
+    sparsePlot=patworks.plot.loadings(sparse,calibration, ...
+        Title="Sparse PCA loadings (unit L2, L1 <= 3)",Visible=options.Visible);
+    figures=[knownPlot.Figure,rotationFigure,sparsePlot.Figure];
 
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="spectral",Compact=true);hold(ax,'on');
-    plot(ax,data.Axis,sparse.XLoadings,'LineWidth',1.5);
-    title(ax,'Sparse Dictionary (Unit L2, L1 <= 3)');xlabel(ax,'Wavelength (nm)');ylabel(ax,'Loading');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,{'Sparse factor 1','Sparse factor 2'},'Location','best'));
-
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="bar",Compact=true);hold(ax,'on');
-    bars=bar(ax,1:3,rmse,'FaceColor','flat');bars.CData=palette(1:3,:);
-    ax.XTick=1:3;ax.XTickLabel={'PCA','Rotated PCA','Sparse PCA'};
-    title(ax,'Independent Test Reconstruction Error');ylabel(ax,'Spectral RMSE');
     metrics=struct('RotationOrthogonalityError',norm(R'*R-eye(2),'fro'), ...
         'RotationReconstructionRelativeError',norm(reconstruction-rotatedInfo.Reconstruction,'fro')/norm(reconstruction,'fro'), ...
         'RotationT2MaximumDifference',max(abs(t2-rotatedInfo.HotellingT2)), ...
@@ -136,43 +125,23 @@ function [fig,metrics]=geometryWorkflow(data,options,palette)
         'SparsePossibleLoadings',numel(sparse.XLoadings),'HeldoutReconstructionRMSE',rmse);
 end
 
-function [fig,metrics]=bootstrapWorkflow(data,options,palette)
+function [figures,metrics]=bootstrapWorkflow(data,options)
     metadata=struct('XAxis',data.Axis,'XAxisUnits',"Wavelength (nm)");
     % @demo 3
     pca=patworks.modelSelection.bootstrapPCA(2,data.X,NumBootstraps=options.NumBootstraps, ...
         Method="bca",Alignment="correlation",RandomState=31,NJobs=options.NJobs,Metadata=metadata);
     pls=patworks.modelSelection.bootstrapPLS(2,data.X,data.Y,NumBootstraps=options.NumBootstraps, ...
         Method="bca",Alignment="correlation",QueryX=data.Test,RandomState=32,NJobs=options.NJobs,Metadata=metadata);
+    calibration=asSpectra(data.X,data.Axis,data.Y,"supervised calibration");
+    loadingPlot=patworks.plot.bootstrap(pca,calibration,Quantity="loadings",Column=1, ...
+        Bands="pointwise",Title="PCA loading 1 with its 95 % BCa interval",Visible=options.Visible);
+    coefficientPlot=patworks.plot.bootstrap(pls,calibration,Quantity="coefficients", ...
+        Title="PLS coefficient: pointwise BCa vs simultaneous sup-t",Visible=options.Visible);
+    vipPlot=patworks.plot.bootstrap(pls,calibration,Quantity="vip",Visible=options.Visible);
     % @end
-    fig=makeFigure('Bootstrap Uncertainty: Pointwise BCa, Simultaneous sup-t, and VIP',options.Visible);
-    layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="spectral",Compact=true);
-    drawBand(ax,data.Axis,pca.Loadings,1,palette(1,:));
-    title(ax,'PCA Loading 1: 95% Pointwise BCa Interval');xlabel(ax,'Wavelength (nm)');ylabel(ax,'Loading');
+    scoreFigure=scoreIntervals(pca,options.Visible);
+    figures=[loadingPlot.Figure,scoreFigure,coefficientPlot.Figure,vipPlot.Figure];
 
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="spectral",Compact=true);
-    drawBand(ax,pca.Scores.SampleIndices,pca.Scores,1,palette(2,:));
-    yline(ax,pca.ScoreGlobalLimits.Lower(1),'--','Color',palette(8,:));
-    yline(ax,pca.ScoreGlobalLimits.Upper(1),'--','Color',palette(8,:));
-    title(ax,'PCA Scores: In-Bag CIs & Pooled Limits');xlabel(ax,'Calibration Row');ylabel(ax,'Aligned Score 1');
-
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="spectral",Compact=true);hold(ax,'on');
-    reg=pls.RegressionCoefficients;
-    hSim=fill(ax,[data.Axis fliplr(data.Axis)], ...
-        [reg.SimultaneousLower(:,1).' fliplr(reg.SimultaneousUpper(:,1).')], ...
-        palette(2,:),'FaceAlpha',.16,'EdgeColor','none','DisplayName','95% Simultaneous sup-t');
-    hBca=fill(ax,[data.Axis fliplr(data.Axis)], ...
-        [reg.Lower(:,1).' fliplr(reg.Upper(:,1).')], ...
-        palette(1,:),'FaceAlpha',.28,'EdgeColor','none','DisplayName','95% Pointwise BCa');
-    hEst=plot(ax,data.Axis,reg.Original(:,1),'Color',palette(1,:),'LineWidth',1.4,'DisplayName','PLS coefficient');
-    yline(ax,0,':','Color',[.3 .3 .3],'HandleVisibility','off');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,[hEst,hBca,hSim],'Location','best'));
-    title(ax,'PLS Coefficient: Pointwise BCa vs Simultaneous sup-t');xlabel(ax,'Wavelength (nm)');ylabel(ax,'Concentration / Intensity');
-
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="spectral",Compact=true);
-    drawBand(ax,data.Axis,pls.VIP,1,palette(2,:));
-    yline(ax,1,'--','Color',palette(4,:),'LineWidth',1.4);
-    title(ax,'PLS VIP Interval & Threshold = 1');xlabel(ax,'Wavelength (nm)');ylabel(ax,'VIP');
     jabHit=data.TestY>=pls.QueryPrediction.Lower & data.TestY<=pls.QueryPrediction.Upper;
     metrics=struct('PCAMethod',pca.Method,'PLSMethod',pls.Method, ...
         'NumBootstraps',options.NumBootstraps,'PCAValid',pca.NumValid,'PCAFailed',pca.NumFailed, ...
@@ -187,7 +156,7 @@ function [fig,metrics]=bootstrapWorkflow(data,options,palette)
         'PCAExecution',pca.Execution.Bootstrap.Method,'PLSExecution',pls.Execution.Bootstrap.Method);
 end
 
-function [fig,metrics]=calibrationWorkflow(data,options,palette)
+function [figures,metrics]=calibrationWorkflow(data,options)
     % @demo 4
     template=patworks.regression.PLS(NumComponents=2,Scale=false);
     pls=template.fit(data.X,data.Y);originalCoefficient=pls.Coef;
@@ -203,32 +172,25 @@ function [fig,metrics]=calibrationWorkflow(data,options,palette)
         TestSpectra=data.Test,TestResponses=data.TestY);
     [corrected,statistics]=patworks.regression.correctBias(pls,data.Correction,data.CorrectionY);
     raw=pls.predict(data.ShiftedTest);adjusted=corrected.predict(data.ShiftedTest);
-    fig=makeFigure('Physical Calibration, Detection Limits, and Transfer Correction',options.Visible);
-    layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="scatter",Compact=true);hold(ax,'on');
-    scatter(ax,data.TestY,prediction,42,palette(1,:),'o','filled');
-    scatter(ax,data.TestY,physical,52,palette(2,:),'s','LineWidth',1.2);identity(ax,[data.TestY;prediction;physical],palette(8,:));
-    title(ax,'Base-Domain Test: PLS vs Science-Based Calibration');xlabel(ax,'Reference Concentration');ylabel(ax,'Predicted');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,{'Supervised PLS','Science-Based Calibration','1:1 Line'},'Location','best'));
+    demoSupport.observe(options.PauseBetweenSteps,table(["LoD";"LoQ"], ...
+        [limits.LODMin;limits.LOQMin],[limits.LODMax;limits.LOQMax], ...
+        VariableNames=["Limit","Minimum","Maximum"]));
 
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="scatter",Compact=true);hold(ax,'on');
-    scatter(ax,data.ShiftedTestY,raw,42,palette(1,:),'o','filled');
-    scatter(ax,data.ShiftedTestY,adjusted,52,palette(2,:),'s','LineWidth',1.2);identity(ax,[data.ShiftedTestY;raw;adjusted],palette(8,:));
-    title(ax,'Shifted-Domain Test After Slope/Bias Correction');xlabel(ax,'Reference Concentration');ylabel(ax,'Predicted');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,{'Uncorrected PLS','Slope/Bias Corrected','1:1 Line'},'Location','best'));
-
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="bar",Compact=true);hold(ax,'on');
-    endpoints=[limits.LODMin limits.LODMax;limits.LOQMin limits.LOQMax];
-    bars=bar(ax,endpoints,'grouped');bars(1).FaceColor=palette(1,:);bars(2).FaceColor=palette(2,:);
-    ax.XTick=1:2;ax.XTickLabel={'LoD','LoQ'};ylabel(ax,'Concentration');
-    title(ax,'Conditional Model Detection Limits');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,{'Minimum','Maximum'},'Location','best'));
-
-    ax=nexttile(layout);patworks.plotting.internal.styleAxes(ax,Mode="scatter",Compact=true);hold(ax,'on');
-    scatter(ax,data.ShiftedTestY,raw-data.ShiftedTestY,42,palette(1,:),'o','filled');
-    scatter(ax,data.ShiftedTestY,adjusted-data.ShiftedTestY,52,palette(2,:),'s','LineWidth',1.2);yline(ax,0,'--','Color',palette(8,:));
-    title(ax,'Shifted-Domain Residuals');xlabel(ax,'Reference Concentration');ylabel(ax,'Prediction - Reference');
-    patworks.plotting.internal.enableInteractiveLegend(legend(ax,{'Before correction','After correction'},'Location','best'));
+    % Supervised PLS and science-based calibration on the same base-domain test.
+    baseTest=asSpectra(data.Test,data.Axis,data.TestY,"base-domain test");
+    baseFigure=demoSupport.newFigure('Base-domain test: PLS and SBC',Visible=options.Visible);
+    layout=tiledlayout(baseFigure,1,2,'TileSpacing','compact','Padding','compact');
+    patworks.plot.predicted(pls,baseTest,Names="test",Title="Supervised PLS",Parent=nexttile(layout));
+    patworks.plot.predicted(sbc,baseTest,Names="test",Title="Science-based calibration", ...
+        Parent=nexttile(layout));
+    % The same PLS on the shifted domain, before and after slope/bias correction.
+    shiftedTest=asSpectra(data.ShiftedTest,data.Axis,data.ShiftedTestY,"shifted-domain test");
+    shiftFigure=demoSupport.newFigure('Shifted-domain test: slope/bias correction',Visible=options.Visible);
+    layout=tiledlayout(shiftFigure,1,2,'TileSpacing','compact','Padding','compact');
+    patworks.plot.predicted(pls,shiftedTest,Names="test",Title="Uncorrected PLS",Parent=nexttile(layout));
+    patworks.plot.predicted(corrected,shiftedTest,Names="test",Title="Slope/bias corrected", ...
+        Parent=nexttile(layout));
+    figures=[baseFigure,shiftFigure];
 
     rmse=[sqrt(mean((prediction-data.TestY).^2)),sqrt(mean((physical-data.TestY).^2)), ...
         sqrt(mean((raw-data.ShiftedTestY).^2)),sqrt(mean((adjusted-data.ShiftedTestY).^2))];
@@ -241,26 +203,51 @@ function [fig,metrics]=calibrationWorkflow(data,options,palette)
         "PLS shifted test","Corrected PLS shifted test"],'DetectionLimits',limits);
 end
 
-function drawBand(ax,x,block,column,color)
-    x=reshape(x,1,[]);lo=reshape(block.Lower(:,column),1,[]);hi=reshape(block.Upper(:,column),1,[]);
-    finite=isfinite(x) & isfinite(lo) & isfinite(hi);edges=diff([false finite false]);
-    starts=find(edges==1);stops=find(edges==-1)-1;hold(ax,'on');
-    for index=1:numel(starts)
-        part=starts(index):stops(index);
-        fill(ax,[x(part) fliplr(x(part))],[lo(part) fliplr(hi(part))],color, ...
-            'FaceAlpha',.20,'EdgeColor','none','HandleVisibility','off');
+function d=asSpectra(X,axis,y,name)
+    % Generated spectra of one data role, labelled for the plots.
+    names=[];
+    if ~isempty(y)
+        names="Concentration";
     end
-    plot(ax,x,block.Original(:,column),'Color',color,'LineWidth',1.4);
-    yline(ax,0,':','Color',[.3 .3 .3]);
+    d=patworks.SpectralData(X,Axis=axis,AxisName="Wavelength",AxisUnits="nm", ...
+        Y=y,ResponseNames=names,Name=name);
 end
 
-function identity(ax,values,color)
-    limits=[min(values) max(values)];plot(ax,limits,limits,'--','Color',color);
+function fig=rotationOverlay(axis,pcaLoadings,rotatedLoadings,visible)
+    % PCA (dotted) and varimax-rotated (solid) loadings in one axes: the
+    % comparison is the point, so this overlay is drawn directly.
+    [fig,ax]=patworks.plotting.setupFigure(FigSize=[10.8 4.8],Visible=visible,Mode="spectral");
+    hold(ax,'on');
+    tab10=patworks.plotting.internal.colorMap('tab10');
+    for k=1:2
+        plot(ax,axis,pcaLoadings(:,k),':','Color',tab10(k,:),'LineWidth',1.5,'DisplayName',"PC"+k);
+        plot(ax,axis,rotatedLoadings(:,k),'-','Color',tab10(k,:),'LineWidth',1.5,'DisplayName',"Rotated "+k);
+    end
+    yline(ax,0,':','Color',[0.4 0.4 0.4],'HandleVisibility','off');
+    ax.XLimitMethod='tight';
+    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
+    patworks.plot.internal.finish(ax,"Varimax rotates the axes within the PCA subspace", ...
+        "PCA  ·  2 PC  ·  supervised calibration","Wavelength (nm)","Loading");
 end
 
-function fig=makeFigure(name,visible)
-    fig=demoSupport.newFigure(name,Visible=visible);
-    fig.Units='pixels';fig.Position=[100 100 1200 780];
+function fig=scoreIntervals(result,visible)
+    % In-bag score intervals per calibration row with the pooled limits.
+    % No patworks.plot function draws per-sample score intervals.
+    [fig,ax]=patworks.plotting.setupFigure(FigSize=[10.8 4.8],Visible=visible);
+    hold(ax,'on');
+    tab10=patworks.plotting.internal.colorMap('tab10');
+    coral=patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
+    rows=reshape(result.Scores.SampleIndices,[],1);
+    estimate=result.Scores.Original(:,1);
+    errorbar(ax,rows,estimate,estimate-result.Scores.Lower(:,1),result.Scores.Upper(:,1)-estimate, ...
+        'o','Color',tab10(1,:),'MarkerFaceColor',tab10(1,:),'MarkerSize',4,'CapSize',0, ...
+        'DisplayName','Score with 95 % in-bag interval');
+    yline(ax,result.ScoreGlobalLimits.Lower(1),'--','Color',coral,'LineWidth',1.2,'DisplayName','Pooled limits');
+    yline(ax,result.ScoreGlobalLimits.Upper(1),'--','Color',coral,'LineWidth',1.2,'HandleVisibility','off');
+    patworks.plotting.internal.enableInteractiveLegend(legend(ax,'Location','best'));
+    patworks.plot.internal.finish(ax,"PCA scores: in-bag intervals and pooled limits", ...
+        sprintf("Bootstrap PCA  ·  %d valid fits  ·  %s",result.NumValid,upper(string(result.Method))), ...
+        "Calibration row","Aligned score 1");
 end
 
 function restoreCaller(originalPath,originalFolder,stream,state)
