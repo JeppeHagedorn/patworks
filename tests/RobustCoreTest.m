@@ -13,9 +13,9 @@ classdef RobustCoreTest < matlab.unittest.TestCase
     methods (Test)
         function distributionHelpersMatchTabulatedValues(testCase)
             testCase.verifyEqual(patworks.internal.robust.normalQuantile(.975),1.959963984540054,AbsTol=1e-12);
-            testCase.verifyEqual(patworks.internal.robust.chi2Quantile(.975,1),1.959963984540054^2,RelTol=1e-9);
-            testCase.verifyEqual(patworks.internal.robust.chi2Quantile(.95,2),-2*log(.05),RelTol=1e-9);
-            testCase.verifyEqual(patworks.internal.robust.chi2Cdf(-2*log(.05),2),.95,AbsTol=1e-12);
+            testCase.verifyEqual(patworks.internal.robust.chi2Quantile(.95,1),1.959963984540054^2,RelTol=1e-12);
+            testCase.verifyEqual(patworks.internal.robust.chi2Quantile(.95,2),-2*log(.05),RelTol=1e-12);
+            testCase.verifyEqual(patworks.internal.robust.chi2Cdf(-2*log(.05),2),.95,AbsTol=1e-14);
             testCase.verifyEqual(patworks.internal.robust.mcdConsistency(1,3),1);
             testCase.verifyEqual(patworks.internal.robust.subsetSize(100,3,1),100);
             testCase.verifyEqual(patworks.internal.robust.subsetSize(100,3,.5),52);
