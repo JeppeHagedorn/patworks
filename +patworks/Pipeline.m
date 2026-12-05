@@ -51,23 +51,24 @@ classdef Pipeline < patworks.Transformer
             %   See also fit, transform
             arguments
                 obj (1,1) patworks.Pipeline
-                X {mustBeNumeric, mustBeReal, mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
             if ~ismethod(obj.Steps{end}, 'fitTransform')
                 error('patworks:NoTransform', 'The final step does not support fitTransform.');
             end
+            [X, y, metadata, source] = patworks.internal.unwrapData(X, y, options.Metadata);
             Y = patworks.internal.matrix(X);
             obj.IsFitted = false;
             obj.NumFeaturesIn = size(Y, 2);
-            metadata = options.Metadata;
             for k = 1:numel(obj.Steps)
                 [Y, obj.Steps{k}] = obj.Steps{k}.fitTransform(Y, y, Metadata=metadata);
                 metadata = applyStepMetadata(obj.Steps{k}, metadata);
             end
             obj.NumFeaturesOut = size(Y, 2);
             obj.IsFitted = true;
+            Y = patworks.internal.wrapOutput(Y, source, metadata);
         end
 
         function Y = predict(obj, X, y, options)
@@ -78,7 +79,7 @@ classdef Pipeline < patworks.Transformer
             %   See also fit, transform
             arguments
                 obj (1,1) patworks.Pipeline
-                X {mustBeNumeric, mustBeReal, mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
@@ -86,7 +87,8 @@ classdef Pipeline < patworks.Transformer
             if ~ismethod(finalStep, 'predict')
                 error('patworks:NoPredictor', 'The final pipeline step must implement predict.');
             end
-            [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=options.Metadata);
+            [X, ~, metadataIn] = patworks.internal.unwrapData(X, [], options.Metadata);
+            [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
             metaArgs = {};
             if ~isempty(fieldnames(metadata))
                 metaArgs = {'Metadata', metadata};
@@ -106,7 +108,7 @@ classdef Pipeline < patworks.Transformer
             %   See also predict, score
             arguments
                 obj (1,1) patworks.Pipeline
-                X {mustBeNumeric, mustBeReal, mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
@@ -114,7 +116,8 @@ classdef Pipeline < patworks.Transformer
             if ~ismethod(finalStep, 'predict') && ~ismethod(finalStep, 'diagnostics')
                 error('patworks:NoPredictor', 'The final pipeline step must implement predict or diagnostics.');
             end
-            [Xt, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=options.Metadata);
+            [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata);
+            [Xt, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
             metaArgs = {};
             if ~isempty(fieldnames(metadata))
                 metaArgs = {'Metadata', metadata};
@@ -148,15 +151,19 @@ classdef Pipeline < patworks.Transformer
             %   See also fit, predict
             arguments
                 obj (1,1) patworks.Pipeline
-                X {mustBeNumeric, mustBeReal, mustBeNonempty}
-                y
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
                 options.SampleWeights = []
             end
             if ~ismethod(obj.Steps{end}, 'score')
                 error('patworks:NoScore', 'The final step does not implement score.');
             end
-            [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=options.Metadata);
+            [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
             value = patworks.internal.scoreEstimator( ...
                 obj.Steps{end}, X, y, metadata, options.SampleWeights);
         end
@@ -171,6 +178,7 @@ classdef Pipeline < patworks.Transformer
                 stepCount (1,1) double {mustBeInteger, mustBeNonnegative, mustBeFinite}
                 options.Metadata (1,1) struct = struct()
             end
+            [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             if stepCount > numel(obj.Steps)
                 error('patworks:InvalidStep', 'Step count exceeds the fitted pipeline length.');
             end

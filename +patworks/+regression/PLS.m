@@ -102,9 +102,10 @@ classdef PLS < patworks.Transformer
             %PREDICT - Predict responses with the fitted component count
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
-                X {mustBeNumeric,mustBeReal,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             X = obj.scaledPredictors(X);
             coefficients = reshape( ...
                 obj.ComponentCoefficients(obj.NumComponents, :, :), ...
@@ -116,9 +117,10 @@ classdef PLS < patworks.Transformer
             %predictAllComponents - Predict using every leading component count
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
-                X {mustBeNumeric,mustBeReal,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             X = obj.scaledPredictors(X);
             coefficients = reshape(permute(obj.ComponentCoefficients, [2 3 1]), ...
                 obj.NumFeaturesIn, obj.NumTargets * obj.NumComponents);
@@ -171,9 +173,14 @@ classdef PLS < patworks.Transformer
             %SCORE - Calculate uniformly averaged response R squared
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.SampleWeights = []
+            end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            mustBeFinite(X);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             prediction = obj.predict(X);
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);

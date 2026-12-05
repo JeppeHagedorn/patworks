@@ -34,18 +34,23 @@ classdef (Abstract) Transformer
             %   and a scalar metadata structure to context-aware steps.
             %   Ordinary preprocessing steps ignore these extra inputs.
             %
-            %   See also transform, fitTransform
+            %   FITTED = FIT(OBJ,D) accepts a patworks.SpectralData D; its
+            %   responses are used when Y is omitted and its axis is passed
+            %   as metadata.
+            %
+            %   See also transform, fitTransform, patworks.SpectralData
             arguments
                 obj (1,1) patworks.Transformer
-                X {mustBeNumeric, mustBeReal, mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             X = patworks.internal.matrix(X);
             obj.IsFitted = false;
             obj.NumFeaturesIn = size(X, 2);
             obj.NumFeaturesOut = size(X, 2);
-            obj = obj.fitWithContextCore(X,y,options.Metadata);
+            obj = obj.fitWithContextCore(X,y,metadata);
             obj.IsFitted = true;
         end
 
@@ -56,14 +61,28 @@ classdef (Abstract) Transformer
             %
             %   Y = TRANSFORM(OBJ,X,Metadata=M) provides prediction metadata.
             %
-            %   See also fit, fitTransform
+            %   OUT = TRANSFORM(OBJ,D) for a patworks.SpectralData D returns a
+            %   SpectralData when the output columns still follow the spectral
+            %   axis (scatter correction, derivatives, variable selection) and a
+            %   numeric matrix otherwise (scores, projections).
+            %
+            %   See also fit, fitTransform, patworks.SpectralData
             arguments
                 obj (1,1) patworks.Transformer
-                X {mustBeNumeric, mustBeReal, mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            [X, ~, metadata, source] = patworks.internal.unwrapData(X, [], options.Metadata);
             X = obj.validateTransformInput(X);
-            Y = obj.transformWithContextCore(X,options.Metadata);
+            Y = obj.transformWithContextCore(X,metadata);
+            if ~isempty(source)
+                try
+                    metadataOut = obj.transformMetadata(metadata);
+                catch
+                    metadataOut = struct();
+                end
+                Y = patworks.internal.wrapOutput(Y, source, metadataOut);
+            end
         end
 
         function [Y, obj] = fitTransform(obj, X, y, options)
@@ -79,9 +98,14 @@ classdef (Abstract) Transformer
             %   See also fit, transform
             arguments
                 obj (1,1) patworks.Transformer
-                X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
+            end
+            if isnumeric(X)
+                mustBeFinite(X);
+            else
+                mustBeFinite(X.X);
             end
             obj = obj.fit(X,y,Metadata=options.Metadata);
             Y = obj.transform(X,Metadata=options.Metadata);

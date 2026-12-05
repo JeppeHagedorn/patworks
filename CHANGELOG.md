@@ -5,6 +5,8 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.SpectralData`: spectra with axis, responses and a sample-metadata table; `rows`, `role`, `where`, `window`, `select`, `withX`. Transformers, `Pipeline` and `PLS` accept it (responses and axis taken from the data; preprocessing returns `SpectralData`, projections return scores).
+- `patworks.datasets.load(name)` returns a study as `SpectralData` with `Role`, `Instrument`, `Batch` and similar columns; `loadStudy` still returns the struct.
 - `reportPATworksTests` runs the suite without input prompts or stopping on failure and writes a compact summary to `artifacts/test-report.txt` (`Name=` filters tests). Intended for MATLAB Online and other interactive sessions.
 - `PATWORKS_DEMO_STEPS` environment variable (`"echo"` or `"off"`) overrides `demoSupport.defaultStepMode` so demo walkthroughs do not pause outside `-batch`.
 

@@ -9,6 +9,7 @@
 %   patworks.GettingStarted         - Run the introductory native model selection workflow
 %   patworks.Transformer            - Base value class for fitted spectral transformers
 %   patworks.Pipeline               - Sequential preprocessing and estimator pipeline
+%   patworks.SpectralData           - Spectra with axis, responses and sample metadata
 %   patworks.compose                - ColumnTransformer, FeatureUnion, and MatlabEstimator
 %
 % Spectral Preprocessing, Transfer & Augmentation
@@ -37,5 +38,5 @@
 %   patworks.monitoring             - BatchMonitor, ResidualControlChart, kernelTwoSampleTest, and replayReferenceRun
 %   patworks.doe                    - Factorial/response-surface/D-optimal design, fitResponseSurface, designSpaceMC QbD compliance, desirability, and asca
 %   patworks.io                     - Native OPUS, Galactic SPC, and MRSpectra readers, importSpectra, and FeatureSchema
-%   patworks.datasets               - Bundled beer, corn, tablets, barley, straw, glucose, Dorrit, Iris, granules, coffee, and fermentation datasets
+%   patworks.datasets               - load (SpectralData) and loadStudy (struct): bundled beer, corn, tablets, barley, straw, glucose, Dorrit, Iris, granules, coffee, and fermentation datasets
 %   patworks.utils                  - Deterministic catalog discovery (allEstimators, allDisplays, allFunctions)

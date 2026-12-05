@@ -5,6 +5,11 @@
       {"name": "steps", "kind": "required", "type": ["cell", "vector"]}
     ]
   },
+  "patworks.datasets.load": {
+    "inputs": [
+      {"name": "name", "kind": "required", "type": [["choices={'beer','corn','tablets','barley','straw','glucose','iris'}"]]}
+    ]
+  },
   "patworks.datasets.loadStudy": {
     "inputs": [
       {"name": "name", "kind": "required", "type": [["choices={'beer','corn','dorrit','iris','tablets','barley','straw','glucose'}"]]}

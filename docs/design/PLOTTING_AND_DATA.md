@@ -47,8 +47,8 @@ the same speed as today.
 
 ```matlab
 d = patworks.SpectralData(X, Axis=wl, AxisUnits="nm", Y=y, ResponseNames="API (mg)");
-d = patworks.datasets.loadStudy("tablets");            % returns SpectralData
-s = patworks.datasets.loadStudy("tablets", Output="struct");   % old struct, unchanged
+d = patworks.datasets.load("tablets");                 % returns SpectralData
+s = patworks.datasets.loadStudy("tablets");            % old struct, unchanged
 d = patworks.io.importSpectra(files);                  % returns SpectralData
 ```
 
@@ -56,7 +56,8 @@ d = patworks.io.importSpectra(files);                  % returns SpectralData
 
 ```matlab
 cal  = d.role("calibration");          % rows where Samples.Role == "calibration"
-inst2 = d(d.Samples.Instrument == 2);  % logical or numeric row index
+inst2 = d.where("Instrument", 2);      % rows by a Samples column
+some = d.rows(d.Y > 200);              % logical or numeric row index
 nir  = d.window(1100, 1700);           % columns by axis range (inclusive)
 d2   = d.select(rows, columns);        % explicit
 X    = double(d);                      % plain matrix
@@ -217,8 +218,10 @@ output. The interactive inspectors stay for exploratory work.
 
 ## 4. Plan
 
-1. `SpectralData` with tests, estimator/pipeline integration, `loadStudy` and
-   `importSpectra` returning it.
+1. `SpectralData` with tests, estimator/pipeline integration and
+   `patworks.datasets.load` (done for the base `Transformer`, `Pipeline` and
+   `PLS`); then the remaining estimators and `importSpectra`. `loadStudy`
+   keeps returning the struct so existing demos keep working until rewritten.
 2. `patworks.plot.Plot` return object, shared option handling and the style
    tightening above.
 3. The functions, in groups (data → latent variables → prediction →
