@@ -15,14 +15,25 @@ function h = trajectory(model, data, options)
     %   the samples where a two-sided tabular CUSUM signals. Both use
     %   patworks.monitoring.ResidualControlChart, fitted on the predictions
     %   of the ChartReference rows (default all rows: a Phase I chart) and
-    %   run over all predictions in time order.
+    %   run over all predictions in time order. Chart="shewhart" draws an
+    %   individuals chart: a grey dotted centre line at the target and coral
+    %   limits at target +/- LimitMultiplier * SD of the reference
+    %   predictions (the sample SD, as in ResidualControlChart), with every
+    %   value outside the limits marked as an alarm.
+    %
+    %   H = patworks.plot.trajectory(VALUES,D) or trajectory(VALUES) takes
+    %   precomputed values (n-by-1, or one column per response) in place
+    %   of a model: out-of-fold predictions, or prediction residuals for a
+    %   residual control chart, which then needs no model. D may then be
+    %   the SpectralData that gives time, groups and references, or be
+    %   omitted (or the number of values) to plot against the row order.
     %
     %   Options:
     %       TimeColumn     - Samples column with time (default "Time" when
     %                        present, else row order); datetime is shown in
     %                        hours from the first sample
     %       GroupBy        - Samples column with one line per value (e.g. "Batch")
-    %       Chart          - "none" (default), "ewma" or "cusum"
+    %       Chart          - "none" (default), "ewma", "cusum" or "shewhart"
     %       ChartReference - rows (logical or indices) that set the chart's
     %                        target and SD (default all rows)
     %       Target         - fixed chart target in response units (default
@@ -30,6 +41,7 @@ function h = trajectory(model, data, options)
     %       Lambda, LimitMultiplier, Allowance, DecisionInterval - chart
     %                        settings passed to ResidualControlChart
     %       Response       - which response (default 1)
+    %       YLabel         - y label (default "Predicted <response> (units)")
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample in drawing order (SampleID, RowNumber,
@@ -38,18 +50,22 @@ function h = trajectory(model, data, options)
     %   H.Info holds the groups, the chart settings, Target, ReferenceScale
     %   and NumAlarms.
     %
-    %   Example:
+    %   Examples:
     %       d = patworks.datasets.load("glucose");
     %       model = fit(patworks.regression.PLS(NumComponents=6), d.where("Batch", [1 2 3]));
     %       patworks.plot.trajectory(model, d.where("Batch", [4 5]), GroupBy="Batch");
     %
+    %       residuals = [0.2*randn(40, 1); 0.2*randn(20, 1) + 0.4];
+    %       patworks.plot.trajectory(residuals, Chart="shewhart", ChartReference=1:40, ...
+    %           Target=0, YLabel="Prediction minus reference");
+    %
     %   See also patworks.monitoring.ResidualControlChart, patworks.plot.residuals
     arguments
         model
-        data
+        data = []
         options.TimeColumn (1,1) string = missing
         options.GroupBy (1,1) string = missing
-        options.Chart (1,1) string {mustBeMember(options.Chart, ["none","ewma","cusum"])} = "none"
+        options.Chart (1,1) string {mustBeMember(options.Chart, ["none","ewma","cusum","shewhart"])} = "none"
         options.ChartReference = []
         options.Target double = []
         options.Lambda (1,1) double = 0.2
@@ -57,12 +73,20 @@ function h = trajectory(model, data, options)
         options.Allowance (1,1) double = 0.5
         options.DecisionInterval (1,1) double = 5
         options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.YLabel (1,1) string = missing
         options.Title (1,1) string = "Prediction trajectory"
         options.Subtitle (1,1) string = missing
         options.Parent = []
         options.Visible (1,1) string = "on"
     end
-    d = patworks.plot.internal.asData(data);
+    if isnumeric(model) && (isempty(data) || (isnumeric(data) && isscalar(data)))
+        % Precomputed values without data: plot them against the row order.
+        d = patworks.SpectralData(zeros(size(model, 1), 1), AxisName="Value");
+    elseif isempty(data)
+        error('patworks:plot:Data', 'Supply the SpectralData to predict.');
+    else
+        d = patworks.plot.internal.asData(data);
+    end
     r = options.Response;
     prediction = patworks.plot.internal.bPredict(model, d, r);
     reference = NaN(d.NumSamples, 1);
@@ -92,8 +116,12 @@ function h = trajectory(model, data, options)
         chartTable = controlChart(prediction, order, options, d.NumSamples);
     end
 
-    if d.NumResponses >= r
+    if ~ismissing(options.YLabel)
+        yText = options.YLabel;
+    elseif d.NumResponses >= r
         yText = "Predicted " + d.responseLabel(r);
+    elseif isnumeric(model)
+        yText = "Value";
     else
         yText = "Prediction";
     end
@@ -149,6 +177,7 @@ function h = trajectory(model, data, options)
     info = struct('Response', r, 'TimeColumn', timeColumn, 'Groups', groups, ...
         'Chart', options.Chart, 'NumAlarms', 0);
     graphics.EWMA = [];
+    graphics.Centre = [];
     graphics.Limits = gobjects(0, 1);
     graphics.Alarms = [];
     if options.Chart ~= "none"
@@ -166,17 +195,32 @@ function h = trajectory(model, data, options)
                     'HandleVisibility', 'off')];
             legendHandles(end+1:end+2, 1) = [graphics.EWMA; graphics.Limits(1)];
             legendLabels(end+1:end+2, 1) = ["EWMA"; "EWMA limits"];
+        elseif options.Chart == "shewhart"
+            target = chartTable.Properties.UserData.Target;
+            limitText = sprintf("±%g SD limits", options.LimitMultiplier);
+            graphics.Centre = yline(ax, target, ':', 'Color', S.ZeroLineColor, 'LineWidth', 1.2, ...
+                'HandleVisibility', 'off');
+            graphics.Limits = [ ...
+                yline(ax, chartTable.UpperLimit(1), '--', 'Color', coral, 'LineWidth', 1.2, ...
+                    'DisplayName', limitText); ...
+                yline(ax, chartTable.LowerLimit(1), '--', 'Color', coral, 'LineWidth', 1.2, ...
+                    'HandleVisibility', 'off')];
+            legendHandles(end+1, 1) = graphics.Limits(1);
+            legendLabels(end+1, 1) = limitText;
         end
         alarm = chartTable.Alarm;
+        alarmText = upper(options.Chart) + " alarm";
+        if options.Chart == "shewhart"
+            alarmText = "Outside limits";
+        end
         if any(alarm)
             alarmRows = chartTable.RowNumber(alarm);
             graphics.Alarms = scatter(ax, time(alarmRows), prediction(alarmRows), ...
-                S.MarkerSize * 2.2, coral, 'o', 'LineWidth', 1.4, ...
-                'DisplayName', upper(options.Chart) + " alarm");
+                S.MarkerSize * 2.2, coral, 'o', 'LineWidth', 1.4, 'DisplayName', alarmText);
             patworks.plotting.internal.attachDataTips(graphics.Alarms, ...
                 {"Sample", string(d.SampleID(alarmRows))}, XLabel=xText, YLabel="Predicted");
             legendHandles(end+1, 1) = graphics.Alarms;
-            legendLabels(end+1, 1) = upper(options.Chart) + " alarm";
+            legendLabels(end+1, 1) = alarmText;
         end
         info.Target = chartTable.Properties.UserData.Target;
         info.ReferenceScale = chartTable.Properties.UserData.ReferenceScale;
@@ -190,6 +234,11 @@ function h = trajectory(model, data, options)
             graphics.Metrics = patworks.plot.internal.card(ax, ...
                 "CUSUM k = " + patworks.plot.internal.formatValue(options.Allowance) + ...
                 ", h = " + patworks.plot.internal.formatValue(options.DecisionInterval) + ...
+                "  ·  " + info.NumAlarms + " alarms");
+        elseif options.Chart == "shewhart"
+            graphics.Metrics = patworks.plot.internal.card(ax, ...
+                "Centre " + patworks.plot.internal.formatValue(info.Target) + ...
+                "  ·  SD " + patworks.plot.internal.formatValue(info.ReferenceScale) + ...
                 "  ·  " + info.NumAlarms + " alarms");
         end
     end
@@ -225,12 +274,20 @@ function result = controlChart(prediction, order, options, n)
     inOrder = order(reference(order));
     chart = chart.fit(prediction(inOrder), Target=options.Target);
     values = chart.update(prediction(order));
-    if options.Chart == "ewma"
-        alarm = values.EWMAAlarm;
-    else
-        alarm = values.CUSUMAlarm;
+    lowerLimit = values.LowerLimit;
+    upperLimit = values.UpperLimit;
+    switch options.Chart
+        case "ewma"
+            alarm = values.EWMAAlarm;
+        case "cusum"
+            alarm = values.CUSUMAlarm;
+        otherwise   % shewhart individuals chart: fixed limits around the target
+            width = options.LimitMultiplier * chart.ReferenceScale;
+            lowerLimit = repmat(chart.Target - width, numel(order), 1);
+            upperLimit = repmat(chart.Target + width, numel(order), 1);
+            alarm = abs(prediction(order) - chart.Target) > width;
     end
-    result = table(order, values.EWMA, values.LowerLimit, values.UpperLimit, ...
+    result = table(order, values.EWMA, lowerLimit, upperLimit, ...
         values.CUSUMPositive, values.CUSUMNegative, alarm, ...
         'VariableNames', {'RowNumber', 'EWMA', 'LowerLimit', 'UpperLimit', ...
         'CUSUMPositive', 'CUSUMNegative', 'Alarm'});
