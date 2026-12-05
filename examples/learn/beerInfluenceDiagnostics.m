@@ -43,7 +43,7 @@ learnResult = struct('Name', "beerInfluenceDiagnostics", 'Status', "passed", ...
         'TestRMSE', testRMSE), ...
     'Figures', [outlierPlot.Figure, cooksPlot.Figure, contributionPlot.Figure]);
 %%
-%[text] ## Exercises
+%[text] ## Try this
 %[text] - Draw `patworks.plot.contributions(model, d, worst, Statistic="t2")`. Which wavelengths make this beer extreme *within* the model, and are they the same as those behind its $Q$?
 %[text] - Refit with 2 and with 6 LVs. Which beers move from the $Q$ axis to the $T^2$ axis as LVs are added, and why?
 %[text] - Leave out the calibration beer with the largest Cook's distance, refit, and predict the test set. How much does the test error change? Is that a reason to remove it?

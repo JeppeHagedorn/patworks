@@ -16,7 +16,7 @@ classdef LearnSelectionSheetsTest < matlab.unittest.TestCase
         function eachSourceHasASectionedEducationalNarrative(testCase,sheet)
             source=fileread(sourceFile(sheet));
             testCase.verifyGreaterThanOrEqual(numel(regexp(source,'(?m)^(%% |%\[text\] ## )','match')),8);
-            testCase.verifyNotEmpty(regexp(source,'(?mi)^%.*exercise','once'));
+            testCase.verifyNotEmpty(regexp(source,'(?m)^%\[text\] ## Try this','once'));
             testCase.verifyNotEmpty(regexp(source,'(?mi)^%.*(interpret|assumption|limitation)','once'));
             testCase.verifyEmpty(regexp(source, ...
                 '(?m)^\s*(clear\s*(;|$)|clear\s+all\b|clearvars\b|close\s+all\b|addpath\b|rmpath\b)','once'));
@@ -29,7 +29,7 @@ classdef LearnSelectionSheetsTest < matlab.unittest.TestCase
             source=fileread(sourceFile(publicStudySheet));
             testCase.verifyTrue(startsWith(source,'%[text] # '));
             testCase.verifyGreaterThanOrEqual(numel(regexp(source,'(?m)^%\[text\] ## ','match')),5);
-            testCase.verifyNotEmpty(regexp(source,'(?m)^%\[text\] ## Exercises','once'));
+            testCase.verifyNotEmpty(regexp(source,'(?m)^%\[text\] ## Try this','once'));
             testCase.verifyTrue(contains(source,'patworks.datasets.load("beer")'));
             testCase.verifyFalse(contains(source,["loadPLSToolboxDemo","onCleanup","restoreSession"]));
             testCase.verifyEmpty(regexp(source, ...

@@ -23,7 +23,7 @@ classdef LearnBeerSheetsTest < matlab.unittest.TestCase
             testCase.verifyTrue(startsWith(contents,'%[text] # '));
             testCase.verifyGreaterThanOrEqual(numel(sections),5);
             testCase.verifyLessThanOrEqual(numel(sections),8);
-            testCase.verifyNotEmpty(regexp(contents,'(?m)^%\[text\] ## Exercises','once'));
+            testCase.verifyNotEmpty(regexp(contents,'(?m)^%\[text\] ## Try this','once'));
             testCase.verifyTrue(contains(contents,'patworks.datasets.load("beer")'));
             testCase.verifyTrue(contains(contents,'Applied Spectroscopy'));
             testCase.verifyFalse(contains(contents,'loadPLSToolboxDemo'));

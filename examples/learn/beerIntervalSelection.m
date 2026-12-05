@@ -56,7 +56,7 @@ learnResult = struct('Name', "beerIntervalSelection", 'Status', "passed", ...
         'OuterRMSE', outerRMSE, 'HoldoutRMSE', holdoutRMSE), ...
     'Figures', [corrPlot.Figure, regionPlot.Figure, testPlot.Figure]);
 %%
-%[text] ## Exercises
+%[text] ## Try this
 %[text] - Halve the window width. Does the selection RMSECV improve, and does the nested estimate follow it? What does a larger candidate grid do to the gap between the two?
 %[text] - Exclude the opaque region with `ExcludedFeatures=find(cal.Axis >= 1330)` in `searchIntervals` and repeat sections 3 and 4.
 %[text] - Try `patworks.modelSelection.multiIntervalPLSSearch` with `Strategy="forward"` to combine windows. Wrap it in `nestedValidate` before comparing it with single-window iPLS.

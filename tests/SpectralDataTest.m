@@ -184,6 +184,7 @@ classdef SpectralDataTest < matlab.unittest.TestCase
 
             glucose = patworks.datasets.load("glucose");
             testCase.verifyEqual(unique(glucose.Samples.Batch).', 1:5);
+            testCase.verifyEqual(glucose.AxisName, "Wavenumber");   % cm^-1 axis, not a wavelength
 
             iris = patworks.datasets.load("iris");
             testCase.verifyEqual(categories(iris.Samples.Class), {'setosa';'versicolor';'virginica'});

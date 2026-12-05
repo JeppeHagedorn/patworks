@@ -57,7 +57,7 @@ learnResult = struct('Name', "beerSelectionStability", 'Status', "passed", ...
         'SelectedVariables', numel(search.SelectedIndices), 'HoldoutRMSE', holdoutRMSE), ...
     'Figures', [frequencyPlot.Figure, regionPlot.Figure, testPlot.Figure]);
 %%
-%[text] ## Exercises
+%[text] ## Try this
 %[text] - Increase to 30 subsamples and repeat with another `Seed`. Which frequencies change by more than 1/6?
 %[text] - Use overlapping windows (`Step=windowWidth/2` in `searchIntervals`). Why can the Jaccard agreement rise even when the predictive information has barely changed?
 %[text] - If you were to build a model from the windows chosen in at least 80 % of subsamples, that rule would itself be a selection procedure. Where would it have to run to be validated honestly?

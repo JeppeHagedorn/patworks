@@ -66,7 +66,7 @@ learnResult = struct('Name', "beerPreprocessing", 'Status', "passed", ...
         'RMSECV', search.BestScore, 'TestRMSE', testRMSE), ...
     'Figures', [rawPlot.Figure, snvPlot.Figure, curvePlot.Figure, testPlot.Figure]);
 %%
-%[text] ## Exercises
+%[text] ## Try this
 %[text] - Restrict the data to the informative region with `cal.window(400, 1328)` and rerun sections 3 and 5. Does SNV look different, and does the ranking change?
 %[text] - Add a fourth recipe with `patworks.preprocessing.WhittakerFilter(Lambda=1e3)` instead of Savitzky-Golay. Declare it before you look at the new ranking.
 %[text] - Which physical property of a beer could SNV remove along with the scatter, and how would you find out?

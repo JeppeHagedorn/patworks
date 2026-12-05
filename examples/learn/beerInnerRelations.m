@@ -49,7 +49,7 @@ learnResult = struct('Name', "beerInnerRelations", 'Status', "passed", ...
         'TestRMSE', testRMSE), ...
     'Figures', [lv1Plot.Figure, lv4Plot.Figure, testPlot.Figure]);
 %%
-%[text] ## Exercises
+%[text] ## Try this
 %[text] - Draw the inner relations of LV2 and LV3. At which component does the relation turn into a cloud, and does that agree with the number of LVs cross-validation chooses in `beerPLSCalibration`?
 %[text] - Compute `plsInnerRelations(model, cal.X, cal.Y, YScoreMode="projection")`. Why are the projected response scores of a single response collinear across components?
 %[text] - Redraw the LV1 plot with `ColorBy="y"`. Do the beers at the ends of the extract range sit on the line, or do they bend it?

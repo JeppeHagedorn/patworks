@@ -84,7 +84,7 @@ if exist("candexch", "file") == 2 && license("test", "Statistics_Toolbox")
         size(unique(doptimal.PhysicalRuns{:, :}, "rows"), 1));
 end
 %%
-%[text] ## Exercises
+%[text] ## Try this
 %[text] - Simulate the three proposed runs (use the truth formula of section 4 with new noise) and check whether they fall inside the prediction interval (`Interval="prediction"`).
 %[text] - Add a linear drift with run order to `response` (for example `0.05*runSheet.RunOrder`, mapped back with `StandardOrder`) and see whether the lack-of-fit test notices. Why does randomization protect the coefficients but not the error estimate?
 %[text] - Remove the corner runs and check `plan.Diagnostics`: which quadratic terms can no longer be estimated?

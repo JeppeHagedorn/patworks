@@ -35,7 +35,12 @@ function data = load(name)
             'The dorrit study is a three-way tensor; use patworks.datasets.loadStudy("dorrit").');
     end
     s = patworks.datasets.loadStudy(name);
-    common = {'AxisName', "Wavelength", 'AxisUnits', textOr(s, 'XAxisUnits', "nm"), ...
+    units = textOr(s, 'XAxisUnits', "nm");
+    axisName = "Wavelength";
+    if contains(units, "cm", IgnoreCase=true) && contains(units, ["-1", "⁻¹"])
+        axisName = "Wavenumber";   % Raman / mid-IR studies are on a cm^-1 axis
+    end
+    common = {'AxisName', axisName, 'AxisUnits', units, ...
         'Name', name, 'Provenance', provenance(s)};
     switch name
         case "beer"
