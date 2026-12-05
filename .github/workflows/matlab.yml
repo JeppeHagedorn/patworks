@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: matlab-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # MathWorks licenses MATLAB automatically on GitHub-hosted runners for public
