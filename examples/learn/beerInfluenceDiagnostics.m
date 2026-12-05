@@ -1,145 +1,55 @@
-%beerInfluenceDiagnostics - Link beer Q/T2 distances to spectral variables
-%   Run section by section. The calibration PCA model, linked explorer,
-%   selected arrays and learnResult remain available for further inspection.
+%[text] # Beer influence diagnostics: which beers are unusual, and why?
+%[text] An unusual sample is a question, not a verdict. This sheet asks three different questions of a PLS model for beer extract: which beers lie far from the others *within* the model (Hotelling $T^2$), which have spectral structure the model does not describe (Q residual), and which calibration beers would change the regression if left out (Cook's distance). Then it looks at where in the spectrum the most unusual test beer differs. No beer is removed: the diagnostics tell you where to look, not what to delete.
+%[text] Data: visible/NIR spectra of 60 beers (400–2250 nm) with original extract in % Plato, from Nørgaard et al., *Applied Spectroscopy* 54 (2000) 413–419, with the authors' 40/20 calibration/test split.
+%[text:tableOfContents]{"heading":"Outline"}
+%%
+%[text] ## 1. Load the study and fit a four-LV model
+%[text] The model is Savitzky-Golay smoothing, mean centring and PLS with four latent variables, fitted on the 40 calibration beers. Four LVs is a fixed choice for illustration; both distances depend on it, and on the preprocessing.
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+test = d.role("test");
 
-%% Objectives and context: unusual is a question, not an automatic deletion
-% Fit a calibration PCA model, project the supplied test spectra without
-% refitting, and connect diagnostic distance to individual spectral curves.
-% Distinguish residual novelty (Q) from unusual position in retained score
-% space (Hotelling T2). Keep sample identity visible during the inspection.
-%
-% Inspired by PLS_Toolbox dems/pcademo.m and dems/plotscoresdemo.m.
-% The linked viewer uses the port's native contribution convention. It is
-% not an emulation of every PLS_Toolbox contribution or limit calculation.
-% Beer measurements: Lars Nørgaard and coauthors. The bundled numeric study
-% retains its source attribution and original calibration/test partition.
+numLVs = 4;
+template = patworks.Pipeline({patworks.preprocessing.SavGol(Window=11, PolyOrder=2), ...
+    patworks.preprocessing.MeanCenter(), patworks.regression.PLS(NumComponents=numLVs, Scale=false)});
+model = fit(template, cal);
+%%
+%[text] ## 2. Which beers are unusual, and in what way?
+%[text] Every beer is projected onto the model. $T^2$ (horizontal) measures how far its scores lie from the centre of the calibration scores, in units of their spread: an extreme but well-described beer. $Q$ (vertical) is the squared residual left after the model has reconstructed the spectrum: something the model has not seen. The dashed 95 % limits are estimated from the calibration beers, so about 2 of 40 calibration beers are expected above each limit by chance alone. Test beers above the $Q$ limit deserve a look before their predictions are trusted.
+outlierPlot = patworks.plot.outlierMap(model, d, ColorBy="role");
+outlierPlot.Info.Quadrants
+%%
+%[text] ## 3. Which calibration beers steer the regression?
+%[text] $T^2$ and $Q$ look only at the spectra. Cook's distance also uses the extract values: it measures how much all fitted values move when one calibration beer is left out. A beer can be extreme in $T^2$ yet harmless (it lies on the trend), or ordinary in $T^2$ yet influential (its extract does not match its spectrum). The 4/n line is a screening rule of thumb, not a test. Cook's distance exists only for the samples the model was fitted on.
+cooksPlot = patworks.plot.distances(model, cal, Statistic="cooks");
+%%
+%[text] ## 4. Where does the most unusual test beer differ?
+%[text] The $Q$ contributions split one beer's $Q$ residual over the wavelengths; they add up to its $Q$. The grey line is the average contribution of the calibration beers. A peak in a narrow band points to something chemical or instrumental at that wavelength; contributions spread over the opaque water region (shaded) point to noise. A large contribution is a reason to investigate the sample and its measurement, not proof of a cause.
+testStats = outlierPlot.Data(d.Samples.Role == "test", :);
+[~, worstRow] = max(testStats.Q);
+worst = testStats.SampleID(worstRow);
+contributionPlot = patworks.plot.contributions(model, d, worst, Exclude=[1330 2250]);
+%[text] Is this beer also badly predicted? Unusual spectra and large prediction errors are different things; compare its error with the typical test error.
+flagged = test.where("SampleID", worst);
+testRMSE = patworks.metrics.rmse(test.Y, predict(model, test));
+table(worst, testStats.Q(worstRow), testStats.Quadrant(worstRow), flagged.Y, predict(model, flagged), ...
+    testRMSE, 'VariableNames', ["Sample", "Q", "Quadrant", "Reference", "Predicted", "TestRMSE"])
 
-beerOriginalPath = path;
-beerOriginalStream = RandStream.getGlobalStream;
-beerOriginalState = beerOriginalStream.State;
-beerSessionCleanup = onCleanup(@()patworks.internal.learn.restoreSession( ...
-    beerOriginalPath,beerOriginalStream,beerOriginalState));
-learnFigures = gobjects(0);
+learnResult = struct('Name', "beerInfluenceDiagnostics", 'Status', "passed", ...
+    'Metrics', struct('CalibrationRows', cal.NumSamples, 'TestRows', test.NumSamples, ...
+        'Variables', cal.NumVariables, 'IllustrativeComponents', numLVs, ...
+        'HighestQTestSample', worst, 'HighestQ', contributionPlot.Info.Total, ...
+        'QLimit', outlierPlot.Info.QLimit, 'CooksAboveScreeningLine', cooksPlot.Info.NumAbove, ...
+        'TestRMSE', testRMSE), ...
+    'Figures', [outlierPlot.Figure, cooksPlot.Figure, contributionPlot.Figure]);
+%%
+%[text] ## Exercises
+%[text] - Draw `patworks.plot.contributions(model, d, worst, Statistic="t2")`. Which wavelengths make this beer extreme *within* the model, and are they the same as those behind its $Q$?
+%[text] - Refit with 2 and with 6 LVs. Which beers move from the $Q$ axis to the $T^2$ axis as LVs are added, and why?
+%[text] - Leave out the calibration beer with the largest Cook's distance, refit, and predict the test set. How much does the test error change? Is that a reason to remove it?
 
-%% Preserve the supplied calibration/test partition and cohort row identity
-% Forty calibration rows define the model. Twenty test rows are projected
-% afterwards. OriginalRows below means row position in each supplied block,
-% not a reconstructed row number in an unprovided historical acquisition.
-% Stable IDs include the cohort, so calibration row 1 differs from test row 1.
-
-beerData = patworks.datasets.loadStudy("beer");
-beerData = rmfield(beerData,'SourceFile');
-Xcal = beerData.X; ycal = beerData.y(:);
-Xtest = beerData.XTest; ytest = beerData.yTest(:);
-axisValues = beerData.XAxis;
-assert(isequal(size(Xcal),[40 926]) && isequal(size(Xtest),[20 926]), ...
-    'learn:BeerShape','Expected the supplied beer partition.');
-calibrationIDs = "beer-cal-"+string((1:40).');
-testIDs = "beer-test-"+string((1:20).');
-
-%% Fit an illustrative three-component calibration PCA model
-% Native PCA centers variables without autoscaling. Three components are a
-% fixed demonstration choice, not a fitted outlier-detection operating point.
-% Neither test spectra nor extract responses select this count. Changing
-% preprocessing, scaling or retained rank changes both diagnostic distances.
-
-fittedModel = patworks.decomposition.PCA(NumComponents=3).fit(Xcal);
-retainedVarianceFraction = sum(fittedModel.ExplainedVarianceRatio);
-calibrationContributions = patworks.inspector.modelContributions( ...
-    fittedModel,Xcal,XAxis=axisValues);
-contributions = patworks.inspector.modelContributions( ...
-    fittedModel,Xtest,XAxis=axisValues);
-fprintf('Illustrative PCA retains %.2f%% of calibration variance.\n', ...
-    100*retainedVarianceFraction);
-
-%% Define what the two diagnostic distances and contribution curves mean
-% Q is the sum of squared residual amplitudes, in squared original model-
-% input intensity units. T2 is the sum of squared retained scores divided
-% by calibration score variances. The native T2 spectral allocation uses
-% an orthonormal polar loading factor; it is one specified allocation,
-% not a unique physical attribution. No automatic thresholds are estimated.
-
-assert(max(abs(sum(contributions.QContributions,2)-contributions.QResiduals))<1e-10, ...
-    'learn:BeerQSum','Squared Q contributions must recover Q.');
-assert(max(abs(sum(contributions.T2Contributions,2)-contributions.HotellingT2))<1e-9, ...
-    'learn:BeerT2Sum','Squared native T2 contributions must recover T2.');
-
-%% Open the linked overview, spectrum and contribution panels
-% Q is horizontal and T2 vertical in this viewer. Color encodes observed
-% extract for interpretation only; PCA does not receive either response.
-% Click replaces the selection. Shift-click toggles another sample. Neither
-% operation retrains the model or silently averages multiple selected curves.
-
-% The viewer resolves continuous colors through its bundled Viridis map.
-explorer = patworks.plotting.InfluenceExplorer(fittedModel,Xcal,XTest=Xtest, ...
-    XAxis=axisValues,XAxisLabel="Supplied spectral coordinate", ...
-    SampleIDs=calibrationIDs,OriginalRows=(1:40).', ...
-    TestSampleIDs=testIDs,TestOriginalRows=(1:20).', ...
-    ColorBy=ycal,TestColorBy=ytest,ColorMode="continuous", ...
-    ColorbarLabel="Observed extract (supplied units)");
-[beerExplorerFigure,~] = explorer.show( ...
-    Visible="on",FigSize=[15 10], ...
-    Title="Beer: click a point to inspect its spectrum and Q/T2 contributions");
-learnFigures(end+1) = beerExplorerFigure;
-
-%% Select the highest-Q test spectrum and a fixed comparison row
-% This choice is an exploratory diagnostic drill-down, not removal of a
-% sample or retuning against test responses. Highest Q need not mean highest
-% T2, a wrong extract prediction, or a defective sample. Every test row stays
-% in the original block. Source-row selection remains explicit and stable.
-
-[~,highestQTestRow] = max(contributions.QResiduals);
-comparisonTestRow = 1;
-if highestQTestRow==comparisonTestRow, comparisonTestRow = 2; end
-selectedSourceRows = [highestQTestRow;comparisonTestRow];
-selectedContributions = explorer.selectSamples("test",selectedSourceRows);
-beerSelectedSummary = table(selectedContributions.SampleIDs, ...
-    selectedContributions.OriginalRows,selectedContributions.QResiduals, ...
-    selectedContributions.HotellingT2, ...
-    VariableNames={'SampleID','RowWithinSuppliedTest','Q','HotellingT2'});
-disp(beerSelectedSummary)
-
-%% Verify identity and distinguish signed amplitudes from squared amounts
-% Exported RawSpectra are exactly the selected source rows. Default curves
-% are nonnegative squared contributions. setContributionMode("signed") is
-% an alternative amplitude view; signed amplitudes must be squared before
-% summing to the same Q/T2 distances. Contributions can spread beyond one
-% visible band because reconstruction projects across retained components.
-
-assert(isequal(selectedContributions.RawSpectra,Xtest(selectedSourceRows,:)), ...
-    'learn:BeerSelectedRows','The linked sample identity must match source rows.');
-qSumError = max(abs(sum(selectedContributions.QContributions,2)- ...
-    selectedContributions.QResiduals));
-t2SumError = max(abs(sum(selectedContributions.T2Contributions,2)- ...
-    selectedContributions.HotellingT2));
-
-%% Interpret and retain the diagnostic view
-% A diagnostic distance is not a calibrated probability of being an outlier.
-% Sample preparation, acquisition and matrix effects need investigation.
-% A cause cannot be inferred from a large curve alone. These PCA diagnostics
-% also do not explain SVM predictions or identify causal extract wavelengths.
-% With a PCA feature-reduction prefix, contribution axes would be components,
-% not back-projected raw wavelengths; this lesson has no such prefix.
-
-patworks.internal.learn.styleFigures(learnFigures);
-clear beerSessionCleanup
-beerRNGPreserved = isequal(RandStream.getGlobalStream,beerOriginalStream) && ...
-    isequal(beerOriginalStream.State,beerOriginalState);
-assert(beerRNGPreserved,'learn:BeerRNG','The caller random stream must be preserved.');
-learnResult = struct('Name',"beerInfluenceDiagnostics",'Status',"passed", ...
-    'Metrics',struct('CalibrationRows',40,'TestRows',20,'Variables',size(Xcal,2), ...
-    'IllustrativeComponents',3,'RetainedCalibrationVariance',retainedVarianceFraction, ...
-    'HighestQTestRow',highestQTestRow,'SelectedSamples',numel(selectedSourceRows), ...
-    'QDecompositionMaxError',qSumError,'T2DecompositionMaxError',t2SumError, ...
-    'AutomaticThresholds',false,'TestSamplesRemoved',false, ...
-    'RNGPreserved',beerRNGPreserved),'Figures',learnFigures);
-disp(learnResult.Metrics)
-
-%% Exercises: investigate without deleting the evidence
-% 1. Use explorer.selectSamples("beer-test-5") and compare it with
-%    explorer.selectSamples("test",5). Export the same stable row identity.
-% 2. Call explorer.setContributionMode("signed") and recover Q by summing
-%    squared QAmplitude. Explain why summing signed amplitudes is incorrect.
-% 3. Fit a second, prespecified PCA rank using calibration only. Which
-%    features move between retained variation and residual variation?
-% 4. Define and validate an appropriate decision-limit method separately.
+%[appendix]{"version":"1.0"}
+%---
+%[metadata:view]
+%   data: {"layout":"inline"}
+%---

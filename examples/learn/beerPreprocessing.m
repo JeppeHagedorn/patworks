@@ -1,176 +1,78 @@
-%beerPreprocessing - Compare spectral corrections without leaking test data
-%   Run the sections in order. The script leaves the data, fitted reference
-%   corrections, selected pipeline and learnResult in the workspace.
+%[text] # Beer preprocessing: what a correction does, and whether it helps prediction
+%[text] Preprocessing is chosen to remove variation that has nothing to do with the analyte (light scatter, baseline offsets, noise) while keeping the variation that does. A correction can make spectra look tidy and still remove useful information, so this sheet looks at what SNV does to beer spectra, then lets cross-validation inside the calibration set decide between three recipes, and only then looks at the test set.
+%[text] Data: visible/NIR spectra of 60 beers (400–2250 nm, 2 nm steps) with original extract in % Plato, from Nørgaard et al., *Applied Spectroscopy* 54 (2000) 413–419, with the authors' 40/20 calibration/test split.
+%[text:tableOfContents]{"heading":"Outline"}
+%%
+%[text] ## 1. Load the study
+%[text] `patworks.datasets.load("beer")` returns all 60 spectra in one `SpectralData`; `role` picks the calibration and test sets. The test beers were chosen as every third sample after sorting by extract, so they span the same range as the calibration set: a fair interpolation test, not a new production campaign.
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+test = d.role("test");
+groupsummary(d.Samples, "Role")
+%%
+%[text] ## 2. What do the raw spectra look like?
+%[text] Colour encodes extract. Two things stand out. Below 700 nm the spectra differ strongly between beers: that is the colour of the beer, which may or may not track extract. Above about 1330 nm (shaded) water absorbs almost all the light; the absorbance exceeds 2.5 and the signal there is mostly noise. That opaque region is about half of the 926 channels, which matters for any correction that computes statistics over the whole spectrum.
+water = [1330 2250];
+rawPlot = patworks.plot.spectra(cal, ColorBy="y", Exclude=water, Title="Raw calibration spectra");
+%%
+%[text] ## 3. What does SNV change?
+%[text] Standard normal variate (SNV) centres and scales each spectrum by its own mean and standard deviation. It removes multiplicative scatter (path length, turbidity) without learning anything from other samples, but it also removes any part of the extract signal that acts as an overall scale. Here the mean and SD of every spectrum are dominated by the opaque water region, so look at whether the extract colour ordering survives in the informative region below 1330 nm.
+calSNV = patworks.preprocessing.SNV().fitTransform(cal);
+snvPlot = patworks.plot.spectra(calSNV, ColorBy="y", Exclude=water, YLabel="SNV intensity", ...
+    Title="After SNV");
+%%
+%[text] ## 4. Which corrections learn from data?
+%[text] SNV works on one spectrum at a time. EMSC does not: it fits every spectrum as a polynomial baseline plus a scaled *reference spectrum*, and that reference is the mean of the spectra it was fitted on. Anything that learns from data must be fitted on training samples only and then applied, unchanged, to new samples. Here the reference learned from the calibration set is exactly the calibration mean, and correcting the test spectra reuses it.
+[calEMSC, emsc] = patworks.preprocessing.EMSC(Order=2).fitTransform(cal);
+testEMSC = emsc.transform(test);
+fprintf("Largest difference between the EMSC reference and the calibration mean: %.1e\n", ...
+    max(abs(emsc.ReferenceSpectrum - mean(cal.X, 1))));
+%%
+%[text] ## 5. Let cross-validation choose the recipe
+%[text] Three recipes are declared before any result is seen: Savitzky-Golay smoothing (11 points = 20 nm, quadratic) and mean centring, with nothing, SNV or EMSC in front. Each is followed by PLS with 1 to 6 latent variables. The same five seeded folds are used for every recipe, and each fold fits its own EMSC reference, centring and PLS model from its training rows only.
+sg = patworks.preprocessing.SavGol(Window=11, PolyOrder=2);
+centre = patworks.preprocessing.MeanCenter();
+recipes = struct('Name', {"SG + centre", "SNV + SG + centre", "EMSC + SG + centre"}, ...
+    'Steps', {{sg, centre}, {patworks.preprocessing.SNV(), sg, centre}, ...
+    {patworks.preprocessing.EMSC(Order=2), sg, centre}});
+recipeFactory = @(recipe) patworks.Pipeline(recipe.Steps);
 
-%% Objectives and context: a correction changes the analytical question
-% Compare SNV, Savitzky-Golay smoothing, EMSC and Whittaker smoothing on
-% beer spectra. Distinguish an attractive spectral plot from evidence that
-% a correction improves prediction. Learn a reference on calibration rows
-% only, then reuse it for new samples.
-%
-% Inspired by PLS_Toolbox dems/snvdemo.m, dems/savgoldemo.m,
-% dems/emscorrdemo.m and dems/wsmoothdemo.m. This is an independent lesson
-% using the PATworks APIs, not a translation of vendor demonstration code.
-% Beer measurements: Lars Nørgaard and coauthors. The bundled numeric study
-% retains the original calibration/test split and its source attribution.
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=7101);
+search = patworks.modelSelection.plsPathSearch(recipeFactory, recipes, 1:6, cal.X, cal.Y, ...
+    Splits=splits, Aggregation="pooled", ModelOptions=struct('Scale', false), NJobs=1);
 
-beerOriginalPath = path;
-beerOriginalStream = RandStream.getGlobalStream;
-beerOriginalState = beerOriginalStream.State;
-beerSessionCleanup = onCleanup(@()patworks.internal.learn.restoreSession( ...
-    beerOriginalPath,beerOriginalStream,beerOriginalState));
-learnFigures = gobjects(0);
+results = search.Results;
+results.Recipe = [recipes(results.PreprocessingCandidate).Name].';
+ranking = renamevars(results(:, ["Recipe", "NumComponents", "SelectionScore"]), ...
+    "SelectionScore", "RMSECV");
+head(sortrows(ranking, "RMSECV"), 6)
+bestRecipe = recipes(search.BestPreprocessingIndex).Name;
+%[text] The curve below is for the winning recipe. RMSEC keeps falling with more latent variables because the model fits its own calibration data ever better; RMSECV, from samples the model did not see, is the number to choose by. The minimum RMSECV is still slightly optimistic, because it was itself selected from 18 candidates.
+curvePlot = patworks.plot.cvCurve(search, cal);
+%%
+%[text] ## 6. Test the chosen recipe once
+%[text] `search.BestEstimator` is the winning recipe refitted on all 40 calibration beers. The 20 test beers are now predicted for the first time. If this result tempts you to go back and change the recipe, the test set becomes part of the tuning and stops being a test.
+model = search.BestEstimator;
+testPrediction = predict(model, test);
+testRMSE = patworks.metrics.rmse(test.Y, testPrediction);
+testPlot = patworks.plot.predicted(model, cal, test);
+fprintf("%s with %d LVs: RMSECV %.3f, RMSEP %.3f %% Plato\n", bestRecipe, ...
+    search.BestNumComponents, search.BestScore, testRMSE);
+%[text] There is no universally best correction. A recipe wins here because it suits these 40 beers and this split; differences of a few hundredths of a % Plato between recipes are within the noise of a 40-sample cross-validation.
+learnResult = struct('Name', "beerPreprocessing", 'Status', "passed", ...
+    'Metrics', struct('CalibrationRows', cal.NumSamples, 'TestRows', test.NumSamples, ...
+        'Variables', cal.NumVariables, 'ComparedRecipes', numel(recipes), 'Folds', numel(splits), ...
+        'BestRecipe', bestRecipe, 'BestComponents', search.BestNumComponents, ...
+        'RMSECV', search.BestScore, 'TestRMSE', testRMSE), ...
+    'Figures', [rawPlot.Figure, snvPlot.Figure, curvePlot.Figure, testPlot.Figure]);
+%%
+%[text] ## Exercises
+%[text] - Restrict the data to the informative region with `cal.window(400, 1328)` and rerun sections 3 and 5. Does SNV look different, and does the ranking change?
+%[text] - Add a fourth recipe with `patworks.preprocessing.WhittakerFilter(Lambda=1e3)` instead of Savitzky-Golay. Declare it before you look at the new ranking.
+%[text] - Which physical property of a beer could SNV remove along with the scatter, and how would you find out?
 
-%% Load the public beer study and honor its calibration/test split
-% Forty calibration spectra and twenty separate test spectra have 926
-% variables. The published split selects test rows after sorting by
-% extract; this is a supplied split, not a fresh random external campaign.
-% Keep the supplied axis without assuming additional measurement units.
-
-beerData = patworks.datasets.loadStudy("beer");
-beerData = rmfield(beerData,'SourceFile');
-Xcal = beerData.X; ycal = beerData.y(:);
-Xtest = beerData.XTest; ytest = beerData.yTest(:);
-axisValues = beerData.XAxis;
-assert(isequal(size(Xcal),[40 926]) && isequal(size(Xtest),[20 926]), ...
-    'learn:BeerShape','Expected the supplied 40/20 beer partition.');
-fprintf('Calibration: %d spectra; reserved test: %d; variables: %d.\n', ...
-    size(Xcal,1),size(Xtest,1),size(Xcal,2));
-
-%% Explore calibration spectra before choosing a recipe
-% Continuous color represents the observed calibration extract. A smooth
-% response gradient can coexist with scatter, baseline or overlapping
-% chemistry. It does not establish that any wavelength is causally specific.
-
-beerColors = patworks.plotting.internal.colorMap('viridis');
-beerCategories = patworks.plotting.internal.colorMap('tab10');
-learnFigures(end+1) = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    Visible="on",Name="Beer: what preprocessing changes", ...
-    Color="white",Units="pixels",Position=[70 70 1600 920]);
-beerLayout = tiledlayout(learnFigures(end),2,3,TileSpacing="compact",Padding="compact");
-beerAx = nexttile(beerLayout);
-beerRawPlot = patworks.plotting.SpectraPlot(axisValues,Xcal, ...
-    ColorBy=ycal,ColorMode="continuous",Colormap=beerColors, ...
-    ColorbarLabel="Calibration extract (supplied units)");
-beerRawPlot.render(beerAx,Title="Raw calibration spectra", ...
-    XLabel="Supplied spectral coordinate",YLabel="Intensity",LineWidth=.8);
-
-%% Fit four preview corrections using calibration spectra only
-% SNV centers and scales each row; absolute intensity information changes.
-% SG fits local polynomials and preserves broad structure at this window.
-% EMSC learns a mean reference plus a quadratic baseline model. Whittaker
-% balances fidelity and a second-difference penalty; Lambda depends on
-% channel spacing. These previews are not reused inside validation folds.
-
-preprocessingModels = { ...
-    patworks.preprocessing.SNV(), ...
-    patworks.preprocessing.SavGol(Window=11,PolyOrder=2), ...
-    patworks.preprocessing.EMSC(Order=2), ...
-    patworks.preprocessing.WhittakerFilter(Lambda=1e3,NJobs=1)};
-beerMethodNames = ["SNV","Savitzky-Golay: 11 channels","EMSC: order 2", ...
-    "Whittaker: lambda 1000"];
-processedCalibration = cell(1,4);
-for beerMethodIndex = 1:4
-    [processedCalibration{beerMethodIndex},preprocessingModels{beerMethodIndex}] = ...
-        preprocessingModels{beerMethodIndex}.fitTransform(Xcal);
-    beerAx = nexttile(beerLayout);
-    beerProcessedPlot = patworks.plotting.SpectraPlot(axisValues, ...
-        processedCalibration{beerMethodIndex},ColorBy=ycal, ...
-        ColorMode="continuous",Colormap=beerColors, ...
-        ColorbarLabel="Calibration extract (supplied units)");
-    beerProcessedPlot.render(beerAx,Title=beerMethodNames(beerMethodIndex), ...
-        XLabel="Supplied spectral coordinate",YLabel="Corrected intensity",LineWidth=.8);
-end
-
-%% Check what reusing the calibration EMSC reference means
-% Application may fit nuisance coefficients within each new spectrum, but
-% must not relearn the common reference from the new batch. An intentionally
-% shifted calibration-row copy below is a numerical contract check. It
-% keeps the twenty supplied test rows reserved until the final assessment.
-
-referenceBeforePrediction = preprocessingModels{3}.ReferenceSpectrum;
-beerShiftedPreview = preprocessingModels{3}.transform(Xcal(1:3,:)+0.2);
-referenceAfterPrediction = preprocessingModels{3}.ReferenceSpectrum;
-assert(isequal(referenceBeforePrediction,referenceAfterPrediction), ...
-    'learn:BeerReferenceChanged','Transform must not learn from a new batch.');
-assert(all(isfinite(beerShiftedPreview),'all'), ...
-    'learn:BeerNonfiniteCorrection','The fitted correction should remain finite.');
-beerAx = nexttile(beerLayout);
-plot(beerAx,axisValues,mean(Xcal,1),Color=beerCategories(1,:),LineWidth=1.6);
-hold(beerAx,'on');
-plot(beerAx,axisValues,referenceAfterPrediction,'--',Color=beerCategories(2,:),LineWidth=1.6);
-xlabel(beerAx,'Supplied spectral coordinate'); ylabel(beerAx,'Reference intensity');
-title(beerAx,'EMSC reference stays equal to the calibration mean');
-legend(beerAx,{'Calibration mean','Fitted EMSC reference'},Location='best'); grid(beerAx,'on');
-
-%% Validate a small, prespecified recipe comparison inside calibration
-% Compare SG plus centering with SNV, SG and centering. The other two
-% previews illustrate their operators; they are not secretly added to this
-% search after inspecting test errors. Each fold gets a fresh reference,
-% centering and PLS fit. Use the same five seeded folds for both recipes.
-% This minimum CV score is selection evidence, not an unbiased outer error.
-
-splits = patworks.modelSelection.makeSplits(40,NumFolds=5,Seed=7101);
-beerCandidates = struct('Recipe',{'SG','SNV+SG'});
-search = patworks.modelSelection.plsPathSearch(@patworks.internal.learn.beerRecipe,beerCandidates, ...
-    1:4,Xcal,ycal,Splits=splits,ModelOptions=struct('Scale',false), ...
-    Scoring="rmse",NJobs=1,ErrorAction="error",Refit=true);
-fittedModel = search.BestEstimator;
-testPrediction = fittedModel.predict(Xtest);
-beerTestRMSE = patworks.metrics.rmse(ytest,testPrediction);
-disp(search.Results(:,{'PreprocessingCandidate','NumComponents','MeanScore','Rank'}))
-
-%% Plot the selection evidence separately from the final test assessment
-% The left panel uses calibration folds. The right panel uses the twenty
-% supplied test rows after the selected recipe has been refitted to all
-% forty calibration rows. Do not revise the recipe from this right panel.
-
-learnFigures(end+1) = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-    'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-    Visible="on",Name="Beer: preprocessing selection and test", ...
-    Color="white",Units="pixels",Position=[100 100 1500 600]);
-beerValidationLayout = tiledlayout(learnFigures(end),1,2,TileSpacing="compact");
-beerAx = nexttile(beerValidationLayout); hold(beerAx,'on');
-for beerRecipeIndex = 1:2
-    beerRows = search.Results.PreprocessingCandidate==beerRecipeIndex;
-    plot(beerAx,search.Results.NumComponents(beerRows),search.Results.MeanScore(beerRows), ...
-        '-o',Color=beerCategories(beerRecipeIndex,:),LineWidth=1.5);
-end
-xlabel(beerAx,'PLS components'); ylabel(beerAx,'Mean fold RMSE (response units)');
-title(beerAx,'Recipe selection uses calibration only');
-legend(beerAx,{'SG + center','SNV + SG + center'},Location='best'); grid(beerAx,'on');
-beerAx = nexttile(beerValidationLayout);
-beerPredictionPlot = patworks.plotting.PredictedVsActualPlot(ytest,testPrediction, ...
-    ColorBy=ytest,ColorMode="continuous",Colormap=beerColors, ...
-    ColorbarLabel="Observed extract (supplied units)");
-beerPredictionPlot.render(beerAx,Title="Fitted winner: supplied test rows", ...
-    XLabel="Observed extract (supplied units)",YLabel="Predicted extract (supplied units)");
-
-%% Interpret and retain the observations
-% There is no universally optimal spectral correction. SNV/EMSC can remove
-% concentration-associated scale as well as nuisance. Smoothing changes
-% resolution. Compare alternatives inside the training design and validate
-% the complete choice on genuinely new samples when developing an assay.
-
-patworks.internal.learn.styleFigures(learnFigures);
-clear beerSessionCleanup
-beerRNGPreserved = isequal(RandStream.getGlobalStream,beerOriginalStream) && ...
-    isequal(beerOriginalStream.State,beerOriginalState);
-assert(beerRNGPreserved,'learn:BeerRNG','The caller random stream must be preserved.');
-learnResult = struct('Name',"beerPreprocessing",'Status',"passed", ...
-    'Metrics',struct('CalibrationRows',40,'TestRows',20,'Variables',size(Xcal,2), ...
-    'PreviewMethods',4,'ComparedRecipes',2,'Folds',5, ...
-    'BestComponents',search.BestNumComponents,'SelectionMeanFoldRMSE',search.BestScore, ...
-    'TestRMSE',beerTestRMSE,'EMSCReferencePreserved',isequal(referenceBeforePrediction,referenceAfterPrediction), ...
-    'RNGPreserved',beerRNGPreserved),'Figures',learnFigures);
-disp(learnResult.Metrics)
-
-%% Exercises: design the next comparison before opening new test results
-% 1. Replace the fixed SG window by three prespecified odd windows and
-%    compare them in the same calibration folds. Reserve a new outer split.
-% 2. Add EMSC as a fresh fold-local recipe; do not reuse its preview fit.
-% 3. Investigate native patworks.preprocessing.VSN with
-%    RandomState=7102. Keep it inside the factory and bound its fitting
-%    settings before timing.
-% 4. Explain which physical information SNV could remove from these beers.
+%[appendix]{"version":"1.0"}
+%---
+%[metadata:view]
+%   data: {"layout":"inline"}
+%---

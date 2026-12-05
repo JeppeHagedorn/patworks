@@ -1,180 +1,61 @@
-%beerInnerRelations - Interpret corresponding PLS predictor/response scores
-%   Run the sections in order. The fitted model, diagnostic arrays, plot
-%   objects and learnResult remain available for further inspection.
+%[text] # Beer inner relations: is each PLS component a linear X–Y relation?
+%[text] PLS builds every latent variable (LV) as a pair: an X score $t_a$, a weighted sum of the spectrum, and a Y score $u_a$, the part of the response still to be explained by that LV. The model assumes the two are related by a straight line. Plotting $u_a$ against $t_a$ (the *inner relation*) shows whether that holds, whether some samples pull the line, and whether later LVs still carry response information.
+%[text] Data: visible/NIR spectra of 60 beers (400–2250 nm) with original extract in % Plato, from Nørgaard et al., *Applied Spectroscopy* 54 (2000) 413–419, with the authors' 40/20 calibration/test split.
+%[text:tableOfContents]{"heading":"Outline"}
+%%
+%[text] ## 1. Load the study and fit a four-LV model
+%[text] Four LVs is a fixed choice for illustration, so that there are early and late components to compare; choosing the number of LVs is the subject of the `beerPLSCalibration` sheet. The model sees only the 40 calibration beers.
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+test = d.role("test");
 
-%% Objectives and context: compare the same component on both axes
-% Examine t_a versus observed-response u_a for a continuous PLS model.
-% Distinguish sequential response deflation from repeatedly projecting the
-% original response. Explain why a slope close to one can be built into
-% the score convention, and why held-out scatter remains informative.
-%
-% Inspired by PLS_Toolbox dems/plsdemo.m and dems/plotscoresdemo.m.
-% This lesson adds the port's explicitly defined inner-score diagnostic;
-% it does not claim every vendor algorithm uses this normalization.
-% Beer measurements: Lars Nørgaard and coauthors. The attributed numeric
-% study is bundled with PATworks and needs no vendor installation.
+numLVs = 4;
+template = patworks.Pipeline({patworks.preprocessing.SavGol(Window=11, PolyOrder=2), ...
+    patworks.preprocessing.MeanCenter(), patworks.regression.PLS(NumComponents=numLVs, Scale=false)});
+model = fit(template, cal);
+%%
+%[text] ## 2. Is the first LV a straight-line relation?
+%[text] For LV $a$, $u_a$ is the centred extract left over after LVs $1..a-1$, divided by the response loading $q_a$. With that scaling the least-squares line through the calibration points has slope 1 *by construction*, so the slope says nothing about model quality. What matters is the scatter around the line (the R² in the card), curvature, and single beers far from the rest.
+lv1Plot = patworks.plot.innerRelation(model, cal, Component=1);
+%%
+%[text] ## 3. What is left for the last LV?
+%[text] Each LV explains part of the remaining extract variation, so later inner relations usually have a smaller spread in $u$ and more scatter. A late LV whose inner relation is essentially a cloud fits little more than noise in the calibration set.
+lv4Plot = patworks.plot.innerRelation(model, cal, Component=numLVs);
+%%
+%[text] ## 4. Do new beers follow the same relations?
+%[text] The same scores can be computed for the test beers, using the model fitted on the calibration set and their *measured* extract (an inner relation needs the reference value; for unknown samples only $t$ exists). Calibration correlations are optimistic because the LVs were built to maximise them; a test correlation that drops sharply for a component means that component does not generalise.
+innerCalibration = patworks.inspector.plsInnerRelations(model, cal.X, cal.Y);
+innerTest = patworks.inspector.plsInnerRelations(model, test.X, test.Y);
+pearson = @(t, u) sum(normalize(t) .* normalize(u), 1) / (size(t, 1) - 1);
+table((1:numLVs).', pearson(innerCalibration.XScores, innerCalibration.YScores).', ...
+    pearson(innerTest.XScores, innerTest.YScores).', ...
+    'VariableNames', ["LV", "r_calibration", "r_test"])
+testPlot = patworks.plot.innerRelation(model, test, Component=1, Title="Inner relation, test beers");
+%[text] The line in this plot is fitted to the test points, so here the slope is informative: a slope near 1 means the test beers follow the calibration relation of LV1.
+%%
+%[text] ## 5. The slope of 1 is a convention
+%[text] Multiplying $u_a$ by $|q_a|$ (the `"unit-direction"` mode) leaves the picture unchanged except for the vertical scale, and the calibration slope becomes $|q_a|$ instead of 1. Same model, different convention: compare inner-relation slopes only within one convention, and never read them as a measure of predictive accuracy.
+unitCalibration = patworks.inspector.plsInnerRelations(model, cal.X, cal.Y, YScoreMode="unit-direction");
+loadingNorm = vecnorm(innerCalibration.ResponseLoadings, 2, 1);
+fprintf("Largest difference between unit-direction and rescaled deflated scores: %.1e\n", ...
+    max(abs(unitCalibration.YScores - innerCalibration.YScores .* loadingNorm), [], 'all'));
 
-beerOriginalPath = path;
-beerOriginalStream = RandStream.getGlobalStream;
-beerOriginalState = beerOriginalStream.State;
-beerSessionCleanup = onCleanup(@()patworks.internal.learn.restoreSession( ...
-    beerOriginalPath,beerOriginalStream,beerOriginalState));
-learnFigures = gobjects(0);
+testRMSE = patworks.metrics.rmse(test.Y, predict(model, test));
+learnResult = struct('Name', "beerInnerRelations", 'Status', "passed", ...
+    'Metrics', struct('CalibrationRows', cal.NumSamples, 'TestRows', test.NumSamples, ...
+        'Variables', cal.NumVariables, 'IllustrativeComponents', numLVs, ...
+        'LV1CalibrationSlope', lv1Plot.Info.Slope, 'LV1CalibrationR2', lv1Plot.Info.R2, ...
+        'LastLVCalibrationR2', lv4Plot.Info.R2, 'LV1TestSlope', testPlot.Info.Slope, ...
+        'TestRMSE', testRMSE), ...
+    'Figures', [lv1Plot.Figure, lv4Plot.Figure, testPlot.Figure]);
+%%
+%[text] ## Exercises
+%[text] - Draw the inner relations of LV2 and LV3. At which component does the relation turn into a cloud, and does that agree with the number of LVs cross-validation chooses in `beerPLSCalibration`?
+%[text] - Compute `plsInnerRelations(model, cal.X, cal.Y, YScoreMode="projection")`. Why are the projected response scores of a single response collinear across components?
+%[text] - Redraw the LV1 plot with `ColorBy="y"`. Do the beers at the ends of the extract range sit on the line, or do they bend it?
 
-%% Load the supplied calibration/test partition without changing it
-% Calibration defines preprocessing, loadings, score scales and comparison
-% lines. Observed test extract is used to calculate diagnostic u scores,
-% not to refit any model or select its complexity. Predicted extract is
-% not a substitute for observed extract in an inner-relation plot.
-
-beerData = patworks.datasets.loadStudy("beer");
-beerData = rmfield(beerData,'SourceFile');
-Xcal = beerData.X; ycal = beerData.y(:);
-Xtest = beerData.XTest; ytest = beerData.yTest(:);
-axisValues = beerData.XAxis;
-assert(isequal(size(Xcal),[40 926]) && isequal(size(Xtest),[20 926]), ...
-    'learn:BeerShape','Expected the supplied beer partition.');
-
-%% Fit a fixed, illustrative four-component model on calibration only
-% Four is chosen to show successive components, not selected by the test
-% responses or advertised as the best beer model. Use beerPLSCalibration
-% for the separate task of selecting complexity inside calibration folds.
-% The smoother and center-only scaling are fitted on forty rows and reused.
-
-illustrativeComponents = 4;
-template = patworks.Pipeline({ ...
-    patworks.preprocessing.SavGol(Window=11,PolyOrder=2), ...
-    patworks.preprocessing.StandardScaler(WithStd=false), ...
-    patworks.regression.PLS(NumComponents=illustrativeComponents,Scale=false)});
-fittedModel = template.fit(Xcal,ycal);
-testPrediction = fittedModel.predict(Xtest);
-testRMSE = patworks.metrics.rmse(ytest,testPrediction);
-
-%% Calculate sequential observed-response scores explicitly
-% Let F_0 be observed Y after fitted response centering/scaling. For a:
-% F_(a-1) = F_0 - sum_(j<a) t_j*q_j'; u_a = F_(a-1)*q_a/(q_a'*q_a).
-% All earlier response contributions are removed, even if only component
-% four is requested later. Held-out rows use the same fitted quantities.
-% One response is still deflated sequentially; global projections of its
-% original column would instead be collinear across components.
-
-innerCalibration = patworks.inspector.plsInnerRelations(fittedModel,Xcal,ycal);
-innerTest = patworks.inspector.plsInnerRelations(fittedModel,Xtest,ytest);
-unitCalibration = patworks.inspector.plsInnerRelations( ...
-    fittedModel,Xcal,ycal,YScoreMode="unit-direction");
-beerLoadingNorm = vecnorm(innerCalibration.ResponseLoadings,2,1);
-assert(all(innerCalibration.ValidComponents), ...
-    'learn:BeerInnerComponents','An undefined response direction needs explicit interpretation.');
-
-%% Plot regression-loading scaling with fitted calibration lines
-% The effective response loading absorbs the inner regression coefficient.
-% Calibration slopes near one are therefore expected by construction. The
-% visual questions are scatter, curvature, isolated samples and differences
-% between calibration and held-out relationships, especially later scores.
-
-inspector = patworks.inspector.PLSInspector(fittedModel,Xcal,ycal, ...
-    XTest=Xtest,YTest=ytest,XAxis=axisValues);
-[beerInnerFigure,~,innerView] = inspector.createInnerRelationsPlot( ...
-    YScoreMode="deflated",Columns=2,FigSize=[13 10], ...
-    ColorMode="continuous",Colormap="viridis",Visible="on");
-beerInnerFigure.Name = 'Beer: sequential inner relations, regression-loading scale';
-learnFigures(end+1) = beerInnerFigure;
-beerInnerDisplay = innerView.getData();
-
-%% Change the response-score scale without fitting a second model
-% Unit-direction mode divides by norm(q_a), rather than its square. Thus
-% u_unit = u_deflated*norm(q_a); the calibration slope retains that loading
-% magnitude. Signs and scale depend on the fitted model convention, so do
-% not compare raw slopes across models as though they were validation scores.
-
-[beerUnitFigure,~,unitView] = inspector.createInnerRelationsPlot( ...
-    YScoreMode="unit-direction",Columns=2,FigSize=[13 10], ...
-    ColorMode="continuous",Colormap="viridis",Visible="on");
-beerUnitFigure.Name = 'Beer: same model, unit response directions';
-learnFigures(end+1) = beerUnitFigure;
-beerUnitDisplay = unitView.getData();
-beerComponentSummary = table((1:illustrativeComponents).', ...
-    [beerInnerDisplay.Calibration.Statistics.Correlation].', ...
-    [beerInnerDisplay.Test.Statistics.Correlation].', ...
-    [beerInnerDisplay.Calibration.Statistics.Slope].', ...
-    [beerUnitDisplay.Calibration.Statistics.Slope].',beerLoadingNorm(:), ...
-    VariableNames={'Component','CalibrationCorrelation','TestCorrelation', ...
-    'RegressionScaledSlope','UnitDirectionSlope','ResponseLoadingNorm'});
-disp(beerComponentSummary)
-
-%% Link component diagnostics, regression influence and inner relations
-% The Q/T2 viewer switches the cumulative retained LV count. Its reference
-% percentiles come only from calibration; they are descriptive screening
-% lines rather than validated future-sample decision limits. Cook's distance
-% applies to calibration cases, because deleting a case is the question it
-% answers. For PLS the fast calculation holds the fitted score basis fixed.
-% Method="refit" additionally rebuilds the model after each deletion.
-%
-% Click a sample in any linked view or Shift-click several. Original row
-% identity carries across every inner panel and component switch. Test cases
-% have no deletion Cook statistic and are absent from the Cook selection.
-% Retain beerDiagnosticLink while using the figures; delete it to disconnect.
-
-[beerLatentFigure,~,latentView] = inspector.createLatentDiagnosticsPlot( ...
-    Visible="on",FigSize=[15 6]);
-[beerCookFigure,~,cookView] = inspector.createCooksDistancePlot( ...
-    Visible="on",FigSize=[12 6]);
-learnFigures(end+1:end+2) = [beerLatentFigure,beerCookFigure];
-beerDiagnosticLink = patworks.plotting.linkSelections( ...
-    {innerView,unitView,latentView,cookView},LinkComponents=true);
-beerInfluence = inspector.getRegressionInfluence();
-[~,beerInfluentialRow] = max(beerInfluence.CooksDistance(:,1,end));
-cookView.selectSamples("calibration",beerInfluentialRow);
-beerSelectedInfluence = cookView.exportSelected();
-assert(isequal([innerView.Selection.OriginalRow],beerInfluentialRow), ...
-    'learn:BeerLinkedIdentity','Every view must select the same source row.');
-disp(beerSelectedInfluence)
-
-%% Distinguish inner diagnostics from prediction validation
-% The per-component RMSE is distance from a calibration-fitted line in
-% score units; it is not extract RMSEP. Test correlations use observed test
-% responses and are descriptive, not cross-validation results. The separate
-% point-prediction RMSE below is in supplied response units. With multiple
-% responses, each u_a would be a direction in the complete response block.
-
-fprintf('Fixed four-component model: supplied-test RMSE %.5g response units.\n',testRMSE);
-fprintf('Default slope near one is a scaling identity, not evidence of perfect prediction.\n');
-
-%% Retain the model, arrays and scientific conventions
-% No sample or component is removed from this lesson after seeing the test
-% plots. The source mathematical definitions are in
-% docs/INNER_RELATIONS_MATH.md. For new observations without measured Y,
-% calculate predictions and X diagnostics; observed-response u is unavailable.
-
-patworks.internal.learn.styleFigures(learnFigures);
-clear beerSessionCleanup
-beerRNGPreserved = isequal(RandStream.getGlobalStream,beerOriginalStream) && ...
-    isequal(beerOriginalStream.State,beerOriginalState);
-assert(beerRNGPreserved,'learn:BeerRNG','The caller random stream must be preserved.');
-learnResult = struct('Name',"beerInnerRelations",'Status',"passed", ...
-    'Metrics',struct('CalibrationRows',40,'TestRows',20,'Variables',size(Xcal,2), ...
-    'IllustrativeComponents',illustrativeComponents,'ObservedYRequired',true, ...
-    'CalibrationSlopesMaxDeviationFromOne',max(abs( ...
-    [beerInnerDisplay.Calibration.Statistics.Slope]-1)), ...
-    'UnitScaleIdentityMaxError',max(abs(unitCalibration.YScores- ...
-    innerCalibration.YScores.*beerLoadingNorm),[],'all'), ...
-    'DiagnosticComponents',numel(latentView.Components), ...
-    'LinkedCalibrationRow',beerInfluentialRow, ...
-    'ConditionalCooksDistance',beerSelectedInfluence.CooksDistance, ...
-    'TestRMSE',testRMSE,'TestResponsesUsedForTuning',false, ...
-    'RNGPreserved',beerRNGPreserved),'Figures',learnFigures);
-disp(learnResult.Metrics)
-
-%% Exercises: read the plots without overinterpreting their geometry
-% 1. Request inspector.getInnerRelations("test",Components=[4 2]) and
-%    check that its
-%    columns equal the corresponding columns of innerTest, not new scores.
-% 2. Compare YScoreMode="projection" with the deflated view for this single
-%    response. Explain the collinearity of global response projections.
-% 3. Select a held-out inner point. Why is the Cook selection empty? Move
-%    through latentView.setComponent(k) one count at a time and explain
-%    why the selected identity remains while its diagnostic values change.
-% 4. Extend to two real measured responses; state their scaling before
-%    interpreting the combined response direction and loading norm.
-% 5. Compare inspector.getRegressionInfluence(Method="refit",NJobs=1)
-%    with the conditional calculation. What changed when PLS was refitted?
+%[appendix]{"version":"1.0"}
+%---
+%[metadata:view]
+%   data: {"layout":"inline"}
+%---

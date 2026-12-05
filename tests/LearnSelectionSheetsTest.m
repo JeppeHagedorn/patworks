@@ -1,7 +1,7 @@
 classdef LearnSelectionSheetsTest < matlab.unittest.TestCase
     %LearnSelectionSheetsTest - Check complete learning workflows and evidence
     properties (TestParameter)
-        sheet={"beerIntervalSelection","beerSelectionStability","experimentalDesignPlanning"}
+        sheet={"experimentalDesignPlanning"}
         publicStudySheet={"beerIntervalSelection","beerSelectionStability"}
     end
     methods (TestClassSetup)
@@ -24,6 +24,18 @@ classdef LearnSelectionSheetsTest < matlab.unittest.TestCase
                 testCase.verifyTrue(contains(source,'patworks.datasets.loadStudy('));
                 testCase.verifyFalse(contains(source,'loadPLSToolboxDemo'));
             end
+        end
+        function beerSheetIsAPlainTextLiveScript(testCase,publicStudySheet)
+            source=fileread(sourceFile(publicStudySheet));
+            testCase.verifyTrue(startsWith(source,'%[text] # '));
+            testCase.verifyGreaterThanOrEqual(numel(regexp(source,'(?m)^%\[text\] ## ','match')),5);
+            testCase.verifyNotEmpty(regexp(source,'(?m)^%\[text\] ## Exercises','once'));
+            testCase.verifyTrue(contains(source,'patworks.datasets.load("beer")'));
+            testCase.verifyFalse(contains(source,["loadPLSToolboxDemo","onCleanup","restoreSession"]));
+            testCase.verifyEmpty(regexp(source, ...
+                '(?m)^\s*(clear\s*(;|$)|clear\s+all\b|clearvars\b|close\s+all\b|addpath\b|rmpath\b)','once'));
+            testCase.verifyEmpty(regexp(source,'(?m)^function\s','once'));
+            testCase.verifyNotEmpty(regexp(source,'%\[appendix\]\{"version":"1.0"\}','once'));
         end
         function nativeDesignHasFullRankReplicationAndStableRunIdentity(testCase)
             proof=runStudy("experimentalDesignPlanning"); study=proof.Study;
@@ -61,43 +73,44 @@ classdef LearnSelectionSheetsTest < matlab.unittest.TestCase
     end
     methods (Test,TestTags={'Integration','Learn'})
         function beerKeepsThePublishedHoldoutAndRefitsOnlyCalibration(testCase)
-            proof=runStudy("beerIntervalSelection"); study=proof.Study;
-            testCase.verifySize(study.Training,[40 numel(study.Axis)]);
-            testCase.verifySize(study.Test,[20 numel(study.Axis)]);
-            testCase.verifyEmpty(intersect(study.TrainingIDs,study.TestIDs));
-            testCase.verifyEqual(size(study.Search.BestEstimator.Steps{end}.XScores,1),40);
-            testCase.verifyEqual(study.Search.BestEstimator.Steps{1}.Steps{1}.Mean, ...
-                mean(study.Training,1),AbsTol=1e-12);
-            testCase.verifyEqual(study.Prediction,study.Search.BestEstimator.predict(study.Test));
+            proof=runBeerSheet("beerIntervalSelection"); w=proof.Workspace;
+            testCase.verifySize(w.cal.X,[40 926]);
+            testCase.verifySize(w.test.X,[20 926]);
+            testCase.verifyEmpty(intersect(w.cal.SampleID,w.test.SampleID));
+            testCase.verifyEqual(size(w.search.BestEstimator.Steps{end}.XScores,1),40);
+            testCase.verifyEqual(w.search.BestEstimator.Steps{1}.Steps{1}.Mean, ...
+                mean(w.cal.X,1),AbsTol=1e-12);
+            testCase.verifyEqual(w.testPrediction,w.search.BestEstimator.predict(w.test.X),AbsTol=1e-12);
             testCase.verifyEqual(proof.Result.Metrics.HoldoutRMSE, ...
-                patworks.metrics.rmse(study.TestResponse,study.Prediction),AbsTol=1e-12);
+                patworks.metrics.rmse(w.test.Y,w.testPrediction),AbsTol=1e-12);
         end
         function beerOuterFoldsRepeatCompleteIntervalSearchWithoutLeakage(testCase)
-            proof=runStudy("beerIntervalSelection"); study=proof.Study;
-            testCase.verifyNumElements(study.OuterEvaluation.Searches,3);
-            testCase.verifyTrue(outerSearchesAreLocal(study));
-            testCase.verifyTrue(all(study.OuterEvaluation.TestCounts==1));
-            testCase.verifyEqual(study.OuterEvaluation.Execution.Method,"serial");
-            testCase.verifyGreaterThan(height(study.OuterEvaluation.Searches{1}.Results),5);
-            testCase.verifyNotEmpty(study.Search.SelectedIndices);
+            proof=runBeerSheet("beerIntervalSelection"); w=proof.Workspace;
+            testCase.verifyNumElements(w.outer.Searches,3);
+            testCase.verifyTrue(outerSearchesAreLocal(w.outer,w.cal.X));
+            testCase.verifyTrue(all(w.outer.TestCounts==1));
+            testCase.verifyEqual(w.outer.Execution.Method,"serial");
+            testCase.verifyGreaterThan(height(w.outer.Searches{1}.Results),5);
+            testCase.verifyNotEmpty(w.search.SelectedIndices);
         end
         function beerStabilityRerunsWholeIntervalSelectionOnTrainingSubsamples(testCase)
-            proof=runStudy("beerSelectionStability"); study=proof.Study;
-            testCase.verifyEqual(study.Stability.SuccessfulResamples,6);
-            testCase.verifyEqual(study.Stability.FailedResamples,0);
-            testCase.verifySize(study.Stability.Supports,[6 size(study.Training,2)]);
-            testCase.verifyTrue(stabilityUsesCompleteWindows(study));
-            testCase.verifyTrue(all(study.Stability.SelectionFrequency>=0 & ...
-                study.Stability.SelectionFrequency<=1));
-            testCase.verifyEqual(study.Stability.Execution.Method,"serial");
-            colors=patworks.plotting.internal.colorMap('tab10');
-            testCase.verifyEqual(proof.SupportMap,colors([8 1],:));
-            testCase.verifyEqual(size(study.Search.BestEstimator.Steps{end}.XScores,1),40);
+            proof=runBeerSheet("beerSelectionStability"); w=proof.Workspace; stability=w.stability;
+            testCase.verifyEqual(stability.SuccessfulResamples,6);
+            testCase.verifyEqual(stability.FailedResamples,0);
+            testCase.verifySize(stability.Supports,[6 size(w.cal.X,2)]);
+            testCase.verifyTrue(stabilityUsesCompleteWindows(stability,w.search.Intervals));
+            testCase.verifyTrue(all(stability.SelectionFrequency>=0 & ...
+                stability.SelectionFrequency<=1));
+            testCase.verifyEqual(stability.Execution.Method,"serial");
+            % The plotted frequency is the share of subsamples selecting each channel.
+            testCase.verifyEqual(w.frequency.X,mean(double(stability.Supports),1),AbsTol=1e-15);
+            testCase.verifyEqual(size(w.search.BestEstimator.Steps{end}.XScores,1),40);
         end
         function publicStudySheetIsPortableDeterministicAndEnvironmentPreserving(testCase,publicStudySheet)
-            first=runStudy(publicStudySheet); second=runStudy(publicStudySheet,true);
+            first=runBeerSheet(publicStudySheet); second=runBeerSheet(publicStudySheet,true);
             testCase.verifyEqual(first.Result.Metrics,second.Result.Metrics);
             verifyPortable(testCase,first); verifyPortable(testCase,second);
+            testCase.verifyEqual(numel(first.Result.Figures),first.FigureCount);
         end
     end
 end
@@ -151,14 +164,14 @@ function verifyPortable(testCase,proof)
     testCase.verifyLessThanOrEqual(proof.FigureCount,4);
     testCase.verifyTrue(proof.SameRNGHandle && proof.SameRNGState && proof.SamePath && proof.SameFolder);
 end
-function valid=outerSearchesAreLocal(study)
-    evaluation=study.OuterEvaluation; valid=true;
+function valid=outerSearchesAreLocal(evaluation,training)
+    valid=true;
     for fold=1:numel(evaluation.Searches)
         rows=evaluation.OuterSplits(fold).TrainIndices; test=evaluation.OuterSplits(fold).TestIndices;
         search=evaluation.Searches{fold}; prefix=search.BestEstimator.Steps{1}.Steps{1};
         valid=valid && isempty(intersect(rows,test)) && ...
             size(search.BestEstimator.Steps{end}.XScores,1)==numel(rows) && ...
-            max(abs(prefix.Mean-mean(study.Training(rows,:),1)))<1e-12 && ...
+            max(abs(prefix.Mean-mean(training(rows,:),1)))<1e-12 && ...
             search.Execution.Method=="serial";
         for inner=1:numel(evaluation.InnerSplitsOriginal{fold})
             split=evaluation.InnerSplitsOriginal{fold}(inner);
@@ -167,15 +180,46 @@ function valid=outerSearchesAreLocal(study)
         end
     end
 end
-function valid=stabilityUsesCompleteWindows(study)
-    valid=true; stability=study.Stability;
+function valid=stabilityUsesCompleteWindows(stability,intervals)
+    valid=true;
     for sample=1:size(stability.Supports,1)
         mask=stability.Supports(sample,:); matches=false;
-        for interval=1:numel(study.Search.Intervals)
-            reference=false(1,size(mask,2)); reference(study.Search.Intervals{interval})=true;
+        for interval=1:numel(intervals)
+            reference=false(1,size(mask,2)); reference(intervals{interval})=true;
             matches=matches || isequal(mask,reference);
         end
         valid=valid && matches && all(stability.TrainIndices{sample}<=40) && ...
             numel(stability.TrainIndices{sample})==30;
+    end
+end
+function proof=runBeerSheet(name,fresh)
+    % Run a beer Learn sheet once (cached by source text) and record its effects.
+    if nargin<2, fresh=false; end
+    persistent cache
+    if isempty(cache), cache=struct(); end
+    file=sourceFile(name); source=fileread(file); key=char(name);
+    if ~fresh && isfield(cache,key) && isequal(cache.(key).Source,source)
+        proof=cache.(key).Proof; return
+    end
+    originalPath=path; originalFolder=pwd;
+    stream=RandStream.getGlobalStream(); state=stream.State;
+    figures=findall(groot,'Type','figure'); visible=get(groot,'DefaultFigureVisible');
+    cleanup=onCleanup(@() restoreEnvironment(originalPath,originalFolder,stream,state,figures,visible)); %#ok<NASGU>
+    set(groot,'DefaultFigureVisible','off');
+    workspace=sheetWorkspace(file);
+    created=setdiff(findall(groot,'Type','figure'),figures);
+    proof=struct('Result',workspace.learnResult,'Workspace',workspace,'FigureCount',numel(created), ...
+        'SameRNGHandle',isequal(RandStream.getGlobalStream(),stream), ...
+        'SameRNGState',isequal(stream.State,state),'SamePath',isequal(path,originalPath), ...
+        'SameFolder',isequal(pwd,originalFolder));
+    cache.(key)=struct('Source',source,'Proof',proof);
+end
+function sheetVariables=sheetWorkspace(sheetSource)
+    % Run a Learn sheet in this workspace and return every variable it leaves.
+    run(sheetSource);
+    sheetNames=setdiff(who,{'sheetSource'});
+    sheetVariables=struct();
+    for sheetIndex=1:numel(sheetNames)
+        sheetVariables.(sheetNames{sheetIndex})=eval(sheetNames{sheetIndex});
     end
 end
