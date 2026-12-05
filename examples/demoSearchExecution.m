@@ -13,7 +13,8 @@ function result = demoSearchExecution(options)
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also patworks.modelSelection.plsdaPathSearch,
-    %       patworks.modelSelection.sampleParameters
+    %       patworks.modelSelection.sampleParameters, patworks.plot.cvCurve,
+    %       patworks.plot.confusion
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
@@ -60,29 +61,32 @@ function result = demoSearchExecution(options)
     accuracy = patworks.metrics.balancedAccuracy(labels(test),predicted);
     % @end
 
+    demoSupport.reviewStep(options.PauseBetweenSteps,3,"Read the chosen class path and the held-out confusion", ...
+        "The curve shows the cross-validated balanced accuracy of the chosen preprocessing for each component count; the confusion matrix scores the untouched rows once.");
     %% Distribution descriptors also produce ordinary inspectable candidates
     spec = struct('Components',struct('Type',"integer",'Lower',1,'Upper',4), ...
         'SNV',struct('Type',"categorical",'Values',[false true]));
     sampled = patworks.modelSelection.sampleParameters(spec,NumCandidates=5,Seed=774);
-    f = demoSupport.newFigure('Independent fits and shared class paths',Visible=options.Visible);
-    layout = tiledlayout(f,1,2,'TileSpacing','compact');
-    ax = nexttile(layout);
-    plot(ax,ordinary.Results.Candidate,ordinary.Results.MeanScore,'o-', ...
-        paths.Results.Candidate,paths.Results.MeanScore,'x--');
-    xlabel(ax,'Candidate'); ylabel(ax,'Mean split balanced accuracy');
-    legend(ax,{'Independent fits','Shared component paths'},Location='best');
-    ylim(ax,[0 1.05]); title(ax,'All candidate scores agree');
-    ax = nexttile(layout);
-    bar(ax,[numel(candidates)*numel(splits)+1,paths.Work.PLSFitCalls]);
-    xticklabels(ax,{'Independent','Shared paths'}); ylabel(ax,'PLS fitting calls');
-    title(ax,sprintf('Held-out balanced accuracy %.2f',accuracy));
+    % @demo 3
+    heldOut = patworks.SpectralData(X(test,:), Axis=axisValues, AxisName="Wavelength", ...
+        AxisUnits="nm", Samples=table(labels(test),'VariableNames',{'Class'}), Name="synthetic");
+    curve = patworks.plot.cvCurve(paths, Visible=options.Visible);
+    confusion = patworks.plot.confusion(paths.BestEstimator, heldOut, Visible=options.Visible);
+    % @end
+    parity = table(paths.Results.NumComponents,paths.Results.PreprocessingCandidate==2, ...
+        ordinary.Results.MeanScore,paths.Results.MeanScore, ...
+        VariableNames=["Components","SNV","IndependentScore","SharedPathScore"]);
+    demoSupport.observe(options.PauseBetweenSteps,parity);
+    demoSupport.observe(options.PauseBetweenSteps,table(numel(candidates)*numel(splits)+1, ...
+        paths.Work.PLSFitCalls,VariableNames=["IndependentPLSFits","SharedPathPLSFits"]));
+    demoSupport.observe(options.PauseBetweenSteps,confusion.Figure);
     metrics = struct('CalibrationRows',numel(training),'TestRows',numel(test), ...
         'CandidateCount',numel(candidates),'MeanSplitBalancedAccuracy',paths.BestScore, ...
         'HoldoutBalancedAccuracy',accuracy,'IndependentFitCalls', ...
         numel(candidates)*numel(splits)+1,'PathFitCalls',paths.Work.PLSFitCalls, ...
         'AllScoresEqual',true,'Execution',ordinary.Execution, ...
         'SampledParameters',sampled);
-    result = demoSupport.result(mfilename,f,metrics, ...
+    result = demoSupport.result(mfilename,[curve.Figure confusion.Figure],metrics, ...
         'Class paths retain per-count score-space centroids. Holdout rows are used only after selection; execution speed needs a separate repeated benchmark.');
     result.Search = paths;
     if demoSupport.showSteps(options.PauseBetweenSteps)
@@ -93,7 +97,7 @@ end
 function result = prefix(settings)
     steps = {};
     if settings.SNV, steps{end+1} = patworks.preprocessing.SNV(); end
-    steps{end+1} = patworks.preprocessing.StandardScaler(WithStd=false);
+    steps{end+1} = patworks.preprocessing.MeanCenter();
     result = patworks.Pipeline(steps);
 end
 

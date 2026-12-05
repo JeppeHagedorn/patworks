@@ -32,10 +32,12 @@ function result=demoInfluenceExplorer(options)
     testConcentrations=[1+.5*sin((test+4)/3),.8+.4*cos(test/4),.7+.16*sin(test/2)];
     Xtest=testConcentrations*profiles+.003*cos(test*(1:180)/7);
     Xtest(6,:)=Xtest(6,:)+.35*exp(-((wavelength-1510)/9).^2);
-    inputFigure = demoSupport.plotInput(wavelength,[Xtest(5,:);Xtest(6,:)], ...
-        "Locate the narrow perturbation in the incoming scans","Wavelength (nm)","Intensity (a.u.)",options.Visible,["test-211","test-203"]);
+    incoming = patworks.SpectralData(Xtest([5 6],:), Axis=wavelength, AxisName="Wavelength", ...
+        AxisUnits="nm", SampleID=["test-211"; "test-203"]);
+    scans = patworks.plot.spectra(incoming, ColorBy=incoming.SampleID, YLabel="Intensity (a.u.)", ...
+        Title="Locate the narrow perturbation in the incoming scans", Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(options.PauseBetweenSteps,scans.Figure);
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Link a diagnostic point to its spectrum", ...
         "Trace the selected sample ID and inspect which wavelengths contribute to Q and T-squared.");
     % @demo 2
@@ -63,7 +65,7 @@ function result=demoInfluenceExplorer(options)
         'Click replaces selection; shift-click toggles another sample. ' ...
         'Q/T2 curves explain diagnostic distance, not a causal source or prediction. ' ...
         'No automatic outlier thresholds are inferred.']);
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
+    result.Figures = [result.Figures scans.Figure];
     result.Explorer=viewer;
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);

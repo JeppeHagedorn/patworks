@@ -8,7 +8,7 @@ function result = demoCrossValidationDesigns(options)
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   CreateFigures=false returns results without opening graphics.
     %
-    %   See also patworks.modelSelection.makeSplits, patworks.plotting.plotCVSplits
+    %   See also patworks.modelSelection.makeSplits, patworks.plot.splits
     arguments
         options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = demoSupport.defaultVisibility()
         options.CreateFigures (1,1) logical = true
@@ -34,6 +34,9 @@ function result = demoCrossValidationDesigns(options)
     X = y*analyteBand + (1+0.3*cos(specimen))*matrixBand ...
         + 0.015*sin(reading+wavelength/45);
     template = patworks.regression.PLS(NumComponents=2);
+    scans = patworks.SpectralData(X, Axis=wavelength, AxisName="Wavelength", AxisUnits="nm", ...
+        Y=y, ResponseNames="Analyte", ResponseUnits="a.u.", Name="synthetic", ...
+        Samples=table(compose("S%02d",specimen),material,'VariableNames',{'Specimen','Material'}));
 
     demoSupport.observe(options.PauseBetweenSteps, ...
         table(reading(1:8),specimen(1:8),material(1:8),VariableNames=["Scan","Specimen","Material"]));
@@ -54,9 +57,11 @@ function result = demoCrossValidationDesigns(options)
     demoSupport.observe(options.PauseBetweenSteps, ...
         table(nnz(cv.TestCounts),cv.PooledScore,VariableNames=["BlindsTestScans","BlindsPooledRMSE"]));
     if options.CreateFigures
-        figBlinds = patworks.plotting.plotCVSplits(blinds,numel(y), ...
-            Labels=material,Groups=specimen,Visible=options.Visible);
-        demoSupport.observe(options.PauseBetweenSteps,figBlinds);
+        % @demo 2
+        blindsPlot = patworks.plot.splits(blinds, scans, GroupBy="Specimen", ...
+            Title="Class-wise venetian blinds over whole specimens", Visible=options.Visible);
+        % @end
+        demoSupport.observe(options.PauseBetweenSteps,blindsPlot.Figure);
     end
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Test only on later specimens", ...
         "Earlier specimens train the model. A one-specimen gap separates each test window.");
@@ -74,9 +79,11 @@ function result = demoCrossValidationDesigns(options)
 
     figures = [];
     if options.CreateFigures
-        figTime = patworks.plotting.plotCVSplits(forward,numel(y), ...
-            Labels=material,Groups=specimen,Visible=options.Visible);
-        figures = [figBlinds figTime];
+        % @demo 3
+        forwardPlot = patworks.plot.splits(forward, scans, GroupBy="Specimen", ...
+            Title="Forward windows with a one-specimen gap", Visible=options.Visible);
+        % @end
+        figures = [blindsPlot.Figure forwardPlot.Figure];
     end
     shared = arrayfun(@(s)numel(intersect(specimen(s.TrainIndices),specimen(s.TestIndices))),blinds);
     metrics = struct('PhysicalSpecimens',numel(unique(specimen)), ...

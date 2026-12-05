@@ -45,10 +45,13 @@ function result=demoOutlierDiagnostics(options)
     ids="sample-"+string(sourceRows); ids(2)=ids(1);
     testIDs="sample-"+string(testRows); validationIDs="sample-"+string(validationRows);
     % @demo 1
-    inputFigure = demoSupport.plotInput(wavelength,X([7 18 35],:), ...
-        "Three calibration cases with different planted anomalies","Wavelength (nm)","Intensity (a.u.)",options.Visible,["Response shift","Single-channel spike","High concentrations"]);
+    planted = patworks.SpectralData(X([7 18 35],:), Axis=wavelength, AxisName="Wavelength", ...
+        AxisUnits="nm", Samples=table(["Response shift"; "Single-channel spike"; ...
+        "High concentrations"],'VariableNames',{'Anomaly'}));
+    anomalies = patworks.plot.spectra(planted, ColorBy="Anomaly", YLabel="Intensity (a.u.)", ...
+        Title="Three calibration cases with different planted anomalies", Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(options.PauseBetweenSteps,anomalies.Figure);
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Link residual, leverage, and influence views", ...
         "Inspect the same selected sample across Q, T-squared, influence, and inner relation panels.");
     % @demo 2
@@ -110,7 +113,7 @@ function result=demoOutlierDiagnostics(options)
         'DuplicateIDObservations',2,'AutomaticDeletions',0);
     result=demoSupport.result(mfilename,[latentFigure,cookFigure,innerFigure],metrics, ...
         'Generated calibration contamination illustrates distinct reconstruction, score-distance and response-influence questions. Counts are cumulative; Cook is conditional on the fitted PLS score basis and 4/N is only a screening heuristic. Test/validation points share identities with the inner-relation view; Cook has calibration rows only. Click, Shift-click, change component, or export selected tables. No data are deleted or refitted by selection.');
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
+    result.Figures = [result.Figures anomalies.Figure];
     result.Views={latent,influence,inner}; result.SelectionLink=link;
     setappdata(latentFigure,'PATworksSelectionLink',link);
     if demoSupport.showSteps(options.PauseBetweenSteps)
