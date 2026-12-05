@@ -84,7 +84,7 @@ function report = reportPATworksTests(options)
 end
 
 function message = firstMessage(result)
-    %firstMessage - Diagnostic header plus the lines that follow, at most 500 characters
+    %firstMessage - Diagnostic header plus the lines that follow, at most 900 characters
     message = "";
     if ~isfield(result.Details,'DiagnosticRecord')
         return
@@ -99,12 +99,12 @@ function message = firstMessage(result)
             start = 1;
         end
         if ~isempty(reportLines)
-            message = strjoin(reportLines(start:min(start+5,end))," | ");
+            message = strjoin(reportLines(start:min(start+12,end))," | ");
             break
         end
     end
     message = regexprep(message,"\s+"," ");
-    if strlength(message) > 500
-        message = extractBefore(message,498) + "...";
+    if strlength(message) > 900
+        message = extractBefore(message,898) + "...";
     end
 end
