@@ -7,24 +7,23 @@ function result = demoCoffeePLSDA(options)
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
-    %   See also demoPLSValidation, patworks.datasets.loadCoffee
+    %   See also demoPLSValidation, patworks.datasets.loadCoffee,
+    %       patworks.plot.confusion, patworks.plot.classScores
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
     end
     demoSupport.reviewStep(options.PauseBetweenSteps,1,"Classify bundled coffee spectra with class-aware folds", ...
-        "Inspect four coffee calibration scans in their original channel order. Which intensity differences might SNV reduce before class discrimination?");
+        "Inspect the mean calibration spectrum of each origin in channel order. Which intensity differences might SNV reduce before class discrimination?");
     % @demo 1
-    [X,y] = patworks.datasets.loadCoffee(Output='matrix');
-    classes = unique(y,'sorted'); n = size(X,1); test = false(n,1);
+    coffee = coffeeSpectra();
+    classes = unique(coffee.Samples.Class,'sorted');
+    cal = coffee.role("calibration");
+    test = coffee.role("test");
+    ycal = cal.Samples.Class;
+    ytest = test.Samples.Class;
     % @end
-    %% Fixed within-class splitting uses labels only to define the partition
-    % @demo 1
-    for k=1:numel(classes)
-        rows = find(y==classes(k)); test(rows(4:4:end)) = true;
-    end
-    Xcal = X(~test,:); ycal = y(~test); Xtest = X(test,:); ytest = y(test);
-    % @end
+    % Three folds per class: every training fold keeps all origins.
     folds = zeros(size(ycal));
     for k=1:numel(classes)
         rows = find(ycal==classes(k)); folds(rows) = mod((0:numel(rows)-1).',3)+1;
@@ -34,52 +33,49 @@ function result = demoCoffeePLSDA(options)
             'demo:MissingTrainingClass','Every training fold must contain all classes.');
     end
     % @demo 1
-    inputFigure = demoSupport.plotInput(1:size(Xcal,2),Xcal(1:4,:), ...
-        "Coffee calibration scans before SNV and PLS-DA","Spectral channel","Spectral intensity",options.Visible);
+    overview = patworks.plot.spectra(cal, ColorBy="Class", Summary="mean", ...
+        YLabel="Spectral intensity", Title="Coffee calibration spectra by origin", ...
+        Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(options.PauseBetweenSteps,overview.Figure);
+
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Inspect the unseen coffees", ...
-        "Read the confusion counts and the score display. A class score describes the fitted decision.");
+        "Read the confusion counts and the class-distance display. A distance to a class centroid describes the fitted decision, not a probability.");
     % @demo 2
     template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
-        patworks.preprocessing.StandardScaler(WithStd=false), ...
+        patworks.preprocessing.MeanCenter(), ...
         patworks.classification.PLSDA(NumComponents=2)});
-    cv = patworks.modelSelection.crossValidate(template,Xcal,ycal,FoldIDs=folds);
-    fitted = template.fit(Xcal,ycal); predicted = fitted.predict(Xtest);
-    prefix = patworks.Pipeline.fromFittedSteps(fitted.Steps(1:end-1));
-    classifier = fitted.Steps{end}; probabilities = classifier.predictProba(prefix.transform(Xtest));
+    cv = patworks.modelSelection.crossValidate(template,cal.X,ycal,FoldIDs=folds);
+    fitted = template.fit(cal.X,ycal);
+    predicted = fitted.predict(test);
+    confusionPlot = patworks.plot.confusion(fitted, test, Visible=options.Visible);
+    distancePlot = patworks.plot.classScores(fitted, test, Visible=options.Visible);
     % @end
+    demoSupport.observe(options.PauseBetweenSteps,confusionPlot.Figure);
     [~,actualIndex] = ismember(ytest,classes); [~,predictedIndex] = ismember(predicted,classes);
     confusion = accumarray([actualIndex predictedIndex],1,[numel(classes) numel(classes)]);
-    f = demoSupport.newFigure('Coffee origin: PLSDA',Visible=options.Visible);
-    layout = tiledlayout(f,1,2,'TileSpacing','compact');
-    ax = nexttile(layout); imagesc(ax,confusion); axis(ax,'image');
-    scale = colorbar(ax); scale.Ticks = 0:max(confusion,[],'all');
-    scale.Label.String = 'Spectra';
-    ax.XTick = 1:numel(classes); ax.YTick = ax.XTick;
-    ax.XTickLabel = classes; ax.YTickLabel = classes;
-    xlabel(ax,'Predicted origin'); ylabel(ax,'Observed origin'); title(ax,'Held-out confusion counts');
-    for row=1:numel(classes)
-        for column=1:numel(classes)
-            textColor = 'white';
-            if confusion(row,column)>=max(confusion,[],'all')/2
-                textColor = 'black';
-            end
-            text(ax,column,row,string(confusion(row,column)), ...
-                'HorizontalAlignment','center','FontWeight','bold','Color',textColor);
-        end
-    end
-    ax = nexttile(layout); bar(ax,probabilities,'stacked');
-    xlabel(ax,'Held-out spectrum'); ylabel(ax,'Centroid softmax score'); ylim(ax,[0 1]);
-    legend(ax,cellstr(classifier.Classes),'Location','best'); title(ax,'Scores are not calibrated probabilities');
-    metrics = struct('CalibrationRows',size(Xcal,1),'TestRows',size(Xtest,1), ...
+    metrics = struct('CalibrationRows',cal.NumSamples,'TestRows',test.NumSamples, ...
         'CalibrationCVAccuracy',mean(cv.OutOfFoldPredictions==ycal), ...
         'TestAccuracy',mean(predicted==ytest));
     metrics.ConfusionCounts = confusion; metrics.Classes = classes;
-    result = demoSupport.result(mfilename,f,metrics, ...
-        'This fixed split illustrates the API, not an optimized classification study. Class-aware folds are explicit; PLSDA softmax scores are not calibrated posterior probabilities.');
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
+    figures = [overview.Figure confusionPlot.Figure distancePlot.Figure];
+    result = demoSupport.result(mfilename,figures,metrics, ...
+        'This fixed split illustrates the API, not an optimized classification study. Class-aware folds are explicit; PLSDA assigns the nearest score-space centroid, which is not a calibrated posterior probability.');
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
+end
+
+function data = coffeeSpectra()
+    % Bundled coffee spectra with Class and a fixed within-class Role (every 4th scan is test).
+    [X,origin,info] = patworks.datasets.loadCoffee(Output='matrix');
+    origin = reshape(string(origin),[],1);
+    role = repmat("calibration",numel(origin),1);
+    for name = unique(origin,'sorted').'
+        rows = find(origin==name);
+        role(rows(4:4:end)) = "test";
+    end
+    samples = table(role,origin,'VariableNames',{'Role','Class'});
+    data = patworks.SpectralData(X, Axis=1:size(X,2), AxisName="Channel", ...
+        Samples=samples, Name="coffee", Info=struct('Source',info.SourceRepository));
 end

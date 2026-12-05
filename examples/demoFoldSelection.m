@@ -13,7 +13,8 @@ function result = demoFoldSelection(options)
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
-    %   See also demoPipelineTuning, patworks.featureSelection.FoldPLSSelector
+    %   See also demoPipelineTuning, patworks.featureSelection.FoldPLSSelector,
+    %       patworks.plot.regions
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.Dataset {mustBeTextScalar, ...
@@ -23,11 +24,11 @@ function result = demoFoldSelection(options)
     demoSupport.reviewStep(options.PauseBetweenSteps,1,"Tune training-fold VIP and SR selection for PLS", ...
         "Inspect the unsliced calibration spectra. At what point in cross-validation should VIP or selectivity ratio learn which wavelengths to keep?");
     % @demo 1
-    data = demonstrationData(options.Dataset);
-    methods = ["none","vip","sr"];
+    [cal,test,splits] = demonstrationData(options.Dataset);
+    selectors = ["none","vip","sr"];
     % @end
     candidates = struct('Method',{},'Threshold',{},'Components',{});
-    for method=methods
+    for method=selectors
         thresholds = [.5 1];
         if method=="none", thresholds=0; end
         for threshold=thresholds
@@ -38,61 +39,73 @@ function result = demoFoldSelection(options)
         end
     end
     % @demo 1
-    inputFigure = demoSupport.plotInput(data.XAxis,data.X(1:4,:), ...
-        "Full calibration spectra before fold-wise variable selection","Spectral coordinate","Spectral intensity",options.Visible);
+    overview = patworks.plot.spectra(cal, ColorBy=cal.ResponseNames(1), YLabel="Spectral intensity", ...
+        Title="Full calibration spectra before fold-wise variable selection", Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(options.PauseBetweenSteps,overview.Figure);
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Fit each complete recipe inside a fold", ...
         "The supporting PLS fit and the wavelength mask belong to the search.");
     % @demo 2
     search = patworks.modelSelection.gridSearch(@candidatePipeline, ...
-        candidates,data.X,data.y,Splits=data.Splits,Scoring='rmse', ...
-        Metadata=struct('XAxis',data.XAxis));
+        candidates,cal.X,cal.Y,Splits=splits,Scoring='rmse', ...
+        Metadata=struct('XAxis',cal.Axis));
     % @end
     %% The holdout first enters the computation after candidate ranking
     demoSupport.observe(options.PauseBetweenSteps,struct2table(search.BestParameters));
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Inspect selection and independent predictions", ...
         "Read the candidate errors, retained channels, and predictions from the selected pipeline on the holdout.");
     % @demo 3
-    prediction = search.BestEstimator.predict(data.XTest, ...
-        Metadata=struct('XAxis',data.XAxis));
-    mask = true(1,size(data.X,2));
+    ranking = plotCandidates(search,candidates,options.Visible);
+    prediction = search.BestEstimator.predict(test.X, ...
+        Metadata=struct('XAxis',test.Axis));
+    mask = true(1,cal.NumVariables);
     if search.BestParameters.Method~="none"
         mask = search.BestEstimator.Steps{3}.getSupport();
     end
+    kept = patworks.plot.regions(mask, cal, YLabel="Spectral intensity", Visible=options.Visible);
+    comparison = patworks.plot.predicted(search.BestEstimator, cal, test, Visible=options.Visible);
     % @end
-    figure = demoSupport.newFigure('Training-fold variable selection', ...
-        Visible=options.Visible);
-    layout = tiledlayout(figure,1,3,'TileSpacing','compact');
-    ax = nexttile(layout);
-    bar(ax,search.Results.Candidate,search.Results.MeanScore);
-    xlabel(ax,'Candidate'); ylabel(ax,'Mean fold RMSE');
-    title(ax,sprintf('Selected %s',search.BestParameters.Method));
-    ax = nexttile(layout);
-    plot(ax,data.XAxis,mean(data.X,1),'Color',[.65 .65 .65]);
-    hold(ax,'on');
-    scatter(ax,data.XAxis(mask),mean(data.X(:,mask),1),10,'filled');
-    xlabel(ax,'Spectral axis'); ylabel(ax,'Mean calibration spectrum');
-    title(ax,sprintf('%d of %d variables',nnz(mask),numel(mask)));
-    ax = nexttile(layout);
-    display = patworks.plotting.PredictedVsActualPlot(data.yTest,prediction);
-    display.render(ax,Title=sprintf('Holdout RMSE %.3g', ...
-        patworks.metrics.rmse(data.yTest,prediction)));
-    metrics = struct('Dataset',data.Name,'CalibrationSamples',size(data.X,1), ...
-        'TestSamples',size(data.XTest,1),'Variables',size(data.X,2), ...
+    demoSupport.observe(options.PauseBetweenSteps,comparison.Figure);
+    metrics = struct('Dataset',cal.Name,'CalibrationSamples',cal.NumSamples, ...
+        'TestSamples',test.NumSamples,'Variables',cal.NumVariables, ...
         'CandidateCount',numel(candidates),'BestParameters',search.BestParameters, ...
         'CVRMSE',search.BestScore, ...
-        'TestRMSE',patworks.metrics.rmse(data.yTest,prediction), ...
+        'TestRMSE',patworks.metrics.rmse(test.Y,prediction), ...
         'SelectedVariables',nnz(mask));
-    result = demoSupport.result(mfilename,figure,metrics, ...
+    figures = [overview.Figure ranking kept.Figure comparison.Figure];
+    result = demoSupport.result(mfilename,figures,metrics, ...
         'Supporting PLS, selection and prediction PLS are refitted inside each training fold. The holdout is evaluated once after selection; full-spectrum candidates provide a comparison.');
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
     result.Search = search;
     result.SupportMask = mask;
     result.TestPredictions = prediction;
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
+end
+
+function fig = plotCandidates(search,candidates,visible)
+    % Mean fold RMSE of every candidate recipe; the selected one is circled.
+    [fig,ax] = patworks.plotting.setupFigure(FigSize=[8.6 5],Visible=visible,Mode="bar");
+    hold(ax,'on');
+    tab = patworks.plotting.internal.colorMap('tab10');
+    scores = search.Results.MeanScore;
+    position = search.Results.Candidate;
+    bar(ax,position,scores,'FaceColor',tab(1,:),'EdgeColor','none');
+    best = find(position==search.BestIndex,1);
+    plot(ax,position(best),scores(best),'o','MarkerSize',12, ...
+        'MarkerEdgeColor',[.15 .15 .15],'LineWidth',1.6);
+    labels = strings(1,numel(candidates));
+    for k = 1:numel(candidates)
+        selection = "Full spectrum";
+        if candidates(k).Method~="none"
+            selection = upper(candidates(k).Method)+" > "+candidates(k).Threshold;
+        end
+        labels(k) = selection+" · "+candidates(k).Components+" LV";
+    end
+    xticks(ax,1:numel(candidates)); xticklabels(ax,labels); ax.TickLabelInterpreter = 'none';
+    patworks.plot.internal.finish(ax,"Candidate recipes", ...
+        sprintf("Selected: %s · mean fold RMSE %.3g",labels(search.BestIndex),scores(best)), ...
+        "Variable selection · PLS components","Mean fold RMSE (response units)");
 end
 
 function pipeline = candidatePipeline(parameters)
@@ -109,18 +122,27 @@ function pipeline = candidatePipeline(parameters)
     pipeline = patworks.Pipeline(steps);
 end
 
-function data = demonstrationData(choice)
+function [cal,test,splits] = demonstrationData(choice)
+    % Calibration and test SpectralData plus calibration splits.
     if choice~="synthetic"
-        data=patworks.datasets.loadStudy("beer");
-        data.Splits=patworks.modelSelection.makeSplits(size(data.X,1), ...
+        beer = patworks.datasets.load("beer");
+        cal = beer.role("calibration");
+        test = beer.role("test");
+        splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
             Method='kfold',NumFolds=4,Seed=2300);
         return
     end
     synthetic = demoSupport.makeSpectra();
-    data = struct('Name',"Synthetic grouped spectra", ...
-        'X',synthetic.Cal.Observed,'y',synthetic.Cal.y, ...
-        'XTest',synthetic.Test.Observed,'yTest',synthetic.Test.y, ...
-        'XAxis',synthetic.Axis);
-    data.Splits = patworks.modelSelection.makeSplits(size(data.X,1), ...
+    cal = patworks.SpectralData(synthetic.Cal.Observed, Axis=synthetic.Axis, ...
+        AxisName="Wavelength", AxisUnits="nm", Y=synthetic.Cal.y, ...
+        ResponseNames="Analyte", ResponseUnits="a.u.", ...
+        Samples=table(repmat("calibration",numel(synthetic.Cal.y),1),'VariableNames',{'Role'}), ...
+        Name="Synthetic grouped spectra");
+    test = patworks.SpectralData(synthetic.Test.Observed, Axis=synthetic.Axis, ...
+        AxisName="Wavelength", AxisUnits="nm", Y=synthetic.Test.y, ...
+        ResponseNames="Analyte", ResponseUnits="a.u.", ...
+        Samples=table(repmat("test",numel(synthetic.Test.y),1),'VariableNames',{'Role'}), ...
+        Name="Synthetic grouped spectra");
+    splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
         Method='group',Groups=synthetic.Cal.Groups,NumFolds=3,Seed=2300);
 end

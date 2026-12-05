@@ -2,12 +2,15 @@ function result = demoOutliers(options)
     %demoOutliers - Contrast spectral residuals and leverage diagnostics
     %   RESULT = demoOutliers adds one spectral and one response outlier to
     %   a held-out batch, retaining independently calibrated model limits.
+    %   The outlier map (T² against Q) finds the spectral outlier; the
+    %   prediction residuals find the response outlier.
     %
     %   RESULT = demoOutliers(Visible="off") hides figures.
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
-    %   See also demoPCAInspection, patworks.outliers.StudentizedResiduals
+    %   See also demoPCAInspection, patworks.outliers.StudentizedResiduals,
+    %       patworks.plot.outlierMap, patworks.plot.residuals
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -19,47 +22,60 @@ function result = demoOutliers(options)
     Xtest = d.Test.Noisy; ytest = d.Test.y;
     extraPeak = .5*exp(-((d.Axis-mean(d.Axis))/8).^2);
     Xtest(1,:) = Xtest(1,:)+extraPeak; ytest(2) = ytest(2)+.5;
-    inputFigure = demoSupport.plotInput(d.Axis,[d.Test.Noisy(1,:);Xtest(1,:)], ...
-        "The scan before and after the narrow-band perturbation","Wavelength (nm)","Intensity (a.u.)",options.Visible,["Original","Injected peak"]);
+    cal = asSpectra(d.Cal.Noisy,d.Cal.y,d.Axis);
+    test = asSpectra(Xtest,ytest,d.Axis);
+    versions = patworks.SpectralData([d.Test.Noisy(1,:); Xtest(1,:)], Axis=d.Axis, ...
+        AxisName="Wavelength", AxisUnits="nm", ...
+        Samples=table(["Original"; "Injected peak"],'VariableNames',{'Version'}));
+    peak = patworks.plot.spectra(versions, ColorBy="Version", YLabel="Intensity (a.u.)", ...
+        Title="Test scan 1 before and after the narrow-band perturbation", Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(options.PauseBetweenSteps,peak.Figure);
+
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Compare what each diagnostic responds to", ...
-        "Separate modeled-space leverage from unexplained spectral residuals and signed prediction residuals.");
+        "Separate modelled-space leverage (T²) from unexplained spectral residuals (Q) and from signed prediction residuals.");
     % @demo 2
-    pca = fit(patworks.decomposition.PCA(NumComponents=2),d.Cal.Noisy);
-    pls = fit(patworks.regression.PLS(NumComponents=2),d.Cal.Noisy,d.Cal.y);
-    methods = {patworks.outliers.QResiduals(pca),patworks.outliers.HotellingT2(pca), ...
-        patworks.outliers.DModX(pca),patworks.outliers.Leverage(pls), ...
-        patworks.outliers.StudentizedResiduals(pls)};
+    pcaModel = fit(patworks.decomposition.PCA(NumComponents=2),cal);
+    plsModel = fit(patworks.regression.PLS(NumComponents=2),cal);
+    map = patworks.plot.outlierMap(pcaModel, test, Calibration=cal, Visible=options.Visible);
+    errors = patworks.plot.residuals(plsModel, test, Versus="order", Limits=true, Visible=options.Visible);
     % @end
+    demoSupport.observe(options.PauseBetweenSteps,map.Figure);
+
+    % The same calibrated limits, statistic by statistic, for the record.
     names = ["Q residuals","Hotelling T2","DModX","Leverage","Signed Studentized residual"];
-    f = demoSupport.newFigure('Model diagnostics and controlled outliers',Visible=options.Visible);
-    f.Position(4) = 8;
-    layout = tiledlayout(f,3,2,'TileSpacing','compact');
-    counts = zeros(1,5); limits = zeros(1,5);
-    for k=1:numel(methods)
+    detectors = {patworks.outliers.QResiduals(pcaModel),patworks.outliers.HotellingT2(pcaModel), ...
+        patworks.outliers.DModX(pcaModel),patworks.outliers.Leverage(plsModel), ...
+        patworks.outliers.StudentizedResiduals(plsModel)};
+    counts = zeros(1,5); limits = zeros(1,5); flagged = strings(1,5);
+    for k=1:numel(detectors)
         if k==5
-            detector = methods{k}.fit(d.Cal.Noisy,d.Cal.y);
-            scores = detector.predictResiduals(Xtest,ytest);
+            detector = detectors{k}.fit(cal.X,cal.Y);
+            values = detector.predictResiduals(test.X,test.Y);
         else
-            detector = methods{k}.fit(d.Cal.Noisy);
-            scores = detector.predictResiduals(Xtest);
+            detector = detectors{k}.fit(cal.X);
+            values = detector.predictResiduals(test.X);
         end
         limits(k) = detector.CriticalValue;
-        counts(k) = sum(scores>limits(k));
-        ax = nexttile(layout); stem(ax,1:numel(scores),scores,'filled');
-        yline(ax,limits(k),'--','Fitted upper limit','Color','#D62728');
-        xlabel(ax,'Test sample'); ylabel(ax,'Statistic'); title(ax,names(k));
+        above = find(values>limits(k));
+        counts(k) = numel(above);
+        flagged(k) = strjoin(string(above(:).'),", ");
     end
-    ax = nexttile(layout); plot(ax,d.Axis,d.Test.Noisy(1,:),'k--'); hold(ax,'on');
-    plot(ax,d.Axis,Xtest(1,:)); xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Intensity');
-    title(ax,'Sample 1: added spectral peak'); legend(ax,{'Original','Perturbed'},'Location','best');
+    summary = table(names.',limits.',counts.',flagged.', ...
+        VariableNames=["Diagnostic","UpperLimit","TestScansAbove","Scans"]);
+    demoSupport.observe(options.PauseBetweenSteps,summary);
+
     metrics = struct; metrics.Methods = names; metrics.UpperLimits = limits;
     metrics.AboveUpperLimit = counts;
-    result = demoSupport.result(mfilename,f,metrics, ...
+    result = demoSupport.result(mfilename,[peak.Figure map.Figure errors.Figure],metrics, ...
         'Leverage and Studentized statistics depend on the prediction batch. Studentized values are signed with an upper cutoff. Definitions follow PATworks and need not equal similarly named vendor diagnostics.');
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
+end
+
+function data = asSpectra(X,y,axis)
+    % Synthetic scans with their wavelength axis and response.
+    data = patworks.SpectralData(X, Axis=axis, AxisName="Wavelength", AxisUnits="nm", ...
+        Y=y, ResponseNames="Analyte", ResponseUnits="a.u.", Name="synthetic");
 end

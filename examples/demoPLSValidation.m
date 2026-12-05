@@ -2,14 +2,15 @@ function result = demoPLSValidation(options)
     %demoPLSValidation - Choose PLS components using grouped folds
     %   RESULT = demoPLSValidation ranks two and four components on
     %   calibration folds, then evaluates new specimen groups once.
-    %   The performance figure shows RMSEC, pooled RMSECV, RMSEP, bias,
-    %   R-squared and signed residuals for the selected pipeline.
+    %   Figures show the cross-validation curve, predicted against
+    %   reference for calibration and test, and the test residuals.
     %
     %   The demo pauses interactively and narrates in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   CreateFigures=false returns results without opening graphics.
     %
-    %   See also demoCoffeePLSDA, patworks.modelSelection.crossValidate
+    %   See also demoCoffeePLSDA, patworks.modelSelection.plsPathSearch,
+    %       patworks.plot.cvCurve, patworks.plot.predicted
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.CreateFigures (1,1) logical = true
@@ -20,83 +21,89 @@ function result = demoPLSValidation(options)
         "Two scans can share a specimen. Keep each specimen in one group.");
     % @demo 1
     d = demoSupport.makeSpectra();
+    spectra = syntheticSpectra(d);
+    cal = spectra.role("calibration");
+    test = spectra.role("test");
     % @end
     if interactive
         fprintf("%d calibration specimens and %d untouched test specimens.\n", ...
             numel(unique(d.Cal.Groups)),numel(unique(d.Test.Groups)));
     end
-    counts = [2 4]; errors = zeros(size(counts)); templates = cell(size(counts));
-    predictions = cell(size(counts));
     demoSupport.observe(options.PauseBetweenSteps, ...
         table(d.Cal.Groups(1:8),d.Cal.FoldIDs(1:8),VariableNames=["Specimen","Fold"]));
+
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Choose components on calibration groups", ...
-        "Each fold refits the smoother, centering and PLS recipe from its training scans.");
-    for k=1:numel(counts)
-        % @demo 2
-        templates{k} = patworks.Pipeline({ ...
-            patworks.preprocessing.SavGol(Window=11,PolyOrder=2), ...
-            patworks.preprocessing.StandardScaler(WithStd=false), ...
-            patworks.regression.PLS(NumComponents=counts(k))});
-        cv = patworks.modelSelection.crossValidate(templates{k}, ...
-            d.Cal.Noisy,d.Cal.y,FoldIDs=d.Cal.FoldIDs,Groups=d.Cal.Groups, ...
-            Scoring="rmse",Aggregation="pooled");
-        predictions{k} = cv.OutOfFoldPredictions;
-        errors(k) = cv.PooledScore;
-        % @end
-    end
+        "Each fold refits the smoother and centering on its training scans, then scores PLS with two and four components.");
+    % @demo 2
+    recipe = @(~) patworks.Pipeline({ ...
+        patworks.preprocessing.SavGol(Window=11,PolyOrder=2), ...
+        patworks.preprocessing.MeanCenter()});
+    search = patworks.modelSelection.plsPathSearch(recipe,struct('Name',"SG11 + MC"),[2 4], ...
+        cal.X,cal.Y,FoldIDs=d.Cal.FoldIDs,Groups=d.Cal.Groups, ...
+        Scoring="rmse",Aggregation="pooled");
+    fitted = search.BestEstimator;
+    % @end
+    counts = reshape(search.Results.NumComponents,1,[]);
+    errors = reshape(search.Results.SelectionScore,1,[]);
     candidates = table(counts.',errors.',VariableNames=["Components","CalibrationCVRMSE"]);
-    [~,best] = min(errors);
     demoSupport.observe(options.PauseBetweenSteps,candidates);
-    selection = gobjects(0);
+    figures = gobjects(1,0);
     if options.CreateFigures
-        selection = plotComponentChoice(counts,errors,best,options.Visible);
-        demoSupport.observe(options.PauseBetweenSteps,selection);
+        % @demo 2
+        curve = patworks.plot.cvCurve(search, cal, Visible=options.Visible);
+        % @end
+        figures = curve.Figure;
+        demoSupport.observe(options.PauseBetweenSteps,curve.Figure);
     end
-    fitted = templates{best}.fit(d.Cal.Noisy,d.Cal.y);
 
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Reveal the untouched test groups", ...
         "Compare the fit, the pooled out-of-fold predictions used for tuning, and the predictions on new specimens.");
     % @demo 3
-    calPrediction = fitted.predict(d.Cal.Noisy);
-    testPrediction = fitted.predict(d.Test.Noisy);
+    calPrediction = fitted.predict(cal);
+    testPrediction = fitted.predict(test);
     % @end
     calGroups = numel(unique(d.Cal.Groups));
     testGroups = numel(unique(d.Test.Groups));
     % @demo 3
-    [statistics,performance] = demoSupport.calibrationPerformance( ...
-        d.Cal.y,calPrediction,predictions{best},d.Test.y,testPrediction, ...
-        SpecimenCounts=[calGroups calGroups testGroups], ...
-        Visible=options.Visible,CreateFigure=options.CreateFigures);
+    statistics = demoSupport.calibrationPerformance( ...
+        cal.Y,calPrediction,search.BestCV.OutOfFoldPredictions,test.Y,testPrediction, ...
+        SpecimenCounts=[calGroups calGroups testGroups],CreateFigure=false);
     % @end
+    if options.CreateFigures
+        % @demo 3
+        comparison = patworks.plot.predicted(fitted, cal, test, Visible=options.Visible);
+        errorsByLevel = patworks.plot.residuals(fitted, test, Versus="reference", Visible=options.Visible);
+        % @end
+        figures = [figures comparison.Figure errorsByLevel.Figure];
+        demoSupport.observe(options.PauseBetweenSteps,comparison.Figure);
+    end
     scores = statistics.Summary;
-    metrics = struct('ChosenComponents',counts(best), ...
+    metrics = struct('ChosenComponents',search.BestNumComponents, ...
         'CalibrationRMSE',scores.RMSE(1),'SelectedCVRMSE',scores.RMSE(2), ...
         'TestRMSE',scores.RMSE(3),'TestBias',scores.Bias(3),'TestR2',scores.R2(3));
     metrics.CandidateComponents = counts;
     metrics.CalibrationCVRMSE = errors;
-    test = table(d.Test.Groups,d.Test.y,testPrediction, ...
-        testPrediction-d.Test.y,VariableNames=["Specimen","Reference","Prediction","Error"]);
+    testTable = table(d.Test.Groups,test.Y,testPrediction, ...
+        testPrediction-test.Y,VariableNames=["Specimen","Reference","Prediction","Error"]);
     if interactive
-        disp(test);
+        disp(testTable);
         disp(scores);
     end
-    result = demoSupport.result(mfilename,[selection performance],metrics, ...
+    result = demoSupport.result(mfilename,figures,metrics, ...
         'Candidate choice uses grouped calibration folds. New specimen groups are scored after refitting.');
     result.Candidates = candidates;
-    result.TestPredictions = test;
+    result.TestPredictions = testTable;
     result.Model = fitted;
     result.RegressionStatistics = statistics;
 end
 
-function selection = plotComponentChoice(counts,errors,best,visible)
-    selection = demoSupport.newFigure('Grouped CV component choice',Visible=visible);
-    ax = axes(selection);
-    bars = bar(ax,counts,errors,'FaceColor','flat');
-    colors = patworks.plotting.internal.colorMap('tab10');
-    bars.CData = repmat([.65 .69 .73],numel(counts),1);
-    bars.CData(best,:) = colors(1,:);
-    xticks(ax,counts);
-    xlabel(ax,'PLS components'); ylabel(ax,'Pooled grouped RMSECV (simulated units)');
-    title(ax,sprintf('Selected %d PLS components',counts(best)));
-    grid(ax,'on');
+function data = syntheticSpectra(d)
+    % Calibration and test scans of makeSpectra in one SpectralData with Role and Specimen.
+    nCal = size(d.Cal.Noisy,1);
+    nTest = size(d.Test.Noisy,1);
+    roles = [repmat("calibration",nCal,1); repmat("test",nTest,1)];
+    samples = table(roles,[d.Cal.Groups; d.Test.Groups],'VariableNames',{'Role','Specimen'});
+    data = patworks.SpectralData([d.Cal.Noisy; d.Test.Noisy], Axis=d.Axis, ...
+        AxisName="Wavelength", AxisUnits="nm", Y=[d.Cal.y; d.Test.y], ...
+        ResponseNames="Analyte", ResponseUnits="a.u.", Samples=samples, Name="synthetic");
 end

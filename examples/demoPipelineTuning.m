@@ -4,9 +4,9 @@ function result = demoPipelineTuning(options)
     %   the winner and evaluates independent sample groups once. SNV, EMSC,
     %   Savitzky-Golay, Whittaker and native VSN are compared with 2 and 4
     %   PLS components.
-    %   Figures show the candidate scores, selected preprocessing, and
-    %   calibration, CV and test performance. The last figure shows Cook's
-    %   distance and residual versus leverage for calibration scans.
+    %   Figures show the candidate scores, the test scans before and after
+    %   the selected preprocessing, predicted against reference for
+    %   calibration and test, and Cook's distance of the calibration scans.
     %
     %   RESULT = demoPipelineTuning(Visible="off",IncludeVSN=false) hides
     %   figures and excludes the VSN candidate. VSN is included by default
@@ -17,7 +17,7 @@ function result = demoPipelineTuning(options)
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also demoPLSValidation, demoOutlierDiagnostics,
-    %       patworks.modelSelection.gridSearch
+    %       patworks.modelSelection.gridSearch, patworks.plot.distances
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.IncludeVSN (1,1) {mustBeA(options.IncludeVSN,'logical')} = true
@@ -57,15 +57,23 @@ function result = demoPipelineTuning(options)
 
     demoSupport.observe(options.PauseBetweenSteps,selection);
     demoSupport.reviewStep(options.PauseBetweenSteps,4,"Compare calibration, CV and held-out performance", ...
-        "Follow one held-out scan through the fitted preprocessing. Compare in-sample error, pooled out-of-fold error from tuning, and error on new specimens.");
+        "Follow the held-out scans through the fitted preprocessing. Compare in-sample error, pooled out-of-fold error from tuning, and error on new specimens.");
     % @demo 4
-    calPrediction = search.BestEstimator.predict(d.Cal.Observed);
-    predicted = search.BestEstimator.predict(d.Test.Observed);
+    spectra = syntheticSpectra(d);
+    cal = spectra.role("calibration");
+    test = spectra.role("test");
+    best = search.BestEstimator;
+    calPrediction = best.predict(cal);
+    predicted = best.predict(test);
     calGroups = numel(unique(d.Cal.Groups));
     testGroups = numel(unique(d.Test.Groups));
-    [statistics,performance] = demoSupport.calibrationPerformance( ...
-        d.Cal.y,calPrediction,search.BestCV.OutOfFoldPredictions,d.Test.y,predicted, ...
-        SpecimenCounts=[calGroups calGroups testGroups],Visible=options.Visible);
+    statistics = demoSupport.calibrationPerformance( ...
+        cal.Y,calPrediction,search.BestCV.OutOfFoldPredictions,test.Y,predicted, ...
+        SpecimenCounts=[calGroups calGroups testGroups],CreateFigure=false);
+    prefix = preprocessingOf(best);
+    stages = patworks.plot.preprocessing(prefix, test, Steps=[0 numel(prefix.Steps)], ...
+        Visible=options.Visible);
+    performance = patworks.plot.predicted(best, cal, test, Visible=options.Visible);
     % @end
     scores = statistics.Summary;
     metrics = struct('CandidateCount',numel(candidates),'BestIndex',search.BestIndex, ...
@@ -78,18 +86,15 @@ function result = demoPipelineTuning(options)
         metrics.PLSFitCalls = search.Work.PLSFitCalls;
         metrics.PreprocessingFitCalls = search.Work.PreprocessingFitCalls;
     end
-    preprocessing = plotPreprocessing(d,search.BestEstimator,metrics.BestParameters,options.Visible);
-    demoSupport.observe(options.PauseBetweenSteps,performance);
+    demoSupport.observe(options.PauseBetweenSteps,scores);
+    demoSupport.observe(options.PauseBetweenSteps,performance.Figure);
     demoSupport.reviewStep(options.PauseBetweenSteps,5,"Inspect Cook's distance on the calibration scans", ...
         "Check which scans influence the regression on its fitted PLS scores. Inspect their residuals and leverage before deciding what to investigate.");
     % @demo 5
-    influence = patworks.plotting.RegressionInfluencePlot( ...
-        search.BestEstimator,d.Cal.Observed,d.Cal.y,Components=metrics.BestParameters.Components, ...
-        SampleIDs="Specimen "+string(d.Cal.Groups));
-    cook = influence.show(Visible=options.Visible);
+    influence = patworks.plot.distances(best, cal, Statistic="cooks", Visible=options.Visible);
     % @end
-    cook.Name = "Calibration Cook's distance and leverage";
-    result = demoSupport.result(mfilename,[selection preprocessing performance cook],metrics, ...
+    figures = [selection stages.Figure performance.Figure influence.Figure];
+    result = demoSupport.result(mfilename,figures,metrics, ...
         'Identical grouped splits compare preprocessing choices. Component paths reuse fitted preprocessing only within the same fold. Test groups are evaluated after refitting; the synthetic winner is not a universal method recommendation.');
     result.Search = search;
     result.RegressionStatistics = statistics;
@@ -132,34 +137,24 @@ function fig = plotSelection(candidates,search,numFolds,groups,visible)
     legend(ax,'Location','southoutside','Orientation','horizontal','Box','off');
 end
 
-function fig = plotPreprocessing(d,fitted,parameters,visible)
-    % Component-path search returns preprocessing as a nested pipeline.
-    preprocessing = fitted;
+function prefix = preprocessingOf(fitted)
+    % The fitted preprocessing in front of the PLS step (nested after a component-path search).
     if isa(fitted.Steps{1},'patworks.Pipeline')
-        preprocessing = fitted.Steps{1};
+        prefix = fitted.Steps{1};
+    else
+        prefix = patworks.Pipeline.fromFittedSteps(fitted.Steps(1:end-1));
     end
-    labels = ["Raw spectrum (one held-out scan)", ...
-        preprocessingLabels(parameters),"Mean centering"];
-    fig = demoSupport.newFigure('Selected preprocessing on a held-out scan',Visible=visible);
-    fig.Position(3:4) = [9 6];
-    layout = tiledlayout(fig,numel(labels),1,'TileSpacing','compact','Padding','compact');
-    title(layout,sprintf('Selected pipeline with %d PLS components',parameters.Components));
+end
 
-    for stage = 1:numel(labels)
-        ax = nexttile(layout);
-        transformed = preprocessing.transformThrough(d.Test.Observed(1,:),stage-1);
-        plot(ax,d.Axis,transformed,'LineWidth',1.3);
-        xlim(ax,[d.Axis(1) d.Axis(end)]);
-        title(ax,labels(stage));
-        ylabel(ax,'Signal (a.u.)');
-        grid(ax,'on');
-        if stage < numel(labels)
-            ax.XTickLabel = [];
-        else
-            xlabel(ax,'Wavelength (nm)');
-        end
-    end
-
+function data = syntheticSpectra(d)
+    % Observed calibration and test scans of makeSpectra in one SpectralData (Role, Specimen).
+    nCal = size(d.Cal.Observed,1);
+    nTest = size(d.Test.Observed,1);
+    roles = [repmat("calibration",nCal,1); repmat("test",nTest,1)];
+    samples = table(roles,[d.Cal.Groups; d.Test.Groups],'VariableNames',{'Role','Specimen'});
+    data = patworks.SpectralData([d.Cal.Observed; d.Test.Observed], Axis=d.Axis, ...
+        AxisName="Wavelength", AxisUnits="nm", Y=[d.Cal.y; d.Test.y], ...
+        ResponseNames="Analyte", ResponseUnits="a.u.", Samples=samples, Name="synthetic");
 end
 
 function labels = preprocessingLabels(settings)

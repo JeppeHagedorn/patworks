@@ -7,7 +7,8 @@ function result = demoPCAInspection(options)
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
-    %   See also demoPLSValidation, patworks.inspector.PCAInspector
+    %   See also demoPLSValidation, patworks.inspector.PCAInspector,
+    %       patworks.plot.scores
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -15,56 +16,62 @@ function result = demoPCAInspection(options)
     demoSupport.reviewStep(options.PauseBetweenSteps,1,"Inspect fitted preprocessing and full-SVD PCA", ...
         "Look for spectral regions that change together across the raw scans. Where would you expect the first two loading profiles to have structure?");
     % @demo 1
-    d = demoSupport.makeSpectra();
-    inputFigure = demoSupport.plotInput(d.Axis,d.Cal.Noisy(1:4,:), ...
-        "Raw calibration scans before projection","Wavelength (nm)","Intensity (a.u.)",options.Visible);
+    spectra = syntheticSpectra(demoSupport.makeSpectra());
+    cal = spectra.role("calibration");
+    test = spectra.role("test");
+    raw = patworks.plot.spectra(cal, YLabel="Intensity (a.u.)", ...
+        Title="Raw calibration scans before projection", Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(options.PauseBetweenSteps,raw.Figure);
+
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Inspect the projection and loading profiles", ...
-        "Compare held-out scores, retained loadings, explained variance, and transformed spectra.");
+        "Fit on calibration scans only, then project the test scans through the stored smoothing, centering and loadings.");
     % @demo 2
     template = patworks.Pipeline({ ...
         patworks.preprocessing.SavGol(Window=11,PolyOrder=2), ...
-        patworks.preprocessing.StandardScaler(WithStd=false), ...
+        patworks.preprocessing.MeanCenter(), ...
         patworks.decomposition.PCA(NumComponents=2)});
-    fitted = template.fit(d.Cal.Noisy);
-    inspector = patworks.inspector.PCAInspector(fitted,d.Cal.Noisy,d.Cal.y, ...
-        XTest=d.Test.Noisy,YTest=d.Test.y,XAxis=d.Axis);
+    fitted = template.fit(cal);
+    scores = patworks.plot.scores(fitted, spectra, ColorBy="role", Visible=options.Visible);
+    loadings = patworks.plot.loadings(fitted, cal, Visible=options.Visible);
+    scree = patworks.plot.scree(fitted, Visible=options.Visible);
     % @end
+    demoSupport.observe(options.PauseBetweenSteps,scores.Figure);
+
+    demoSupport.reviewStep(options.PauseBetweenSteps,3,"Check that the inspectors reuse the fitted state", ...
+        "The inspectors read the stored steps; they never refit them on the test scans.");
+    % @demo 3
+    inspector = patworks.inspector.PCAInspector(fitted,cal.X,cal.Y, ...
+        XTest=test.X,YTest=test.Y,XAxis=cal.Axis);
     preprocessing = patworks.inspector.PreprocessingInspector( ...
-        fitted,d.Cal.Noisy,d.Cal.y,XTest=d.Test.Noisy,YTest=d.Test.y,XAxis=d.Axis);
-    % @demo 2
-    trainScores = inspector.getScores('train');
+        fitted,cal.X,cal.Y,XTest=test.X,YTest=test.Y,XAxis=cal.Axis);
     testScores = inspector.getScores('test');
-    loadings = inspector.getLoadings([1 2]);
     variance = inspector.getExplainedVarianceRatio();
     steps = preprocessing.getStepData('test');
+    stages = patworks.plot.preprocessing(fitted, test, Steps=1:2, Visible=options.Visible);
     % @end
-    f = demoSupport.newFigure('PCA and fitted preprocessing',Visible=options.Visible);
-    f.Position(4) = 7;
-    layout = tiledlayout(f,2,2,'TileSpacing','compact');
-    ax = nexttile(layout); scatter(ax,trainScores(:,1),trainScores(:,2),30,'filled');
-    hold(ax,'on'); scatter(ax,testScores(:,1),testScores(:,2),45,'s','filled');
-    xlabel(ax,'PC1 score'); ylabel(ax,'PC2 score'); title(ax,'Held-out projection');
-    legend(ax,{'Calibration','Test'},'Location','best');
-    ax = nexttile(layout); plot(ax,d.Axis,loadings);
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Loading'); title(ax,'Retained loadings');
-    legend(ax,{'PC1','PC2'},'Location','best');
-    ax = nexttile(layout); bar(ax,100*variance); xlabel(ax,'Component');
-    ylabel(ax,'Explained variance (%)'); title(ax,'Ratios need not sum to 100%');
-    ax = nexttile(layout); hold(ax,'on');
-    for k=1:numel(steps)
-        plot(ax,steps(k).XAxis,steps(k).X(1,:),'DisplayName',steps(k).Name);
-    end
-    xlabel(ax,'Wavelength (nm)'); ylabel(ax,'Step-dependent units');
-    title(ax,'Cumulative preprocessing: test row');
-    legend(ax,'show','Location','best','Interpreter','none');
+    % The inspector and the scores plot must project the test scans identically.
+    plotted = scores.Data(spectra.Samples.Role=="test",2:3);
+    projectionAgreement = max(abs(testScores-table2array(plotted)),[],'all');
+
     metrics = struct('RetainedVariancePercent',100*sum(variance), ...
-        'TestRows',size(testScores,1),'PreprocessingStages',numel(steps)-1);
-    result = demoSupport.result(mfilename,f,metrics, ...
+        'TestRows',size(testScores,1),'PreprocessingStages',numel(steps)-1, ...
+        'ProjectionAgreement',projectionAgreement);
+    figures = [raw.Figure scores.Figure loadings.Figure scree.Figure stages.Figure];
+    result = demoSupport.result(mfilename,figures,metrics, ...
         'Inspectors retain fitted state and do not recalibrate it. This demo uses the default centered full-SVD PCA; demoEcosystem demonstrates additional whitening and solver options.');
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
+end
+
+function data = syntheticSpectra(d)
+    % Calibration and test scans of makeSpectra in one SpectralData with a Role column.
+    nCal = size(d.Cal.Noisy,1);
+    nTest = size(d.Test.Noisy,1);
+    roles = [repmat("calibration",nCal,1); repmat("test",nTest,1)];
+    samples = table(roles,'VariableNames',{'Role'});
+    data = patworks.SpectralData([d.Cal.Noisy; d.Test.Noisy], Axis=d.Axis, ...
+        AxisName="Wavelength", AxisUnits="nm", Y=[d.Cal.y; d.Test.y], ...
+        ResponseNames="Analyte", ResponseUnits="a.u.", Samples=samples, Name="synthetic");
 end
