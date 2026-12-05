@@ -78,11 +78,13 @@ classdef MatlabEstimator
             %   See also predict, score
             arguments
                 obj (1,1) patworks.compose.MatlabEstimator
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.Metadata (1,1) ...
                     {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            mustBeFinite(X);
             requireToolbox();
             X = patworks.internal.matrix(X);
             if size(X,1)<2
@@ -149,10 +151,12 @@ classdef MatlabEstimator
             %   See also fit, score
             arguments
                 obj (1,1) patworks.compose.MatlabEstimator
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) ...
                     {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
+            mustBeFinite(X);
             if ~obj.IsFitted
                 error('patworks:NotFitted','Fit and retain the model first.');
             end
@@ -181,13 +185,18 @@ classdef MatlabEstimator
             %   See also patworks.metrics.r2, patworks.metrics.accuracy
             arguments
                 obj (1,1) patworks.compose.MatlabEstimator
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.SampleWeights = []
                 options.Metadata (1,1) ...
                     {mustBeA(options.Metadata,'struct')} = struct()
             end
-            prediction = obj.predict(X,Metadata=options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            mustBeFinite(X);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            prediction = obj.predict(X,Metadata=metadata);
             if obj.Task=="regression"
                 truth = regressionTarget(y,size(X,1));
                 value = patworks.metrics.r2(truth,prediction, ...

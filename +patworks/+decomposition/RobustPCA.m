@@ -85,6 +85,7 @@ classdef RobustPCA < patworks.Transformer
 
         function data = diagnostics(obj, X)
             %DIAGNOSTICS - Evaluate calibration score and orthogonal distances
+            X = patworks.internal.unwrapData(X);
             X = obj.validateTransformInput(X);
             centered = X - obj.Mean;
             T = centered * obj.XLoadings;

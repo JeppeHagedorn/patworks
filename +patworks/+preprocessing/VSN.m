@@ -58,6 +58,7 @@ classdef VSN < patworks.Transformer
 
         function details = diagnostics(obj, X)
             %diagnostics - Report normalization factors with calibrated weights
+            X = patworks.internal.unwrapData(X);
             X = obj.validateTransformInput(X);
             [~, details] = obj.normalizeRows(X);
             details.NumParameters = obj.NumParametersFitted;

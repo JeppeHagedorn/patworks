@@ -83,11 +83,19 @@ classdef PredictionEnsemble
             %FIT - Learn each member and optional out-of-fold global weights
             arguments
                 obj (1,1) patworks.regression.PredictionEnsemble
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata,'struct')} = struct()
             end
+            [X, y, options.Metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            mustBeFinite(X);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            mustBeNumeric(y);
+            mustBeReal(y);
+            mustBeFinite(y);
             X = patworks.internal.matrix(X);
             y = patworks.regression.internal.responseMatrix(y, size(X, 1));
             [static, sample, groups] = patworks.regression.internal.WorkflowMetadata.partition( ...
@@ -145,9 +153,11 @@ classdef PredictionEnsemble
             %predictMembers - Return each fitted member's numeric predictions
             arguments
                 obj (1,1) patworks.regression.PredictionEnsemble
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            mustBeFinite(X);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the ensemble and retain the returned value.');
             end
@@ -176,7 +186,8 @@ classdef PredictionEnsemble
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            predictions = obj.predictMembers(X, Metadata=options.Metadata);
+            [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            predictions = obj.predictMembers(X, Metadata=metadata);
             if obj.Method == "median"
                 prediction = median(predictions, 3);
             else
@@ -189,11 +200,15 @@ classdef PredictionEnsemble
             arguments
                 obj (1,1) patworks.regression.PredictionEnsemble
                 X
-                y
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleWeights = []
             end
-            prediction = obj.predict(X, Metadata=options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            prediction = obj.predict(X, Metadata=metadata);
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);
             value = patworks.metrics.r2(y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

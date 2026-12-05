@@ -73,10 +73,16 @@ classdef PLS < patworks.Transformer
             %TRANSFORM - Project predictors and optional responses to scores
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            if nargout > 1
+                [X, y] = patworks.internal.unwrapData(X, y);
+            else
+                X = patworks.internal.unwrapData(X); % stored responses only feed U
+            end
+            mustBeFinite(X);
             X = obj.validateTransformInput(X);
             T = obj.transformCore(X);
             U = [];
@@ -90,12 +96,14 @@ classdef PLS < patworks.Transformer
             %fitTransform - Fit and return latent scores and the fitted value
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            obj = obj.fit(X, y, Metadata=options.Metadata);
-            [T, U] = obj.transform(X, y, Metadata=options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            mustBeFinite(X);
+            obj = obj.fit(X, y, Metadata=metadata);
+            [T, U] = obj.transform(X, y, Metadata=metadata);
         end
 
         function Y = predict(obj, X, options)
@@ -150,10 +158,12 @@ classdef PLS < patworks.Transformer
             %DIAGNOSTICS - Return scores, predictions, residuals, and regression metrics
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            mustBeFinite(X);
             obj.requireFitted();
             X = obj.validateTransformInput(X);
             T = obj.transformCore(X);

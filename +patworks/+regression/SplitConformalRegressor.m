@@ -57,11 +57,19 @@ classdef SplitConformalRegressor
             %FIT - Split proper training from untouched calibration rows
             arguments
                 obj (1,1) patworks.regression.SplitConformalRegressor
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata,'struct')} = struct()
             end
+            [X, y, options.Metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            mustBeFinite(X);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            mustBeNumeric(y);
+            mustBeReal(y);
+            mustBeFinite(y);
             X = patworks.internal.matrix(X);
             y = patworks.regression.internal.responseMatrix(y, size(X, 1));
             [static, sample, groups] = patworks.regression.internal.WorkflowMetadata.partition( ...
@@ -163,9 +171,11 @@ classdef SplitConformalRegressor
             %PREDICT - Return proper-training point predictions
             arguments
                 obj (1,1) patworks.regression.SplitConformalRegressor
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            mustBeFinite(X);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the conformal model and retain the returned value.');
             end
@@ -182,10 +192,12 @@ classdef SplitConformalRegressor
             %predictInterval - Apply finite-sample calibration scores
             arguments
                 obj (1,1) patworks.regression.SplitConformalRegressor
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Coverage (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Coverage,0),mustBeLessThan(options.Coverage,1)} = obj.Coverage
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            mustBeFinite(X);
             prediction = obj.predict(X, Metadata=options.Metadata);
             rank = ceil((obj.CalibrationCount + 1) * double(options.Coverage));
             if rank > obj.CalibrationCount
@@ -207,11 +219,15 @@ classdef SplitConformalRegressor
             arguments
                 obj (1,1) patworks.regression.SplitConformalRegressor
                 X
-                y
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleWeights = []
             end
-            prediction = obj.predict(X, Metadata=options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            prediction = obj.predict(X, Metadata=metadata);
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);
             value = patworks.metrics.r2(y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

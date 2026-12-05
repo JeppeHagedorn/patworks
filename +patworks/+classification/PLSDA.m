@@ -29,32 +29,38 @@ classdef PLSDA < patworks.regression.PLS
             %TRANSFORM - Return predictor scores and ignore optional labels
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 y = [] %#ok<INUSA>
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            T = transform@patworks.regression.PLS(obj, X, Metadata=options.Metadata);
+            [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            mustBeFinite(X);
+            T = transform@patworks.regression.PLS(obj, X, Metadata=metadata);
         end
 
         function [T, obj] = fitTransform(obj, X, y, options)
             %fitTransform - Fit class labels and return predictor scores
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            obj = obj.fit(X, y, Metadata=options.Metadata);
-            T = obj.transform(X, Metadata=options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            mustBeFinite(X);
+            obj = obj.fit(X, y, Metadata=metadata);
+            T = obj.transform(X, Metadata=metadata);
         end
 
         function labels = predict(obj, X, options)
             %PREDICT - Assign the nearest class centroid in score space
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
+            mustBeFinite(X);
             [~, indices] = min(scoreDistances(obj.transform(X), obj.Centroids), [], 2);
             labels = obj.Classes(indices);
         end
@@ -63,9 +69,11 @@ classdef PLSDA < patworks.regression.PLS
             %predictProba - Return softmax pseudo-probabilities from distances
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
+            mustBeFinite(X);
             probabilities = distancesToProba(scoreDistances(obj.transform(X), obj.Centroids));
         end
 
@@ -73,10 +81,12 @@ classdef PLSDA < patworks.regression.PLS
             %predictClassPath - Classify at every leading component count
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            scores = obj.transform(X, Metadata=options.Metadata);
+            [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            mustBeFinite(X);
+            scores = obj.transform(X, Metadata=metadata);
             n = size(scores, 1);
             counts = obj.NumComponents;
             classes = numel(obj.Classes);
@@ -102,9 +112,11 @@ classdef PLSDA < patworks.regression.PLS
             %decisionFunction - Return confidence scores from class distances
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
+            mustBeFinite(X);
             distances = scoreDistances(obj.transform(X), obj.Centroids);
             scores = distancesToDecision(distances, numel(obj.Classes));
         end
@@ -113,9 +125,14 @@ classdef PLSDA < patworks.regression.PLS
             %SCORE - Calculate classification accuracy
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.SampleWeights = []
+            end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            mustBeFinite(X);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             predicted = obj.predict(X);
             y = validateLabels(y, numel(predicted));
@@ -126,6 +143,20 @@ classdef PLSDA < patworks.regression.PLS
                 correct = string(predicted) == string(y);
             end
             accuracy = sum(weights .* correct) / sum(weights);
+        end
+
+        function data = diagnostics(obj, X, y, options)
+            %DIAGNOSTICS - Return latent scores, predictions and Q residuals
+            %   Class labels stored in a patworks.SpectralData are not used
+            %   as regression targets; pass Y explicitly as before.
+            arguments
+                obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
+                X {patworks.internal.mustBeDataInput}
+                y = []
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
+            end
+            X = patworks.internal.unwrapData(X);
+            data = diagnostics@patworks.regression.PLS(obj, X, y, Metadata=options.Metadata);
         end
 
         function names = getFeatureNamesOut(obj, inputFeatures)

@@ -7,6 +7,8 @@ classdef DomainInvariantPLS
     %   F = M.fit(XSOURCE,Y,XTARGET,Metadata=S,TargetMetadata=T) learns from
     %   labeled source specimens and an unlabeled target adaptation set.
     %   F.predict(XNEW,Domain="target"|"source") predicts on either domain.
+    %   XSOURCE and XTARGET may be patworks.SpectralData; pass Y=[] to use
+    %   the responses stored in XSOURCE.
     %
     %   See also PLS, patworks.adaptation.DirectStandardization
 
@@ -52,6 +54,9 @@ classdef DomainInvariantPLS
                 options.Metadata (1,1) struct = struct()
                 options.TargetMetadata (1,1) struct = struct()
             end
+            [Xsource, y, options.Metadata] = patworks.internal.unwrapData(Xsource, y, options.Metadata);
+            [Xtarget, ~, options.TargetMetadata] = patworks.internal.unwrapData( ...
+                Xtarget, [], options.TargetMetadata);
             if isempty(Xtarget)
                 error('patworks:regression:TransferTarget', ...
                     'Pass a separate unlabeled adaptation matrix as the third fit input.');
@@ -117,6 +122,7 @@ classdef DomainInvariantPLS
                 options.Domain (1,1) string {mustBeMember(options.Domain,["target","source"])} = "target"
                 options.Metadata (1,1) struct = struct()
             end
+            [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the transfer model first.');
             end
@@ -146,7 +152,8 @@ classdef DomainInvariantPLS
                 options.Domain (1,1) string {mustBeMember(options.Domain,["target","source"])} = "target"
                 options.Metadata (1,1) struct = struct()
             end
-            prediction = obj.predict(X, Domain=options.Domain, Metadata=options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            prediction = obj.predict(X, Domain=options.Domain, Metadata=metadata);
             data = struct('Predictions', prediction, 'Domain', options.Domain, ...
                 'Residuals', [], 'Metrics', []);
             if ~isempty(y)

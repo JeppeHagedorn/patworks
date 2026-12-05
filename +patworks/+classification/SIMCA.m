@@ -53,10 +53,12 @@ classdef SIMCA
             %FIT - Fit class-specific PCA and predictive distance limits
             arguments
                 obj
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            mustBeFinite(X);
             X = patworks.internal.matrix(X);
             [classes, codes] = patworks.classification.internal.nativeClassLabels(y, size(X, 1));
             counts = obj.NumComponents;
@@ -99,6 +101,7 @@ classdef SIMCA
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             data = obj.diagnostics(X);
             labels = data.NearestClass;
             if obj.PredictionRule == "strict"
@@ -111,6 +114,7 @@ classdef SIMCA
 
         function data = diagnostics(obj, X)
             %DIAGNOSTICS - Return Q, T2 and open-set class membership
+            X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit SIMCA before prediction.');
             end
@@ -165,8 +169,12 @@ classdef SIMCA
             arguments
                 obj
                 X
-                y
+                y = []
                 options.SampleWeights = []
+            end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.accuracy(string(y(:)), string(obj.predict(X)), ...
                 SampleWeights=options.SampleWeights);

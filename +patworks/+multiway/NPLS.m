@@ -5,6 +5,8 @@ classdef NPLS
     %   by default). Center=true stores training means and restores YMean
     %   on prediction. FeatureShape=[J K] accepts sample-by-J*K matrices in
     %   column-major tensor order for pipeline and cross-validation use.
+    %   With FeatureShape set, X may also be a patworks.SpectralData holding
+    %   that unfolded matrix; Y then defaults to its responses.
     %
     %   Weights maximise covariance under the multilinear restriction of
     %   Bro (1996). Scores are linear in the centred X, so prediction uses a
@@ -96,9 +98,10 @@ classdef NPLS
             arguments
                 obj (1,1) patworks.multiway.NPLS
                 X
-                Y
+                Y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
+            [X, Y, options.Metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
             [sizes, shape, n, p, matrixInput] = inputShape(obj, X);
             Y = responseRows(Y, n);
             q = size(Y, 2);
@@ -179,6 +182,7 @@ classdef NPLS
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             scores = obj.transform(X);
             prediction = scores * obj.ScoreCoefficients + obj.YMean;
             if any(~isfinite(prediction), 'all')
@@ -194,6 +198,7 @@ classdef NPLS
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             matrix = predictionMatrix(obj, X);
             scores = (matrix - obj.Mean) * obj.FeatureWeights;
             if any(~isfinite(scores), 'all')
@@ -207,7 +212,7 @@ classdef NPLS
             arguments
                 obj (1,1) patworks.multiway.NPLS
                 X
-                Y
+                Y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
             obj = obj.fit(X, Y, Metadata=options.Metadata);
@@ -271,6 +276,7 @@ classdef NPLS
                 X
                 Y = []
             end
+            [X, Y] = patworks.internal.unwrapData(X, Y);
             matrix = predictionMatrix(obj, X);
             scores = (matrix - obj.Mean) * obj.FeatureWeights;
             rebuilt = obj.inverseTransform(scores);
@@ -292,8 +298,12 @@ classdef NPLS
             arguments
                 obj (1,1) patworks.multiway.NPLS
                 X
-                Y
+                Y = []
                 options.SampleWeights = []
+            end
+            [X, Y] = patworks.internal.unwrapData(X, Y);
+            if isempty(Y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.r2(Y, obj.predict(X), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

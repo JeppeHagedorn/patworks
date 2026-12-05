@@ -63,6 +63,7 @@ classdef CooksDistance
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
                 options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
             end
+            [X, Y, options.Metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
             X = patworks.internal.matrix(X);
             data = patworks.inspector.regressionInfluence( ...
                 obj.Model, X, Y, Components=obj.Components, ...
@@ -101,6 +102,7 @@ classdef CooksDistance
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = obj.CalibrationMetadata
                 options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = obj.CalibrationSampleMetadata
             end
+            [X, Y, options.Metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the Cook detector first.');
             end

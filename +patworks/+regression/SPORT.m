@@ -51,9 +51,10 @@ classdef SPORT
             arguments
                 obj (1,1) patworks.regression.SPORT
                 X
-                y
+                y = []
                 options.Metadata (1,1) struct = struct()
             end
+            [X, y, options.Metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             X = patworks.internal.matrix(X);
             [n, obj.NumFeaturesIn] = size(X);
             if n < 2
@@ -141,6 +142,7 @@ classdef SPORT
                 X
                 options.Metadata (1,1) struct = struct()
             end
+            [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the SPORT model first.');
             end
@@ -180,7 +182,8 @@ classdef SPORT
                 y = []
                 options.Metadata (1,1) struct = struct()
             end
-            [prediction, contributions] = obj.predict(X, Metadata=options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            [prediction, contributions] = obj.predict(X, Metadata=metadata);
             data = struct('Predictions', prediction, 'Contributions', contributions, ...
                 'Residuals', [], 'Metrics', []);
             if ~isempty(y)
@@ -195,11 +198,15 @@ classdef SPORT
             arguments
                 obj
                 X
-                y
+                y = []
                 options.Metadata (1,1) struct = struct()
                 options.SampleWeights = []
             end
-            prediction = obj.predict(X, Metadata=options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            prediction = obj.predict(X, Metadata=metadata);
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), 1);
             value = patworks.metrics.r2(y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

@@ -74,10 +74,12 @@ classdef SVMDA
             %FIT - Train independent native binary SVMs on supplied rows
             arguments
                 obj
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                y
+                X {patworks.internal.mustBeDataInput}
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            mustBeFinite(X);
             X = double(patworks.internal.matrix(X));
             [n, p] = size(X);
             [classes, codes] = patworks.classification.internal.nativeClassLabels(y, n);
@@ -154,6 +156,7 @@ classdef SVMDA
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             data = obj.diagnostics(X);
             scores = data.Scores;
             [~, index] = max(scores, [], 2);
@@ -167,12 +170,14 @@ classdef SVMDA
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             data = obj.diagnostics(X);
             scores = data.Scores;
         end
 
         function data = diagnostics(obj, X)
             %DIAGNOSTICS - Return pairwise margins and class-voting evidence
+            X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit SVMDA before prediction.');
             end
@@ -231,8 +236,12 @@ classdef SVMDA
             arguments
                 obj
                 X
-                y
+                y = []
                 options.SampleWeights = []
+            end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.accuracy(y, obj.predict(X), SampleWeights=options.SampleWeights);
         end

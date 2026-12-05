@@ -21,6 +21,7 @@ classdef (Abstract) PairedRegressor < patworks.Transformer
                 X
                 options.Metadata (1,1) struct = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             y = obj.transform(X);
         end
     end

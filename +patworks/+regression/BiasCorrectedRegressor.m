@@ -61,11 +61,19 @@ classdef BiasCorrectedRegressor
             %FIT - Estimate output correction while retaining the original calibration
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.BiasCorrectedRegressor')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                Y {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
+                Y = []
                 options.Input {mustBeTextScalar,mustBeMember(options.Input,["predictors","predictions"])} = "predictors"
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            [X, Y, options.Metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
+            mustBeFinite(X);
+            if isempty(Y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            mustBeNumeric(Y);
+            mustBeReal(Y);
+            mustBeFinite(Y);
             X = patworks.internal.matrix(X);
             Y = patworks.internal.matrix(Y);
             if options.Input == "predictors"
@@ -135,9 +143,11 @@ classdef BiasCorrectedRegressor
             %PREDICT - Apply base-model predictions and output correction
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.BiasCorrectedRegressor')}
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            mustBeFinite(X);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the correction using separate reference samples.');
             end
@@ -159,7 +169,8 @@ classdef BiasCorrectedRegressor
                 Y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            prediction = obj.predict(X, Metadata=options.Metadata);
+            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
+            prediction = obj.predict(X, Metadata=metadata);
             data = struct('Predictions', prediction, 'Residuals', [], 'Metrics', []);
             if ~isempty(Y)
                 Y = patworks.regression.internal.responseMatrix(Y, size(prediction, 1), size(prediction, 2));
@@ -173,11 +184,15 @@ classdef BiasCorrectedRegressor
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.BiasCorrectedRegressor')}
                 X
-                Y
+                Y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleWeights = []
             end
-            prediction = obj.predict(X, Metadata=options.Metadata);
+            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
+            if isempty(Y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            prediction = obj.predict(X, Metadata=metadata);
             Y = patworks.regression.internal.responseMatrix(Y, size(prediction, 1), size(prediction, 2));
             value = patworks.metrics.r2(Y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

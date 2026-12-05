@@ -74,6 +74,7 @@ classdef MLPCA
                 X
                 options.StandardDeviations = []
             end
+            X = patworks.internal.unwrapData(X);
             [X, S] = patworks.multiway.internal.checkUncertainMatrix(X, options.StandardDeviations);
             [n, p] = size(X);
             R = obj.NumComponents;
@@ -116,6 +117,7 @@ classdef MLPCA
                 X
                 options.StandardDeviations = []
             end
+            X = patworks.internal.unwrapData(X);
             patworks.multiway.internal.TensorOps.requireFitted(obj.IsFitted, "MLPCA");
             [X, S] = patworks.multiway.internal.checkUncertainMatrix(X, options.StandardDeviations);
             if size(X, 2) ~= obj.NumFeaturesIn
@@ -180,6 +182,7 @@ classdef MLPCA
                 X
                 options.StandardDeviations = []
             end
+            X = patworks.internal.unwrapData(X);
             [scores, details] = obj.transform(X, StandardDeviations=options.StandardDeviations);
             reconstructed = obj.inverseTransform(scores);
             [X, deviations] = patworks.multiway.internal.checkUncertainMatrix(X, options.StandardDeviations);

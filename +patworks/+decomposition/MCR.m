@@ -85,6 +85,9 @@ classdef MCR
                 error('patworks:regression:UnexpectedResponses', ...
                     'MCR fits a predictor block without response targets.');
             end
+            % Responses stored in a SpectralData are ignored: MCR resolves the
+            % spectra alone.
+            X = patworks.internal.unwrapData(X);
             X = patworks.internal.matrix(X);
             obj.IsFitted = false;
             if obj.NumComponents >= min(size(X))
@@ -143,12 +146,14 @@ classdef MCR
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             data = obj.diagnostics(X);
             C = data.Concentrations;
         end
 
         function data = diagnostics(obj, X)
             %DIAGNOSTICS - Calculate held-out concentration and residual data
+            X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the MCR model first.');
             end
@@ -179,8 +184,12 @@ classdef MCR
             arguments
                 obj
                 X
-                C
+                C = []
                 options.SampleWeights = []
+            end
+            [X, C] = patworks.internal.unwrapData(X, C);
+            if isempty(C)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.r2(C, obj.predict(X), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

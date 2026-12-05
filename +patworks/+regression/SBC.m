@@ -78,6 +78,9 @@ classdef SBC
                 error('patworks:regression:NoiseCalibrationOnly', ...
                     'Supply noise spectra without analyte-varying concentration targets.');
             end
+            % Responses stored in a SpectralData are ignored: SBC calibrates
+            % on noise spectra only.
+            X = patworks.internal.unwrapData(X);
             X = patworks.internal.matrix(X);
             [n, p] = size(X);
             g = obj.AnalyteSpectrum;
@@ -196,6 +199,7 @@ classdef SBC
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit noise calibration before prediction.');
             end
@@ -217,6 +221,7 @@ classdef SBC
                 X
                 y = []
             end
+            [X, y] = patworks.internal.unwrapData(X, y);
             [prediction, data] = obj.predict(X);
             data.Prediction = prediction;
             data.Residuals = [];
@@ -233,8 +238,12 @@ classdef SBC
             arguments
                 obj
                 X
-                y
+                y = []
                 options.SampleWeights = []
+            end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.r2(y, obj.predict(X), SampleWeights=options.SampleWeights);
         end

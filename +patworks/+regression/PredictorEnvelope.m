@@ -34,6 +34,7 @@ classdef PredictorEnvelope < patworks.Transformer
                 X
                 options.Metadata (1,1) struct = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             X = obj.validateTransformInput(X);
             y = obj.Intercept + (X - obj.Center) * obj.Coefficients;
         end

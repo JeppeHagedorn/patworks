@@ -117,7 +117,8 @@ classdef RotatedPredictor
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
-            value = obj.BaseModel.predict(X, Metadata=options.Metadata);
+            [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            value = obj.BaseModel.predict(X, Metadata=metadata);
         end
 
         function value = score(obj, X, y, options)
@@ -125,8 +126,12 @@ classdef RotatedPredictor
             arguments
                 obj
                 X
-                y
+                y = []
                 options.SampleWeights = []
+            end
+            [X, y] = patworks.internal.unwrapData(X, y);
+            if isempty(y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = obj.BaseModel.score(X, y, SampleWeights=options.SampleWeights);
         end
@@ -139,12 +144,17 @@ classdef RotatedPredictor
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
+            if nargout > 1
+                [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            else
+                [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            end
             U = [];
             if obj.BaseKind == "pls" && ~isempty(y)
-                [original, U] = obj.BaseModel.transform(X, y, Metadata=options.Metadata);
+                [original, U] = obj.BaseModel.transform(X, y, Metadata=metadata);
                 U = double(U) * obj.RotationMatrix;
             else
-                original = obj.BaseModel.transform(X, Metadata=options.Metadata);
+                original = obj.BaseModel.transform(X, Metadata=metadata);
             end
             T = double(original) * obj.RotationMatrix;
         end
@@ -198,6 +208,7 @@ classdef RotatedPredictor
 
         function data = diagnostics(obj, X)
             %DIAGNOSTICS - Return unchanged Q and covariance-correct score T2
+            X = patworks.internal.unwrapData(X);
             data = patworks.decomposition.internal.latentDiagnostics(obj, X);
         end
     end

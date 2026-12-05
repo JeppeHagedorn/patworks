@@ -72,6 +72,7 @@ classdef RotatedPCA < patworks.Transformer
 
         function data = diagnostics(obj, X)
             %DIAGNOSTICS - Return covariance-correct T2 and reconstruction Q
+            X = patworks.internal.unwrapData(X);
             data = patworks.decomposition.internal.latentDiagnostics(obj, X);
         end
 

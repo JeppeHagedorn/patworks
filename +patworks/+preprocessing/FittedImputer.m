@@ -36,6 +36,7 @@ classdef FittedImputer < patworks.Transformer
                 y = [] %#ok<INUSA>
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             X = patworks.preprocessing.internal.missingMatrix(X);
             nFeatures = size(X, 2);
             obj.IsFitted = false;
@@ -66,8 +67,9 @@ classdef FittedImputer < patworks.Transformer
             arguments
                 obj
                 X
-                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct() %#ok<INUSA>
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
+            [X, ~, metadata, source] = patworks.internal.unwrapData(X, [], options.Metadata);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the imputer first.');
             end
@@ -77,6 +79,7 @@ classdef FittedImputer < patworks.Transformer
                     'Input width must match the calibrated imputer.');
             end
             Y = obj.transformCore(X);
+            Y = patworks.internal.wrapOutput(Y, source, metadata);
         end
 
         function [Y, obj] = fitTransform(obj, X, y, options)

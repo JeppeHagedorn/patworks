@@ -31,9 +31,10 @@ classdef MLR < patworks.regression.internal.LinearRegressor
             arguments
                 obj
                 X
-                Y
+                Y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            [X, Y] = patworks.internal.unwrapData(X, Y);
             [obj, Z, Yc] = obj.prepareCalibration(X, Y);
             [B, obj.Rank] = patworks.regression.internal.linearSolve(Z, Yc);
             obj = obj.finalizeCalibration(B, obj.NumTargets);

@@ -96,6 +96,7 @@ classdef SparsePCA < patworks.Transformer
 
         function data = diagnostics(obj, X)
             %DIAGNOSTICS - Return reconstruction residuals and full-metric T2
+            X = patworks.internal.unwrapData(X);
             data = patworks.decomposition.internal.latentDiagnostics(obj, X);
         end
 

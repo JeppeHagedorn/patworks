@@ -81,6 +81,7 @@ classdef RobustPLS < patworks.Transformer
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             X = obj.validateTransformInput(X);
             Y = (X - obj.XMean) * obj.Coef' + obj.YMean;
         end
@@ -90,8 +91,12 @@ classdef RobustPLS < patworks.Transformer
             arguments
                 obj
                 X
-                Y
+                Y = []
                 options.SampleWeights = []
+            end
+            [X, Y] = patworks.internal.unwrapData(X, Y);
+            if isempty(Y)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.r2(Y, obj.predict(X), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
@@ -124,6 +129,7 @@ classdef RobustPLS < patworks.Transformer
                 X
                 Y = []
             end
+            [X, Y] = patworks.internal.unwrapData(X, Y);
             X = obj.validateTransformInput(X);
             centered = X - obj.XMean;
             T = centered * obj.XRotations;

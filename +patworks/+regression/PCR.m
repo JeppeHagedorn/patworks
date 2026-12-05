@@ -42,9 +42,10 @@ classdef PCR < patworks.regression.internal.LinearRegressor
             arguments
                 obj
                 X
-                Y
+                Y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            [X, Y] = patworks.internal.unwrapData(X, Y);
             [obj, Z, Yc] = obj.prepareCalibration(X, Y);
             [U, S, V] = svd(Z, 'econ');
             singular = diag(S);
@@ -77,6 +78,7 @@ classdef PCR < patworks.regression.internal.LinearRegressor
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            X = patworks.internal.unwrapData(X);
             X = obj.validatePredictors(X);
             T = ((X - obj.XMean) ./ obj.XScale) * obj.XLoadings;
         end
@@ -89,10 +91,11 @@ classdef PCR < patworks.regression.internal.LinearRegressor
             arguments
                 obj
                 X
-                Y
+                Y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            obj = obj.fit(X, Y, Metadata=options.Metadata);
+            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
+            obj = obj.fit(X, Y, Metadata=metadata);
             T = obj.XScores;
         end
     end

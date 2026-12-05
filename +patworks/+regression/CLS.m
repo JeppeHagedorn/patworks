@@ -61,6 +61,12 @@ classdef CLS
                 C = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            if isempty(obj.PureSpectra)
+                [X, C, options.Metadata] = patworks.internal.unwrapData(X, C, options.Metadata);
+            else
+                % A fixed library ignores responses stored in a SpectralData.
+                [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            end
             X = patworks.internal.matrix(X);
             obj.IsFitted = false;
             constrainedS = ismember(obj.Algorithm, ["snnls", "nnls"]);
@@ -139,7 +145,8 @@ classdef CLS
                 X
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            details = obj.diagnostics(X, Metadata=options.Metadata);
+            [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
+            details = obj.diagnostics(X, Metadata=metadata);
             C = details.Concentrations;
         end
 
@@ -151,6 +158,7 @@ classdef CLS
                 C_ref = []
                 options.Metadata (1,1) struct = struct()
             end
+            [X, C_ref, options.Metadata] = patworks.internal.unwrapData(X, C_ref, options.Metadata);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the CLS model first.');
             end
@@ -219,11 +227,15 @@ classdef CLS
             arguments
                 obj
                 X
-                C
+                C = []
                 options.SampleWeights = []
                 options.Metadata (1,1) struct = struct()
             end
-            value = patworks.metrics.r2(C, obj.predict(X, Metadata=options.Metadata), ...
+            [X, C, metadata] = patworks.internal.unwrapData(X, C, options.Metadata);
+            if isempty(C)
+                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+            end
+            value = patworks.metrics.r2(C, obj.predict(X, Metadata=metadata), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
         end
     end

@@ -42,10 +42,12 @@ classdef (Abstract) ModelResiduals
             %FIT - Calibrate an outlier threshold around an existing model
             arguments
                 obj (1,1) patworks.outliers.internal.ModelResiduals
-                X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
+            [X, y, options.Metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            mustBeFinite(X);
             X = patworks.internal.matrix(X);
             obj.IsFitted = false;
             [obj.Estimator, obj.Preprocessing] = ...
@@ -87,6 +89,7 @@ classdef (Abstract) ModelResiduals
                 options.Validate (1,1) {mustBeA(options.Validate, 'logical')} = true
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
+            [X, y, options.Metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             obj.requireFitted();
             if options.Validate
                 X = patworks.internal.matrix(X);

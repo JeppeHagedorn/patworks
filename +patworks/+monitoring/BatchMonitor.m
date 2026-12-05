@@ -70,9 +70,11 @@ classdef BatchMonitor
             %   FITTED = FIT(OBJ,X,Metadata=M) retains the fitted value.
             arguments
                 obj (1,1) patworks.monitoring.BatchMonitor
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
             end
+            [X,~,options.Metadata]=patworks.internal.unwrapData(X,[],options.Metadata);
+            mustBeFinite(X);
             X=patworks.internal.matrix(X); n=size(X,1);
             if n<2, error('patworks:monitoring:Samples','Calibration needs at least two rows.'); end
             obj.IsFitted=false; obj.NumFeaturesIn=size(X,2); obj.NumSamples=n;
@@ -128,9 +130,11 @@ classdef BatchMonitor
             %   REPORT = COMPARE(OBJ,X,Metadata=M) retains every new row.
             arguments
                 obj (1,1) patworks.monitoring.BatchMonitor
-                X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
             end
+            [X,~,options.Metadata]=patworks.internal.unwrapData(X,[],options.Metadata);
+            mustBeFinite(X);
             if ~obj.IsFitted, error('patworks:NotFitted','Fit the batch monitor first.'); end
             X=patworks.internal.matrix(X); n=size(X,1);
             if size(X,2)~=obj.NumFeaturesIn

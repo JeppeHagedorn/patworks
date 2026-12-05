@@ -96,7 +96,16 @@ classdef MetadataFunctionTransformer < patworks.Transformer
                     error('patworks:NotFitted', ...
                         'Fit the metadata function transformer before using it.');
                 end
-                Y = obj.transformWithContextCore(X, options.Metadata);
+                [X, ~, metadata, source] = patworks.internal.unwrapData(X, [], options.Metadata);
+                Y = obj.transformWithContextCore(X, metadata);
+                if ~isempty(source)
+                    try
+                        metadataOut = obj.transformMetadata(metadata);
+                    catch
+                        metadataOut = struct();
+                    end
+                    Y = patworks.internal.wrapOutput(Y, source, metadataOut);
+                end
             end
         end
 
