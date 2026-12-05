@@ -26,10 +26,12 @@ function output = demoIterativeTargetDetection(options)
     % @demo 1
     [cube,wavelength,library,spectra,fractions] = makeImage(1591);
     names = ["Reference A","Reference B"];
-    inputFigure = demoSupport.plotInput(wavelength,library, ...
-        "The two reference signatures used by the detector","Wavelength (nm)","Reflectance",options.Visible,names);
+    references = patworks.SpectralData(library,Axis=wavelength,AxisName="Wavelength",AxisUnits="nm", ...
+        SampleID=names');
+    inputPlot = patworks.plot.spectra(references,ColorBy="SampleID",YLabel="Reflectance", ...
+        Title="The two reference signatures used by the detector",Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(options.PauseBetweenSteps,inputPlot.Figure);
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Fit the target detector", ...
         "Use the known target library and keep the detector state for the second acquisition.");
     % @demo 2
@@ -61,39 +63,41 @@ function output = demoIterativeTargetDetection(options)
         table(names(:),sum(detected,1).',VariableNames=["Target","PixelsCalledDetected"]));
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Reveal truth, detections and no-calls", ...
         "Compare target maps with the planted masks, then check how the fitted detector scores an independent acquisition.");
-    truthFigure = demoSupport.newFigure('Generated reflectance image',Visible=options.Visible);
-    truthFigure.Position(3:4) = [11 7.5];
-    layout = tiledlayout(truthFigure,2,2,TileSpacing="compact",Padding="compact");
     % @demo 3
-    ax = nexttile(layout);
-    plot(ax,wavelength,spectra.',LineWidth=1.5);
-    xlabel(ax,'Wavelength (nm)');
-    % @end
-    ylabel(ax,'Reflectance');
-    title(ax,'Synthetic spectra');
-    legend(ax,["Background",names,"Unlisted material"],Location="best");
-    grid(ax,'on');
-    labels = [names,"Unlisted material"];
-    for material=1:3
-        ax = nexttile(layout);
-        imagesc(ax,fractions(:,:,material),[0 0.6]);
-        axis(ax,'image');
-        title(ax,labels(material));
-        xlabel(ax,'Pixel column');
-        ylabel(ax,'Pixel row');
-        bar = colorbar(ax);
-        bar.Label.String = 'Planted fraction';
-    end
+    materials = patworks.SpectralData(spectra,Axis=wavelength,AxisName="Wavelength",AxisUnits="nm", ...
+        SampleID=["Background";names';"Unlisted material"]);
+    materialPlot = patworks.plot.spectra(materials,ColorBy="SampleID",YLabel="Reflectance", ...
+        Title="All materials in the image, including the unlisted one",Visible=options.Visible);
     figureA = patworks.plotting.plotTargetDetection(result,Target=1,Visible=options.Visible);
     figureB = patworks.plotting.plotTargetDetection(result,Target=2,Visible=options.Visible);
+    % @end
+    truthFigure = plotPlantedFractions(fractions,[names,"Unlisted material"],options.Visible);
     output = demoSupport.result('demoIterativeTargetDetection', ...
-        [truthFigure figureA figureB],metrics, ...
+        [truthFigure figureA figureB materialPlot.Figure],metrics, ...
         'Joint screening of two synthetic materials against known pixel mixtures.');
-    output.Figures = [output.Figures reshape(inputFigure,1,[])];
+    output.Figures = [output.Figures inputPlot.Figure];
     output.NewAcquisition = newAcquisition;
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(output.Metrics);
     end
+end
+
+function fig = plotPlantedFractions(fractions,labels,visible)
+    % The planted truth is three images side by side on one colour scale;
+    % no patworks.plot function draws image maps, so draw them directly.
+    fig = demoSupport.newFigure('Planted material fractions',Visible=visible);
+    layout = tiledlayout(fig,1,3,TileSpacing="compact",Padding="compact");
+    title(layout,'Planted material fractions','FontWeight','bold');
+    for material = 1:3
+        ax = nexttile(layout);
+        imagesc(ax,fractions(:,:,material),[0 0.6]);
+        axis(ax,'image');
+        title(ax,labels(material),'FontWeight','normal');
+        xlabel(ax,'Pixel column');
+        ylabel(ax,'Pixel row');
+    end
+    scale = colorbar(ax);
+    scale.Label.String = 'Planted fraction';
 end
 
 function [cube,wavelength,library,spectra,fractions] = makeImage(seed)

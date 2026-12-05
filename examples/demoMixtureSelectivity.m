@@ -1,12 +1,13 @@
 function result = demoMixtureSelectivity(options)
     %demoMixtureSelectivity - Compare mixture fractions and net analyte signal
     %   R = demoMixtureSelectivity compares direct IOT and indirect IOT
-    %   on new synthetic blends with overlapping spectra. A second panel
+    %   on new synthetic blends with overlapping spectra. A third figure
     %   shows the score of each test blend relative to independent blanks.
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
-    %   See also patworks.regression.CLS, patworks.detection.fitNetAnalyteSignal
+    %   See also patworks.regression.CLS, patworks.detection.fitNetAnalyteSignal,
+    %       patworks.plot.predicted
     arguments
         options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -26,10 +27,12 @@ function result = demoMixtureSelectivity(options)
     testFraction = repelem([0;0.025;0.10;0.25;0.50;0.75],4);
     Xtrain = noisy(trainFraction);
     Xtest = noisy(testFraction);
-    inputFigure = demoSupport.plotInput(wavelength,library, ...
-        "Pure component spectra before mixture fitting","Wavelength (nm)","Intensity (a.u.)",options.Visible,["Analyte","Background"]);
+    pure = patworks.SpectralData(library,Axis=wavelength,AxisName="Wavelength",AxisUnits="nm", ...
+        SampleID=["Analyte";"Background"]);
+    inputPlot = patworks.plot.spectra(pure,ColorBy="SampleID",YLabel="Intensity (a.u.)", ...
+        Title="Pure component spectra",Visible=options.Visible);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,inputFigure);
+    demoSupport.observe(options.PauseBetweenSteps,inputPlot.Figure);
     demoSupport.reviewStep(options.PauseBetweenSteps,2,"Fit the mixture and selectivity models", ...
         "Pure spectra support direct CLS. Designed mixtures support an indirect library.");
     % @demo 2
@@ -48,33 +51,43 @@ function result = demoMixtureSelectivity(options)
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Reveal fraction recovery and low-level scores", ...
         "Compare direct and indirect CLS on new blends and interpret NAS relative to independent blank error.");
     % @demo 3
-    a = predict(direct,Xtest);
-    b = predict(indirect,Xtest);
+    blends = patworks.SpectralData(Xtest,Axis=wavelength,AxisName="Wavelength",AxisUnits="nm", ...
+        Y=[testFraction,1-testFraction],ResponseNames=["Analyte fraction","Background fraction"],Name="new blends");
+    directPlot = patworks.plot.predicted(direct,blends,Names="test",Title="Direct IOT on new blends", ...
+        Visible=options.Visible);
+    indirectPlot = patworks.plot.predicted(indirect,blends,Names="test",Title="Indirect IOT on new blends", ...
+        Visible=options.Visible);
     scores = patworks.detection.applyNetAnalyteSignal(nas,Xtest);
     % @end
-    fig = demoSupport.newFigure("Mixture composition and selectivity",Visible=options.Visible);
-    layout = tiledlayout(fig,1,2,'TileSpacing','compact');
-    ax = nexttile(layout);
-    plot(ax,100*testFraction,100*a(:,1),'o','DisplayName','Direct IOT');
-    hold(ax,'on');
-    plot(ax,100*testFraction,100*b(:,1),'+','DisplayName','Indirect IOT');
-    plot(ax,[0 75],[0 75],'--','Color',[.35 .35 .35],'HandleVisibility','off');
-    xlabel(ax,'Known analyte (%)'); ylabel(ax,'Estimated analyte (%)');
-    title(ax,'Held-out mixtures'); grid(ax,'on'); legend(ax,'Location','best');
-    ax = nexttile(layout);
-    plot(ax,100*testFraction,scores.SignalToError,'o'); yline(ax,0,':');
-    xlabel(ax,'Known analyte (%)'); ylabel(ax,'Signal / held-out blank RMS');
-    title(ax,'Net analyte signal per scan'); grid(ax,'on');
+    a = predict(direct,Xtest);
+    b = predict(indirect,Xtest);
+    nasFigure = plotSignalToError(testFraction,scores.SignalToError,options.Visible);
     metrics = struct('TestScans',numel(testFraction), ...
         'DirectRMSEPercentagePoints',100*sqrt(mean((a(:,1)-testFraction).^2)), ...
         'IndirectRMSEPercentagePoints',100*sqrt(mean((b(:,1)-testFraction).^2)), ...
         'BlankRMS',nas.BlankRMS);
-    result = demoSupport.result(mfilename,fig,metrics, ...
+    figures = [directPlot.Figure indirectPlot.Figure nasFigure inputPlot.Figure];
+    result = demoSupport.result(mfilename,figures,metrics, ...
         'The two composition models and NAS score the same generated test blends.');
-    result.Figures = [result.Figures reshape(inputFigure,1,[])];
     result.Predictions = table(testFraction,a(:,1),b(:,1),scores.SignalToError, ...
         'VariableNames',{'KnownFraction','DirectIOT','IndirectIOT','SignalToError'});
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
+end
+
+function fig = plotSignalToError(fraction,signalToError,visible)
+    % Net analyte signal per scan in units of the held-out blank error.
+    % No patworks.plot function shows this detection score, so draw it directly.
+    [fig,ax] = patworks.plotting.setupFigure(FigSize=[8.6 5.0],Visible=visible,Mode="scatter", ...
+        XLabel="Known analyte (%)",YLabel="Signal / held-out blank RMS");
+    hold(ax,'on');
+    colors = patworks.plotting.internal.colorMap('tab10');
+    scatter(ax,100*fraction,signalToError,36,colors(1,:),'o','filled');
+    yline(ax,0,':','Color',[0.5 0.5 0.5]);
+    [~,detail] = title(ax,"Net analyte signal per scan", ...
+        sprintf("NAS · 1 background component · new blends (n = %d)",numel(fraction)));
+    detail.Color = [0.38 0.38 0.38];
+    detail.FontWeight = 'normal';
+    ax.TitleHorizontalAlignment = 'left';
 end

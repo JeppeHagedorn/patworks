@@ -66,33 +66,32 @@ function result=demoSpectralReaders(options)
         isequal(spc.SampleMetadata.SubfileIndex,100+timeOrder) && ...
         isequal(spc.Metadata.SampleIDs,spc.SampleMetadata.SpectrumID);
     palette=patworks.plotting.internal.colorMap('tab10');
-    continuous=patworks.plotting.internal.colorMap('viridis');
+    % Imported matrices become SpectralData so the spectra panels label themselves.
+    ramanData=patworks.SpectralData(raman.X,Axis=raman.Metadata.XAxis,AxisName="Raman shift", ...
+        AxisUnits="cm⁻¹",Y=concentrations(:,1),ResponseNames="Band 1 level",SampleID=raman.Metadata.SampleIDs);
+    opusData=patworks.SpectralData([originalOPUS.X;opus.X],Axis=opus.Metadata.XAxis,AxisName="Wavenumber", ...
+        AxisUnits="cm⁻¹",SampleID=["Block ""a""";"Automatic: ""a_2"""]);
     fig=demoSupport.newFigure('Native spectral readers: files, identities and provenance',Visible=options.Visible);
     set(fig,'Units','pixels','Position',[50 50 1400 850],'DefaultAxesFontSize',11);
     layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
+    patworks.plot.spectra(ramanData,ColorBy="Band 1 level",YLabel="Intensity",Parent=nexttile(layout), ...
+        Title="MRSpectra: two channels × three repetitions", ...
+        Subtitle="Row-major binary order and JSON coordinates are preserved");
     ax=nexttile(layout);hold(ax,'on');
-    colors=continuous(round(linspace(1,size(continuous,1),n)),:);
-    for row=1:n,plot(ax,raman.Metadata.XAxis,raman.X(row,:),'Color',colors(row,:),'LineWidth',1.3);end
-    xlabel(ax,'Generated Raman shift (cm^{-1})');ylabel(ax,'Intensity');
-    title(ax,'MRSpectra: two channels × three repetitions');
-    subtitle(ax,'Row-major binary order and JSON coordinates are preserved');
-    ax=nexttile(layout);hold(ax,'on');
-    scatter(ax,actualOffsets,(1:n)',65,colors,'filled');
+    patworks.plotting.internal.styleAxes(ax);
+    scatter(ax,actualOffsets,(1:n)',65,palette(1,:),'filled');
     plot(ax,actualOffsets,(1:n)','Color',palette(8,:),'LineWidth',.8);
     for row=1:n
         text(ax,actualOffsets(row)+3,row,sprintf('input row %d',spc.Rows(row)), ...
             'FontSize',10,'VerticalAlignment','middle');
     end
     xlim(ax,[-8 195]);ylim(ax,[.5 n+.5]);yticks(ax,1:n);
-    xlabel(ax,'Elapsed from file timestamp (seconds)');ylabel(ax,'Returned row');
-    title(ax,'SPC: SortByTime keeps spectra and identities together');
-    subtitle(ax,"FileTimestamp: "+string(baseTime,'yyyy-MM-dd HH:mm:ss'));
-    ax=nexttile(layout);hold(ax,'on');
-    plot(ax,originalOPUS.Metadata.XAxis,originalOPUS.X,'Color',palette(1,:),'LineWidth',1.4);
-    plot(ax,opus.Metadata.XAxis,opus.X,'Color',palette(2,:),'LineWidth',1.4);
-    xlabel(ax,'Generated wavenumber (cm^{-1})');ylabel(ax,'Signal');
-    title(ax,'OPUS: explicitly choose original or modified block');
-    legend(ax,{'Block="a"','Automatic: "a_2"'},'Location','best');
+    xlabel(ax,'Elapsed from file timestamp (s)');ylabel(ax,'Returned row');
+    [~,detail]=title(ax,'SPC: SortByTime keeps spectra and identities together', ...
+        "FileTimestamp: "+string(baseTime,'yyyy-MM-dd HH:mm:ss'));
+    detail.Color=[.38 .38 .38];detail.FontWeight='normal';ax.TitleHorizontalAlignment='left';
+    patworks.plot.spectra(opusData,ColorBy="SampleID",YLabel="Signal",Parent=nexttile(layout), ...
+        Title="OPUS: explicitly choose original or modified block",Subtitle="Same file, two result blocks");
     ax=nexttile(layout);axis(ax,'off');
     hashes=strings(1,numel(imports));
     for index=1:numel(imports),hashes(index)=imports{index}.Source.SHA256;end
