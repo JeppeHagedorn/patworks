@@ -146,7 +146,7 @@ function h = cvCurve(search, data, options)
             card = card + " " + units;
         end
     end
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="north");
+    graphics.Metrics = patworks.plot.internal.card(ax, card);
 
     if ~isRMSE
         yText = cvName;

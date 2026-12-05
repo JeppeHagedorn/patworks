@@ -116,7 +116,7 @@ function h = residuals(model, data, options)
     units = d.ResponseUnits(r);
     card = "RMSE " + withUnits(rmse, units) + "  ·  Bias " + withUnits(bias, units) + ...
         "  ·  n = " + n;
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
+    graphics.Metrics = patworks.plot.internal.card(ax, card);
     graphics.Legend = [];
     if numel(legendLabels) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...

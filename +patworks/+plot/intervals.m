@@ -149,8 +149,8 @@ function h = intervals(model, data, options)
     if strlength(units) > 0
         widthText = widthText + " " + units;
     end
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, ...
-        [coverageText; widthText + "  ·  n = " + count], Location="southeast");
+    graphics.Metrics = patworks.plot.internal.card(ax, ...
+        [coverageText; widthText + "  ·  n = " + count]);
     graphics.Legend = [];
     if numel(legendLabels) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...

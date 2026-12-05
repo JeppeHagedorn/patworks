@@ -84,7 +84,7 @@ function h = innerRelation(model, data, options)
     end
     card = "Slope " + patworks.plot.internal.formatValue(slope) + "  ·  R² " + ...
         patworks.plot.internal.formatValue(r2);
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
+    graphics.Metrics = patworks.plot.internal.card(ax, card);
 
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)

@@ -100,8 +100,7 @@ function h = predicted(model, data, more, options)
     graphics.Metrics = gobjects(0);
     card = metricsCard(metrics, units, options.Metrics);
     if ~isempty(card)
-        graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, ...
-            Location="auto", Transparent=true);
+        graphics.Metrics = patworks.plot.internal.card(ax, card);
     end
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
