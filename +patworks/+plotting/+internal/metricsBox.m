@@ -4,6 +4,10 @@ function handle = metricsBox(ax,lines,options)
     %   crisp metrics card on AX. Repeated calls with Append=true accumulate
     %   multi-cohort summaries (e.g., Calibration + Test RMSEC/RMSEP/R2/Bias)
     %   into one unified card without overlapping data along the 1:1 line.
+    %
+    %   H = metricsBox(...,Transparent=true) draws the text without a box,
+    %   slightly smaller and in dark grey, so it never hides data drawn
+    %   underneath (combine with Location="auto" to use the emptiest corner).
     arguments
         ax (1,1) {mustBeNonempty}
         lines string
@@ -11,6 +15,7 @@ function handle = metricsBox(ax,lines,options)
             ["auto","southeast","northwest","northeast","southwest","north","south"])} = "southeast"
         options.Append (1,1) logical = false
         options.Tag (1,1) string = "PATworksMetricsBox"
+        options.Transparent (1,1) logical = false
     end
     lines = lines(strlength(strtrim(lines))>0);
     if isempty(lines) || ~isgraphics(ax,'axes')
@@ -81,6 +86,13 @@ function handle = metricsBox(ax,lines,options)
         'PickableParts','none', ...
         'HitTest','off', ...
         'Tag',options.Tag);
+    if options.Transparent
+        handle.BackgroundColor = 'none';
+        handle.EdgeColor = 'none';
+        handle.Margin = 2;
+        handle.FontSize = max(8.5, fontSz - 1);
+        handle.Color = [0.24 0.27 0.31];
+    end
 end
 
 function corner = activeLegendCorner(ax)

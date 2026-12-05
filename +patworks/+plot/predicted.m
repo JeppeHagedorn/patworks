@@ -14,6 +14,10 @@ function h = predicted(model, data, more, options)
     %
     %   Options:
     %       Response - which response to plot (default 1)
+    %       Metrics  - "full" (default; two lines per set), "compact" (RMSE,
+    %                  R², bias on one line) or "none". The card is
+    %                  transparent and placed in the emptiest corner; all
+    %                  numbers are also in H.Info.Metrics.
     %       Names    - names for the sets (default: role, or "Set 1", "Set 2")
     %       Title, Subtitle, Parent, Visible
     %
@@ -30,6 +34,7 @@ function h = predicted(model, data, more, options)
         data
         more = []
         options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Metrics (1,1) string {mustBeMember(options.Metrics, ["full","compact","none"])} = "full"
         options.Names (1,:) string = strings(1, 0)
         options.Title (1,1) string = "Predicted vs reference"
         options.Subtitle (1,1) string = missing
@@ -87,21 +92,16 @@ function h = predicted(model, data, more, options)
     xlim(ax, limits); ylim(ax, limits);
     daspect(ax, [1 1 1]);
 
-    % Two lines per set keep two sets within the four-line card limit.
-    card = strings(2 * height(metrics), 1);
-    fmt = @(v) patworks.plot.internal.formatValue(v);
-    withUnits = @(v) fmt(v) + unitSuffix(units);
-    for k = 1:height(metrics)
-        card(2*k - 1) = sprintf("%s %s  ·  SEP %s  ·  Bias %s", metrics.Metric(k), ...
-            withUnits(metrics.RMSE(k)), withUnits(metrics.SEP(k)), withUnits(metrics.Bias(k)));
-        card(2*k) = sprintf("   R² %s  ·  Slope %s  ·  Syx %s", fmt(metrics.R2(k)), ...
-            fmt(metrics.Slope(k)), withUnits(metrics.Syx(k)));
-    end
-    graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, Location="southeast");
     graphics.Legend = [];
     if numel(legendLabels) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
             graphics.Points, cellstr(legendLabels), 'Location', 'northwest');
+    end
+    graphics.Metrics = gobjects(0);
+    card = metricsCard(metrics, units, options.Metrics);
+    if ~isempty(card)
+        graphics.Metrics = patworks.plotting.internal.metricsBox(ax, card, ...
+            Location="auto", Transparent=true);
     end
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
@@ -114,6 +114,27 @@ function h = predicted(model, data, more, options)
         "Reference " + responseText, "Predicted " + responseText);
     info = struct('Metrics', metrics, 'Limits', limits, 'Response', r);
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function card = metricsCard(metrics, units, style)
+    % Full: two lines per set (two sets stay within four lines). Compact: one.
+    card = strings(0, 1);
+    if style == "none"
+        return
+    end
+    fmt = @(v) patworks.plot.internal.formatValue(v);
+    withUnits = @(v) fmt(v) + unitSuffix(units);
+    for k = 1:height(metrics)
+        if style == "compact"
+            card(end+1, 1) = sprintf("%s %s  ·  R² %s  ·  Bias %s", metrics.Metric(k), ...
+                withUnits(metrics.RMSE(k)), fmt(metrics.R2(k)), withUnits(metrics.Bias(k))); %#ok<AGROW>
+        else
+            card(end+1, 1) = sprintf("%s %s  ·  SEP %s  ·  Bias %s", metrics.Metric(k), ...
+                withUnits(metrics.RMSE(k)), withUnits(metrics.SEP(k)), withUnits(metrics.Bias(k))); %#ok<AGROW>
+            card(end+1, 1) = sprintf("   R² %s  ·  Slope %s  ·  Syx %s", fmt(metrics.R2(k)), ...
+                fmt(metrics.Slope(k)), withUnits(metrics.Syx(k))); %#ok<AGROW>
+        end
+    end
 end
 
 function text = unitSuffix(units)

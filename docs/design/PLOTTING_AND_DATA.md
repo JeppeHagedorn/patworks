@@ -123,7 +123,9 @@ The house style (`docs/VISUAL_STYLE.md`) applies, tightened:
   validation keep blue circles, orange squares, green triangles everywhere.
 - **Limits and reference lines:** coral dashed for statistical limits, grey
   dotted for zero and 1:1 lines, never more than two limit lines per plot.
-- **Metrics card** (bottom right, never over data): at most four lines, three
+- **Metrics card**: transparent text (no box), slightly smaller, dark grey,
+  placed in the emptiest corner so it never hides data; `Metrics="compact"`
+  or `"none"` shrink or hide it (numbers stay in `Info`). At most four lines, three
   significant figures, errors in response units. Prediction plots use two
   lines per set: `RMSEP 1.84 mg · SEP 1.80 mg · Bias −0.03 mg` and
   `R² 0.962 · Slope 0.981 · Syx 1.71 mg` (from `predictionMetrics`).

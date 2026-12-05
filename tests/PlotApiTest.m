@@ -142,6 +142,18 @@ classdef PlotApiTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(contains(card, "SEP")) && any(contains(card, "Slope")) && any(contains(card, "Syx")));
         end
 
+        function metricsCardIsTransparentAndOptional(testCase)
+            d = testCase.Data;
+            full = patworks.plot.predicted(testCase.Model, d.role("test"), Visible="off");
+            testCase.verifyEqual(full.Graphics.Metrics.BackgroundColor, 'none');
+            testCase.verifyEqual(full.Graphics.Metrics.EdgeColor, 'none');
+            compact = patworks.plot.predicted(testCase.Model, d.role("test"), Metrics="compact", Visible="off");
+            testCase.verifyEqual(numel(splitlines(string(compact.Graphics.Metrics.String))), 1);
+            none = patworks.plot.predicted(testCase.Model, d.role("test"), Metrics="none", Visible="off");
+            testCase.verifyEmpty(none.Graphics.Metrics);
+            testCase.verifyEqual(height(none.Info.Metrics), 1);
+        end
+
         function predictedSkipsMissingReferences(testCase)
             d = testCase.Data.role("test");
             Y = d.Y; Y(1:3) = NaN;
