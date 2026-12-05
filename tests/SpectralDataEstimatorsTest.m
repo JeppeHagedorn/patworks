@@ -259,11 +259,14 @@ function [actual, expected] = runCase(name)
             expected = {b.predict(X), b.score(X, C)};
         case "MLPCA"
             d = regressionData(); X = d.X;
+            S = 0.05 + 0.01 * abs(X);   % entrywise standard deviations
             template = patworks.multiway.MLPCA(NumComponents=2, NJobs=1);
-            a = template.fit(d); b = template.fit(X);
-            da = a.diagnostics(d); db = b.diagnostics(X);
-            actual = {a.transform(d), template.fitTransform(d), da.Scores, da.WeightedResiduals};
-            expected = {b.transform(X), template.fitTransform(X), db.Scores, db.WeightedResiduals};
+            a = template.fit(d, StandardDeviations=S); b = template.fit(X, StandardDeviations=S);
+            da = a.diagnostics(d, StandardDeviations=S); db = b.diagnostics(X, StandardDeviations=S);
+            actual = {a.transform(d, StandardDeviations=S), ...
+                template.fitTransform(d, StandardDeviations=S), da.Scores, da.WeightedResiduals};
+            expected = {b.transform(X, StandardDeviations=S), ...
+                template.fitTransform(X, StandardDeviations=S), db.Scores, db.WeightedResiduals};
         case "NPLS"
             d = regressionData(); X = d.X; y = d.Y;
             template = patworks.multiway.NPLS(NumComponents=2, FeatureShape=[2 4]);

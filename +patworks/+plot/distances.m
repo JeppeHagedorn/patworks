@@ -29,7 +29,7 @@ function h = distances(model, data, options)
     %       Response    - response for Cook's distance (default 1)
     %       Title, Subtitle, Parent, Visible
     %
-    %   H.Data has one row per bar (SampleID, Row, Value, AboveLimit).
+    %   H.Data has one row per bar (SampleID, RowNumber, Value, AboveLimit).
     %   H.Info holds Statistic, Limit, LimitMethod, NumAbove and
     %   LimitReference.
     %
@@ -126,7 +126,7 @@ function h = distances(model, data, options)
     patworks.plot.internal.finish(ax, titleText, subtitleText, "Sample (row order)", yText);
 
     data = table(string(d.SampleID), rows, values, above, ...
-        'VariableNames', {'SampleID', 'Row', 'Value', 'AboveLimit'});
+        'VariableNames', {'SampleID', 'RowNumber', 'Value', 'AboveLimit'});
     if spec.Kind ~= "none"
         data.Color = spec.Values;
     end

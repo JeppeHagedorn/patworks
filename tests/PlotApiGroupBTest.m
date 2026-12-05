@@ -101,7 +101,7 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             partial = patworks.SpectralData(d.X, Axis=d.Axis, Y=Y, Samples=d.Samples);
             h = patworks.plot.residuals(testCase.Model, partial, Versus="order", Visible="off");
             testCase.verifyEqual(height(h.Data), 8);
-            testCase.verifyEqual(h.Data.Row, [1 3 4 6 7 8 9 10].');
+            testCase.verifyEqual(h.Data.RowNumber, [1 3 4 6 7 8 9 10].');
         end
 
         function blandAltmanBiasAndLimitsOfAgreement(testCase)
@@ -140,7 +140,7 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(grouped.Graphics.Lines), 3);
             testCase.verifyEqual(string(grouped.Graphics.Legend.String), ["1" "2" "3" "Reference"]);
             first = grouped.Data(grouped.Data.Group == "1", :);
-            testCase.verifyEqual(first.Row, (3:3:30).');
+            testCase.verifyEqual(first.RowNumber, (3:3:30).');
             testCase.verifyEqual(grouped.Graphics.Lines(1).XData(:), first.Time);
 
             ordered = patworks.plot.trajectory(testCase.Model, ...
@@ -285,7 +285,7 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             influence = patworks.inspector.regressionInfluence(testCase.Model, cal.X, cal.Y, ...
                 Metadata=cal.metadata());
             testCase.verifyEqual(height(h.Data), 20);
-            testCase.verifyEqual(h.Data.Row, (1:20).');
+            testCase.verifyEqual(h.Data.RowNumber, (1:20).');
             testCase.verifyEqual(h.Data.Value, influence.CooksDistance(:, 1, end), RelTol=1e-10);
             testCase.verifyEqual(h.Info.Limit, 4/20, RelTol=1e-12);
             testCase.verifyEqual(string(h.Axes.Title.String), "Cook's distance");
@@ -305,7 +305,12 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             Xc = testCase.Model.Steps{1}.transform(cal.X);
             residual = Xc - pls.inverseTransform(pls.transform(Xc));
             testCase.verifyEqual(h.Data.CalibrationMean, mean(residual.^2, 1).', AbsTol=1e-12);
-            testCase.verifyTrue(any(abs(h.Info.Top5 - 1100) <= 30));
+            % The spike at 1100 nm stands far above what calibration samples show
+            % there (Top5 can be led by the extrapolated analyte band instead).
+            spike = abs(h.Data.Axis - 1100) <= 20;
+            testCase.verifyGreaterThan(mean(h.Data.Contribution(spike)), ...
+                20 * mean(h.Data.CalibrationMean(spike)));
+            testCase.verifyNumElements(h.Info.Top5, 5);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(string(h.Graphics.Legend.String), ["Sample S25" "Calibration mean"]);
             testCase.verifyEqual(h.Graphics.Reference.Color, ...

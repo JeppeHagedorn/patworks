@@ -20,7 +20,7 @@ function h = residuals(model, data, options)
     %       Response   - which response (default 1)
     %       Title, Subtitle, Parent, Visible
     %
-    %   H.Data has one row per sample (SampleID, Row, X, Reference,
+    %   H.Data has one row per sample (SampleID, RowNumber, X, Reference,
     %   Predicted, Residual, and Color with ColorBy). H.Info holds Versus,
     %   N, RMSE, Bias, SD, Limits ([-2 SD, +2 SD] or empty) and NumOutside.
     %
@@ -126,7 +126,7 @@ function h = residuals(model, data, options)
     patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);
 
     data = table(string(ids), rowNumber, x, reference, prediction, residual, outside, ...
-        'VariableNames', {'SampleID', 'Row', 'X', 'Reference', 'Predicted', 'Residual', 'OutsideLimit'});
+        'VariableNames', {'SampleID', 'RowNumber', 'X', 'Reference', 'Predicted', 'Residual', 'OutsideLimit'});
     if spec.Kind ~= "none"
         data.Color = spec.Values;
     end

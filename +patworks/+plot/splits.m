@@ -18,7 +18,7 @@ function h = splits(plan, data, options)
     %                 training and test of a split (leakage check)
     %       Title, Subtitle, Parent, Visible
     %
-    %   H.Data has one row per drawn column (Position, Row, SampleID,
+    %   H.Data has one row per drawn column (Position, RowNumber, SampleID,
     %   [Group], TestCount and Roles, the 0/1/2/3 codes per split).
     %   H.Info.RoleCodes is the drawn split-by-sample grid.
     %
@@ -154,7 +154,7 @@ function h = splits(plan, data, options)
     patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);
 
     data = table((1:n).', order, ids(order), coverage(order), grid.', ...
-        'VariableNames', {'Position', 'Row', 'SampleID', 'TestCount', 'Roles'});
+        'VariableNames', {'Position', 'RowNumber', 'SampleID', 'TestCount', 'Roles'});
     if ~isempty(groupCode)
         data.Group = groups(groupCode(order));
         data = movevars(data, 'Group', 'After', 'SampleID');

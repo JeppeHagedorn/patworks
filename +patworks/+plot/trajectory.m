@@ -32,7 +32,7 @@ function h = trajectory(model, data, options)
     %       Response       - which response (default 1)
     %       Title, Subtitle, Parent, Visible
     %
-    %   H.Data has one row per sample in drawing order (SampleID, Row,
+    %   H.Data has one row per sample in drawing order (SampleID, RowNumber,
     %   Group, Time, Predicted, Reference, and with a chart EWMA,
     %   LowerLimit, UpperLimit, CUSUMPositive, CUSUMNegative, Alarm).
     %   H.Info holds the groups, the chart settings, Target, ReferenceScale
@@ -138,7 +138,7 @@ function h = trajectory(model, data, options)
         end
         rows{k} = table(string(d.SampleID(members)), members, repmat(groups(k), numel(members), 1), ...
             time(members), prediction(members), reference(members), ...
-            'VariableNames', {'SampleID', 'Row', 'Group', 'Time', 'Predicted', 'Reference'});
+            'VariableNames', {'SampleID', 'RowNumber', 'Group', 'Time', 'Predicted', 'Reference'});
     end
     data = vertcat(rows{~cellfun(@isempty, rows)});
     if ~isempty(graphics.References)
@@ -152,7 +152,7 @@ function h = trajectory(model, data, options)
     graphics.Limits = gobjects(0, 1);
     graphics.Alarms = [];
     if options.Chart ~= "none"
-        [~, where] = ismember(data.Row, chartTable.Row);
+        [~, where] = ismember(data.RowNumber, chartTable.RowNumber);
         data = [data, chartTable(where, 2:end)];
         sortedTime = time(order);
         coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
@@ -169,7 +169,7 @@ function h = trajectory(model, data, options)
         end
         alarm = chartTable.Alarm;
         if any(alarm)
-            alarmRows = chartTable.Row(alarm);
+            alarmRows = chartTable.RowNumber(alarm);
             graphics.Alarms = scatter(ax, time(alarmRows), prediction(alarmRows), ...
                 S.MarkerSize * 2.2, coral, 'o', 'LineWidth', 1.4, ...
                 'DisplayName', upper(options.Chart) + " alarm");
@@ -232,7 +232,7 @@ function result = controlChart(prediction, order, options, n)
     end
     result = table(order, values.EWMA, values.LowerLimit, values.UpperLimit, ...
         values.CUSUMPositive, values.CUSUMNegative, alarm, ...
-        'VariableNames', {'Row', 'EWMA', 'LowerLimit', 'UpperLimit', ...
+        'VariableNames', {'RowNumber', 'EWMA', 'LowerLimit', 'UpperLimit', ...
         'CUSUMPositive', 'CUSUMNegative', 'Alarm'});
     result.Properties.UserData = struct('Target', chart.Target, ...
         'ReferenceScale', chart.ReferenceScale, 'ReferenceCount', chart.CalibrationCount);

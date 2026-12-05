@@ -145,7 +145,7 @@ classdef PlotApiGroupATest < matlab.unittest.TestCase
                 expected(k, s(k).TrainIndices) = 1;
                 expected(k, s(k).TestIndices) = 2;
             end
-            testCase.verifyEqual(h.Info.RoleCodes, expected(:, h.Data.Row));
+            testCase.verifyEqual(h.Info.RoleCodes, expected(:, h.Data.RowNumber));
             testCase.verifyTrue(contains(string(h.Axes.XLabel.String), "Batch"));
 
             cal = d.role("calibration");
