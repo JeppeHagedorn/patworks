@@ -42,11 +42,10 @@ code change and points to the detail you need for specific kinds of change.
   an algorithm with itself.
 - Tag Windows-only tests `Windows`. Tests needing optional toolboxes must
   feature-test and use `assumeTrue`, so the base profile records a skip.
-- **No MATLAB in a cloud session.** Push to `main` and verify as described
-  in `CLAUDE.md` ("Running MATLAB"): CI if a licence token is configured,
-  otherwise ask the owner to run `reportPATworksTests` (optionally with
-  `Name=` for the affected test classes) and paste the summary. Do not report
-  a change as working until a run shows it passing.
+- **No MATLAB in a cloud session.** Push to `main` and read the CI run as
+  described in `CLAUDE.md` ("Running MATLAB"). Do not report a change as
+  working until a CI run (or the owner's `reportPATworksTests`) shows it
+  passing.
 
 ## 4. Finish
 

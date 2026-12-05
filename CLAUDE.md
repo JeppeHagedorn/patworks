@@ -3,8 +3,8 @@
 Native MATLAB R2026b toolbox for chemometrics and process analytical
 technology (PAT): spectral preprocessing, PLS/PCA-family models, leak-free
 validation, method performance, monitoring and interactive diagnostics.
-Version 0.18.0. Personal project of the repository owner. Keep it private:
-nothing here is published.
+Version 0.18.0. Public repository of the owner's personal project. Never commit internal,
+employer or third-party restricted material (see CONTRIBUTING.md).
 
 ## Where things are
 
@@ -51,27 +51,21 @@ changes use the `patworks-dev` skill.
 **Cloud sessions have no MATLAB.** Do not install Octave as a substitute; it
 cannot run this code base.
 
-The repository is private, so GitHub-hosted CI has no MATLAB licence unless a
-MathWorks batch licensing token is stored as the `MLM_LICENSE_TOKEN` secret.
-Without it, `.github/workflows/matlab.yml` skips the MATLAB jobs with a notice.
+The repository is **public**, so MathWorks licenses MATLAB for GitHub Actions
+automatically and every push and pull request runs the full suite
+(`.github/workflows/matlab.yml`: `tools/ciValidate.m`, Windows + Ubuntu, base
+profile; optional-toolbox profiles via `workflow_dispatch` inputs).
 
-Current verification loop (no token):
+Verification loop:
 
 1. Commit and push to `main`.
-2. The owner runs, in MATLAB Online or desktop MATLAB:
-   ```matlab
-   patworks.setup
-   reportPATworksTests                      % full suite, no Return prompts
-   reportPATworksTests(Name="DatasetsTest") % one area
-   ```
-   and pastes the summary (also saved to `artifacts/test-report.txt`).
-3. Fix what the report shows. Never report a change as working before a
-   report or CI run shows it passing.
+2. Find the run: `gh api "repos/JeppeHagedorn/patworks/actions/runs?head_sha=<sha>"`.
+3. Read failures: `gh api repos/JeppeHagedorn/patworks/actions/jobs/<id>/logs`.
+4. Never report a change as working before a CI run (or the owner's run of
+   `reportPATworksTests`) shows it passing.
 
-If the token is configured, every push runs CI (Windows + Ubuntu, base
-profile). Find the run with
-`gh api "repos/JeppeHagedorn/patworks/actions/runs?head_sha=<sha>"` and read
-failures with `gh api repos/JeppeHagedorn/patworks/actions/jobs/<id>/logs`.
+The owner can also run `patworks.setup; reportPATworksTests` in MATLAB Online
+and paste the summary (saved to `artifacts/test-report.txt`).
 
 Local MATLAB tips: iterate with `runtests("tests/<Name>Test.m")`; run full
 gates with `matlab -batch "runPATworksTests"` or `buildtool`. Set

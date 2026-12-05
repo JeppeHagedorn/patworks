@@ -26,24 +26,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Private repositories get no automatic MATLAB licence on GitHub-hosted
-  # runners; a MathWorks batch licensing token (secret MLM_LICENSE_TOKEN) is
-  # required. Without it, skip MATLAB instead of failing every push.
+  # MathWorks licenses MATLAB automatically on GitHub-hosted runners for public
+  # repositories. A private repository needs a batch licensing token (secret
+  # MLM_LICENSE_TOKEN); without one, MATLAB is skipped instead of failing.
   licence:
     name: MATLAB licence available
     runs-on: ubuntu-24.04
     outputs:
       available: ${{ steps.check.outputs.available }}
+      token: ${{ steps.check.outputs.token }}
     steps:
       - id: check
         env:
           TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
-          if [ -n "$TOKEN" ]; then
+          if [ -n "$TOKEN" ]; then echo "token=true" >> "$GITHUB_OUTPUT"; else echo "token=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$TOKEN" ] || [ "$PRIVATE" = "false" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=MATLAB skipped::No MLM_LICENSE_TOKEN secret is set. Run reportPATworksTests in MATLAB instead (see CLAUDE.md)."
+            echo "::notice title=MATLAB skipped::Private repository without an MLM_LICENSE_TOKEN secret. Run reportPATworksTests in MATLAB instead (see CLAUDE.md)."
           fi
 
   validate:
@@ -75,10 +78,22 @@ jobs:
           release: ${{ matrix.release }}
           products: ${{ matrix.profile == 'pct-statistics' && 'Parallel_Computing_Toolbox Statistics_and_Machine_Learning_Toolbox' || matrix.profile == 'pct' && 'Parallel_Computing_Toolbox' || matrix.profile == 'statistics' && 'Statistics_and_Machine_Learning_Toolbox' || '' }}
 
-      - name: Analyze and run every explicit test class
+      - name: Analyze and run every explicit test class (batch licence token)
+        if: needs.licence.outputs.token == 'true'
         uses: matlab-actions/run-command@v2
         env:
           MLM_LICENSE_TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
+        with:
+          command: >-
+            addpath('tools');
+            ciValidate(Profile=getenv('PATWORKS_CI_PROFILE'),
+            Mode=getenv('PATWORKS_CI_MODE'),
+            RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
+            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'));
+
+      - name: Analyze and run every explicit test class (public repository licence)
+        if: needs.licence.outputs.token != 'true'
+        uses: matlab-actions/run-command@v2
         with:
           command: >-
             addpath('tools');
