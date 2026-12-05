@@ -13,6 +13,44 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
     %   Fit with Metadata.XSource containing paired source standards.
     %   Missing source standards give a warned identity transformation.
     %
+    %   OBJ = PiecewiseDirectStandardization(...,SecondWindowLength=M) fits
+    %   double-window PDS (DW-PDS). M is the full, odd width of the second
+    %   window (default 1, which is ordinary PDS). The local regression for
+    %   output variable i is fitted on the transfer standards pooled over
+    %   the neighbouring output variables j = i-(M-1)/2 ... i+(M-1)/2: the
+    %   rows of the stacked problem are the secondary windows
+    %   X(:,j+lo:j+hi) (the same relative offsets lo:hi as the first window
+    %   of variable i) with responses XSource(:,j). Neighbours whose shifted
+    %   window would leave the spectrum are skipped. The coefficients are
+    %   then placed in the first window of i as in ordinary PDS. Pooling
+    %   multiplies the number of regression rows by up to M, which
+    %   stabilizes the local maps when there are few transfer standards and
+    %   assumes the transfer relation varies slowly across M variables.
+    %
+    %   OBJ = PiecewiseDirectStandardization(...,BackgroundCorrection=B)
+    %   chooses whether each local map carries the additive background term
+    %   of Wang, Veltkamp and Kowalski (1991): S1 = S2*F + 1*b', fitted from
+    %   transfer spectra centered on their means, with
+    %   b = mean(S1) - mean(S2)*F. B = true (default) is the behaviour of
+    %   earlier releases, whose local PLS centering already produced this
+    %   term in Bias. B = false fits each local map through the origin
+    %   (uncentered NIPALS PLS1; with Scale=true the predictors are scaled
+    %   by their root mean square) and Bias is zero.
+    %
+    %   References:
+    %       Wang, Y., Veltkamp, D. J. and Kowalski, B. R. (1991).
+    %       Multivariate instrument standardization. Analytical Chemistry,
+    %       63(23), 2750-2756.
+    %       The double-window variant is our own formulation of the
+    %       double-window idea for PDS described by Wise and co-workers
+    %       (Eigenvector Research); no implementation was consulted.
+    %
+    %   Example:
+    %       pds = patworks.adaptation.PiecewiseDirectStandardization( ...
+    %           WindowLength=5, NumComponents=2, SecondWindowLength=3);
+    %       pds = pds.fit(XsecondaryStd, Metadata=struct('XSource', XprimaryStd));
+    %       yHat = primaryModel.predict(pds.transform(Xsecondary));
+    %
     %   PiecewiseDirectStandardization functions:
     %       fit          - Fit one source-variable PLS map per local window
     %       transform    - Apply the local maps and centering biases
@@ -23,6 +61,8 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
     %       NumComponents  - Local PLS component count
     %       Scale          - Whether local PLS uses sample-deviation scaling
     %       Storage        - Dense or packed-band coefficient storage
+    %       SecondWindowLength   - Full width of the DW-PDS pooling window
+    %       BackgroundCorrection - Whether local maps carry a background term
     %       T              - Dense transfer map, empty for band or identity
     %       CoefBand       - Packed coefficients, empty for dense or identity
     %       Bias           - Per-variable bias including local centering
@@ -40,6 +80,8 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
         NumComponents = 2 % Local PLS component count
         Scale = true % Whether local PLS uses sample-deviation scaling
         Storage = "dense" % Dense or packed-band coefficient storage
+        SecondWindowLength = 1 % Full width of the DW-PDS pooling window
+        BackgroundCorrection = true % Whether local maps carry a background term
         T = [] % Dense transfer map, empty for band or identity
         CoefBand = [] % Packed coefficients, empty for dense or identity
         Bias = [] % Per-variable bias including local centering
@@ -62,7 +104,16 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
                 options.Scale (1,1) {mustBeA(options.Scale, 'logical')} = true
                 options.Storage {mustBeTextScalar, ...
                     mustBeMember(options.Storage, ["dense", "band"])} = "dense"
+                options.SecondWindowLength (1,1) {mustBeNumeric, mustBeReal, ...
+                    mustBeFinite, mustBeInteger, mustBePositive} = 1
+                options.BackgroundCorrection (1,1) {mustBeA(options.BackgroundCorrection, 'logical')} = true
             end
+            if mod(options.SecondWindowLength, 2) == 0
+                error('patworks:adaptation:EvenSecondWindow', ...
+                    'SecondWindowLength must be an odd full window width.');
+            end
+            obj.SecondWindowLength = double(options.SecondWindowLength);
+            obj.BackgroundCorrection = options.BackgroundCorrection;
             obj.WindowLength = double(options.WindowLength);
             obj.NumComponents = double(options.NumComponents);
             obj.Scale = options.Scale;
@@ -98,20 +149,36 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
                 obj.CoefBand = zeros(count, 2*obj.WindowLength + 1);
             end
             obj.Bias = zeros(1, count);
+            dense = obj.Storage == "dense";
+            background = obj.BackgroundCorrection;
+            half = (obj.SecondWindowLength - 1)/2;
+            samples = size(X, 1);
+            template = patworks.regression.PLS( ...
+                NumComponents=obj.NumComponents, Scale=obj.Scale);
             for variable = 1:count
                 first = max(1, variable - obj.WindowLength);
                 last = min(count, variable + obj.WindowLength);
-                model = patworks.regression.PLS( ...
-                    NumComponents=obj.NumComponents, Scale=obj.Scale);
-                model = model.fit(X(:, first:last), source(:, variable));
-                coefficients = model.Coef(:);
-                if obj.Storage == "dense"
+                if half == 0
+                    predictors = X(:, first:last);
+                    response = source(:, variable);
+                else
+                    [predictors, response] = pooledWindows(X, source, ...
+                        variable, first - variable, last - variable, half, samples);
+                end
+                if background
+                    model = template.fit(predictors, response);
+                    coefficients = model.Coef(:);
+                    obj.Bias(variable) = model.Intercept(1) - ...
+                        mean(predictors, 1)*coefficients;
+                else
+                    coefficients = patworks.adaptation.internal.uncenteredPLS1( ...
+                        predictors, response, obj.NumComponents, obj.Scale);
+                end
+                if dense
                     obj.T(first:last, variable) = coefficients;
                 else
                     obj.CoefBand(variable, 1:last-first+1) = coefficients.';
                 end
-                obj.Bias(variable) = model.Intercept(1) - ...
-                    mean(X(:, first:last), 1)*coefficients;
             end
             if obj.Storage == "band"
                 obj.InteriorStart = min(obj.WindowLength, count) + 1;
@@ -133,4 +200,15 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
             end
         end
     end
+end
+
+function [predictors, response] = pooledWindows(X, source, variable, lo, hi, half, samples)
+    %pooledWindows - Stack shifted first windows over the DW-PDS second window
+    count = size(X, 2);
+    neighbours = max(1 - lo, variable - half):min(count - hi, variable + half);
+    columns = (lo:hi).' + neighbours;
+    width = hi - lo + 1;
+    blocks = reshape(X(:, columns(:)), samples, width, numel(neighbours));
+    predictors = reshape(permute(blocks, [1 3 2]), [], width);
+    response = reshape(source(:, neighbours), [], 1);
 end

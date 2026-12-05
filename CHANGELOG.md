@@ -11,6 +11,7 @@ All notable changes to **PATworks** are documented in this file.
 - `patworks.datasets.load(name)` returns a study as `SpectralData` with `Role`, `Instrument`, `Batch` and similar columns; `loadStudy` still returns the struct.
 - `reportPATworksTests` runs the suite without input prompts or stopping on failure and writes a compact summary to `artifacts/test-report.txt` (`Name=` filters tests). Intended for MATLAB Online and other interactive sessions.
 - `PATWORKS_DEMO_STEPS` environment variable (`"echo"` or `"off"`) overrides `demoSupport.defaultStepMode` so demo walkthroughs do not pause outside `-batch`.
+- Advanced first-order calibration transfer in `patworks.adaptation`, written from the published papers: `TransferOrthogonalProjection` (TOP; Andrew & Fearn 2004), `DynamicOrthogonalProjection` (DOP with kernel-regression virtual standards; Zeaiter, Roger & Bellon-Maurel 2006) and `CanonicalCorrelationTransfer` (CCA in a reduced PCA space; Fan et al. 2008). `PiecewiseDirectStandardization` gains `SecondWindowLength` (double-window PDS, default 1 = ordinary PDS) and `BackgroundCorrection` (default `true`, the existing local-centering background term of Wang, Veltkamp & Kowalski 1991; `false` fits through-origin local maps). Defaults reproduce earlier PDS results. See [`docs/CALIBRATION_TRANSFER.md`](docs/CALIBRATION_TRANSFER.md).
 
 ### Changed
 - Repository moved to standard SHA-1 Git (history converted; commit IDs changed) so MATLAB Online and standard CI tooling can clone it.

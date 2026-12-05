@@ -15,7 +15,7 @@
 %
 % Spectral Preprocessing, Transfer & Augmentation
 %   patworks.preprocessing          - Unified baseline (AirPLS, ArPLS, AsLS, spline, rubberband), scatter (SNV, RNV, MSC, EMSC, VSN), SavGol/Whittaker/Hampel/ModifiedSinc smoothing & derivatives, scaling/normalization (MeanCenter, StandardScaler, Pareto, PQN), OSC/OPLSFilter/EPO/GLSW orthogonalization, intensity conversion, RangeSelector/IndexSelector, and imputation
-%   patworks.adaptation             - DirectStandardization, PiecewiseDirectStandardization, SpectralSpaceTransform, spectral registration, XAxisInterpolator, and metadata functions (addOffset, subtractReference, divideByReference, scaleByFactor)
+%   patworks.adaptation             - DirectStandardization, PiecewiseDirectStandardization (incl. double-window), SpectralSpaceTransform, CanonicalCorrelationTransfer, TransferOrthogonalProjection (TOP), DynamicOrthogonalProjection (DOP), spectral registration, XAxisInterpolator, and metadata functions (addOffset, subtractReference, divideByReference, scaleByFactor)
 %   patworks.augmentation           - Controlled noise, baseline, scatter, broadening, and shift simulation
 %
 % Decomposition, Modeling & Feature Selection
