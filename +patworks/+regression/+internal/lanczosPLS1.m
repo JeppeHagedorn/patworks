@@ -1,0 +1,138 @@
+function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
+    %lanczosPLS1 - Many PLS1 problems at once by batched Lanczos (Krylov) iteration
+    %   [B, INFO] = lanczosPLS1(MATVEC, S, A, YSCALE, KEEPBASIS) solves M
+    %   independent mean-centred PLS1 problems. Column m of the k-by-M matrix
+    %   S is X_m'y_m of problem m (centred, and scaled when Scale=true), and
+    %   MATVEC(V) applies every problem's X_m'X_m to its own column of the
+    %   k-by-M block V. PLS1 with a components is the a-th Lanczos (Krylov)
+    %   solution of X'X b = X'y started at X'y, so B(:, m, a) is the
+    %   a-component PLS1 regression vector of problem m (k-by-M-by-A).
+    %   Twice-repeated full reorthogonalisation keeps deep components exact;
+    %   all 1..A solutions come from the Cholesky recurrence of the Lanczos
+    %   tridiagonal matrix. Design: docs/design/FAST_PLS1_RESAMPLING.md, 2.2.
+    %
+    %   YSCALE (scalar or 1-by-M) is the response standard deviation the
+    %   exact fit would divide by (1 when Scale=false); it is used only to
+    %   reproduce fitIKPLS's stopping rules:
+    %       INFO.Stable   - 1-by-M count of components fitIKPLS would accept
+    %                       (its MaxStableComponents, capped at A): it stops
+    %                       when ||X'y_deflated|| <= eps or when a score norm
+    %                       t'*t <= eps * (largest score norm so far)
+    %       INFO.Doubtful - 1-by-M true when any of those quantities is within
+    %                       a factor 1e4 of its limit, or the Lanczos
+    %                       recurrence broke down, for components 1..A:
+    %                       round-off could then make the two algorithms
+    %                       disagree, so callers refit such problems exactly
+    %   With KEEPBASIS true INFO also holds the Lanczos vectors V
+    %   (k-by-M-by-A+1), the Cholesky pivots D (A-by-M, t'*t = D.^2), the
+    %   off-diagonals E (A-by-M) and ResidualNorm (A-by-M, ||X'y_deflated||
+    %   before each component, unscaled y), from which the PLS weights,
+    %   loadings and VIP of every problem follow without refitting.
+
+    if nargin < 4 || isempty(yScale)
+        yScale = 1;
+    end
+    if nargin < 5
+        keepBasis = false;
+    end
+    [k, M] = size(S);
+    A0 = min(A, k);
+    tiny = eps;   % double precision only: callers guard the data type
+    margin = 1e4;
+
+    ns = sqrt(sum(S.^2, 1));
+    V = zeros(k, M, A0 + 1);
+    al = zeros(A0, M);
+    be = zeros(A0, M);
+    safe = ns;
+    safe(safe == 0) = 1;
+    V(:, :, 1) = S ./ safe;
+    gs = zeros(1, M);
+    for j = 1:A0
+        W = matvec(V(:, :, j));
+        al(j, :) = sum(V(:, :, j) .* W, 1);
+        gs = max(gs, abs(al(j, :)));
+        Vj = V(:, :, 1:j);
+        for sweep = 1:2
+            c = sum(Vj .* W, 1);              % 1-by-M-by-j
+            W = W - sum(Vj .* c, 3);
+        end
+        be(j, :) = sqrt(sum(W.^2, 1));
+        ok = be(j, :) > 1e-13 * gs;
+        d = be(j, :);
+        d(~ok) = 1;
+        V(:, :, j + 1) = (W ./ d) .* ok;
+    end
+
+    % All 1..A solutions from the Cholesky factor L of the tridiagonal T
+    % (diagonal D, subdiagonal E): b_j = b_{j-1} + g_j * (column j of V*L^-T).
+    B = zeros(k, M, A);
+    alive = ns > 0;
+    ePrev = zeros(1, M);
+    gPrev = zeros(1, M);
+    WdPrev = zeros(k, M);
+    cur = zeros(k, M);
+    dAll = zeros(A0, M);
+    eAll = zeros(A0, M);
+    tAll = zeros(A0, M);
+    aliveAll = false(A0, M);
+    residual = zeros(A0, M);
+    residual(1, :) = ns;
+    for j = 1:A0
+        t = al(j, :) - ePrev.^2;
+        tAll(j, :) = t;
+        alive = alive & (t > 1e-14 * gs);
+        aliveAll(j, :) = alive;
+        d = ones(1, M);
+        d(alive) = sqrt(t(alive));
+        if j == 1
+            g = ns ./ d;
+        else
+            g = -ePrev .* gPrev ./ d;
+        end
+        g(~alive) = 0;
+        Wd = (V(:, :, j) - ePrev .* WdPrev) ./ d;
+        cur = cur + Wd .* g;
+        B(:, :, j) = cur;
+        ePrev = be(j, :) ./ d;
+        ePrev(~alive) = 0;
+        dAll(j, :) = d .* alive;
+        eAll(j, :) = ePrev;
+        if j < A0
+            % ||X'(y - X b_j)|| = beta_j * |last entry of T_j \ (||s|| e_1)|
+            residual(j + 1, :) = be(j, :) .* abs(g) ./ d;
+        end
+        gPrev = g;
+        WdPrev = Wd;
+    end
+    for j = A0 + 1:A
+        B(:, :, j) = cur;
+    end
+
+    % fitIKPLS's stopping rules, evaluated on the same quantities.
+    weightNorm = residual ./ yScale;             % fitIKPLS works on y / YStd
+    largest = cummax(max(tAll, 0), 1);
+    weightRatio = weightNorm / tiny;
+    scoreRatio = tAll ./ (tiny * largest);
+    scoreRatio(largest == 0) = 0;
+    stops = weightRatio <= 1 | scoreRatio <= 1 | ~aliveAll;
+    stable = zeros(1, M);
+    for m = 1:M
+        first = find(stops(:, m), 1);
+        if isempty(first)
+            stable(m) = A0;
+        else
+            stable(m) = first - 1;
+        end
+    end
+    near = weightRatio <= margin | scoreRatio <= margin | ~aliveAll;
+    doubtful = any(near, 1) | A0 < A;
+
+    info = struct('Stable', stable, 'Doubtful', doubtful);
+    if keepBasis
+        info.V = V;
+        info.D = dAll;
+        info.E = eAll;
+        info.ResidualNorm = residual;
+    end
+end
