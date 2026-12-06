@@ -17,13 +17,10 @@ to predict**, and keep replicate scans of one specimen together.
 | Wrap your own matrix | You already have `X`, an axis and references in MATLAB | `patworks.SpectralData(X, Axis=wl, AxisUnits="nm", Y=y)` |
 | Read Galactic SPC files | Version 4B `.spc` files | `patworks.io.readSPC(files)` |
 | Read Bruker OPUS files | `.0`, `.1`, ... or `.opus` files | `patworks.io.readOPUS(files, Block="a")` |
-| Read text or any supported file | CSV/TSV/TXT tables, or one file of any supported format | `patworks.io.importSpectra(file)` |
-| Read MRSpectra Raman binaries | `.mrspectra` files with JSON sidecars | `patworks.io.readMRSpectra(files)` |
 | Pick rows | Calibration set, a batch, an instrument, a mask | `d.role("calibration")`, `d.where("Batch", 2)`, `d.rows(mask)`, `d(mask)` |
 | Read JCAMP-DX files | `.jdx`, `.dx`, `.jcamp` infrared, Raman, UV-Vis exports | `[r, d] = patworks.io.readJCAMP(files)` |
 | Read a spreadsheet of spectra and references | CSV/Excel, one row per sample, spectrum columns named by axis value | `d = patworks.io.readTable(file, ResponseColumns="Moisture")` |
 | Read text or any supported file | Plain numeric CSV/TSV/TXT tables, or one file of any supported format | `patworks.io.importSpectra(file)` |
-| Pick rows | Calibration set, a batch, an instrument, a mask | `d.role("calibration")`, `d.where("Batch", 2)`, `d.rows(mask)` |
 | Pick a spectral range | Drop a noisy or uninformative region | `d.window(1100, 1700)` |
 | Combine two datasets | Two files, runs or sessions on the same axis | `[d1; d2]` |
 | Put spectra on one axis | Different instruments or resolutions | `d2.resample(d1)`, `d.resample(1100:2:1700)` |
