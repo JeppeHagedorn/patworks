@@ -1,10 +1,10 @@
 function [result,data]=importSpectra(file,options)
-    %importSpectra - Read spectra from a table, text, JCAMP-DX, SPC or OPUS file
+    %importSpectra - Read spectra from a table, JCAMP-DX, SPC, OPUS or MRSpectra file
     %   R = patworks.io.importSpectra(FILE) reads one file and returns its
     %   spectra with their identities and provenance; [R, D] = importSpectra(FILE)
     %   also returns them as a patworks.SpectralData. The extension picks the
     %   reader: .jdx/.dx/.jcamp go to readJCAMP, .spc to readSPC, .0/.1/... and
-    %   .opus to readOPUS. CSV, TSV, TXT and Excel files are read as a tidy
+    %   .opus to readOPUS, .mrspectra to readMRSpectra. CSV, TSV, TXT and Excel files are read as a tidy
     %   table (readTable) when at least one column name is a number (its axis
     %   value); otherwise every column must be numeric and is read as a plain
     %   matrix (column names kept as FeatureNames). The header row is found
@@ -20,9 +20,9 @@ function [result,data]=importSpectra(file,options)
     %       Metadata         - struct added to R.Metadata after reading, e.g.
     %                          struct('XAxis', wl, 'XAxisUnits', "nm")
     %       Method           - "auto" (default; by extension and header), or
-    %                          "jcamp", "spc", "opus", "table" (tidy table)
-    %                          or "text" (plain numeric matrix)
-    %       MissingVariables - JCAMP-DX, SPC and OPUS: "exclude" (default;
+    %                          "jcamp", "spc", "opus", "mrspectra", "table"
+    %                          (tidy table) or "text" (plain numeric matrix)
+    %       MissingVariables - JCAMP-DX, SPC, OPUS and MRSpectra: "exclude" (default;
     %                          drop variables with non-finite values),
     %                          "error" or "keep"
     %       PeakTables       - JCAMP-DX: "error" (default) or "skip" peak tables
@@ -42,7 +42,7 @@ function [result,data]=importSpectra(file,options)
     %       Y        - responses (tidy tables with ResponseColumns: use readTable)
     %       Rows, Columns - positions in the original file
     %       Source   - Engine, Method, File, Bytes, SHA256
-    %       Format   - "table", "text", "jcamp", "spc" or "opus"
+    %       Format   - "table", "text", "jcamp", "spc", "opus" or "mrspectra"
     %       tables and instrument files also: SampleMetadata; instrument
     %       files also ExcludedVariables
     %
@@ -56,13 +56,14 @@ function [result,data]=importSpectra(file,options)
     %       patworks.plot.spectra(d);
     %       delete(file);
     %
-    %   See also readTable, readJCAMP, readSPC, readOPUS, FeatureSchema, patworks.SpectralData
+    %   See also readTable, readJCAMP, readSPC, readOPUS, readMRSpectra, FeatureSchema,
+    %   patworks.SpectralData
     arguments
         file {mustBeTextScalar}
         options.Engine {mustBeTextScalar,mustBeMember(options.Engine, ...
             ["native","plstoolbox"])} = "native"
         options.Method {mustBeTextScalar,mustBeMember(options.Method, ...
-            ["auto","jcamp","spc","opus","table","text"])} = "auto"
+            ["auto","jcamp","spc","opus","mrspectra","table","text"])} = "auto"
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
         options.MissingVariables {mustBeTextScalar,mustBeMember(options.MissingVariables,["exclude","error","keep"])}="exclude"
         options.MaxBytes (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=1073741824
@@ -87,6 +88,7 @@ function [result,data]=importSpectra(file,options)
         reader="";
         if ismember(extension,[".jdx",".dx",".jcamp"]),reader="jcamp";
         elseif extension==".spc",reader="spc";
+        elseif extension==".mrspectra",reader="mrspectra";
         elseif extension==".opus" || ~isempty(regexp(extension,'^\.\d+$','once')),reader="opus";
         elseif ismember(extension,[".csv",".tsv",".txt",".xlsx",".xls",".xlsm"]),reader="tabular";
         end
@@ -96,6 +98,9 @@ function [result,data]=importSpectra(file,options)
             result=patworks.io.readJCAMP(file,PeakTables=options.PeakTables,MaxBytes=options.MaxBytes);
         case "spc"
             result=patworks.io.readSPC(file,MaxBytes=options.MaxBytes,SortByTime=options.SortByTime);
+        case "mrspectra"
+            % readMRSpectra applies MissingVariables itself (across files).
+            result=patworks.io.readMRSpectra(file,MissingVariables=options.MissingVariables,MaxBytes=options.MaxBytes);
         case "opus"
             result=patworks.io.readOPUS(file,Block=options.Block,SingleChannel=options.SingleChannel,MaxBytes=options.MaxBytes);
         case {"tabular","table","text"}
@@ -130,7 +135,7 @@ function [result,data]=importSpectra(file,options)
             result.Format=reader;
         otherwise
             error('patworks:io:UnsupportedImportFormat', ...
-                'Native import supports tables and text, JCAMP-DX, SPC and OPUS. Select an explicit Method for unconventional extensions.');
+                'Native import supports tables and text, JCAMP-DX, SPC, OPUS and MRSpectra. Select an explicit Method for unconventional extensions.');
     end
     if ismember(reader,["jcamp","spc","opus"])
         result=excludeMissing(result,string(options.MissingVariables));

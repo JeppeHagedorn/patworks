@@ -367,11 +367,20 @@ d.AxisName, d.AxisUnits                       % e.g. "Wavenumber", "cm^-1"
 r.SampleMetadata.Title                        % block titles, one per spectrum
 ```
 
+MRSpectra Raman exports (`.mrspectra` float32 binaries with a `.json`
+sidecar of the same name) are read by `readMRSpectra`; leading dimensions
+(channel, repetition, ...) become columns of `R.SampleMetadata`:
+
+```matlab
+r = patworks.io.readMRSpectra(["run1.mrspectra", "run2.mrspectra"]);
+r.SampleMetadata(:, ["File" "RowInFile"])
+```
+
 For plain text matrices, `importSpectra("spectra.csv")` reads every numeric
 column and keeps the column names in `Metadata.FeatureNames`; pass the
 physical axis with `Metadata=struct('XAxis', wl, 'XAxisUnits', "nm")`.
-`Method="jcamp"`, `"spc"`, `"opus"`, `"table"` or `"text"` overrides the
-extension. For JCAMP-DX, SPC and OPUS, `importSpectra` by default drops
+`Method="jcamp"`, `"spc"`, `"opus"`, `"mrspectra"`, `"table"` or `"text"`
+overrides the extension. For JCAMP-DX, SPC, OPUS and MRSpectra, `importSpectra` by default drops
 variables that are not finite (`MissingVariables="exclude"`; `"error"` or
 `"keep"`).
 

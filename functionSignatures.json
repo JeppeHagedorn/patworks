@@ -1349,7 +1349,7 @@
     "inputs": [
       {"name": "file", "kind": "required", "type": ["string", "scalar"]},
       {"name": "Engine", "kind": "namevalue", "type": [["choices={'native','plstoolbox'}"]]},
-      {"name": "Method", "kind": "namevalue", "type": [["choices={'auto','jcamp','spc','opus','table','text'}"]]},
+      {"name": "Method", "kind": "namevalue", "type": [["choices={'auto','jcamp','spc','opus','mrspectra','table','text'}"]]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "MissingVariables", "kind": "namevalue", "type": [["choices={'exclude','error','keep'}"]]},
       {"name": "MaxBytes", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
@@ -1357,6 +1357,13 @@
       {"name": "Block", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "SingleChannel", "kind": "namevalue", "type": [["choices={'any','sample','reference'}"]]},
       {"name": "SortByTime", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.io.readMRSpectra": {
+    "inputs": [
+      {"name": "files", "kind": "required"},
+      {"name": "MissingVariables", "kind": "namevalue", "type": [["choices={'exclude','error','keep'}"]]},
+      {"name": "MaxBytes", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
     ]
   },
   "patworks.io.readJCAMP": {

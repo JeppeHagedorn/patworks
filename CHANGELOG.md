@@ -4,6 +4,16 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `io.readMRSpectra` is back (removed in 0.19.0): MRSpectra Raman binaries
+  with their JSON sidecar, and `.mrspectra` files in `importSpectra`
+  (`Method="mrspectra"`).
+
+### Changed
+- `tests/AxisAndBugFixesTest` CARS case: the two signal wavelengths carry
+  comparable weight, so the test no longer depends on the reweighted
+  sampling keeping a weak variable; it again asserts that both survive.
+
 ## [0.19.0] - 2026-12-06
 
 ### Highlights
