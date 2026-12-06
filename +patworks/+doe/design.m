@@ -1,34 +1,78 @@
 function plan=design(schema,options)
-    %DESIGN - Plan bounded experiments with explicit models and run IDs
-    %   PLAN = DESIGN(SCHEMA) builds a native full factorial from declared
-    %   levels or numeric bounds. PLAN retains physical/coded tables,
-    %   stable standard-order RunIDs and a separate randomized RunOrder.
+    %design - Plan experiments (factorial, Latin hypercube, mixture, D-optimal)
+    %   PLAN = patworks.doe.design(SCHEMA, Family=F) generates the runs of a
+    %   designed experiment for the factors in the FactorSchema SCHEMA and
+    %   returns them with stable run IDs and a randomized execution order. Use
+    %   it to plan new experiments; use patworks.modelSelection.selectSamples
+    %   to choose rows from samples you already have.
     %
-    %   PLAN = DESIGN(...,Family=F) chooses full-factorial, latin-hypercube,
-    %   mixture, fractional-factorial, central-composite, box-behnken or
-    %   d-optimal. The last four require installed Statistics engines.
-    %   Central composite points are face centered within physical bounds.
+    %   Inputs:
+    %       SCHEMA - patworks.doe.FactorSchema
     %
-    %   PLAN = DESIGN(...,NumRuns=N,ForcedRuns=R,Replicates=K,CenterPoints=C)
-    %   sets the total run budget, including forced and center rows. K
-    %   repeats generated runs only. Fixed-size families reject a budget
-    %   mismatch. LHS requires N; constraints that remove LHS rows fail
-    %   the exact budget rather than claiming the result remains an LHS.
-    %   Added forced/center rows and replicates do not preserve one-point
-    %   marginal stratification of the complete augmented plan.
+    %   Options:
+    %       Family        - "full-factorial" (default; numeric Levels or the
+    %                       two bounds, crossed with all category labels),
+    %                       "latin-hypercube" (continuous factors, needs
+    %                       NumRuns), "mixture" (simplex lattice per mixture
+    %                       group), and, with the Statistics toolbox:
+    %                       "fractional-factorial" (needs Generators),
+    %                       "central-composite" (face centered, inside the
+    %                       bounds), "box-behnken" (3 or more factors),
+    %                       "d-optimal" (needs NumRuns)
+    %       NumRuns       - total number of runs, including ForcedRuns,
+    %                       replicates and CenterPoints (default [] = the size
+    %                       the family gives; a fixed-size family must match)
+    %       Replicates    - repeat the generated runs K times (default 1);
+    %                       forced and center runs are not repeated
+    %       CenterPoints  - number of center runs added (default 0)
+    %       ForcedRuns    - table of physical runs that must be included
+    %       Randomize     - randomize the execution order (default true)
+    %       Seed          - seed of the local random stream (default 2300);
+    %                       the global RNG is not touched
+    %       Blocks        - one block label per run in standard order (default
+    %                       one block); randomization stays inside each block
+    %       HardToChange  - factor names kept contiguous (whole plots) within
+    %                       each block
+    %       ConstraintFcn - @(runs) logical column; keeps feasible candidates
+    %       Model         - "linear" (default), "interactions" or "quadratic":
+    %                       the model used for D-optimal selection and the
+    %                       diagnostics
+    %       Terms         - explicit exponent matrix over the basis (see
+    %                       modelMatrix) instead of Model
+    %       Candidates    - table of physical candidate runs for "d-optimal"
+    %                       (default: 3 levels per continuous factor crossed
+    %                       with category levels and mixture lattices)
+    %       AvoidDuplicates - D-optimal: do not pick settings already in the
+    %                       forced or center runs (default true)
+    %       NumTries      - D-optimal exchange restarts (default 10)
+    %       MixtureDegree - simplex-lattice resolution (default 3)
+    %       Generators    - fractional-factorial generators, e.g. "a b ab"
+    %       MaxCandidates - cap on generated or supplied candidates
+    %                       (default 50000)
     %
-    %   PLAN = DESIGN(...,Candidates=T,Model=M,Terms=E) selects a D-optimal
-    %   subset of feasible physical candidates for the stated polynomial
-    %   model. Without T a bounded numeric/mixture grid is generated.
-    %   This exchange search does not certify a global optimum.
+    %   Result (struct):
+    %       PhysicalRuns, CodedRuns - one row per run, in standard order
+    %       RunIDs        - "RUN-000001", ... identifying each row
+    %       RunOrder      - execution order (permutation of the rows)
+    %       Blocks, RunTypes ("forced", "design", "center"),
+    %       ReplicateGroup, ReplicateIndex
+    %       Model, Terms, ModelInfo - the stated model (see modelMatrix)
+    %       Diagnostics   - patworks.doe.diagnostics of the plan
+    %       Provenance    - family, engine, seed, rejected candidate count, ...
     %
-    %   PLAN = DESIGN(...,ConstraintFcn=F,Blocks=B,HardToChange=H,Seed=S)
-    %   filters candidates with a table-to-logical-column function and
-    %   randomizes within explicit blocks, keeping each whole plot in H
-    %   contiguous. Blocks are not automatically optimized or fitted as
-    %   model effects; restricted randomization needs suitable analysis.
+    %   Notes:
+    %       ConstraintFcn can remove factorial corners and destroy balance;
+    %       check Provenance.RejectedCandidateCount and Diagnostics. D-optimal
+    %       selection is an exchange search, not a certified optimum. Blocks
+    %       are not fitted as model effects.
     %
-    %   See also FactorSchema, planRunSheet, diagnostics, exportPlan
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8], Units=["degC",""]);
+    %       plan = patworks.doe.design(factors, Family="full-factorial", Replicates=2, Seed=42);
+    %       sheet = patworks.doe.planRunSheet(plan)
+    %       patworks.plot.designSpace(plan);
+    %
+    %   See also FactorSchema, planRunSheet, diagnostics, fitResponseSurface, patworks.plot.designSpace
     arguments
         schema (1,1) patworks.doe.FactorSchema
         options.Family {mustBeTextScalar,mustBeMember(options.Family, ...

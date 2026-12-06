@@ -1,28 +1,55 @@
 function ds = designSpaceMC(models, specs, options)
-    %designSpaceMC - Monte Carlo QbD joint multi-CQA specification compliance map
-    %   DS = patworks.doe.designSpaceMC(MODELS, SPECS) evaluates the joint
-    %   posterior probability P(all CQAs within [LSL, USL] | data, x) across
-    %   a factor grid using exact Bayesian/fiducial OLS parameter and
-    %   residual variance draws.
+    %designSpaceMC - Map the probability that all responses meet their specifications
+    %   DS = patworks.doe.designSpaceMC(MODELS, SPECS) simulates the fitted
+    %   response surface(s) over a grid of one or two factors and returns, at
+    %   each grid point, the probability that every response is inside its
+    %   [LSL, USL] specification. Points with probability >= MinProbability
+    %   form the design space (ICH Q8). Use it after fitResponseSurface; use
+    %   optimizeCandidates when you only need the best settings.
     %
-    %   MODELS may be a single ResponseSurfaceModel (with 1 or M responses)
-    %   or a cell array of ResponseSurfaceModel objects sharing the same
-    %   FactorSchema. SPECS is an M-by-2 numeric matrix [LSL, USL] where
-    %   -Inf or +Inf denotes a one-sided specification limit.
+    %   Inputs:
+    %       MODELS - ResponseSurfaceModel (one or more response columns) or a
+    %                cell of models sharing the same FactorSchema; each needs
+    %                DFE >= 1
+    %       SPECS  - M-by-2 [LSL USL] per response (-Inf/Inf for one-sided)
     %
     %   Options:
-    %       PlotFactors    - 2-element string/index vector of varied grid factors
-    %                        (defaults to the first two continuous factors)
-    %       FixedValues    - Struct or table of fixed settings for remaining factors
-    %       GridSize       - Points per varied factor axis (default 41)
-    %       NumSimulations - Monte Carlo posterior draws (default 5000)
-    %       Mode           - "predictive" (future batch/unit compliance) or
-    %                        "mean" (process mean surface compliance; default "predictive")
-    %       MinProbability - ICH Q8 Design Space reliability threshold (default 0.90)
-    %       ResponseNames  - Optional string vector of CQA names
-    %       Seed           - Deterministic mrg32k3a seed (default 2300)
+    %       PlotFactors    - one or two numeric factors to vary, by name or
+    %                        index (default the first two non-categorical)
+    %       FixedValues    - struct of settings for the other factors (default
+    %                        the middle of their bounds, or the first level)
+    %       GridSize       - points per factor axis (default 41, 5 to 251)
+    %       NumSimulations - Monte Carlo draws (default 5000, at least 100)
+    %       Mode           - "predictive" (default; a future batch meets the
+    %                        specs) or "mean" (the process mean does)
+    %       MinProbability - design-space limit (default 0.90)
+    %       ResponseNames  - one name per response (default "CQA 1", ...)
+    %       Seed           - seed of the local random stream (default 2300)
     %
-    %   See also patworks.doe.ResponseSurfaceModel, patworks.plotting.plotDesignSpace
+    %   Result:
+    %       JointProbability    - grid of P(all responses in spec)
+    %       MarginalProbability - per response
+    %       InDesignSpace, DesignSpaceFraction, BestOperatingPoint (table row)
+    %       Axis1, Axis2, Grid1, Grid2, GridTable, PlotFactors, PlotFactorUnits
+    %       MeanPredictions, PredictionSD, SummaryTable, Specs, Mode, Seed
+    %
+    %   Notes:
+    %       Draws assume independent Gaussian errors with constant variance
+    %       (fiducial draws of the coefficients and residual variance).
+    %       Unvaried mixture factors are set to the middle of their bounds,
+    %       which must then sum to one; pass FixedValues for mixtures.
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+    %       plan = patworks.doe.design(factors, Replicates=2);
+    %       runs = plan.PhysicalRuns;
+    %       y = 2 + 0.05*runs.Temperature - 0.3*runs.pH + 0.1*sin((1:height(runs)).');
+    %       model = patworks.doe.fitResponseSurface(factors, runs, y);
+    %       ds = patworks.doe.designSpaceMC(model, [1 Inf], GridSize=21, NumSimulations=500);
+    %       disp(ds.DesignSpaceFraction)
+    %       patworks.plotting.plotDesignSpace(ds, Visible="off");
+    %
+    %   See also fitResponseSurface, optimizeCandidates, patworks.plotting.plotDesignSpace
 
     arguments
         models

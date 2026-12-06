@@ -1,14 +1,34 @@
 function model=fitResponseSurface(schema,runs,y,options)
-    %fitResponseSurface - Fit native OLS with explicit physical factor terms
-    %   MODEL = fitResponseSurface(SCHEMA,RUNS,Y) fits linear terms and an
-    %   intercept to one or more finite response columns using native QR.
+    %fitResponseSurface - Fit a polynomial response surface to designed runs
+    %   MODEL = patworks.doe.fitResponseSurface(SCHEMA, RUNS, Y, Model=M)
+    %   fits an ordinary least-squares polynomial in the factors to one or
+    %   more responses and returns a ResponseSurfaceModel. Use it after the
+    %   runs are made; use MODEL.predict for predictions with intervals and
+    %   optimizeCandidates or designSpaceMC to search the factor space.
     %
-    %   MODEL = fitResponseSurface(...,Model=M,Terms=T) selects interactions,
-    %   quadratic or explicit polynomial terms. Replicates are separate
-    %   response rows. Blocking alone does not fit block effects or supply
-    %   split-plot error strata; define an appropriate model separately.
+    %   Inputs:
+    %       SCHEMA - patworks.doe.FactorSchema
+    %       RUNS   - table of physical settings, one row per run (usually
+    %                plan.PhysicalRuns)
+    %       Y      - responses, one row per run (columns = responses)
     %
-    %   See also ResponseSurfaceModel, modelMatrix, diagnostics
+    %   Options:
+    %       Model - "linear" (default), "interactions" or "quadratic"
+    %       Terms - explicit exponent matrix (see modelMatrix); overrides Model
+    %
+    %   Notes:
+    %       All model terms must be estimable (error otherwise). Replicates are
+    %       separate rows. Blocks are not fitted unless you add them as factors.
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+    %       plan = patworks.doe.design(factors, Replicates=2);
+    %       runs = plan.PhysicalRuns;
+    %       y = 2 + 0.05*runs.Temperature - 0.3*runs.pH + 0.1*sin((1:height(runs)).');
+    %       model = patworks.doe.fitResponseSurface(factors, runs, y);
+    %       [yhat, lower, upper] = model.predict(table(50, 6, VariableNames={'Temperature','pH'}))
+    %
+    %   See also ResponseSurfaceModel, modelMatrix, optimizeCandidates, patworks.plot.designSpace
     arguments
         schema (1,1) patworks.doe.FactorSchema
         runs {mustBeA(runs,'table')}

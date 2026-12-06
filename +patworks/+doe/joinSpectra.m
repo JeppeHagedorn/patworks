@@ -1,17 +1,37 @@
 function [aligned,info]=joinSpectra(plan,runIDs,X,options)
-    %joinSpectra - Align measured spectra by explicit experiment identity
-    %   ALIGNED = joinSpectra(PLAN,runIDs,X) matches one measured spectrum
-    %   per unique planned RunID and returns spectra in standard plan order.
-    %   Missing, extra or duplicate IDs are errors; position is not identity.
+    %joinSpectra - Match measured spectra to planned runs by run ID
+    %   [ALIGNED, INFO] = patworks.doe.joinSpectra(PLAN, RUNIDS, X) matches
+    %   each measured spectrum (row of X, labelled by RUNIDS) to its planned
+    %   run and returns the spectra in the standard order of PLAN.PhysicalRuns,
+    %   ready for fitResponseSurface or asca. Use it instead of relying on row
+    %   positions.
     %
-    %   ALIGNED = joinSpectra(...,Replicates="mean") explicitly averages
-    %   repeated measured spectra for each RunID. This measurement policy
-    %   differs from separately planned replicate runs with distinct IDs.
+    %   Inputs:
+    %       PLAN   - struct from patworks.doe.design
+    %       RUNIDS - run ID of each measured spectrum (text)
+    %       X      - measured spectra, one row per RUNIDS entry
     %
-    %   [ALIGNED,INFO] = joinSpectra(...) also returns measurement counts
-    %   and original measurement row indices for every standard-order run.
+    %   Options:
+    %       Replicates - "error" (default; a run ID measured twice is an error)
+    %                    or "mean" (average repeated measurements of a run)
     %
-    %   See also design, planRunSheet, exportPlan
+    %   Result:
+    %       ALIGNED - one spectrum per planned run, in standard order
+    %       INFO    - RunIDs, ReplicateCounts, ObservedRows (rows of X used
+    %                 for each run), ReplicatePolicy
+    %
+    %   Notes:
+    %       Missing or unplanned run IDs are errors.
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+    %       plan = patworks.doe.design(factors, Replicates=2);
+    %       sheet = patworks.doe.planRunSheet(plan);
+    %       measured = rand(height(sheet), 50);   % spectra recorded in run order
+    %       [X, info] = patworks.doe.joinSpectra(plan, sheet.RunID, measured);
+    %       size(X)
+    %
+    %   See also design, planRunSheet, asca
     arguments
         plan (1,1) struct
         runIDs

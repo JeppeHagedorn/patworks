@@ -1,9 +1,25 @@
 function sheet=planRunSheet(plan)
-    %planRunSheet - Present planned experiments in execution order
-    %   SHEET = planRunSheet(PLAN) returns stable RunID, Block, StandardOrder,
-    %   RunOrder, run type and replicate identifiers plus physical factors.
-    %   RunOrder is the execution position; StandardOrder identifies the
-    %   unchanged row in PhysicalRuns. Record measured data using RunID.
+    %planRunSheet - List the planned runs in execution order
+    %   SHEET = patworks.doe.planRunSheet(PLAN) returns a table with one row
+    %   per run in the order the experiments should be done. Use it as the
+    %   laboratory run sheet; record each measurement against its RunID.
+    %
+    %   Inputs:
+    %       PLAN - struct from patworks.doe.design
+    %
+    %   Result (table, one row per run in execution order):
+    %       RunID          - stable identifier of the run
+    %       Block          - block label
+    %       StandardOrder  - row of the run in PLAN.PhysicalRuns
+    %       RunOrder       - execution position (1, 2, ...)
+    %       RunType        - "design", "center" or "forced"
+    %       ReplicateGroup, ReplicateIndex - identical settings share a group
+    %       one column per factor, physical values with units
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8], Units=["degC",""]);
+    %       plan = patworks.doe.design(factors, Replicates=2, Seed=42);
+    %       sheet = patworks.doe.planRunSheet(plan)
     %
     %   See also design, exportPlan, joinSpectra
     arguments

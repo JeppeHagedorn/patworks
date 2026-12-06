@@ -1,34 +1,47 @@
 classdef FactorSchema
-    %FactorSchema - Declare physical experimental factors and coding
-    %   OBJ = FactorSchema(NAMES) declares bounded continuous factors with
-    %   default bounds [-1,1]. NAMES contains unique MATLAB variable names.
+    %FactorSchema - Declare experimental factors, their bounds, levels and units
+    %   OBJ = patworks.doe.FactorSchema(NAMES, Bounds=B, Units=U) declares the
+    %   factors of a designed experiment: names, physical bounds, candidate
+    %   levels, units and type. Every other patworks.doe function starts from
+    %   it. Use it before design, modelMatrix or fitResponseSurface.
     %
-    %   OBJ = FactorSchema(...,Bounds=B,Types=T,Levels=L,Units=U) declares
-    %   P-by-2 physical bounds, factor types, a cell of candidate levels,
-    %   and unit labels. Types are continuous, categorical or mixture.
-    %   Categorical levels must be explicit text labels. Numeric Levels
-    %   define candidate settings, rather than a discrete physical domain.
+    %   Inputs:
+    %       NAMES - unique valid MATLAB names, one per factor (not RunID,
+    %               Block, StandardOrder, RunOrder, RunType, ReplicateGroup or
+    %               ReplicateIndex)
     %
-    %   OBJ = FactorSchema(...,MixtureGroups=G) assigns mixture factors to
-    %   separate sum-to-one groups. Mixture factors default to one group.
-    %   Continuous factors code to [-1,1]; mixture fractions retain their
-    %   physical values; categorical codes are one-based label indices.
-    %   Category codes are identifiers, not quantitative model variables.
+    %   Options:
+    %       Bounds        - P-by-2 [low high] physical bounds (default [-1 1]
+    %                       for continuous, [0 1] for mixture, NaN for
+    %                       categorical factors)
+    %       Types         - "continuous" (default), "categorical" or "mixture",
+    %                       one per factor
+    %       Levels        - cell, one entry per factor: numeric candidate
+    %                       settings inside the bounds, or the text labels of a
+    %                       categorical factor (required for categorical)
+    %       Units         - unit label per factor (default ""); never converted
+    %       MixtureGroups - group name per factor; each group sums to one
+    %                       (default: all mixture factors in one group "mixture";
+    %                       non-mixture factors use "")
     %
-    %   FactorSchema functions:
-    %       encode   - Validate physical settings and return coded settings
-    %       decode   - Validate coded settings and return physical settings
-    %       toStruct - Return a portable declaration without an estimator
+    %   Properties:
+    %       Names, Types, Bounds, Levels, Units, MixtureGroups - as declared
     %
-    %   FactorSchema properties:
-    %       Names         - Unique factor names in declared column order
-    %       Types         - Continuous, categorical or mixture types
-    %       Bounds        - Physical lower and upper bounds
-    %       Levels        - Candidate numeric levels or category labels
-    %       Units         - Physical unit labels without unit conversion
-    %       MixtureGroups - Names of independent sum-to-one groups
+    %   Notes:
+    %       Coding: continuous factors map to [-1, 1]; mixture factors keep
+    %       their fractions; categorical factors code to label indices, which
+    %       models treat as indicators, never as numbers.
+    %       encode and decode reject missing factors, unknown labels, values
+    %       outside the bounds and mixtures that do not sum to one; nothing is
+    %       clipped or renormalised.
     %
-    %   See also design, modelMatrix
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8], Units=["degC",""]);
+    %       physical = table([20;50;80], [4;6;8], VariableNames={'Temperature','pH'});
+    %       coded = factors.encode(physical)
+    %       restored = factors.decode(coded);
+    %
+    %   See also design, modelMatrix, fitResponseSurface
     properties (SetAccess=private)
         Names = strings(1,0) % Factor names in declared order
         Types = strings(1,0) % Factor types

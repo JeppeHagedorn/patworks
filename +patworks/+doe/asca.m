@@ -1,16 +1,46 @@
 function result = asca(X,design,options)
-    %ASCA - Decompose a balanced factorial spectral experiment
-    %   R = patworks.doe.asca(X,DESIGN) separates measured variation into
-    %   factor main effects, their interaction for a two-factor design,
-    %   and residuals. DESIGN is a table with one or two discrete factors
-    %   and one row per spectrum. Each cell must have equal replication.
-    %   Each effect has its own PCA loadings, scores and sum of squares.
+    %asca - Show which variables respond to each factor of a balanced experiment
+    %   R = patworks.doe.asca(X, DESIGN) splits the spectra X of a balanced
+    %   one- or two-factor experiment into grand mean, main effects, the
+    %   two-factor interaction and residuals (ANOVA simultaneous component
+    %   analysis, ASCA), with a PCA of each effect. Use it to see which
+    %   wavelengths change with a process factor and how much of the
+    %   variation each factor explains.
     %
-    %   ASCA(...,Scale=true) standardizes each variable before analysis.
-    %   NumComponents limits retained scores and loadings per effect.
-    %   Effect matrices retain all components for exact reconstruction.
+    %   Inputs:
+    %       X      - spectra, one row per sample
+    %       DESIGN - table with one or two factor columns (discrete levels),
+    %                one row per spectrum; every cell equally replicated
     %
-    %   See also patworks.doe.design, patworks.decomposition.PCA
+    %   Options:
+    %       NumComponents - scores and loadings kept per effect (default 2);
+    %                       effect matrices always keep everything
+    %       Scale         - scale each variable to unit standard deviation
+    %                       first (default false)
+    %
+    %   Result:
+    %       Summary   - table: Name, Term, DF, SumSquares, FractionOfTotal,
+    %                   NumComponents per effect
+    %       Effects   - struct array: Name, Term, DF, Matrix (effect matrix),
+    %                   SumSquares, FractionOfTotal, Scores, Loadings,
+    %                   SingularValues
+    %       GrandMean, Scale, FactorNames, Levels, CellIndex,
+    %       ReplicatesPerCell, TotalSumSquares
+    %
+    %   Notes:
+    %       Effect fractions are descriptive; no permutation test is done.
+    %       Smilde et al. (2005), Bioinformatics.
+    %
+    %   Example:
+    %       material = repelem(["A";"B";"C"], 4);
+    %       temperature = repmat([20; 20; 40; 40], 3, 1);
+    %       design = table(material, temperature, VariableNames={'Material','Temperature'});
+    %       wl = linspace(0, 1, 60);
+    %       X = exp(-((wl - 0.3)/0.05).^2).*(material == "B") + 0.5*exp(-((wl - 0.7)/0.05).^2).*(temperature == 40) + 0.01*sin((1:12)'*wl*7);
+    %       r = patworks.doe.asca(X, design);
+    %       r.Summary
+    %
+    %   See also design, joinSpectra, patworks.decomposition.PCA
     arguments
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         design table

@@ -1,11 +1,28 @@
 function destination=exportPlan(plan,filename)
-    %exportPlan - Write a new CSV run sheet or portable JSON declaration
-    %   DESTINATION = exportPlan(PLAN,FILENAME) writes a CSV run sheet for
-    %   .csv or a native JSON declaration for .json. Existing files and
-    %   folders are rejected; the parent folder must already exist.
-    %   JSON retains factors, coding, model terms, run identities, execution
-    %   order, diagnostics and generation provenance. Nonfinite diagnostic
-    %   quantities are represented as JSON null with explicit rank flags.
+    %exportPlan - Write a plan to a new CSV run sheet or a JSON record
+    %   FILE = patworks.doe.exportPlan(PLAN, FILENAME) writes the run sheet
+    %   (planRunSheet) to a .csv file, or the full plan record (factors,
+    %   coding, model terms, run IDs, execution order, diagnostics and
+    %   provenance) to a .json file. Use CSV for the laboratory and JSON as a
+    %   portable record of how the plan was made.
+    %
+    %   Inputs:
+    %       PLAN     - struct from patworks.doe.design
+    %       FILENAME - new file ending in .csv or .json
+    %
+    %   Notes:
+    %       Existing files are never overwritten (error), and the parent folder
+    %       must exist. JSON is a record, not a saved MATLAB model; save
+    %       fitted models in a MAT file. Nonfinite diagnostics are written as
+    %       null.
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+    %       plan = patworks.doe.design(factors, Replicates=2);
+    %       file = string(tempname) + ".csv";
+    %       patworks.doe.exportPlan(plan, file);
+    %       head(readtable(file))
+    %       delete(file);
     %
     %   See also design, planRunSheet, joinSpectra
     arguments

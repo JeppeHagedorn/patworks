@@ -1,20 +1,44 @@
 function result=optimizeCandidates(model,candidates,options)
-    %optimizeCandidates - Rank feasible candidates by predicted response utility
-    %   RESULT = optimizeCandidates(MODEL,CANDIDATES,Bounds=B) evaluates a
-    %   fitted native ResponseSurfaceModel on a bounded physical candidate
-    %   table. The best row maximizes a declared desirability objective.
+    %optimizeCandidates - Rank candidate settings by predicted desirability
+    %   RESULT = patworks.doe.optimizeCandidates(MODEL, CANDIDATES, Bounds=B)
+    %   predicts every candidate setting with a fitted ResponseSurfaceModel,
+    %   scores the predictions with desirability and returns the best rows.
+    %   Use it to propose the next settings to try; confirm them with new
+    %   experiments.
     %
-    %   RESULT = optimizeCandidates(...,Goals=G,Targets=T,Weights=W,Importance=I)
-    %   declares the multiresponse utility passed to DESIRABILITY. The model
-    %   uses the calibration coefficients to predict utility for each candidate.
+    %   Inputs:
+    %       MODEL      - patworks.doe.ResponseSurfaceModel
+    %       CANDIDATES - table of physical settings inside the factor bounds
     %
-    %   RESULT = optimizeCandidates(...,ConstraintFcn=F,TopK=K,MaxCandidates=N)
-    %   filters candidates, returns K ranked rows and enforces a work cap
-    %   before prediction. Equal scores use original candidate row order.
-    %   This finite-candidate search gives no global continuous optimum or
-    %   confidence guarantee; verify proposed settings with new experiments.
+    %   Options:
+    %       Bounds, Goals, Targets, Weights, Importance - the desirability
+    %                       objective (see desirability); Bounds is required
+    %       TopK          - number of best rows returned (default 1)
+    %       ConstraintFcn - @(runs) logical column of feasible candidates
+    %       MaxCandidates - error if CANDIDATES has more rows (default 50000)
     %
-    %   See also desirability, ResponseSurfaceModel, design
+    %   Result:
+    %       SelectedIndices, PhysicalRuns, Prediction, Desirability,
+    %       IndividualDesirability - the TopK best candidates, best first
+    %       RankedCandidateIndices, AllScores, FeasibleCandidateIndices
+    %       Objective, EvaluatedCount, CandidateCount
+    %
+    %   Notes:
+    %       Only the supplied candidates are searched (no continuous optimum);
+    %       ties keep the original row order.
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+    %       plan = patworks.doe.design(factors, Replicates=2);
+    %       runs = plan.PhysicalRuns;
+    %       y = 2 + 0.05*runs.Temperature - 0.3*runs.pH + 0.1*sin((1:height(runs)).');
+    %       model = patworks.doe.fitResponseSurface(factors, runs, y);
+    %       [T, P] = meshgrid(20:10:80, 4:0.5:8);
+    %       grid = table(T(:), P(:), VariableNames={'Temperature','pH'});
+    %       best = patworks.doe.optimizeCandidates(model, grid, Bounds=[0 5], TopK=3);
+    %       best.PhysicalRuns
+    %
+    %   See also desirability, fitResponseSurface, designSpaceMC
     arguments
         model (1,1) patworks.doe.ResponseSurfaceModel
         candidates {mustBeA(candidates,'table')}

@@ -1,20 +1,37 @@
 function [matrix,info]=modelMatrix(schema,runs,options)
-    %modelMatrix - Build explicit identifiable polynomial model terms
-    %   MATRIX = modelMatrix(SCHEMA,RUNS) forms an intercept and linear
-    %   terms from a physical factor table and a FactorSchema declaration.
+    %modelMatrix - Build the polynomial model matrix for a set of runs
+    %   [C, INFO] = patworks.doe.modelMatrix(SCHEMA, RUNS, Model=M) returns
+    %   the model matrix (intercept and polynomial terms, one row per run) for
+    %   a table of physical runs. Use it to inspect which terms a model has
+    %   before planning or fitting; design, diagnostics and fitResponseSurface
+    %   call it for you.
     %
-    %   MATRIX = modelMatrix(...,Model=M) uses linear, interactions or
-    %   quadratic terms. Categories use treatment indicators, never ordinal
-    %   codes. One mixture part per group is omitted with an intercept.
-    %   Quadratic terms omit redundant indicator squares and products of
-    %   indicators belonging to the same categorical factor.
+    %   Inputs:
+    %       SCHEMA - patworks.doe.FactorSchema
+    %       RUNS   - table of physical settings, one column per factor
     %
-    %   MATRIX = modelMatrix(...,Terms=T) uses an explicit nonnegative
-    %   integer exponent matrix over the independent basis coordinates.
+    %   Options:
+    %       Model - "linear" (default), "interactions" or "quadratic"
+    %       Terms - explicit nonnegative integer exponent matrix, one row per
+    %               term and one column per INFO.BasisNames entry (overrides
+    %               Model)
     %
-    %   [MATRIX,INFO] = modelMatrix(...) also returns basis/term names,
-    %   exponent terms and omitted mixture-reference factors. These terms
-    %   parameterize a polynomial; their scientific suitability is separate.
+    %   Result:
+    %       C    - runs-by-terms model matrix on the coded scale
+    %       INFO - Terms, TermNames, BasisNames, BasisFactorIndices,
+    %              DroppedMixtureFactors, Model
+    %
+    %   Notes:
+    %       Categorical factors become treatment indicators (first label is
+    %       the reference). With an intercept one mixture part per group is
+    %       left out (INFO.DroppedMixtureFactors); its effect is not zero, it
+    %       is the reference.
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+    %       plan = patworks.doe.design(factors, Replicates=2);
+    %       [C, info] = patworks.doe.modelMatrix(factors, plan.PhysicalRuns, Model="interactions");
+    %       info.TermNames
     %
     %   See also FactorSchema, diagnostics, fitResponseSurface
     arguments

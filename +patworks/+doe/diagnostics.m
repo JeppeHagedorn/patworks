@@ -1,12 +1,33 @@
 function result=diagnostics(plan,options)
-    %diagnostics - Assess model rank, aliasing and design precision
-    %   RESULT = diagnostics(PLAN) assesses the plan's explicit model
-    %   matrix. AliasDirections spans unidentifiable coefficient changes.
+    %diagnostics - Check whether a plan can estimate its model, and how precisely
+    %   RESULT = patworks.doe.diagnostics(PLAN) reports the rank, condition
+    %   number, aliasing and leverage of the plan's model matrix. Use it after
+    %   design (which stores it in PLAN.Diagnostics) or after you change the
+    %   runs, to see whether every model term can be estimated.
     %
-    %   RESULT = diagnostics(...,PredictionRuns=RUNS) also returns scaled
-    %   prediction variance c*inv(C'*C)*c' for physical RUNS. It excludes
-    %   residual variance. Rank-deficient designs return NaN prediction
-    %   variances rather than silently interpreting a generalized inverse.
+    %   Inputs:
+    %       PLAN - struct from patworks.doe.design
+    %
+    %   Options:
+    %       PredictionRuns - table of physical settings at which to report the
+    %                        scaled prediction variance (default none)
+    %
+    %   Result:
+    %       Rank, NumTerms, NumRuns, ResidualDegreesOfFreedom, IsFullRank
+    %       ConditionNumber, SingularValues, LogDetInformation
+    %       AliasDirections    - null-space directions (coefficient changes
+    %                            the runs cannot distinguish)
+    %       NormalizedTermGram - term-by-term correlation-like matrix
+    %       Leverage           - per run
+    %       PredictionVariance - c*inv(C'*C)*c' at PredictionRuns, without the
+    %                            residual variance (NaN when rank deficient)
+    %       TermNames, DroppedMixtureFactors
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+    %       plan = patworks.doe.design(factors, Replicates=2);
+    %       info = patworks.doe.diagnostics(plan, PredictionRuns=plan.PhysicalRuns(1:3,:));
+    %       disp(info.ConditionNumber)
     %
     %   See also design, modelMatrix, fitResponseSurface
     arguments

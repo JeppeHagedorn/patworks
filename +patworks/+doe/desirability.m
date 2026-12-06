@@ -1,20 +1,36 @@
 function [overall,info]=desirability(prediction,options)
-    %DESIRABILITY - Score explicitly bounded multiresponse objectives
-    %   SCORE = DESIRABILITY(Y,Bounds=B) maps each predicted response to
-    %   [0,1] with one lower/upper bound row per response, then combines
-    %   responses by their geometric mean. The default goal is maximize.
+    %desirability - Combine several responses into one 0-1 desirability score
+    %   [SCORE, INFO] = patworks.doe.desirability(Y, Bounds=B, Goals=G) maps
+    %   each response column of Y to [0, 1] (1 = fully desirable) and combines
+    %   them by a weighted geometric mean. Use it to trade off responses, for
+    %   example yield against impurity; optimizeCandidates calls it for you.
     %
-    %   SCORE = DESIRABILITY(...,Goals=G,Targets=T,Weights=W,Importance=I)
-    %   uses maximize, minimize or target goals. Target goals use triangular
-    %   desirability with a target strictly inside the bounds. Positive W
-    %   controls each response's shape; positive I weights the geometric
-    %   aggregation. Unit-specific bounds and tradeoffs must be justified.
-    %   Normalized values within 32*eps of an endpoint are snapped there
-    %   before shaping to avoid amplifying response-roundoff near zero.
+    %   Inputs:
+    %       Y - predicted responses, one row per setting, one column per
+    %           response
     %
-    %   [SCORE,INFO] = DESIRABILITY(...) also returns individual response
-    %   desirabilities and the complete objective declaration. A score is
-    %   a declared utility, not a probability or measured response.
+    %   Options:
+    %       Bounds     - required: one [low high] row per response, in
+    %                    response units
+    %       Goals      - "maximize" (default), "minimize" or "target", scalar
+    %                    or one per response
+    %       Targets    - target value per response (used for "target" goals;
+    %                    strictly inside the bounds)
+    %       Weights    - exponent shaping each response's curve (default 1)
+    %       Importance - relative weight in the geometric mean (default 1)
+    %
+    %   Result:
+    %       SCORE - overall desirability per row (0 if any response is 0)
+    %       INFO  - Individual (per-response desirabilities), Goals, Bounds,
+    %               Targets, Weights, Importance
+    %
+    %   Notes:
+    %       A score is a declared utility, not a probability. Values within
+    %       32*eps of 0 or 1 are snapped to the endpoint.
+    %
+    %   Example:
+    %       y = [70 4; 90 8; 50 2];   % yield (%) and impurity (%)
+    %       score = patworks.doe.desirability(y, Goals=["maximize","minimize"], Bounds=[40 100; 0 10])
     %
     %   See also optimizeCandidates, fitResponseSurface
     arguments

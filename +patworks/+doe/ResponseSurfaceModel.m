@@ -1,30 +1,43 @@
 classdef ResponseSurfaceModel
-    %ResponseSurfaceModel - Retain a native ordinary least-squares surface
-    %   OBJ = ResponseSurfaceModel(SCHEMA,RUNS,Y) fits a linear response
-    %   surface. Normally construct it with fitResponseSurface.
+    %ResponseSurfaceModel - Fitted polynomial response surface with intervals
+    %   OBJ = patworks.doe.ResponseSurfaceModel(SCHEMA, RUNS, Y, Model=M)
+    %   fits an ordinary least-squares polynomial (via QR) to one or more
+    %   response columns. Create it with fitResponseSurface; use predict for
+    %   predictions with mean or prediction intervals.
     %
-    %   OBJ = ResponseSurfaceModel(...,Model=M,Terms=T) fits explicit linear,
-    %   interactions or quadratic terms. Full column rank is required.
-    %   Multiple response columns share the same design matrix.
+    %   Options:
+    %       Model - "linear" (default), "interactions" or "quadratic"
+    %       Terms - explicit exponent matrix (see modelMatrix); overrides Model
     %
-    %   ResponseSurfaceModel functions:
-    %       predict - Predict responses and marginal Student-t intervals
+    %   predict:
+    %       [YHAT, LOWER, UPPER, DETAILS] = predict(OBJ, RUNS, Alpha=A,
+    %       Interval=I) predicts at a table of physical settings. Interval is
+    %       "mean" (default; the fitted mean) or "prediction" (a new single
+    %       run); Alpha defaults to 0.05. DETAILS holds Leverage, DFE,
+    %       UncertaintyDefined and CriticalValue.
     %
-    %   ResponseSurfaceModel properties:
-    %       Schema           - Physical factor declaration
-    %       Terms            - Independent-basis polynomial exponents
-    %       TermNames        - Explicit polynomial term names
-    %       Coefficients     - Ordinary least-squares coefficients
-    %       DFE              - Residual degrees of freedom
-    %       ResidualVariance - Per-response residual variance estimates
-    %       Residuals        - Observed minus fitted responses
-    %       FittedResponse   - In-sample fitted responses
-    %       Rank             - Model matrix rank
-    %       ConditionNumber  - Model matrix singular-value condition number
-    %       Model            - Declared model family
-    %       ModelInfo        - Basis names and omitted mixture references
+    %   Properties:
+    %       Coefficients     - one column per response, rows follow TermNames
+    %       TermNames, Terms - the model terms
+    %       FittedResponse, Residuals - in-sample fit
+    %       ResidualVariance - per response (NaN when DFE = 0)
+    %       DFE              - residual degrees of freedom
+    %       Rank, ConditionNumber, Model, ModelInfo, Schema
     %
-    %   See also fitResponseSurface, modelMatrix, diagnostics
+    %   Notes:
+    %       Intervals are Student-t, per response, and assume independent
+    %       Gaussian errors with constant variance. A saturated fit (DFE = 0)
+    %       gives NaN intervals. Training residuals are not a validation.
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+    %       plan = patworks.doe.design(factors, Replicates=2);
+    %       runs = plan.PhysicalRuns;
+    %       y = 2 + 0.05*runs.Temperature - 0.3*runs.pH + 0.1*sin((1:height(runs)).');
+    %       model = patworks.doe.fitResponseSurface(factors, runs, y);
+    %       [yhat, lo, hi] = model.predict(runs(1:2,:), Interval="prediction")
+    %
+    %   See also fitResponseSurface, optimizeCandidates, designSpaceMC
     properties (SetAccess=private)
         Schema % Physical factor declaration
         Terms % Polynomial exponent rows
