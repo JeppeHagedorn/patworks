@@ -16,203 +16,539 @@
     "optionally 'edgeShapes:<case>'. skipped: classes that cannot run the contract, with the reason."
   ],
   "recipes": [
-    {"class": "patworks.Pipeline",
-     "construct": "patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=2)})",
-     "fit": "X,y"},
-
-    {"class": "patworks.regression.PLS", "construct": "patworks.regression.PLS(NumComponents=2)"},
-    {"class": "patworks.regression.PCR", "construct": "patworks.regression.PCR(NumComponents=2, NJobs=1)"},
-    {"class": "patworks.regression.MLR", "construct": "patworks.regression.MLR(NJobs=1)"},
-    {"class": "patworks.regression.CLS", "construct": "patworks.regression.CLS(NJobs=1)"},
-    {"class": "patworks.regression.SBC",
-     "construct": "patworks.regression.SBC(AnalyteSpectrum=mean(X, 1), NJobs=1)", "fit": "X"},
-    {"class": "patworks.regression.SVR", "construct": "patworks.regression.SVR(NJobs=1)"},
-    {"class": "patworks.regression.RandomForest",
-     "construct": "patworks.regression.RandomForest(NumTrees=10, NJobs=1)"},
-    {"class": "patworks.regression.GradientBoosting",
-     "construct": "patworks.regression.GradientBoosting(NumTrees=10)"},
-    {"class": "patworks.regression.LocallyWeightedPLS",
-     "construct": "patworks.regression.LocallyWeightedPLS(NumComponents=2, NJobs=1)",
-     "manyComponents": "patworks.regression.LocallyWeightedPLS(NumComponents=50, NJobs=1)"},
-    {"class": "patworks.regression.GaussianProcess",
-     "construct": "patworks.regression.GaussianProcess(MaxIterations=30)"},
-    {"class": "patworks.regression.RobustPLS",
-     "construct": "patworks.regression.RobustPLS(NumComponents=2, NumTrials=20)",
-     "manyComponents": "patworks.regression.RobustPLS(NumComponents=50, NumTrials=20)"},
-    {"class": "patworks.regression.BiasCorrectedRegressor",
-     "construct": "patworks.regression.BiasCorrectedRegressor(fit(patworks.regression.PLS(NumComponents=2), X, y))"},
-    {"class": "patworks.regression.PredictionEnsemble",
-     "construct": "patworks.regression.PredictionEnsemble({patworks.regression.PLS(NumComponents=1), patworks.regression.PLS(NumComponents=2)})"},
-    {"class": "patworks.regression.SplitConformalRegressor",
-     "construct": "patworks.regression.SplitConformalRegressor(patworks.regression.PLS(NumComponents=2))"},
-    {"class": "patworks.regression.SPORT",
-     "construct": "patworks.regression.SPORT({[], patworks.preprocessing.SNV()}, NumComponents=[1 1])",
-     "manyComponents": "patworks.regression.SPORT({[], patworks.preprocessing.SNV()}, NumComponents=[50 50])"},
-    {"class": "patworks.regression.DomainInvariantPLS",
-     "fitExpression": "fit(obj, X, y, 1.02 * M + 0.01)"},
-    {"class": "patworks.regression.MultiBlockRegressor",
-     "fitExpression": "fit(obj, struct('a', struct('Data', M, 'SampleIDs', string(1:size(M, 1)).')), y)",
-     "apply": "predict(fitted, struct('a', struct('Data', M, 'SampleIDs', string(1:size(M, 1)).')))",
-     "method": "predict",
-     "exclude": [{"check": "spectralData", "reason": "takes a struct of blocks, not one matrix or SpectralData"}]},
-    {"class": "patworks.regression.ConsistencyRegressor",
-     "fitExpression": "fit(obj, X, y, Metadata=struct('PairedView', 1.05 * M + 0.02))",
-     "missingY": true},
-    {"class": "patworks.regression.PairedBarlowRegressor",
-     "fitExpression": "fit(obj, X, y, Metadata=struct('PairedView', 1.05 * M + 0.02))",
-     "missingY": true, "slow": true},
-
-    {"class": "patworks.classification.RandomForest",
-     "construct": "patworks.classification.RandomForest(NumTrees=10, NJobs=1)"},
-    {"class": "patworks.classification.SVMDA", "construct": "patworks.classification.SVMDA(NJobs=1)"},
-    {"class": "patworks.classification.SIMCA", "construct": "patworks.classification.SIMCA(NJobs=1)",
-     "manyComponents": "patworks.classification.SIMCA(NumComponents=50, NJobs=1)"},
-
-    {"class": "patworks.decomposition.PCA", "construct": "patworks.decomposition.PCA(NumComponents=2)"},
-    {"class": "patworks.decomposition.RobustPCA",
-     "construct": "patworks.decomposition.RobustPCA(NumComponents=2, NumTrials=20)",
-     "manyComponents": "patworks.decomposition.RobustPCA(NumComponents=50, NumTrials=20)"},
-    {"class": "patworks.decomposition.RotatedPCA", "construct": "patworks.decomposition.RotatedPCA(NJobs=1)",
-     "manyComponents": "patworks.decomposition.RotatedPCA(NumComponents=50, NJobs=1)"},
-    {"class": "patworks.decomposition.SparsePCA", "construct": "patworks.decomposition.SparsePCA(NJobs=1)",
-     "manyComponents": "patworks.decomposition.SparsePCA(NumComponents=50, NJobs=1)"},
-    {"class": "patworks.decomposition.MCR", "construct": "patworks.decomposition.MCR(NJobs=1)",
-     "fit": "X", "outputColumns": 2,
-     "manyComponents": "patworks.decomposition.MCR(NumComponents=50, NJobs=1)"},
-    {"class": "patworks.decomposition.TSNE",
-     "construct": "patworks.decomposition.TSNE(Perplexity=5, MaxIterations=300, ExaggerationIterations=100, NJobs=1)",
-     "slow": true},
-    {"class": "patworks.decomposition.UMAP",
-     "construct": "patworks.decomposition.UMAP(NumNeighbors=5, MaxIterations=50, TransformEpochs=20, NJobs=1)",
-     "slow": true},
-
-    {"class": "patworks.multiway.MLPCA", "construct": "patworks.multiway.MLPCA(NJobs=1)", "fit": "X",
-     "fitExpression": "fit(obj, X, StandardDeviations=0.01 * ones(size(M)))",
-     "apply": "transform(fitted, X, StandardDeviations=0.01 * ones(size(M)))", "method": "transform",
-     "manyComponents": "patworks.multiway.MLPCA(NumComponents=50, NJobs=1)",
-     "featureMismatchId": ["patworks:estimator:FeatureMismatch", "patworks:multiway:ShapeMismatch", "patworks:multiway:TensorShapeMismatch", "patworks:multiway:TensorShape"]},
-    {"class": "patworks.multiway.NPLS", "fit": "tensor,y",
-     "featureMismatchId": ["patworks:estimator:FeatureMismatch", "patworks:multiway:ShapeMismatch", "patworks:multiway:TensorShapeMismatch", "patworks:multiway:TensorShape"]},
-    {"class": "patworks.multiway.PARAFAC", "featureMismatchId": ["patworks:estimator:FeatureMismatch", "patworks:multiway:ShapeMismatch", "patworks:multiway:TensorShapeMismatch", "patworks:multiway:TensorShape"]},
-    {"class": "patworks.multiway.MultiwayPCA", "featureMismatchId": ["patworks:estimator:FeatureMismatch", "patworks:multiway:ShapeMismatch", "patworks:multiway:TensorShapeMismatch", "patworks:multiway:TensorShape"]},
-    {"class": "patworks.multiway.Tucker", "construct": "patworks.multiway.Tucker(Ranks=[2 2 2])",
-     "manyComponents": "patworks.multiway.Tucker(Ranks=[50 50 50])",
-     "featureMismatchId": ["patworks:estimator:FeatureMismatch", "patworks:multiway:ShapeMismatch", "patworks:multiway:TensorShapeMismatch", "patworks:multiway:TensorShape"]},
-
-    {"class": "patworks.outliers.HotellingT2", "fit": "X",
-     "construct": "patworks.outliers.HotellingT2(fit(patworks.decomposition.PCA(NumComponents=2), X))"},
-    {"class": "patworks.outliers.QResiduals", "fit": "X",
-     "construct": "patworks.outliers.QResiduals(fit(patworks.decomposition.PCA(NumComponents=2), X))"},
-    {"class": "patworks.outliers.DModX", "fit": "X",
-     "construct": "patworks.outliers.DModX(fit(patworks.decomposition.PCA(NumComponents=2), X))"},
-    {"class": "patworks.outliers.Leverage", "fit": "X",
-     "construct": "patworks.outliers.Leverage(fit(patworks.decomposition.PCA(NumComponents=2), X))"},
-    {"class": "patworks.outliers.StudentizedResiduals", "fit": "X,y",
-     "construct": "patworks.outliers.StudentizedResiduals(fit(patworks.regression.PLS(NumComponents=2), X, y))",
-     "apply": "predict(fitted, X, y)", "method": "predict"},
-    {"class": "patworks.outliers.CooksDistance", "fit": "X,y",
-     "construct": "patworks.outliers.CooksDistance(fit(patworks.regression.PLS(NumComponents=2), X, y), NJobs=1)",
-     "apply": "predict(fitted, X, y)", "method": "predict",
-     "featureMismatchId": ["patworks:estimator:FeatureMismatch", "patworks:outliers:InfluenceCalibrationOnly"],
-     "exclude": [{"check": "edgeShapes", "reason": "a calibration-cohort diagnostic: it reports NaN by design where a deleted case leaves the model undefined"}]},
-    {"class": "patworks.outliers.OneClassSVM", "fit": "X"},
-
-    {"class": "patworks.compose.MatlabEstimator", "fit": "X,y", "requires": "statistics"},
-    {"class": "patworks.compose.ColumnTransformer",
-     "construct": "patworks.compose.ColumnTransformer({\"snv\", patworks.preprocessing.SNV(), 1:ceil(size(X, 2) / 2); \"center\", patworks.preprocessing.MeanCenter(), ceil(size(X, 2) / 2) + 1:size(X, 2)})"},
-    {"class": "patworks.compose.FeatureUnion",
-     "construct": "patworks.compose.FeatureUnion({\"snv\", patworks.preprocessing.SNV(); \"center\", patworks.preprocessing.MeanCenter()})"},
-
-    {"class": "patworks.augmentation.AddNoise", "construct": "patworks.augmentation.AddNoise(Scale=0.01, Seed=1)",
-     "exclude": [{"check": "independence", "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"}]},
-    {"class": "patworks.augmentation.BaselineShift", "construct": "patworks.augmentation.BaselineShift(Scale=0.01, Seed=1)",
-     "exclude": [{"check": "independence", "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"}]},
-    {"class": "patworks.augmentation.FractionalShift", "construct": "patworks.augmentation.FractionalShift(Shift=1, Seed=1)",
-     "exclude": [{"check": "independence", "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"}]},
-    {"class": "patworks.augmentation.GaussianBroadening", "construct": "patworks.augmentation.GaussianBroadening(Sigma=1, Seed=1)",
-     "exclude": [{"check": "independence", "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"}]},
-    {"class": "patworks.augmentation.IndexShift", "construct": "patworks.augmentation.IndexShift(Shift=1, Seed=1)",
-     "exclude": [{"check": "independence", "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"}]},
-    {"class": "patworks.augmentation.ScatterShift", "construct": "patworks.augmentation.ScatterShift(MultiplicativeScale=0.05, AdditiveScale=0.01, Seed=1)",
-     "exclude": [{"check": "independence", "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"}]},
-    {"class": "patworks.augmentation.SpectrumScale", "construct": "patworks.augmentation.SpectrumScale(Scale=0.05, Seed=1)",
-     "exclude": [{"check": "independence", "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"}]},
-
-    {"class": "patworks.adaptation.DirectStandardization", "fit": "paired"},
-    {"class": "patworks.adaptation.PiecewiseDirectStandardization", "fit": "paired"},
-    {"class": "patworks.adaptation.SpectralSpaceTransform", "fit": "paired"},
-    {"class": "patworks.adaptation.CanonicalCorrelationTransfer", "fit": "paired"},
-    {"class": "patworks.adaptation.TransferOrthogonalProjection", "fit": "paired"},
-    {"class": "patworks.adaptation.DynamicOrthogonalProjection", "fit": "X,y",
-     "fitExpression": "fit(obj, X, y, Metadata=struct('XSource', 1.05 * M + 0.02, 'YSource', y))"},
-    {"class": "patworks.adaptation.MetadataFunctionTransformer",
-     "construct": "patworks.adaptation.MetadataFunctionTransformer(Func=@(Z) 2 * Z)"},
-    {"class": "patworks.adaptation.XAxisInterpolator",
-     "construct": "patworks.adaptation.XAxisInterpolator(CommonXAxis=linspace(1, size(X, 2), 30), NJobs=1)",
-     "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2)))", "method": "transform"},
-    {"class": "patworks.adaptation.SpectralRegistration",
-     "construct": "patworks.adaptation.SpectralRegistration(MaxShift=2)",
-     "fitExpression": "fit(obj, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
-     "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))", "method": "transform"},
-    {"class": "patworks.adaptation.PiecewiseSpectralRegistration",
-     "construct": "patworks.adaptation.PiecewiseSpectralRegistration(AnchorWindows=[5 16; 29 39], MaxShift=2)",
-     "fitExpression": "fit(obj, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
-     "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))", "method": "transform"},
-
-    {"class": "patworks.io.FeatureSchema",
-     "fitExpression": "fit(obj, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
-     "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))", "method": "transform",
-     "featureMismatchId": ["patworks:estimator:FeatureMismatch", "patworks:io:FeatureAxis"]},
-
-    {"class": "patworks.featureSelection.VIPSelector", "fit": "X",
-     "construct": "patworks.featureSelection.VIPSelector(fit(patworks.regression.PLS(NumComponents=2), X, y))"},
-    {"class": "patworks.featureSelection.SRSelector", "fit": "X",
-     "construct": "patworks.featureSelection.SRSelector(fit(patworks.regression.PLS(NumComponents=2), X, y))"},
-    {"class": "patworks.featureSelection.FoldPLSSelector",
-     "construct": "patworks.featureSelection.FoldPLSSelector(TopK=5)"},
-    {"class": "patworks.featureSelection.MCUVESelector",
-     "construct": "patworks.featureSelection.MCUVESelector(TopK=5, NumResamples=20)",
-     "manyComponents": "patworks.featureSelection.MCUVESelector(TopK=5, NumResamples=20, NumComponents=50)"},
-    {"class": "patworks.featureSelection.CARSSelector",
-     "construct": "patworks.featureSelection.CARSSelector(NumIterations=10, NumFolds=3)",
-     "manyComponents": "patworks.featureSelection.CARSSelector(NumIterations=10, NumFolds=3, NumComponents=50)"},
-
-    {"class": "patworks.preprocessing.AirPLS", "construct": "patworks.preprocessing.AirPLS(NJobs=1)"},
-    {"class": "patworks.preprocessing.ArPLS", "construct": "patworks.preprocessing.ArPLS(NJobs=1)"},
-    {"class": "patworks.preprocessing.AsLS", "construct": "patworks.preprocessing.AsLS(NJobs=1)"},
-    {"class": "patworks.preprocessing.MedianFilter", "construct": "patworks.preprocessing.MedianFilter(NJobs=1)"},
-    {"class": "patworks.preprocessing.RNV", "construct": "patworks.preprocessing.RNV(NJobs=1)"},
-    {"class": "patworks.preprocessing.RubberbandBaseline", "construct": "patworks.preprocessing.RubberbandBaseline(NJobs=1)"},
-    {"class": "patworks.preprocessing.VSN", "construct": "patworks.preprocessing.VSN(NJobs=1)"},
-    {"class": "patworks.preprocessing.WhittakerFilter", "construct": "patworks.preprocessing.WhittakerFilter(NJobs=1)"},
-    {"class": "patworks.preprocessing.BackgroundFit",
-     "construct": "patworks.preprocessing.BackgroundFit(Background=1 + sin((1:size(X, 2)) / 7))"},
-    {"class": "patworks.preprocessing.EPO",
-     "fitExpression": "fit(obj, X, Metadata=struct('XExternal', 0.05 * sin((1:3).' * (1:size(M, 2)))))"},
-    {"class": "patworks.preprocessing.GroupCenter",
-     "fitExpression": "fit(obj, X, Metadata=struct('GroupLabels', mod((1:size(M, 1)).', 2)))",
-     "apply": "transform(fitted, X, Metadata=struct('GroupLabels', mod((1:size(M, 1)).', 2)))", "method": "transform"},
-    {"class": "patworks.preprocessing.OPLEC", "construct": "patworks.preprocessing.OPLEC(NumComponents=2)", "fit": "X,y",
-     "manyComponents": "patworks.preprocessing.OPLEC(NumComponents=50)"},
-    {"class": "patworks.preprocessing.OSC", "fit": "X,y"},
-    {"class": "patworks.preprocessing.DirectOrthogonalization", "fit": "X,y"},
-    {"class": "patworks.preprocessing.OPLSFilter", "fit": "X,y"},
-    {"class": "patworks.preprocessing.FeatureModeScaler",
-     "construct": "patworks.preprocessing.FeatureModeScaler(FeatureShape=[8 5])"},
-    {"class": "patworks.preprocessing.SpectralBandFeatures",
-     "construct": "patworks.preprocessing.SpectralBandFeatures(Bands=[5 15; 20 30])",
-     "fitExpression": "fit(obj, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
-     "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))", "method": "transform"},
-    {"class": "patworks.preprocessing.IndexSelector", "construct": "patworks.preprocessing.IndexSelector(Features=1:2:9)"},
-    {"class": "patworks.preprocessing.RangeSelector", "construct": "patworks.preprocessing.RangeSelector(Start=3, End=20)"},
-    {"class": "patworks.preprocessing.BandNormalizer", "construct": "patworks.preprocessing.BandNormalizer(Start=5, End=10)"}
+    {
+      "class": "patworks.Pipeline",
+      "construct": "patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=2)})",
+      "fit": "X,y"
+    },
+    {
+      "class": "patworks.regression.PLS",
+      "construct": "patworks.regression.PLS(NumComponents=2)"
+    },
+    {
+      "class": "patworks.regression.PCR",
+      "construct": "patworks.regression.PCR(NumComponents=2, NJobs=1)"
+    },
+    {
+      "class": "patworks.regression.MLR",
+      "construct": "patworks.regression.MLR(NJobs=1)"
+    },
+    {
+      "class": "patworks.regression.CLS",
+      "construct": "patworks.regression.CLS(NJobs=1)"
+    },
+    {
+      "class": "patworks.regression.SBC",
+      "construct": "patworks.regression.SBC(AnalyteSpectrum=mean(X, 1), NJobs=1)",
+      "fit": "X"
+    },
+    {
+      "class": "patworks.regression.SVR",
+      "construct": "patworks.regression.SVR(NJobs=1)"
+    },
+    {
+      "class": "patworks.regression.RandomForest",
+      "construct": "patworks.regression.RandomForest(NumTrees=10, NJobs=1)"
+    },
+    {
+      "class": "patworks.regression.GradientBoosting",
+      "construct": "patworks.regression.GradientBoosting(NumTrees=10)"
+    },
+    {
+      "class": "patworks.regression.LocallyWeightedPLS",
+      "construct": "patworks.regression.LocallyWeightedPLS(NumComponents=2, NJobs=1)",
+      "manyComponents": "patworks.regression.LocallyWeightedPLS(NumComponents=50, NJobs=1)"
+    },
+    {
+      "class": "patworks.regression.GaussianProcess",
+      "construct": "patworks.regression.GaussianProcess(MaxIterations=30)"
+    },
+    {
+      "class": "patworks.regression.RobustPLS",
+      "construct": "patworks.regression.RobustPLS(NumComponents=2, NumTrials=20)",
+      "manyComponents": "patworks.regression.RobustPLS(NumComponents=50, NumTrials=20)"
+    },
+    {
+      "class": "patworks.regression.BiasCorrectedRegressor",
+      "construct": "patworks.regression.BiasCorrectedRegressor(fit(patworks.regression.PLS(NumComponents=2), X, y))"
+    },
+    {
+      "class": "patworks.regression.PredictionEnsemble",
+      "construct": "patworks.regression.PredictionEnsemble({patworks.regression.PLS(NumComponents=1), patworks.regression.PLS(NumComponents=2)})"
+    },
+    {
+      "class": "patworks.regression.SplitConformalRegressor",
+      "construct": "patworks.regression.SplitConformalRegressor(patworks.regression.PLS(NumComponents=2))"
+    },
+    {
+      "class": "patworks.regression.SPORT",
+      "construct": "patworks.regression.SPORT({[], patworks.preprocessing.SNV()}, NumComponents=[1 1])",
+      "manyComponents": "patworks.regression.SPORT({[], patworks.preprocessing.SNV()}, NumComponents=[50 50])"
+    },
+    {
+      "class": "patworks.regression.DomainInvariantPLS",
+      "fitExpression": "fit(obj, X, y, 1.02 * M + 0.01)"
+    },
+    {
+      "class": "patworks.regression.MultiBlockRegressor",
+      "fitExpression": "fit(obj, struct('a', struct('Data', M, 'SampleIDs', string(1:size(M, 1)).')), y)",
+      "apply": "predict(fitted, struct('a', struct('Data', M, 'SampleIDs', string(1:size(M, 1)).')))",
+      "method": "predict",
+      "exclude": [
+        {
+          "check": "spectralData",
+          "reason": "takes a struct of blocks, not one matrix or SpectralData"
+        }
+      ]
+    },
+    {
+      "class": "patworks.regression.ConsistencyRegressor",
+      "fitExpression": "fit(obj, X, y, Metadata=struct('PairedView', 1.05 * M + 0.02))",
+      "missingY": true
+    },
+    {
+      "class": "patworks.regression.PairedBarlowRegressor",
+      "fitExpression": "fit(obj, X, y, Metadata=struct('PairedView', 1.05 * M + 0.02))",
+      "missingY": true,
+      "slow": true
+    },
+    {
+      "class": "patworks.classification.RandomForest",
+      "construct": "patworks.classification.RandomForest(NumTrees=10, NJobs=1)"
+    },
+    {
+      "class": "patworks.classification.SVMDA",
+      "construct": "patworks.classification.SVMDA(NJobs=1)"
+    },
+    {
+      "class": "patworks.classification.SIMCA",
+      "construct": "patworks.classification.SIMCA(NJobs=1)",
+      "manyComponents": "patworks.classification.SIMCA(NumComponents=50, NJobs=1)"
+    },
+    {
+      "class": "patworks.decomposition.PCA",
+      "construct": "patworks.decomposition.PCA(NumComponents=2)"
+    },
+    {
+      "class": "patworks.decomposition.RobustPCA",
+      "construct": "patworks.decomposition.RobustPCA(NumComponents=2, NumTrials=20)",
+      "manyComponents": "patworks.decomposition.RobustPCA(NumComponents=50, NumTrials=20)"
+    },
+    {
+      "class": "patworks.decomposition.RotatedPCA",
+      "construct": "patworks.decomposition.RotatedPCA(NJobs=1)",
+      "manyComponents": "patworks.decomposition.RotatedPCA(NumComponents=50, NJobs=1)"
+    },
+    {
+      "class": "patworks.decomposition.SparsePCA",
+      "construct": "patworks.decomposition.SparsePCA(NJobs=1)",
+      "manyComponents": "patworks.decomposition.SparsePCA(NumComponents=50, NJobs=1)"
+    },
+    {
+      "class": "patworks.decomposition.MCR",
+      "construct": "patworks.decomposition.MCR(NJobs=1)",
+      "fit": "X",
+      "outputColumns": 2,
+      "manyComponents": "patworks.decomposition.MCR(NumComponents=50, NJobs=1)"
+    },
+    {
+      "class": "patworks.decomposition.TSNE",
+      "construct": "patworks.decomposition.TSNE(Perplexity=5, MaxIterations=300, ExaggerationIterations=100, NJobs=1)",
+      "slow": true
+    },
+    {
+      "class": "patworks.decomposition.UMAP",
+      "construct": "patworks.decomposition.UMAP(NumNeighbors=5, MaxIterations=50, TransformEpochs=20, NJobs=1)",
+      "slow": true
+    },
+    {
+      "class": "patworks.multiway.MLPCA",
+      "construct": "patworks.multiway.MLPCA(NJobs=1)",
+      "fit": "X",
+      "fitExpression": "fit(obj, X, StandardDeviations=0.01 * ones(size(M)))",
+      "apply": "transform(fitted, X, StandardDeviations=0.01 * ones(size(M)))",
+      "method": "transform",
+      "manyComponents": "patworks.multiway.MLPCA(NumComponents=50, NJobs=1)",
+      "featureMismatchId": [
+        "patworks:estimator:FeatureMismatch",
+        "patworks:multiway:ShapeMismatch",
+        "patworks:multiway:TensorShapeMismatch",
+        "patworks:multiway:TensorShape"
+      ]
+    },
+    {
+      "class": "patworks.multiway.NPLS",
+      "fit": "tensor,y",
+      "featureMismatchId": [
+        "patworks:estimator:FeatureMismatch",
+        "patworks:multiway:ShapeMismatch",
+        "patworks:multiway:TensorShapeMismatch",
+        "patworks:multiway:TensorShape"
+      ]
+    },
+    {
+      "class": "patworks.multiway.PARAFAC",
+      "featureMismatchId": [
+        "patworks:estimator:FeatureMismatch",
+        "patworks:multiway:ShapeMismatch",
+        "patworks:multiway:TensorShapeMismatch",
+        "patworks:multiway:TensorShape"
+      ]
+    },
+    {
+      "class": "patworks.multiway.MultiwayPCA",
+      "featureMismatchId": [
+        "patworks:estimator:FeatureMismatch",
+        "patworks:multiway:ShapeMismatch",
+        "patworks:multiway:TensorShapeMismatch",
+        "patworks:multiway:TensorShape"
+      ]
+    },
+    {
+      "class": "patworks.multiway.Tucker",
+      "construct": "patworks.multiway.Tucker(Ranks=[2 2 2])",
+      "manyComponents": "patworks.multiway.Tucker(Ranks=[50 50 50])",
+      "featureMismatchId": [
+        "patworks:estimator:FeatureMismatch",
+        "patworks:multiway:ShapeMismatch",
+        "patworks:multiway:TensorShapeMismatch",
+        "patworks:multiway:TensorShape"
+      ]
+    },
+    {
+      "class": "patworks.outliers.HotellingT2",
+      "fit": "X",
+      "construct": "patworks.outliers.HotellingT2(fit(patworks.decomposition.PCA(NumComponents=2), X))"
+    },
+    {
+      "class": "patworks.outliers.QResiduals",
+      "fit": "X",
+      "construct": "patworks.outliers.QResiduals(fit(patworks.decomposition.PCA(NumComponents=2), X))"
+    },
+    {
+      "class": "patworks.outliers.DModX",
+      "fit": "X",
+      "construct": "patworks.outliers.DModX(fit(patworks.decomposition.PCA(NumComponents=2), X))"
+    },
+    {
+      "class": "patworks.outliers.Leverage",
+      "fit": "X",
+      "construct": "patworks.outliers.Leverage(fit(patworks.decomposition.PCA(NumComponents=2), X))"
+    },
+    {
+      "class": "patworks.outliers.StudentizedResiduals",
+      "fit": "X,y",
+      "construct": "patworks.outliers.StudentizedResiduals(fit(patworks.regression.PLS(NumComponents=2), X, y))",
+      "apply": "predict(fitted, X, y)",
+      "method": "predict"
+    },
+    {
+      "class": "patworks.outliers.CooksDistance",
+      "fit": "X,y",
+      "construct": "patworks.outliers.CooksDistance(fit(patworks.regression.PLS(NumComponents=2), X, y), NJobs=1)",
+      "apply": "predict(fitted, X, y)",
+      "method": "predict",
+      "featureMismatchId": [
+        "patworks:estimator:FeatureMismatch",
+        "patworks:outliers:InfluenceCalibrationOnly"
+      ],
+      "exclude": [
+        {
+          "check": "edgeShapes",
+          "reason": "a calibration-cohort diagnostic: it reports NaN by design where a deleted case leaves the model undefined"
+        }
+      ]
+    },
+    {
+      "class": "patworks.outliers.OneClassSVM",
+      "fit": "X"
+    },
+    {
+      "class": "patworks.compose.MatlabEstimator",
+      "fit": "X,y",
+      "requires": "statistics"
+    },
+    {
+      "class": "patworks.compose.ColumnTransformer",
+      "construct": "patworks.compose.ColumnTransformer({\"snv\", patworks.preprocessing.SNV(), 1:ceil(size(X, 2) / 2); \"center\", patworks.preprocessing.MeanCenter(), ceil(size(X, 2) / 2) + 1:size(X, 2)})"
+    },
+    {
+      "class": "patworks.compose.FeatureUnion",
+      "construct": "patworks.compose.FeatureUnion({\"snv\", patworks.preprocessing.SNV(); \"center\", patworks.preprocessing.MeanCenter()})"
+    },
+    {
+      "class": "patworks.augmentation.AddNoise",
+      "construct": "patworks.augmentation.AddNoise(Scale=0.01, Seed=1)",
+      "exclude": [
+        {
+          "check": "independence",
+          "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"
+        }
+      ]
+    },
+    {
+      "class": "patworks.augmentation.BaselineShift",
+      "construct": "patworks.augmentation.BaselineShift(Scale=0.01, Seed=1)",
+      "exclude": [
+        {
+          "check": "independence",
+          "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"
+        }
+      ]
+    },
+    {
+      "class": "patworks.augmentation.FractionalShift",
+      "construct": "patworks.augmentation.FractionalShift(Shift=1, Seed=1)",
+      "exclude": [
+        {
+          "check": "independence",
+          "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"
+        }
+      ]
+    },
+    {
+      "class": "patworks.augmentation.GaussianBroadening",
+      "construct": "patworks.augmentation.GaussianBroadening(Sigma=1, Seed=1)",
+      "exclude": [
+        {
+          "check": "independence",
+          "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"
+        }
+      ]
+    },
+    {
+      "class": "patworks.augmentation.IndexShift",
+      "construct": "patworks.augmentation.IndexShift(Shift=1, Seed=1)",
+      "exclude": [
+        {
+          "check": "independence",
+          "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"
+        }
+      ]
+    },
+    {
+      "class": "patworks.augmentation.ScatterShift",
+      "construct": "patworks.augmentation.ScatterShift(MultiplicativeScale=0.05, AdditiveScale=0.01, Seed=1)",
+      "exclude": [
+        {
+          "check": "independence",
+          "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"
+        }
+      ]
+    },
+    {
+      "class": "patworks.augmentation.SpectrumScale",
+      "construct": "patworks.augmentation.SpectrumScale(Scale=0.05, Seed=1)",
+      "exclude": [
+        {
+          "check": "independence",
+          "reason": "an augmenter draws new random perturbations from its fitted stream on every transform call, by design"
+        }
+      ]
+    },
+    {
+      "class": "patworks.adaptation.DirectStandardization",
+      "fit": "paired"
+    },
+    {
+      "class": "patworks.adaptation.PiecewiseDirectStandardization",
+      "fit": "paired"
+    },
+    {
+      "class": "patworks.adaptation.SpectralSpaceTransform",
+      "fit": "paired"
+    },
+    {
+      "class": "patworks.adaptation.CanonicalCorrelationTransfer",
+      "fit": "paired"
+    },
+    {
+      "class": "patworks.adaptation.TransferOrthogonalProjection",
+      "fit": "paired"
+    },
+    {
+      "class": "patworks.adaptation.DynamicOrthogonalProjection",
+      "fit": "X,y",
+      "fitExpression": "fit(obj, X, y, Metadata=struct('XSource', 1.05 * M + 0.02, 'YSource', y))"
+    },
+    {
+      "class": "patworks.adaptation.MetadataFunctionTransformer",
+      "construct": "patworks.adaptation.MetadataFunctionTransformer(Func=@(Z) 2 * Z)"
+    },
+    {
+      "class": "patworks.adaptation.XAxisInterpolator",
+      "construct": "patworks.adaptation.XAxisInterpolator(CommonXAxis=linspace(1, size(X, 2), 30), NJobs=1)",
+      "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2)))",
+      "method": "transform"
+    },
+    {
+      "class": "patworks.adaptation.SpectralRegistration",
+      "construct": "patworks.adaptation.SpectralRegistration(MaxShift=2)",
+      "fitExpression": "fit(obj, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
+      "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
+      "method": "transform"
+    },
+    {
+      "class": "patworks.adaptation.PiecewiseSpectralRegistration",
+      "construct": "patworks.adaptation.PiecewiseSpectralRegistration(AnchorWindows=[5 16; 29 39], MaxShift=2)",
+      "fitExpression": "fit(obj, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
+      "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
+      "method": "transform"
+    },
+    {
+      "class": "patworks.io.FeatureSchema",
+      "fitExpression": "fit(obj, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
+      "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
+      "method": "transform",
+      "featureMismatchId": [
+        "patworks:estimator:FeatureMismatch",
+        "patworks:io:FeatureAxis"
+      ]
+    },
+    {
+      "class": "patworks.featureSelection.VIPSelector",
+      "fit": "X",
+      "construct": "patworks.featureSelection.VIPSelector(fit(patworks.regression.PLS(NumComponents=2), X, y))"
+    },
+    {
+      "class": "patworks.featureSelection.SRSelector",
+      "fit": "X",
+      "construct": "patworks.featureSelection.SRSelector(fit(patworks.regression.PLS(NumComponents=2), X, y))"
+    },
+    {
+      "class": "patworks.featureSelection.FoldPLSSelector",
+      "construct": "patworks.featureSelection.FoldPLSSelector(TopK=5)"
+    },
+    {
+      "class": "patworks.featureSelection.MCUVESelector",
+      "construct": "patworks.featureSelection.MCUVESelector(TopK=5, NumResamples=20)",
+      "manyComponents": "patworks.featureSelection.MCUVESelector(TopK=5, NumResamples=20, NumComponents=50)"
+    },
+    {
+      "class": "patworks.featureSelection.CARSSelector",
+      "construct": "patworks.featureSelection.CARSSelector(NumIterations=10, NumFolds=3)",
+      "manyComponents": "patworks.featureSelection.CARSSelector(NumIterations=10, NumFolds=3, NumComponents=50)"
+    },
+    {
+      "class": "patworks.preprocessing.AirPLS",
+      "construct": "patworks.preprocessing.AirPLS(NJobs=1)"
+    },
+    {
+      "class": "patworks.preprocessing.ArPLS",
+      "construct": "patworks.preprocessing.ArPLS(NJobs=1)"
+    },
+    {
+      "class": "patworks.preprocessing.AsLS",
+      "construct": "patworks.preprocessing.AsLS(NJobs=1)"
+    },
+    {
+      "class": "patworks.preprocessing.MedianFilter",
+      "construct": "patworks.preprocessing.MedianFilter(NJobs=1)"
+    },
+    {
+      "class": "patworks.preprocessing.RNV",
+      "construct": "patworks.preprocessing.RNV(NJobs=1)"
+    },
+    {
+      "class": "patworks.preprocessing.RubberbandBaseline",
+      "construct": "patworks.preprocessing.RubberbandBaseline(NJobs=1)"
+    },
+    {
+      "class": "patworks.preprocessing.VSN",
+      "construct": "patworks.preprocessing.VSN(NJobs=1)"
+    },
+    {
+      "class": "patworks.preprocessing.WhittakerFilter",
+      "construct": "patworks.preprocessing.WhittakerFilter(NJobs=1)"
+    },
+    {
+      "class": "patworks.preprocessing.BackgroundFit",
+      "construct": "patworks.preprocessing.BackgroundFit(Background=1 + sin((1:size(X, 2)) / 7))"
+    },
+    {
+      "class": "patworks.preprocessing.EPO",
+      "fitExpression": "fit(obj, X, Metadata=struct('XExternal', 0.05 * sin((1:3).' * (1:size(M, 2)))))"
+    },
+    {
+      "class": "patworks.preprocessing.GroupCenter",
+      "fitExpression": "fit(obj, X, Metadata=struct('GroupLabels', mod((1:size(M, 1)).', 2)))",
+      "apply": "transform(fitted, X, Metadata=struct('GroupLabels', mod((1:size(M, 1)).', 2)))",
+      "method": "transform"
+    },
+    {
+      "class": "patworks.preprocessing.OPLEC",
+      "construct": "patworks.preprocessing.OPLEC(NumComponents=2)",
+      "fit": "X,y",
+      "manyComponents": "patworks.preprocessing.OPLEC(NumComponents=50)"
+    },
+    {
+      "class": "patworks.preprocessing.OSC",
+      "fit": "X,y"
+    },
+    {
+      "class": "patworks.preprocessing.DirectOrthogonalization",
+      "fit": "X,y"
+    },
+    {
+      "class": "patworks.preprocessing.OPLSFilter",
+      "fit": "X,y"
+    },
+    {
+      "class": "patworks.preprocessing.FeatureModeScaler",
+      "construct": "patworks.preprocessing.FeatureModeScaler(FeatureShape=[8 5])"
+    },
+    {
+      "class": "patworks.preprocessing.SpectralBandFeatures",
+      "construct": "patworks.preprocessing.SpectralBandFeatures(Bands=[5 15; 20 30])",
+      "fitExpression": "fit(obj, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
+      "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2), 'XAxisUnits', 'cm-1'))",
+      "method": "transform"
+    },
+    {
+      "class": "patworks.preprocessing.IndexSelector",
+      "construct": "patworks.preprocessing.IndexSelector(Features=1:2:9)"
+    },
+    {
+      "class": "patworks.preprocessing.RangeSelector",
+      "construct": "patworks.preprocessing.RangeSelector(Start=3, End=20)"
+    },
+    {
+      "class": "patworks.preprocessing.BandNormalizer",
+      "construct": "patworks.preprocessing.BandNormalizer(Start=5, End=10)"
+    },
+    {
+      "class": "patworks.regression.MLP",
+      "construct": "patworks.regression.MLP(HiddenLayerSizes=4, MaxEpochs=3, ValidationFraction=0, Backend=\"native\")"
+    },
+    {
+      "class": "patworks.classification.MLP",
+      "construct": "patworks.classification.MLP(HiddenLayerSizes=4, MaxEpochs=3, ValidationFraction=0, Backend=\"native\")"
+    },
+    {
+      "class": "patworks.regression.CNN1D",
+      "construct": "patworks.regression.CNN1D(ConvFilters=2, KernelSizes=3, PoolSizes=1, DenseSizes=4, MaxEpochs=3, ValidationFraction=0, Backend=\"native\")"
+    },
+    {
+      "class": "patworks.classification.CNN1D",
+      "construct": "patworks.classification.CNN1D(ConvFilters=2, KernelSizes=3, PoolSizes=1, DenseSizes=4, MaxEpochs=3, ValidationFraction=0, Backend=\"native\")"
+    },
+    {
+      "class": "patworks.decomposition.Autoencoder",
+      "construct": "patworks.decomposition.Autoencoder(EncoderSizes=4, LatentDimension=2, MaxEpochs=3, ValidationFraction=0, Backend=\"native\")"
+    }
   ],
   "skipped": [
-    {"class": "patworks.decomposition.RotatedPredictor",
-     "reason": "Wraps an already fitted PLS/PCR/PLS-DA model and a rotation (made by orthomax); fit always raises patworks:decomposition:RotatedRefit by design. Covered by SubspaceRotationModelsTest."},
-    {"class": "patworks.monitoring.ResidualControlChart",
-     "reason": "A control chart fitted on a residual stream and advanced with update; it has no predict, transform or score."},
-    {"class": "patworks.monitoring.BatchMonitor",
-     "reason": "A batch-trajectory monitor evaluated with compare on whole batches; it has no predict, transform or score."}
+    {
+      "class": "patworks.decomposition.RotatedPredictor",
+      "reason": "Wraps an already fitted PLS/PCR/PLS-DA model and a rotation (made by orthomax); fit always raises patworks:decomposition:RotatedRefit by design. Covered by SubspaceRotationModelsTest."
+    },
+    {
+      "class": "patworks.monitoring.ResidualControlChart",
+      "reason": "A control chart fitted on a residual stream and advanced with update; it has no predict, transform or score."
+    },
+    {
+      "class": "patworks.monitoring.BatchMonitor",
+      "reason": "A batch-trajectory monitor evaluated with compare on whole batches; it has no predict, transform or score."
+    }
   ]
 }
