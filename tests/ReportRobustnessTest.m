@@ -272,7 +272,7 @@ classdef ReportRobustnessTest < matlab.unittest.TestCase
                 widths(k) = str2double(token);
             end
             testCase.verifyGreaterThan(widths(2), 300);
-            testCase.verifyEqual(widths(1), widths(2), AbsTol=0.04 * widths(2), ...
+            testCase.verifyEqual(widths(1), widths(2), 'AbsTol', 0.04 * widths(2), ...
                 'The same figure takes a different place at 50 dpi and at 150 dpi.');
             testCase.verifyTrue(contains(html, "figure{margin-left:0;width:fit-content}"));
         end
