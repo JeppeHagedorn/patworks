@@ -5,7 +5,9 @@ function result = demoNeuralNetworks(options)
     %   and predicts the 20 test beers (step 1), shows the CNN's training
     %   and validation losses with the epoch early stopping kept (step 2),
     %   and trains an autoencoder whose reconstruction error separates
-    %   test beers from test beers with an added baseline (step 3). With 40
+    %   test beers from test beers with an added baseline (step 3). Step 4
+    %   repeats that comparison with a convolutional autoencoder
+    %   (ConvAutoencoder) and draws one of its reconstructions. With 40
     %   spectra PLS is the model to beat; the networks are trained on the
     %   native backend with small epoch counts so the demo runs in seconds.
     %
@@ -14,7 +16,8 @@ function result = demoNeuralNetworks(options)
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also patworks.regression.MLP, patworks.regression.CNN1D,
-    %       patworks.decomposition.Autoencoder, patworks.regression.PLS
+    %       patworks.decomposition.Autoencoder, patworks.decomposition.ConvAutoencoder,
+    %       patworks.regression.PLS
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -77,10 +80,32 @@ function result = demoNeuralNetworks(options)
     % @end
     demoSupport.observe(options.PauseBetweenSteps, noveltyFigure);
 
+    demoSupport.reviewStep(options.PauseBetweenSteps,4,"The same novelty score from a convolutional autoencoder", ...
+        "ConvAutoencoder encodes with filters that slide along the spectral axis and pooling, as CNN1D does, and decodes by resizing and convolving back to the spectrum. It is meant for hundreds of spectra whose bands move or change shape; 40 beers and 30 epochs only show the calls. The errors of each model are in its own scaled units, so compare the two beer sets within a row. Does the added baseline raise the error of this model too, and how much of the spectrum does its reconstruction follow?");
+    % @demo 4
+    cae = fit(patworks.decomposition.ConvAutoencoder(LatentDimension=2, MaxEpochs=30, ...
+        ValidationFraction=0, Backend="native"), cal);
+    convError = reconstructionError(cae, test);
+    convShiftedError = reconstructionError(cae, shifted);
+    novelty = table(["Autoencoder"; "ConvAutoencoder"], [median(normalError); median(convError)], ...
+        [median(shiftedError); median(convShiftedError)], ...
+        'VariableNames', ["Model", "MedianTestError", "MedianErrorWithBaseline"]);
+    reconstructionFigure = demoSupport.newFigure("ConvAutoencoder reconstruction", Visible=options.Visible);
+    reconstructionAxes = axes(reconstructionFigure);
+    plot(reconstructionAxes, test.Axis, [test.X(1, :); reconstruct(cae, test.X(1, :))].');
+    xlabel(reconstructionAxes, "Wavelength (nm)");
+    ylabel(reconstructionAxes, "Absorbance");
+    legend(reconstructionAxes, ["test beer 1", "its reconstruction"], Location="best");
+    title(reconstructionAxes, sprintf("ConvAutoencoder after %d epochs", cae.NumEpochsTrained));
+    % @end
+    demoSupport.observe(options.PauseBetweenSteps, novelty);
+    demoSupport.observe(options.PauseBetweenSteps, reconstructionFigure);
+
     metrics = struct('PLSRMSEP', rmsep(1), 'MLPRMSEP', rmsep(2), 'CNNRMSEP', rmsep(3), ...
         'CNNEpochs', cnn.NumEpochsTrained, 'CNNBestEpoch', cnn.BestEpoch, ...
-        'MedianTestError', median(normalError), 'MedianShiftedError', median(shiftedError));
-    figures = [predictedPlot.Figure historyFigure noveltyFigure];
+        'MedianTestError', median(normalError), 'MedianShiftedError', median(shiftedError), ...
+        'ConvMedianTestError', median(convError), 'ConvMedianShiftedError', median(convShiftedError));
+    figures = [predictedPlot.Figure historyFigure noveltyFigure reconstructionFigure];
     result = demoSupport.result(mfilename, figures, metrics, ...
         'Beer extract (% Plato); RMSEP on the 20 test beers. Networks need far more than 40 spectra.');
 end

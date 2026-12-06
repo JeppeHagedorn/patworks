@@ -44,6 +44,11 @@ function result = selectionStability(selector, X, y, options)
     %       MeanPairwiseJaccard      - mean overlap of two selections (0 to 1)
     %       PairwiseJaccard          - subset-by-subset overlap matrix
     %       Supports                 - subsets-by-p selected masks
+    %       Threshold                - the Threshold used for StableIndices
+    %       PairwiseResampleIndices  - subset numbers of the rows and columns of
+    %                                  PairwiseJaccard (the subsets that succeeded)
+    %       Sampling                 - "subsampling-without-replacement"
+    %       Interpretation           - one sentence on what the numbers mean
     %       SelectedCounts, ValidResamples, SuccessfulResamples,
     %       FailedResamples, Failures, Bands, BandChanceAdjustedStability,
     %       TrainIndices, XAxis, Seed, Execution
@@ -52,9 +57,12 @@ function result = selectionStability(selector, X, y, options)
     %       Subsampling is without replacement, so frequencies are not p-values.
     %       ErrorAction defaults to "error" here (the searches default to "record").
     %       A SELECTOR made by plsSelectionWorkflow (VIP, selectivity ratio or
-    %       coefficient selection with a plain PLS) is evaluated for all
-    %       subsamples in one batched PLS1 run (serial; the same subsamples
-    %       and selections; docs/PERFORMANCE.md).
+    %       coefficient selection with a plain PLS, one numeric response) is
+    %       faster: the PLS models of all subsamples are fitted in one
+    %       computation instead of one fit per subsample. The subsamples and
+    %       the selections are the same; it runs serially whatever NJobs
+    %       says (RESULT.Execution.Reason is "batched-pls1"). How it works
+    %       and how to switch it off: docs/PERFORMANCE.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -112,7 +120,7 @@ function result = selectionStability(selector, X, y, options)
 
     resamples = resolveResamples(options, groups, n);
     b = numel(resamples);
-    axis = resolveStabilityAxis(options.Metadata, p);
+    xAxis = resolveStabilityAxis(options.Metadata, p);
 
     originalStream = RandStream.getGlobalStream();
     originalState = originalStream.State;
@@ -173,7 +181,7 @@ function result = selectionStability(selector, X, y, options)
         'Threshold', double(options.Threshold), 'TrainIndices', {resamples}, ...
         'SuccessfulResamples', count, 'FailedResamples', b - count, ...
         'PairwiseJaccard', jaccard, 'PairwiseResampleIndices', find(valid), ...
-        'MeanPairwiseJaccard', average, 'Failures', failures, 'XAxis', axis, ...
+        'MeanPairwiseJaccard', average, 'Failures', failures, 'XAxis', xAxis, ...
         'Seed', double(options.Seed), 'Sampling', "subsampling-without-replacement", ...
         'Interpretation', "Empirical training-resample stability; not p-values or independent prediction accuracy.", ...
         'Execution', execution, 'ChanceAdjustedStability', chanceAdjusted(frequency, count), ...
@@ -232,16 +240,16 @@ function resamples = resolveResamples(options, groups, n)
     end
 end
 
-function axis = resolveStabilityAxis(metadata, p)
-    axis = 1:p;
+function xAxis = resolveStabilityAxis(metadata, p)
+    xAxis = 1:p;
     if isfield(metadata, 'XAxis')
-        axis = metadata.XAxis;
-        if ~isnumeric(axis) || ~isreal(axis) || ~isvector(axis) || ...
-                numel(axis) ~= p || any(~isfinite(axis))
+        xAxis = metadata.XAxis;
+        if ~isnumeric(xAxis) || ~isreal(xAxis) || ~isvector(xAxis) || ...
+                numel(xAxis) ~= p || any(~isfinite(xAxis))
             error('patworks:modelSelection:StabilityAxis', ...
                 'XAxis must match original feature columns.');
         end
-        axis = reshape(axis, 1, []);
+        xAxis = reshape(xAxis, 1, []);
     end
 end
 

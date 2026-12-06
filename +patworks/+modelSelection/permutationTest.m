@@ -144,7 +144,7 @@ function result = permutationTest(workflow, X, y, options)
         % PLS1 engine), the same row orders drawn in the same order.
         scoring = batched.Spec.Scoring;
         direction = resolveDirection(options.Direction, scoring);
-        [observed, null, retained] = batchedPermutationStatistics(batched, workflow, ...
+        [observed, nullStatistics, retained] = batchedPermutationStatistics(batched, workflow, ...
             X, y, supplied, drawCount, permutationStream, blockValues, unitBlocks, unitRows, ...
             workflowSeed);
         if ~keepPerms
@@ -159,7 +159,7 @@ function result = permutationTest(workflow, X, y, options)
         [observed, scoring] = evaluateWorkflow(workflow, X, y, workflowSeed);
         direction = resolveDirection(options.Direction, scoring);
 
-        null = zeros(drawCount, 1);
+        nullStatistics = zeros(drawCount, 1);
         retained = zeros(n, drawCount * double(keepPerms));
 
         estimate = double(drawCount) * double(workSize);
@@ -195,7 +195,7 @@ function result = permutationTest(workflow, X, y, options)
                 blockValues, unitBlocks, unitRows, keepPerms), execution);
             for chunk = 1:chunkCount
                 colRange = starts(chunk):stops(chunk);
-                null(colRange) = chunks{chunk}.Statistics;
+                nullStatistics(colRange) = chunks{chunk}.Statistics;
                 if keepPerms
                     retained(:, colRange) = chunks{chunk}.Permutations;
                 end
@@ -207,7 +207,7 @@ function result = permutationTest(workflow, X, y, options)
                 else
                     rows = supplied(:, draw);
                 end
-                null(draw) = evaluateWorkflow(workflow, X, y(rows, :), workflowSeed);
+                nullStatistics(draw) = evaluateWorkflow(workflow, X, y(rows, :), workflowSeed);
                 if keepPerms
                     retained(:, draw) = rows;
                 end
@@ -220,13 +220,13 @@ function result = permutationTest(workflow, X, y, options)
         retained = [];
     end
     if direction == "maximize"
-        extreme = nnz(null >= observed);
+        extreme = nnz(nullStatistics >= observed);
     else
-        extreme = nnz(null <= observed);
+        extreme = nnz(nullStatistics <= observed);
     end
 
     result = struct( ...
-        'ObservedStatistic', observed, 'NullStatistics', null, ...
+        'ObservedStatistic', observed, 'NullStatistics', nullStatistics, ...
         'PValue', (1 + extreme) / (1 + drawCount), 'Direction', direction, ...
         'Scoring', scoring, ...
         'NumPermutations', drawCount, 'NumEvaluations', drawCount + 1, ...
@@ -447,7 +447,7 @@ function plan = batchedPermutationPlan(workflow, X, y, n)
     end
 end
 
-function [observed, null, retained] = batchedPermutationStatistics(plan, workflow, ...
+function [observed, nullStatistics, retained] = batchedPermutationStatistics(plan, workflow, ...
         X, y, supplied, drawCount, stream, blockValues, unitBlocks, unitRows, seed)
     % Draw every row order first (the same stream calls as the workflow
     % loop), then evaluate the observed and all shuffled responses in
@@ -469,16 +469,16 @@ function [observed, null, retained] = batchedPermutationStatistics(plan, workflo
     exact = false(total, 1);
     chunk = 256;
     for first = 1:chunk:total
-        columns = first:min(first + chunk - 1, total);
-        [statistics(columns), exact(columns)] = engineStatistics(plan, Y(:, columns));
+        drawBatch = first:min(first + chunk - 1, total);
+        [statistics(drawBatch), exact(drawBatch)] = engineStatistics(plan, Y(:, drawBatch));
     end
     for column = find(exact).'
         statistics(column) = evaluateWorkflow(workflow, X, Y(:, column), seed);
     end
     observed = statistics(1);
-    null = statistics(2:end);
+    nullStatistics = statistics(2:end);
     unchanged = all(Y(:, 2:end) == y, 1).';
-    null(unchanged) = observed;
+    nullStatistics(unchanged) = observed;
 end
 
 function [values, exact] = engineStatistics(plan, Y)

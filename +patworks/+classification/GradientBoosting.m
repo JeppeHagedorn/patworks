@@ -58,7 +58,9 @@ classdef GradientBoosting < patworks.classification.internal.NativeClassifierBas
     %       ImpurityImportance - 1-by-p squared-error decrease of the
     %                            gradient fits per variable, summed over
     %                            the kept trees (before shrinkage)
-    %       BinEdges
+    %       BinEdges           - candidate split points of each variable
+    %                            (see NumBins): one column per variable,
+    %                            padded with Inf
     %
     %   Methods: predict (labels); predictProba (n-by-K probabilities, one
     %   column per class in Classes order); decisionFunction (n-by-K class

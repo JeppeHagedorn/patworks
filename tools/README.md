@@ -7,8 +7,8 @@ references, static inventories and archive inspection; ordinary toolbox use
 needs no Python. Tools and tests are excluded from the installed toolbox.
 
 Windows MATLAB R2026b is the required minimum release and active validation
-target. All 70 registered gallery demos and all 19 light-theme Learn
-source/live pairs target R2026b. Consult [release status](../docs/history/RELEASE.md)
+target. All registered gallery demos (`demoSupport.registeredDemos`) and
+all Learn lessons ([catalog](../docs/LEARN_CURRICULUM.json)) target R2026b. Consult [release status](../docs/history/RELEASE.md)
 and [`CHANGELOG.md`](../CHANGELOG.md) for current scope, and per-release
 `VALIDATION.json` files for historical archive snapshots.
 
@@ -134,6 +134,26 @@ numerical coordinates, histogram edges, labels, legends and confidence
 geometry; native rendering uses MATLAB. Fixture counts and file presence do
 not establish all-option or cross-platform equivalence.
 
+Three reference scripts need NumPy only and no upstream checkout. Each is an
+independent port of one native algorithm, written from the published method,
+and prints the numbers that the named MATLAB test pins or quotes as margins:
+
+| Script | MATLAB test |
+| --- | --- |
+| `reference_gradient_boosting_classifier.py` | `tests/GradientBoostingClassifierTest.m` (pinned to 1e-10) |
+| `reference_loading_space_standardization.py` | `tests/LoadingSpaceStandardizationTest.m` (margins of its tolerances) |
+| `reference_conv_autoencoder.py` | `tests/ConvAutoencoderTest.m` (margins of its thresholds) |
+
+```
+python3 -B tools/reference_gradient_boosting_classifier.py
+python3 -B -m unittest discover -s tests/python -p "test_reference_scripts.py"
+```
+
+The unit test reads the numbers from the MATLAB test sources and compares
+them with the scripts, so a change on either side fails it. It does not run
+MATLAB: agreement of the native code with the ports is established by the
+MATLAB tests.
+
 ## Inventories and demonstrations
 
 ```powershell
@@ -155,7 +175,7 @@ catalog; it is not a catalog of every later native model. Demo constructor
 coverage and historical saved execution reports are separate evidence.
 See [method coverage](../docs/METHODS_COVERAGE.md).
 
-The [examples index](../examples/README.md) lists 51 registered demos plus the
+The [examples index](../examples/README.md) lists the registered demos and the
 standalone native workflows. Run `runDemos` from the examples path to produce
 local PNG, JSON and HTML gallery artifacts. Current names include
 `demoPreprocessingWorkflow`, `demoBeerTuning`, `demoSpectralDiagnostics`,
@@ -198,7 +218,7 @@ implementation. `benchmarkModelExpansion` uses native GLSW/contribution code.
 The optional `benchmarkNativeModels(Reference=true)` reference is MATLAB's
 Statistics SVM implementation; retired external engine adapters are not used.
 Exact embedding workloads also report quality rather than assuming coordinate
-identity. Historical [performance](../docs/PERFORMANCE.md) and
+identity. Historical [performance](../docs/history/PERFORMANCE_BENCHMARKS.md) and
 [native benchmark](../docs/history/NATIVE_MODEL_BENCHMARKS.md) reports retain their
 original runtime and reference conditions.
 

@@ -417,7 +417,8 @@ the default of engine B for the interval searches and CARS.
 ### First MATLAB timings (evidence)
 
 MATLAB Online, MATLAB 26.2.0.3468271 (R2026b) Update 2, 8 threads,
-`benchmarkFastPLS1(Quick=true)`, engines as first committed (before the
+`benchmarkFastPLS1(Quick=true)` (40 resamples, 50 bootstrap replicates, 40
+permutations, 10 components; warmed `timeit`), engines as first committed (before the
 gate, the accuracy guard and the items of this section's later
 subsections). Studies: tablets 655×650, beer 40×926, corn 80×700, glucose
 786×2729. Cells: engines on / off (ms), speed-up, largest relative
@@ -485,7 +486,9 @@ corn 1.00 / 0.97; CARS tablets 1.31 / 1.98, beer 0.41 / 0.59, corn 0.76 /
 cases roughly and is within a factor of about 1.6; it was tuned by hand on
 these six points, not fitted on a designed experiment, so all three
 constants are **provisional**. With `FoldGramAdvantage = 2` none of the
-measured cases takes engine B. Known cost of that choice: the tablets CARS
+measured cases takes engine B (with the two glucose cases, whose matrices
+exceed the memory budget anyway, the modelled ratios of the eight timed
+cases are 0.1 to 1.3). Known cost of that choice: the tablets CARS
 run (x1.98 measured) now stays on the exact path. Lowering the advantage to
 about 1.3 would take it back without taking any measured loser, but one
 point does not justify that. `FASTPLS1-PROBE intervals` and `cars` lines
@@ -545,6 +548,26 @@ above (CARS on the tablets, x1.98) were obtained without the guard and will
 be lower with it. Engine B with the guard is a route for shallow or
 well-conditioned problems and for many candidates; that is one more reason
 for the gate's default.
+
+**PRESS as a quadratic form (CARS).** The study above compared held-out
+predictions, which is what the interval searches use (cached test rows).
+`CARSSelector` takes PRESS from `yy - 2 b'sh + b'Gh b`, and that expression
+cancels on its own, even with an exact b: forced engine B on the corn study
+differed from the exact RMSECV path by 8.1e-11 with the guard at 1e-12
+(MATLAB Online, December 2026). The evaluation error is about
+`eps * (yy + 2|b|'|sh| + |b|'|Gh||b|)`, large against PRESS when the fit is
+good or b has large coefficients of alternating sign. `FoldGram.press` with
+a finite tolerance therefore also reports a fold doubtful when
+`eps * (sum_j |b_j| sqrt(Gh_jj) + sqrt(yy))^2 > tolerance * PRESS` for any
+requested component (Cauchy-Schwarz bound on the three terms, O(k) per fold
+and component). NumPy study (2235 cases: eight smooth bands, noise 1e-5 to
+1e-2, 8 to 100 variables, 2 to 10 components, b from NIPALS on the rows,
+truth in extended precision): the quadratic form was wrong by up to 1.6e-8,
+its error was 0.05 times the bound in the median and at most 0.57 times; at
+1e-12 the bound accepted 84 % of the cases with a worst accepted error of
+1.6e-13. The permutation test calls `press` without a tolerance and is
+unchanged: its statistic is R2 or Q2 of permuted responses, where PRESS is
+of the size of yy.
 
 ### Linear-filter Gram transform
 

@@ -8,111 +8,177 @@
       <label>Guided Live Editor Curriculum</label>
       <demoitem>
          <label>Explore Bundled Spectral Datasets</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/exploreDatasets</source>
-         <file>examples/learn/exploreDatasets.mlx</file>
+         <file>examples/learn/exploreDatasets.m</file>
       </demoitem>
       <demoitem>
          <label>Inline Glucose Fermentation Monitoring</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/glucoseMonitoring</source>
-         <file>examples/learn/glucoseMonitoring.mlx</file>
+         <file>examples/learn/glucoseMonitoring.m</file>
       </demoitem>
       <demoitem>
          <label>Coffee Species Classification with PLS-DA</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/coffeeClassification</source>
-         <file>examples/learn/coffeeClassification.mlx</file>
+         <file>examples/learn/coffeeClassification.m</file>
       </demoitem>
       <demoitem>
          <label>Choose and fit spectral preprocessing</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/beerPreprocessing</source>
-         <file>examples/learn/beerPreprocessing.mlx</file>
+         <file>examples/learn/beerPreprocessing.m</file>
       </demoitem>
       <demoitem>
          <label>Build and validate a beer PLS calibration</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/beerPLSCalibration</source>
-         <file>examples/learn/beerPLSCalibration.mlx</file>
+         <file>examples/learn/beerPLSCalibration.m</file>
       </demoitem>
       <demoitem>
          <label>Read the inner relations of PLS components</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/beerInnerRelations</source>
-         <file>examples/learn/beerInnerRelations.mlx</file>
+         <file>examples/learn/beerInnerRelations.m</file>
       </demoitem>
       <demoitem>
          <label>Trace influential beer spectra to wavelengths</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/beerInfluenceDiagnostics</source>
-         <file>examples/learn/beerInfluenceDiagnostics.mlx</file>
+         <file>examples/learn/beerInfluenceDiagnostics.m</file>
       </demoitem>
       <demoitem>
          <label>Validate the complete interval PLS search</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/beerIntervalSelection</source>
-         <file>examples/learn/beerIntervalSelection.mlx</file>
+         <file>examples/learn/beerIntervalSelection.m</file>
       </demoitem>
       <demoitem>
          <label>Assess interval selection stability</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/beerSelectionStability</source>
-         <file>examples/learn/beerSelectionStability.mlx</file>
+         <file>examples/learn/beerSelectionStability.m</file>
       </demoitem>
       <demoitem>
          <label>Calibrate honest prediction intervals</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/beerPredictionIntervals</source>
-         <file>examples/learn/beerPredictionIntervals.mlx</file>
-      </demoitem>
-      <demoitem>
-         <label>Quantify bootstrap bands, resampling regimes and JaB+ intervals</label>
-         <type>M-mlx</type>
-         <source>examples/learn/beerBootstrapUncertainty</source>
-         <file>examples/learn/beerBootstrapUncertainty.mlx</file>
-      </demoitem>
-      <demoitem>
-         <label>Screen preprocessing and variable-selection pipelines without leakage</label>
-         <type>M-mlx</type>
-         <source>examples/learn/beerPipelineScreening</source>
-         <file>examples/learn/beerPipelineScreening.mlx</file>
+         <file>examples/learn/beerPredictionIntervals.m</file>
       </demoitem>
       <demoitem>
          <label>Transfer a corn calibration between instruments</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/cornCalibrationTransfer</source>
-         <file>examples/learn/cornCalibrationTransfer.mlx</file>
+         <file>examples/learn/cornCalibrationTransfer.m</file>
       </demoitem>
       <demoitem>
          <label>Filter paired instrument differences with GLSW</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/cornGLSWFiltering</source>
-         <file>examples/learn/cornGLSWFiltering.mlx</file>
+         <file>examples/learn/cornGLSWFiltering.m</file>
       </demoitem>
       <demoitem>
          <label>Fuse aligned corn instrument blocks</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/cornMultiblockFusion</source>
-         <file>examples/learn/cornMultiblockFusion.mlx</file>
+         <file>examples/learn/cornMultiblockFusion.m</file>
       </demoitem>
       <demoitem>
          <label>Compare fluorescence tensor models</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/fluorescenceMultiwayModels</source>
-         <file>examples/learn/fluorescenceMultiwayModels.mlx</file>
+         <file>examples/learn/fluorescenceMultiwayModels.m</file>
       </demoitem>
       <demoitem>
          <label>Monitor a fitted calibration across instrument cohorts</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/cornDeploymentMonitoring</source>
-         <file>examples/learn/cornDeploymentMonitoring.mlx</file>
+         <file>examples/learn/cornDeploymentMonitoring.m</file>
       </demoitem>
       <demoitem>
          <label>Plan a response-surface experiment</label>
-         <type>M-mlx</type>
+         <type>M-file</type>
          <source>examples/learn/experimentalDesignPlanning</source>
-         <file>examples/learn/experimentalDesignPlanning.mlx</file>
+         <file>examples/learn/experimentalDesignPlanning.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Quantify bootstrap bands, resampling regimes and JaB+ intervals</label>
+         <type>M-file</type>
+         <source>examples/learn/beerBootstrapUncertainty</source>
+         <file>examples/learn/beerBootstrapUncertainty.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Screen preprocessing and variable-selection pipelines without leakage</label>
+         <type>M-file</type>
+         <source>examples/learn/beerPipelineScreening</source>
+         <file>examples/learn/beerPipelineScreening.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Compare Shapley values, ALE, VIP and the regression vector</label>
+         <type>M-file</type>
+         <source>examples/learn/beerExplainingPredictions</source>
+         <file>examples/learn/beerExplainingPredictions.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Explore neighbourhoods with UMAP and t-SNE, and know their limits</label>
+         <type>M-file</type>
+         <source>examples/learn/exploringWithEmbeddings</source>
+         <file>examples/learn/exploringWithEmbeddings.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Choose a calibration-transfer method and the number of standards</label>
+         <type>M-file</type>
+         <source>examples/learn/tabletsCalibrationTransfer</source>
+         <file>examples/learn/tabletsCalibrationTransfer.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Transfer a corn calibration without transfer standards</label>
+         <type>M-file</type>
+         <source>examples/learn/cornTransferWithoutStandards</source>
+         <file>examples/learn/cornTransferWithoutStandards.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Tune an SVM classifier and test whether the tuning can be trusted</label>
+         <type>M-file</type>
+         <source>examples/learn/coffeeSVMTuning</source>
+         <file>examples/learn/coffeeSVMTuning.m</file>
+      </demoitem>
+      <demoitem>
+         <label>See how the cross-validation design changes the reported error</label>
+         <type>M-file</type>
+         <source>examples/learn/glucoseValidationDesign</source>
+         <file>examples/learn/glucoseValidationDesign.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Ask whether a selected spectral region is real</label>
+         <type>M-file</type>
+         <source>examples/learn/beerSelectionUnderUncertainty</source>
+         <file>examples/learn/beerSelectionUnderUncertainty.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Document and review a tablet calibration</label>
+         <type>M-file</type>
+         <source>examples/learn/tabletsFromModelToReport</source>
+         <file>examples/learn/tabletsFromModelToReport.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Estimate blend composition from pure-component spectra</label>
+         <type>M-file</type>
+         <source>examples/learn/blendCompositionWithoutCalibration</source>
+         <file>examples/learn/blendCompositionWithoutCalibration.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Find planted gross errors and judge robust PLS models</label>
+         <type>M-file</type>
+         <source>examples/learn/cornRobustCalibration</source>
+         <file>examples/learn/cornRobustCalibration.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Neural networks and kernel models behind a compression step</label>
+         <type>M-file</type>
+         <source>examples/learn/tabletsNeuralNetworks</source>
+         <file>examples/learn/tabletsNeuralNetworks.m</file>
       </demoitem>
    </demosection>
    <demosection>
@@ -166,6 +232,12 @@
          <file>examples/demoMethodPerformance.m</file>
       </demoitem>
       <demoitem>
+         <label>Kernel Methods: SVR, LS-SVM &amp; Gaussian Process</label>
+         <type>M-file</type>
+         <source>examples/demoKernelMethods</source>
+         <file>examples/demoKernelMethods.m</file>
+      </demoitem>
+      <demoitem>
          <label>Nonlinear Models: LW-PLS, Random Forest &amp; Gradient Boosting</label>
          <type>M-file</type>
          <source>examples/demoNonlinearModels</source>
@@ -176,6 +248,12 @@
          <type>M-file</type>
          <source>examples/demoNeuralNetworks</source>
          <file>examples/demoNeuralNetworks.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Blend Uniformity Monitoring</label>
+         <type>M-file</type>
+         <source>examples/demoBlendMonitoring</source>
+         <file>examples/demoBlendMonitoring.m</file>
       </demoitem>
    </demosection>
 </demos>

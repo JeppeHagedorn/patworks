@@ -15,9 +15,9 @@ function [coefficients, center, halfWidth, singular] = lssFit(cellMeans, levels,
     %
     %   See also patworks.adaptation.internal.lssLoadings,
     %   patworks.adaptation.internal.lssApply
-    [sampleCount, width, levelCount] = size(cellMeans);
+    [sampleCount, numVariables, levelCount] = size(cellMeans);
     [left, singular] = patworks.adaptation.internal.thinSvd(mean(cellMeans, 3));
-    available = nnz(singular > max(sampleCount, width)*eps*singular(1));
+    available = nnz(singular > max(sampleCount, numVariables)*eps*singular(1));
     if numComponents > available
         error('patworks:adaptation:TooManyComponents', ...
             ['NumComponents (%d) exceeds the rank (%d) of the mean spectra of the ' ...
@@ -31,11 +31,11 @@ function [coefficients, center, halfWidth, singular] = lssFit(cellMeans, levels,
     halfWidth = (levels(end) - levels(1))/2;
     scaled = (levels(:) - center)/halfWidth;
     basis = scaled.^(0:order);
-    atLevels = zeros(levelCount, numComponents*width);
+    atLevels = zeros(levelCount, numComponents*numVariables);
     for k = 1:levelCount
         current = (left.'*cellMeans(:, :, k))./retained;
         atLevels(k, :) = reshape(current, 1, []);
     end
     fitted = pinv(basis)*atLevels;
-    coefficients = permute(reshape(fitted, order + 1, numComponents, width), [3 2 1]);
+    coefficients = permute(reshape(fitted, order + 1, numComponents, numVariables), [3 2 1]);
 end

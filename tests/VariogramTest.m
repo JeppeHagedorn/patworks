@@ -97,6 +97,10 @@ classdef VariogramTest < matlab.unittest.TestCase
             nodes = [r.Nugget; r.V];
             V = @(lag) interp1(0:8, nodes, lag);
             S = @(lag) arrayfun(@(u) integral(V, 0, u, AbsTol=1e-12, RelTol=1e-10), lag);
+            % The reference is nested adaptive quadrature of a broken line
+            % (requested RelTol 1e-8; the difference in Systematic amplifies
+            % its error up to 8 times here), so RelTol=1e-5 is the accuracy
+            % of the reference with a margin, not that of variogram.
             for j = [3 4 7]
                 w = @(lag) S(lag) ./ lag;
                 wPrime = 2 / j^2 * integral(S, 0, j, AbsTol=1e-10, RelTol=1e-8);

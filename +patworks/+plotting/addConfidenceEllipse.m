@@ -3,8 +3,17 @@ function [handle,geometry] = addConfidenceEllipse(ax,x,y,options)
     %   [H, G] = patworks.plotting.addConfidenceEllipse(AX, X, Y) draws the
     %   95 % ellipse of the sample covariance of the points (X, Y) on axes AX
     %   and returns the patch and its geometry. Lower-level helper used by
-    %   ScoresPlot and the inspectors; patworks.plot.scores draws it with
-    %   Ellipse=true.
+    %   ScoresPlot.
+    %
+    %   This is the normal-theory data ellipse: its radius is the chi-square
+    %   quantile sqrt(-2*log(1 - Confidence)) in units of the sample
+    %   covariance, so it holds 95 % of a bivariate normal distribution with
+    %   exactly that mean and covariance. It makes no allowance for the mean
+    %   and covariance being estimated. The Hotelling T2 limit for a new
+    %   sample, 2(n^2-1)/(n(n-2))*F(Confidence; 2, n-2), is what
+    %   patworks.plot.scores (Ellipse=true) and the model inspectors draw; it
+    %   is wider (15 % in radius for 20 samples, 3 % for 100). Use those for
+    %   outlier judgements on model scores.
     %
     %   Inputs:
     %       AX   - axes

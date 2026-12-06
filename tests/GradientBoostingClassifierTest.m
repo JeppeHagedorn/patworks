@@ -5,7 +5,8 @@ classdef GradientBoostingClassifierTest < matlab.unittest.TestCase
     %   (2001) K-class TreeBoost with an exhaustive sum-of-squares tree
     %   search (integer predictors, so every split is exact and no split is
     %   within 0.8 % of the runner-up). Tolerance of the pinned numbers:
-    %   1e-10.
+    %   1e-10. tools/reference_gradient_boosting_classifier.py is that
+    %   implementation and prints them.
     methods (TestClassSetup)
         function addProject(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));

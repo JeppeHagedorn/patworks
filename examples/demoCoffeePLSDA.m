@@ -2,13 +2,16 @@ function result = demoCoffeePLSDA(options)
     %demoCoffeePLSDA - Classify bundled coffee spectra with class-aware folds
     %   RESULT = demoCoffeePLSDA retains an untouched class-aware test split
     %   and learns preprocessing separately inside each calibration fold.
+    %   Step 3 classifies the same test coffees with gradient boosting on
+    %   PCA scores, which returns a probability for every origin.
     %
     %   RESULT = demoCoffeePLSDA(Visible="off") hides figures.
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also demoPLSValidation, patworks.datasets.loadCoffee,
-    %       patworks.plot.confusion, patworks.plot.classScores
+    %       patworks.plot.confusion, patworks.plot.classScores,
+    %       patworks.classification.GradientBoosting
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -54,11 +57,28 @@ function result = demoCoffeePLSDA(options)
     demoSupport.observe(options.PauseBetweenSteps,confusionPlot.Figure);
     [~,actualIndex] = ismember(ytest,classes); [~,predictedIndex] = ismember(predicted,classes);
     confusion = accumarray([actualIndex predictedIndex],1,[numel(classes) numel(classes)]);
+
+    demoSupport.reviewStep(options.PauseBetweenSteps,3,"Boosted trees on PCA scores, with class probabilities", ...
+        "Gradient boosting adds shallow trees, each fitted to the gradient of the multinomial deviance. Trees split on single variables, so they are given four PCA scores of the SNV spectra instead of 1841 channels. It returns a probability for every origin; these move towards 0 and 1 as stages are added, so read them as a ranking until they are checked on unseen coffees. Does it place the test coffees as PLS-DA does, and how sure is its least certain call?");
+    % @demo 3
+    boosted = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+        patworks.decomposition.PCA(NumComponents=4), ...
+        patworks.classification.GradientBoosting(NumTrees=40, MaxDepth=2)}), cal.X, ycal);
+    boostedLabels = predict(boosted, test);
+    probabilities = predictProba(boosted, test);
+    boosting = table(mean(boostedLabels==ytest), mean(predicted==ytest), min(max(probabilities,[],2)), ...
+        'VariableNames', ["BoostingTestAccuracy","PLSDATestAccuracy","LowestTopProbability"]);
+    boostedPlot = patworks.plot.confusion(boosted, test, Title="Gradient boosting on four PCA scores", ...
+        Visible=options.Visible);
+    % @end
+    demoSupport.observe(options.PauseBetweenSteps,boosting);
+    demoSupport.observe(options.PauseBetweenSteps,boostedPlot.Figure);
     metrics = struct('CalibrationRows',cal.NumSamples,'TestRows',test.NumSamples, ...
         'CalibrationCVAccuracy',mean(cv.OutOfFoldPredictions==ycal), ...
         'TestAccuracy',mean(predicted==ytest));
     metrics.ConfusionCounts = confusion; metrics.Classes = classes;
-    figures = [overview.Figure confusionPlot.Figure distancePlot.Figure];
+    metrics.BoostingTestAccuracy = boosting.BoostingTestAccuracy;
+    figures = [overview.Figure confusionPlot.Figure distancePlot.Figure boostedPlot.Figure];
     result = demoSupport.result(mfilename,figures,metrics, ...
         'This fixed split illustrates the API, not an optimized classification study. Class-aware folds are explicit; PLSDA assigns the nearest score-space centroid, which is not a calibrated posterior probability.');
     if demoSupport.showSteps(options.PauseBetweenSteps)

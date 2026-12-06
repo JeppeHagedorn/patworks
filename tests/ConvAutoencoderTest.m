@@ -8,7 +8,8 @@ classdef ConvAutoencoderTest < matlab.unittest.TestCase
     %   that are not multiples of the pooling, learning a two-band
     %   structure, seeding, denoising, SpectralData and Pipeline use, and
     %   error identifiers. Expected values are closed forms or come from
-    %   the independent numpy port described in the test comments.
+    %   the independent numpy port tools/reference_conv_autoencoder.py,
+    %   which prints the margins quoted in the test comments.
 
     methods (TestClassSetup)
         function addProject(testCase)
@@ -217,10 +218,10 @@ classdef ConvAutoencoderTest < matlab.unittest.TestCase
         function trainingReducesTheReconstructionError(testCase)
             % Two bands of random height: two latent codes describe the
             % spectra up to the noise. Thresholds: a numpy port of the
-            % model (30 seeds, not in the repository) ends between 0.012 and
-            % 0.017 of the mean-spectrum error, the last epoch's loss at
-            % 0.013-0.018 of the first, and spectra with an extra band at
-            % more than 60 times the error of ordinary ones.
+            % model (tools/reference_conv_autoencoder.py, 30 seeds) ends
+            % between 0.012 and 0.017 of the mean-spectrum error, the last
+            % epoch's loss at 0.013-0.018 of the first, and spectra with an
+            % extra band at more than 60 times the error of ordinary ones.
             n = 60;
             X = bandSpectra(7, n, 50);
             model = fit(patworks.decomposition.ConvAutoencoder(ConvFilters=[4 4], KernelSizes=5, ...
@@ -317,7 +318,7 @@ classdef ConvAutoencoderTest < matlab.unittest.TestCase
             recorded = model.TrainingHistory.TrainingLoss;
             testCase.verifyEqual(recorded, expected, RelTol=1e-10);
             % ... and not the loss of a clean input or of a noisy target.
-            % (numpy port, 200 seeds: the noisy-target loss differs by 5 % or more.)
+            % (numpy port, 200 seeds: the noisy-target loss differs by 4.7 % or more.)
             cleanInput = mean((patworks.internal.nn.forwardPass(initial, Z(order, :), true) - Z(order, :)).^2, 'all');
             noisyTarget = mean((patworks.internal.nn.forwardPass(initial, noisy, true) - noisy).^2, 'all');
             testCase.verifyGreaterThan(abs(recorded - cleanInput), 1e-8 * expected);

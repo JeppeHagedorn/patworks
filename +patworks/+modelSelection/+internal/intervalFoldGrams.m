@@ -33,13 +33,14 @@ function [grams, report] = intervalFoldGrams(X, y, splits, precomputedFolds, bud
     %   cached rows (O(n*p)), and the transform is kept only when it
     %   reproduces the cached rows' Gram matrix (FoldGram.applyLinearFilter)
     %   to 1e-13 on every diagonal entry and on the first two Krylov
-    %   directions; otherwise the setting is accumulated directly as
-    %   before. Derivative filters remove most of the variance of the
+    %   directions; otherwise the setting's Gram matrices are accumulated
+    %   from its rows. Derivative filters remove most of the variance of the
     %   unfiltered Gram matrix, so D'*Gt*D loses digits by cancellation and
     %   they usually fail this test; smoothing filters pass it.
     %
-    %   Cost model (leading flop counts, q = p columns, F folds; PROVISIONAL
-    %   until tests/FastPLS1TimingProbeTest.m has been read on MATLAB):
+    %   Cost model (leading flop counts, p columns, F folds; for the
+    %   penalty see fastPLS1Tuning and docs/design/FAST_PLS1_RESAMPLING.md,
+    %   "Linear-filter Gram transform"):
     %       direct, per setting    : sum over folds of n_train * p^2
     %       transform, per setting : penalty * 2 * F * p * nnz(D) with a
     %                                sparse (banded, bandwidth k: nnz = p*k)
@@ -49,7 +50,7 @@ function [grams, report] = intervalFoldGrams(X, y, splits, precomputedFolds, bud
     %                                complement folds, sum(n_train) * p^2
     %                                otherwise
     %   penalty = fastPLS1Tuning("FilterGramPenalty") (default 32) is the
-    %   assumed flop-rate handicap of sparse products against the threaded
+    %   estimated flop-rate handicap of sparse products against the threaded
     %   BLAS-3 accumulation. The transform is taken for the settings whose
     %   transform cost is below their direct cost, when their total saving
     %   exceeds the set-up; penalty 0 takes it whenever it applies, Inf

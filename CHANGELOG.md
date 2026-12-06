@@ -466,6 +466,14 @@ hidden read-only aliases (no warning).
   and explained-variance labels, as in the pipeline diagram.
 - `plot.preprocessing` labels the signal axis "Preprocessed signal" without
   the invented unit "(a.u.)".
+- `CARSSelector` on the fold-Gram route (engine B; off by default, taken only
+  when the cost model predicts a clear win) evaluated PRESS as
+  `yy - 2b'sh + b'Gh b` without checking the cancellation of that expression:
+  forced on the corn study it differed from the exact RMSECV path by 8.1e-11
+  although the accuracy guard was set to 1e-12. `FoldGram.press` now also
+  reports a fold doubtful when `eps·(Σ|b_j|·sqrt(Gh_jj) + sqrt(yy))²` exceeds
+  the tolerance times PRESS, and such folds are refitted on their rows
+  (`docs/design/FAST_PLS1_RESAMPLING.md`). Default results are unchanged.
 - Demos showed no figures in MATLAB Online: `demoSupport.defaultVisibility`
   asked whether a local desktop was in use, which MATLAB Online does not
   have. Figures are now hidden only when MATLAB was started with `-batch`;

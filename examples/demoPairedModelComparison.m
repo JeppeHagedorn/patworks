@@ -2,12 +2,14 @@ function result = demoPairedModelComparison(options)
     %demoPairedModelComparison - Compare two fixed pipelines on the beer study
     %   R = demoPairedModelComparison returns paired validation and external
     %   results for full-spectrum and selectivity-ratio PLS. The component
-    %   count is fixed at three in both recipes. No search is run.
+    %   count is fixed at three in both recipes. No search is run. Step 4
+    %   adds the randomisation test for the difference in RMSEP on the test
+    %   beers (R.Randomization).
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also demoWavelengthSelection, patworks.metrics.pairedModelComparison,
-    %       patworks.plot.comparison
+    %       patworks.metrics.randomizationTest, patworks.plot.comparison
     arguments
         options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -59,13 +61,24 @@ function result = demoPairedModelComparison(options)
     externalPlot = patworks.plot.comparison(external,Units=units,Title="Paired test-set errors", ...
         Visible=options.Visible);
     % @end
+    demoSupport.reviewStep(options.PauseBetweenSteps,4,"Could the difference on the test beers be chance?", ...
+        "pairedModelComparison gives the size of the difference and its interval. The randomisation test gives a p-value for 'both models predict equally well': for every test beer it takes the difference between the squared errors of the two models, flips the signs of these differences at random 1999 times and counts how often the mean difference is at least as large as the observed one. Each of the 20 beers is one unit; with replicate scans, pass the specimen as Groups. No p-value below 0.0005 is possible with 1999 sign patterns. Is the p-value small enough to call the two RMSEP values different?");
+    % @demo 4
+    randomization = patworks.metrics.randomizationTest(test.Y,testA.Predicted,testB.Predicted,Seed=72);
+    significance = table(randomization.ScoreA,randomization.ScoreB,randomization.Difference, ...
+        randomization.PValue,randomization.NumUnits, ...
+        'VariableNames',{'RMSEP_A','RMSEP_B','MeanSquaredErrorDifference','PValue','Units'});
+    % @end
+    demoSupport.observe(options.PauseBetweenSteps,significance);
     metrics = struct('CalibrationPairs',comparison.Summary.Pairs,'ExternalPairs',external.Summary.Pairs, ...
         'ExternalRMSE_A',external.Summary.RMSE_A,'ExternalRMSE_B',external.Summary.RMSE_B, ...
-        'ExternalDeltaRMSE',external.Summary.DeltaRMSE);
+        'ExternalDeltaRMSE',external.Summary.DeltaRMSE, ...
+        'ExternalRandomizationPValue',randomization.PValue);
     result = demoSupport.result(mfilename,[cvPlot.Figure externalPlot.Figure],metrics, ...
         'Two fixed pipelines are evaluated on the same calibration folds and the original beer test samples.');
     result.CV = comparison;
     result.External = external;
+    result.Randomization = randomization;
     result.Citation = beer.Provenance.Citation;
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
