@@ -121,6 +121,7 @@ onePage.addSection("Decision", 2);
 onePage.addKeyValue(["Full report", "Status"], [reportFiles.HTMLFile, "for review"]);
 summaryFiles = onePage.save(fullfile(folder, "tablets-api-summary.html"), Overwrite=true);
 fprintf("One-page summary: %s\n", summaryFiles.HTMLFile);
+%[text] Open the one-page summary with `web(summaryFiles.HTMLFile)`. In MATLAB Online the folder under `tempdir` is not shown in the Files panel: copy it next to your work with `copyfile(folder, fullfile(pwd, "tablets-report"))`, or pass a path on your MATLAB Drive as `OutputFile` (and to `save`) in the first place.
 %%
 %[text] ## Try this
 %[text] - Pass `Sections=["summary", "performance", "diagnostics"]` to `patworks.report.calibration` for a shorter report, or `OutputFolder=fullfile(tempdir, "tablets-report")` to get `index.html`, `report.json`, every figure as PNG and every plotted number as CSV.

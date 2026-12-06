@@ -11,7 +11,7 @@ function [xPercent, yPercent, prefix, labels] = aExplained(estimator, components
     xPercent = percent(estimator, ["ExplainedXVarianceRatio", "ExplainedVarianceRatio"]);
     yPercent = percent(estimator, "ExplainedYVarianceRatio");
     prefix = "LV";
-    if contains(class(estimator), "PCA")
+    if contains(class(estimator), ["PCA", "PCR"])
         prefix = "PC";
     end
     labels = strings(1, numel(components));

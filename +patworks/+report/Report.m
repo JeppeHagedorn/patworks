@@ -24,6 +24,8 @@ classdef Report < handle
     %       Sections   - struct array: Title, Level and Blocks (cell of the
     %                    added content, in order)
     %       Provenance - struct written to the JSON summary (settable)
+    %       NotShown   - table of the items addNotShown replaced by a note:
+    %                    Section, Item, Identifier, Reason, Expected
     %
     %   Methods:
     %       addSection(R,TITLE,LEVEL) - start a section (LEVEL 1, or 2 for a
@@ -47,6 +49,10 @@ classdef Report < handle
     %                                   table (one row per set); Caption,
     %                                   Labels (display names of the fields)
     %       addKeyValue(R,NAMES,VALUES) - a two-column list; Caption
+    %       addNotShown(R,ITEM,REASON) - one muted line "Not shown (ITEM):
+    %                                   REASON" for content that is missing,
+    %                                   recorded in NotShown; Identifier,
+    %                                   Expected (false marks a defect)
     %       FILES = save(R,TARGET)    - write the report (see below)
     %       S = toStruct(R)           - the JSON summary as a struct
     %
@@ -79,6 +85,11 @@ classdef Report < handle
     %   FILES is a struct with HTMLFile, JSONFile, MarkdownFile, PDFFile,
     %   PDFMode, Folder, FigureFiles and EvidenceFiles ("" when not written).
     %
+    %   Notes:
+    %       Numbers that are not finite (NaN) are written as an en dash "–"
+    %       with the line "– = not available" under the table or card; the
+    %       CSV evidence and the JSON summary keep the values.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
@@ -105,6 +116,8 @@ classdef Report < handle
     properties (SetAccess = private)
         Created (1,1) datetime = datetime(2000, 1, 1, TimeZone="UTC")
         Sections struct = struct('Title', {}, 'Level', {}, 'Blocks', {})
+        NotShown table = table(strings(0, 1), strings(0, 1), strings(0, 1), strings(0, 1), ...
+            false(0, 1), 'VariableNames', {'Section', 'Item', 'Identifier', 'Reason', 'Expected'})
     end
 
     properties (SetAccess = private, Hidden)
@@ -119,9 +132,16 @@ classdef Report < handle
                 options.Author (1,1) string = ""
                 options.Resolution (1,1) double {mustBePositive} = 150
             end
+            if ismissing(titleText)
+                titleText = "PATworks report";
+            end
             obj.Title = titleText;
-            obj.Subtitle = options.Subtitle;
-            obj.Author = options.Author;
+            if ~ismissing(options.Subtitle)
+                obj.Subtitle = options.Subtitle;
+            end
+            if ~ismissing(options.Author)
+                obj.Author = options.Author;
+            end
             obj.Resolution = options.Resolution;
             obj.Created = datetime('now', TimeZone="UTC");
         end
@@ -145,6 +165,7 @@ classdef Report < handle
                 options.Style (1,1) string {mustBeMember(options.Style, ["normal","note"])} = "normal"
             end
             block = emptyBlock("text");
+            content(ismissing(content)) = "";   % a missing string would blank the whole text
             block.Text = strjoin(reshape(content, 1, []), newline);
             block.Style = options.Style;
             obj.appendBlock(block);
@@ -253,11 +274,60 @@ classdef Report < handle
             if numel(names) ~= numel(values)
                 error('patworks:report:KeyValue', 'Supply one value per name (%d).', numel(names));
             end
+            names(ismissing(names)) = "";
+            values(ismissing(values)) = "–";   % no value: an en dash, never "<missing>"
             block = emptyBlock("keyvalue");
             block.Names = reshape(names, [], 1);
             block.ValueText = reshape(values, [], 1);
             block.Caption = options.Caption;
             obj.appendBlock(block);
+        end
+
+        function addNotShown(obj, item, reason, options)
+            %addNotShown - Say in one muted line why content is missing, and record it
+            %   addNotShown(R,ITEM,REASON) adds "Not shown (ITEM): REASON"
+            %   as a note and appends a row to R.NotShown (Section, Item,
+            %   Identifier, Reason, Expected). Several items (string
+            %   arrays of equal size) become one note with a bullet each.
+            %   Identifier is the identifier of the error that caused it
+            %   (default ""); Expected=false marks an item that failed for
+            %   a reason other than "does not apply to this model or data".
+            arguments
+                obj (1,1) patworks.report.Report
+                item string
+                reason string
+                options.Identifier string = ""
+                options.Expected logical = true
+            end
+            item = reshape(item, [], 1);
+            reason = reshape(reason, [], 1);
+            numItems = numel(item);
+            identifier = reshape(options.Identifier, [], 1);
+            expected = reshape(options.Expected, [], 1);
+            if isscalar(identifier)
+                identifier = repmat(identifier, numItems, 1);
+            end
+            if isscalar(expected)
+                expected = repmat(expected, numItems, 1);
+            end
+            if numel(reason) ~= numItems || numel(identifier) ~= numItems || numel(expected) ~= numItems
+                error('patworks:report:NotShown', ...
+                    'Supply one reason (and one Identifier and Expected, or a scalar) per item (%d).', numItems);
+            end
+            if numItems == 0
+                return
+            end
+            item(ismissing(item)) = "";
+            reason(ismissing(reason)) = "";
+            identifier(ismissing(identifier)) = "";
+            if numItems == 1
+                obj.addText("Not shown (" + item + "): " + reason, Style="note");
+            else
+                obj.addText(["Not shown:"; ""; "- " + item + ": " + reason], Style="note");
+            end
+            sectionTitle = repmat(obj.Sections(end).Title, numItems, 1);
+            obj.NotShown = [obj.NotShown; table(sectionTitle, item, identifier, reason, expected, ...
+                'VariableNames', {'Section', 'Item', 'Identifier', 'Reason', 'Expected'})];
         end
 
         function files = save(obj, target, options)
@@ -323,7 +393,7 @@ classdef Report < handle
         end
 
         function s = toStruct(obj)
-            %toStruct - The JSON summary (title, sections' metrics and key values, provenance)
+            %toStruct - The JSON summary (title, sections' metrics and key values, NotShown, provenance)
             s = summaryStruct(obj, {});
         end
     end
@@ -635,7 +705,7 @@ function html = blockHTML(block, imageSource, dataLink, dataName)
             html = textHTML(block.Text, block.Style);
         case "table"
             html = tableHTML(block.Table, block.MaxRows, "");
-            html = [captionHTML(block.Caption); html; ...
+            html = [captionHTML(block.Caption); html; gapNoteHTML(hasGap(block.Table, block.MaxRows)); ...
                 evidenceHTML(dataLink, dataName, height(block.Table), block.MaxRows)];
         case "figure"
             alt = block.Caption;
@@ -654,6 +724,7 @@ function html = blockHTML(block, imageSource, dataLink, dataName)
             html = captionHTML(block.Caption);
             if width(block.Table) > 0
                 html = [html; tableHTML(block.Table, height(block.Table), "pw-metrics"); ...
+                    gapNoteHTML(hasGap(block.Table, height(block.Table))); ...
                     evidenceHTML(dataLink, dataName, 0, 1)];
             else
                 names = string(fieldnames(block.Values));
@@ -662,7 +733,7 @@ function html = blockHTML(block, imageSource, dataLink, dataName)
                     cards = cards + "<div class=""pw-card""><div class=""pw-name"">" + esc(block.Names(k)) + ...
                         "</div><div class=""pw-value"">" + esc(valueText(block.Values.(names(k)))) + "</div></div>";
                 end
-                html = [html; cards + "</div>"];
+                html = [html; cards + "</div>"; gapNoteHTML(hasGap(block.Values, 1))];
             end
         case "keyvalue"
             rows = "<tr><th>" + esc(block.Names) + "</th><td>" + esc(block.ValueText) + "</td></tr>";
@@ -674,6 +745,51 @@ function html = captionHTML(caption)
     html = strings(0, 1);
     if strlength(caption) > 0
         html = "<p class=""pw-caption"">" + patworks.validation.internal.escapeHTML(caption) + "</p>";
+    end
+end
+
+function tf = hasGap(source, maxRows)
+    % True when a shown number of the table (first MAXROWS rows) or of the
+    % metrics struct is NaN, or a shown categorical, datetime or duration
+    % is missing: it is written as "–" and explained once.
+    tf = false;
+    if istable(source)
+        shown = min(height(source), maxRows);
+        for c = 1:width(source)
+            column = source.(c);
+            if isnumeric(column) && ~isempty(column) && ismatrix(column)
+                part = double(column(1:shown, :));
+                if any(isnan(part), 'all')
+                    tf = true;
+                    return
+                end
+            elseif (iscategorical(column) || isdatetime(column) || isduration(column)) && ismatrix(column)
+                if any(ismissing(column(1:shown, :)), 'all')
+                    tf = true;
+                    return
+                end
+            end
+        end
+    elseif isstruct(source) && isscalar(source)
+        names = fieldnames(source);
+        for k = 1:numel(names)
+            current = source.(names{k});
+            if isnumeric(current) && any(isnan(double(current)), 'all')
+                tf = true;
+                return
+            end
+        end
+    end
+end
+
+function content = gapText()
+    content = "– = not available (too few values, or not defined here).";
+end
+
+function html = gapNoteHTML(show)
+    html = strings(0, 1);
+    if show
+        html = "<p class=""pw-meta"">" + patworks.validation.internal.escapeHTML(gapText()) + "</p>";
     end
 end
 
@@ -773,7 +889,9 @@ function css = extraStyle()
     % contents, metric cards, key-value lists and muted notes.
     css = strjoin([ ...
         "<style>", ...
-        "body{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif}", ...
+        "body{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;overflow-wrap:anywhere}", ...
+        "td,th{overflow-wrap:normal}table.pw-kv td,table.pw-kv th{overflow-wrap:anywhere}", ...
+        "table.pw-kv{max-width:100%}.pw-card{max-width:100%}", ...
         "h1,h2,h3{text-align:left}", ...
         "h3{font-size:1.05rem;margin:1.3rem 0 .5rem;color:var(--pw-ink)}", ...
         ".pw-subtitle{color:var(--pw-muted);font-size:1.08rem;margin:.2rem 0 .3rem}", ...
@@ -849,6 +967,13 @@ function s = summaryStruct(obj, links)
         sections{k} = entry;
     end
     s.Sections = sections;
+    notShown = cell(1, height(obj.NotShown));
+    for k = 1:height(obj.NotShown)
+        notShown{k} = struct('Section', obj.NotShown.Section(k), 'Item', obj.NotShown.Item(k), ...
+            'Identifier', obj.NotShown.Identifier(k), 'Reason', obj.NotShown.Reason(k), ...
+            'Expected', obj.NotShown.Expected(k));
+    end
+    s.NotShown = notShown;
     s.Provenance = jsonSafe(obj.Provenance);
 end
 
@@ -865,6 +990,9 @@ function value = jsonSafe(value)
                 value.(name) = repmat("(" + class(column) + ")", height(value), 1);
             end
         end
+        % Field names must be valid identifiers; table variable names need not be.
+        value.Properties.VariableNames = cellstr(matlab.lang.makeUniqueStrings( ...
+            matlab.lang.makeValidName(string(value.Properties.VariableNames))));
         value = table2struct(value);
     elseif isstruct(value)
         names = fieldnames(value);
@@ -929,11 +1057,13 @@ function md = renderMarkdown(obj, links)
                     end
                     md = [md; splitlines(body)]; %#ok<AGROW>
                 case "table"
-                    md = [md; markdownCaption(block.Caption); markdownTable(block.Table, block.MaxRows)]; %#ok<AGROW>
+                    md = [md; markdownCaption(block.Caption); markdownTable(block.Table, block.MaxRows); ...
+                        gapNoteMarkdown(hasGap(block.Table, block.MaxRows))]; %#ok<AGROW>
                 case "metrics"
                     if width(block.Table) > 0
                         md = [md; markdownCaption(block.Caption); ...
-                            markdownTable(block.Table, height(block.Table))]; %#ok<AGROW>
+                            markdownTable(block.Table, height(block.Table)); ...
+                            gapNoteMarkdown(hasGap(block.Table, height(block.Table)))]; %#ok<AGROW>
                     else
                         names = string(fieldnames(block.Values));
                         values = strings(1, numel(names));
@@ -942,7 +1072,8 @@ function md = renderMarkdown(obj, links)
                         end
                         md = [md; markdownCaption(block.Caption); "| " + strjoin(mdEscape(block.Names.'), " | ") + " |"; ...
                             "|" + strjoin(repmat("---", 1, numel(names)), "|") + "|"; ...
-                            "| " + strjoin(mdEscape(values), " | ") + " |"]; %#ok<AGROW>
+                            "| " + strjoin(mdEscape(values), " | ") + " |"; ...
+                            gapNoteMarkdown(hasGap(block.Values, 1))]; %#ok<AGROW>
                     end
                 case "keyvalue"
                     md = [md; markdownCaption(block.Caption); ...
@@ -954,6 +1085,13 @@ function md = renderMarkdown(obj, links)
                     end
             end
         end
+    end
+end
+
+function md = gapNoteMarkdown(show)
+    md = strings(0, 1);
+    if show
+        md = [""; "*" + mdEscape(gapText()) + "*"];
     end
 end
 
@@ -1224,7 +1362,9 @@ function str = valueText(value)
         value(ismissing(value)) = "";
         str = strjoin(reshape(value, 1, []), " ");
     elseif iscategorical(value) || isdatetime(value) || isduration(value)
-        str = strjoin(reshape(string(value), 1, []), " ");
+        shown = reshape(string(value), 1, []);
+        shown(reshape(ismissing(value), 1, [])) = "–";   % <undefined>, NaT, NaN duration
+        str = strjoin(shown, " ");
     elseif islogical(value)
         words = ["false", "true"];
         str = strjoin(words(double(reshape(value, 1, [])) + 1), " ");
@@ -1247,9 +1387,15 @@ function str = valueText(value)
 end
 
 function str = numberText(value)
+    % Numbers that are not finite are never shown as "NaN": "–" (explained
+    % once under the table or card), "∞" and "−∞".
     value = double(value);
-    if ~isfinite(value)
-        str = string(value);
+    if isnan(value)
+        str = "–";
+    elseif value == Inf
+        str = "∞";
+    elseif value == -Inf
+        str = "−∞";
     elseif value == round(value) && abs(value) < 1e15
         str = string(sprintf('%d', value));
     else

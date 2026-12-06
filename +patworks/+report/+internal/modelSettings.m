@@ -3,7 +3,8 @@ function settings = modelSettings(model)
     %   T = modelSettings(MODEL) lists, for each step of a Pipeline (or for
     %   the single estimator), the public properties that hold a short
     %   value: numbers and logicals with at most four elements and text up
-    %   to 80 characters (NumComponents, Window, Scale, ...). Fitted arrays
+    %   to 80 characters (NumComponents, Window, Scale, ...). A NaN setting
+    %   is written as "not set". Fitted arrays
     %   such as coefficients are left out. Columns: Step, Class, Setting,
     %   Value (text).
     steps = {model};
@@ -23,8 +24,17 @@ function settings = modelSettings(model)
             catch
                 continue
             end
-            if (isnumeric(current) || islogical(current)) && ~isempty(current) && numel(current) <= 4
-                shown = strjoin(string(reshape(double(current), 1, [])), " ");
+            if (isnumeric(current) || islogical(current)) && ~isempty(current) && numel(current) <= 4 ...
+                    && isreal(current)
+                numbers = reshape(double(current), 1, []);
+                parts = strings(1, numel(numbers));
+                for e = 1:numel(numbers)
+                    parts(e) = string(sprintf('%.6g', numbers(e)));
+                end
+                parts(isnan(numbers)) = "not set";   % a NaN setting means "none" or "automatic"
+                parts(numbers == Inf) = "∞";
+                parts(numbers == -Inf) = "−∞";
+                shown = strjoin(parts, " ");
             elseif (isstring(current) && isscalar(current)) || (ischar(current) && isrow(current))
                 shown = string(current);
                 if ismissing(shown) || strlength(shown) > 80

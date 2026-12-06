@@ -32,8 +32,8 @@ function [text, estimator, prep] = describeModel(model)
             count = string(min(k)) + "–" + string(max(k));
         end
         unit = " LV";
-        if contains(class(estimator), ["PCA", "SIMCA"])
-            unit = " PC";
+        if contains(class(estimator), ["PCA", "SIMCA", "PCR"])
+            unit = " PC";   % principal components, as in stepName and stepInfo
         end
         parts(end+1) = count + unit;
     end

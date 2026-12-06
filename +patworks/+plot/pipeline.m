@@ -96,7 +96,7 @@ function h = pipeline(model, data, options)
     d = [];
     if ~isempty(data)
         d = patworks.plot.internal.asData(data);
-        firstWidth = flat.Steps{1}.NumFeaturesIn;
+        firstWidth = recordedWidth(flat.Steps{1}, 'NumFeaturesIn');
         if firstWidth > 0 && firstWidth ~= d.NumVariables
             error('patworks:plot:Data', 'The model expects %d variables but the data have %d.', ...
                 firstWidth, d.NumVariables);
@@ -375,14 +375,14 @@ function stages = traceStages(flat, d, numTransforms)
         'WidthIn', NaN, 'WidthOut', NaN);
     stages = repmat(template, 1, numSteps + 1);
     if isempty(d)
-        firstWidth = flat.Steps{1}.NumFeaturesIn;
+        firstWidth = recordedWidth(flat.Steps{1}, 'NumFeaturesIn');
         for k = 1:numSteps
             step = flat.Steps{k};
-            stages(k).WidthIn = positiveOrNaN(step.NumFeaturesIn);
+            stages(k).WidthIn = positiveOrNaN(recordedWidth(step, 'NumFeaturesIn'));
             if k == 1
                 stages(k).WidthOut = positiveOrNaN(firstWidth);   % the data box
             end
-            stages(k + 1).WidthOut = positiveOrNaN(step.NumFeaturesOut);
+            stages(k + 1).WidthOut = positiveOrNaN(recordedWidth(step, 'NumFeaturesOut'));
         end
         return
     end
@@ -398,7 +398,7 @@ function stages = traceStages(flat, d, numTransforms)
         step = flat.Steps{k};
         stages(k).WidthIn = size(X, 2);
         if k > numTransforms
-            stages(k + 1).WidthOut = positiveOrNaN(step.NumFeaturesOut);
+            stages(k + 1).WidthOut = positiveOrNaN(recordedWidth(step, 'NumFeaturesOut'));
             break
         end
         stepPipe = patworks.Pipeline.fromFittedSteps(flat.Steps(k));
@@ -415,6 +415,15 @@ function stages = traceStages(flat, d, numTransforms)
         stages(k + 1).Axis = axisValues;
         stages(k + 1).AxisKnown = known;
         stages(k + 1).WidthOut = size(X, 2);
+    end
+end
+
+function value = recordedWidth(step, name)
+    % The step's NumFeaturesIn/NumFeaturesOut, or NaN when it records none
+    % (wrappers such as BiasCorrectedRegressor have no NumFeaturesOut).
+    value = NaN;
+    if isprop(step, name)
+        value = step.(name);
     end
 end
 

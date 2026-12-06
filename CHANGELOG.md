@@ -5,6 +5,30 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `report.calibration` and `report.classification` now produce a complete
+  report from whatever the data and the model offer. Without names, units,
+  an axis or sample IDs they say "Response 1", no units, "Variable index"
+  and the row numbers; without a test set, reference values,
+  cross-validation, `Search` or `Bootstrap` one sentence says what is missing
+  and how to supply it. Unnamed calibration responses are matched to the
+  test responses by position. Models without T²/Q, a regression vector, VIP,
+  loadings or scores (SVR, random forest, k-NN, MLP, Gaussian process, ...)
+  get the largest prediction errors and permutation importance instead, and
+  the reading hints describe only what is shown. New option `GroupColumn`
+  (default: `Samples.Batch`, `BatchID` or `Group`, else repeated sample IDs):
+  the checks state how batches or replicate scans are spread over
+  calibration, test and the cross-validation folds (flag when a fold splits
+  a group), with samples and errors per group; `Samples.Time` adds residuals
+  against time. The classification report scores a test set only where it
+  has true classes, flags test classes the model was not trained on and
+  counts the samples a strict SIMCA model assigns to no class or to several.
+  A failing plot or table no longer stops a report: it is replaced by a line
+  with the error identifier, listed in the new `Report.NotShown` table
+  (`Expected` false) and reported by the warning
+  `patworks:report:BlockFailed`. `Report.addNotShown` adds such a line to
+  your own report. Numbers that are not finite are written as "–" with a
+  one-line explanation, never as `NaN`. See
+  [Reports](docs/REPORTS.md#what-the-report-needs-and-what-it-does-without-it).
 - `modelSelection.plsSelectionWorkflow(Method="vip"|"sr"|"coefficient",
   NumComponents=A, Threshold=T | TopK=K)`: a PLS variable selection (the one
   of `FoldPLSSelector`) that works as any `@(X, y)` selector and that
@@ -376,6 +400,13 @@ hidden read-only aliases (no warning).
   MATLAB's unknown-argument error.
 
 ### Fixed
+- `Pipeline.summary` and `plot.pipeline` no longer error for a final step
+  that records no `NumFeaturesOut` (`BiasCorrectedRegressor`,
+  `SplitConformalRegressor`); the width is left empty.
+- PCR components are labelled "PC" (not "LV") in model descriptions, scores
+  and explained-variance labels, as in the pipeline diagram.
+- `plot.preprocessing` labels the signal axis "Preprocessed signal" without
+  the invented unit "(a.u.)".
 - Demos showed no figures in MATLAB Online: `demoSupport.defaultVisibility`
   asked whether a local desktop was in use, which MATLAB Online does not
   have. Figures are now hidden only when MATLAB was started with `-batch`;

@@ -91,7 +91,7 @@ function h = preprocessing(pipeline, data, options)
             end
             stepName = names(stage);
             stepClass = string(class(steps{stage}));
-            yText = "Preprocessed signal (a.u.)";
+            yText = "Preprocessed signal";   % no unit is claimed for transformed data
         end
         if ~ismissing(options.Title)
             titleText = options.Title;

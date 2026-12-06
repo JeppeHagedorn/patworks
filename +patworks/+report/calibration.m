@@ -22,7 +22,9 @@ function [report, files] = calibration(model, cal, test, options)
     %       performance    - metrics per set, predicted vs reference
     %                        (calibration, CV, test), residuals, Bland-Altman
     %       diagnostics    - T²/Q outlier map, flagged samples, Cook's distance
-    %       interpretation - regression vector, VIP, loadings, scores
+    %                        (PLS/PCA-type models); else the largest errors
+    %       interpretation - regression vector, VIP, loadings, scores; for a
+    %                        model without them, permutation importance
     %       uncertainty    - bootstrap bands (with Bootstrap)
     %       provenance     - versions, data, model settings, seeds
     %
@@ -37,6 +39,10 @@ function [report, files] = calibration(model, cal, test, options)
     %       Bootstrap       - bootstrapPLS (or bootstrapPCA) result
     %       Response        - response index or name (default 1)
     %       Units           - response units, when CAL has none (default: CAL's)
+    %       GroupColumn     - Samples column that groups the samples, e.g.
+    %                         batches (default "": Batch, BatchID or Group
+    %                         when CAL has one, else repeated SampleIDs as
+    %                         replicate scans, else no grouping)
     %       Title           - report title (default "Calibration report: <response>")
     %       Author          - author line (default none)
     %       Notes           - free text added to the summary (markdown-light)
@@ -62,13 +68,24 @@ function [report, files] = calibration(model, cal, test, options)
     %
     %   Notes:
     %       Test responses are matched to CAL's by name (by position only
-    %       when the test responses are unnamed); a test set without the
-    %       reported response gets no RMSEP and the summary says why.
+    %       when the responses of TEST or of CAL are unnamed and both have
+    %       the same number); a test set without the reported response
+    %       gets no RMSEP and the summary says why.
     %       The model must predict Response: a model with fewer response
     %       columns errors (patworks:plot:ResponseMismatch).
-    %       A plot that does not apply to the model (e.g. VIP of MLR) is
-    %       replaced by a note with the reason; any other plot error stops
-    %       the report.
+    %       The report renders from what CAL holds. Without response or
+    %       axis names it says "Response 1" and "Variable index"; without
+    %       units it shows none; without a test set, cross-validation,
+    %       Search or Bootstrap it says what is missing and how to supply
+    %       it. Guide: docs/REPORTS.md.
+    %       A plot or table that does not apply to the model (e.g. VIP of
+    %       MLR) is replaced by one line with the reason. Any other failing
+    %       plot or table is replaced by a line naming the error identifier,
+    %       listed in R.NotShown with Expected false, and the function
+    %       warns (patworks:report:BlockFailed): the report is still written.
+    %       The checks state how batches or replicate scans (GroupColumn)
+    %       are spread over calibration, test and the cross-validation
+    %       folds, or that the samples were treated as independent.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -96,6 +113,7 @@ function [report, files] = calibration(model, cal, test, options)
         options.Bootstrap = []
         options.Response = 1
         options.Units (1,1) string = missing
+        options.GroupColumn (1,1) string = ""
         options.Title (1,1) string = missing
         options.Author (1,1) string = ""
         options.Notes string = strings(0, 1)
@@ -121,7 +139,9 @@ function [report, files] = calibration(model, cal, test, options)
     checkModel(model, estimator);
     test = checkTest(test, cal);
     r = responseIndex(options.Response, cal);
-    [test, testNote] = patworks.report.internal.alignResponses(test, cal, r);
+    [test, testNote] = patworks.report.internal.alignResponses(test, cal, r);   % needs the names as given
+    cal = patworks.report.internal.defaultLabels(cal);   % "Response 1", "Variable index", "row k"
+    test = patworks.report.internal.defaultLabels(test);
     if ~ismissing(options.Units)
         cal = patworks.report.internal.withResponseUnits(cal, r, options.Units);
         test = patworks.report.internal.withResponseUnits(test, r, options.Units);
@@ -136,6 +156,19 @@ function [report, files] = calibration(model, cal, test, options)
     if ~isempty(options.Splits) && ~isempty(options.CrossValidation)
         error('patworks:report:CrossValidation', 'Give CrossValidation or Splits, not both.');
     end
+    if ~isempty(options.Search) && (~isstruct(options.Search) || ~isscalar(options.Search))
+        error('patworks:report:Search', 'Search must be a plsPathSearch, gridSearch or screenPLS result.');
+    end
+    if ~isempty(options.Bootstrap) && (~isstruct(options.Bootstrap) || ~isscalar(options.Bootstrap))
+        error('patworks:report:Bootstrap', 'Bootstrap must be a bootstrapPLS or bootstrapPCA result.');
+    end
+    if ismissing(options.GroupColumn)
+        options.GroupColumn = "";
+    end
+    if ismissing(options.Author)
+        options.Author = "";
+    end
+    options.Notes = options.Notes(~ismissing(options.Notes));
     units = cal.ResponseUnits(r);
     responseName = cal.ResponseNames(r);
     responseText = cal.responseLabel(r);
@@ -171,7 +204,15 @@ function [report, files] = calibration(model, cal, test, options)
 
     combined = patworks.report.internal.combineSets(cal, test);
     roles = string(combined.Samples.Role);
-    [outliers, outlierProblem] = outlierStatistics(model, combined, cal);
+    [outliers, outlierProblem, outlierIdentifier, outlierExpected] = ...
+        outlierStatistics(model, combined, cal);
+    groups = patworks.report.internal.groupSummary(cal, test, options.GroupColumn, ...
+        patworks.report.internal.recordedSplits(options.Splits, options.CrossValidation), hasCV);
+    words = dataWords(cal);
+    axisText = cal.axisLabel();   % what the axis columns of the data table hold
+    if cal.AxisName == "Variable index"
+        axisText = axisText + ", the 1-based column number";
+    end
 
     % --- The report ----------------------------------------------------------
     titleText = options.Title;
@@ -179,10 +220,21 @@ function [report, files] = calibration(model, cal, test, options)
         titleText = "Calibration report: " + responseName;
     end
     subtitleParts = [modelText, cal.Name];
+    subtitleParts = subtitleParts(~ismissing(subtitleParts));
     report = patworks.report.Report(titleText, ...
         Subtitle=strjoin(subtitleParts(strlength(subtitleParts) > 0), "  ·  "), ...
         Author=options.Author, Resolution=options.Resolution);
     unitsText = unitSuffix(units);
+    unitsBracket = "";   % " (units)" after the name of a quantity; nothing without units
+    if strlength(units) > 0
+        unitsBracket = " (" + units + ")";
+    end
+    % Sections that need a result the caller did not pass: with the default
+    % section list the summary says so; when asked for by name, the section
+    % itself does.
+    allSections = numel(unique(options.Sections)) == 10;
+    noSearch = include("selection") && isempty(options.Search);
+    noBootstrap = include("uncertainty") && isempty(options.Bootstrap);
 
     if include("summary")
         report.addSection("Summary");
@@ -194,21 +246,30 @@ function [report, files] = calibration(model, cal, test, options)
         report.addKeyValue(["Model", "Response", "Calibration data", "Test data", ...
             "SEP, bias, slope, Syx and R² from"], ...
             [modelText, responseText, describeSet(cal), describeSet(test), primary.Set]);
-        report.addText(checks(metrics, outliers, outlierProblem, roles, calReference, ...
-            testReference, units, testNote));
+        report.addText([checks(metrics, primary, outliers, outlierProblem, roles, calReference, ...
+            testReference, units, testNote); groups.Bullets]);
         if ~isempty(options.Notes)
             report.addText(["**Notes**"; ""; options.Notes(:)]);
+        end
+        if allSections && (noSearch || noBootstrap)
+            report.addText(notIncluded(noSearch, noBootstrap), Style="note");
         end
     end
 
     if include("data")
         report.addSection("Data");
-        report.addText("How to read: each spectrum is coloured by its reference value; look for " + ...
-            "spectra that stand apart, and check in the table that the test range lies inside " + ...
+        report.addText("How to read: each " + words.One + " is coloured by its reference value; look for " + ...
+            words.Many + " that stand apart, and check in the table that the test range lies inside " + ...
             "the calibration range.", Style="note");
-        addPlot(report, keep, "Spectra coloured by " + responseText, 100, ...
+        addPlot(report, keep, words.Title + " coloured by " + responseText, 100, ...
             @() patworks.plot.spectra(combined, ColorBy=responseName, Visible="off"));
-        report.addTable(dataTable(cal, test, r), Caption="Samples, response and axis range per set");
+        patworks.report.internal.guarded(report, "Samples, response and axis range per set", ...
+            @() report.addTable(dataTable(cal, test, r), Caption="Samples, response and axis range " + ...
+            "per set (response: " + responseText + "; axis: " + axisText + ")"));
+        if groups.Kind == "column"
+            report.addTable(groups.Table, Caption="Samples per group (Samples." + groups.Column + ...
+                ") and set", MaxRows=60);
+        end
         if strlength(testNote) > 0
             report.addText("No test reference values for " + responseText + ": " + testNote + ...
                 ".", Style="note");
@@ -217,7 +278,7 @@ function [report, files] = calibration(model, cal, test, options)
 
     if include("pipeline")
         report.addSection("Pipeline");
-        report.addText("How to read: the steps run in this order on every new spectrum; each was " + ...
+        report.addText("How to read: the steps run in this order on every new " + words.One + "; each was " + ...
             "fitted on the calibration data only and is reused unchanged for prediction.", Style="note");
         if hasCV
             addPlot(report, keep, "How the model was built", 100, ...
@@ -226,16 +287,14 @@ function [report, files] = calibration(model, cal, test, options)
             addPlot(report, keep, "How the model was built", 100, ...
                 @() patworks.plot.pipeline(model, cal, Response=r, Visible="off"));
         end
-        pipe = model;
-        if ~isa(pipe, 'patworks.Pipeline')
-            pipe = patworks.Pipeline.fromFittedSteps({model});
-        end
-        report.addTable(summary(pipe), Caption="Steps of the fitted model", MaxRows=100);
+        patworks.report.internal.guarded(report, "Steps of the fitted model", ...
+            @() report.addTable(stepsTable(model), Caption="Steps of the fitted model", MaxRows=100));
     end
 
     if include("preprocessing")
         report.addSection("Preprocessing");
-        report.addText("How to read: the raw spectra and the spectra after the preprocessing " + ...
+        report.addText("How to read: the raw " + words.Many + " and the " + words.Many + ...
+            " after the preprocessing " + ...
             "steps; differences that remain after preprocessing are what the model sees.", Style="note");
         if isa(model, 'patworks.Pipeline') && numel(model.Steps) > 1
             numPrep = numel(model.Steps) - 1;
@@ -243,7 +302,7 @@ function [report, files] = calibration(model, cal, test, options)
             if numel(stages) > 3
                 stages = unique([0, ceil(numPrep / 2), numPrep]);   % at most three figures
             end
-            addPlot(report, keep, "Spectra by preprocessing stage", 100, ...
+            addPlot(report, keep, words.Title + " by preprocessing stage", 100, ...
                 @() patworks.plot.preprocessing(model, cal, Steps=stages, ColorBy=responseName, ...
                 Visible="off"));
         else
@@ -251,12 +310,19 @@ function [report, files] = calibration(model, cal, test, options)
         end
     end
 
+    if noSearch && ~allSections
+        report.addSection("Model selection");
+        report.addText("How to read: this section shows how the model was chosen. It needs the " + ...
+            "result of the search: pass Search= (a plsPathSearch, gridSearch or screenPLS result).", ...
+            Style="note");
+    end
     if include("selection") && ~isempty(options.Search)
         report.addSection("Model selection");
         report.addText("How to read: lower cross-validated error is better, but prefer the " + ...
             "fewest components whose error is close to the lowest; the chosen model is marked.", ...
             Style="note");
-        addSearch(report, keep, options.Search, cal, units);
+        patworks.report.internal.guarded(report, "Search result", ...
+            @() addSearch(report, keep, options.Search, cal, units));
     end
 
     if include("performance")
@@ -297,55 +363,156 @@ function [report, files] = calibration(model, cal, test, options)
             addPlot(report, keep, "Residuals of the calibration set (limits: bias ± 2 SD)", 80, ...
                 @() patworks.plot.residuals(model, cal, Limits=true, Response=r, Visible="off"));
         end
+        if groups.HasTime
+            if hasTestReference && any(string(test.Samples.Properties.VariableNames) == "Time")
+                addPlot(report, keep, "Residuals of the test set against time", 80, ...
+                    @() patworks.plot.residuals(model, test, Versus="time", Response=r, Visible="off"));
+            elseif hasCV
+                addPlot(report, keep, "Residuals of the cross-validated predictions against time", 80, ...
+                    @() patworks.plot.residuals(cvAll, cal, Versus="time", Response=r, Visible="off"));
+            else
+                addPlot(report, keep, "Residuals of the calibration set against time", 80, ...
+                    @() patworks.plot.residuals(model, cal, Versus="time", Response=r, Visible="off"));
+            end
+        end
+        if groups.Kind == "column"
+            patworks.report.internal.guarded(report, "Errors per group", ...
+                @() report.addTable(groupErrors(groups, hasCV, calReference, calPrediction, ...
+                cvPrediction, testReference, testPrediction), Caption="Errors per group (Samples." + groups.Column + ...
+                "): RMSE and bias" + unitsBracket + "; bias = mean of prediction − reference", MaxRows=60));
+        end
     end
 
     if include("diagnostics")
         report.addSection("Diagnostics");
-        report.addText("How to read: samples right of the T² limit are extreme within the model, " + ...
-            "samples above the Q limit contain structure the model lacks; both limits (95 %, the " + ...
-            "T² limit in its form for new samples) are set on the calibration data, so about 5 % " + ...
-            "of samples per limit fall outside by chance. Cook's distance shows which " + ...
-            "calibration samples move the model most.", Style="note");
-        h = addPlot(report, keep, "Outlier map: Hotelling T² against Q", 60, ...
-            @() patworks.plot.outlierMap(model, combined, Calibration=cal, ColorBy="role", ...
-            Visible="off"));
-        if ~isempty(h)
-            report.addTable(flaggedSamples(h.Data, roles), Caption=sprintf( ...
-                "Samples outside the T² limit (%.4g) or the Q limit (%.4g)", h.Info.T2Limit, h.Info.QLimit));
-        end
-        addPlot(report, keep, "Cook's distance of the calibration samples", 80, ...
+        % Draw first: the reading hint describes only what the model supports.
+        hasMap = ~isempty(outliers);
+        cooksCaption = "Cook's distance of the calibration samples";
+        [cooks, cooksProblem, cooksIdentifier, cooksExpected] = patworks.report.internal.tryPlot( ...
             @() patworks.plot.distances(model, cal, Statistic="cooks", Response=r, Visible="off"));
+        hint = strings(1, 0);
+        if ~hasMap
+            hint(end+1) = "the table lists the samples with the largest prediction errors; look " + ...
+                "for a shared cause (a batch, a date, an extreme reference value).";
+        else
+            hint(end+1) = "samples right of the T² limit are extreme within the model, " + ...
+                "samples above the Q limit contain structure the model lacks; both limits (95 %, the " + ...
+                "T² limit in its form for new samples) are set on the calibration data, so about 5 % " + ...
+                "of samples per limit fall outside by chance.";
+        end
+        if ~isempty(cooks)
+            hint(end+1) = "Cook's distance shows which calibration samples move the model most.";
+        end
+        hint(1) = "How to read: " + hint(1);
+        report.addText(strjoin(hint, " "), Style="note");
+        if hasMap
+            h = addPlot(report, keep, "Outlier map: Hotelling T² against Q", 60, ...
+                @() patworks.plot.outlierMap(model, combined, Calibration=cal, ColorBy="role", ...
+                Visible="off"));
+            if ~isempty(h)
+                patworks.report.internal.guarded(report, "Samples outside the T² or Q limit", ...
+                    @() report.addTable(flaggedSamples(h.Data, roles), Caption=sprintf( ...
+                    "Samples outside the T² limit (%.4g) or the Q limit (%.4g)", ...
+                    h.Info.T2Limit, h.Info.QLimit)));
+            end
+        else
+            patworks.report.internal.guarded(report, "Largest prediction errors", ...
+                @() report.addTable(largestErrors(cal, test, hasCV, calReference, calPrediction, ...
+                cvPrediction, testReference, testPrediction), Caption="Largest prediction errors" + ...
+                unitsBracket + ": error = prediction − reference; at most 10 samples"));
+        end
+        missingItems = strings(1, 0);
+        missingReasons = strings(1, 0);
+        missingIdentifiers = strings(1, 0);
+        missingExpected = false(1, 0);
+        if ~hasMap
+            missingItems(end+1) = "Outlier map: Hotelling T² against Q";
+            missingReasons(end+1) = outlierProblem;
+            missingIdentifiers(end+1) = outlierIdentifier;
+            missingExpected(end+1) = outlierExpected;
+        end
+        if isempty(cooks)
+            missingItems(end+1) = cooksCaption;
+            missingReasons(end+1) = cooksProblem;
+            missingIdentifiers(end+1) = cooksIdentifier;
+            missingExpected(end+1) = cooksExpected;
+        else
+            patworks.report.internal.addFigures(report, keep, cooksCaption, 80, cooks);
+        end
+        report.addNotShown(missingItems, missingReasons, Identifier=missingIdentifiers, ...
+            Expected=missingExpected);
     end
 
     if include("interpretation")
         report.addSection("Interpretation");
-        report.addText("How to read: the regression vector and VIP show which variables drive the " + ...
-            "prediction (VIP above 1: more than average); loadings show what each component " + ...
-            "describes; scores show how the samples group. All are in the preprocessed space.", ...
-            Style="note");
-        addPlot(report, keep, "Regression vector", 100, ...
-            @() patworks.plot.coefficients(model, cal, Response=r, Visible="off"));
-        addPlot(report, keep, "Variable importance (VIP)", 100, ...
-            @() patworks.plot.importance(model, cal, Visible="off"));
-        addPlot(report, keep, "Loadings of the first components", 100, ...
-            @() patworks.plot.loadings(model, cal, Visible="off"));
-        addPlot(report, keep, "Scores of calibration and test samples", 60, ...
-            @() patworks.plot.scores(model, combined, ColorBy="role", Visible="off"));
+        % Draw first: the reading hint describes only what the model supports.
+        plan = struct( ...
+            'Caption', {"Regression vector", "Variable importance (VIP)", ...
+            "Loadings of the first components", "Scores of calibration and test samples"}, ...
+            'Width', {100, 100, 100, 60}, ...
+            'Draw', {@() patworks.plot.coefficients(model, cal, Response=r, Visible="off"), ...
+            @() patworks.plot.importance(model, cal, Visible="off"), ...
+            @() patworks.plot.loadings(model, cal, Visible="off"), ...
+            @() patworks.plot.scores(model, combined, ColorBy="role", Visible="off")}, ...
+            'H', [], 'Problem', "", 'Identifier', "", 'Expected', true);
+        for k = 1:numel(plan)
+            [plan(k).H, plan(k).Problem, plan(k).Identifier, plan(k).Expected] = ...
+                patworks.report.internal.tryPlot(plan(k).Draw);
+        end
+        drawn = ~cellfun(@isempty, {plan.H});
+        permuted = [];
+        permutedProblem = [];
+        if ~drawn(1) && ~drawn(2)   % no regression vector and no VIP: ask the model itself
+            try
+                permuted = permutationEvidence(model, cal, test, r);
+            catch permutedProblem
+            end
+        end
+        report.addText(interpretationHint(drawn, ~isempty(permuted)), Style="note");
+        for k = find(drawn)
+            patworks.report.internal.addFigures(report, keep, plan(k).Caption, plan(k).Width, plan(k).H);
+        end
+        if ~isempty(permuted)
+            caption = "Permutation importance on the " + permuted.Source + ": increase of RMSE" + ...
+                unitsBracket + " when a region is shuffled between samples";
+            addPlot(report, keep, caption, 100, @() patworks.explain.plotImportance(permuted.Result, ...
+                Title="Permutation importance", Visible="off"));
+            report.addTable(permuted.Table, Caption=caption + " (mean and SD of " + ...
+                permuted.NumRepeats + " shuffles, Seed " + permuted.Seed + ", " + permuted.NumRows + " samples)");
+        end
+        if any(~drawn)
+            report.addNotShown([plan(~drawn).Caption], [plan(~drawn).Problem], ...
+                Identifier=[plan(~drawn).Identifier], Expected=[plan(~drawn).Expected]);
+        end
+        if ~isempty(permutedProblem)
+            [reason, expected, identifier] = patworks.report.internal.failureReason(permutedProblem);
+            report.addNotShown("Permutation importance", reason, Identifier=identifier, Expected=expected);
+        end
     end
 
+    if noBootstrap && ~allSections
+        report.addSection("Uncertainty");
+        report.addText("How to read: this section shows how stable the model is under resampling. " + ...
+            "It needs a bootstrap: pass Bootstrap= (a bootstrapPLS result).", Style="note");
+    end
     if include("uncertainty") && ~isempty(options.Bootstrap)
         report.addSection("Uncertainty");
         report.addText("How to read: the inner band is the pointwise interval, the wider band " + ...
             "holds for all variables at once; variables whose band excludes zero (or stays above " + ...
             "the VIP threshold) matter beyond resampling noise.", Style="note");
-        addBootstrap(report, keep, options.Bootstrap, cal);
+        patworks.report.internal.guarded(report, "Bootstrap result", ...
+            @() addBootstrap(report, keep, options.Bootstrap, cal));
     end
 
     if include("provenance")
         report.addSection("Provenance");
         report.addText("How to read: what produced this report, so that it can be reproduced.", ...
             Style="note");
-        addProvenance(report, model, estimator, cal, test, options, cvNote);
+        patworks.report.internal.guarded(report, "Software, data and model", ...
+            @() addProvenance(report, model, estimator, cal, test, options, cvNote));
+        patworks.report.internal.guarded(report, "Settings of every step", ...
+            @() report.addTable(patworks.report.internal.modelSettings(model), ...
+            Caption="Settings of every step (short public properties)", MaxRows=80));
     end
     report.Provenance = provenanceStruct(model, estimator, cal, test, options, cvNote);
 
@@ -358,6 +525,7 @@ function [report, files] = calibration(model, cal, test, options)
         files = report.save(target, Format=options.Format, Overwrite=options.Overwrite, ...
             Resolution=options.Resolution);
     end
+    patworks.report.internal.warnIfFailed(report);
 end
 
 % ---------------------------------------------------------------------------
@@ -392,7 +560,8 @@ end
 
 function r = responseIndex(response, cal)
     if cal.NumResponses == 0
-        error('patworks:report:NoResponse', 'CAL has no reference values (Y).');
+        error('patworks:report:NoResponse', ['CAL has no reference values (Y). Build it with ' ...
+            'patworks.SpectralData(X, Y=y); names, units and an axis are optional.']);
     end
     if (isstring(response) || ischar(response)) && isscalar(string(response))
         r = find(lower(cal.ResponseNames) == lower(string(response)), 1);
@@ -472,7 +641,7 @@ function [card, labels] = summaryCard(metrics, primary, cal, test, units)
     labels = [labels, "SEP" + suffix, "Bias" + suffix, "Slope", "Syx" + suffix, "R²"];
 end
 
-function bullets = checks(metrics, outliers, outlierProblem, roles, calReference, ...
+function bullets = checks(metrics, primary, outliers, outlierProblem, roles, calReference, ...
         testReference, units, testNote)
     % One bullet per check; "Flag:" marks the ones that fail. The rules are
     % written into the sentence so that no threshold is hidden.
@@ -517,7 +686,10 @@ function bullets = checks(metrics, outliers, outlierProblem, roles, calReference
         se = checked.SlopeSE;
         sentence = "slope of the " + setName + " predictions (" + fmt(checked.Slope) + ...
             ") differs from 1 by " + fmt(abs(checked.Slope - 1)) + ", ";
-        if abs(checked.Slope - 1) > 2 * se
+        if ~isfinite(checked.Slope) || ~isfinite(se)
+            bullets(end+1) = "- Slope is not checked on the " + setName + " predictions: it needs " + ...
+                "reference values that differ, and the " + checked.N + " values are all equal.";
+        elseif abs(checked.Slope - 1) > 2 * se
             bullets(end+1) = "- **Flag:** the " + sentence + "more than 2 standard errors (SE " + fmt(se) + ...
                 "): predictions are compressed or stretched relative to the reference.";
         else
@@ -532,6 +704,14 @@ function bullets = checks(metrics, outliers, outlierProblem, roles, calReference
             bullets(end+1) = "- The " + sentence + "within 2 standard errors of 0 (SEP/√n = " + ...
                 withUnits(seBias) + ").";
         end
+    end
+
+    statistics = [primary.SEP, primary.Slope, primary.Syx, primary.R2];
+    if any(~isfinite(statistics))
+        labels = ["SEP", "slope", "Syx", "R²"];
+        bullets(end+1) = "- " + strjoin(labels(~isfinite(statistics)), ", ") + " of the " + primary.Set + ...
+            " set cannot be computed from its " + primary.N + " reference values (too few, or all " + ...
+            "equal) and are shown as –.";
     end
 
     if isempty(outliers)
@@ -589,18 +769,40 @@ function [flagged, sentence] = excessOutside(k, n, confidence)
         " (binomial; flag below 0.01). The samples are listed under Diagnostics.";
 end
 
-function [stats, problem] = outlierStatistics(model, combined, cal)
+function [stats, problem, identifier, expected] = outlierStatistics(model, combined, cal)
     % T² and Q of every sample with 95 % limits set on CAL, exactly as
-    % patworks.plot.outlierMap computes them; empty when not available.
+    % patworks.plot.outlierMap computes them; empty when not available, with
+    % the reason (EXPECTED false when the reason is not "does not apply").
     stats = [];
     problem = "";
+    identifier = "";
+    expected = true;
     try
         stats = patworks.plot.internal.bOutlierStats(model, combined, cal);
     catch failure
-        if ~patworks.report.internal.notApplicable(failure)
-            rethrow(failure);
-        end
-        problem = string(failure.message);
+        stats = [];
+        [problem, expected, identifier] = patworks.report.internal.failureReason(failure);
+    end
+end
+
+function note = notIncluded(noSearch, noBootstrap)
+    % One line naming the sections left out and the option that adds each.
+    parts = strings(1, 0);
+    if noSearch
+        parts(end+1) = "Model selection (pass Search=, a plsPathSearch, gridSearch or screenPLS result)";
+    end
+    if noBootstrap
+        parts(end+1) = "Uncertainty (pass Bootstrap=, a bootstrapPLS result)";
+    end
+    note = "Not included: " + strjoin(parts, " and ") + ".";
+end
+
+function words = dataWords(cal)
+    % "spectrum"/"spectra", or plain words for a few unnamed variables
+    % (process or laboratory variables), where "spectrum" would mislead.
+    words = struct('One', "spectrum", 'Many', "spectra", 'Title', "Spectra");
+    if cal.NumVariables <= 20 && cal.AxisName == "Variable index"
+        words = struct('One', "sample", 'Many', "variable profiles", 'Title', "Variable profiles");
     end
 end
 
@@ -610,7 +812,7 @@ function description = describeSet(d)
         return
     end
     description = "n = " + d.NumSamples;
-    if strlength(d.Name) > 0
+    if ~ismissing(d.Name) && strlength(d.Name) > 0
         description = d.Name + " (" + description + ")";
     end
 end
@@ -627,18 +829,165 @@ end
 
 function h = addPlot(report, keep, caption, widthPercent, draw)
     % Draw with DRAW and add every figure it returns, or say why it is missing.
-    [h, problem] = patworks.report.internal.tryPlot(draw);
-    if isempty(h)
-        report.addText("Not shown (" + caption + "): " + problem, Style="note");
-        return
+    h = patworks.report.internal.addPlot(report, keep, caption, widthPercent, draw);
+end
+
+function steps = stepsTable(model)
+    pipe = model;
+    if ~isa(pipe, 'patworks.Pipeline')
+        pipe = patworks.Pipeline.fromFittedSteps({model});
     end
-    for k = 1:numel(h)
-        captionText = caption;
-        if numel(h) > 1 && isfield(h(k).Info, 'StepName')
-            captionText = caption + ": " + string(h(k).Info.StepName);
+    steps = summary(pipe);
+end
+
+function hint = interpretationHint(drawn, hasPermutation)
+    % The reading hint for the plots that exist: DRAWN flags the regression
+    % vector, VIP, loadings and scores.
+    parts = strings(1, 0);
+    if drawn(1) && drawn(2)
+        parts(end+1) = "the regression vector and VIP show which variables drive the " + ...
+            "prediction (VIP above 1: more than average)";
+    elseif drawn(1)
+        parts(end+1) = "the regression vector shows which variables drive the prediction";
+    elseif drawn(2)
+        parts(end+1) = "VIP shows which variables drive the prediction (above 1: more than average)";
+    end
+    if drawn(3)
+        parts(end+1) = "loadings show what each component describes";
+    end
+    if drawn(4)
+        parts(end+1) = "scores show how the samples group";
+    end
+    hint = "";
+    if ~isempty(parts)
+        hint = "How to read: " + strjoin(parts, "; ") + ". All are in the preprocessed space.";
+    end
+    if hasPermutation
+        sentence = "permutation importance shows how much the prediction error grows when a " + ...
+            "region of variables is shuffled between samples: the larger, the more the model " + ...
+            "relies on that region (correlated regions share their importance).";
+        if strlength(hint) == 0
+            hint = "How to read: " + sentence;
+        else
+            hint = hint + " The model has no regression vector, so " + sentence;
         end
-        report.addFigure(h(k), Caption=captionText, Width=widthPercent, Close=~keep);
     end
+    if strlength(hint) == 0
+        hint = "How to read: this model has no regression vector, loadings or scores to plot; " + ...
+            "the reasons are listed below.";
+    end
+end
+
+function evidence = permutationEvidence(model, cal, test, r)
+    % Permutation importance of at most 12 contiguous regions, for a model
+    % without a regression vector or VIP: on the test set when it has at
+    % least 5 reference values, else on the calibration set (optimistic).
+    d = cal;
+    source = "calibration set (optimistic: the model was fitted to it)";
+    if ~isempty(test) && nnz(isfinite(test.Y(:, r))) >= 5
+        d = test;
+        source = "test set";
+    end
+    usable = find(isfinite(d.Y(:, r)) & all(isfinite(d.X), 2));
+    limit = 200;   % rows: keeps the number of predictions small
+    if numel(usable) > limit
+        usable = usable(round(linspace(1, numel(usable), limit)));
+    end
+    if numel(usable) < 5
+        error('patworks:report:TooFewSamples', ...
+            'Permutation importance needs at least 5 samples with finite spectra and reference values.');
+    end
+    subset = d.rows(usable);
+    p = subset.NumVariables;
+    numRegions = min(p, 12);
+    edges = round(linspace(1, p + 1, numRegions + 1));
+    regions = cell(1, numRegions);
+    regionNames = strings(1, numRegions);
+    axisValues = subset.Axis;
+    for k = 1:numRegions
+        regions{k} = edges(k):edges(k + 1) - 1;
+        first = axisValues(edges(k));
+        last = axisValues(edges(k + 1) - 1);
+        if first == last
+            regionNames(k) = string(sprintf('%.5g', first));
+        else
+            regionNames(k) = string(sprintf('%.5g–%.5g', first, last));
+        end
+    end
+    regionNames = matlab.lang.makeUniqueStrings(regionNames);
+    numRepeats = 5;
+    seed = 2300;
+    result = patworks.explain.permutationImportance(model, subset.X, subset.Y(:, r), ...
+        VariableGroups=regions, VariableGroupNames=regionNames, NumRepeats=numRepeats, Seed=seed, ...
+        Response=r, Metadata=subset.metadata());
+    evidence = struct('Result', result, 'Source', source, 'NumRepeats', numRepeats, 'Seed', seed, ...
+        'NumRows', numel(usable));
+    evidence.Table = table(reshape(regionNames, [], 1), reshape(result.MeanImportance, [], 1), ...
+        reshape(result.StandardDeviation, [], 1), ...
+        'VariableNames', {'Region', 'MeanIncreaseOfRMSE', 'SD'});
+end
+
+function errors = largestErrors(cal, test, hasCV, calReference, calPrediction, cvPrediction, ...
+        testReference, testPrediction)
+    % The (at most) 10 samples with the largest absolute error of the most
+    % honest predictions available: test, else cross-validation, else calibration.
+    if any(isfinite(testReference))
+        setName = "test";
+        identifiers = string(test.SampleID);
+        reference = testReference;
+        prediction = testPrediction;
+    elseif hasCV
+        setName = "cross-validation";
+        identifiers = string(cal.SampleID);
+        reference = calReference;
+        prediction = cvPrediction;
+    else
+        setName = "calibration";
+        identifiers = string(cal.SampleID);
+        reference = calReference;
+        prediction = calPrediction;
+    end
+    reference = double(reference(:));
+    prediction = double(prediction(:));
+    difference = prediction - reference;
+    usable = find(isfinite(difference));
+    [~, order] = sort(abs(difference(usable)), 'descend');
+    chosen = usable(order(1:min(10, numel(order))));
+    errors = table(reshape(identifiers(chosen), [], 1), repmat(setName, numel(chosen), 1), ...
+        reference(chosen), prediction(chosen), difference(chosen), ...
+        'VariableNames', {'SampleID', 'Set', 'Reference', 'Predicted', 'Error'});
+end
+
+function errors = groupErrors(groups, hasCV, calReference, calPrediction, cvPrediction, ...
+        testReference, testPrediction)
+    % N, RMSE and bias per group and set: calibration (optimistic), the
+    % cross-validated predictions, and the test set when its groups are
+    % known and it has reference values.
+    errors = errorsOfSet("calibration", groups.CalGroups, calReference, calPrediction);
+    if hasCV
+        errors = [errors; errorsOfSet("cross-validation", groups.CalGroups, calReference, cvPrediction)];
+    end
+    if ~isempty(groups.TestGroups) && any(isfinite(testReference))
+        errors = [errors; errorsOfSet("test", groups.TestGroups, testReference, testPrediction)];
+    end
+end
+
+function errors = errorsOfSet(setName, labels, reference, prediction)
+    difference = double(prediction(:)) - double(reference(:));
+    usable = isfinite(difference);
+    labels = labels(usable);
+    difference = difference(usable);
+    names = unique(labels, 'stable');
+    numGroups = numel(names);
+    [number, rmse, bias] = deal(zeros(numGroups, 1));
+    for k = 1:numGroups
+        member = difference(labels == names(k));
+        number(k) = numel(member);
+        rmse(k) = sqrt(mean(member .^ 2));
+        bias(k) = mean(member);
+    end
+    errors = table(names, repmat(string(setName), numGroups, 1), number, rmse, bias, ...
+        'VariableNames', {'Group', 'Set', 'N', 'RMSE', 'Bias'});
 end
 
 function data = dataTable(cal, test, r)
@@ -653,12 +1002,12 @@ function data = dataTable(cal, test, r)
     for k = 1:n
         d = sets{k};
         count(k) = d.NumSamples;
-        values = NaN;
+        reference = NaN;
         if d.NumResponses >= r
-            values = d.Y(:, r);
+            reference = d.Y(:, r);
         end
-        responseMin(k) = min(values, [], 'omitnan');
-        responseMax(k) = max(values, [], 'omitnan');
+        responseMin(k) = min(reference, [], 'omitnan');
+        responseMax(k) = max(reference, [], 'omitnan');
         axisMin(k) = min(d.Axis);
         axisMax(k) = max(d.Axis);
         numVariables(k) = d.NumVariables;
@@ -676,9 +1025,6 @@ function flagged = flaggedSamples(mapData, roles)
 end
 
 function addSearch(report, keep, search, cal, units)
-    if ~isstruct(search) || ~isscalar(search)
-        error('patworks:report:Search', 'Search must be a plsPathSearch, gridSearch or screenPLS result.');
-    end
     if isfield(search, 'Models') && isfield(search, 'BestModelID')
         addPlot(report, keep, "Screened pipelines: RMSECV against RMSECV/RMSEC", 70, ...
             @() patworks.plot.screening(search, Units=units, Visible="off"));
@@ -705,25 +1051,23 @@ function addSearch(report, keep, search, cal, units)
             end
         end
     end
+    values(ismissing(values)) = "–";
     if ~isempty(names)
         report.addKeyValue(names, values, Caption="Search result");
     end
 end
 
 function addBootstrap(report, keep, result, cal)
-    if ~isstruct(result) || ~isscalar(result)
-        error('patworks:report:Bootstrap', 'Bootstrap must be a bootstrapPLS or bootstrapPCA result.');
-    end
-    [h, problem] = patworks.report.internal.tryPlot( ...
+    [h, problem, identifier, expected] = patworks.report.internal.tryPlot( ...
         @() patworks.plot.bootstrap(result, cal, Visible="off"));
     if isempty(h)   % e.g. variable selection: the bootstrap axis differs from CAL's
-        [h, problem] = patworks.report.internal.tryPlot( ...
+        [h, problem, identifier, expected] = patworks.report.internal.tryPlot( ...
             @() patworks.plot.bootstrap(result, Visible="off"));
     end
     if isempty(h)
-        report.addText("Not shown (bootstrap bands): " + problem, Style="note");
+        report.addNotShown("bootstrap bands", problem, Identifier=identifier, Expected=expected);
     else
-        report.addFigure(h, Caption="Bootstrap confidence bands", Width=100, Close=~keep);
+        patworks.report.internal.addFigures(report, keep, "Bootstrap confidence bands", 100, h);
     end
     names = strings(0, 1);
     values = strings(0, 1);
@@ -731,7 +1075,8 @@ function addBootstrap(report, keep, result, cal)
             "Confidence", "Seed"]
         if isfield(result, field)
             value = result.(field);
-            if isscalar(value) || (ischar(value) && isrow(value))
+            if (isscalar(value) && (isnumeric(value) || islogical(value) || isstring(value))) || ...
+                    (ischar(value) && isrow(value))
                 names(end+1, 1) = field; %#ok<AGROW>
                 values(end+1, 1) = string(value); %#ok<AGROW>
             end
@@ -742,6 +1087,7 @@ function addBootstrap(report, keep, result, cal)
         names(end+1, 1) = "Out-of-bag RMSE";
         values(end+1, 1) = string(sprintf('%.4g', result.OOBPrediction.RMSE(1)));
     end
+    values(ismissing(values)) = "–";
     if ~isempty(names)
         report.addKeyValue(names, values, Caption="Bootstrap settings");
     end
@@ -763,16 +1109,23 @@ function addProvenance(report, model, estimator, cal, test, options, cvNote)
         p.ModelClass; p.EstimatorClass; "no: predictions use the supplied fitted model"; ...
         p.CrossValidation; seeds];
     fields = string(fieldnames(cal.Provenance));
+    recorded = false;
     for k = 1:numel(fields)
         value = cal.Provenance.(fields(k));
-        if (isstring(value) || ischar(value)) && strlength(join(string(value), " ")) > 0
-            names(end+1, 1) = "Data " + fields(k); %#ok<AGROW>
-            values(end+1, 1) = join(string(value), " "); %#ok<AGROW>
+        if isstring(value) || ischar(value)
+            entry = strjoin(reshape(string(value), 1, []), " ");
+            if ~ismissing(entry) && strlength(entry) > 0
+                names(end+1, 1) = "Data " + fields(k); %#ok<AGROW>
+                values(end+1, 1) = entry; %#ok<AGROW>
+                recorded = true;
+            end
         end
     end
+    if ~recorded
+        names(end+1, 1) = "Data provenance";
+        values(end+1, 1) = "not recorded";
+    end
     report.addKeyValue(names, values, Caption="Software, data and model");
-    report.addTable(patworks.report.internal.modelSettings(model), ...
-        Caption="Settings of every step (short public properties)", MaxRows=80);
 end
 
 function p = provenanceStruct(model, estimator, cal, test, options, cvNote)

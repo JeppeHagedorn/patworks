@@ -153,15 +153,30 @@ classdef ReportReviewFixesTest < matlab.unittest.TestCase
 
         % ------------------------------------------------------------- M9
         function plotBugsAreNotHidden(testCase)
-            testCase.verifyError(@() patworks.report.internal.tryPlot( ...
-                @() raiseFromPlot('patworks:plot:SomeBug', 'index out of range')), 'patworks:plot:SomeBug');
+            % Changed with the report hardening: one failing figure must not
+            % stop a report, so tryPlot no longer rethrows. A defect stays
+            % visible instead: the reason names the error identifier, the
+            % item is recorded as not expected, and the report functions
+            % warn (patworks:report:BlockFailed).
+            [h, message, identifier, expected] = patworks.report.internal.tryPlot( ...
+                @() raiseFromPlot('patworks:plot:SomeBug', 'index out of range'));
+            testCase.verifyEmpty(h);
+            testCase.verifyEqual(identifier, "patworks:plot:SomeBug");
+            testCase.verifyFalse(expected);
+            testCase.verifyTrue(contains(message, "patworks:plot:SomeBug"));
+            testCase.verifyTrue(contains(message, "index out of range"));
             outOfRange = @() subsref(1:2, substruct('()', {3}));
-            testCase.verifyError(@() patworks.report.internal.tryPlot(outOfRange), ...
-                'MATLAB:badsubscript');
-            [h, message] = patworks.report.internal.tryPlot( ...
+            [h, message, identifier, expected] = patworks.report.internal.tryPlot(outOfRange);
+            testCase.verifyEmpty(h);
+            testCase.verifyEqual(identifier, "MATLAB:badsubscript");
+            testCase.verifyFalse(expected);
+            testCase.verifyTrue(contains(message, "MATLAB:badsubscript"));
+            [h, message, identifier, expected] = patworks.report.internal.tryPlot( ...
                 @() raiseFromPlot('patworks:plot:NoScores', 'The model has no scores.'));
             testCase.verifyEmpty(h);
             testCase.verifyEqual(message, "The model has no scores.");
+            testCase.verifyEqual(identifier, "patworks:plot:NoScores");
+            testCase.verifyTrue(expected);
             [~, ids] = patworks.report.internal.notApplicable(MException('a:b', 'c'));
             testCase.verifyTrue(all(startsWith(ids, "patworks:")));
         end

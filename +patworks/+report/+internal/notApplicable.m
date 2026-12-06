@@ -18,8 +18,16 @@ function [tf, identifiers] = notApplicable(problem)
     %                                            classifier or with one class
     %       patworks:featureSelection:InvalidModel    - VIP / selectivity ratio of a non-PLS model
     %       patworks:inspector:InfluenceUnsupported, InfluenceComponents,
-    %       InfluenceCalibrationOnly           - Cook's distance not defined
-    %   Every other error, including a ResponseMismatch, is not "not applicable".
+    %       InfluenceCalibrationOnly, InfluencePrefix
+    %                                          - Cook's distance not defined
+    %                                            for the model or its steps
+    %       patworks:plot:TimeColumn           - the Time column is not numeric,
+    %                                            datetime or duration
+    %       patworks:report:TooFewSamples      - too few samples for the
+    %                                            permutation importance
+    %   Every other error, including a ResponseMismatch, is not "not
+    %   applicable": the report functions still replace the item by a note,
+    %   but record it as unexpected (Report.NotShown.Expected false) and warn.
     identifiers = ["patworks:plot:UnsupportedModel", "patworks:plot:NoScores", ...
         "patworks:plot:NoLoadings", "patworks:plot:NoWeights", "patworks:plot:NoCoefficients", ...
         "patworks:plot:NoExplainedVariance", "patworks:plot:Components", ...
@@ -27,6 +35,8 @@ function [tf, identifiers] = notApplicable(problem)
         "patworks:plot:NoSimultaneous", "patworks:plot:Axis", "patworks:plot:Classifier", ...
         "patworks:plot:ClassScoresModel", "patworks:plot:Classes", ...
         "patworks:featureSelection:InvalidModel", "patworks:inspector:InfluenceUnsupported", ...
-        "patworks:inspector:InfluenceComponents", "patworks:inspector:InfluenceCalibrationOnly"];
+        "patworks:inspector:InfluenceComponents", "patworks:inspector:InfluenceCalibrationOnly", ...
+        "patworks:inspector:InfluencePrefix", "patworks:plot:TimeColumn", ...
+        "patworks:report:TooFewSamples"];
     tf = any(string(problem.identifier) == identifiers);
 end

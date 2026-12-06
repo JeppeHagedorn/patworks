@@ -1,10 +1,11 @@
 function [report, files] = classification(model, cal, test, options)
     %classification - Report a fitted classifier in one call: confusion, class metrics
     %   R = patworks.report.classification(MODEL,CAL,TEST) builds a
-    %   patworks.report.Report for a fitted PLSDA, SIMCA or SVMDA (or a
-    %   Pipeline ending in one) with its calibration SpectralData CAL and an
-    %   optional test SpectralData TEST ([] for none). True classes are read
-    %   from CAL's class column (see ClassColumn). The model is never refitted.
+    %   patworks.report.Report for a fitted PLSDA, SIMCA or SVMDA (or another
+    %   classifier, or a Pipeline ending in one) with its calibration
+    %   SpectralData CAL and an optional test SpectralData TEST ([] for
+    %   none). True classes are read from CAL's class column (see
+    %   ClassColumn). The model is never refitted.
     %   Use patworks.report.calibration for regression models.
     %
     %   [R,FILES] = patworks.report.classification(...,OutputFile="cls.html")
@@ -15,7 +16,8 @@ function [report, files] = classification(model, cal, test, options)
     %       data          - spectra coloured by class; samples per class and set
     %       performance   - confusion matrices (calibration, CV, test) and
     %                       sensitivity, specificity and precision per class
-    %       distances     - class distances (Coomans plot) of the first two classes
+    %       distances     - class distances (Coomans plot) of the first two
+    %                       classes (SIMCA and PLSDA)
     %       scores        - latent-variable scores coloured by class
     %       misclassified - every sample whose predicted class is wrong
     %       provenance    - versions, data, model settings, seeds
@@ -25,6 +27,10 @@ function [report, files] = classification(model, cal, test, options)
     %                         OutOfFoldPredictions give the CV confusion matrix
     %       ClassColumn     - Samples column with the true classes (default "":
     %                         CAL.ClassColumn if set, else "Class")
+    %       GroupColumn     - Samples column that groups the samples, e.g.
+    %                         batches (default "": Batch, BatchID or Group
+    %                         when CAL has one, else repeated SampleIDs as
+    %                         replicate scans, else no grouping)
     %       Title           - report title (default "Classification report")
     %       Author          - author line (default none)
     %       Notes           - free text added to the summary (markdown-light)
@@ -39,12 +45,25 @@ function [report, files] = classification(model, cal, test, options)
     %   Sensitivity = TP/(TP+FN) (the share of a class that is found),
     %   specificity = TN/(TN+FP), precision = TP/(TP+FP), all from
     %   patworks.metrics.confusionMatrix. Samples a strict SIMCA model
-    %   assigns to no class count as "Not assigned" (a miss for their class).
+    %   assigns to no class or to several count as "Not assigned" (a miss
+    %   for their class); the report says how many of each.
     %
     %   Notes:
     %       Samples without a true class (missing or empty ClassColumn) are
     %       left out of accuracy, the confusion matrices, the class metrics,
     %       the misclassified list and the checks; the checks say how many.
+    %       A test set without the class column, or without any true class,
+    %       is predicted but not scored, and the report says so.
+    %       A plot or table that does not apply to the model (class
+    %       distances of an SVMDA, scores of a model without them) is
+    %       replaced by one line with the reason. Any other failing plot or
+    %       table is replaced by a line naming the error identifier, listed
+    %       in R.NotShown with Expected false, and the function warns
+    %       (patworks:report:BlockFailed): the report is still written.
+    %       The checks state how batches or replicate scans (GroupColumn)
+    %       are spread over calibration, test and the cross-validation
+    %       folds, or that the samples were treated as independent.
+    %       Guide: docs/REPORTS.md.
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -63,6 +82,7 @@ function [report, files] = classification(model, cal, test, options)
         test = []
         options.CrossValidation = []
         options.ClassColumn (1,1) string = ""
+        options.GroupColumn (1,1) string = ""
         options.Title (1,1) string = "Classification report"
         options.Author (1,1) string = ""
         options.Notes string = strings(0, 1)
@@ -100,7 +120,19 @@ function [report, files] = classification(model, cal, test, options)
         test = [];
     elseif ~isa(test, 'patworks.SpectralData') || ~isscalar(test)
         error('patworks:report:Data', 'TEST must be a patworks.SpectralData or [].');
+    elseif test.NumVariables ~= cal.NumVariables
+        error('patworks:report:Data', 'TEST has %d variables; CAL has %d.', ...
+            test.NumVariables, cal.NumVariables);
     end
+    for name = ["Title", "Author", "GroupColumn", "ClassColumn"]
+        if ismissing(options.(name))
+            options.(name) = "";
+        end
+    end
+    if strlength(options.Title) == 0
+        options.Title = "Classification report";
+    end
+    options.Notes = options.Notes(~ismissing(options.Notes));
     column = options.ClassColumn;
     if column == ""
         column = cal.ClassColumn;
@@ -109,6 +141,26 @@ function [report, files] = classification(model, cal, test, options)
         column = "Class";
     end
     calTruth = trueClasses(cal, column, "CAL");
+    if ~any(isLabelled(calTruth))
+        error('patworks:report:NoClasses', 'CAL has no true class in Samples.%s (all are missing or empty).', ...
+            column);
+    end
+    % A test set without the class column is predicted but not scored.
+    testTruth = strings(0, 1);
+    testNote = "";
+    if ~isempty(test)
+        if ismember(column, test.Samples.Properties.VariableNames)
+            testTruth = trueClasses(test, column, "TEST");
+            if ~any(isLabelled(testTruth))
+                testNote = "none of its " + test.NumSamples + " samples has a true class in Samples." + column;
+            end
+        else
+            testTruth = repmat(string(missing), test.NumSamples, 1);
+            testNote = "it has no Samples." + column + " column with the true classes";
+        end
+    end
+    cal = patworks.report.internal.defaultLabels(cal);    % "Variable index", "row k"
+    test = patworks.report.internal.defaultLabels(test);
     keep = options.KeepFigures;
     include = @(name) any(options.Sections == name);
 
@@ -116,12 +168,13 @@ function [report, files] = classification(model, cal, test, options)
     sets = struct('Name', "calibration", 'Data', cal, 'Truth', calTruth, ...
         'Predicted', predictClasses(model, cal));
     cvPredicted = crossValidatedClasses(options.CrossValidation, cal);
-    if ~isempty(cvPredicted)
+    hasCV = ~isempty(cvPredicted);
+    if hasCV
         sets(end+1) = struct('Name', "cross-validation", 'Data', cal, 'Truth', calTruth, ...
             'Predicted', cvPredicted);
     end
     if ~isempty(test)
-        sets(end+1) = struct('Name', "test", 'Data', test, 'Truth', trueClasses(test, column, "TEST"), ...
+        sets(end+1) = struct('Name', "test", 'Data', test, 'Truth', testTruth, ...
             'Predicted', predictClasses(model, test));
     end
     classes = reshape(string(estimator.Classes), [], 1);
@@ -129,7 +182,7 @@ function [report, files] = classification(model, cal, test, options)
     accuracy = NaN(numel(sets), 1);
     for k = 1:numel(sets)
         % Unlabelled samples (no true class) cannot be right or wrong.
-        sets(k).Labelled = ~(ismissing(sets(k).Truth) | strlength(strip(sets(k).Truth)) == 0);
+        sets(k).Labelled = isLabelled(sets(k).Truth);
         truth = sets(k).Truth(sets(k).Labelled);
         predicted = sets(k).Predicted(sets(k).Labelled);
         if isempty(truth)
@@ -138,17 +191,25 @@ function [report, files] = classification(model, cal, test, options)
         else
             [counts, order] = confusionCounts(truth, predicted, classes);
             accuracy(k) = patworks.metrics.accuracy(truth, predicted);
+            perClass = [perClass; classMetrics(sets(k).Name, counts, order, classes)]; %#ok<AGROW>
         end
         sets(k).Counts = counts;
         sets(k).Order = order;
-        perClass = [perClass; classMetrics(sets(k).Name, counts, order, classes)]; %#ok<AGROW>
     end
+    scored = arrayfun(@(s) any(s.Labelled), sets);
+    [detail, detailProblem] = assignmentDetail(model, sets);
 
     combined = patworks.report.internal.combineSets(cal, test);
     roles = string(combined.Samples.Role);
+    colourTruth = [calTruth; testTruth];
+    colourTruth(~isLabelled(colourTruth)) = "No true class";
+    groups = patworks.report.internal.groupSummary(cal, test, options.GroupColumn, ...
+        patworks.report.internal.recordedSplits([], options.CrossValidation), hasCV);
+    words = dataWords(cal);
 
     % --- The report ----------------------------------------------------------
     subtitleParts = [modelText, cal.Name];
+    subtitleParts = subtitleParts(~ismissing(subtitleParts));
     report = patworks.report.Report(options.Title, ...
         Subtitle=strjoin(subtitleParts(strlength(subtitleParts) > 0), "  ·  "), ...
         Author=options.Author, Resolution=options.Resolution);
@@ -167,7 +228,7 @@ function [report, files] = classification(model, cal, test, options)
         end
         card.NumClasses = numel(classes);
         labels(end+1) = "Classes";
-        for k = 1:numel(sets)
+        for k = find(reshape(scored, 1, []))
             field = matlab.lang.makeValidName("Accuracy_" + sets(k).Name);
             card.(field) = accuracy(k);
             labels(end+1) = "Accuracy (" + sets(k).Name + ")"; %#ok<AGROW>
@@ -175,7 +236,7 @@ function [report, files] = classification(model, cal, test, options)
         report.addMetrics(card, Caption="Classification performance", Labels=labels);
         report.addKeyValue(["Model", "Classes", "Calibration data", "Test data"], ...
             [modelText, strjoin(reshape(classes, 1, []), ", "), describeSet(cal), describeSet(test)]);
-        report.addText(classChecks(sets, classes));
+        report.addText([classChecks(sets, classes, testNote, detail); groups.Bullets]);
         if ~isempty(options.Notes)
             report.addText(["**Notes**"; ""; options.Notes(:)]);
         end
@@ -183,12 +244,16 @@ function [report, files] = classification(model, cal, test, options)
 
     if include("data")
         report.addSection("Data");
-        report.addText("How to read: spectra are coloured by their true class; the table gives " + ...
+        report.addText("How to read: " + words.Many + " are coloured by their true class; the table gives " + ...
             "the number of samples per class in each set.", Style="note");
-        classColour = string(combined.Samples.(column));
-        addPlot(report, keep, "Spectra coloured by class", 100, ...
-            @() patworks.plot.spectra(combined, ColorBy=classColour, Visible="off"));
-        report.addTable(classCounts(sets, classes), Caption="Samples per class and set");
+        addPlot(report, keep, words.Title + " coloured by class", 100, ...
+            @() patworks.plot.spectra(combined, ColorBy=colourTruth, Visible="off"));
+        patworks.report.internal.guarded(report, "Samples per class and set", ...
+            @() report.addTable(classCounts(sets, classes), Caption="Samples per class and set"));
+        if groups.Kind == "column"
+            report.addTable(groups.Table, Caption="Samples per group (Samples." + groups.Column + ...
+                ") and set", MaxRows=60);
+        end
     end
 
     if include("performance")
@@ -203,43 +268,74 @@ function [report, files] = classification(model, cal, test, options)
         for k = 2:numel(sets)
             labelled = sets(k).Labelled;
             if sets(k).Name == "test"
-                addPlot(report, keep, "Confusion matrix: test", 60, ...
-                    @() patworks.plot.confusion(model, test.rows(labelled), ...
-                    Truth=sets(k).Truth(labelled), Visible="off"));
+                if any(labelled)
+                    addPlot(report, keep, "Confusion matrix: test", 60, ...
+                        @() patworks.plot.confusion(model, test.rows(labelled), ...
+                        Truth=sets(k).Truth(labelled), Visible="off"));
+                else
+                    report.addNotShown("Confusion matrix: test", "the test set is predicted but not " + ...
+                        "scored: " + testNote + ". Add the true classes to TEST.Samples." + column + ...
+                        " to score it.");
+                    patworks.report.internal.guarded(report, "Predicted classes of the test set", ...
+                        @() report.addTable(predictedCounts(sets(k).Predicted), ...
+                        Caption="Predicted classes of the test set (no true classes to compare with)"));
+                end
             else
-                report.addTable(confusionTable(sets(k).Counts, sets(k).Order, classes, ...
+                patworks.report.internal.guarded(report, "Confusion matrix: cross-validation", ...
+                    @() report.addTable(confusionTable(sets(k).Counts, sets(k).Order, classes, ...
                     sets(k).Truth(labelled)), ...
-                    Caption="Confusion matrix: cross-validation (rows true, columns predicted)");
+                    Caption="Confusion matrix: cross-validation (rows true, columns predicted)"));
             end
         end
         report.addMetrics(perClass, Caption="Sensitivity, specificity and precision per class and set");
+        if ~isempty(detail)
+            report.addTable(detail, Caption="Assignments per set: samples assigned to one class, " + ...
+                "to no class and to several classes (not assigned samples count as misses)");
+        end
+        if ~isempty(detailProblem)
+            [reason, expected, identifier] = patworks.report.internal.failureReason(detailProblem);
+            report.addNotShown("Assignments per set", reason, Identifier=identifier, Expected=expected);
+        end
     end
 
     if include("distances")
         report.addSection("Class distances");
-        report.addText("How to read: each sample's distance to the first two class models; for " + ...
-            "SIMCA a sample is accepted by a class below its limit of 1, for PLS-DA it is assigned " + ...
-            "to the nearer class centroid (the 1:1 line is the boundary).", Style="note");
-        reference = combined;
-        addPlot(report, keep, "Class distances (Coomans plot)", 60, ...
-            @() patworks.plot.classScores(model, reference, Truth=string(reference.Samples.(column)), ...
-            Visible="off"));
+        caption = "Class distances (Coomans plot)";
+        [h, problem, identifier, expected] = patworks.report.internal.tryPlot( ...
+            @() patworks.plot.classScores(model, combined, Truth=colourTruth, Visible="off"));
+        if isempty(h)
+            report.addText("How to read: class distances are drawn for SIMCA and PLS-DA models " + ...
+                "with at least two classes; this report has none, for the reason below.", Style="note");
+            report.addNotShown(caption, problem, Identifier=identifier, Expected=expected);
+        else
+            report.addText("How to read: each sample's distance to the first two class models; for " + ...
+                "SIMCA a sample is accepted by a class below its limit of 1, for PLS-DA it is assigned " + ...
+                "to the nearer class centroid (the 1:1 line is the boundary).", Style="note");
+            patworks.report.internal.addFigures(report, keep, caption, 60, h);
+        end
     end
 
     if include("scores")
         report.addSection("Scores");
-        report.addText("How to read: samples of one class should form a group separated from the " + ...
-            "others; test samples should fall among the calibration samples of their class.", ...
-            Style="note");
-        addPlot(report, keep, "Scores coloured by class", 60, ...
-            @() patworks.plot.scores(model, combined, ColorBy=string(combined.Samples.(column)), ...
-            Visible="off"));
+        caption = "Scores coloured by class";
+        [h, problem, identifier, expected] = patworks.report.internal.tryPlot( ...
+            @() patworks.plot.scores(model, combined, ColorBy=colourTruth, Visible="off"));
+        if isempty(h)
+            report.addText("How to read: scores are drawn for models with latent variables or " + ...
+                "principal components; this report has none, for the reason below.", Style="note");
+            report.addNotShown(caption, problem, Identifier=identifier, Expected=expected);
+        else
+            report.addText("How to read: samples of one class should form a group separated from the " + ...
+                "others; test samples should fall among the calibration samples of their class.", ...
+                Style="note");
+            patworks.report.internal.addFigures(report, keep, caption, 60, h);
+        end
     end
 
     if include("misclassified")
         report.addSection("Misclassified samples");
         report.addText("How to read: every sample whose predicted class differs from its true " + ...
-            "class; check these for labelling errors, unusual spectra or overlapping classes.", ...
+            "class; check these for labelling errors, unusual " + words.Many + " or overlapping classes.", ...
             Style="note");
         wrong = misclassified(sets);
         if height(wrong) == 0
@@ -258,12 +354,13 @@ function [report, files] = classification(model, cal, test, options)
             seedText = strjoin(reshape(seeds, 1, []), "; ");
         end
         report.addKeyValue(["PATworks version"; "MATLAB version"; "Calibration data"; "Test data"; ...
-            "Model class"; "Final classifier"; "Model refitted"; "Random seeds"], ...
+            "True classes from"; "Model class"; "Final classifier"; "Model refitted"; "Random seeds"], ...
             [patworks.report.internal.toolboxVersion(); string(version); describeSet(cal); ...
-            describeSet(test); string(class(model)); string(class(estimator)); ...
+            describeSet(test); "Samples." + column; string(class(model)); string(class(estimator)); ...
             "no: predictions use the supplied fitted model"; seedText], Caption="Software, data and model");
-        report.addTable(patworks.report.internal.modelSettings(model), ...
-            Caption="Settings of every step (short public properties)", MaxRows=80);
+        patworks.report.internal.guarded(report, "Settings of every step", ...
+            @() report.addTable(patworks.report.internal.modelSettings(model), ...
+            Caption="Settings of every step (short public properties)", MaxRows=80));
     end
     report.Provenance = struct('PATworksVersion', patworks.report.internal.toolboxVersion(), ...
         'MATLABVersion', string(version), 'ModelClass', string(class(model)), ...
@@ -280,16 +377,37 @@ function [report, files] = classification(model, cal, test, options)
         files = report.save(target, Format=options.Format, Overwrite=options.Overwrite, ...
             Resolution=options.Resolution);
     end
+    patworks.report.internal.warnIfFailed(report);
 end
 
 % ---------------------------------------------------------------------------
 
 function truth = trueClasses(d, column, label)
+    % One text label per sample; missing for samples without a true class
+    % (missing, <undefined>, NaN or empty text).
     if ~ismember(column, d.Samples.Properties.VariableNames)
-        error('patworks:report:NoClasses', '%s has no Samples column "%s" with the true classes.', ...
-            label, column);
+        error('patworks:report:NoClasses', ['%s has no Samples column "%s" with the true classes; ' ...
+            'add one, or name the column with ClassColumn=.'], label, column);
     end
-    truth = reshape(string(d.Samples.(column)), [], 1);
+    raw = d.Samples.(column);
+    if ischar(raw)
+        raw = string(cellstr(raw));
+    end
+    if ~(isstring(raw) || iscategorical(raw) || iscellstr(raw) || isnumeric(raw) || islogical(raw)) ...
+            || ~iscolumn(raw) || numel(raw) ~= d.NumSamples
+        error('patworks:report:NoClasses', ['%s: Samples.%s must hold one class label per sample ' ...
+            '(text, categorical or numeric).'], label, column);
+    end
+    absent = reshape(ismissing(raw), [], 1);
+    truth = reshape(string(raw), [], 1);
+    truth(absent) = missing;
+end
+
+function labelled = isLabelled(truth)
+    blank = ismissing(truth);
+    shown = truth;
+    shown(blank) = "";
+    labelled = ~(blank | strlength(strip(shown)) == 0);
 end
 
 function predicted = predictClasses(model, d)
@@ -320,8 +438,47 @@ function predicted = crossValidatedClasses(cv, cal)
 end
 
 function labels = labelsAsText(labels)
+    absent = reshape(ismissing(labels), [], 1);
     labels = reshape(string(labels), [], 1);
-    labels(ismissing(labels) | labels == "") = "Not assigned";
+    labels(absent | ismissing(labels)) = "";
+    labels(strlength(strip(labels)) == 0) = "Not assigned";
+end
+
+function [detail, problem] = assignmentDetail(model, sets)
+    % For a classifier that can leave samples unassigned: per set, how many
+    % samples got one class, no class and several classes. The split of "not
+    % assigned" needs the model's diagnostics (SIMCA) and is unknown (NaN)
+    % for cross-validated predictions. DETAIL is empty when every sample of
+    % every set is assigned; PROBLEM holds an error of the diagnostics.
+    detail = table();
+    problem = [];
+    numSets = numel(sets);
+    [total, oneClass, noClass, severalClasses] = deal(NaN(numSets, 1));
+    names = strings(numSets, 1);
+    for k = 1:numSets
+        names(k) = sets(k).Name;
+        total(k) = numel(sets(k).Predicted);
+        unassigned = sets(k).Predicted == "Not assigned";
+        oneClass(k) = nnz(~unassigned);
+        if ~any(unassigned)
+            noClass(k) = 0;
+            severalClasses(k) = 0;
+        elseif sets(k).Name ~= "cross-validation"
+            try
+                [estimator, Xp] = patworks.plot.internal.cClassifierInput(model, sets(k).Data);
+                if ismethod(estimator, 'diagnostics')
+                    result = estimator.diagnostics(Xp);
+                    noClass(k) = nnz(result.IsRejected);
+                    severalClasses(k) = nnz(result.IsAmbiguous);
+                end
+            catch problem
+            end
+        end
+    end
+    if any(oneClass < total)
+        detail = table(names, total, oneClass, noClass, severalClasses, ...
+            'VariableNames', {'Set', 'N', 'OneClass', 'NoClass', 'SeveralClasses'});
+    end
 end
 
 function [counts, order] = confusionCounts(truth, predicted, classes)
@@ -360,26 +517,53 @@ function value = ratio(numerator, denominator)
 end
 
 function counts = classCounts(sets, classes)
+    % Samples per true class and set: the model classes, then classes the
+    % model does not know, then the samples without a true class.
+    present = strings(0, 1);
+    unlabelled = false;
+    for k = 1:numel(sets)
+        present = [present; sets(k).Truth(sets(k).Labelled)]; %#ok<AGROW>
+        unlabelled = unlabelled || any(~sets(k).Labelled);
+    end
+    listed = [classes; setdiff(unique(present, 'stable'), classes, 'stable')];
     names = strings(0, 1);
-    columns = zeros(numel(classes), 0);
+    columns = zeros(numel(listed) + double(unlabelled), 0);
     for k = 1:numel(sets)
         if sets(k).Name == "cross-validation"
             continue
         end
+        truth = sets(k).Truth(sets(k).Labelled);
+        column = sum(truth == listed.', 1).';
+        if unlabelled
+            column(end+1, 1) = nnz(~sets(k).Labelled); %#ok<AGROW>
+        end
         names(end+1, 1) = sets(k).Name; %#ok<AGROW>
-        columns(:, end+1) = sum(sets(k).Truth == classes.', 1).'; %#ok<AGROW>
+        columns(:, end+1) = column; %#ok<AGROW>
+    end
+    if unlabelled
+        listed(end+1, 1) = "No true class";
     end
     counts = array2table(columns, 'VariableNames', cellstr(matlab.lang.makeValidName(names)));
-    counts = addvars(counts, classes, 'Before', 1, 'NewVariableNames', 'Class');
+    counts = addvars(counts, listed, 'Before', 1, 'NewVariableNames', 'Class');
+end
+
+function counts = predictedCounts(predicted)
+    names = unique(predicted, 'stable');
+    number = sum(predicted == names.', 1).';
+    counts = table(names, number, 'VariableNames', {'PredictedClass', 'N'});
 end
 
 function tbl = confusionTable(counts, order, classes, truth)
-    % Rows: true classes present; columns: every class in ORDER.
-    rows = ismember(order, truth) | ismember(order, classes);
-    rows = rows & order ~= "Not assigned";
-    tbl = array2table(counts(rows, :), 'VariableNames', ...
-        cellstr(matlab.lang.makeUniqueStrings(matlab.lang.makeValidName("Predicted_" + order))));
-    tbl = addvars(tbl, order(rows), 'Before', 1, 'NewVariableNames', 'TrueClass');
+    % Rows: true classes present; columns: every class in ORDER, headed
+    % "Predicted <class>" (table variable names: at most 63 characters, unique).
+    shown = ismember(order, truth) | ismember(order, classes);
+    shown = shown & order ~= "Not assigned";
+    headers = "Predicted " + order;
+    long = strlength(headers) > 60;
+    headers(long) = extractBefore(headers(long), 60) + "…";
+    headers = matlab.lang.makeUniqueStrings(headers, "TrueClass", 63);
+    tbl = array2table(counts(shown, :), 'VariableNames', cellstr(headers));
+    tbl = addvars(tbl, order(shown), 'Before', 1, 'NewVariableNames', 'TrueClass');
 end
 
 function wrong = misclassified(sets)
@@ -388,8 +572,9 @@ function wrong = misclassified(sets)
     truth = strings(0, 1);
     predicted = strings(0, 1);
     for k = 1:numel(sets)
-        bad = sets(k).Labelled & sets(k).Truth ~= sets(k).Predicted;
-        ids = [ids; string(sets(k).Data.SampleID(bad))]; %#ok<AGROW>
+        bad = sets(k).Labelled;
+        bad(bad) = sets(k).Truth(bad) ~= sets(k).Predicted(bad);
+        ids = [ids; reshape(string(sets(k).Data.SampleID(bad)), [], 1)]; %#ok<AGROW>
         setNames = [setNames; repmat(sets(k).Name, nnz(bad), 1)]; %#ok<AGROW>
         truth = [truth; sets(k).Truth(bad)]; %#ok<AGROW>
         predicted = [predicted; sets(k).Predicted(bad)]; %#ok<AGROW>
@@ -398,24 +583,31 @@ function wrong = misclassified(sets)
         'VariableNames', {'SampleID', 'Set', 'TrueClass', 'PredictedClass'});
 end
 
-function bullets = classChecks(sets, classes)
-    % Stated rules only: classes without test samples, classes never
-    % predicted correctly, and the number of misclassified test samples.
+function bullets = classChecks(sets, classes, testNote, detail)
+    % Stated rules only: samples that are not scored, classes without test
+    % samples, classes never predicted correctly, classes the model does not
+    % know, samples left unassigned and the number of misclassified samples.
     bullets = ["**Checks**"; ""];
+    if strlength(testNote) > 0
+        bullets(end+1) = "- The test set is predicted but not scored: " + testNote + ".";
+    end
     for k = 1:numel(sets)
         unlabelled = nnz(~sets(k).Labelled);
-        if unlabelled > 0 && sets(k).Name ~= "cross-validation"
+        if unlabelled > 0 && unlabelled < numel(sets(k).Labelled) && sets(k).Name ~= "cross-validation"
             bullets(end+1) = "- " + unlabelled + " of " + numel(sets(k).Labelled) + " " + ...
                 sets(k).Name + " samples have no true class and are left out of the accuracy, " + ...
                 "the confusion matrices and these checks."; %#ok<AGROW>
         end
     end
-    final = sets(end);
+    % The most honest set that can be scored: test, else cross-validation,
+    % else calibration (CAL always has true classes).
+    last = find(arrayfun(@(s) any(s.Labelled), sets), 1, 'last');
+    final = sets(last);
     final.Truth = final.Truth(final.Labelled);
     final.Predicted = final.Predicted(final.Labelled);
     if final.Name == "calibration"
-        bullets(end+1) = "- Accuracy is from the calibration set only; add a test set or " + ...
-            "cross-validation for an honest estimate.";
+        bullets(end+1) = "- Accuracy is from the calibration set only; add a test set with true " + ...
+            "classes or cross-validation for an honest estimate.";
     end
     wrongCount = nnz(final.Truth ~= final.Predicted);
     if wrongCount > 0
@@ -423,6 +615,25 @@ function bullets = classChecks(sets, classes)
             " samples are misclassified (listed under Misclassified samples).";
     else
         bullets(end+1) = "- Every " + final.Name + " sample is classified correctly.";
+    end
+    unassigned = nnz(final.Predicted == "Not assigned");
+    if unassigned > 0
+        sentence = "- " + unassigned + " of " + numel(final.Truth) + " " + final.Name + ...
+            " samples are assigned to no single class and count as misclassified";
+        if ~isempty(detail)
+            row = detail(detail.Set == final.Name, :);
+            if height(row) == 1 && isfinite(row.NoClass) && isfinite(row.SeveralClasses)
+                sentence = sentence + " (in the whole set: " + row.NoClass + " accepted by no class, " + ...
+                    row.SeveralClasses + " by several)";
+            end
+        end
+        bullets(end+1) = sentence + ".";
+    end
+    unknown = setdiff(unique(final.Truth, 'stable'), classes, 'stable');
+    if ~isempty(unknown)
+        bullets(end+1) = "- **Flag:** " + nnz(ismember(final.Truth, unknown)) + " " + final.Name + ...
+            " samples belong to classes the model was not trained on (" + ...
+            strjoin(reshape(unknown, 1, []), ", ") + "): they cannot be classified correctly.";
     end
     missingClasses = classes(~ismember(classes, final.Truth));
     if ~isempty(missingClasses) && final.Name ~= "calibration"
@@ -438,13 +649,16 @@ function bullets = classChecks(sets, classes)
     end
 end
 
-function h = addPlot(report, keep, caption, widthPercent, draw)
-    [h, problem] = patworks.report.internal.tryPlot(draw);
-    if isempty(h)
-        report.addText("Not shown (" + caption + "): " + problem, Style="note");
-        return
+function words = dataWords(cal)
+    % "spectra", or plain words for a few unnamed variables.
+    words = struct('Many', "spectra", 'Title', "Spectra");
+    if cal.NumVariables <= 20 && cal.AxisName == "Variable index"
+        words = struct('Many', "variable profiles", 'Title', "Variable profiles");
     end
-    report.addFigure(h, Caption=caption, Width=widthPercent, Close=~keep);
+end
+
+function h = addPlot(report, keep, caption, widthPercent, draw)
+    h = patworks.report.internal.addPlot(report, keep, caption, widthPercent, draw);
 end
 
 function description = describeSet(d)
@@ -453,7 +667,7 @@ function description = describeSet(d)
         return
     end
     description = "n = " + d.NumSamples;
-    if strlength(d.Name) > 0
+    if ~ismissing(d.Name) && strlength(d.Name) > 0
         description = d.Name + " (" + description + ")";
     end
 end

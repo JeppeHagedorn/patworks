@@ -299,8 +299,12 @@ classdef Pipeline < patworks.Transformer
                 settingTexts(k) = details.Settings;
                 learned(k) = details.Learned;
                 if isprop(step, 'IsFitted') && isequal(step.IsFitted, true)
-                    widthIn(k) = positiveWidth(step.NumFeaturesIn);
-                    widthOut(k) = positiveWidth(step.NumFeaturesOut);
+                    if isprop(step, 'NumFeaturesIn')    % wrappers may not record a width
+                        widthIn(k) = positiveWidth(step.NumFeaturesIn);
+                    end
+                    if isprop(step, 'NumFeaturesOut')
+                        widthOut(k) = positiveWidth(step.NumFeaturesOut);
+                    end
                 end
                 if flat.Group(k) > 0
                     groups(k) = flat.GroupNames(flat.Group(k));

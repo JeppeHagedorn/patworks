@@ -95,3 +95,25 @@ If any scan was tested more than once or a specimen was scored by different fold
 `IncludePlots=true` by itself displays a split map for classification and custom scorers. A named regression metric enables the scan residuals and scan statistics. Supply `ResponseNames` to declare custom numeric regression. `writeModelReport` forwards specimen metadata to its validation report and uses `IncludeValidationPlots` for its figure switch. [Specimen and repeatability definitions](UNCERTAINTY.md#report-regression-statistics)
 
 Current results retain their membership. Older runs may retain train/test index cells or explicit `FoldIDs`. Where the training assignments are missing, supply the original `Splits` to the standalone writer or `ValidationSplits` to the model report. Arbitrary train/test gaps cannot be recovered from test rows alone. Similarly, use `Observed` for archives that lack pooled truth. An unavailable historical pooled score remains unavailable in the report. Search settings include the retained best parameters, selected feature masks and the public configuration of unfitted PATworks candidate templates. Function handles are described by name, and fitted or external objects by class. The export does not serialize executable callbacks, captured workspaces or fitted model factors.
+
+## What the report needs and what it does without it
+
+The model reports of `patworks.report` ([Reports](REPORTS.md)) need a fitted
+model and a calibration `SpectralData` with reference values (or true
+classes). Everything else is optional: what is missing is replaced by one
+sentence that says what to supply, never by an empty heading, a `NaN` or an
+invented unit.
+
+| Input or metadata | With it | Without it |
+| --- | --- | --- |
+| Test set with reference values | RMSEP, test checks and plots | Checks on cross-validation; a test set without references is predicted but not scored |
+| `CrossValidation=` | RMSECV and the CV plots | Calibration errors only, and the summary says so |
+| Response name and units | Used in every title, axis and table | "Response 1"; no units |
+| Axis | Axis in its own units | "Variable index", 1-based |
+| Sample IDs | Listed with flagged and misclassified samples | Row numbers |
+| `Samples.Batch` (or `GroupColumn=`), repeated sample IDs | Samples and errors per group; how the test set and the folds treated the groups | "Samples are treated as independent" |
+| A model with T², Q, a regression vector or scores | Outlier map and interpretation plots | The reason in one line; largest errors and permutation importance instead |
+
+The full table, and how a failing plot is reported instead of stopping the
+report, are in
+[Reports](REPORTS.md#what-the-report-needs-and-what-it-does-without-it).

@@ -73,6 +73,41 @@ plsda = fit(patworks.classification.PLSDA(NumComponents=3), cal.X, cal.Samples.C
 patworks.report.classification(plsda, cal, test, OutputFile=fullfile(tempdir, "iris.html"));
 ```
 
+## What the report needs and what it does without it
+
+Only three things are required: a fitted model, a calibration
+`SpectralData` with reference values (`patworks.SpectralData(X, Y=y)` is
+enough) and, for a classifier, a `Samples` column with the true classes.
+Everything else improves the report when it is there and is replaced by one
+plain sentence when it is not. The report never invents a name or a unit.
+
+| Input or metadata | With it | Without it |
+| --- | --- | --- |
+| Test set | RMSEP, test-set checks, test plots | Checks on the cross-validated predictions; the summary says slope and bias need a test set or cross-validation |
+| Test reference values (or true classes) | Test metrics and confusion matrix | The test set is predicted but not scored, and the summary says why |
+| `CrossValidation=` (or `Splits=` and `Template=`) | RMSECV, the CV plots, the fold statement below | No RMSECV; with no test set either, the summary says the errors are calibration errors only |
+| `Search=`, `Bootstrap=` | The Model selection and Uncertainty sections | One line in the summary naming the option that adds each (or, when the section is asked for by name, the section with that line) |
+| Response name (`ResponseNames`) | Used in titles, axes and tables | "Response 1", "Response 2", ... |
+| Response units (`ResponseUnits` or `Units=`) | Shown after every error | No units anywhere (never "a.u.") |
+| Axis (`Axis`, `AxisName`, `AxisUnits`) | Axis in its own units, ascending or descending, evenly spaced or not | "Variable index" with the 1-based column numbers; with 20 variables or fewer the text says "variable profiles", not "spectra" |
+| Sample IDs | Shown in the tables of flagged and misclassified samples | The 1-based row numbers; a missing or empty ID becomes "row k" |
+| `Samples.Batch`, `BatchID` or `Group` (or `GroupColumn=`) | Samples per group and set, errors per group, and a statement of how the test set and the folds treated the groups (flag when a fold splits a group) | Repeated sample IDs are read as replicate scans; otherwise the summary says the samples were treated as independent |
+| `Samples.Time` (numeric, datetime or duration) | Residuals against time under Performance | Nothing is added |
+| Dataset `Name`, `Provenance`, `Author=`, `Notes=` | Subtitle, provenance rows, header, notes | Left out; data provenance reads "not recorded" |
+| A model with T² and Q (PLS- and PCA-type) | Outlier map, flagged samples, the T²/Q check | The reason in one line, and the samples with the largest prediction errors instead |
+| A model with a regression vector, VIP, loadings or scores | Those plots | One line per missing plot with the reason; without a regression vector and VIP, permutation importance of up to 12 regions (`patworks.explain.permutationImportance`, 5 shuffles, Seed 2300, on the test set when it has 5 reference values, else on the calibration set and marked optimistic) |
+| Enough reference values | SEP, slope, Syx, R² | "–" with the line "– = not available", and a check that says how many values there were |
+
+Every sentence that replaces content starts with "Not shown (item):" and is
+listed in the report object: `r.NotShown` is a table with the section, the
+item, the reason, the error identifier and `Expected`. `Expected` is true
+when the item does not apply to the model or data (the list of reasons is in
+`report.internal.notApplicable`). When a plot or a table fails for any other
+reason, the report is still written: the item is replaced by a line that
+names the error identifier, its row has `Expected` false, and the function
+raises the warning `patworks:report:BlockFailed`. Treat that warning as a
+defect to report; `r.NotShown(~r.NotShown.Expected, :)` shows what failed.
+
 ## How to read the calibration report
 
 | Section | What it shows | Look for |
@@ -113,15 +148,30 @@ so. The model must predict the reported response: a model with fewer
 response columns stops the report with `patworks:plot:ResponseMismatch`.
 Plots that do not apply to the model (VIP of an MLR, T² of a model without
 scores; the list is in `report.internal.notApplicable`) are replaced by a
-note saying why; any other plot error stops the report.
+note saying why. Any other failing plot or table is also replaced by a note,
+recorded as unexpected and reported by a warning (see
+[What the report needs](#what-the-report-needs-and-what-it-does-without-it)).
+
+With batches or replicate scans the checks say how they were used: how many
+groups the calibration set has, whether the test set holds whole groups that
+are not in the calibration set, and whether every group stayed in one
+cross-validation fold. A fold that splits a group raises a flag, because the
+cross-validated error is then optimistic for a new batch; build such folds
+with `makeSplits(n, Method="group", Groups=cal.Samples.Batch)`.
 
 The residual plot draws limits at the bias ± 2 SD and the Bland-Altman plot
 at the bias ± 1.96 SD of the same differences.
 
 The classification report flags misclassified test (or CV) samples, classes
-missing from the test set, and classes that are never assigned correctly.
+missing from the test set, classes that are never assigned correctly and
+test samples of a class the model was not trained on.
 Samples without a true class are left out of accuracy, the confusion
-matrices and the checks, which say how many.
+matrices and the checks, which say how many; a test set without any true
+class is predicted but not scored. Samples that a strict SIMCA model accepts
+for no class or for several are "Not assigned" and count as misses; the
+Performance section says how many of each. Class distances are drawn for
+SIMCA and PLSDA, scores for models that have them; other classifiers get the
+reason in one line.
 Sensitivity is TP/(TP+FN), specificity TN/(TN+FP), precision TP/(TP+FP).
 
 ## Output formats
@@ -167,7 +217,12 @@ files = r.save(fullfile(tempdir, "extract-model.html"));
 | `addFigure(h, Caption=, Width=, Close=)` | A `patworks.plot.Plot` (its `Data` becomes CSV evidence) or a figure handle, as PNG; `Width` in percent of the page |
 | `addMetrics(M, Caption=, Labels=)` | A card of tiles from a struct (one per field) or a compact table (one row per set) |
 | `addKeyValue(names, values, Caption=)` | A two-column list |
+| `addNotShown(item, reason, Identifier=, Expected=)` | The muted line "Not shown (item): reason", recorded in `r.NotShown` |
 | `save(target, Format=, Resolution=, Overwrite=, PDFMode=)` | Writes the report (table above) |
+
+A number that is not finite is written as "–" with the line
+"– = not available" under its table or card; the CSV evidence and the JSON
+summary keep the value.
 
 Figures are captured as PNG when added (at the `Resolution` given to the
 constructor, default 150 dpi), so you can close them straight away with

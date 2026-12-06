@@ -196,7 +196,7 @@ function value = ratio(estimator, names)
 end
 
 function text = shortLabel(estimator, k)
-    if contains(class(estimator), "PCA")
+    if contains(class(estimator), ["PCA", "PCR"])
         text = "PC" + string(k);
     else
         text = "LV" + string(k);
