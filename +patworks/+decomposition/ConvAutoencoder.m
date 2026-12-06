@@ -285,7 +285,7 @@ classdef ConvAutoencoder < patworks.Transformer & patworks.internal.nn.NetworkMo
     end
 
     methods (Access = protected)
-        function obj = fitCore(obj, X)
+        function obj = fitWithContextCore(obj, X, ~, metadata)
             [backend, available, reason] = obj.chooseBackend();
             if ~available
                 error('patworks:decomposition:BackendUnavailable', '%s', reason);
@@ -309,7 +309,8 @@ classdef ConvAutoencoder < patworks.Transformer & patworks.internal.nn.NetworkMo
             if strlength(problem) > 0
                 minimum = prod(obj.PoolSizes .* ones(1, numel(obj.ConvFilters)));
                 error('patworks:decomposition:Architecture', ['%s ConvAutoencoder needs at least ' ...
-                    'prod(PoolSizes) = %d variables; X has %d.'], problem, minimum, p);
+                    'prod(PoolSizes) = %d variables; X has %d.%s'], problem, minimum, p, ...
+                    obj.axisHint(metadata));
             end
             if obj.TerminationReason == "diverged"
                 warning('patworks:decomposition:Diverged', ['Training stopped at epoch %d: the loss ' ...

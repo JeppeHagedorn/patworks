@@ -54,6 +54,7 @@ open exploreDatasets
 | [Tablets: from model to report](tabletsFromModelToReport.m) | How do you document a calibration so that someone else can check it: step table, pipeline diagram, search path, report and its checks? |
 | [Blend composition without calibration](blendCompositionWithoutCalibration.m) | How far do pure-component spectra get you (IOT, PACLS), and when do you need calibration blends? Simulated blends. |
 | [Corn robust calibration](cornRobustCalibration.m) | What do a few bad references or spectra do to PLS, and do robust models help? |
+| [Tablets neural networks](tabletsNeuralNetworks.m) | Do an MLP, an SVR or a CNN add anything to PLS, and where does the PCA or PLS compression belong? |
 
 Start with the dataset tour and beer preprocessing and calibration; the other
 lessons stand on their own.

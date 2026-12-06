@@ -163,7 +163,7 @@ classdef CNN1D < patworks.regression.internal.NativeRegressorBase & patworks.int
                 obj
                 X {patworks.internal.mustBeDataInput}
                 Y = []
-                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct() %#ok<INUSA>
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
             [backend, available, reason] = obj.chooseBackend();
             if ~available
@@ -187,7 +187,8 @@ classdef CNN1D < patworks.regression.internal.NativeRegressorBase & patworks.int
             extra = struct('Loss', obj.Loss, 'Delta', 1, 'SampleWeights', [], 'Noise', 0);
             [obj, problem] = obj.trainNetwork(specs, [size(X, 2), 1], Z, T, validation, backend, extra);
             if strlength(problem) > 0
-                error('patworks:regression:Architecture', '%s', problem);
+                error('patworks:regression:Architecture', '%s%s', problem, ...
+                    obj.axisHint(options.Metadata));
             end
             if obj.TerminationReason == "diverged"
                 warning('patworks:regression:Diverged', ['Training stopped at epoch %d: the loss ' ...

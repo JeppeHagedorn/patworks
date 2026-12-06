@@ -109,6 +109,12 @@ classdef PLS < patworks.Transformer
     %       wavelengths the same weight as strong bands. Pass Scale=true when
     %       variables have different units (the default up to 0.18).
     %       Centring is done internally; do not add a centring step before PLS.
+    %       As a step of a Pipeline, PLS is fitted with the pipeline's
+    %       responses on the training rows and hands its X scores (columns
+    %       named plsregression0, plsregression1, ...) to the next step.
+    %       Responses must be numeric (patworks:regression:InvalidResponses
+    %       otherwise): for class labels use patworks.classification.PLSDA
+    %       as the step. Guide: docs/MODELS.md (Compress first).
     %       MissingY="omit" drops rows only from the PLS fit; in a Pipeline
     %       the earlier steps still see every row.
     %       Guide: docs/MODELS.md (PLS, PCR and MLR; Missing values).
@@ -486,6 +492,12 @@ classdef PLS < patworks.Transformer
             if isempty(y)
                 error('patworks:regression:MissingResponses', ...
                     'PLS regression fitting requires responses.');
+            end
+            if ~isnumeric(y)
+                error('patworks:regression:InvalidResponses', ...
+                    ['PLS regression needs numeric responses; it received %s. For class ' ...
+                     'labels use patworks.classification.PLSDA, which also serves as the ' ...
+                     'supervised compression step of a Pipeline.'], class(y));
             end
             y = patworks.regression.internal.responseMatrix(y, size(X, 1));
             if obj.NumComponents > min(size(X))

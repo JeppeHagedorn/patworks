@@ -7,7 +7,9 @@ classdef (Abstract) NetworkModel
     %   (set by each constructor's arguments block through
     %   applyTrainingOptions), scales the inputs, holds out validation rows,
     %   chooses the backend, trains the network (patworks.internal.nn.trainLoop)
-    %   and records the result. It raises no errors itself: problems are
+    %   and records the result. axisHint words the note the convolutional
+    %   models add to their architecture error when a pipeline hands them
+    %   scores instead of spectra. It raises no errors itself: problems are
     %   returned to the public class, which raises them under its own
     %   namespace.
 
@@ -72,6 +74,24 @@ classdef (Abstract) NetworkModel
                 backend = "dlt";
             elseif obj.Backend == "auto" && patworks.internal.nn.dltAvailable()
                 backend = "dlt";
+            end
+        end
+
+        function hint = axisHint(~, metadata)
+            % Sentence added to the architecture error of a convolutional
+            % model when the metadata it was fitted with has named features
+            % and no spectral axis: what a PCA, PLS, PLSDA or autoencoder
+            % step of a Pipeline hands on (it removes XAxis and sets
+            % FeatureNames). "" otherwise.
+            hint = "";
+            named = isfield(metadata, 'FeatureNames') && ~isempty(metadata.FeatureNames);
+            hasAxis = isfield(metadata, 'XAxis') && ~isempty(metadata.XAxis);
+            if named && ~hasAxis
+                names = reshape(string(metadata.FeatureNames), 1, []);
+                hint = sprintf([' The %d input variables are named features without a ' ...
+                    'spectral axis (%s, ...). If they are PCA or PLS scores: a convolutional ' ...
+                    'network needs spectra in axis order, so give it the spectra themselves ' ...
+                    'and use an MLP or a kernel model on scores.'], numel(names), names(1));
             end
         end
 

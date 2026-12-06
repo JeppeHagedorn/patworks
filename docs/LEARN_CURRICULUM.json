@@ -2,7 +2,7 @@
   "SchemaVersion": 1,
   "Created": "2026-11-14",
   "MinimumMATLABRelease": "R2026b",
-  "NewSheetCount": 25,
+  "NewSheetCount": 26,
   "ExistingSheets": [
     "exploreDatasets",
     "glucoseMonitoring",
@@ -322,6 +322,16 @@
       ],
       "Objective": "Plant swapped references, a scaled spectrum and a spike in the corn moisture calibration, find them with the outlier map and Cook's distance, and compare PLS, RobustPLS and HuberPLS on contaminated and clean calibrations.",
       "File": "examples/learn/cornRobustCalibration.m"
+    },
+    {
+      "Number": 26,
+      "Name": "tabletsNeuralNetworks",
+      "Title": "Neural networks and kernel models behind a compression step",
+      "Track": "Tablets",
+      "Dataset": "tablets",
+      "PLSDemos": [],
+      "Objective": "Put PLS or PCA scores in front of an MLP and an SVR inside one pipeline, see what leaks when the scores are computed first, tune the number of scores with the network, compare PLS, PCA and autoencoder compression and a CNN on the spectra with PLS on the same folds, and read a training history and the seed-to-seed spread.",
+      "File": "examples/learn/tabletsNeuralNetworks.m"
     }
   ]
 }

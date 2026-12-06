@@ -379,8 +379,16 @@ classdef SVMDA
             probabilities = data.Probabilities;
         end
 
-        function data = diagnostics(obj, X)
+        function data = diagnostics(obj, X, y, options)
             %DIAGNOSTICS - Return pairwise margins and class-voting evidence
+            %   Labels Y and Metadata=M are accepted (as from a Pipeline)
+            %   and ignored.
+            arguments
+                obj
+                X
+                y = [] %#ok<INUSA>
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+            end
             X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
                 error('patworks:estimator:NotFitted', 'Fit SVMDA before prediction.');
