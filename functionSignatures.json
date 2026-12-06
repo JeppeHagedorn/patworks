@@ -259,6 +259,107 @@
       {"name": "Priors", "kind": "namevalue", "type": [["numeric", "vector", "positive"], ["choices={'empirical','uniform'}"]]}
     ]
   },
+  "patworks.classification.SVMDA": {
+    "inputs": [
+      {"name": "Type", "kind": "namevalue", "type": [["choices={'c','nu'}"]]},
+      {"name": "Nu", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Kernel", "kind": "namevalue", "type": [["choices={'linear','rbf','polynomial','sigmoid'}"]]},
+      {"name": "KernelScale", "kind": "namevalue", "type": [["numeric", "scalar", "positive"], ["choices={'auto'}"]]},
+      {"name": "Degree", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Coef0", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "BoxConstraint", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "ClassWeights", "kind": "namevalue", "type": [["numeric", "vector", "positive"], ["choices={'balanced'}"]]},
+      {"name": "Probability", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Solver", "kind": "namevalue", "type": [["choices={'auto','platt','wss2'}"]]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "CacheSizeMB", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "NJobs", "kind": "namevalue"}
+    ]
+  },
+  "patworks.classification.SVMDA.predictProba": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.classification.SVMDA"]},
+      {"name": "X", "kind": "required"},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]}
+    ]
+  },
+  "patworks.regression.SVR": {
+    "inputs": [
+      {"name": "Type", "kind": "namevalue", "type": [["choices={'epsilon','nu'}"]]},
+      {"name": "BoxConstraint", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Epsilon", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "Nu", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Kernel", "kind": "namevalue", "type": [["choices={'linear','rbf','polynomial','sigmoid'}"]]},
+      {"name": "KernelScale", "kind": "namevalue", "type": [["numeric", "scalar", "positive"], ["choices={'auto'}"]]},
+      {"name": "Degree", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Coef0", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "CacheSizeMB", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "NJobs", "kind": "namevalue"}
+    ]
+  },
+  "patworks.regression.LSSVM": {
+    "inputs": [
+      {"name": "Gamma", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Kernel", "kind": "namevalue", "type": [["choices={'linear','rbf','polynomial','sigmoid'}"]]},
+      {"name": "KernelScale", "kind": "namevalue", "type": [["numeric", "scalar", "positive"], ["choices={'auto'}"]]},
+      {"name": "Degree", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Coef0", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "CacheSizeMB", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+    ]
+  },
+  "patworks.regression.GaussianProcess": {
+    "inputs": [
+      {"name": "Kernel", "kind": "namevalue", "type": [["choices={'squaredexponential','matern32','matern52'}"]]},
+      {"name": "ARD", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "LengthScale", "kind": "namevalue", "type": [["numeric", "positive"], ["choices={'auto'}"]]},
+      {"name": "SignalSD", "kind": "namevalue", "type": [["numeric", "scalar", "positive"], ["choices={'auto'}"]]},
+      {"name": "NoiseSD", "kind": "namevalue", "type": [["numeric", "scalar", "positive"], ["choices={'auto'}"]]},
+      {"name": "Optimize", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "MinNoiseSD", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "NumRestarts", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+    ]
+  },
+  "patworks.regression.GaussianProcess.predict": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.regression.GaussianProcess"]},
+      {"name": "X", "kind": "required"},
+      {"name": "IncludeNoise", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]}
+    ]
+  },
+  "patworks.regression.GaussianProcess.predictInterval": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.regression.GaussianProcess"]},
+      {"name": "X", "kind": "required"},
+      {"name": "Coverage", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "IncludeNoise", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]}
+    ]
+  },
+  "patworks.outliers.OneClassSVM": {
+    "inputs": [
+      {"name": "Nu", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Kernel", "kind": "namevalue", "type": [["choices={'linear','rbf','polynomial','sigmoid'}"]]},
+      {"name": "KernelScale", "kind": "namevalue", "type": [["numeric", "scalar", "positive"], ["choices={'auto'}"]]},
+      {"name": "Degree", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Coef0", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "CacheSizeMB", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+    ]
+  },
   "patworks.preprocessing.FittedImputer": {
     "inputs": [
       {"name": "Strategy", "kind": "namevalue", "type": [["choices={'mean','median','constant','interpolate'}"]]},

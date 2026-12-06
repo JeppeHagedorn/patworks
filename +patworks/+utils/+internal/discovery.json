@@ -638,6 +638,15 @@
       "discoveryScope": "native-companion"
     },
     {
+      "name": "GaussianProcess",
+      "matlab": "patworks.regression.GaussianProcess",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
       "name": "GradientBoosting",
       "matlab": "patworks.regression.GradientBoosting",
       "types": [
@@ -704,6 +713,15 @@
     {
       "name": "KernelPLS",
       "matlab": "patworks.regression.KernelPLS",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "LSSVM",
+      "matlab": "patworks.regression.LSSVM",
       "types": [
         "regressor"
       ],
@@ -810,6 +828,15 @@
       "types": [
         "regressor",
         "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "OneClassSVM",
+      "matlab": "patworks.outliers.OneClassSVM",
+      "types": [
+        "outlier"
       ],
       "requiredProducts": [],
       "discoveryScope": "native-companion"
@@ -1041,6 +1068,15 @@
       "matlab": "patworks.classification.SVMDA",
       "types": [
         "classifier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "SVR",
+      "matlab": "patworks.regression.SVR",
+      "types": [
+        "regressor"
       ],
       "requiredProducts": [],
       "discoveryScope": "native-companion"

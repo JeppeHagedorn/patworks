@@ -180,6 +180,7 @@ calibration data and return `1` (inlier) or `-1` (outlier) from `predict`:
 | `Leverage`, `StudentizedResiduals` | Regression leverage and studentized y-residuals |
 | `CooksDistance(model)` | Cook's distance, `4/N` default line |
 | `mccvOutlierMap(template, X, y)` | Mean and SD of out-of-sample absolute error over Monte Carlo splits: inlier, y-error suspect, leverage-sensitive, joint outlier |
+| `OneClassSVM(Nu=0.05)` | No model needed: a kernel boundary around the calibration data (one-class SVM) that leaves about a fraction `Nu` outside; for several clusters or curved structure, ideally on PCA scores ([Models](MODELS.md#support-vector-machines)) |
 
 `mccvOutlierMap` refits the template on many random training subsets (or
 whole `Groups`), so it finds samples whose prediction is poor whichever

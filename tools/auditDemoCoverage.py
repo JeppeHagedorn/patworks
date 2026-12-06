@@ -54,6 +54,7 @@ NATIVE_COMPANION_TYPES = {
     "patworks.multiway.NPLS": ["regressor", "transformer"],
     "patworks.multiway.PARAFAC": ["transformer"],
     "patworks.multiway.Tucker": ["transformer"],
+    "patworks.outliers.OneClassSVM": ["outlier"],
     "patworks.preprocessing.BlockScaler": ["transformer"],
     "patworks.preprocessing.CenteredVectorNormalizer": ["transformer"],
     "patworks.preprocessing.FeatureModeScaler": ["transformer"],
@@ -75,10 +76,12 @@ NATIVE_COMPANION_TYPES = {
     "patworks.regression.CLS": ["regressor"],
     "patworks.regression.ConsistencyRegressor": ["regressor"],
     "patworks.regression.DomainInvariantPLS": ["regressor"],
+    "patworks.regression.GaussianProcess": ["regressor"],
     "patworks.regression.GradientBoosting": ["regressor"],
     "patworks.regression.HuberPLS": ["regressor", "transformer"],
     "patworks.regression.KNN": ["regressor"],
     "patworks.regression.KernelPLS": ["regressor"],
+    "patworks.regression.LSSVM": ["regressor"],
     "patworks.regression.LocallyWeightedPLS": ["regressor"],
     "patworks.regression.MLR": ["regressor"],
     "patworks.regression.MultiBlockRegressor": ["regressor"],
@@ -90,6 +93,7 @@ NATIVE_COMPANION_TYPES = {
     "patworks.regression.RobustPLS": ["regressor", "transformer"],
     "patworks.regression.SBC": ["regressor"],
     "patworks.regression.SPORT": ["regressor"],
+    "patworks.regression.SVR": ["regressor"],
     "patworks.regression.SplitConformalRegressor": ["regressor"],
 }
 COMPANIONS = sorted(NATIVE_COMPANION_TYPES)

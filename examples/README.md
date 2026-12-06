@@ -177,6 +177,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoSearchExecution](demoSearchExecution.m) | Class paths, independent fits and reproducible parameter candidates. |
 | [demoEcosystem](demoEcosystem.m) | Spectral branches, limits, feature unions and PCA variants. |
 | [demoMatlabModels](demoMatlabModels.m) | Optional MATLAB SVM/tree models through native Pipeline/CV contracts. |
+| [demoKernelMethods](demoKernelMethods.m) | Native SVR, LS-SVM and Gaussian process regression on PCA scores, SVM-DA probabilities, one-class SVM. |
 | [demoCalibrationFree](demoCalibrationFree.m) | Blend fractions from pure-component spectra on simulated blends: IOT with and without `EstimateScale` under pathlength variation, PACLS with a supplied water shape against CLS, and indirect IOT against PLS from six calibration blends. |
 | [demoNonlinearModels](demoNonlinearModels.m) | Beer extract from full spectra: global PLS against locally weighted PLS, a random forest (out-of-bag error, permutation importance) and gradient boosting on the test beers. |
 

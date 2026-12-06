@@ -39,6 +39,11 @@ in that choice.
 | Classes as Gaussian clouds on a few variables or scores | LDA, QDA, regularised DA | `classification.DiscriminantAnalysis(Type="quadratic")` |
 | Closest library matches | k-nearest neighbours | `classification.KNN(NumNeighbors=5)`, `regression.KNN` |
 | Nonlinear structure in an exploratory map, or nonlinear features | Kernel PCA | `decomposition.KernelPCA(NumComponents=2)` |
+| Class probabilities from an SVM | SVM-DA with Platt scaling | `classification.SVMDA(Kernel="rbf", Probability=true)` |
+| Nonlinear regression, robust to a few wrong reference values | SVR | `regression.SVR(BoxConstraint=10)` |
+| Nonlinear regression with an uncertainty per prediction | Gaussian process regression | `regression.GaussianProcess()` on PCA/PLS scores |
+| Fast kernel regression with exact leave-one-out error | LS-SVM | `regression.LSSVM(Gamma=10)` |
+| Flag samples unlike the calibration set, with no model | One-class SVM | `outliers.OneClassSVM(Nu=0.05)` |
 | Explore or visualize | PCA, UMAP, t-SNE | `decomposition.PCA`, `decomposition.UMAP`, `decomposition.TSNE` |
 | Use MATLAB's SVM or tree ensembles | MatlabEstimator (Statistics Toolbox) | `compose.MatlabEstimator(Task="regression", Method="svm")` |
 
@@ -374,7 +379,7 @@ for PARAFAC, Tucker and unfolded PCA on EEM data.
 | --- | --- | --- |
 | `classification.PLSDA` | Which class is closest? | Always one class: the nearest class centroid in PLS score space |
 | `classification.SIMCA` | Does the sample belong to class A? To class B? | Per-class membership; a sample can be rejected by all or accepted by several |
-| `classification.SVMDA` | Which class, with a linear or Gaussian boundary? | One class; scores are not probabilities |
+| `classification.SVMDA` | Which class, with a linear or kernel boundary? | One class; scores are votes, `predictProba` (with `Probability=true`) gives probabilities |
 
 ```matlab
 d = patworks.datasets.load("iris");
@@ -424,6 +429,158 @@ read `membership.IsRejected` and `membership.IsAmbiguous` to tell them apart.
 original label type. Run the [coffee classification](../examples/learn/coffeeClassification.m)
 lesson for PLS-DA with cross-validation.
 
+## Support vector machines
+
+All support vector models in PATworks are native: one SMO solver
+(sequential minimal optimisation with the second-order working-set selection
+of Fan, Chen & Lin 2005, as in LIBSVM) handles every formulation below, and
+SVM-DA's default C-SVM keeps the Platt (1998) solver of earlier releases, so
+its results are unchanged. No toolbox is needed (`compose.MatlabEstimator`
+remains available to wrap MATLAB's own `fitcsvm`/`fitrsvm`).
+
+| Model | Use it when | Call |
+| --- | --- | --- |
+| C-SVM classification | nonlinear class boundaries; tune `BoxConstraint` and `KernelScale` | `classification.SVMDA(Kernel="rbf")` |
+| nu-SVM classification | you prefer a bounded parameter: `Nu` ≈ fraction of support vectors and an upper bound on margin errors | `classification.SVMDA(Type="nu", Nu=0.3, Kernel="rbf")` |
+| epsilon-SVR | nonlinear regression whose errors below `Epsilon` do not matter and outliers should not dominate (linear loss) | `regression.SVR(Epsilon=0.1, BoxConstraint=10)` |
+| nu-SVR | as epsilon-SVR, but `Nu` chooses the tube width | `regression.SVR(Type="nu", Nu=0.5)` |
+| One-class SVM | novelty detection without a PCA or PLS model, for several clusters or curved structure | `outliers.OneClassSVM(Nu=0.05)` |
+
+Kernels: `"linear"`, `"rbf"` (`exp(-|x-z|²/(2s²))`), `"polynomial"`
+(`(x'z/s² + Coef0)^Degree`) and `"sigmoid"` (`tanh(x'z/s² + Coef0)`), on
+autoscaled variables (`Scale=true`, the default for the kernel models).
+`KernelScale="auto"` sets `s` to the median distance between calibration
+rows divided by √2, so that `x'z/s²` is close to a correlation; tune it by
+cross-validation around that value.
+
+```matlab
+d = patworks.datasets.load("iris");
+svm = fit(patworks.classification.SVMDA(Kernel="rbf", Probability=true, NJobs=1), d);
+p = predictProba(svm, d);                       % rows sum to one
+
+beer = patworks.datasets.load("beer");
+cal = beer.role("calibration");
+svr = fit(patworks.Pipeline({patworks.decomposition.PCA(NumComponents=6), ...
+    patworks.regression.SVR(BoxConstraint=10, Epsilon=0.05, NJobs=1)}), cal);
+patworks.plot.predicted(svr, cal, beer.role("test"));
+```
+
+**Probabilities.** `Probability=true` fits, for every class pair, a Platt
+(1999) sigmoid to decision values from a stratified internal 5-fold CV
+(seeded by `Seed`), with the Newton method of Lin, Lin & Weng (2007), and
+combines the pairs by pairwise coupling (Wu, Lin & Weng 2004, method 2).
+`predictProba` then returns calibrated probabilities; without it,
+`predictProba` raises `patworks:classification:NoProbabilityModel`. Fitting
+takes about six times longer. `predict` still uses the pairwise votes.
+
+**nu-SVM.** `Nu` must be at most `2*min(n1,n2)/(n1+n2)` for every class pair
+(`patworks:classification:InfeasibleNu` otherwise). It uses neither
+`BoxConstraint` nor `ClassWeights`; the solution is rescaled to the C-SVM
+form, so `BinaryModels`, margins and plots read the same.
+
+**SVR.** Each response is centred and scaled to unit standard deviation, so
+`Epsilon` is in response standard deviations and `BoxConstraint` does not
+depend on units; `FittedEpsilon` is the tube half-width in response units.
+Several responses get one model each (in parallel with `NJobs`).
+
+**One-class SVM.** `fit(OneClassSVM(Nu=0.05), Xcal)` puts about a fraction
+`Nu` of the calibration samples outside the boundary; `predict` returns 1 /
+-1 like the other detectors and `scoreSamples` the anomaly score (above
+`CriticalValue` = 0 is outside). With the Gaussian kernel it is equivalent to
+support vector data description (SVDD, Tax & Duin 2004), so there is no
+separate SVDD class. Put it after PCA scores for spectra.
+
+**Tuning.** The searches take any option through the factory, so no special
+helper is needed:
+
+```matlab
+probe = fit(patworks.Pipeline({patworks.decomposition.PCA(NumComponents=6), ...
+    patworks.regression.SVR(NJobs=1)}), cal);
+s = probe.Steps{end}.FittedKernelScale;          % the automatic kernel scale
+grid = patworks.modelSelection.parameterGrid(struct( ...
+    'BoxConstraint', 10.^(-1:3), 'KernelScale', s * 2.^(-2:2)));
+factory = @(p) patworks.Pipeline({patworks.decomposition.PCA(NumComponents=6), ...
+    patworks.regression.SVR(BoxConstraint=p.BoxConstraint, KernelScale=p.KernelScale, NJobs=1)});
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+result = patworks.modelSelection.gridSearch(factory, grid, cal, Splits=splits, NJobs=1);
+patworks.plot.tuning(result);       % log-log C / kernel-scale map
+```
+
+Sensible ranges: `BoxConstraint` 0.1–1000 (log steps), `KernelScale` a factor
+of 4 either side of the automatic value, `Nu` 0.1–0.8, `Epsilon` 0.01–0.5
+(response SDs). Tune inside the folds and judge the result on a test set or by
+`nestedValidate`.
+
+## Gaussian process regression
+
+`regression.GaussianProcess` models the response as a smooth random function
+of the inputs and returns, with each prediction, its predictive standard
+deviation: small near calibration samples, larger in gaps and away from the
+data, where the prediction returns to the calibration mean. Use it on a few
+inputs — PCA or PLS scores, or process variables — when an uncertainty per
+sample matters (extrapolation warnings, active sampling).
+
+| Option | Meaning |
+| --- | --- |
+| `Kernel` | `"squaredexponential"` (smooth, default), `"matern52"`, `"matern32"` (rougher) |
+| `ARD` | one length scale per input; practical for a handful of scores, not for 1000-variable spectra |
+| `LengthScale`, `SignalSD`, `NoiseSD` | start values (`"auto"`), or the values used with `Optimize=false` |
+| `NumRestarts`, `Seed` | extra random starts of the optimiser |
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration"); test = d.role("test");
+model = fit(patworks.Pipeline({patworks.decomposition.PCA(NumComponents=4), ...
+    patworks.regression.GaussianProcess(ARD=true)}), cal);
+gp = model.Steps{end};
+[lo, hi, yp] = predictInterval(gp, transform(model.Steps{1}, test), Coverage=0.95);
+fprintf("Coverage on the test set %.2f\n", mean(test.Y >= lo & test.Y <= hi));
+```
+
+The hyperparameters (length scales, signal and noise SD) maximise the log
+marginal likelihood (Rasmussen & Williams 2006, ch. 5) with a native
+projected L-BFGS on their logarithms and the analytic gradient; Nelder–Mead
+(`fminsearch`) needs many more likelihood evaluations and scales badly with
+ARD, and `fminunc` would need the Optimization Toolbox. Each evaluation is a
+Cholesky factorisation, O(n³): fine for a few hundred calibration samples.
+If the covariance is numerically singular, jitter up to 1e-2 times the signal
+variance is added. In a `Pipeline`, `predict` returns the mean only; call
+`predict` or `predictInterval` on the last step with the transformed data for
+the SD, as above. The intervals are Gaussian and model-based; for
+distribution-free intervals wrap any regressor in `SplitConformalRegressor`
+([Uncertainty](UNCERTAINTY.md)).
+
+## LS-SVM
+
+`regression.LSSVM` (least-squares SVM, Suykens & Vandewalle 1999) replaces
+the SVM's inequality constraints by equalities and a squared loss, so the fit
+is one linear system, `[0 1'; 1 K+I/Gamma] [b; alpha] = [0; y]`, shared by all
+responses: kernel ridge regression with an unpenalised bias. Every sample is a
+support vector. The exact leave-one-out residuals come from the same
+factorisation (Cawley & Talbot 2004), so `RMSELOO` is a free tuning criterion:
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+for gamma = [1 10 100]
+    m = fit(patworks.regression.LSSVM(Gamma=gamma), cal);
+    fprintf("Gamma %5g  RMSE(LOO) %.3f\n", gamma, m.RMSELOO);
+end
+```
+
+| | SVR | LS-SVM | GPR |
+| --- | --- | --- | --- |
+| Loss | linear beyond epsilon (robust) | squared | squared (Gaussian noise) |
+| Sparse | yes (support vectors) | no | no |
+| Fit cost | iterative QP | one linear system | O(n³) per likelihood evaluation |
+| Uncertainty per sample | no | no | yes |
+| Tuning | C, kernel scale, epsilon or nu | Gamma, kernel scale (LOO is free) | automatic (marginal likelihood) |
+
+The LOO residuals keep the X scaling of the whole calibration set (with
+`Scale=true`), so they differ slightly from a CV in which the scaling is
+refitted per fold; for model choice prefer cross-validation of a pipeline.
+LS-SVM classification is not included: use SVM-DA or PLS-DA.
+
 ## Explore: PCA, UMAP and t-SNE
 
 `decomposition.PCA` centres the data and fits a full SVD. `NumComponents` can
@@ -460,8 +617,8 @@ and compare the candidates on the same folds.
 | Family | Use when | Watch out for | Classes |
 | --- | --- | --- | --- |
 | PLS / PLS-DA | the default for spectra; linear or nearly linear | curvature over a wide range | `regression.PLS`, `classification.PLSDA` |
-| SVM | nonlinear boundary or response, few samples, many variables | tune `BoxConstraint` and `KernelScale` together | `classification.SVMDA` (and the SVM regressors, see the kernel-methods section) |
-| Gaussian process | smooth response and a prediction uncertainty per sample | O(n³) fit; kernel width | see the kernel-methods section |
+| SVM | nonlinear boundary or response, few samples, many variables | tune `BoxConstraint` and `KernelScale` together | `classification.SVMDA`, `regression.SVR`, `regression.LSSVM`, `outliers.OneClassSVM` ([Support vector machines](#support-vector-machines)) |
+| Gaussian process | smooth response and a prediction uncertainty per sample | O(n³) fit; kernel width | `regression.GaussianProcess` ([Gaussian process regression](#gaussian-process-regression)) |
 | LW-PLS | one linear model does not fit the whole range; just-in-time models of a process | slow predict (one PLS per sample); needs a dense calibration set | `regression.LocallyWeightedPLS` |
 | Kernel PLS / kernel PCA | smooth nonlinearity with latent-variable structure | no spectral loadings; tune `KernelScale` | `regression.KernelPLS`, `decomposition.KernelPCA` |
 | Random forest / gradient boosting | thresholds and interactions of tens of variables (process data, bands, scores); OOB error and importances | full spectra with a linear response (PLS wins); boosting must be tuned | `regression.RandomForest`, `regression.GradientBoosting`, `classification.RandomForest` |
@@ -1084,6 +1241,51 @@ this is a convention, not a unique causal attribution. See
 - Platt, J. (1998). Sequential minimal optimization: a fast algorithm for
   training support vector machines. Microsoft Research Technical Report
   MSR-TR-98-14. [PDF](https://www.microsoft.com/en-us/research/wp-content/uploads/1998/04/sequential-minimal-optimization.pdf)
+- Fan, R.-E., Chen, P.-H. and Lin, C.-J. (2005). Working set selection using
+  second order information for training support vector machines. *Journal of
+  Machine Learning Research*, 6, 1889–1918.
+  [jmlr.org](https://www.jmlr.org/papers/v6/fan05a.html)
+- Chang, C.-C. and Lin, C.-J. (2011). LIBSVM: a library for support vector
+  machines. *ACM Transactions on Intelligent Systems and Technology*, 2(3),
+  27. [doi:10.1145/1961189.1961199](https://doi.org/10.1145/1961189.1961199)
+- Schölkopf, B., Smola, A. J., Williamson, R. C. and Bartlett, P. L. (2000).
+  New support vector algorithms. *Neural Computation*, 12(5), 1207–1245.
+  [doi:10.1162/089976600300015565](https://doi.org/10.1162/089976600300015565)
+- Schölkopf, B., Platt, J. C., Shawe-Taylor, J., Smola, A. J. and
+  Williamson, R. C. (2001). Estimating the support of a high-dimensional
+  distribution. *Neural Computation*, 13(7), 1443–1471.
+  [doi:10.1162/089976601750264965](https://doi.org/10.1162/089976601750264965)
+- Tax, D. M. J. and Duin, R. P. W. (2004). Support vector data description.
+  *Machine Learning*, 54, 45–66.
+  [doi:10.1023/B:MACH.0000008084.60811.49](https://doi.org/10.1023/B:MACH.0000008084.60811.49)
+- Platt, J. C. (1999). Probabilistic outputs for support vector machines and
+  comparisons to regularized likelihood methods. In *Advances in Large Margin
+  Classifiers*, MIT Press, 61–74.
+- Lin, H.-T., Lin, C.-J. and Weng, R. C. (2007). A note on Platt's
+  probabilistic outputs for support vector machines. *Machine Learning*, 68,
+  267–276. [doi:10.1007/s10994-007-5018-6](https://doi.org/10.1007/s10994-007-5018-6)
+- Wu, T.-F., Lin, C.-J. and Weng, R. C. (2004). Probability estimates for
+  multi-class classification by pairwise coupling. *Journal of Machine
+  Learning Research*, 5, 975–1005.
+  [jmlr.org](https://www.jmlr.org/papers/v5/wu04a.html)
+- Smola, A. J. and Schölkopf, B. (2004). A tutorial on support vector
+  regression. *Statistics and Computing*, 14, 199–222.
+  [doi:10.1023/B:STCO.0000035301.49549.88](https://doi.org/10.1023/B:STCO.0000035301.49549.88)
+- Rasmussen, C. E. and Williams, C. K. I. (2006). *Gaussian Processes for
+  Machine Learning*. MIT Press. [gaussianprocess.org/gpml](http://gaussianprocess.org/gpml/)
+- Liu, D. C. and Nocedal, J. (1989). On the limited memory BFGS method for
+  large scale optimization. *Mathematical Programming*, 45, 503–528.
+  [doi:10.1007/BF01589116](https://doi.org/10.1007/BF01589116)
+- Suykens, J. A. K. and Vandewalle, J. (1999). Least squares support vector
+  machine classifiers. *Neural Processing Letters*, 9, 293–300.
+  [doi:10.1023/A:1018628609742](https://doi.org/10.1023/A:1018628609742)
+- Suykens, J. A. K., Van Gestel, T., De Brabanter, J., De Moor, B. and
+  Vandewalle, J. (2002). *Least Squares Support Vector Machines*. World
+  Scientific. [doi:10.1142/5089](https://doi.org/10.1142/5089)
+- Cawley, G. C. and Talbot, N. L. C. (2004). Fast exact leave-one-out
+  cross-validation of sparse least-squares support vector machines. *Neural
+  Networks*, 17(10), 1467–1475.
+  [doi:10.1016/j.neunet.2004.07.002](https://doi.org/10.1016/j.neunet.2004.07.002)
 - McInnes, L., Healy, J. and Melville, J. (2018). UMAP: uniform manifold
   approximation and projection for dimension reduction.
   [arXiv:1802.03426](https://arxiv.org/abs/1802.03426v3); new-sample transform:
@@ -1196,4 +1398,5 @@ this is a convention, not a unique causal attribution. See
   `demoModelExpansion` (GLSW, contributions, imputation, multiway PCA, CLS,
   MCR, SIMCA), `demoMultiwayModels`, `demoBeerSPORT`, `demoMixtureSelectivity`,
   `demoCoffeePLSDA`, `demoEcosystem`, `demoMatlabModels`, `demoNonlinearModels`
-  (PLS, LW-PLS, random forest, gradient boosting).
+  (PLS, LW-PLS, random forest, gradient boosting), `demoKernelMethods` (SVR,
+  LS-SVM, GPR, SVM-DA probabilities, one-class SVM).

@@ -1147,9 +1147,52 @@
       "args": [],
       "extra": [],
       "dummy": false
+    },
+    {
+      "name": "patworks.classification.SVMDA",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.SVR",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.LSSVM",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.GaussianProcess",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.outliers.OneClassSVM",
+      "args": [],
+      "extra": [],
+      "dummy": false
     }
   ],
-  "skipped": [],
+  "skipped": [
+    {
+      "name": "patworks.classification.SVMDA.predictProba",
+      "reason": "needs a fitted probability SVM; option checks are in tests/SVMFamilyTest.m"
+    },
+    {
+      "name": "patworks.regression.GaussianProcess.predict",
+      "reason": "needs a fitted Gaussian process; option checks are in tests/GaussianProcessTest.m"
+    },
+    {
+      "name": "patworks.regression.GaussianProcess.predictInterval",
+      "reason": "needs a fitted Gaussian process; option checks are in tests/GaussianProcessTest.m"
+    }
+  ],
   "accepted": [
     {
       "case": "patworks.inspector.ScreeningInspector/MaxRatio/empty",

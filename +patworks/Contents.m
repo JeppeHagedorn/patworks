@@ -21,8 +21,8 @@
 % Decomposition, Modeling & Feature Selection
 %   patworks.decomposition          - Summarise and explore spectra: PCA, RobustPCA, SparsePCA, RotatedPCA/orthomax, MCR-ALS pure spectra, UMAP and TSNE maps, KernelPCA
 %   patworks.multiway               - Three-way data (EEM, batches): PARAFAC, Tucker, unfolded MultiwayPCA, NPLS regression; uncertainty-weighted MLPCA
-%   patworks.regression             - Predict responses from spectra: PLS, PCR, MLR; robust HuberPLS, RobustPLS; mixtures CLS, PACLS, bayesianCLS, SBC; SPORT, MultiBlockRegressor; DomainInvariantPLS, correctBias; PredictionEnsemble, SplitConformalRegressor intervals; nonlinear LocallyWeightedPLS, KernelPLS, RandomForest, GradientBoosting, KNN
-%   patworks.classification         - Assign classes: PLSDA (nearest class), SIMCA (accept or reject each class), SVMDA (support vector machines); RandomForest, KNN, DiscriminantAnalysis (LDA, QDA, RDA)
+%   patworks.regression             - Predict responses from spectra: PLS, PCR, MLR; robust HuberPLS, RobustPLS; mixtures CLS, PACLS, bayesianCLS, SBC; SPORT, MultiBlockRegressor; DomainInvariantPLS, correctBias; PredictionEnsemble, SplitConformalRegressor intervals; nonlinear LocallyWeightedPLS, KernelPLS, RandomForest, GradientBoosting, KNN; kernel models SVR, GaussianProcess (with predictive SD), LSSVM
+%   patworks.classification         - Assign classes: PLSDA (nearest class), SIMCA (accept or reject each class), SVMDA (C- and nu-support vector machines, Platt probabilities); RandomForest, KNN, DiscriminantAnalysis (LDA, QDA, RDA)
 %   patworks.featureSelection       - Select wavelengths: PLS importance refitted per fold (FoldPLSSelector) or from a fitted model (VIPSelector, SRSelector), CARSSelector, MCUVESelector, RecursivePLSSelector, CovSelSelector for several responses, SPASelector for low collinearity
 %
 % Model Selection, Metrics & Method Validation
@@ -32,7 +32,7 @@
 %   patworks.validation             - Assess an analytical method's accuracy, precision and range (plot, app, report), simulate instrument errors in predictions, export model, validation and comparison reports
 %
 % Diagnostics, Monitoring, DoE, I/O & Datasets
-%   patworks.outliers               - Flag unusual samples: T2 (HotellingT2), Q (QResiduals), DModX, Leverage, StudentizedResiduals, Cook's distance (CooksDistance), Monte Carlo CV outlier map (mccvOutlierMap)
+%   patworks.outliers               - Flag unusual samples: T2 (HotellingT2), Q (QResiduals), DModX, Leverage, StudentizedResiduals, Cook's distance (CooksDistance), one-class SVM novelty detection (OneClassSVM), Monte Carlo CV outlier map (mccvOutlierMap)
 %   patworks.inspector              - Explore fitted models in linked figures (PCAInspector, PLSInspector, PreprocessingInspector, ScreeningInspector); Q/T2 contributions and paths, inner relations, Cook's distance, workflow summary
 %   patworks.explain                - Explain a fitted model: permutation importance, Shapley values, PDP/ICE and ALE, MATLAB shapley/lime bridge
 %   patworks.detection              - Find known materials in spectral images (iterativeTargetDetection), net analyte signal, SAM/GSAM/ACE similarity, streaming RX anomalies, pure-pixel unmixing

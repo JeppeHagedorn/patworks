@@ -1,5 +1,5 @@
 function model = svmBinaryFit(X, y, cost, settings)
-    %svmBinaryFit - Solve one bounded C-SVM dual with deterministic SMO
+    %svmBinaryFit - Solve one bounded C-SVM dual with deterministic Platt SMO
     %   Pair updates follow Platt (1998) with feasible endpoint comparison
     %   for zero curvature and a bounded CacheSizeMB kernel column cache.
 
@@ -14,7 +14,7 @@ function model = svmBinaryFit(X, y, cost, settings)
 
     if 8 * n * n <= budget
         full = patworks.classification.internal.svmKernel( ...
-            X, X, settings.Kernel, settings.KernelScale);
+            X, X, settings.Kernel, settings.KernelScale, settings.Degree, settings.Coef0);
         cache = zeros(0, 0);
         cached = zeros(0, 1);
         cursor = 0;
@@ -147,7 +147,7 @@ function model = svmBinaryFit(X, y, cost, settings)
             return
         end
         column = patworks.classification.internal.svmKernel( ...
-            X, X(which, :), settings.Kernel, settings.KernelScale);
+            X, X(which, :), settings.Kernel, settings.KernelScale, settings.Degree, settings.Coef0);
         if ~isempty(cached)
             cursor = mod(cursor, numel(cached)) + 1;
             cached(cursor) = which;
