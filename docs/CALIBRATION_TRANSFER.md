@@ -369,15 +369,15 @@ they assume column *j* is the same wavelength on both. Use
 - Slope/bias correction raises `patworks:regression:BiasDegenerateSlope` for a
   zero or non-finite slope. It refuses classifiers.
 - **MMD² statistic.** For distance `d` between spectra the kernel is
-  `exp(-0.5*(d/Bandwidth)^2)`. MMD² is the mean similarity between distinct
+  `exp(-0.5*(d/KernelScale)^2)`. MMD² is the mean similarity between distinct
   reference units plus the mean between distinct new units minus twice the
   mean across the sets. It is dimensionless; excluding self-pairs makes it an
-  unbiased estimate for a fixed bandwidth, so it can be negative. `Bandwidth`
+  unbiased estimate for a fixed bandwidth, so it can be negative. `KernelScale`
   is in the Euclidean distance units of the preprocessed spectra. The default
   is the median of all pairwise distances in the pooled sample (the median
   positive distance when the median is zero); identical spectra give a
   bandwidth of zero, MMD² = 0 and p = 1. To compare periods on the same scale,
-  set a fixed positive `Bandwidth`.
+  set a fixed positive `KernelScale` (`Bandwidth=` is its deprecated name).
 - **MMD² p-value.** Each permutation keeps the group sizes and moves whole
   units; the bandwidth stays fixed. The one-sided p-value is
   `(1 + ExtremeCount)/(1 + NumPermutations)`, with ties counted as extreme, so

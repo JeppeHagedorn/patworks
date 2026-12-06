@@ -29,7 +29,8 @@ All notable changes to **PATworks** are documented in this file.
   `limitOfDetection` `Response`, `mccvOutlierMap` `NumResamples`/
   `SampleFraction`, `BatchMonitor.compare` `QLimit`/`T2Limit`,
   `orthomax`/`iterativeTargetDetection` `TerminationReason`,
-  `nestedValidate` `Splits`). `functionSignatures.json` covers every
+  `nestedValidate` `Splits`, `selectionStability` `Bands.NumVariables` next
+  to `ChannelCount`). `functionSignatures.json` covers every
   `patworks.plot` function, `patworks.report`, the searches, CV, the io
   readers and `SpectralData`.
 - `SpectralData` for everyday work: `d(rows)`, `d(rows, cols)`, `d(end)` and `d(rows) = []` index like `rows`/`select` (`numel(d)` and `size(d)` stay 1); `[d1; d2]` stacks samples on the same axis (`patworks:data:AxisMismatch` otherwise), matching responses and `Samples` columns by name and filling gaps with missing values; `join(d, tbl, Key="SampleID")` adds sample-metadata columns (left join; repeated keys are an error); `average(d, By="SampleID", Statistic="mean"|"median")` averages replicate spectra and responses and adds `NumReplicates`; `resample(d, newAxis, Method="linear"|"pchip"|"spline")` interpolates onto a new axis or another dataset's axis (ascending or descending; `Extrapolate=true` to go beyond the data); `hasReference`/`withReferences` select samples with finite responses; `toTable(d, WideSpectra=)` and `export(d, file)` write `.csv` (SampleID, metadata, responses, then one column per axis value) or `.mat`; `disp` shows the axis, each response with units and range, and a summary of each `Samples` column. See [`docs/DATA.md`](docs/DATA.md).
@@ -157,7 +158,9 @@ hidden read-only aliases (no warning).
   `NumResamples`/`SampleFraction`; `makeSplits` `Repeats` → `NumRepeats`;
   `doe.design` `NumTries` → `NumStarts`; `ResponseSurfaceModel.predict`
   `Alpha` → `Confidence` (= 1 - Alpha); `permutationImportance` `Metric` →
-  `Scoring`.
+  `Scoring`; `kernelTwoSampleTest` `Bandwidth` → `KernelScale` (the
+  `KernelScale` of `SVMDA`; the result keeps `Bandwidth` next to
+  `KernelScale`).
 - Plot targets: `plotMCCVOutliers`, `plotDesignSpace` and
   `explain.plotImportance` `Axes` → `Parent`; `plotBootstrapCI` `Figure` →
   `Parent`.

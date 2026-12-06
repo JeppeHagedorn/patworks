@@ -16,7 +16,7 @@ function result = kernelTwoSampleTest(reference,incoming,options)
     %   Options:
     %       NumPermutations      - permutations for the p-value (0 = no
     %                              p-value, PValue is [])
-    %       Bandwidth            - kernel bandwidth in input units ([] =
+    %       KernelScale          - kernel bandwidth in input units ([] =
     %                              median distance between all pooled spectra)
     %       ReferenceSpecimenIDs, NewSpecimenIDs - one ID per row; replicate
     %                              scans are averaged per specimen first. Give
@@ -28,7 +28,8 @@ function result = kernelTwoSampleTest(reference,incoming,options)
     %   Result (struct):
     %       MMD2           - unbiased estimate; can be slightly negative
     %       PValue         - (1 + #null >= MMD2) / (B + 1), or [] when B = 0
-    %       Bandwidth, BandwidthMethod, NullStatistics, ExtremeCount
+    %       KernelScale (also as Bandwidth), BandwidthMethod, NullStatistics,
+    %       ExtremeCount
     %       Unit ("row" or "specimen"), ReferenceUnits, NewUnits,
     %       ReferenceScans, NewScans, specimen IDs and scan counts, Seed
     %
@@ -37,6 +38,7 @@ function result = kernelTwoSampleTest(reference,incoming,options)
     %       replicate scans with the specimen IDs rather than treating them as
     %       independent. Reference: Gretton et al. (2012), J. Mach. Learn. Res.
     %       13, 723-773. Guide: docs/CALIBRATION_TRANSFER.md.
+    %       Bandwidth= is a deprecated alias of KernelScale= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -50,17 +52,19 @@ function result = kernelTwoSampleTest(reference,incoming,options)
         incoming
         options.ReferenceSpecimenIDs = []
         options.NewSpecimenIDs = []
-        options.Bandwidth double {mustBeReal,mustBeFinite,mustBePositive} = []
+        options.KernelScale double {mustBeReal,mustBeFinite,mustBePositive} = []
+        options.Bandwidth double {mustBeReal,mustBeFinite,mustBePositive}   % deprecated alias of KernelScale
         options.NumPermutations (1,1) double {mustBeFinite,mustBeNonnegative,mustBeInteger} = 0
         options.Seed (1,1) double {mustBeFinite,mustBeNonnegative,mustBeInteger,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
         options.MaxKernelBytes (1,1) double {mustBeFinite,mustBeInteger,mustBePositive} = 256*1024^2
     end
+    options = patworks.internal.deprecatedOption(options, "Bandwidth", "KernelScale", "patworks.monitoring.kernelTwoSampleTest", []);
     reference = patworks.internal.matrix(reference);
     incoming = patworks.internal.matrix(incoming);
     if size(reference,2)~=size(incoming,2)
         error('patworks:monitoring:KernelWidth','Both matrices must contain the same features.');
     end
-    if ~isempty(options.Bandwidth) && ~isscalar(options.Bandwidth)
+    if ~isempty(options.KernelScale) && ~isscalar(options.KernelScale)
         error('patworks:monitoring:KernelBandwidth','Supply one positive kernel bandwidth.');
     end
     useIDs = ~isempty(options.ReferenceSpecimenIDs);
@@ -93,7 +97,7 @@ function result = kernelTwoSampleTest(reference,incoming,options)
         error('patworks:monitoring:KernelMemory', ...
             'Estimated pairwise working storage is %.1f MiB. Use fewer independent units or increase MaxKernelBytes.',bytes/1024^2);
     end
-    bandwidth = options.Bandwidth;
+    bandwidth = options.KernelScale;
     method = "specified";
     if constant
         if isempty(bandwidth), bandwidth=0; method="constant spectra"; end
@@ -136,7 +140,7 @@ function result = kernelTwoSampleTest(reference,incoming,options)
         p = (1+extreme)/(B+1);
     end
     result = struct('MMD2',statistic,'PValue',p,'ExtremeCount',extreme, ...
-        'Kernel',"Gaussian",'Bandwidth',bandwidth,'BandwidthMethod',method, ...
+        'Kernel',"Gaussian",'Bandwidth',bandwidth,'KernelScale',bandwidth,'BandwidthMethod',method, ...
         'BandwidthUnits',"Euclidean distance in input feature units", ...
         'Unit',unit,'ReferenceUnits',n,'NewUnits',m,'ReferenceScans',referenceScans, ...
         'NewScans',newScans,'ReferenceSpecimenIDs',refIDs,'NewSpecimenIDs',newIDs, ...

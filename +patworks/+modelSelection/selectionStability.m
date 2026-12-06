@@ -25,7 +25,8 @@ function result = selectionStability(selector, X, y, options)
     %       Groups         - group per row; subsets keep whole groups
     %       Threshold      - selection frequency for StableIndices (default 0.8)
     %       BandGroups     - one label per variable (e.g. a band name); adds
-    %                        stability per band in Bands
+    %                        stability per band in Bands (Band, NumVariables,
+    %                        SelectionFrequency; ChannelCount = NumVariables)
     %       Seed           - subset k uses Seed+k-1 for SELECTOR's random state
     %                        (default 2300)
     %       ErrorAction    - "error" (default) or "record" (skip failed subsets)
@@ -167,9 +168,10 @@ function result = selectionStability(selector, X, y, options)
         labels = reshape(options.BandGroups(first), [], 1);
         membership = sparse((1:p).', bandCodes, 1, p, numel(first));
         bandFrequency = mean((masks * membership) > 0, 1);
+        counts = accumarray(bandCodes, 1);
         result.Bands = table( ...
-            labels, accumarray(bandCodes, 1), bandFrequency(:), ...
-            'VariableNames', {'Band', 'ChannelCount', 'SelectionFrequency'});
+            labels, counts, counts, bandFrequency(:), ...
+            'VariableNames', {'Band', 'NumVariables', 'ChannelCount', 'SelectionFrequency'});
         result.BandChanceAdjustedStability = chanceAdjusted(bandFrequency, count);
     end
     clear cleanup
