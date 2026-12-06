@@ -48,6 +48,9 @@ open exploreDatasets
 | [Experimental design](experimentalDesignPlanning.m) | Plan the runs before you fit the response surface. |
 | [Beer explaining predictions](beerExplainingPredictions.m) | Do Shapley values, ALE, VIP and the regression vector tell the same story? |
 | [Exploring with embeddings](exploringWithEmbeddings.m) | What do UMAP and t-SNE show that PCA does not, and what must not be read from them? |
+| [Coffee SVM tuning](coffeeSVMTuning.m) | Does a tuned SVM beat PLS-DA, and can the tuning itself be trusted? |
+| [Glucose validation design](glucoseValidationDesign.m) | How much does the cross-validation design change the error you report? |
+| [Beer selection under uncertainty](beerSelectionUnderUncertainty.m) | Is the selected region real, or an artefact of this calibration set? |
 
 Start with the dataset tour and beer preprocessing and calibration; the other
 lessons stand on their own.

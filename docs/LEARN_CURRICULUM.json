@@ -2,7 +2,7 @@
   "SchemaVersion": 1,
   "Created": "2026-11-14",
   "MinimumMATLABRelease": "R2026b",
-  "NewSheetCount": 19,
+  "NewSheetCount": 22,
   "ExistingSheets": [
     "exploreDatasets",
     "glucoseMonitoring",
@@ -248,6 +248,45 @@
       ],
       "Objective": "Move an m5 moisture model to mp5 with bias correction and DOP (mp5 spectra with reference values) and di-PLS (unlabelled mp5 spectra), contrasted with GLSW and PDS fitted on paired standards, keeping explicit which data each method may use.",
       "File": "examples/learn/cornTransferWithoutStandards.m"
+    },
+    {
+      "Number": 20,
+      "Name": "coffeeSVMTuning",
+      "Title": "Tune an SVM classifier and test whether the tuning can be trusted",
+      "Track": "Coffee",
+      "Dataset": "coffee",
+      "PLSDemos": [
+        "dems/crossvaldemo.m"
+      ],
+      "Objective": "Read the SVM-DA tuning landscape, measure the optimism of the best cross-validated score with nested validation, compare with PLS-DA on equal footing and test the chosen model against label permutations.",
+      "File": "examples/learn/coffeeSVMTuning.m"
+    },
+    {
+      "Number": 21,
+      "Name": "glucoseValidationDesign",
+      "Title": "See how the cross-validation design changes the reported error",
+      "Track": "Glucose",
+      "Dataset": "glucose",
+      "PLSDemos": [
+        "dems/crossvaldemo.m",
+        "dems/choosecompdemo.m"
+      ],
+      "Objective": "Compare random, venetian, contiguous and leave-one-run-out designs on the same runs, let each choose its latent variables, and check every design against new runs.",
+      "File": "examples/learn/glucoseValidationDesign.m"
+    },
+    {
+      "Number": 22,
+      "Name": "beerSelectionUnderUncertainty",
+      "Title": "Ask whether a selected spectral region is real",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "PLSDemos": [
+        "dems/plsdemo.m",
+        "dems/ensembledemo.m",
+        "dems/crossvaldemo.m"
+      ],
+      "Objective": "Judge a VIP selection by its stability across subsets, simultaneous bootstrap bands, a permutation test of the whole procedure and nested validation against the full spectrum.",
+      "File": "examples/learn/beerSelectionUnderUncertainty.m"
     }
   ]
 }
