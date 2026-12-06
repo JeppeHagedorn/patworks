@@ -108,8 +108,13 @@ function h = distances(model, data, options)
     end
     above = values > limit;
 
-    spec = patworks.plot.internal.colorSpec(full, options.ColorBy);
-    spec = patworks.plot.internal.subsetSpec(spec, rows);
+    if options.Statistic == "cooks" && ~isempty(options.Calibration)
+        spec = patworks.plot.internal.colorSpec(d, options.ColorBy);   % the Calibration data
+    else
+        % ColorBy refers to the rows of the data given; keep the drawn ones.
+        spec = patworks.plot.internal.colorSpec(full, options.ColorBy);
+        spec = patworks.plot.internal.subsetSpec(spec, rows);
+    end
     position = (1:d.NumSamples).';
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "wide", options.Visible);
     S = patworks.plotting.Style;
