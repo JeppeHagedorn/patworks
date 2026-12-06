@@ -116,13 +116,18 @@ classdef StreamingRX
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Ridge % deprecated: use Regularization
     end
 
     methods
         function value = get.Ridge(obj)
             value = obj.Regularization;
+        end
+
+        function obj = set.Ridge(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Regularization = value;
         end
     end
 end

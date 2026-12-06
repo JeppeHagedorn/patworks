@@ -255,7 +255,7 @@ classdef SPORT
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Components % deprecated: use NumComponents
     end
 
@@ -263,25 +263,40 @@ classdef SPORT
         function value = get.Components(obj)
             value = obj.NumComponents;
         end
+
+        function obj = set.Components(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumComponents = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         ComponentsFitted % deprecated: use NumComponentsFitted
     end
 
     methods
-        function value = get.NumComponentsFitted(obj)
+        function value = get.ComponentsFitted(obj)
             value = obj.NumComponentsFitted;
+        end
+
+        function obj = set.ComponentsFitted(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumComponentsFitted = value;
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         NumTargets % deprecated: use NumResponses
     end
 
     methods
         function value = get.NumTargets(obj)
             value = obj.NumResponses;
+        end
+
+        function obj = set.NumTargets(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumResponses = value;
         end
     end
 end

@@ -157,13 +157,18 @@ classdef MetadataFunctionTransformer < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Metadata % deprecated: use MetadataFields
     end
 
     methods
         function value = get.Metadata(obj)
             value = obj.MetadataFields;
+        end
+
+        function obj = set.Metadata(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.MetadataFields = value;
         end
     end
 end

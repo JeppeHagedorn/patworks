@@ -211,7 +211,7 @@ classdef BatchMonitor
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         QThreshold % deprecated: use QLimit
     end
 
@@ -219,15 +219,25 @@ classdef BatchMonitor
         function value = get.QThreshold(obj)
             value = obj.QLimit;
         end
+
+        function obj = set.QThreshold(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.QLimit = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         T2Threshold % deprecated: use T2Limit
     end
 
     methods
         function value = get.T2Threshold(obj)
             value = obj.T2Limit;
+        end
+
+        function obj = set.T2Threshold(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.T2Limit = value;
         end
     end
 end

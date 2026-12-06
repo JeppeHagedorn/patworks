@@ -233,13 +233,18 @@ classdef SIMCA
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         ComponentsFitted % deprecated: use NumComponentsFitted
     end
 
     methods
         function value = get.ComponentsFitted(obj)
             value = obj.NumComponentsFitted;
+        end
+
+        function obj = set.ComponentsFitted(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumComponentsFitted = value;
         end
     end
 end

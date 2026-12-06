@@ -200,13 +200,18 @@ classdef OSC < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Iterations % deprecated: use NumIterations
     end
 
     methods
         function value = get.Iterations(obj)
             value = obj.NumIterations;
+        end
+
+        function obj = set.Iterations(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumIterations = value;
         end
     end
 

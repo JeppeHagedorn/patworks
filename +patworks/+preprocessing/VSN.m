@@ -151,7 +151,7 @@ classdef VSN < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         RandomState % deprecated: use Seed
     end
 
@@ -159,15 +159,25 @@ classdef VSN < patworks.Transformer
         function value = get.RandomState(obj)
             value = obj.Seed;
         end
+
+        function obj = set.RandomState(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Seed = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Tolerance % deprecated: use ResidualTolerance
     end
 
     methods
         function value = get.Tolerance(obj)
             value = obj.ResidualTolerance;
+        end
+
+        function obj = set.Tolerance(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.ResidualTolerance = value;
         end
     end
 end

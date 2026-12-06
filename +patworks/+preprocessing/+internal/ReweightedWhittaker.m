@@ -60,7 +60,7 @@ classdef (Abstract) ReweightedWhittaker < patworks.Transformer
         updater = weightUpdater(obj)
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         SolverType % deprecated: use Solver
     end
 
@@ -68,15 +68,25 @@ classdef (Abstract) ReweightedWhittaker < patworks.Transformer
         function value = get.SolverType(obj)
             value = obj.Solver;
         end
+
+        function obj = set.SolverType(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Solver = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         MaxIterAfterWarmstart % deprecated: use MaxIterationsAfterWarmStart
     end
 
     methods
         function value = get.MaxIterAfterWarmstart(obj)
             value = obj.MaxIterationsAfterWarmStart;
+        end
+
+        function obj = set.MaxIterAfterWarmstart(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.MaxIterationsAfterWarmStart = value;
         end
     end
 end

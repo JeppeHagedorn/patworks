@@ -279,7 +279,7 @@ classdef UMAP < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         RandomState % deprecated: use Seed
     end
 
@@ -287,15 +287,25 @@ classdef UMAP < patworks.Transformer
         function value = get.RandomState(obj)
             value = obj.Seed;
         end
+
+        function obj = set.RandomState(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Seed = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         ConvergenceStatus % deprecated: use TerminationReason
     end
 
     methods
         function value = get.ConvergenceStatus(obj)
             value = obj.TerminationReason;
+        end
+
+        function obj = set.ConvergenceStatus(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.TerminationReason = value;
         end
     end
 end

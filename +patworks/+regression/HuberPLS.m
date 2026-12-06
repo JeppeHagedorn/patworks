@@ -271,7 +271,7 @@ classdef HuberPLS < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         NumTargets % deprecated: use NumResponses
     end
 
@@ -279,9 +279,14 @@ classdef HuberPLS < patworks.Transformer
         function value = get.NumTargets(obj)
             value = obj.NumResponses;
         end
+
+        function obj = set.NumTargets(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumResponses = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Iterations % deprecated: use NumIterations
     end
 
@@ -289,15 +294,25 @@ classdef HuberPLS < patworks.Transformer
         function value = get.Iterations(obj)
             value = obj.NumIterations;
         end
+
+        function obj = set.Iterations(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumIterations = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         StopReason % deprecated: use TerminationReason
     end
 
     methods
         function value = get.StopReason(obj)
             value = obj.TerminationReason;
+        end
+
+        function obj = set.StopReason(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.TerminationReason = value;
         end
     end
 end

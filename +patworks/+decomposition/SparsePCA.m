@@ -287,7 +287,7 @@ classdef SparsePCA < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Iterations % deprecated: use NumIterations
     end
 
@@ -295,15 +295,25 @@ classdef SparsePCA < patworks.Transformer
         function value = get.Iterations(obj)
             value = obj.NumIterations;
         end
+
+        function obj = set.Iterations(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumIterations = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         ConvergenceStatus % deprecated: use TerminationReason
     end
 
     methods
         function value = get.ConvergenceStatus(obj)
             value = obj.TerminationReason;
+        end
+
+        function obj = set.ConvergenceStatus(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.TerminationReason = value;
         end
     end
 end

@@ -108,13 +108,18 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Iterations % deprecated: use MaxIterations
     end
 
     methods
         function value = get.Iterations(obj)
             value = obj.MaxIterations;
+        end
+
+        function obj = set.Iterations(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.MaxIterations = value;
         end
     end
 end

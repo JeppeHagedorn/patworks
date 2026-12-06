@@ -281,7 +281,7 @@ classdef RobustPLS < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         RandomState % deprecated: use Seed
     end
 
@@ -289,9 +289,14 @@ classdef RobustPLS < patworks.Transformer
         function value = get.RandomState(obj)
             value = obj.Seed;
         end
+
+        function obj = set.RandomState(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Seed = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         NumTargets % deprecated: use NumResponses
     end
 
@@ -299,15 +304,25 @@ classdef RobustPLS < patworks.Transformer
         function value = get.NumTargets(obj)
             value = obj.NumResponses;
         end
+
+        function obj = set.NumTargets(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumResponses = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Cutoff % deprecated: use Confidence
     end
 
     methods
         function value = get.Cutoff(obj)
             value = obj.Confidence;
+        end
+
+        function obj = set.Cutoff(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Confidence = value;
         end
     end
 

@@ -70,13 +70,18 @@ classdef ArPLS < patworks.preprocessing.internal.ReweightedWhittaker
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Ratio % deprecated: use Tolerance
     end
 
     methods
         function value = get.Ratio(obj)
             value = obj.Tolerance;
+        end
+
+        function obj = set.Ratio(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Tolerance = value;
         end
     end
 end

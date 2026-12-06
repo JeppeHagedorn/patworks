@@ -93,13 +93,18 @@ classdef WhittakerFilter < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         SolverType % deprecated: use Solver
     end
 
     methods
         function value = get.SolverType(obj)
             value = obj.Solver;
+        end
+
+        function obj = set.SolverType(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Solver = value;
         end
     end
 end

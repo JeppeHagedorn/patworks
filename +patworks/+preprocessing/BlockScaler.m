@@ -75,13 +75,18 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Groups % deprecated: use VariableGroups
     end
 
     methods
         function value = get.Groups(obj)
             value = obj.VariableGroups;
+        end
+
+        function obj = set.Groups(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.VariableGroups = value;
         end
     end
 end

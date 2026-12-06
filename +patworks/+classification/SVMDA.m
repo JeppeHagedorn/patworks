@@ -318,13 +318,18 @@ classdef SVMDA
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Standardize % deprecated: use Scale
     end
 
     methods
         function value = get.Standardize(obj)
             value = obj.Scale;
+        end
+
+        function obj = set.Standardize(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Scale = value;
         end
     end
 end

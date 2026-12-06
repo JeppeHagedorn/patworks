@@ -70,13 +70,18 @@ classdef AsLS < patworks.preprocessing.internal.ReweightedWhittaker
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Penalty % deprecated: use Asymmetry
     end
 
     methods
         function value = get.Penalty(obj)
             value = obj.Asymmetry;
+        end
+
+        function obj = set.Penalty(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Asymmetry = value;
         end
     end
 end

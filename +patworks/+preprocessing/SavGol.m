@@ -83,13 +83,18 @@ classdef SavGol < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Axis % deprecated: use Dimension
     end
 
     methods
         function value = get.Axis(obj)
             value = obj.Dimension;
+        end
+
+        function obj = set.Axis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Dimension = value;
         end
     end
 end

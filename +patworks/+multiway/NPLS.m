@@ -351,13 +351,18 @@ classdef NPLS
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         NumTargets % deprecated: use NumResponses
     end
 
     methods
         function value = get.NumTargets(obj)
             value = obj.NumResponses;
+        end
+
+        function obj = set.NumTargets(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumResponses = value;
         end
     end
 end

@@ -185,13 +185,18 @@ classdef PredictionGateway
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         TargetIndex % deprecated: use Response
     end
 
     methods
         function value = get.TargetIndex(obj)
             value = obj.Response;
+        end
+
+        function obj = set.TargetIndex(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Response = value;
         end
     end
 end

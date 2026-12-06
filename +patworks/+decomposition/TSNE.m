@@ -273,7 +273,7 @@ classdef TSNE < patworks.Transformer
         end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         RandomState % deprecated: use Seed
     end
 
@@ -281,9 +281,14 @@ classdef TSNE < patworks.Transformer
         function value = get.RandomState(obj)
             value = obj.Seed;
         end
+
+        function obj = set.RandomState(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Seed = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         Iterations % deprecated: use NumIterations
     end
 
@@ -291,15 +296,25 @@ classdef TSNE < patworks.Transformer
         function value = get.Iterations(obj)
             value = obj.NumIterations;
         end
+
+        function obj = set.Iterations(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumIterations = value;
+        end
     end
 
-    properties (Dependent, Hidden)
+    properties (Dependent, Hidden, SetAccess = private)
         ConvergenceStatus % deprecated: use TerminationReason
     end
 
     methods
         function value = get.ConvergenceStatus(obj)
             value = obj.TerminationReason;
+        end
+
+        function obj = set.ConvergenceStatus(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.TerminationReason = value;
         end
     end
 end
