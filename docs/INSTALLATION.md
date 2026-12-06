@@ -111,6 +111,11 @@ so code that ran without that warning uses no removed option. The old
 property names (the rows marked "property") never warned: search your code
 for them.
 
+An old option name that is the leading part of its new name is a special
+case: MATLAB R2026b accepted `Metadata` for `MetadataFields` in our tests,
+with the same effect, and `XVal`/`YVal` (now `XValidation`/`YValidation`)
+may behave the same way. Do not rely on it; write the full new name.
+
 | Old name (removed in 0.20) | New name | Where |
 | --- | --- | --- |
 | `RandomState` | `Seed` | option and property of `PCA`, `RobustPCA`, `MCR`, `TSNE`, `UMAP`, `RobustPLS`, `VSN` and the augmenters (`AddNoise`, `BaselineShift`, `FractionalShift`, `GaussianBroadening`, `IndexShift`, `ScatterShift`, `SpectrumScale`); option of `bootstrapPLS`, `bootstrapPCA` |
