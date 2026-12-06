@@ -29,9 +29,9 @@ function result = intervalPLSSearch(X, y, options)
     %                           (default @(~) []: none)
     %       PreprocessingCandidates - struct array passed to the factory, one
     %                           element per recipe (default struct(): one)
-    %       Scoring           - regression metric name (default "rmse") or f(Y, YP)
+    %       Scoring           - regression metric name (default "auto" = "rmse") or f(Y, YP)
     %       Direction         - "auto" (default), "minimize" or "maximize"
-    %       Aggregation       - "pooled" (default: one score over all held-out
+    %       Aggregation       - "auto" (default, = "pooled": one score over all held-out
     %                           predictions) or "mean-fold" (mean of fold scores)
     %       ModelOptions      - struct of PLS options (not NumComponents), e.g.
     %                           struct('Scale', true) to autoscale (default:
@@ -43,6 +43,8 @@ function result = intervalPLSSearch(X, y, options)
     %       Metadata          - struct passed to the steps; XAxis and XAxisUnits
     %                           for PhysicalIntervals
     %       SampleMetadata    - per-row fields sliced to each fold
+    %       Seed             - fold k runs with the global stream seeded Seed+k-1,
+    %                        as in crossValidate (default 2300)
     %       NJobs             - "auto" (default), 1 for serial, or a worker count
     %
     %   Result:
@@ -90,15 +92,22 @@ function result = intervalPLSSearch(X, y, options)
         options.FoldIDs = []
         options.Groups = []
         options.ModelOptions (1,1) {mustBeA(options.ModelOptions, 'struct')} = struct()
-        options.Scoring = "rmse"
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
+        options.Scoring = "auto"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["auto", "mean-fold", "pooled"])} = "auto"
         options.Direction {mustBeTextScalar, mustBeMember(options.Direction, ["auto", "minimize", "maximize"])} = "auto"
         options.ErrorAction {mustBeTextScalar, mustBeMember(options.ErrorAction, ["record", "error"])} = "record"
         options.Refit (1,1) {mustBeA(options.Refit, 'logical')} = true
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
+        options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+    end
+    if options.Aggregation == "auto"
+        options.Aggregation = "pooled";
+    end
+    if (ischar(options.Scoring) || isstring(options.Scoring)) && strcmpi(options.Scoring, "auto")
+        options.Scoring = "rmse";
     end
 
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>

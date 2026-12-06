@@ -15,10 +15,26 @@ function output = componentPathTask(factory, candidate, components, X, y, splits
     work = struct('PreprocessingFitCalls', 0, 'PLSFitCalls', 0);
     usePrecomputed = ~isempty(config.PrecomputedFolds);
     sliceOnly = config.FeatureSliceOnly;
+    % Fold k (of the whole design) runs with the global stream seeded
+    % Seed+k-1, as in crossValidate; the caller's stream is restored.
+    seeded = isfield(config, 'Seed') && ~isempty(config.Seed);
+    foldOffset = 0;
+    if isfield(config, 'FoldOffset')
+        foldOffset = config.FoldOffset;
+    end
+    if seeded
+        callerStream = RandStream.getGlobalStream();
+        callerState = callerStream.State;
+        restoreCaller = onCleanup(@() restoreStream(callerStream, callerState)); %#ok<NASGU>
+    end
 
     for fold = 1:f
         if ~any(active)
             break
+        end
+        if seeded
+            RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', ...
+                mod(double(config.Seed) + foldOffset + fold - 1, 4294967296)));
         end
         training = splits(fold).TrainIndices;
         test = splits(fold).TestIndices;
@@ -168,4 +184,9 @@ function output = componentPathTask(factory, candidate, components, X, y, splits
         identifiers(component) = string(problem.identifier);
         messages(component) = string(problem.message);
     end
+end
+
+function restoreStream(stream, state)
+    RandStream.setGlobalStream(stream);
+    stream.State = state;
 end

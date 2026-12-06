@@ -16,7 +16,8 @@ function result = randomSearch(factory, candidates, X, y, options)
     %   Options:
     %       NumCandidates    - number of candidates to evaluate (default
     %                        min(10, numel(CANDIDATES)))
-    %       Seed             - seed of the draw (default 2300)
+    %       Seed             - seed of the draw (default 2300); the folds of each
+    %                        candidate use gridSearch's default Seed (2300)
     %       Splits / FoldIDs - the CV design; exactly one is required
     %       Scoring          - "auto" (default: "rmse" for regressors, "accuracy"
     %                        for classifiers), a metric name, "model" or f(Y, YP)
