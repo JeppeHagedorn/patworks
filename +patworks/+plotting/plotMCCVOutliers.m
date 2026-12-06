@@ -99,7 +99,7 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
         ttl = options.Title;
     else
         ttl = sprintf('MCCV Outlier Triage Map (%d Splits, %.0f%% Train)', ...
-            mccv.NumResamples, 100*mccv.SampleFraction);
+            mccv.NumIterations, 100*mccv.TrainFraction);   % fields of every release
     end
     title(ax, ttl, 'FontName', S.FontName, 'FontSize', S.TitleFontSize, ...
         'FontWeight', 'bold', 'Interpreter', 'none');
