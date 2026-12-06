@@ -57,7 +57,7 @@ classdef LearnTransferSheetsTest < matlab.unittest.TestCase
                 testCase.verifyTrue(w.maps{k}.SourceProvided);
             end
             testCase.verifyTrue(w.top.SourceProvided);
-            testCase.verifySize(w.top.Loadings, [w.std1.NumVariables 3]);
+            testCase.verifySize(w.top.XLoadings, [w.std1.NumVariables 3]);
             testCase.verifySize(w.epo.VExternal, [w.std1.NumVariables 3]);
             testCase.verifyEqual(w.epo.MeanX, mean(w.primaryCal.X, 1), AbsTol=1e-12);
 
@@ -84,7 +84,7 @@ classdef LearnTransferSheetsTest < matlab.unittest.TestCase
                 [40 20 20]);
             testCase.verifyTrue(all(isfinite(corrected) & corrected > 0));
             testCase.verifyLessThan(corrected, metrics.UncorrectedRMSEP);
-            testCase.verifyEqual(metrics.DOPKernelWidth, 0.1);
+            testCase.verifyEqual(metrics.DOPKernelScale, 0.1);
             verifyResult(testCase, w, "cornTransferWithoutStandards", 3);
         end
 
@@ -152,7 +152,7 @@ function verifySameFit(testCase, first, second, parts)
     end
     if ismember("dop", parts)
         testCase.verifyEqual(second.dop.VirtualStandards, first.dop.VirtualStandards, AbsTol=tolerance);
-        testCase.verifyEqual(abs(second.dop.Loadings), abs(first.dop.Loadings), AbsTol=1e-8);
+        testCase.verifyEqual(abs(second.dop.XLoadings), abs(first.dop.XLoadings), AbsTol=1e-8);
     end
     if ismember("dipls", parts)
         testCase.verifyEqual(second.centring.Coef, first.centring.Coef, AbsTol=tolerance);

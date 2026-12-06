@@ -50,7 +50,10 @@ classdef ApiAliasTest < matlab.unittest.TestCase
             object = c.Make();
             testCase.verifyEqual(object.(c.Old), object.(c.New));
             testCase.verifyWarningFree(@() object.(c.Old));
-            info = findprop(object, c.Old);
+            % findprop is for handle objects; most of these are value classes.
+            classInfo = metaclass(object);
+            info = findobj(classInfo.PropertyList, 'Name', c.Old);
+            testCase.assertNumElements(info, 1);
             testCase.verifyTrue(info.Hidden && info.Dependent);
         end
 
@@ -319,7 +322,12 @@ classdef ApiAliasTest < matlab.unittest.TestCase
                 'PreprocessingInspector', @(a) patworks.inspector.PreprocessingInspector(ApiAliasTest.fittedSNV(), X, [], a{:})};
             for k = 1:size(inspectors, 1)
                 make = inspectors{k, 2};
-                cases.([inspectors{k, 1} '_XVal']) = ApiAliasTest.option(make, ...
+                withY = make;
+                if inspectors{k, 1} == "PLSInspector"
+                    % A PLS validation set needs its responses.
+                    withY = @(a) make([a, {'YValidation', y(1:3)}]);
+                end
+                cases.([inspectors{k, 1} '_XVal']) = ApiAliasTest.option(withY, ...
                     "XVal", "XValidation", X(1:3, :), X(4:6, :), @(o) o.Datasets.val.X);
                 cases.([inspectors{k, 1} '_YVal']) = ApiAliasTest.option( ...
                     @(a) make([{'XValidation', X(1:3, :)}, a]), ...
