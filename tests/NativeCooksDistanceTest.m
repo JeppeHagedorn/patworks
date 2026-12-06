@@ -101,7 +101,7 @@ classdef NativeCooksDistanceTest < matlab.unittest.TestCase
             testCase.verifyError(@()patworks.inspector.regressionInfluence(robust,X,Y), ...
                 'patworks:inspector:InfluenceUnsupported');
             testCase.verifyError(@()patworks.inspector.regressionInfluence(patworks.regression.MLR(),X,Y), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
         function perfectFitReportsUndefinedInsteadOfInventedZero(testCase)
             X=(-8:8)';Y=2+3*X;model=fit(patworks.regression.MLR(NJobs=1),X,Y);

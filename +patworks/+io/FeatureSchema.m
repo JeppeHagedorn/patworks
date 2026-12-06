@@ -108,7 +108,7 @@ classdef FeatureSchema < patworks.Transformer
     methods (Access=private)
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted','Fit the feature schema first.');
+                error('patworks:estimator:NotFitted','Fit the feature schema first.');
             end
         end
         function order=resolveOrder(obj,metadata)

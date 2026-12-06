@@ -14,7 +14,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
             testCase.verifyFalse(original.IsFitted);
             testCase.verifyEqual(original.NumParameters,3);
             testCase.verifyEmpty(original.Weights);
-            testCase.verifyError(@()original.transform(ones(2,12)),'patworks:NotFitted');
+            testCase.verifyError(@()original.transform(ones(2,12)),'patworks:estimator:NotFitted');
         end
         function exactEffectFamiliesHaveUnitWeightsAndIndependentCorrection(testCase,effectParameters)
             [X,future]=effectData(effectParameters);

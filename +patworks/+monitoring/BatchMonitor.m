@@ -175,10 +175,10 @@ classdef BatchMonitor
             end
             [X,~,options.Metadata]=patworks.internal.unwrapData(X,[],options.Metadata);
             mustBeFinite(X);
-            if ~obj.IsFitted, error('patworks:NotFitted','Fit the batch monitor first.'); end
+            if ~obj.IsFitted, error('patworks:estimator:NotFitted','Fit the batch monitor first.'); end
             X=patworks.internal.matrix(X); n=size(X,1);
             if size(X,2)~=obj.NumFeaturesIn
-                error('patworks:FeatureMismatch','Batch width differs from calibration.');
+                error('patworks:estimator:FeatureMismatch','Batch width differs from calibration.');
             end
             if ~isempty(obj.Schema), X=obj.Schema.transform(X,Metadata=options.Metadata); end
             if ~isempty(obj.Preprocessing), X=obj.Preprocessing.transform(X,Metadata=options.Metadata); end

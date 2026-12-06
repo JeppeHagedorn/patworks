@@ -67,7 +67,7 @@ classdef ScalingTest < matlab.unittest.TestCase
             model = patworks.preprocessing.ParetoScaler();
 
             testCase.verifyError(@() model.inverseTransform([1 2]), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
 
         function paretoInverseChecksWidth(testCase)
@@ -75,7 +75,7 @@ classdef ScalingTest < matlab.unittest.TestCase
             model = model.fit([1 2; 3 6]);
 
             testCase.verifyError(@() model.inverseTransform([1 2 3]), ...
-                'patworks:FeatureMismatch');
+                'patworks:estimator:FeatureMismatch');
         end
 
         function normUsesRequestedOrder(testCase, normCase)

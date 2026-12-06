@@ -255,13 +255,13 @@ classdef NativeMixturesTest < matlab.unittest.TestCase
         function predictorFeatureMismatchRejects(testCase)
             X=[(1:7).' sin((1:7).')];Y=2+X*[3;-2];
             model=fit(patworks.regression.MLR(),X,Y);
-            testCase.verifyError(@() predict(model,ones(2,3)),'patworks:FeatureMismatch');
+            testCase.verifyError(@() predict(model,ones(2,3)),'patworks:estimator:FeatureMismatch');
         end
         function nativeModelsRejectUnfittedPrediction(testCase)
-            testCase.verifyError(@() predict(patworks.regression.CLS(),ones(2,3)), 'patworks:NotFitted');
-            testCase.verifyError(@() predict(patworks.decomposition.MCR(),ones(2,3)), 'patworks:NotFitted');
-            testCase.verifyError(@() predict(patworks.regression.MLR(),ones(2,3)), 'patworks:NotFitted');
-            testCase.verifyError(@() predict(patworks.regression.PCR(),ones(2,3)), 'patworks:NotFitted');
+            testCase.verifyError(@() predict(patworks.regression.CLS(),ones(2,3)), 'patworks:estimator:NotFitted');
+            testCase.verifyError(@() predict(patworks.decomposition.MCR(),ones(2,3)), 'patworks:estimator:NotFitted');
+            testCase.verifyError(@() predict(patworks.regression.MLR(),ones(2,3)), 'patworks:estimator:NotFitted');
+            testCase.verifyError(@() predict(patworks.regression.PCR(),ones(2,3)), 'patworks:estimator:NotFitted');
         end
     end
     methods (Test,TestTags={'Parallel','PCT'})

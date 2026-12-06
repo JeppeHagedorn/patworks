@@ -202,11 +202,11 @@ classdef MCR
             %DIAGNOSTICS - Calculate held-out concentration and residual data
             X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the MCR model first.');
+                error('patworks:estimator:NotFitted', 'Fit the MCR model first.');
             end
             X = patworks.internal.matrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Spectral width must match calibration.');
+                error('patworks:estimator:FeatureMismatch', 'Spectral width must match calibration.');
             end
             [cmask, ~, ~] = constraints(obj, size(X, 2));
             [tol, limit, total] = solverSettings(obj);
@@ -236,7 +236,7 @@ classdef MCR
             end
             [X, C] = patworks.internal.unwrapData(X, C);
             if isempty(C)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:estimator:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.r2(C, obj.predict(X), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

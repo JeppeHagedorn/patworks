@@ -119,7 +119,7 @@ classdef MultiwayCPExpansionTest < matlab.unittest.TestCase
             fitted=template.fit(X);
             testCase.verifyFalse(template.IsFitted);
             testCase.verifyTrue(fitted.IsFitted);
-            testCase.verifyError(@() template.transform(X),'patworks:NotFitted');
+            testCase.verifyError(@() template.transform(X),'patworks:estimator:NotFitted');
         end
         function factorsAndCalibrationProjectionSurvivePersistence(testCase)
             [X,~,~,~]=rankOne();

@@ -166,14 +166,14 @@ classdef (Abstract) Transformer
                 names = []
             end
             if ~obj.IsFitted
-                error('patworks:NotFitted','Fit the transformer first.');
+                error('patworks:estimator:NotFitted','Fit the transformer first.');
             end
             if isempty(names)
                 names = "x"+string(0:obj.NumFeaturesIn-1);
             else
                 names = reshape(string(names),1,[]);
                 if numel(names) ~= obj.NumFeaturesIn
-                    error('patworks:FeatureMismatch', ...
+                    error('patworks:estimator:FeatureMismatch', ...
                         'Supply one label per original input variable.');
                 end
             end
@@ -202,11 +202,11 @@ classdef (Abstract) Transformer
         function X = validateTransformInput(obj, X)
             X = patworks.internal.matrix(X);
             if ~obj.IsFitted
-                error('patworks:NotFitted', ...
+                error('patworks:estimator:NotFitted', ...
                     'Call fit or fitTransform and retain the returned object.');
             end
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', ...
+                error('patworks:estimator:FeatureMismatch', ...
                     'Expected %d variables, received %d.', ...
                     obj.NumFeaturesIn, size(X, 2));
             end

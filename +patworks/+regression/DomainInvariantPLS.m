@@ -159,11 +159,11 @@ classdef DomainInvariantPLS
             end
             [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the transfer model first.');
+                error('patworks:estimator:NotFitted', 'Fit the transfer model first.');
             end
             X = patworks.internal.matrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Input feature count changed.');
+                error('patworks:estimator:FeatureMismatch', 'Input feature count changed.');
             end
             if ~isempty(obj.FeatureSchema)
                 X = obj.FeatureSchema.transform(X, Metadata=options.Metadata);

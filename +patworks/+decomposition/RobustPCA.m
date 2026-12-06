@@ -232,6 +232,6 @@ end
 
 function requireFitted(obj)
     if ~obj.IsFitted
-        error('patworks:NotFitted', 'Fit the robust PCA model first.');
+        error('patworks:estimator:NotFitted', 'Fit the robust PCA model first.');
     end
 end

@@ -176,7 +176,7 @@ classdef CLS
                 end
                 S = patworks.internal.matrix(obj.PureSpectra);
                 if size(S, 2) ~= size(X, 2)
-                    error('patworks:FeatureMismatch', ...
+                    error('patworks:estimator:FeatureMismatch', ...
                         'Pure spectra must match the measured variable width.');
                 end
                 if constrainedS && any(S < 0, 'all')
@@ -253,11 +253,11 @@ classdef CLS
             end
             [X, C_ref, options.Metadata] = patworks.internal.unwrapData(X, C_ref, options.Metadata, obj.NumComponents);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the CLS model first.');
+                error('patworks:estimator:NotFitted', 'Fit the CLS model first.');
             end
             X = patworks.internal.matrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Spectral width must match calibration.');
+                error('patworks:estimator:FeatureMismatch', 'Spectral width must match calibration.');
             end
             if ~isempty(obj.FeatureSchema)
                 X = obj.FeatureSchema.transform(X, Metadata=options.Metadata);
@@ -352,7 +352,7 @@ classdef CLS
             end
             [X, C, metadata] = patworks.internal.unwrapData(X, C, options.Metadata, obj.NumComponents);
             if isempty(C)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(C, obj.predict(X, Metadata=metadata), ...

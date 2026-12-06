@@ -167,11 +167,11 @@ classdef SIMCA
             %DIAGNOSTICS - Return Q, T2 and open-set class membership
             X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit SIMCA before prediction.');
+                error('patworks:estimator:NotFitted', 'Fit SIMCA before prediction.');
             end
             X = patworks.internal.matrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Predictor width differs from fitted SIMCA.');
+                error('patworks:estimator:FeatureMismatch', 'Predictor width differs from fitted SIMCA.');
             end
 
             count = numel(obj.ClassModels);
@@ -226,7 +226,7 @@ classdef SIMCA
             y = patworks.internal.dataResponses(obj, X, y);
             [X, y] = patworks.internal.unwrapData(X, y);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:estimator:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.accuracy(string(y(:)), string(obj.predict(X)), ...
                 SampleWeights=options.SampleWeights);

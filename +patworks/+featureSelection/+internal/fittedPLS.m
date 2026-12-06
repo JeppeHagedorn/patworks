@@ -6,7 +6,7 @@ function estimator = fittedPLS(model)
             'Supply a native PLS, PLSDA, or a Pipeline ending with one.');
     end
     if ~model.IsFitted
-        error('patworks:NotFitted','Fit the supplied model before constructing the selector.');
+        error('patworks:estimator:NotFitted','Fit the supplied model before constructing the selector.');
     end
     estimator = model;
     if isa(model,'patworks.Pipeline')
@@ -17,6 +17,6 @@ function estimator = fittedPLS(model)
             'The final pipeline step must be native PLS or PLSDA.');
     end
     if ~estimator.IsFitted
-        error('patworks:NotFitted','Fit the supplied PLS estimator first.');
+        error('patworks:estimator:NotFitted','Fit the supplied PLS estimator first.');
     end
 end

@@ -77,7 +77,7 @@ classdef ModelSelectionTest < matlab.unittest.TestCase
             constructor = str2func("patworks.featureSelection."+selection.Name);
             model = patworks.regression.PLS;
 
-            testCase.verifyError(@() constructor(model),'patworks:NotFitted');
+            testCase.verifyError(@() constructor(model),'patworks:estimator:NotFitted');
         end
 
         function rejectsUnsupportedModelsAtConstruction(testCase,selection)
@@ -103,9 +103,9 @@ classdef ModelSelectionTest < matlab.unittest.TestCase
             template = constructor(model);
 
             testCase.verifyError(@() template.fit(ones(3,3)), ...
-                'patworks:FeatureMismatch');
+                'patworks:estimator:FeatureMismatch');
             testCase.verifyError(@() template.transform(X), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
 
         function infiniteThresholdSelectsNoFeatures(testCase,selection)

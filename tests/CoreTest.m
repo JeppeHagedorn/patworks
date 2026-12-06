@@ -2,7 +2,7 @@ classdef CoreTest < matlab.unittest.TestCase
     methods (Test)
         function requiresFitting(testCase)
             step = patworks.preprocessing.RangeNormalizer();
-            testCase.verifyError(@() step.transform([1 2 3]), 'patworks:NotFitted');
+            testCase.verifyError(@() step.transform([1 2 3]), 'patworks:estimator:NotFitted');
         end
 
         function preservesTemplateByValue(testCase)
@@ -14,7 +14,7 @@ classdef CoreTest < matlab.unittest.TestCase
 
         function rejectsChangedFeatureCount(testCase)
             fitted = fit(patworks.preprocessing.StandardScaler(), [1 2;3 6]);
-            testCase.verifyError(@() fitted.transform([1 2 3]), 'patworks:FeatureMismatch');
+            testCase.verifyError(@() fitted.transform([1 2 3]), 'patworks:estimator:FeatureMismatch');
         end
 
         function rejectsTensor(testCase)
@@ -61,7 +61,7 @@ classdef CoreTest < matlab.unittest.TestCase
         end
 
         function rejectsInvalidPipelineEntry(testCase)
-            testCase.verifyError(@() patworks.Pipeline({42}), 'patworks:InvalidStep');
+            testCase.verifyError(@() patworks.Pipeline({42}), 'patworks:pipeline:InvalidStep');
         end
 
         function minMaxActsOnEachSpectrum(testCase)

@@ -132,7 +132,7 @@ classdef InfluenceExplorer < handle
                 end
                 X=patworks.internal.matrix(matrices{index});
                 if size(X,2)~=size(Xcal,2)
-                    error('patworks:FeatureMismatch','All cohorts need the same input feature width.');
+                    error('patworks:estimator:FeatureMismatch','All cohorts need the same input feature width.');
                 end
                 cohort=makeCohort(estimator,prefix,X,lower(names(index)), ...
                     metadata{index},options.XAxis,ids{index},originals{index}, ...

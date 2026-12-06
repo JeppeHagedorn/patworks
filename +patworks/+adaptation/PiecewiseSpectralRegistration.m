@@ -118,14 +118,14 @@ classdef PiecewiseSpectralRegistration < patworks.Transformer
 
         function names = getFeatureNamesOut(obj,~)
             %getFeatureNamesOut - Return the fitted names on common support
-            if ~obj.IsFitted, error('patworks:NotFitted','Fit the registration first.'); end
+            if ~obj.IsFitted, error('patworks:estimator:NotFitted','Fit the registration first.'); end
             names = obj.Schema.getFeatureNamesOut();
             names = names(obj.Support);
         end
 
         function metadata = transformMetadata(obj,metadata)
             %transformMetadata - Propagate the supported axis, names and units
-            if ~obj.IsFitted, error('patworks:NotFitted','Fit the registration first.'); end
+            if ~obj.IsFitted, error('patworks:estimator:NotFitted','Fit the registration first.'); end
             metadata = obj.Schema.transformMetadata(metadata);
             metadata.XAxis = obj.OutputAxis;
             metadata.FeatureNames = obj.getFeatureNamesOut();

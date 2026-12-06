@@ -94,7 +94,7 @@ classdef (Abstract) ModelResiduals
             if options.Validate
                 X = patworks.internal.matrix(X);
                 if size(X, 2) ~= obj.NumFeaturesIn
-                    error('patworks:FeatureMismatch', ...
+                    error('patworks:estimator:FeatureMismatch', ...
                         'Expected %d raw variables, received %d.', ...
                         obj.NumFeaturesIn, size(X, 2));
                 end
@@ -142,7 +142,7 @@ classdef (Abstract) ModelResiduals
     methods (Access = protected)
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', ...
+                error('patworks:estimator:NotFitted', ...
                     'Fit the detector and retain the returned value first.');
             end
         end

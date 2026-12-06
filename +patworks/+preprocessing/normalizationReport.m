@@ -61,7 +61,7 @@ function [report, Y] = normalizationReport(fitted, X, options)
 
     [fitted, X, meta] = resolveNormalizerStep(fitted, X, options.Step, options.Metadata);
     if ~ismatrix(X) || issparse(X) || size(X, 2) ~= fitted.NumFeaturesIn
-        error('patworks:FeatureMismatch', ...
+        error('patworks:estimator:FeatureMismatch', ...
             'Supply a full scans-by-bands matrix matching the fitted width.');
     end
 
@@ -113,7 +113,7 @@ function [fitted, X, meta] = resolveNormalizerStep(fitted, X, step, meta)
         if step > 1
             [X, meta] = fitted.transformThrough(X, step - 1, Metadata=meta);
         elseif ~fitted.IsFitted
-            error('patworks:NotFitted', 'Fit the pipeline before inspecting it.');
+            error('patworks:estimator:NotFitted', 'Fit the pipeline before inspecting it.');
         end
         fitted = fitted.Steps{step};
     elseif step ~= 0
@@ -125,7 +125,7 @@ function [fitted, X, meta] = resolveNormalizerStep(fitted, X, step, meta)
             'Select a transformer that divides each spectrum by a scalar.');
     end
     if ~fitted.IsFitted
-        error('patworks:NotFitted', 'Fit the normalization transformer first.');
+        error('patworks:estimator:NotFitted', 'Fit the normalization transformer first.');
     end
 end
 

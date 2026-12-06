@@ -209,7 +209,7 @@ classdef XAxisInterpolator < patworks.Transformer
 
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', ...
+                error('patworks:estimator:NotFitted', ...
                     'Fit the interpolator before requesting output metadata.');
             end
         end

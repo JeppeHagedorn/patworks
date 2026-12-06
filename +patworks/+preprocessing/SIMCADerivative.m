@@ -62,7 +62,7 @@ classdef SIMCADerivative < patworks.Transformer
                     elseif ismatrix(value) && size(value, 2) == obj.NumFeaturesIn
                         metadata.(field) = value(:, obj.OutputIndices);
                     else
-                        error('patworks:FeatureMismatch', ...
+                        error('patworks:estimator:FeatureMismatch', ...
                             'Feature metadata must match the fitted input width.');
                     end
                 end
@@ -88,7 +88,7 @@ classdef SIMCADerivative < patworks.Transformer
                 names = reshape(string(names), 1, []);
             end
             if numel(names) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', ...
+                error('patworks:estimator:FeatureMismatch', ...
                     'Supply one name per original variable.');
             end
             names = names(obj.OutputIndices);
@@ -129,7 +129,7 @@ classdef SIMCADerivative < patworks.Transformer
     methods (Access = private)
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', ...
+                error('patworks:estimator:NotFitted', ...
                     'Fit the derivative transformer first.');
             end
         end

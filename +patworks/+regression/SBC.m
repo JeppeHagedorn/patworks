@@ -248,11 +248,11 @@ classdef SBC
             end
             X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit noise calibration before prediction.');
+                error('patworks:estimator:NotFitted', 'Fit noise calibration before prediction.');
             end
             X = patworks.internal.matrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Input width differs from the calibrated noise block.');
+                error('patworks:estimator:FeatureMismatch', 'Input width differs from the calibrated noise block.');
             end
             [prediction, execution] = patworks.regression.internal.linearPredict( ...
                 X - obj.NoiseMean, obj.Coef, obj.ConcentrationOffset, obj.NJobs);
@@ -290,7 +290,7 @@ classdef SBC
             end
             [X, y] = patworks.internal.unwrapData(X, y, struct(), 1);
             if isempty(y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(y, obj.predict(X), SampleWeights=options.SampleWeights);

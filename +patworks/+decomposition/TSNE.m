@@ -123,7 +123,7 @@ classdef TSNE < patworks.Transformer
                 Y {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
             end
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit t-SNE first.');
+                error('patworks:estimator:NotFitted', 'Fit t-SNE first.');
             end
             if ~ismatrix(Y) || ~isequal(size(Y), size(obj.Embedding))
                 error('patworks:decomposition:EmbeddingSize', ...

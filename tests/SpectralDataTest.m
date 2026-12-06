@@ -151,7 +151,7 @@ classdef SpectralDataTest < matlab.unittest.TestCase
             testCase.verifyClass(partial, 'double');
             testCase.verifyEqual(metadata.XAxis, d.Axis);
             testCase.verifyError(@() reference.score(patworks.SpectralData(d.X)), ...
-                'patworks:MissingResponses');
+                'patworks:estimator:MissingResponses');
         end
 
         function studiesLoadWithRolesAndMetadata(testCase)

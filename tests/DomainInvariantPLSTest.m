@@ -103,7 +103,7 @@ classdef DomainInvariantPLSTest < matlab.unittest.TestCase
         function rejectsIncompatibleInputs(t)
             [x,y,z] = calibration();
             spec = patworks.regression.DomainInvariantPLS();
-            t.verifyError(@()spec.predict(x),'patworks:NotFitted');
+            t.verifyError(@()spec.predict(x),'patworks:estimator:NotFitted');
             t.verifyError(@()spec.fit(x,y),'patworks:regression:TransferTarget');
             t.verifyError(@()spec.fit(x,y,z(1,:)),'patworks:regression:TransferData');
             t.verifyError(@()spec.fit(x,y,z(:,1:3)),'patworks:regression:TransferData');

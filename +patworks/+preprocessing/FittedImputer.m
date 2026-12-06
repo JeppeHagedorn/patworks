@@ -90,11 +90,11 @@ classdef FittedImputer < patworks.Transformer
             end
             [X, ~, metadata, source] = patworks.internal.unwrapData(X, [], options.Metadata);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the imputer first.');
+                error('patworks:estimator:NotFitted', 'Fit the imputer first.');
             end
             X = patworks.preprocessing.internal.missingMatrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', ...
+                error('patworks:estimator:FeatureMismatch', ...
                     'Input width must match the calibrated imputer.');
             end
             Y = obj.transformCore(X);

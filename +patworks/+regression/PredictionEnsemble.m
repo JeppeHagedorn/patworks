@@ -129,7 +129,7 @@ classdef PredictionEnsemble
             [X, y, options.Metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             mustBeFinite(X);
             if isempty(y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             mustBeNumeric(y);
@@ -198,11 +198,11 @@ classdef PredictionEnsemble
             [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             mustBeFinite(X);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the ensemble and retain the returned value.');
+                error('patworks:estimator:NotFitted', 'Fit the ensemble and retain the returned value.');
             end
             X = patworks.internal.matrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Input must retain the original fitted variable count.');
+                error('patworks:estimator:FeatureMismatch', 'Input must retain the original fitted variable count.');
             end
             n = size(X, 1);
             memberCount = numel(obj.FittedMembers);
@@ -245,7 +245,7 @@ classdef PredictionEnsemble
             end
             [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumResponses);
             if isempty(y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X, Metadata=metadata);

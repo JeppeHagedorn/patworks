@@ -95,9 +95,9 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
         end
         function unfittedAndWrongWidthReject(testCase)
             original=patworks.decomposition.UMAP(NumNeighbors=5,MaxEpochs=10,NJobs=1);
-            testCase.verifyError(@() original.transform(ones(2,4)),'patworks:NotFitted');
+            testCase.verifyError(@() original.transform(ones(2,4)),'patworks:estimator:NotFitted');
             fitted=original.fit(embeddingData());
-            testCase.verifyError(@() fitted.transform(ones(2,3)),'patworks:FeatureMismatch');
+            testCase.verifyError(@() fitted.transform(ones(2,3)),'patworks:estimator:FeatureMismatch');
         end
         function umapRetainsSmallDistancesAcrossWidelySeparatedClusters(testCase)
             X=[0;1;2;1e9;1e9+1;1e9+2];

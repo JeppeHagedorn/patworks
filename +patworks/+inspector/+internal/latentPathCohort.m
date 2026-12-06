@@ -5,7 +5,7 @@ function cohort=latentPathCohort(X,geometry)
     %
     %   See also latentPathGeometry, patworks.inspector.latentDiagnostics
     if size(X,2)~=geometry.NumFeaturesIn
-        error('patworks:FeatureMismatch','The fitted latent model needs its calibrated feature width.');
+        error('patworks:estimator:FeatureMismatch','The fitted latent model needs its calibrated feature width.');
     end
     count=geometry.NumRequestedComponents;stable=geometry.NumStableComponents;
     n=size(X,1);q=NaN(n,count);t2=q;increments=q;scores=q;

@@ -147,7 +147,7 @@ classdef RotatedPCA < patworks.Transformer
                     'Supply a fitted native PCA or RotatedPCA.');
             end
             if ~base.IsFitted
-                error('patworks:NotFitted', 'Fit PCA before rotation.');
+                error('patworks:estimator:NotFitted', 'Fit PCA before rotation.');
             end
             if isprop(base, 'Whiten') && base.Whiten
                 error('patworks:decomposition:RotationWhitening', ...
@@ -205,7 +205,7 @@ classdef RotatedPCA < patworks.Transformer
 
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the latent model first.');
+                error('patworks:estimator:NotFitted', 'Fit the latent model first.');
             end
         end
 

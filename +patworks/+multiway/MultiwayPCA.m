@@ -135,7 +135,7 @@ classdef MultiwayPCA
 
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the tensor model first.');
+                error('patworks:estimator:NotFitted', 'Fit the tensor model first.');
             end
         end
     end

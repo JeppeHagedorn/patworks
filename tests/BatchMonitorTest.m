@@ -77,7 +77,7 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
         end
         function stochasticPrefixesAndUnfittedUseAreRejected(testCase)
             monitor=patworks.monitoring.BatchMonitor();
-            testCase.verifyError(@() monitor.compare(data()),'patworks:NotFitted');
+            testCase.verifyError(@() monitor.compare(data()),'patworks:estimator:NotFitted');
             testCase.verifyError(@() patworks.monitoring.BatchMonitor( ...
                 Preprocessing=patworks.augmentation.AddNoise(Seed=1)), ...
                 'patworks:monitoring:StochasticPrefix');

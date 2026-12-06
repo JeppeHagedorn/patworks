@@ -134,7 +134,7 @@ classdef TensorOps
             if nargin < 2
                 modelLabel = 'tensor';
             end
-            error('patworks:NotFitted', 'Fit and retain the %s model first.', modelLabel);
+            error('patworks:estimator:NotFitted', 'Fit and retain the %s model first.', modelLabel);
         end
 
         function diagnostics = diagnostics(X, reconstruction, scores, sampleMode, count)

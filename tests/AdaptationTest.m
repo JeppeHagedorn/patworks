@@ -339,7 +339,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
             template = patworks.adaptation.MetadataFunctionTransformer( ...
                 Func=@(X) X, Validate=false);
 
-            testCase.verifyError(@() template.transform('raw input'), 'patworks:NotFitted');
+            testCase.verifyError(@() template.transform('raw input'), 'patworks:estimator:NotFitted');
         end
 
         function ordinaryTransformerDoesNotValidateCallableOutput(testCase)

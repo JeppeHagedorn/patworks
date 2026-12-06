@@ -142,7 +142,7 @@ classdef ScatterTest < matlab.unittest.TestCase
             testCase.verifyFalse(original.IsFitted);
             testCase.verifyTrue(fitted.IsFitted);
             testCase.verifyError(@() original.transform([1 2 3]), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
     end
 end

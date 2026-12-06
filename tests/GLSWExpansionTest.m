@@ -100,7 +100,7 @@ classdef GLSWExpansionTest < matlab.unittest.TestCase
             fitted = fit(patworks.preprocessing.GLSW(), ...
                 [-2 1;0 0;2 -1]);
             testCase.verifyError(@() fitted.transform(ones(2,3)), ...
-                'patworks:FeatureMismatch');
+                'patworks:estimator:FeatureMismatch');
         end
     end
     methods (Test)

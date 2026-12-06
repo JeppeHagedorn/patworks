@@ -66,7 +66,7 @@ classdef MatlabEstimatorTest < matlab.unittest.TestCase
         function rejectsPredictionBeforeFit(testCase)
             model = patworks.compose.MatlabEstimator();
             testCase.verifyError(@() model.predict(ones(3,2)), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
 
         function availabilityExplainsOptionalDependency(testCase)
@@ -166,7 +166,7 @@ classdef MatlabEstimatorTest < matlab.unittest.TestCase
             [X,y] = modelData(family.Task);
             fitted = makeModel(family).fit(X,y);
             testCase.verifyError(@() fitted.predict(X(:,1:2)), ...
-                'patworks:FeatureMismatch');
+                'patworks:estimator:FeatureMismatch');
         end
 
         function classificationPreservesLabelTypes(testCase,classifier,labelType)

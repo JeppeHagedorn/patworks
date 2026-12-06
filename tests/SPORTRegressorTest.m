@@ -108,7 +108,7 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
             m = patworks.regression.SPORT({[]},NumComponents=6);
             t.verifyError(@()m.fit(x,y),'patworks:regression:TooManyComponents');
             t.verifyError(@()m.fit(x,[y,y]),'patworks:regression:ResponseSize');
-            t.verifyError(@()m.predict(x),'patworks:NotFitted');
+            t.verifyError(@()m.predict(x),'patworks:estimator:NotFitted');
         end
     end
 end

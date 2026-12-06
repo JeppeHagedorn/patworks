@@ -187,7 +187,7 @@ classdef PLSDA < patworks.regression.PLS
             [X, y] = patworks.internal.unwrapData(X, y);
             mustBeFinite(X);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:estimator:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             predicted = obj.predict(X);
             y = validateLabels(y, numel(predicted));

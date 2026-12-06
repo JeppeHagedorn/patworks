@@ -124,7 +124,7 @@ classdef HuberPLS < patworks.Transformer
             end
             [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumResponses);
             if isempty(y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             predicted = obj.predict(X);

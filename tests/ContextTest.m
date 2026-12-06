@@ -30,7 +30,7 @@ classdef ContextTest < matlab.unittest.TestCase
 
         function predictionRequiresAFinalPredictor(testCase)
             fitted = fit(patworks.Pipeline({patworks.preprocessing.RangeNormalizer()}),[1 2]);
-            testCase.verifyError(@() fitted.predict([3 4]),'patworks:NoPredictor');
+            testCase.verifyError(@() fitted.predict([3 4]),'patworks:pipeline:NoPredictor');
         end
 
         function legacyTransformersCanIgnoreSupervisedContext(testCase)
@@ -52,9 +52,9 @@ classdef ContextTest < matlab.unittest.TestCase
             first = fit(patworks.preprocessing.IndexSelector(Features=[1 3]),ones(2,3));
             second = fit(patworks.preprocessing.StandardScaler(),[1 2 3;4 5 6]);
             testCase.verifyError(@() patworks.Pipeline.fromFittedSteps( ...
-                {patworks.preprocessing.StandardScaler()}),'patworks:NotFitted');
+                {patworks.preprocessing.StandardScaler()}),'patworks:estimator:NotFitted');
             testCase.verifyError(@() patworks.Pipeline.fromFittedSteps( ...
-                {first,second}),'patworks:FeatureMismatch');
+                {first,second}),'patworks:estimator:FeatureMismatch');
         end
 
         function pipelineScoreAppliesPreprocessingBeforeTheModel(testCase)
@@ -76,8 +76,8 @@ classdef ContextTest < matlab.unittest.TestCase
             pipeline = fit(patworks.Pipeline({ ...
                 patworks.preprocessing.StandardScaler(WithStd=false),detector}),X);
             testCase.verifyEqual(pipeline.predict(X),expected.predict(centered));
-            testCase.verifyError(@() pipeline.transform(X),'patworks:NoTransform');
-            testCase.verifyError(@() pipeline.fitTransform(X),'patworks:NoTransform');
+            testCase.verifyError(@() pipeline.transform(X),'patworks:pipeline:NoTransform');
+            testCase.verifyError(@() pipeline.fitTransform(X),'patworks:pipeline:NoTransform');
         end
     end
 end

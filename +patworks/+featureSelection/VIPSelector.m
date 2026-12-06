@@ -62,7 +62,7 @@ classdef VIPSelector < patworks.featureSelection.internal.Selector
         function obj = fitCore(obj,X)
             model = obj.Estimator;
             if size(X,2)~=model.NumFeaturesIn
-                error('patworks:FeatureMismatch','X must have the final PLS model predictor width.');
+                error('patworks:estimator:FeatureMismatch','X must have the final PLS model predictor width.');
             end
             responseSS = vecnorm(double(model.YLoadings),2,1).^2;
             scoreSS = vecnorm(double(model.XScores),2,1).^2;

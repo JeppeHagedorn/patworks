@@ -152,7 +152,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
             [X,Y]=rankOneFixture();
             blank=patworks.multiway.NPLS(NumComponents=1,SampleMode=3);
             fitted=blank.fit(X,Y);
-            testCase.verifyError(@()blank.predict(X),'patworks:NotFitted');
+            testCase.verifyError(@()blank.predict(X),'patworks:estimator:NotFitted');
             testCase.verifyError(@()blank.fit(X,Y(1:3,:)),'patworks:multiway:Responses');
             testCase.verifyError(@()blank.fit(X,NaN(18,1)),'patworks:multiway:Responses');
             testCase.verifyError(@()blank.fit(ones(size(X)),Y),'patworks:multiway:DegenerateTensor');

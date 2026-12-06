@@ -163,7 +163,7 @@ classdef MultiBlockRegressor
         function [matrix, ids] = transform(obj, blocks)
             %TRANSFORM - Align and concatenate fitted block transformations
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the multiblock regressor first.');
+                error('patworks:estimator:NotFitted', 'Fit the multiblock regressor first.');
             end
             [inputNames, ~] = validateBlocks(blocks);
             if ~isempty(setxor(inputNames, obj.BlockNames))

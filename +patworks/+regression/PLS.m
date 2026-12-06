@@ -243,7 +243,7 @@ classdef PLS < patworks.Transformer
             [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumResponses);
             mustBeFinite(X);
             if isempty(y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X);
@@ -335,7 +335,7 @@ classdef PLS < patworks.Transformer
 
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', ...
+                error('patworks:estimator:NotFitted', ...
                     'Fit the model and retain its returned value first.');
             end
         end

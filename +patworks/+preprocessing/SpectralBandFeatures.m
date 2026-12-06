@@ -106,7 +106,7 @@ classdef SpectralBandFeatures < patworks.Transformer
         function names = getFeatureNamesOut(obj, ~)
             %getFeatureNamesOut - Return the fitted band and measure names
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the band features first.');
+                error('patworks:estimator:NotFitted', 'Fit the band features first.');
             end
             names = obj.OutputNames;
         end
@@ -114,7 +114,7 @@ classdef SpectralBandFeatures < patworks.Transformer
         function metadata = transformMetadata(obj, metadata)
             %transformMetadata - Replace spectral coordinates with named features
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the band features first.');
+                error('patworks:estimator:NotFitted', 'Fit the band features first.');
             end
             metadata = obj.Schema.transformMetadata(metadata);
             metadata = rmfield(metadata, {'XAxis', 'XAxisUnits'});

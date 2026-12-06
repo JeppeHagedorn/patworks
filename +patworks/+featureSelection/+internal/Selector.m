@@ -27,7 +27,7 @@ classdef (Abstract) Selector < patworks.Transformer
             end
             requireFitted(obj);
             if ~ismatrix(Y) || issparse(Y) || size(Y, 1) < 1 || size(Y, 2) ~= obj.NumFeaturesOut
-                error('patworks:FeatureMismatch', ...
+                error('patworks:estimator:FeatureMismatch', ...
                     'Input must have the selected feature count.');
             end
             X = zeros(size(Y, 1), obj.NumFeaturesIn);
@@ -46,7 +46,7 @@ classdef (Abstract) Selector < patworks.Transformer
             else
                 names = reshape(string(names), 1, []);
                 if numel(names) ~= obj.NumFeaturesIn
-                    error('patworks:FeatureMismatch', ...
+                    error('patworks:estimator:FeatureMismatch', ...
                         'Supply one label per original variable.');
                 end
             end
@@ -93,7 +93,7 @@ end
 
 function requireFitted(obj)
     if ~obj.IsFitted
-        error('patworks:NotFitted', ...
+        error('patworks:estimator:NotFitted', ...
             'Fit the selector and retain the returned value.');
     end
 end
@@ -104,7 +104,7 @@ function selected = selectValues(values, mask)
     elseif ismatrix(values) && size(values, 2) == numel(mask)
         selected = values(:, mask);
     else
-        error('patworks:FeatureMismatch', ...
+        error('patworks:estimator:FeatureMismatch', ...
             'Metadata must align with the original feature width.');
     end
 end

@@ -129,7 +129,7 @@ classdef CoreReviewFixesTest < matlab.unittest.TestCase
             unassayed = patworks.SpectralData(d.X, Axis=d.Axis, Y=NaN(d.NumSamples, 1));
             data = diagnostics(model, unassayed);
             testCase.verifyEmpty(data.Residuals);
-            testCase.verifyError(@() score(model, unassayed), 'patworks:MissingResponses');
+            testCase.verifyError(@() score(model, unassayed), 'patworks:estimator:MissingResponses');
             data = diagnostics(model, d);
             testCase.verifyNotEmpty(data.Metrics);
         end

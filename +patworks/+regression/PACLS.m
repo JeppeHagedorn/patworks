@@ -167,7 +167,7 @@ classdef PACLS
                 if ~isempty(X)
                     X = patworks.internal.matrix(X);
                     if size(X, 2) ~= size(K, 2)
-                        error('patworks:FeatureMismatch', ...
+                        error('patworks:estimator:FeatureMismatch', ...
                             'Pure spectra must match the measured variable width.');
                     end
                     if ~isempty(C)
@@ -279,11 +279,11 @@ classdef PACLS
             end
             [X, C_ref] = patworks.internal.unwrapData(X, C_ref, options.Metadata, obj.NumComponents);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the PACLS model first.');
+                error('patworks:estimator:NotFitted', 'Fit the PACLS model first.');
             end
             X = patworks.internal.matrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Spectral width must match calibration.');
+                error('patworks:estimator:FeatureMismatch', 'Spectral width must match calibration.');
             end
             library = [obj.Spectra; obj.AugmentationSpectra];
             projection = obj.Projection;
@@ -320,7 +320,7 @@ classdef PACLS
             end
             [X, C, metadata] = patworks.internal.unwrapData(X, C, options.Metadata, obj.NumComponents);
             if isempty(C)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(C, obj.predict(X, Metadata=metadata), ...
@@ -335,7 +335,7 @@ function P = shapes(P, p)
         P = reshape(P, 1, []);
     end
     if size(P, 2) ~= p
-        error('patworks:FeatureMismatch', 'Augmentation shapes must match the spectral width.');
+        error('patworks:estimator:FeatureMismatch', 'Augmentation shapes must match the spectral width.');
     end
 end
 

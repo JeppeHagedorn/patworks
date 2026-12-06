@@ -234,7 +234,7 @@ classdef OutliersTest < matlab.unittest.TestCase
             testCase.verifyEqual(detector.scoreSamples(X), ...
                 detector.predictResiduals(X,Validate=false),AbsTol=eps);
             testCase.verifyError(@() detector.predict(ones(3,3)), ...
-                'patworks:FeatureMismatch');
+                'patworks:estimator:FeatureMismatch');
         end
 
         function requiresAnAlreadyFittedUnderlyingModel(testCase)
@@ -242,7 +242,7 @@ classdef OutliersTest < matlab.unittest.TestCase
                 patworks.decomposition.PCA(NumComponents=1));
 
             testCase.verifyError(@() detector.fit(ones(4,2)), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
     end
 

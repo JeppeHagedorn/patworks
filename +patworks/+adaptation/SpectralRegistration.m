@@ -104,7 +104,7 @@ classdef SpectralRegistration < patworks.Transformer
         function names=getFeatureNamesOut(obj,~)
             %getFeatureNamesOut - Return labels for retained output channels
             %   NAMES = getFeatureNamesOut(OBJ) follows the original axis.
-            if ~obj.IsFitted, error('patworks:NotFitted','Fit registration first.'); end
+            if ~obj.IsFitted, error('patworks:estimator:NotFitted','Fit registration first.'); end
             names=obj.OutputNames;
         end
     end
@@ -144,7 +144,7 @@ classdef SpectralRegistration < patworks.Transformer
     end
     methods (Access=private)
         function checkMetadata(obj,metadata)
-            if ~obj.IsFitted, error('patworks:NotFitted','Fit registration first.'); end
+            if ~obj.IsFitted, error('patworks:estimator:NotFitted','Fit registration first.'); end
             [axis,units]=context(metadata,obj.NumFeaturesIn);
             if ~isequal(axis,obj.InputAxis)
                 error('patworks:adaptation:RegistrationAxis', ...

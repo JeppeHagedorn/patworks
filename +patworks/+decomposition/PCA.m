@@ -271,7 +271,7 @@ classdef PCA < patworks.Transformer
 
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', ...
+                error('patworks:estimator:NotFitted', ...
                     'Fit the PCA model and retain its returned value first.');
             end
         end

@@ -177,12 +177,12 @@ classdef MatlabEstimator
             X = patworks.internal.unwrapData(X);
             mustBeFinite(X);
             if ~obj.IsFitted
-                error('patworks:NotFitted','Fit and retain the model first.');
+                error('patworks:estimator:NotFitted','Fit and retain the model first.');
             end
             requireToolbox();
             X = patworks.internal.matrix(X);
             if size(X,2)~=obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', ...
+                error('patworks:estimator:FeatureMismatch', ...
                     'Prediction input must have the fitted predictor width.');
             end
             scores = [];
@@ -214,7 +214,7 @@ classdef MatlabEstimator
             [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             mustBeFinite(X);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:estimator:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             prediction = obj.predict(X,Metadata=metadata);
             if obj.Task=="regression"

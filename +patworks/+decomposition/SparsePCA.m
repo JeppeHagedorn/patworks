@@ -276,7 +276,7 @@ classdef SparsePCA < patworks.Transformer
 
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the latent model first.');
+                error('patworks:estimator:NotFitted', 'Fit the latent model first.');
             end
         end
 

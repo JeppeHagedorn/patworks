@@ -77,7 +77,7 @@ classdef (Abstract) LinearRegressor
             end
             [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumResponses);
             if isempty(Y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(Y, obj.predict(X), ...
@@ -127,11 +127,11 @@ classdef (Abstract) LinearRegressor
 
         function X = validatePredictors(obj, X)
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the regression model first.');
+                error('patworks:estimator:NotFitted', 'Fit the regression model first.');
             end
             X = patworks.internal.matrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Predictor width must match calibration.');
+                error('patworks:estimator:FeatureMismatch', 'Predictor width must match calibration.');
             end
         end
     end

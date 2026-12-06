@@ -197,10 +197,10 @@ classdef NativeLatentDiagnosticsTest < matlab.unittest.TestCase
         end
         function invalidRequestsAndPrematureUseAreRejected(testCase)
             [X,Q]=diagonalFixture();model=patworks.decomposition.PCA(NumComponents=3).fit(X);
-            testCase.verifyError(@()patworks.inspector.latentDiagnostics(patworks.decomposition.PCA(),X),'patworks:NotFitted');
+            testCase.verifyError(@()patworks.inspector.latentDiagnostics(patworks.decomposition.PCA(),X),'patworks:estimator:NotFitted');
             testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X,Components=[1 1]),'patworks:inspector:InvalidComponent');
             testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X,Components=4),'patworks:inspector:InvalidComponent');
-            testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X,XTest=Q(:,1:2)),'patworks:FeatureMismatch');
+            testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X,XTest=Q(:,1:2)),'patworks:estimator:FeatureMismatch');
         end
     end
 end

@@ -41,7 +41,7 @@ classdef FeatureNamesReferenceTest < matlab.unittest.TestCase
             Y = FeatureNamesReferenceTest.unpack(entry.Y);
             if entry.beforeFitRaises
                 testCase.verifyError(@() template.getFeatureNamesOut(), ...
-                    'patworks:NotFitted');
+                    'patworks:estimator:NotFitted');
             end
             metadata = struct();
             if strcmp(entry.name,'pds')
@@ -55,7 +55,7 @@ classdef FeatureNamesReferenceTest < matlab.unittest.TestCase
                 FeatureNamesReferenceTest.unpack(entry.customNames));
             if entry.wrongCountRaises
                 testCase.verifyError(@() model.getFeatureNamesOut(custom(1:4)), ...
-                    'patworks:FeatureMismatch');
+                    'patworks:estimator:FeatureMismatch');
             else
                 testCase.verifyEqual(model.getFeatureNamesOut(custom(1:4)).', ...
                     FeatureNamesReferenceTest.unpack(entry.wrongNames));

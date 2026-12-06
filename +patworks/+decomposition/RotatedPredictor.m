@@ -83,7 +83,7 @@ classdef RotatedPredictor
                     'Supply a fitted native PCR, PLS or PLSDA.');
             end
             if ~base.IsFitted
-                error('patworks:NotFitted', 'Fit the base latent model first.');
+                error('patworks:estimator:NotFitted', 'Fit the base latent model first.');
             end
             k = base.NumComponents;
             if ~isequal(size(R), [k, k]) || norm(R.' * R - eye(k), 'fro') > 1e-8
@@ -162,7 +162,7 @@ classdef RotatedPredictor
             end
             [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumResponses);
             if isempty(y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             value = obj.BaseModel.score(X, y, SampleWeights=options.SampleWeights);
@@ -203,7 +203,7 @@ classdef RotatedPredictor
                 inputFeatures = []
             end
             if ~isempty(inputFeatures) && numel(string(inputFeatures)) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', ...
+                error('patworks:estimator:FeatureMismatch', ...
                     'Supply one label per original input variable.');
             end
             prefix = "rotatedlv";

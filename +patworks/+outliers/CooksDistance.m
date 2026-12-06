@@ -149,7 +149,7 @@ classdef CooksDistance
             end
             [X, Y, options.Metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the Cook detector first.');
+                error('patworks:estimator:NotFitted', 'Fit the Cook detector first.');
             end
             if isempty(Y)
                 error('patworks:outliers:MissingResponses', ...

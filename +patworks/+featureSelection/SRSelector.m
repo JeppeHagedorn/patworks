@@ -66,7 +66,7 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
     methods (Access=protected)
         function obj = fitCore(obj,X)
             if size(X,2)~=obj.Estimator.NumFeaturesIn
-                error('patworks:FeatureMismatch','X must have the final PLS model predictor width.');
+                error('patworks:estimator:FeatureMismatch','X must have the final PLS model predictor width.');
             end
             if obj.Center
                 % Selectivity ratio is defined on centred data (Rajalahti et al.

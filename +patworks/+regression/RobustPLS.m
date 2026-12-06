@@ -138,7 +138,7 @@ classdef RobustPLS < patworks.Transformer
             end
             [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumResponses);
             if isempty(Y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(Y, obj.predict(X), ...
@@ -343,6 +343,6 @@ end
 
 function requireFitted(obj)
     if ~obj.IsFitted
-        error('patworks:NotFitted', 'Fit the robust PLS model first.');
+        error('patworks:estimator:NotFitted', 'Fit the robust PLS model first.');
     end
 end

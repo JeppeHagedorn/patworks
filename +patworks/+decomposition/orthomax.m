@@ -136,7 +136,7 @@ end
 function [rotated, R, history, info] = rotateFittedModel(input, options)
     if isa(input, 'patworks.Pipeline')
         if ~input.IsFitted
-            error('patworks:NotFitted', 'Fit the PCA pipeline before rotation.');
+            error('patworks:estimator:NotFitted', 'Fit the PCA pipeline before rotation.');
         end
         steps = input.Steps;
         args = namedargs2cell(options);
@@ -152,7 +152,7 @@ function [rotated, R, history, info] = rotateFittedModel(input, options)
         A = patworks.internal.matrix(input); %#ok<NASGU>
     end
     if ~input.IsFitted
-        error('patworks:NotFitted', 'Fit the latent model before rotation.');
+        error('patworks:estimator:NotFitted', 'Fit the latent model before rotation.');
     end
     args = namedargs2cell(options);
     [~, R, history, info] = patworks.decomposition.orthomax(input.XLoadings, args{:});

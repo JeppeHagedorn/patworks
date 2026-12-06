@@ -106,7 +106,7 @@ classdef PCACompanionTest < matlab.unittest.TestCase
                 [-2 0;-1 0;1 0;2 0]);
 
             testCase.verifyError(@() model.transform(ones(2,3)), ...
-                'patworks:FeatureMismatch');
+                'patworks:estimator:FeatureMismatch');
             testCase.verifyError(@() model.inverseTransform(ones(2,2)), ...
                 'patworks:decomposition:ScoreSize');
         end

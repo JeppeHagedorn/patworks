@@ -47,7 +47,7 @@ classdef ContributionsExpansionTest < matlab.unittest.TestCase
         function unfittedModelIsRejected(testCase)
             testCase.verifyError(@() patworks.inspector.modelContributions( ...
                 patworks.regression.PLS(),ones(3,4)), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
     end
     methods (Test)

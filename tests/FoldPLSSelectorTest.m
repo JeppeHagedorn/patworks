@@ -247,7 +247,7 @@ classdef FoldPLSSelectorTest < matlab.unittest.TestCase
 
         function unfittedTransformIsRejected(testCase)
             testCase.verifyError(@() foldSelector("vip").transform(ones(4,2)), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
 
         function infiniteThresholdPreservesEmptySelectionBehavior(testCase)

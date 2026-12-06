@@ -1,7 +1,7 @@
 function [estimator, preprocessing] = extractModel(model)
     %extractModel - Extract a fitted native PCA or PLS model and its prefix
     if ~model.IsFitted
-        error('patworks:NotFitted','Supply a fitted model or pipeline.');
+        error('patworks:estimator:NotFitted','Supply a fitted model or pipeline.');
     end
     preprocessing = {};
     if isa(model,'patworks.Pipeline')
@@ -15,6 +15,6 @@ function [estimator, preprocessing] = extractModel(model)
             'The final model must be a fitted native PCA/PLS estimator.');
     end
     if ~estimator.IsFitted
-        error('patworks:NotFitted','The extracted estimator must be fitted.');
+        error('patworks:estimator:NotFitted','The extracted estimator must be fitted.');
     end
 end
