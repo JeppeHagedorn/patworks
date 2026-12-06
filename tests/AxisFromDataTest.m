@@ -228,6 +228,15 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
                 Units="axis"), d.X);
             testCase.verifyEqual(transform(plain, d.X), d.X - background, AbsTol=1e-14);
         end
+
+        function defaultIndexAxisKeepsIndexRules(testCase)
+            % SpectralData without an axis has 1:p; "auto" must keep index rules there.
+            X = reshape(1:24, 4, 6);
+            d = patworks.SpectralData(X);
+            fitted = fit(patworks.preprocessing.RangeSelector(End=-1), d);
+            testCase.verifyEqual(getSupport(fitted, Indices=true), 1:5);
+            testCase.verifyEmpty(fitted.FittedAxis);
+        end
     end
 end
 

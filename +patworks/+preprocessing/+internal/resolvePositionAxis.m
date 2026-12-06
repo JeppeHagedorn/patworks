@@ -46,6 +46,13 @@ function [coordinates, useAxis] = resolvePositionAxis(units, userAxis, metadata,
             useAxis = true;
         otherwise
             useAxis = ~isempty(coordinates);
+            if useAxis && isempty(userAxis) && isequal(coordinates, 1:nFeatures)
+                % SpectralData without a real axis carries 1:p. There axis
+                % values and indices coincide, so keep index rules (negative
+                % End counts from the end, values past the end are clipped).
+                useAxis = false;
+                coordinates = zeros(1, 0);
+            end
     end
 end
 
