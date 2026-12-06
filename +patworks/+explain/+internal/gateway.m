@@ -11,6 +11,6 @@ function result=gateway(model,metadata,target,label,predictionType)
         result=model;
     else
         result=patworks.explain.PredictionGateway(model, ...
-            Metadata=metadata,TargetIndex=target,ClassLabel=label,PredictionType=predictionType);
+            Metadata=metadata,Response=target,ClassLabel=label,PredictionType=predictionType);
     end
 end

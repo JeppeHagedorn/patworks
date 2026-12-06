@@ -32,9 +32,9 @@ function result = demoBeerSPORT(options)
     model = patworks.regression.PLS(NumComponents=4,Scale=false);
     raw = model.fit(cal);
     normalized = patworks.Pipeline({snv,model}).fit(cal);
-    sport = patworks.regression.SPORT({[],snv},Components=[2 2]).fit(cal);
+    sport = patworks.regression.SPORT({[],snv},NumComponents=[2 2]).fit(cal);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,table(sport.ComponentsFitted(:),VariableNames="FittedComponents"));
+    demoSupport.observe(options.PauseBetweenSteps,table(sport.NumComponentsFitted(:),VariableNames="FittedComponents"));
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Compare the fitted views and their combination", ...
         "Inspect held-out extract errors of raw PLS and SPORT on the same beers, and each SPORT view's contribution to the combined prediction.");
     % @demo 3
@@ -51,7 +51,7 @@ function result = demoBeerSPORT(options)
 
     metrics = struct('CalibrationSamples',cal.NumSamples,'TestSamples',test.NumSamples, ...
         'RawPLSRMSEP',rmsep(1),'SNVPLSRMSEP',rmsep(2),'SPORTRMSEP',rmsep(3), ...
-        'ComponentsFitted',sport.ComponentsFitted);
+        'NumComponentsFitted',sport.NumComponentsFitted);
     figures = [errorPlot.Figure contributionFigure rawPlot.Figure snvPlot.Figure];
     result = demoSupport.result(mfilename,figures,metrics, ...
         'Each model uses four prespecified components. The second SPORT view shows the contribution of SNV beyond the first two raw-spectrum scores.');

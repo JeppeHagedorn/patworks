@@ -252,7 +252,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function predefinedMetadataFunctionsUseRawFieldNames(testCase, helperCase)
             template = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func=helperCase.func, Metadata=helperCase.key);
+                Func=helperCase.func, MetadataFields=helperCase.key);
             metadata = struct(char(helperCase.key), helperCase.value);
 
             actual = template.fitTransform([1 2 3; 4 5 6], Metadata=metadata);
@@ -262,7 +262,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function metadataFunctionAcceptsQualifiedBuiltinHandle(testCase)
             template = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func=@patworks.adaptation.addOffset, Metadata="offset");
+                Func=@patworks.adaptation.addOffset, MetadataFields="offset");
 
             actual = template.fitTransform([1 2], Metadata=struct('offset', 3));
 
@@ -271,7 +271,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function customFunctionReceivesOnlyDeclaredMetadata(testCase)
             template = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func=@(X, m) X + m.offset + 100*isfield(m, 'ignored'), Metadata="offset");
+                Func=@(X, m) X + m.offset + 100*isfield(m, 'ignored'), MetadataFields="offset");
 
             actual = template.fitTransform([1 2], ...
                 Metadata=struct('offset', 2, 'ignored', 7));
@@ -291,7 +291,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function missingRequestedMetadataFailsDuringTransformation(testCase)
             template = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func="addOffset", Metadata="offset");
+                Func="addOffset", MetadataFields="offset");
             fitted = template.fit([1 2]);
 
             testCase.verifyError(@() fitted.transform([1 2], Metadata=struct('Offset', 3)), ...
@@ -300,7 +300,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function callableMetadataDeclarationIsCheckedDuringFitting(testCase)
             template = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func="subtractReference", Metadata="offset");
+                Func="subtractReference", MetadataFields="offset");
 
             testCase.verifyError(@() template.fit([1 2]), ...
                 'patworks:adaptation:FunctionSignature');
@@ -308,7 +308,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function duplicateMetadataNamesAreRejected(testCase)
             template = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func="addOffset", Metadata=["offset" "offset"]);
+                Func="addOffset", MetadataFields=["offset" "offset"]);
 
             testCase.verifyError(@() template.fit([1 2]), ...
                 'patworks:adaptation:MetadataNames');
@@ -316,7 +316,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function reservedMetadataNamesAreRejected(testCase)
             template = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func=@(X, m) X, Metadata="X");
+                Func=@(X, m) X, MetadataFields="X");
 
             testCase.verifyError(@() template.fit([1 2]), ...
                 'patworks:adaptation:MetadataNames');

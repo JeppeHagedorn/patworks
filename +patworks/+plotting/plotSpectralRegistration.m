@@ -30,8 +30,9 @@ function [fig,details] = plotSpectralRegistration(fitted,spectrum,options)
         fitted (1,1) patworks.adaptation.PiecewiseSpectralRegistration
         spectrum (1,:) double {mustBeReal,mustBeFinite,mustBeNonempty}
         options.Metadata (1,1) struct = struct()
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     [aligned,details] = fitted.register(spectrum,Metadata=options.Metadata);
     S = patworks.plotting.Style;
     palette = patworks.plotting.internal.colorMap('tab10');

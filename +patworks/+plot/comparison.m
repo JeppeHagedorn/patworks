@@ -21,7 +21,7 @@ function h = comparison(result, options)
     %
     %   H.Data has one row per included pair (View="errors": SampleID,
     %   Split, Observed, ErrorA, ErrorB) or per group (View="groups":
-    %   Group, Pairs, RMSE_A, RMSE_B, DeltaRMSE). H.Info holds the summary
+    %   Group, Pairs, RMSEA, RMSEB, DeltaRMSE). H.Info holds the summary
     %   numbers taken from RESULT.Summary and RESULT.Intervals.
     %
     %   Example:
@@ -44,8 +44,9 @@ function h = comparison(result, options)
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if ~all(isfield(result, {'Appearances','Summary','ModelNames'}))
         error('patworks:plot:ComparisonResult', ...
             'Supply a result returned by patworks.metrics.pairedModelComparison.');
@@ -67,7 +68,7 @@ function h = comparison(result, options)
     end
 
     info = struct('Response', response, 'ModelNames', names, 'Pairs', summary.Pairs(1), ...
-        'RMSE_A', summary.RMSE_A(1), 'RMSE_B', summary.RMSE_B(1), ...
+        'RMSEA', summary.RMSE_A(1), 'RMSEB', summary.RMSE_B(1), ...
         'DeltaRMSE', summary.DeltaRMSE(1), 'DeltaRMSELower', NaN, 'DeltaRMSEUpper', NaN, ...
         'View', options.View);
     if isfield(result, 'Intervals') && istable(result.Intervals) && height(result.Intervals) > 0
@@ -122,13 +123,13 @@ function h = comparison(result, options)
         xText = "RMSE difference, " + names(2) + " minus " + names(1) + unitSuffix;
         yText = upper(extractBefore(level, 2)) + extractAfter(level, 1);
         data = table(labels, pairs, rmseA, rmseB, delta, ...
-            'VariableNames', {'Group','Pairs','RMSE_A','RMSE_B','DeltaRMSE'});
+            'VariableNames', {'Group','Pairs','RMSEA','RMSEB','DeltaRMSE'});
         info.Level = level;
         info.NumGroupsBetterB = nnz(delta < 0);
     end
 
-    card = sprintf("RMSE %s %s  ·  %s %s", names(1), withUnits(info.RMSE_A, options.Units), ...
-        names(2), withUnits(info.RMSE_B, options.Units));
+    card = sprintf("RMSE %s %s  ·  %s %s", names(1), withUnits(info.RMSEA, options.Units), ...
+        names(2), withUnits(info.RMSEB, options.Units));
     deltaText = "ΔRMSE " + signed(info.DeltaRMSE);
     if isfinite(info.DeltaRMSELower)
         deltaText = deltaText + sprintf("  [%s, %s]", patworks.plot.internal.formatValue(info.DeltaRMSELower), ...

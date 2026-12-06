@@ -50,8 +50,8 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                     options.XTest = InspectorsReferenceTest.unpack(dataset.X);
                     options.YTest = InspectorsReferenceTest.unpack(dataset.Y);
                 else
-                    options.XVal = InspectorsReferenceTest.unpack(dataset.X);
-                    options.YVal = InspectorsReferenceTest.unpack(dataset.Y);
+                    options.XValidation = InspectorsReferenceTest.unpack(dataset.X);
+                    options.YValidation = InspectorsReferenceTest.unpack(dataset.Y);
                 end
             end
             optionArguments = namedargs2cell(options);
@@ -159,7 +159,7 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
             for index = 1:numel(dataset.regressionStats)
                 expected = dataset.regressionStats(index);
                 actual = inspector.getRegressionStats(dataset.name, ...
-                    TargetIndex=expected.targetIndex);
+                    Response=expected.targetIndex);
                 testCase.compare(actual.X,expected.X);
                 testCase.compare(actual.YTrue,expected.YTrue);
                 testCase.compare(actual.YPred,expected.YPred);

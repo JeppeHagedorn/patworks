@@ -91,7 +91,7 @@ function [figures,metrics]=robustContaminationDemo(visible)
     regular=randn(stream,80,2)*diag([3 1.5])*truth'+.015*randn(stream,80,8);
     contaminated=randn(stream,14,2)*truth'+35*basis(:,3)'+.02*randn(stream,14,8);
     X=[regular;contaminated];
-    robustPCA=patworks.decomposition.RobustPCA(NumComponents=2,NumTrials=40,RandomState=23).fit(X);
+    robustPCA=patworks.decomposition.RobustPCA(NumComponents=2,NumTrials=40,Seed=23).fit(X);
     [~,~,ordinaryBasis]=svd(X-mean(X,1),'econ');ordinaryBasis=ordinaryBasis(:,1:2);
     robustSubspaceError=norm(robustPCA.XLoadings*robustPCA.XLoadings'-truth*truth','fro');
     ordinarySubspaceError=norm(ordinaryBasis*ordinaryBasis'-truth*truth','fro');
@@ -102,7 +102,7 @@ function [figures,metrics]=robustContaminationDemo(visible)
     Xbad=8+randn(stream,14,2);Ybad=-100+2*randn(stream,14,1);
     Xcal=[Xgood;Xbad];Ycal=[Ygood;Ybad];
     Xtest=randn(stream,30,2);Ytest=2+Xtest*[3;-2];
-    robustPLS=patworks.regression.RobustPLS(NumComponents=2,NumTrials=40,RandomState=23).fit(Xcal,Ycal);
+    robustPLS=patworks.regression.RobustPLS(NumComponents=2,NumTrials=40,Seed=23).fit(Xcal,Ycal);
     classical=patworks.regression.MLR().fit(Xcal,Ycal);
     predictedRobust=robustPLS.predict(Xtest);
     predictedOrdinary=classical.predict(Xtest);

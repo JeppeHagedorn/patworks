@@ -10,7 +10,7 @@ classdef (Abstract) Augmenter < patworks.Transformer
     %   new augmentation (implement transformCore and draw from obj.Stream).
     %
     %   Options (of every subclass):
-    %       RandomState - integer seed 0..2^32-1 for a private, reproducible stream;
+    %       Seed        - integer seed 0..2^32-1 for a private, reproducible stream;
     %                     [] (default) uses the shared stream reset by
     %                     seedGlobalRandomState
     %
@@ -26,13 +26,14 @@ classdef (Abstract) Augmenter < patworks.Transformer
     %       calibration set, augment copies of the calibration spectra and stack
     %       them with the originals, keeping each copy with its own response.
     %       Copies of a fitted augmenter share one stream. Parallel CV and
-    %       searches require an integer RandomState. MATLAB's global random
+    %       searches require an integer Seed. MATLAB's global random
     %       stream (rng) is not changed.
+    %       RandomState (option and property) is a deprecated alias of Seed.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       noisy = fitTransform(patworks.augmentation.AddNoise(Scale=0.005, RandomState=1), cal);
+    %       noisy = fitTransform(patworks.augmentation.AddNoise(Scale=0.005, Seed=1), cal);
     %       X = [cal.X; noisy.X];
     %       y = [cal.Y; cal.Y];
     %       model = fit(patworks.regression.PLS(NumComponents=4), X, y);
@@ -40,7 +41,7 @@ classdef (Abstract) Augmenter < patworks.Transformer
     %   See also AddNoise, ScatterShift, seedGlobalRandomState, patworks.Transformer
 
     properties (SetAccess = protected)
-        RandomState = [] % Integer seed, shared native stream, or empty
+        Seed = [] % Integer seed, shared native stream, or empty
     end
 
     properties (Access = protected)
@@ -64,7 +65,22 @@ classdef (Abstract) Augmenter < patworks.Transformer
 
     methods (Access = protected)
         function obj = fitCore(obj,~)
-            obj.Stream = patworks.augmentation.internal.resolveRandomState(obj.RandomState);
+            obj.Stream = patworks.augmentation.internal.resolveRandomState(obj.Seed);
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        RandomState % deprecated: use Seed
+    end
+
+    methods
+        function value = get.RandomState(obj)
+            value = obj.Seed;
+        end
+
+        function obj = set.RandomState(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Seed = value;
         end
     end
 end

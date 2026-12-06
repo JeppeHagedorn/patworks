@@ -23,10 +23,10 @@ function h = distances(model, data, options)
     %       Statistic   - "t2" (default), "q" or "cooks"
     %       Calibration - SpectralData or matrix that sets the limits
     %       Confidence  - T²/Q limit level (default 0.95)
-    %       QMethod     - "jackson-mudholkar" (default), "chi-square" or "percentile"
+    %       QLimitMethod - "jackson-mudholkar" (default), "chi-square" or "percentile"
     %       ColorBy     - response name, Samples column, "role" or vector
     %       NumLabels   - label this many samples above the limit (default 5)
-    %       Response    - response for Cook's distance (default 1)
+    %       Response    - response for Cook's distance, by column or name (default 1)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per bar (SampleID, RowNumber, Value, OutsideLimit,
@@ -51,16 +51,17 @@ function h = distances(model, data, options)
         options.Calibration = []
         options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence, 0), ...
             mustBeLessThan(options.Confidence, 1)} = 0.95
-        options.QMethod (1,1) string {mustBeMember(options.QMethod, ...
+        options.QLimitMethod (1,1) string {mustBeMember(options.QLimitMethod, ...
             ["jackson-mudholkar","chi-square","percentile"])} = "jackson-mudholkar"
         options.ColorBy = []
         options.NumLabels (1,1) double {mustBeInteger, mustBeNonnegative} = 5
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data);
     full = d;
     [reference, referenceText] = patworks.plot.internal.bReference(d, options.Calibration);
@@ -69,7 +70,7 @@ function h = distances(model, data, options)
     switch options.Statistic
         case "cooks"
             [d, rows] = calibrationRows(d, options.Calibration);
-            r = options.Response;
+            r = patworks.plot.internal.responseIndex(options.Response, d);
             if d.NumResponses < r || any(~isfinite(d.Y(:, r)))
                 error('patworks:plot:NoReference', ...
                     'Cook''s distance needs the calibration reference values of response %d.', r);
@@ -86,7 +87,7 @@ function h = distances(model, data, options)
             referenceText = "the plotted calibration samples (n = " + d.NumSamples + ")";
         otherwise
             stats = patworks.plot.internal.bOutlierStats(model, d, reference, ...
-                options.Confidence, options.QMethod);
+                options.Confidence, options.QLimitMethod);
             if options.Statistic == "t2"
                 values = stats.T2; limit = stats.T2Limit;
                 limitMethod = "F distribution, " + level;
@@ -96,7 +97,7 @@ function h = distances(model, data, options)
                     stats.ComponentWord);
             else
                 values = stats.Q; limit = stats.QLimit;
-                limitMethod = options.QMethod + ", " + level;
+                limitMethod = options.QLimitMethod + ", " + level;
                 limitText = "Q " + level;
                 titleText = "Q residuals";
                 yText = "Q residual (sum of squares, model-input units²)";

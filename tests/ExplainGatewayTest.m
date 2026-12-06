@@ -18,7 +18,7 @@ classdef ExplainGatewayTest < matlab.unittest.TestCase
             gateway=patworks.explain.PredictionGateway(@(X) [X(:,1),2*X(:,2)]);
             testCase.verifyError(@() gateway.predict([1 3;4 2]), ...
                 'patworks:explain:TargetRequired');
-            chosen=patworks.explain.PredictionGateway(@(X) [X(:,1),2*X(:,2)],TargetIndex=2);
+            chosen=patworks.explain.PredictionGateway(@(X) [X(:,1),2*X(:,2)],Response=2);
             testCase.verifyEqual(chosen.predict([1 3;4 2]),[6;4]);
         end
         function rejectsUnfittedTemplatesWithoutCallingFit(testCase)
@@ -64,7 +64,7 @@ classdef ExplainGatewayTest < matlab.unittest.TestCase
                 'patworks:explain:Prediction');
         end
         function oneQueryRowKeepsItsMultipleResponseColumns(testCase)
-            gateway=patworks.explain.PredictionGateway(@(X) [X(:,1),X(:,2)],TargetIndex=2);
+            gateway=patworks.explain.PredictionGateway(@(X) [X(:,1),X(:,2)],Response=2);
             testCase.verifyEqual(gateway.predict([3 7]),7);
         end
     end

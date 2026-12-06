@@ -13,7 +13,7 @@ classdef PQN < patworks.Transformer
     %                              by its sum of absolute values over Variables) or "none"
     %       Variables            - indices or logical mask of the variables used
     %                              (default all); every variable is scaled
-    %       ReferenceSpectrum    - your own 1-by-p reference instead of the
+    %       Reference            - your own 1-by-p reference instead of the
     %                              calibration median (still L1-scaled with "l1")
     %       RelativeTolerance    - ignore variables whose reference is at most this
     %                              fraction of the largest (default sqrt(eps))
@@ -27,6 +27,8 @@ classdef PQN < patworks.Transformer
     %   Notes:
     %       Every spectrum needs a positive median quotient, else transform errors.
     %       With "l1" the output is on the scale of the L1-normalized reference.
+    %       ReferenceSpectrum= is a deprecated alias of Reference=; the supplied
+    %       spectrum is stored in the ReferenceSpectrum property as before.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -51,12 +53,14 @@ classdef PQN < patworks.Transformer
             arguments
                 options.InitialNormalization (1,1) string {mustBeMember(options.InitialNormalization, ["l1", "none"])} = "l1"
                 options.Variables = []
-                options.ReferenceSpectrum = []
+                options.Reference = []
+                options.ReferenceSpectrum   % deprecated alias of Reference
                 options.RelativeTolerance (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative, mustBeLessThan(options.RelativeTolerance, 1)} = sqrt(eps)
             end
+            options = patworks.internal.deprecatedOption(options, "ReferenceSpectrum", "Reference", "patworks.preprocessing.PQN", []);
             obj.InitialNormalization = options.InitialNormalization;
             obj.Variables = options.Variables;
-            obj.ReferenceSpectrum = options.ReferenceSpectrum;
+            obj.ReferenceSpectrum = options.Reference;
             obj.RelativeTolerance = options.RelativeTolerance;
         end
 

@@ -289,7 +289,7 @@ A component with zero response loading or an unstable fit has NaN scores,
 as a zero cloud. In `PLSInspector`, the relation line is fitted on the
 calibration set and the same line is applied to test sets.
 `patworks.plot.innerRelation` fits its line to whatever data you pass.
-`TargetIndex` in the inspector only chooses the response used for colouring.
+`Response` in the inspector only chooses the response used for colouring.
 
 ## References
 

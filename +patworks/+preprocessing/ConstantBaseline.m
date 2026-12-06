@@ -11,7 +11,7 @@ classdef ConstantBaseline < patworks.Transformer
     %                    the second variable). Axis values select every
     %                    variable in [min(A,B), max(A,B)], either axis
     %                    direction; give both when they are axis values
-    %       Units      - how Start and End are read: "auto" (default) axis
+    %       PositionUnits      - how Start and End are read: "auto" (default) axis
     %                    values when an axis is available, else 1-based
     %                    variable indices; "index" indices; "axis" axis values
     %                    (error when there is no axis)
@@ -25,7 +25,7 @@ classdef ConstantBaseline < patworks.Transformer
     %                    limits were axis values; empty otherwise
     %
     %   Notes:
-    %       On SpectralData, Start and End are axis values; pass Units="index"
+    %       On SpectralData, Start and End are axis values; pass PositionUnits="index"
     %       to give variable indices. An axis value more than half a step
     %       outside the axis raises patworks:preprocessing:OutsideAxis.
     %
@@ -40,7 +40,7 @@ classdef ConstantBaseline < patworks.Transformer
     properties (SetAccess = private)
         Start double = []
         End double = []
-        Units (1,1) string = "auto"
+        PositionUnits (1,1) string = "auto"
         XAxis double = []
         Indices double = []
         FittedAxis double = []
@@ -51,7 +51,7 @@ classdef ConstantBaseline < patworks.Transformer
             arguments
                 options.Start {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.End {mustBeNumeric, mustBeReal, mustBeFinite} = []
-                options.Units {mustBeTextScalar, mustBeMember(options.Units, ["auto","index","axis"])} = "auto"
+                options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
                 options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
             end
             if ~isempty(options.XAxis) && ~isvector(options.XAxis)
@@ -63,7 +63,7 @@ classdef ConstantBaseline < patworks.Transformer
             end
             obj.Start = double(options.Start);
             obj.End = double(options.End);
-            obj.Units = string(options.Units);
+            obj.PositionUnits = string(options.PositionUnits);
             obj.XAxis = reshape(double(options.XAxis), 1, []);
         end
     end
@@ -72,7 +72,7 @@ classdef ConstantBaseline < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
+                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if useAxis

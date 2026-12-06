@@ -15,8 +15,8 @@ function result = mccvOutlierMap(template, X, y, options)
     %       X, Y     - numeric calibration spectra and a single response column
     %
     %   Options:
-    %       NumIterations - number of random splits, at least 20 (250)
-    %       TrainFraction - share of samples (or groups) used for training,
+    %       NumResamples  - number of random splits, at least 20 (250)
+    %       SampleFraction - share of samples (or groups) used for training,
     %                       0.5 to 0.95 (0.80)
     %       Groups        - one label per sample; samples of a group stay
     %                       together (at least 4 groups) ([] = single samples)
@@ -37,18 +37,21 @@ function result = mccvOutlierMap(template, X, y, options)
     %       FlaggedIndices - rows that are not "inlier"
     %       MeanCutoff, SDCutoff - the two cut-offs (median + ThresholdZ*MAD)
     %       PooledRMSE     - RMSE over all out-of-sample predictions
-    %       MeanAbsError, MeanSignedError, ErrorSD, TestCount, NumIterations,
-    %       TrainFraction, ThresholdZ, Seed, Execution
+    %       MeanAbsError, MeanSignedError, ErrorSD, TestCount, NumResamples,
+    %       SampleFraction (also as NumIterations, TrainFraction), ThresholdZ,
+    %       Seed, Execution
     %
     %   Notes:
     %       A split whose fit fails is skipped without a warning; samples left
     %       out fewer than twice are never flagged (check TestCount).
     %       Guide: docs/DIAGNOSTICS.md.
+    %       NumIterations= is a deprecated alias of NumResamples= (warns once per session).
+    %       TrainFraction= is a deprecated alias of SampleFraction= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       R = patworks.outliers.mccvOutlierMap(4, cal.X, cal.Y, NumIterations=50, SampleIDs=cal.Samples.SampleID, NJobs=1);
+    %       R = patworks.outliers.mccvOutlierMap(4, cal.X, cal.Y, NumResamples=50, SampleIDs=cal.Samples.SampleID, NJobs=1);
     %       disp(R.SampleTable(R.FlaggedIndices, ["SampleID" "MeanAbsError" "ErrorSD" "Category"]))
     %       fig = patworks.plotting.plotMCCVOutliers(R, Visible="off");
     %       close(fig);
@@ -60,8 +63,10 @@ function result = mccvOutlierMap(template, X, y, options)
         template
         X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
         y {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        options.NumIterations (1,1) double {mustBeInteger, mustBeGreaterThanOrEqual(options.NumIterations, 20)} = 250
-        options.TrainFraction (1,1) double {mustBeGreaterThanOrEqual(options.TrainFraction, 0.5), mustBeLessThanOrEqual(options.TrainFraction, 0.95)} = 0.80
+        options.NumResamples (1,1) double {mustBeInteger, mustBeGreaterThanOrEqual(options.NumResamples, 20)} = 250
+        options.NumIterations (1,1) double {mustBeInteger, mustBeGreaterThanOrEqual(options.NumIterations, 20)}   % deprecated alias of NumResamples
+        options.SampleFraction (1,1) double {mustBeGreaterThanOrEqual(options.SampleFraction, 0.5), mustBeLessThanOrEqual(options.SampleFraction, 0.95)} = 0.80
+        options.TrainFraction (1,1) double {mustBeGreaterThanOrEqual(options.TrainFraction, 0.5), mustBeLessThanOrEqual(options.TrainFraction, 0.95)}   % deprecated alias of SampleFraction
         options.Groups = []
         options.SampleIDs = []
         options.ThresholdZ (1,1) double {mustBePositive, mustBeFinite} = 3.0
@@ -69,6 +74,8 @@ function result = mccvOutlierMap(template, X, y, options)
         options.Seed (1,1) double {mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
     end
+    options = patworks.internal.deprecatedOption(options, "TrainFraction", "SampleFraction", "patworks.outliers.mccvOutlierMap", 0.80);
+    options = patworks.internal.deprecatedOption(options, "NumIterations", "NumResamples", "patworks.outliers.mccvOutlierMap", 250);
 
     X = patworks.internal.matrix(X);
     [N, P] = size(X);
@@ -120,11 +127,11 @@ function result = mccvOutlierMap(template, X, y, options)
                 'At least 4 distinct groups are required for grouped MCCV.');
         end
         unitMembers = accumarray(groupCodes, (1:N).', [nUnits, 1], @(v) {v});
-        nTrainUnits = max(2, min(nUnits - 1, round(options.TrainFraction * nUnits)));
+        nTrainUnits = max(2, min(nUnits - 1, round(options.SampleFraction * nUnits)));
     else
         nUnits = N;
         unitMembers = {};
-        nTrainUnits = max(minTrain, min(N - 1, round(options.TrainFraction * N)));
+        nTrainUnits = max(minTrain, min(N - 1, round(options.SampleFraction * N)));
     end
     if nTrainUnits < minTrain && ~hasGroups
         error('patworks:outliers:TooFewSamples', ...
@@ -134,7 +141,7 @@ function result = mccvOutlierMap(template, X, y, options)
     [~, callerCleanup] = patworks.internal.mcStreams(options.Seed, 1, true); %#ok<ASGLU>
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
 
-    B = options.NumIterations;
+    B = options.NumResamples;
     execPlan = patworks.internal.parallelPlan(B, NJobs=options.NJobs, ...
         WorkEstimate=double(N * P) * B * 4, TaskName="mccvOutlierMap");
 
@@ -199,8 +206,8 @@ function result = mccvOutlierMap(template, X, y, options)
         'SDCutoff', sdCutoff, ...
         'ThresholdZ', options.ThresholdZ, ...
         'PooledRMSE', overallMCCVRMSE, ...
-        'NumIterations', B, ...
-        'TrainFraction', options.TrainFraction, ...
+        'NumIterations', B, 'NumResamples', B, ...
+        'TrainFraction', options.SampleFraction, 'SampleFraction', options.SampleFraction, ...
         'Seed', options.Seed, ...
         'Execution', execPlan);
 end

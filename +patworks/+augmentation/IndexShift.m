@@ -13,7 +13,7 @@ classdef IndexShift < patworks.augmentation.Augmenter
     %                     "extend" (repeat the end value), "mirror" or "wrap"
     %                     (circular)
     %       PadValue    - value used by "constant" (default 0)
-    %       RandomState - integer seed for a reproducible stream (default []: the
+    %       Seed        - integer seed for a reproducible stream (default []: the
     %                     shared stream, see seedGlobalRandomState)
     %
     %   Notes:
@@ -23,11 +23,12 @@ classdef IndexShift < patworks.augmentation.Augmenter
     %       (patworks:augmentation:InvalidMirrorShift) for a negative shift as
     %       long as the spectrum. Positive shifts move bands to higher variable
     %       numbers, as in FractionalShift.
+    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       shifted = fitTransform(patworks.augmentation.IndexShift(Shift=3, RandomState=1), cal);
+    %       shifted = fitTransform(patworks.augmentation.IndexShift(Shift=3, Seed=1), cal);
     %       patworks.plot.spectra(shifted);
     %
     %   See also FractionalShift, GaussianBroadening, Augmenter
@@ -44,12 +45,14 @@ classdef IndexShift < patworks.augmentation.Augmenter
                 options.Shift (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 0
                 options.PaddingMode {mustBeTextScalar,mustBeMember(options.PaddingMode,["linear","zeros","constant","wrap","extend","mirror"])} = "linear"
                 options.PadValue (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState} = []
+                options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
+                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.IndexShift", []);
             obj.Shift = double(options.Shift);
             obj.PaddingMode = string(options.PaddingMode);
             obj.PadValue = double(options.PadValue);
-            obj.RandomState = options.RandomState;
+            obj.Seed = options.Seed;
         end
     end
 

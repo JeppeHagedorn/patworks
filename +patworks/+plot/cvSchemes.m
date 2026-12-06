@@ -57,8 +57,9 @@ function h = cvSchemes(data, schemes, options)
         options.Title (1,1) string = "Cross-validation designs"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = [];
     if isa(data, 'patworks.SpectralData')
         d = data;

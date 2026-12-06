@@ -74,7 +74,7 @@ end
 
 function checkStreams(prefix)
     if isa(prefix,'patworks.augmentation.Augmenter') && ...
-            ~(isnumeric(prefix.RandomState) && isscalar(prefix.RandomState))
+            ~(isnumeric(prefix.Seed) && isscalar(prefix.Seed))
         error('patworks:modelSelection:UnseededPathPreprocessing', ...
             'Path-search augmenters require explicit integer seeds, not global or shared streams.');
     end

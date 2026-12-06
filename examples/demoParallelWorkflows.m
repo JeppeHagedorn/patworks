@@ -58,7 +58,7 @@ function result=demoParallelWorkflows(options)
         % @end
         executions{end+1,1}=paths{mode}.Execution; executionNames(end+1,1)="iPLS "+modes(mode); %#ok<AGROW>
         nested{mode}=patworks.modelSelection.nestedValidate(@selectPLS,X(training,:), ...
-            y(training),OuterSplits=splits,NumInnerFolds=3,Seed=6122,NJobs=requests{mode});
+            y(training),Splits=splits,NumInnerFolds=3,Seed=6122,NJobs=requests{mode});
         assert(max(abs(nested{1}.OutOfFoldPredictions-nested{mode}.OutOfFoldPredictions))<1e-10, ...
             'patworks:demo:ParallelAgreement','Nested validation modes do not agree.');
         executions{end+1,1}=nested{mode}.Execution; executionNames(end+1,1)="Nested "+modes(mode); %#ok<AGROW>

@@ -27,6 +27,7 @@ classdef MultiwayPCA
     %       SampleMode defaults to 1 (samples first, as in dorrit); pass
     %       SampleMode=3 for the default up to 0.18.
     %       Guide: docs/MODELS.md (multiway).
+    %       XLoadings is the same as Loadings (the name of the other two-way models).
     %
     %   Example:
     %       s = patworks.datasets.loadStudy("dorrit");
@@ -136,6 +137,16 @@ classdef MultiwayPCA
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the tensor model first.');
             end
+        end
+    end
+
+    properties (Dependent)
+        XLoadings
+    end
+
+    methods
+        function value = get.XLoadings(obj)
+            value = obj.Loadings;
         end
     end
 end

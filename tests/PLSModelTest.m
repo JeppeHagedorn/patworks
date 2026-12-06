@@ -46,7 +46,7 @@ classdef PLSModelTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(model.predict(X),y,AbsTol=1e-11);
             testCase.verifyEqual(model.Coef,[2 0;0 -4],AbsTol=1e-11);
-            testCase.verifyEqual(model.NumTargets,2);
+            testCase.verifyEqual(model.NumResponses,2);
             testCase.verifySize(model.XWeights,[2 2]);
             testCase.verifySize(model.YLoadings,[2 2]);
         end

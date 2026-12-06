@@ -29,7 +29,7 @@ function data = plsInnerRelations(model,X,Y,options)
     %       ResponseLoadings, RawResponseLoadings - the q used per LV
     %       ResidualYSSBefore, ResidualYSSAfter - per-sample squared response
     %                           residuals before and after each LV
-    %       YScoreMode, NumComponentsTotal, NumTargets,
+    %       YScoreMode, NumComponentsTotal, NumResponses (also as NumTargets),
     %       RegressionMapRelativeResidual
     %
     %   Notes:
@@ -59,7 +59,7 @@ function data = plsInnerRelations(model,X,Y,options)
     [estimator,prefix] = extractRegression(model);
     X = patworks.internal.matrix(X);
     rows = size(X,1);
-    Y = patworks.regression.internal.responseMatrix(Y,rows,estimator.NumTargets);
+    Y = patworks.regression.internal.responseMatrix(Y,rows,estimator.NumResponses);
     X = patworks.outliers.internal.applyPrefix(X,prefix,options.Metadata);
     if size(X,1)~=rows
         error('patworks:inspector:SampleCountChanged', ...
@@ -124,7 +124,8 @@ function data = plsInnerRelations(model,X,Y,options)
         'ResidualYSSBefore',before(:,components), ...
         'ResidualYSSAfter',after(:,components), ...
         'RegressionMapRelativeResidual',mapResidual, ...
-        'NumComponentsTotal',count,'NumTargets',estimator.NumTargets);
+        'NumComponentsTotal',count,'NumResponses',estimator.NumResponses, ...
+        'NumTargets',estimator.NumResponses);
 end
 
 function [estimator,prefix] = extractRegression(model)

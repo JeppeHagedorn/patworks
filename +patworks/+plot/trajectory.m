@@ -50,7 +50,7 @@ function h = trajectory(model, data, options)
     %                        the mean of the reference predictions)
     %       Lambda, LimitMultiplier, Allowance, DecisionInterval - chart
     %                        settings passed to ResidualControlChart
-    %       Response       - which response (default 1)
+    %       Response       - which response, by column or name (default 1)
     %       YLabel         - y label (default "Predicted <response> (units)")
     %       Title, Subtitle, Parent, Visible
     %
@@ -86,13 +86,14 @@ function h = trajectory(model, data, options)
         options.LimitMultiplier (1,1) double = 3
         options.Allowance (1,1) double = 0.5
         options.DecisionInterval (1,1) double = 5
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.YLabel (1,1) string = missing
         options.Title (1,1) string = "Prediction trajectory"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if isnumeric(model) && (isempty(data) || (isnumeric(data) && isscalar(data)))
         % Precomputed values without data: plot them against the row order.
         d = patworks.SpectralData(zeros(size(model, 1), 1), AxisName="Value");
@@ -101,7 +102,7 @@ function h = trajectory(model, data, options)
     else
         d = patworks.plot.internal.asData(data);
     end
-    r = options.Response;
+    r = patworks.plot.internal.responseIndex(options.Response, d);
     prediction = patworks.plot.internal.bPredict(model, d, r);
     reference = NaN(d.NumSamples, 1);
     if d.NumResponses >= r

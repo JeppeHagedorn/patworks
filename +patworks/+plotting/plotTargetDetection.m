@@ -26,8 +26,9 @@ function [fig, panels] = plotTargetDetection(result, options)
     arguments
         result (1,1) struct
         options.Target (1,1) {mustBeNumeric,mustBeInteger,mustBePositive,mustBeFinite} = 1
-        options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     required = ["Scores","Classifications","TargetNames","QResiduals","QLimit","ImageSize"];
     if ~all(isfield(result,required))
         error('patworks:detection:PlotResult','Supply a result from iterativeTargetDetection or applyTargetDetection.');

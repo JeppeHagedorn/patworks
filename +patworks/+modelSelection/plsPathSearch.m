@@ -25,7 +25,7 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %   Options:
     %       Splits / FoldIDs - the CV design (makeSplits output or a fold per row);
     %                        exactly one is required
-    %       Scoring          - regression metric name (default "rmse") or f(Y, YP);
+    %       Scoring          - regression metric name (default "auto" = "rmse") or f(Y, YP);
     %                        see patworks.metrics.evaluate
     %       ScoreTolerance   - choose the fewest LVs whose score is within T of the
     %                        best, as an ABSOLUTE difference in score units (e.g.
@@ -33,7 +33,7 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %                        none: the best score wins
     %       Direction        - "auto" (default: from the metric), "minimize" or
     %                        "maximize"; required for a scoring function
-    %       Aggregation      - "pooled" (default: one score over all held-out
+    %       Aggregation      - "auto" (default, = "pooled": one score over all held-out
     %                        predictions, the classical RMSECV) or "mean-fold"
     %                        (mean of the fold scores)
     %       ModelOptions     - struct of PLS options (not NumComponents), e.g.
@@ -46,6 +46,8 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %                        (build group folds with makeSplits(Method="group"))
     %       SampleWeights    - one nonnegative weight per row, used in scoring
     %       Metadata, SampleMetadata - passed to fit and predict as in crossValidate
+    %       Seed             - fold k runs with the global stream seeded Seed+k-1,
+    %                        as in crossValidate (default 2300)
     %       NJobs            - "auto" (default), 1 for serial, or a worker count
     %
     %   Result:
@@ -93,7 +95,7 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
         options.Groups = []
         options.FoldIDs = []
         options.ModelOptions (1,1) {mustBeA(options.ModelOptions, 'struct')} = struct()
-        options.Scoring = "rmse"
+        options.Scoring = "auto"
         options.ScoreTolerance double {mustBeReal, mustBeFinite, mustBeNonnegative} = []
         options.Direction {mustBeTextScalar, mustBeMember(options.Direction, {'auto', 'minimize', 'maximize'})} = 'auto'
         options.ErrorAction {mustBeTextScalar, mustBeMember(options.ErrorAction, {'record', 'error'})} = 'record'
@@ -101,8 +103,15 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["auto", "mean-fold", "pooled"])} = "auto"
+        options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+    end
+    if options.Aggregation == "auto"
+        options.Aggregation = "pooled";
+    end
+    if (ischar(options.Scoring) || isstring(options.Scoring)) && strcmpi(options.Scoring, "auto")
+        options.Scoring = "rmse";
     end
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...

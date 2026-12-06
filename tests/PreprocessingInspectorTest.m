@@ -6,7 +6,7 @@ classdef PreprocessingInspectorTest < matlab.unittest.TestCase
             [pipeline,X] = PreprocessingInspectorTest.example();
 
             inspector = patworks.inspector.PreprocessingInspector( ...
-                pipeline,X,(1:6).',XTest=X(1:2,:),XVal=X(3:5,:));
+                pipeline,X,(1:6).',XTest=X(1:2,:),XValidation=X(3:5,:));
             result = inspector.summary();
 
             testCase.verifyEqual(result.TotalSteps,3);
@@ -81,7 +81,7 @@ classdef PreprocessingInspectorTest < matlab.unittest.TestCase
             labels = ["a";"b";"c";"d";"e";"f"];
 
             inspector = patworks.inspector.PreprocessingInspector( ...
-                pipeline,X,labels,XTest=X(1:2,:),YVal=[8;9]);
+                pipeline,X,labels,XTest=X(1:2,:),YValidation=[8;9]);
 
             testCase.verifyEqual(inspector.Datasets.train.Y,labels);
             testCase.verifyEmpty(inspector.Datasets.test.Y);

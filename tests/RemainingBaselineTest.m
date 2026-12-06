@@ -41,7 +41,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
         end
 
         function aslsBandedPreservesThreeVariableConvention(testCase)
-            template = patworks.preprocessing.AsLS(Lambda=1, Penalty=0.5);
+            template = patworks.preprocessing.AsLS(Lambda=1, Asymmetry=0.5);
 
             Y = template.fitTransform([0 1 0]);
 
@@ -50,7 +50,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
 
         function aslsSparsePreservesThreeVariableConvention(testCase)
             template = patworks.preprocessing.AsLS( ...
-                Lambda=1, Penalty=0.5, SolverType="sparse");
+                Lambda=1, Asymmetry=0.5, Solver="sparse");
 
             Y = template.fitTransform([0 1 0]);
 
@@ -274,12 +274,12 @@ function transformer = makeIterative(iterativeCase)
     switch iterativeCase.kind
         case "arpls"
             transformer = patworks.preprocessing.ArPLS( ...
-                Lambda=9, MaxIterations=4, MaxIterAfterWarmstart=2, ...
-                SolverType=iterativeCase.solver);
+                Lambda=9, MaxIterations=4, MaxIterationsAfterWarmStart=2, ...
+                Solver=iterativeCase.solver);
         case "asls"
             transformer = patworks.preprocessing.AsLS( ...
-                Lambda=9, MaxIterations=4, MaxIterAfterWarmstart=2, ...
-                SolverType=iterativeCase.solver);
+                Lambda=9, MaxIterations=4, MaxIterationsAfterWarmStart=2, ...
+                Solver=iterativeCase.solver);
     end
 end
 

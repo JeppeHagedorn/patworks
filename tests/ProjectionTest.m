@@ -156,7 +156,7 @@ classdef ProjectionTest < matlab.unittest.TestCase
 
             fitted = template.fit(X, Y);
 
-            testCase.verifyEqual(fitted.Iterations, [1 1]);
+            testCase.verifyEqual(fitted.NumIterations, [1 1]);
         end
 
         function epoWithoutExternalDataIsIdentity(testCase)

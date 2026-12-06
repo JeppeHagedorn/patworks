@@ -36,7 +36,7 @@ biasPrediction = predict(master, mp5Test) - offset;
 fprintf("Estimated mp5 bias: %.3f %% moisture\n", offset);
 %[text] **Dynamic orthogonal projection (DOP)** does more with the same data. For each mp5 sample it estimates a *virtual standard*: the spectrum the sample would have had on m5, a kernel-weighted average of the m5 calibration spectra with similar moisture. The differences between the real mp5 spectra and their virtual standards estimate the instrument effect without any sample measured twice. Their three leading directions are projected out of every spectrum, and the model is refitted on projected calibration spectra.
 %[text] The kernel width (0.1 % moisture) must be small relative to the moisture range of about 1.6 %; a wide kernel averages samples of different moisture, and the projection then removes moisture signal too.
-dop = fit(patworks.adaptation.DynamicOrthogonalProjection(NumComponents=3, KernelWidth=0.1), ...
+dop = fit(patworks.adaptation.DynamicOrthogonalProjection(NumComponents=3, KernelScale=0.1), ...
     mp5New, mp5New.Y(:, 1), Metadata=struct('XSource', cal.X, 'YSource', moisture));
 dopModel = fit(template, transform(dop, cal), moisture);
 dopPrediction = predict(dopModel, transform(dop, mp5Test));
@@ -91,7 +91,7 @@ performance = movevars(performance, "Uses", "After", "Method")
 %[text] - So here the standards are not a ceiling the other methods fail to reach. On an instrument pair whose difference is a shift or broadening of bands rather than an offset, a local map like PDS has much more to offer than a bias correction.
 %%
 %[text] ## Try this
-%[text] - Widen the DOP kernel (`KernelWidth=1`) and watch the slope: the projection starts to remove moisture information.
+%[text] - Widen the DOP kernel (`KernelScale=1`) and watch the slope: the projection starts to remove moisture information.
 %[text] - Give the methods fewer new-instrument samples: use `mp5.rows(41:45)` for `mp5New` (and `m5.rows(41:45)` for `m5Partners`). Which estimates hold up with five samples?
 %[text] - Transfer to the third instrument, mp6, by replacing `"mp5"` in section 1.
 learnResult = struct('Name', "cornTransferWithoutStandards", 'Status', "passed", ...

@@ -171,7 +171,7 @@ function report = smokePackagedToolbox(packageFile)
     assert(isequal(size(estimators),[53 2]), ...
         'patworks:packageSmoke:Discovery','Packaged discovery did not return 53 source estimators.');
     %% Seeded augmentation repeats, advances, and leaves the global RNG alone
-    noiseTemplate = patworks.augmentation.AddNoise(Scale=1,RandomState=0);
+    noiseTemplate = patworks.augmentation.AddNoise(Scale=1,Seed=0);
     firstFit = noiseTemplate.fit(zeros(1,4));
     first = firstFit.transform(zeros(1,4));
     second = firstFit.transform(zeros(1,4));

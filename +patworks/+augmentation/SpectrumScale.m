@@ -7,13 +7,16 @@ classdef SpectrumScale < patworks.augmentation.Augmenter
     %
     %   Options:
     %       Scale       - half-width of the factor range (default 0: no change)
-    %       RandomState - integer seed for a reproducible stream (default []: the
+    %       Seed        - integer seed for a reproducible stream (default []: the
     %                     shared stream, see seedGlobalRandomState)
+    %
+    %   Notes:
+    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       scaled = fitTransform(patworks.augmentation.SpectrumScale(Scale=0.1, RandomState=1), cal);
+    %       scaled = fitTransform(patworks.augmentation.SpectrumScale(Scale=0.1, Seed=1), cal);
     %       patworks.plot.spectra(scaled);
     %
     %   See also ScatterShift, BaselineShift, AddNoise, Augmenter
@@ -26,10 +29,12 @@ classdef SpectrumScale < patworks.augmentation.Augmenter
         function obj = SpectrumScale(options)
             arguments
                 options.Scale (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState} = []
+                options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
+                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.SpectrumScale", []);
             obj.Scale = double(options.Scale);
-            obj.RandomState = options.RandomState;
+            obj.Seed = options.Seed;
         end
     end
 

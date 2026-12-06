@@ -138,7 +138,7 @@ classdef InnerRelationsDataTest < matlab.unittest.TestCase
 
             testCase.verifySize(actual.XScores,[1 3]);
             testCase.verifySize(actual.YScores,[1 3]);
-            testCase.verifyEqual(actual.NumTargets,2);
+            testCase.verifyEqual(actual.NumResponses,2);
         end
 
         function zeroResponseComponentsAreExplicitlyUndefined(testCase)

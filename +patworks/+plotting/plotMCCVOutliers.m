@@ -9,7 +9,7 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
     %   with the robust cutoffs and labels on flagged samples.
     %
     %   Options:
-    %       Axes            - axes to draw into (default a new figure)
+    %       Parent          - axes to draw into (default a new figure)
     %       AnnotateFlagged - label flagged samples (default true)
     %       ShowMetricsBox  - draw the summary box (default true)
     %       Title           - axes title (default automatic)
@@ -18,21 +18,27 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
     %   Result:
     %       H - struct of graphics handles
     %
+    %   Notes:
+    %       Axes= is a deprecated alias of Parent= (warns once per session).
+    %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
-    %       mccv = patworks.outliers.mccvOutlierMap(4, cal.X, cal.Y, NumIterations=50, NJobs=1);
+    %       mccv = patworks.outliers.mccvOutlierMap(4, cal.X, cal.Y, NumResamples=50, NJobs=1);
     %       [fig, ax] = patworks.plotting.plotMCCVOutliers(mccv, Visible="off");
     %
     %   See also patworks.outliers.mccvOutlierMap, patworks.plot.outlierMap
 
     arguments
         mccv (1,1) struct
-        options.Axes = []
+        options.Parent = []
+        options.Axes   % deprecated alias of Parent
         options.AnnotateFlagged (1,1) logical = true
         options.ShowMetricsBox (1,1) logical = true
         options.Title string = ""
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options = patworks.internal.deprecatedOption(options, "Axes", "Parent", "patworks.plotting.plotMCCVOutliers", []);
+    options.Visible = patworks.internal.onOff(options.Visible);
 
     if ~all(isfield(mccv, {'SampleTable','MeanCutoff','SDCutoff','Category'}))
         error('patworks:plotting:InvalidMCCVResult', ...
@@ -43,10 +49,10 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
     tab10 = patworks.plotting.internal.colorMap('tab10');
     redColor = patworks.plotting.internal.colorRgb(S.ThresholdColor);
 
-    if isempty(options.Axes)
+    if isempty(options.Parent)
         [fig, ax] = patworks.plotting.setupFigure(FigSize=[8.6 6.0], Visible=options.Visible);
     else
-        ax = options.Axes;
+        ax = options.Parent;
         fig = ancestor(ax, 'figure');
     end
 
@@ -93,7 +99,7 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
         ttl = options.Title;
     else
         ttl = sprintf('MCCV Outlier Triage Map (%d Splits, %.0f%% Train)', ...
-            mccv.NumIterations, 100*mccv.TrainFraction);
+            mccv.NumIterations, 100*mccv.TrainFraction);   % fields of every release
     end
     title(ax, ttl, 'FontName', S.FontName, 'FontSize', S.TitleFontSize, ...
         'FontWeight', 'bold', 'Interpreter', 'none');

@@ -35,8 +35,8 @@ function result = demoArPls(options)
     errors = zeros(1,2);
     % @demo 2
     for k = 1:2
-        template = patworks.preprocessing.ArPLS(Lambda=lambdas(k),Ratio=0.01, ...
-            MaxIterations=60,MaxIterAfterWarmstart=25);
+        template = patworks.preprocessing.ArPLS(Lambda=lambdas(k),Tolerance=0.01, ...
+            MaxIterations=60,MaxIterationsAfterWarmStart=25);
         [~,fitted{k}] = template.fitTransform(d.Cal.Baseline);
         outputs{k} = fitted{k}.transform(d.Test.Baseline);
         errors(k) = sqrt(mean((outputs{k}-d.Test.Clean).^2,'all'));

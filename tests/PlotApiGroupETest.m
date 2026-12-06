@@ -40,7 +40,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
         % -------------------------------------------------------------- embedding
         function embeddingDrawsTheTrainingMapWithPurity(testCase)
             d = testCase.Classes;
-            umap = patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, RandomState=3, ...
+            umap = patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, Seed=3, ...
                 NJobs=1).fit(d.X);
             h = patworks.plot.embedding(umap, d, ColorBy="Class", Visible="off");
             testCase.verifyClass(h, 'patworks.plot.Plot');
@@ -65,7 +65,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(h.Graphics.Legend.String), 3);
 
             % The same map as a plain coordinate matrix.
-            plain = patworks.plot.embedding(umap.Embedding, d, ColorBy="Class", Method="Map", ...
+            plain = patworks.plot.embedding(umap.Embedding, d, ColorBy="Class", AxisLabel="Map", ...
                 Visible="off");
             testCase.verifyEqual(string(plain.Axes.XLabel.String), "Map 1");
             testCase.verifyEqual(plain.Info.Purity, expected, AbsTol=1e-12);
@@ -82,9 +82,9 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
         function embeddingPlacesNewRowsOnTheFixedUMAPMap(testCase)
             d = testCase.Classes;
             umap = patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, TransformEpochs=20, ...
-                RandomState=3, NJobs=1).fit(d.X);
+                Seed=3, NJobs=1).fit(d.X);
             newRows = d.rows(1:4).withX(d.X(1:4, :) + 0.01);
-            h = patworks.plot.embedding(umap, newRows, Reference=true, Visible="off");
+            h = patworks.plot.embedding(umap, newRows, ShowReference=true, Visible="off");
             testCase.verifyFalse(h.Info.IsTraining);
             expected = umap.transform(newRows.X);
             testCase.verifyEqual([h.Data.Coordinate1 h.Data.Coordinate2], expected(:, 1:2), AbsTol=1e-12);
@@ -95,7 +95,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
 
             % A pipeline: training rows are recognised after the preprocessing.
             pipe = patworks.Pipeline({patworks.preprocessing.StandardScaler(WithStd=false), ...
-                patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, RandomState=3, NJobs=1)}).fit(d.X);
+                patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, Seed=3, NJobs=1)}).fit(d.X);
             fromPipe = patworks.plot.embedding(pipe, d, Visible="off");
             testCase.verifyTrue(fromPipe.Info.IsTraining);
             testCase.verifyEqual(fromPipe.Data.Coordinate1, pipe.Steps{end}.Embedding(:, 1));
@@ -105,7 +105,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
         function embeddingOfTSNEIsTrainingOnly(testCase)
             d = testCase.Classes;
             tsne = patworks.decomposition.TSNE(Perplexity=5, MaxIterations=200, ...
-                ExaggerationIterations=50, LearningRate=50, RandomState=3, NJobs=1).fit(d.X);
+                ExaggerationIterations=50, LearningRate=50, Seed=3, NJobs=1).fit(d.X);
             h = patworks.plot.embedding(tsne, d, ColorBy="Class", Visible="off");
             testCase.verifyEqual(string(h.Axes.XLabel.String), "t-SNE 1");
             testCase.verifyEqual(h.Data.Coordinate2, tsne.Embedding(:, 2));
@@ -113,7 +113,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "perplexity 5"));
             testCase.verifyError(@() patworks.plot.embedding(tsne, d.rows(1:5), Visible="off"), ...
                 'patworks:plot:Transductive');
-            testCase.verifyError(@() patworks.plot.embedding(tsne, Reference=true, Components=[1 3], ...
+            testCase.verifyError(@() patworks.plot.embedding(tsne, ShowReference=true, Components=[1 3], ...
                 Visible="off"), 'patworks:plot:Components');
         end
 
@@ -128,7 +128,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
                 'patworks:plot:Embedding');
             testCase.verifyError(@() patworks.plot.embedding(zeros(5, 2), d, Visible="off"), ...
                 'patworks:plot:Data');
-            testCase.verifyError(@() patworks.plot.embedding(zeros(5, 2), Reference=true, ...
+            testCase.verifyError(@() patworks.plot.embedding(zeros(5, 2), ShowReference=true, ...
                 Visible="off"), 'patworks:plot:Reference');
         end
 
@@ -197,7 +197,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             weights = [3; -1; 0.2; 2; -0.5];
             f = @(raw) raw * weights;
             result = patworks.explain.permutationShapley(f, X(1:3, :), X(4:15, :), ...
-                GroupNames=["w", "x", "y", "z", "v"], NumPermutations=8);
+                VariableGroupNames=["w", "x", "y", "z", "v"], NumPermutations=8);
             analytical = (X(1:3, :) - mean(X(4:15, :), 1)) .* weights.';
             h = patworks.plot.shapley(result, Visible="off");
             testCase.verifyEqual(h.Info.Layout, "bars");
@@ -226,7 +226,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             y = X * beta;
             groups = arrayfun(@(k) k:k+9, 1:10:40, 'UniformOutput', false);
             result = patworks.explain.permutationImportance(@(raw) raw * beta, X, y, ...
-                Groups=groups, GroupNames="band " + string(1:4), NumRepeats=3);
+                VariableGroups=groups, VariableGroupNames="band " + string(1:4), NumRepeats=3);
             d = patworks.SpectralData(X, Axis=testCase.Axis, AxisName="Wavelength", AxisUnits="nm", ...
                 Y=y, ResponseNames="API", ResponseUnits="mg");
             h = patworks.plot.shapley(result, d, Visible="off");
@@ -458,7 +458,7 @@ function [result, analytical, query] = linearShapley(testCase)
     rows = X(13:16, :);
     groups = arrayfun(@(k) k:k+9, 1:10:40, 'UniformOutput', false);
     result = patworks.explain.permutationShapley(@(raw) 2 + raw * beta, rows, background, ...
-        Groups=groups, GroupNames="band " + string(1:4), NumPermutations=16);
+        VariableGroups=groups, VariableGroupNames="band " + string(1:4), NumPermutations=16);
     analytical = zeros(4, 4);
     for g = 1:4
         columns = groups{g};

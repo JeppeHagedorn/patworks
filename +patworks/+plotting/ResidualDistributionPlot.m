@@ -7,7 +7,7 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
     %   curve and a box with mean, SD, skewness and kurtosis.
     %
     %   Options:
-    %       TargetIndex    - response column when R is a matrix (default 1;
+    %       Response       - response column when R is a matrix (default 1;
     %                        negative counts from the last column)
     %       Bins           - number of bins, edges, or a rule: "auto"
     %                        (default), "fd", "doane", "scott", "rice",
@@ -21,6 +21,9 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
     %       Mean, Std (sample SD), Skewness (biased), Kurtosis (excess), and
     %       the options above
     %
+    %   Notes:
+    %       TargetIndex= (option and property) is a deprecated alias of Response.
+    %
     %   Example:
     %       r = 0.1*sin((1:60)') + 0.05*cos(3*(1:60)');
     %       v = patworks.plotting.ResidualDistributionPlot(r, Bins=12);
@@ -31,7 +34,7 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
 
     properties (SetAccess = private)
         Residuals
-        TargetIndex = 1
+        Response = 1
         Bins = "auto"
         Density = true
         AddNormalCurve = true
@@ -54,8 +57,8 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
         function obj = ResidualDistributionPlot(residuals,options)
             arguments
                 residuals {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal, ...
-                    mustBeFinite,mustBeInteger} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,  mustBeFinite,mustBeInteger} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,  mustBeFinite,mustBeInteger}   % deprecated alias of Response
                 options.Bins = "auto"
                 options.Density (1,1) {mustBeA(options.Density,'logical')} = true
                 options.AddNormalCurve (1,1) {mustBeA(options.AddNormalCurve,'logical')} = true
@@ -65,13 +68,14 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
                     mustBeGreaterThanOrEqual(options.Alpha,0), ...
                     mustBeLessThanOrEqual(options.Alpha,1)} = 0.6
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.ResidualDistributionPlot", 1);
             if numel(residuals) < 3
                 error('patworks:plotting:TooFewSamples', ...
                     'Need at least three residuals for a distribution plot.');
             end
             [obj.Values,obj.Multivariate] = ...
                 patworks.plotting.internal.diagnosticTarget( ...
-                residuals,options.TargetIndex);
+                residuals,options.Response);
             obj.Residuals = residuals;
             obj.IntegerInput = isinteger(residuals);
             fields = fieldnames(options);
@@ -127,7 +131,7 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
         function labels = defaultLabels(obj)
             titleText = "Residual Distribution";
             if obj.Multivariate
-                shownTarget = obj.TargetIndex+double(obj.TargetIndex<0);
+                shownTarget = obj.Response+double(obj.Response<0);
                 titleText = titleText+" (Target "+string(shownTarget)+")";
             end
             yText = "Count";
@@ -169,6 +173,21 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
                     numel(obj.Values),obj.Mean,obj.Std,obj.Skewness,obj.Kurtosis);
                 patworks.plotting.internal.metricsBox(ax,string(caption),Location="northeast");
             end
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        TargetIndex % deprecated: use Response
+    end
+
+    methods
+        function value = get.TargetIndex(obj)
+            value = obj.Response;
+        end
+
+        function obj = set.TargetIndex(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Response = value;
         end
     end
 end

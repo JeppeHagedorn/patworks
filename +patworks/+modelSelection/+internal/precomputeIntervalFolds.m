@@ -29,6 +29,11 @@ function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
         stageSetting = struct('Settings', prepCandidates(s));
         for f = 1:F
             tStart = tic;
+            if isfield(options, 'Seed') && ~isempty(options.Seed)
+                % fold f runs with the global stream seeded Seed+f-1
+                RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', ...
+                    mod(double(options.Seed) + f - 1, 4294967296)));
+            end
             trIdx = splits(f).TrainIndices;
             teIdx = splits(f).TestIndices;
             try
@@ -76,6 +81,9 @@ function pathOpts = buildIntervalPathOpts(options, foldCache, prepFits, directio
         'Metadata', options.Metadata, 'SampleMetadata', options.SampleMetadata, ...
         'SampleWeights', options.SampleWeights, 'Aggregation', options.Aggregation, ...
         'NJobs', options.NJobs);
+    if isfield(options, 'Seed')
+        pathOpts.Seed = options.Seed;
+    end
     if ~any([foldCache.HasStages]) && isempty([foldCache.Error])
         pathOpts.FeatureSliceOnly = true;
     else

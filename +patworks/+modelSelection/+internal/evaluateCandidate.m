@@ -14,11 +14,15 @@ function result = evaluateCandidate(factory, settings, X, y, options, parallel)
                 strcmp(options.NJobs, "auto")
             innerJobs = "auto";
         end
+        seed = 2300;   % crossValidate's default
+        if isfield(options, 'Seed')
+            seed = options.Seed;
+        end
         cv = patworks.modelSelection.crossValidate(@construct, X, y, ...
             Splits=options.Splits, FoldIDs=options.FoldIDs, Groups=options.Groups, ...
             Scoring=options.Scoring, SampleWeights=options.SampleWeights, ...
             Metadata=options.Metadata, SampleMetadata=options.SampleMetadata, ...
-            ReturnIndices=true, NJobs=innerJobs, Aggregation=options.Aggregation);
+            ReturnIndices=true, NJobs=innerJobs, Aggregation=options.Aggregation, Seed=seed);
         if ~isfinite(cv.Score)
             error('patworks:modelSelection:InvalidScore', ...
                 'Candidate selection score is undefined or nonfinite and cannot be ranked.');
@@ -54,7 +58,7 @@ function requireSeeded(estimator)
         end
     end
     if isa(estimator, 'patworks.augmentation.Augmenter') && ...
-            ~(isnumeric(estimator.RandomState) && isscalar(estimator.RandomState))
+            ~(isnumeric(estimator.Seed) && isscalar(estimator.Seed))
         error('patworks:modelSelection:UnseededParallelEstimator', ...
             'Parallel search augmenters require explicit integer seeds.');
     end

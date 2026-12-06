@@ -2,8 +2,8 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
     %AxisFromDataTest - Steps that take spectral positions read the data's axis
     %   RangeSelector, PeakNormalizer, BandNormalizer, ConstantBaseline and
     %   ReferenceBaseline read Start/End/Point as axis values when the data
-    %   carries an axis (SpectralData or Metadata.XAxis) and Units="auto";
-    %   Units="index" keeps variable indices; omitted positions are the
+    %   carries an axis (SpectralData or Metadata.XAxis) and PositionUnits="auto";
+    %   PositionUnits="index" keeps variable indices; omitted positions are the
     %   documented variables in any units. The data axis is 1000:10:1190, so
     %   axis value 1000 + 10*(k-1) is variable k.
 
@@ -27,7 +27,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
 
         function rangeIndexUnitsMatchTheMatrixCall(testCase)
             d = example();
-            out = fitTransform(patworks.preprocessing.RangeSelector(Start=3, End=8, Units="index"), d);
+            out = fitTransform(patworks.preprocessing.RangeSelector(Start=3, End=8, PositionUnits="index"), d);
             expected = fitTransform(patworks.preprocessing.RangeSelector(Start=3, End=8), d.X);
             testCase.verifyEqual(out.X, expected);
             testCase.verifyEqual(out.X, d.X(:, 3:7));
@@ -92,18 +92,18 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
         function axisUnitsWithoutAnAxisError(testCase)
             d = example();
             X = d.X;
-            rangeStep = patworks.preprocessing.RangeSelector(Start=1050, Units="axis");
+            rangeStep = patworks.preprocessing.RangeSelector(Start=1050, PositionUnits="axis");
             testCase.verifyError(@() fit(rangeStep, X), 'patworks:preprocessing:NoAxis');
             testCase.verifyError(@() fit(rangeStep, X, [], Metadata=struct('XAxis', 1:3)), ...
                 'patworks:preprocessing:NoAxis');
-            peak = patworks.preprocessing.PeakNormalizer(Point=1050, Units="axis");
+            peak = patworks.preprocessing.PeakNormalizer(Point=1050, PositionUnits="axis");
             testCase.verifyError(@() fit(peak, X), 'patworks:preprocessing:NoAxis');
-            band = patworks.preprocessing.BandNormalizer(Start=1050, End=1100, Units="axis");
+            band = patworks.preprocessing.BandNormalizer(Start=1050, End=1100, PositionUnits="axis");
             testCase.verifyError(@() fit(band, X), 'patworks:preprocessing:NoAxis');
-            constant = patworks.preprocessing.ConstantBaseline(Start=1050, End=1100, Units="axis");
+            constant = patworks.preprocessing.ConstantBaseline(Start=1050, End=1100, PositionUnits="axis");
             testCase.verifyError(@() fit(constant, X), 'patworks:preprocessing:NoAxis');
             reference = patworks.preprocessing.ReferenceBaseline(Reference=mean(X, 1), ...
-                ScaleReference=true, Units="axis");
+                ScaleReference=true, PositionUnits="axis");
             testCase.verifyError(@() fit(reference, X), 'patworks:preprocessing:NoAxis');
         end
 
@@ -128,7 +128,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
 
         function peakIndexUnitsAndDefault(testCase)
             d = example();
-            out = fitTransform(patworks.preprocessing.PeakNormalizer(Point=3, Units="index"), d);
+            out = fitTransform(patworks.preprocessing.PeakNormalizer(Point=3, PositionUnits="index"), d);
             expected = fitTransform(patworks.preprocessing.PeakNormalizer(Point=3), d.X);
             testCase.verifyEqual(out.X, expected, AbsTol=1e-14);
             testCase.verifyEqual(out.X, d.X ./ d.X(:, 3), AbsTol=1e-14);
@@ -155,7 +155,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
         function bandIndexUnitsAndDefault(testCase)
             d = example();
             p = d.NumVariables;
-            out = fitTransform(patworks.preprocessing.BandNormalizer(Start=2, End=6, Units="index"), d);
+            out = fitTransform(patworks.preprocessing.BandNormalizer(Start=2, End=6, PositionUnits="index"), d);
             expected = fitTransform(patworks.preprocessing.BandNormalizer(Start=2, End=6), d.X);
             testCase.verifyEqual(out.X, expected, AbsTol=1e-14);
             testCase.verifyEqual(out.X, d.X ./ mean(d.X(:, 2:5), 2), AbsTol=1e-14);
@@ -182,7 +182,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
 
         function constantIndexUnitsAndDefault(testCase)
             d = example();
-            out = fitTransform(patworks.preprocessing.ConstantBaseline(Start=2, End=4, Units="index"), d);
+            out = fitTransform(patworks.preprocessing.ConstantBaseline(Start=2, End=4, PositionUnits="index"), d);
             expected = fitTransform(patworks.preprocessing.ConstantBaseline(Start=2, End=4), d.X);
             testCase.verifyEqual(out.X, expected, AbsTol=1e-14);
             onData = fit(patworks.preprocessing.ConstantBaseline(), d);
@@ -213,7 +213,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             p = d.NumVariables;
             background = mean(d.X, 1);
             step = patworks.preprocessing.ReferenceBaseline(Reference=background, ...
-                ScaleReference=true, Start=2, End=5, Units="index");
+                ScaleReference=true, Start=2, End=5, PositionUnits="index");
             [out, fitted] = fitTransform(step, d);
             onMatrix = patworks.preprocessing.ReferenceBaseline(Reference=background, ...
                 ScaleReference=true, Start=2, End=5);
@@ -226,7 +226,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(onData.ScalingAxis, d.Axis);
             % Without ScaleReference no positions are read, so no axis is needed.
             plain = fit(patworks.preprocessing.ReferenceBaseline(Reference=background, ...
-                Units="axis"), d.X);
+                PositionUnits="axis"), d.X);
             testCase.verifyEqual(transform(plain, d.X), d.X - background, AbsTol=1e-14);
         end
 

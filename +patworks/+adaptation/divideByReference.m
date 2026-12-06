@@ -5,7 +5,7 @@ function Y = divideByReference(X, reference)
     %   column (one value per spectrum) or a matrix the size of X, with no
     %   zeros (patworks:adaptation:ZeroReference). Use it, for example, to turn
     %   single-beam intensities into transmittance with a measured reference, as
-    %   MetadataFunctionTransformer(Func="divideByReference",Metadata="reference").
+    %   MetadataFunctionTransformer(Func="divideByReference",MetadataFields="reference").
     %
     %   Example:
     %       X = [2 4 6; 3 6 9];

@@ -10,16 +10,19 @@ classdef PoissonScaler < patworks.Transformer
     %   Options:
     %       OffsetPercent - offset as percent of the largest |mean| (default 3);
     %                       keeps weak variables from being blown up
-    %       Axis          - "variables" (default): one divisor per variable from
+    %       Dimension     - "variables" (default): one divisor per variable from
     %                       calibration; "samples": each spectrum divided by
     %                       sqrt(|its own mean| + offset), offset from calibration
     %
     %   Properties:
     %       Offset - the fitted offset
-    %       Scale  - divisor of each variable (Axis="variables")
+    %       Scale  - divisor of each variable (Dimension="variables")
     %   scaleFactors(FITTED,X) returns the divisors;
     %   inverseTransform(FITTED,Z,RowFactors=F) undoes the transform (F, the
-    %   per-spectrum divisors, is needed for Axis="samples").
+    %   per-spectrum divisors, is needed for Dimension="samples").
+    %
+    %   Notes:
+    %       Axis (option and property) is a deprecated alias of Dimension.
     %
     %   Example:
     %       level = repmat(linspace(5, 500, 50), 20, 1);
@@ -31,7 +34,7 @@ classdef PoissonScaler < patworks.Transformer
 
     properties (SetAccess = private)
         OffsetPercent
-        Axis
+        Dimension
         Offset = []
         Scale = []
     end
@@ -40,10 +43,12 @@ classdef PoissonScaler < patworks.Transformer
         function obj = PoissonScaler(options)
             arguments
                 options.OffsetPercent (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 3
-                options.Axis (1,1) string {mustBeMember(options.Axis, ["variables", "samples"])} = "variables"
+                options.Dimension (1,1) string {mustBeMember(options.Dimension, ["variables", "samples"])} = "variables"
+                options.Axis (1,1) string {mustBeMember(options.Axis, ["variables", "samples"])}   % deprecated alias of Dimension
             end
+            options = patworks.internal.deprecatedOption(options, "Axis", "Dimension", "patworks.preprocessing.PoissonScaler", "variables");
             obj.OffsetPercent = options.OffsetPercent;
-            obj.Axis = options.Axis;
+            obj.Dimension = options.Dimension;
         end
 
         function factors = scaleFactors(obj, X)
@@ -60,7 +65,7 @@ classdef PoissonScaler < patworks.Transformer
                 options.RowFactors = []
             end
             Y = obj.validateTransformInput(Y);
-            if obj.Axis == "variables"
+            if obj.Dimension == "variables"
                 if ~isempty(options.RowFactors)
                     error('patworks:scale:UnexpectedRowFactors', ...
                         'Variable-mode inverse uses its stored column factors.');
@@ -77,7 +82,7 @@ classdef PoissonScaler < patworks.Transformer
 
     methods (Access = protected)
         function obj = fitCore(obj, X)
-            if obj.Axis == "variables"
+            if obj.Dimension == "variables"
                 levels = abs(mean(X, 1));
             else
                 levels = abs(mean(X, 2));
@@ -87,7 +92,7 @@ classdef PoissonScaler < patworks.Transformer
                 error('patworks:scale:NumericalRange', ...
                     'Poisson offset exceeds floating-point range.');
             end
-            if obj.Axis == "variables"
+            if obj.Dimension == "variables"
                 obj.Scale = poissonDivisors(levels, obj.Offset);
             end
         end
@@ -99,7 +104,7 @@ classdef PoissonScaler < patworks.Transformer
 
     methods (Access = private)
         function scale = divisors(obj, X)
-            if obj.Axis == "variables"
+            if obj.Dimension == "variables"
                 scale = obj.Scale;
             else
                 scale = poissonDivisors(abs(mean(X, 2)), obj.Offset);
@@ -109,7 +114,7 @@ classdef PoissonScaler < patworks.Transformer
 
     methods (Hidden)
         function [Y, d] = normalizeRows(obj, X)
-            if obj.Axis ~= "samples"
+            if obj.Dimension ~= "samples"
                 error('patworks:scale:NormalizationMethod', ...
                     'Poisson reporting requires Axis="samples".');
             end
@@ -123,6 +128,21 @@ classdef PoissonScaler < patworks.Transformer
             d.Reason(bad) = "Poisson divisor outside numeric range";
             d.Divisor(bad) = NaN;
             Y(bad, :) = NaN;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        Axis % deprecated: use Dimension
+    end
+
+    methods
+        function value = get.Axis(obj)
+            value = obj.Dimension;
+        end
+
+        function obj = set.Axis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Dimension = value;
         end
     end
 end

@@ -217,7 +217,7 @@ classdef PLSPathSearchTest < matlab.unittest.TestCase
                 struct(),[1 2],X,y(:,1),FoldIDs=folds,ErrorAction='error'), ...
                 'patworks:modelSelection:UnseededPathPreprocessing');
             testCase.verifyError(@() patworks.modelSelection.plsPathSearch( ...
-                @(~) patworks.augmentation.AddNoise(Scale=.01,RandomState=shared), ...
+                @(~) patworks.augmentation.AddNoise(Scale=.01,Seed=shared), ...
                 struct(),[1 2],X,y(:,1),FoldIDs=folds,ErrorAction='error'), ...
                 'patworks:modelSelection:UnseededPathPreprocessing');
         end
@@ -274,9 +274,9 @@ function prefix = preprocessor(settings)
         case "row", prefix = patworks.preprocessing.SNV();
         case "metadata"
             prefix = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func=@metadataCorrection,Metadata=["factor","reference"]);
+                Func=@metadataCorrection,MetadataFields=["factor","reference"]);
         case "seeded"
-            prefix = patworks.augmentation.AddNoise(Scale=.002,RandomState=23);
+            prefix = patworks.augmentation.AddNoise(Scale=.002,Seed=23);
         otherwise
             error('patworks:test:UnknownPrefix','Unknown test preprocessing scheme.');
     end

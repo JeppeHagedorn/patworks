@@ -45,7 +45,7 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
         function topProjectionIsIdempotentAndOrthogonal(testCase)
             d = testCase.Data;
             fitted = fitMethod(d, "top");
-            P = fitted.Loadings;
+            P = fitted.XLoadings;
             Y = fitted.transform(d.test.Xs);
 
             testCase.verifySize(P, [size(d.test.Xs, 2) 5]);
@@ -72,7 +72,7 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
         function dopProjectionIsIdempotentAndOrthogonal(testCase)
             d = testCase.Data;
             fitted = fitMethod(d, "dop");
-            P = fitted.Loadings;
+            P = fitted.XLoadings;
             Y = fitted.transform(d.test.Xs);
 
             testCase.verifyEqual(P.'*P, eye(size(P, 2)), AbsTol=1e-12);
@@ -83,7 +83,7 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
         function dopVirtualStandardsAreKernelAverages(testCase)
             d = testCase.Data;
             fitted = fitMethod(d, "dop");
-            width = fitted.EffectiveKernelWidth;
+            width = fitted.EffectiveKernelScale;
             expected = zeros(size(d.newCondition.Xs));
             for row = 1:size(expected, 1)
                 weights = exp(-(d.newCondition.y(row) - d.calibration.y).^2 ...
@@ -102,14 +102,14 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
                 Metadata=dopMetadata(d));
             m = numel(d.calibration.y);
 
-            testCase.verifyEqual(fitted.EffectiveKernelWidth, ...
+            testCase.verifyEqual(fitted.EffectiveKernelScale, ...
                 1.06*std(d.calibration.y)*m^(-1/5), RelTol=1e-14);
         end
 
         function dopAcceptsSpectralDataResponses(testCase)
             d = testCase.Data;
             template = patworks.adaptation.DynamicOrthogonalProjection( ...
-                NumComponents=7, KernelWidth=0.03);
+                NumComponents=7, KernelScale=0.03);
             data = patworks.SpectralData(d.newCondition.Xs, Axis=d.axis, ...
                 Y=d.newCondition.y);
 
@@ -117,7 +117,7 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
             fromMatrix = template.fit(d.newCondition.Xs, d.newCondition.y, ...
                 Metadata=dopMetadata(d));
 
-            testCase.verifyEqual(fromData.Loadings, fromMatrix.Loadings, AbsTol=1e-14);
+            testCase.verifyEqual(fromData.XLoadings, fromMatrix.XLoadings, AbsTol=1e-14);
         end
 
         function ccaMapsAnAffineSharedLatentSignal(testCase)
@@ -170,7 +170,7 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
                 Metadata=metadata);
             explicit = patworks.adaptation.PiecewiseDirectStandardization( ...
                 WindowLength=5, NumComponents=3, Scale=false, ...
-                SecondWindowLength=1, BackgroundCorrection=true).fit( ...
+                PoolingWindow=1, BackgroundCorrection=true).fit( ...
                 d.transfer.Xs, Metadata=metadata);
 
             testCase.verifyEqual(explicit.T, plain.T);
@@ -183,7 +183,7 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
             variable = 40;
             fitted = patworks.adaptation.PiecewiseDirectStandardization( ...
                 WindowLength=half, NumComponents=3, Scale=false, ...
-                SecondWindowLength=3).fit(d.transfer.Xs, ...
+                PoolingWindow=3).fit(d.transfer.Xs, ...
                 Metadata=struct('XSource', d.transfer.Xp));
             predictors = [];
             response = [];
@@ -204,10 +204,10 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
             d = testCase.Data;
             metadata = struct('XSource', d.transfer.Xp);
             dense = patworks.adaptation.PiecewiseDirectStandardization( ...
-                WindowLength=5, NumComponents=2, SecondWindowLength=5).fit( ...
+                WindowLength=5, NumComponents=2, PoolingWindow=5).fit( ...
                 d.transfer.Xs, Metadata=metadata);
             band = patworks.adaptation.PiecewiseDirectStandardization( ...
-                WindowLength=5, NumComponents=2, SecondWindowLength=5, ...
+                WindowLength=5, NumComponents=2, PoolingWindow=5, ...
                 Storage="band").fit(d.transfer.Xs, Metadata=metadata);
 
             testCase.verifyEqual(band.transform(d.test.Xs), ...
@@ -286,9 +286,9 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.adaptation.CanonicalCorrelationTransfer( ...
                 NumCanonical=1.5), 'patworks:adaptation:InvalidComponents');
             testCase.verifyError(@() patworks.adaptation.PiecewiseDirectStandardization( ...
-                SecondWindowLength=2), 'patworks:adaptation:EvenSecondWindow');
+                PoolingWindow=2), 'patworks:adaptation:EvenSecondWindow');
 
-            dop = patworks.adaptation.DynamicOrthogonalProjection(KernelWidth=0.03);
+            dop = patworks.adaptation.DynamicOrthogonalProjection(KernelScale=0.03);
             newX = d.newCondition.Xs;
             newY = d.newCondition.y;
             metadata = dopMetadata(d);
@@ -306,7 +306,7 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
                 NumComponents=16).fit(newX, newY, Metadata=metadata), ...
                 'patworks:adaptation:TooManyComponents');
             testCase.verifyError(@() patworks.adaptation.DynamicOrthogonalProjection( ...
-                KernelWidth=-1), 'patworks:adaptation:InvalidKernelWidth');
+                KernelScale=-1), 'patworks:adaptation:InvalidKernelWidth');
         end
     end
 end
@@ -350,7 +350,7 @@ function fitted = fitMethod(d, method)
                 Basis="differences", NumComponents=5).fit(d.transfer.Xs, Metadata=pairs);
         case "dop"
             fitted = patworks.adaptation.DynamicOrthogonalProjection( ...
-                NumComponents=7, KernelWidth=0.03).fit(d.newCondition.Xs, ...
+                NumComponents=7, KernelScale=0.03).fit(d.newCondition.Xs, ...
                 d.newCondition.y, Metadata=dopMetadata(d));
         case "cca"
             fitted = patworks.adaptation.CanonicalCorrelationTransfer( ...
@@ -362,7 +362,7 @@ function fitted = fitMethod(d, method)
         case "dwpds"
             fitted = patworks.adaptation.PiecewiseDirectStandardization( ...
                 WindowLength=5, NumComponents=3, Scale=false, ...
-                SecondWindowLength=3).fit(d.transfer.Xs, Metadata=pairs);
+                PoolingWindow=3).fit(d.transfer.Xs, Metadata=pairs);
     end
 end
 

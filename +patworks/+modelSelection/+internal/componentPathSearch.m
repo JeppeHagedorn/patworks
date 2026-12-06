@@ -130,7 +130,8 @@ function result = componentPathSearch(prefixFactory, candidates, components, X, 
         'TrainMeta', {trainMetaCell}, 'TestMeta', {testMetaCell}, ...
         'PrecomputedFolds', precomputedFolds, 'FeatureSliceOnly', featureSliceOnly, ...
         'ValidatePrefix', @patworks.modelSelection.internal.validatePrefix, ...
-        'NewModel', newModel, 'PredictPath', predictPath, 'ScorePrediction', @scorePrediction);
+        'NewModel', newModel, 'PredictPath', predictPath, 'ScorePrediction', @scorePrediction, ...
+        'Seed', seedOption(options), 'FoldOffset', 0);
 
     runGroup = @(idx) patworks.modelSelection.internal.componentPathTask( ...
         prefixFactory, candidates(idx), components, X, y, splits, config);
@@ -289,6 +290,7 @@ function result = componentPathSearch(prefixFactory, candidates, components, X, 
         'OptimalScore', scores(optimalIndex), 'OptimalNumComponents', optimalComp, ...
         'AtUpperComponentLimit', bestComp == maxComp, ...
         'OptimalAtUpperComponentLimit', optimalComp == maxComp);
+    result.Seed = seedOption(options);
     clear restoreCaller
 end
 
@@ -310,8 +312,16 @@ function val = prevScoreOrNaN(scores, idx)
     end
 end
 
+function seed = seedOption(options)
+    seed = [];
+    if isfield(options, 'Seed')
+        seed = double(options.Seed);
+    end
+end
+
 function cfg = singleFoldConfig(config, foldIndex)
     cfg = config;
+    cfg.FoldOffset = foldIndex - 1;
     cfg.TrainMeta = config.TrainMeta(foldIndex);
     cfg.TestMeta = config.TestMeta(foldIndex);
     if ~isempty(config.PrecomputedFolds)

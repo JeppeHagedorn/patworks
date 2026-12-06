@@ -79,8 +79,9 @@ classdef DetectionPerformancePlot < handle
             %show - Draw curves, model decisions and linked spectra
             arguments
                 obj
-                options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             S = patworks.plotting.Style;
             palette = patworks.plotting.internal.colorMap('tab10');
             obj.closeFigures();

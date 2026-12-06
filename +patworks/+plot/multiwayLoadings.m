@@ -41,8 +41,9 @@ function h = multiwayLoadings(model, options)
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if ~(isa(model, 'patworks.multiway.PARAFAC') || isa(model, 'patworks.multiway.Tucker'))
         error('patworks:plot:MultiwayModel', 'Supply a fitted patworks.multiway.PARAFAC or Tucker model.');
     end

@@ -45,6 +45,7 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
     %       from the calibration population exceed them; CriticalValue is
     %       not scaled.
     %       Guide: docs/DIAGNOSTICS.md.
+    %       Limit is the same as CriticalValue.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

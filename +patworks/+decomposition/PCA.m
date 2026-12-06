@@ -18,7 +18,7 @@ classdef PCA < patworks.Transformer
     %                         (eigendecomposition of X'X; fast for few
     %                         variables) or "randomized" (approximate, for
     %                         large data; needs an integer count)
-    %       RandomState     - seed of the randomized solver (0)
+    %       Seed            - seed of the randomized solver (0)
     %       Oversamples     - extra random directions, randomized solver (10)
     %       PowerIterations - power iterations, randomized solver (2)
     %       StoreCovariance - keep a compact factor of the calibration
@@ -62,6 +62,7 @@ classdef PCA < patworks.Transformer
     %       Each component's sign is fixed so that its largest loading is
     %       positive.
     %       Guide: docs/MODELS.md (explore).
+    %       RandomState= (option and property) is a deprecated alias of Seed.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -90,7 +91,7 @@ classdef PCA < patworks.Transformer
         Whiten = false
         Solver = "full"
         SolverFitted = ""
-        RandomState = 0
+        Seed = 0
         Oversamples = 10
         PowerIterations = 2
         StoreCovariance = false
@@ -107,11 +108,13 @@ classdef PCA < patworks.Transformer
                 options.NumComponents {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Whiten (1,1) {mustBeA(options.Whiten, 'logical')} = false
                 options.Solver {mustBeTextScalar} = "full"
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 0
+                options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 0
+                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative}   % deprecated alias of Seed
                 options.Oversamples (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 10
                 options.PowerIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 2
                 options.StoreCovariance (1,1) {mustBeA(options.StoreCovariance, 'logical')} = false
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.PCA", 0);
             count = options.NumComponents;
             if ~isempty(count) && ...
                     (~isscalar(count) || count <= 0 || (count >= 1 && fix(count) ~= count))
@@ -124,14 +127,14 @@ classdef PCA < patworks.Transformer
                 error('patworks:projection:InvalidComponentCount', ...
                     'The randomized solver requires an integer component count.');
             end
-            if options.RandomState > 2^32 - 1
+            if options.Seed > 2^32 - 1
                 error('patworks:projection:InvalidSeed', ...
-                    'RandomState must not exceed 2^32-1.');
+                    'Seed must not exceed 2^32-1.');
             end
             obj.NumComponents = double(count);
             obj.Whiten = options.Whiten;
             obj.Solver = solver;
-            obj.RandomState = double(options.RandomState);
+            obj.Seed = double(options.Seed);
             obj.Oversamples = double(options.Oversamples);
             obj.PowerIterations = double(options.PowerIterations);
             obj.StoreCovariance = options.StoreCovariance;
@@ -374,7 +377,7 @@ classdef PCA < patworks.Transformer
             if obj.Solver == "randomized"
                 totalVariance = sum(var(X, 0, 1));
                 [left, values, right] = randomizedSVD(centered, count, ...
-                    obj.Oversamples, obj.PowerIterations, obj.RandomState);
+                    obj.Oversamples, obj.PowerIterations, obj.Seed);
             else
                 [left, singular, right] = svd(centered, 'econ');
                 values = diag(singular);
@@ -393,6 +396,21 @@ classdef PCA < patworks.Transformer
                 error('patworks:NotFitted', ...
                     'Fit the PCA model and retain its returned value first.');
             end
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        RandomState % deprecated: use Seed
+    end
+
+    methods
+        function value = get.RandomState(obj)
+            value = obj.Seed;
+        end
+
+        function obj = set.RandomState(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Seed = value;
         end
     end
 end

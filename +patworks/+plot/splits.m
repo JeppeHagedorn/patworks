@@ -37,8 +37,9 @@ function h = splits(plan, data, options)
         options.Title (1,1) string = "Cross-validation splits"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     list = readPlan(plan);
     [n, d] = sampleCount(data, plan, list);
     [list, coverage] = patworks.modelSelection.internal.validateSplits(list, n);

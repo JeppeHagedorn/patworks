@@ -150,7 +150,7 @@ client refits where applicable.
 
 Factories must return fresh unfitted models. Callbacks must avoid shared
 mutable handles and external side effects. Known native augmenters in parallel
-fits require explicit integer `RandomState` seeds; supplied shared streams do
+fits require explicit integer `Seed` seeds; supplied shared streams do
 not become independent merely because a value estimator was copied. Automatic CV uses serial execution when the supplied model stores a shared augmentation stream. Native
 inner PATworks estimators may use their automatic default in grid/random
 search. User-supplied estimators that manage concurrency should be serial.

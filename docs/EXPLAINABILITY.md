@@ -14,7 +14,7 @@ selection, prediction uncertainty and causal inference.
 | Question | Method | Call |
 | --- | --- | --- |
 | Which variables does a PLS model weigh? (model-specific, fast) | VIP, selectivity ratio | `patworks.plot.importance(model, cal)` |
-| Which regions does the model need to keep its error low? | Grouped permutation importance | `explain.permutationImportance(gateway, X, y, Groups=bands)` |
+| Which regions does the model need to keep its error low? | Grouped permutation importance | `explain.permutationImportance(gateway, X, y, VariableGroups=bands)` |
 | Why this prediction for this sample? | Group Shapley values against a reference set | `explain.permutationShapley(gateway, x, Xreference, ...)` |
 | How does the prediction change along one variable? | PDP, ICE, ALE | `explain.partialDependence`, `explain.accumulatedLocalEffects` |
 | Compare with MATLAB's SHAP or LIME | Statistics Toolbox bridge | `explain.mathworksExplain` |
@@ -36,7 +36,7 @@ gateway = patworks.explain.PredictionGateway(model, ...
 edges = round(linspace(1, d.NumVariables + 1, 9));
 bands = arrayfun(@(k) edges(k):edges(k+1)-1, 1:8, UniformOutput=false);
 importance = patworks.explain.permutationImportance(gateway, test.X, test.Y, ...
-    Groups=bands, Metric="rmse", NumRepeats=10, Seed=42);
+    VariableGroups=bands, Scoring="rmse", NumRepeats=10, Seed=42);
 patworks.explain.plotImportance(importance);
 ```
 
@@ -61,7 +61,7 @@ model would explain processed inputs, even when the labels looked like
 raw wavelengths. The API checks input width and finite, real, numeric
 predictions with exactly one row per input sample.
 
-Use `TargetIndex=k` for multiple numeric responses; the gateway does not
+Use `Response=k` for multiple numeric responses; the gateway does not
 silently select the first response. For a classifier with a numeric second
 prediction output, use `ClassLabel="actual label"`. The gateway applies
 each fitted pipeline prefix and its metadata transformation, then selects
@@ -96,9 +96,9 @@ caller's responsibility; a stable seed alone is not fixed inference.
 ```matlab
 bands = {1:50,51:100,101:150,151:200};
 importance = patworks.explain.permutationImportance( ...
-    gateway,Xtest,ytest,Groups=bands, ...
-    GroupNames=["band A","band B","band C","band D"], ...
-    Metric="rmse",NumRepeats=10,Seed=42,MaxEvaluations=100000);
+    gateway,Xtest,ytest,VariableGroups=bands, ...
+    VariableGroupNames=["band A","band B","band C","band D"], ...
+    Scoring="rmse",NumRepeats=10,Seed=42,MaxEvaluations=100000);
 patworks.explain.plotImportance(importance);
 ```
 
@@ -143,7 +143,7 @@ reruns the complete fitting/selection workflow.
 ```matlab
 local = patworks.explain.permutationShapley( ...
     gateway,Xtest(1:4,:),Xreference(1:16,:), ...
-    Groups=bands,NumPermutations=32,Seed=42,MaxEvaluations=100000);
+    VariableGroups=bands,NumPermutations=32,Seed=42,MaxEvaluations=100000);
 reconstructed = local.BaseValue + sum(local.Values,2);
 patworks.explain.plotImportance(local,SampleIndex=1);
 ```

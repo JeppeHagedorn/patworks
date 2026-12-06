@@ -11,9 +11,12 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
     %       DesignRuns     - table of runs to overlay (e.g. plan.PhysicalRuns)
     %       ShowOptimum    - mark the best operating point (default true)
     %       ShowMetricsBox - draw the summary box (default true)
-    %       Axes           - axes to draw into (default a new figure)
+    %       Parent         - axes to draw into (default a new figure)
     %       Title          - axes title (default automatic)
     %       Visible        - "on" (default) or "off"
+    %
+    %   Notes:
+    %       Axes= is a deprecated alias of Parent= (warns once per session).
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -28,13 +31,16 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
 
     arguments
         ds (1,1) struct
-        options.Axes = []
+        options.Parent = []
+        options.Axes   % deprecated alias of Parent
         options.DesignRuns = []
         options.ShowOptimum (1,1) logical = true
         options.ShowMetricsBox (1,1) logical = true
         options.Title string = ""
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options = patworks.internal.deprecatedOption(options, "Axes", "Parent", "patworks.plotting.plotDesignSpace", []);
+    options.Visible = patworks.internal.onOff(options.Visible);
 
     if ~all(isfield(ds, {'JointProbability','MinProbability','PlotFactors','Axis1'}))
         error('patworks:plotting:InvalidDesignSpace', ...
@@ -46,10 +52,10 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
     virMap = patworks.plotting.internal.colorMap('viridis');
     redThreshold = patworks.plotting.internal.colorRgb(S.ThresholdColor);
 
-    if isempty(options.Axes)
+    if isempty(options.Parent)
         [fig, ax] = patworks.plotting.setupFigure(FigSize=[8.8 6.4], Visible=options.Visible);
     else
-        ax = options.Axes;
+        ax = options.Parent;
         fig = ancestor(ax, 'figure');
     end
 

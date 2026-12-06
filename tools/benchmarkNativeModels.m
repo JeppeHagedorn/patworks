@@ -98,7 +98,7 @@ function report=benchmarkNativeModels(options)
         if startsWith(entry.Name,"SVMDA")
             assert(model.Converged,'patworks:benchmark:Convergence','SVM optimum was not reached.');
         end
-        if isprop(model,'ConvergenceStatus'),record.ConvergenceStatus=model.ConvergenceStatus;end
+        if isprop(model,'TerminationReason'),record.ConvergenceStatus=model.TerminationReason;end
         records{index}=record;
         fprintf('%s: fit %.6g s; prediction %.6g s\n',entry.Name,fitSeconds,predictSeconds);
         partial=struct('Complete',false,'Results',{records(1:index)});

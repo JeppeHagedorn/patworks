@@ -9,8 +9,8 @@ classdef ExplainPlotTest < matlab.unittest.TestCase
     methods (Test)
         function permutationPlotRetainsGroupNamesAndRepeatDeviation(testCase)
             result=patworks.explain.permutationImportance(@(X) sum(X,2), ...
-                [(1:8).',sin((1:8).')],(1:8).',Groups={1,2}, ...
-                GroupNames=["peak","background"],NumRepeats=3);
+                [(1:8).',sin((1:8).')],(1:8).',VariableGroups={1,2}, ...
+                VariableGroupNames=["peak","background"],NumRepeats=3);
             [fig,ax,data]=patworks.explain.plotImportance(result,Visible="off");
             testCase.addTeardown(@() close(fig));
             testCase.verifyEqual(data.Values,result.MeanImportance);
@@ -38,7 +38,7 @@ classdef ExplainPlotTest < matlab.unittest.TestCase
         end
         function groupedFeaturesRejectAmbiguousSingleWavelengthLabels(testCase)
             result=patworks.explain.permutationImportance(@(X) sum(X,2), ...
-                ones(5,2),ones(5,1),Groups={[1 2]},NumRepeats=2);
+                ones(5,2),ones(5,1),VariableGroups={[1 2]},NumRepeats=2);
             testCase.verifyError(@() patworks.explain.plotImportance( ...
                 result,Visible="off",XAxis=[1300 1400]), ...
                 'patworks:explain:PlotAxis');

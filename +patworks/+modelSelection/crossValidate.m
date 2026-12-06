@@ -41,7 +41,7 @@ function result = crossValidate(template, X, y, options)
     %       SampleMetadata   - struct of per-row fields (one row per sample), sliced
     %                        to each fold's rows and added to Metadata
     %       ReturnModels     - keep each fold's fitted model (default false)
-    %       ReturnIndices    - keep TrainIndices and TestIndices (default false)
+    %       ReturnIndices    - keep TrainIndices and TestIndices (default true)
     %       Seed             - fold k runs with the global stream seeded Seed+k-1
     %                        (default 2300); the caller's stream is restored
     %       NJobs            - "auto" (default: parallel folds when Parallel
@@ -59,7 +59,8 @@ function result = crossValidate(template, X, y, options)
     %       SplitPredictions     - predictions of each fold
     %       PooledTruth, PooledPredictions, PooledSampleIndices - all held-out
     %                            appearances in fold order
-    %       Splits, TestCounts, IsPartition, FoldIDs, FittedModels, Execution
+    %       Splits, TestCounts, IsPartition, FoldIDs, FittedModels, Execution,
+    %       TrainIndices, TestIndices (ReturnIndices=true), Seed
     %
     %   Notes:
     %       By default Score is the pooled RMSECV for regressors (lower is
@@ -100,7 +101,7 @@ function result = crossValidate(template, X, y, options)
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.ReturnModels (1,1) {mustBeA(options.ReturnModels, 'logical')} = false
-        options.ReturnIndices (1,1) {mustBeA(options.ReturnIndices, 'logical')} = false
+        options.ReturnIndices (1,1) {mustBeA(options.ReturnIndices, 'logical')} = true
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
     end

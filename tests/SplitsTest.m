@@ -21,7 +21,7 @@ classdef SplitsTest < matlab.unittest.TestCase
                 'ID','patworks:modelSelection:InsufficientClasses'), ...
             'singleHoldoutGroup',struct('Count',4,'Options',{{'Method','holdout','Groups',ones(4,1)}}, ...
                 'ID','patworks:modelSelection:InvalidSplitSettings'), ...
-            'timeRepeats',struct('Count',20,'Options',{{'Method','time','Repeats',2}}, ...
+            'timeRepeats',struct('Count',20,'Options',{{'Method','time','NumRepeats',2}}, ...
                 'ID','patworks:modelSelection:InvalidSplitSettings'), ...
             'timeGroups',struct('Count',20,'Options',{{'Method','time','Groups',(1:20).'}}, ...
                 'ID','patworks:modelSelection:InvalidSplitSettings'), ...
@@ -68,7 +68,7 @@ classdef SplitsTest < matlab.unittest.TestCase
         end
 
         function repeatedFoldsCoverEverySampleOncePerRepeat(testCase)
-            splits = patworks.modelSelection.makeSplits(18,NumFolds=3,Repeats=2);
+            splits = patworks.modelSelection.makeSplits(18,NumFolds=3,NumRepeats=2);
             summary = splitSummary(splits,18,[],[]);
 
             testCase.verifySize(splits,[1 6]);
@@ -125,7 +125,7 @@ classdef SplitsTest < matlab.unittest.TestCase
             labels = [ones(10,1);2*ones(10,1)];
             textLabels = [repmat("low",10,1);repmat("high",10,1)];
             splits = patworks.modelSelection.makeSplits(20, ...
-                Method='holdout',Labels=textLabels,TestFraction=.2,Repeats=3);
+                Method='holdout',Labels=textLabels,TestFraction=.2,NumRepeats=3);
             summary = splitSummary(splits,20,[],labels);
 
             testCase.verifyEqual(summary.TestClassCounts,2*ones(3,2));
@@ -136,7 +136,7 @@ classdef SplitsTest < matlab.unittest.TestCase
         function groupedHoldoutSelectsWholeGroups(testCase)
             groups = repelem((1:6).',[2;3;4;5;6;7]);
             splits = patworks.modelSelection.makeSplits(27, ...
-                Method='holdout',Groups=groups,TestFraction=.5,Repeats=4);
+                Method='holdout',Groups=groups,TestFraction=.5,NumRepeats=4);
             summary = splitSummary(splits,27,groups,[]);
 
             testCase.verifyEqual(summary.GroupOverlaps,zeros(4,1));
@@ -193,7 +193,7 @@ classdef SplitsTest < matlab.unittest.TestCase
 
         function repeatedValidationRetainsPredictionsWithoutOverwriting(testCase)
             [X,y,template] = regressionFixture();
-            splits = patworks.modelSelection.makeSplits(8,NumFolds=2,Repeats=2);
+            splits = patworks.modelSelection.makeSplits(8,NumFolds=2,NumRepeats=2);
             actual = patworks.modelSelection.crossValidate( ...
                 template,X,y,Splits=splits,Scoring='rmse');
 

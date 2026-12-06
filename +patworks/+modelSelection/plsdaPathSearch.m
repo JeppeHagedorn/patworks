@@ -19,13 +19,14 @@ function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, o
     %   Options:
     %       Splits / FoldIDs - the CV design (e.g. makeSplits(Method="stratified",
     %                        Labels=Y)); exactly one is required
-    %       Scoring          - "balancedAccuracy" (default), "accuracy" or f(Y, YP)
+    %       Scoring          - "balancedAccuracy" (default; "auto" means the same),
+    %                        "accuracy" or f(Y, YP)
     %       ScoreTolerance   - choose the fewest LVs whose score is within T of the
     %                        best, as an absolute difference (0.02 = two
     %                        percentage points of balanced accuracy); default none
     %       Direction        - "auto" (default: maximize), "minimize" or "maximize";
     %                        required for a scoring function
-    %       Aggregation      - "pooled" (default: one score over all held-out
+    %       Aggregation      - "auto" (default, = "pooled": one score over all held-out
     %                        predictions) or "mean-fold" (mean of fold scores)
     %       ModelOptions     - struct of PLSDA options (not NumComponents)
     %       Refit            - refit the chosen model on all rows (default true)
@@ -33,6 +34,8 @@ function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, o
     %       Groups           - group per row; error if a fold splits a group
     %       SampleWeights    - one nonnegative weight per row, used in scoring
     %       Metadata, SampleMetadata - passed to fit and predict
+    %       Seed             - fold k runs with the global stream seeded Seed+k-1,
+    %                        as in crossValidate (default 2300)
     %       NJobs            - "auto" (default), 1 for serial, or a worker count
     %
     %   Result:
@@ -74,8 +77,15 @@ function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, o
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["auto", "mean-fold", "pooled"])} = "auto"
+        options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+    end
+    if options.Aggregation == "auto"
+        options.Aggregation = "pooled";
+    end
+    if (ischar(options.Scoring) || isstring(options.Scoring)) && strcmpi(options.Scoring, "auto")
+        options.Scoring = "balancedAccuracy";
     end
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...

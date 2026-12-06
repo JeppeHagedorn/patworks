@@ -27,7 +27,7 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
         function pcaHighDimensionalGeometryAndPrediction(testCase)
             stream=RandStream('mt19937ar','Seed',111);
             X=randn(stream,48,3)*randn(stream,3,90)+.02*randn(stream,48,90);
-            template=patworks.decomposition.RobustPCA(NumComponents=3,RandomState=17);
+            template=patworks.decomposition.RobustPCA(NumComponents=3,Seed=17);
             fitted=fit(template,X);future=10+randn(stream,4,90);
             T=transform(fitted,future);D=diagnostics(fitted,future);
             testCase.verifyFalse(template.IsFitted);
@@ -151,7 +151,7 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(batch.InlierMask(1),single.InlierMask);
         end
         function reproducibleSeedAndFreshRefit(testCase)
-            [~,X]=contaminatedPredictors();template=patworks.decomposition.RobustPCA(NumComponents=2,RandomState=23);
+            [~,X]=contaminatedPredictors();template=patworks.decomposition.RobustPCA(NumComponents=2,Seed=23);
             first=fit(template,X);second=fit(template,X);refitted=fit(first,X+4);
             testCase.verifyEqual(first.XLoadings,second.XLoadings);
             testCase.verifyEqual(first.Mean,second.Mean);

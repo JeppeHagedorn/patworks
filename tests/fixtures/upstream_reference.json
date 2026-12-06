@@ -13315,7 +13315,7 @@
       "matlabClass": "patworks.preprocessing.WhittakerFilter",
       "options": {
         "Lambda": 237.0,
-        "SolverType": "sparse"
+        "Solver": "sparse"
       },
       "pythonClass": "chemotools.smooth._whittaker_smooth.WhittakerSmooth",
       "pythonOptions": {
@@ -14218,7 +14218,7 @@
       "matlabClass": "patworks.preprocessing.AirPLS",
       "options": {
         "Lambda": 73.0,
-        "SolverType": "sparse"
+        "Solver": "sparse"
       },
       "pythonClass": "chemotools.baseline._air_pls.AirPls",
       "pythonOptions": {
@@ -14510,7 +14510,7 @@
       "options": {
         "Lambda": 137.0,
         "MaxIterations": 7,
-        "MaxIterAfterWarmstart": 2
+        "MaxIterationsAfterWarmStart": 2
       },
       "pythonClass": "chemotools.baseline._air_pls.AirPls",
       "pythonOptions": {
@@ -18900,8 +18900,8 @@
       "matlabClass": "patworks.preprocessing.ArPLS",
       "options": {
         "Lambda": 73.0,
-        "SolverType": "sparse",
-        "Ratio": 0.035
+        "Solver": "sparse",
+        "Tolerance": 0.035
       },
       "pythonClass": "chemotools.baseline._ar_pls.ArPls",
       "pythonOptions": {
@@ -19194,8 +19194,8 @@
       "options": {
         "Lambda": 137.0,
         "MaxIterations": 7,
-        "MaxIterAfterWarmstart": 2,
-        "Ratio": 0.035
+        "MaxIterationsAfterWarmStart": 2,
+        "Tolerance": 0.035
       },
       "pythonClass": "chemotools.baseline._ar_pls.ArPls",
       "pythonOptions": {
@@ -20062,8 +20062,8 @@
       "matlabClass": "patworks.preprocessing.AsLS",
       "options": {
         "Lambda": 73.0,
-        "SolverType": "sparse",
-        "Penalty": 0.17
+        "Solver": "sparse",
+        "Asymmetry": 0.17
       },
       "pythonClass": "chemotools.baseline._as_ls.AsLs",
       "pythonOptions": {
@@ -20356,8 +20356,8 @@
       "options": {
         "Lambda": 137.0,
         "MaxIterations": 7,
-        "MaxIterAfterWarmstart": 2,
-        "Penalty": 0.17
+        "MaxIterationsAfterWarmStart": 2,
+        "Asymmetry": 0.17
       },
       "pythonClass": "chemotools.baseline._as_ls.AsLs",
       "pythonOptions": {
@@ -37342,7 +37342,7 @@
       "options": {
         "Window": 7,
         "N": 4,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "nearest"
       },
       "pythonClass": "chemotools.smooth._modified_sinc_smoother.ModifiedSincFilter",
@@ -37637,7 +37637,7 @@
       "options": {
         "Window": 3,
         "PolyOrder": 1,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "nearest"
       },
       "pythonClass": "chemotools.smooth._savitzky_golay_filter.SavitzkyGolayFilter",
@@ -38221,7 +38221,7 @@
       "options": {
         "Window": 7,
         "N": 4,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "constant"
       },
       "pythonClass": "chemotools.smooth._modified_sinc_smoother.ModifiedSincFilter",
@@ -38516,7 +38516,7 @@
       "options": {
         "Window": 3,
         "PolyOrder": 1,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "constant"
       },
       "pythonClass": "chemotools.smooth._savitzky_golay_filter.SavitzkyGolayFilter",
@@ -39100,7 +39100,7 @@
       "options": {
         "Window": 7,
         "N": 4,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "wrap"
       },
       "pythonClass": "chemotools.smooth._modified_sinc_smoother.ModifiedSincFilter",
@@ -39395,7 +39395,7 @@
       "options": {
         "Window": 3,
         "PolyOrder": 1,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "wrap"
       },
       "pythonClass": "chemotools.smooth._savitzky_golay_filter.SavitzkyGolayFilter",
@@ -39979,7 +39979,7 @@
       "options": {
         "Window": 7,
         "N": 4,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "mirror"
       },
       "pythonClass": "chemotools.smooth._modified_sinc_smoother.ModifiedSincFilter",
@@ -40274,7 +40274,7 @@
       "options": {
         "Window": 3,
         "PolyOrder": 1,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "mirror"
       },
       "pythonClass": "chemotools.smooth._savitzky_golay_filter.SavitzkyGolayFilter",
@@ -40858,7 +40858,7 @@
       "options": {
         "Window": 7,
         "N": 4,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "interp"
       },
       "pythonClass": "chemotools.smooth._modified_sinc_smoother.ModifiedSincFilter",
@@ -41153,7 +41153,7 @@
       "options": {
         "Window": 3,
         "PolyOrder": 1,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "interp"
       },
       "pythonClass": "chemotools.smooth._savitzky_golay_filter.SavitzkyGolayFilter",
@@ -44055,7 +44055,7 @@
       "options": {
         "Window": 7,
         "PolyOrder": 2,
-        "Axis": 1,
+        "Dimension": 1,
         "PaddingMode": "interp"
       },
       "pythonClass": "chemotools.smooth._savitzky_golay_filter.SavitzkyGolayFilter",

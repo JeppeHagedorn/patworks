@@ -57,8 +57,8 @@ classdef DOEResponseSurfaceTest < matlab.unittest.TestCase
             y=[-2;0;0;2;2;4];
             model=patworks.doe.fitResponseSurface(schema,runs,y);
             center=table(0,VariableNames={'Dose'});
-            [p,lo,hi]=model.predict(center,Alpha=.05,Interval="mean");
-            [~,predLo,predHi]=model.predict(center,Alpha=.05,Interval="prediction");
+            [p,lo,hi]=model.predict(center,Confidence=.95,Interval="mean");
+            [~,predLo,predHi]=model.predict(center,Confidence=.95,Interval="prediction");
             expectedHalfWidth=2.7764451051977987*sqrt(1.5/6);
             testCase.verifyEqual(p,1,AbsTol=1e-12);
             testCase.verifyEqual([lo hi],[1-expectedHalfWidth 1+expectedHalfWidth],AbsTol=1e-10);

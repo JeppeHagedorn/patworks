@@ -20,7 +20,7 @@ function splits = makeSplits(sampleCount, options)
     %       "stratified" - every class spread over all folds (requires Labels)
     %       "loo"        - leave one row (or one group, with Groups) out
     %       "predefined" - fold given by FoldIDs, one per row
-    %       "holdout"    - one random test set of TestFraction (Repeats > 1 for
+    %       "holdout"    - one random test set of TestFraction (NumRepeats > 1 for
     %                      several)
     %       "time"       - forward chaining for rows in time order: train on the
     %                      rows before each test block, never after it
@@ -35,8 +35,8 @@ function splits = makeSplits(sampleCount, options)
     %                        in time order)
     %       Labels           - class per row; balances classes over the folds with
     %                        "stratified", "random", "holdout", "contiguous" or
-    %                        "venetian"
-    %       Repeats          - repeat a shuffled design with new shuffles (default 1)
+    %                        "venetian" (Classes= is the same option)
+    %       NumRepeats       - repeat a shuffled design with new shuffles (default 1)
     %       FoldIDs          - "predefined": fold of each row; other shuffled
     %                        methods: 0 = free, k = lock the row in fold k
     %       BlockSize        - "venetian": rows per blind (default 1)
@@ -51,7 +51,7 @@ function splits = makeSplits(sampleCount, options)
     %
     %   Result:
     %       SPLITS(k).TrainIndices, SPLITS(k).TestIndices - row numbers of fold k
-    %       SPLITS(k).Repeat, SPLITS(k).Fold - with Repeats > 1
+    %       SPLITS(k).Repeat, SPLITS(k).Fold - with NumRepeats > 1
     %       SPLITS(k).GapIndices - "group-time": rows left out by Gap
     %
     %   Notes:
@@ -60,6 +60,7 @@ function splits = makeSplits(sampleCount, options)
     %       and the CV error is too optimistic. "time" designs and holdout do
     %       not test every row, so crossValidate returns no OutOfFoldPredictions
     %       for them. See docs/VALIDATION.md.
+    %       Repeats= is a deprecated alias of NumRepeats= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("glucose");
@@ -78,18 +79,28 @@ function splits = makeSplits(sampleCount, options)
         options.FoldIDs = []
         options.Groups = []
         options.Labels = []
+        options.Classes = []
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.TestFraction (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThan(options.TestFraction, 0), mustBeLessThan(options.TestFraction, 1)} = 0.2
-        options.Repeats (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1
+        options.NumRepeats (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1
+        options.Repeats (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive}   % deprecated alias of NumRepeats
         options.InitialTrainSize {mustBeNumeric, mustBeReal, mustBeFinite} = []
         options.TestSize {mustBeNumeric, mustBeReal, mustBeFinite} = []
         options.Gap (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 0
+    end
+    options = patworks.internal.deprecatedOption(options, "Repeats", "NumRepeats", "patworks.modelSelection.makeSplits", 1);
+    if ~isempty(options.Classes)
+        if ~isempty(options.Labels) && ~isequal(options.Labels, options.Classes)
+            error('patworks:arguments:AliasConflict', ...
+                'makeSplits: Labels and Classes were both given with different values; use one.');
+        end
+        options.Labels = options.Classes;
     end
 
     count = double(sampleCount);
     method = string(options.Method);
     folds = resolveNumFolds(options.NumFolds);
-    repeats = double(options.Repeats);
+    repeats = double(options.NumRepeats);
     groups = patworks.modelSelection.internal.splitLabelCodes(options.Groups, count, 'Groups');
     labels = patworks.modelSelection.internal.splitLabelCodes(options.Labels, count, 'Labels');
 
@@ -177,7 +188,7 @@ function validateSplitMethodOptions(method, repeats, options)
     end
     if any(method == ["contiguous", "venetian", "predefined", "loo"]) && repeats ~= 1
         error('patworks:modelSelection:InvalidSplitSettings', ...
-            'Ordered and predefined partitions require Repeats=1.');
+            'Ordered and predefined partitions require NumRepeats=1.');
     end
 end
 
@@ -352,9 +363,9 @@ end
 
 function splits = timeSplits(count, folds, options, groups, labels)
     byGroup = strcmp(options.Method, 'group-time');
-    if options.Repeats ~= 1 || ~isempty(labels) || (~byGroup && ~isempty(groups))
+    if options.NumRepeats ~= 1 || ~isempty(labels) || (~byGroup && ~isempty(groups))
         error('patworks:modelSelection:InvalidSplitSettings', ...
-            'Time designs require Repeats=1 and no Labels. For whole batches use Method="group-time".');
+            'Time designs require NumRepeats=1 and no Labels. For whole batches use Method="group-time".');
     end
     if byGroup
         if isempty(groups) || any(diff(groups) < 0)

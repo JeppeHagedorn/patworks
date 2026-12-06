@@ -76,8 +76,9 @@ function h = pipeline(model, data, options)
         options.Title (1,1) string = "How the model was built"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string {mustBeMember(options.Visible, ["on", "off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if ~isobject(model) || ~isscalar(model) || isa(model, 'patworks.SpectralData')
         error('patworks:plot:Model', 'Supply a fitted Pipeline, estimator or transformer.');
     end

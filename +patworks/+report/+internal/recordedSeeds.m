@@ -4,7 +4,7 @@ function seeds = recordedSeeds(results)
     %   RESULTS (e.g. CrossValidation, Search, Bootstrap) for a Seed,
     %   RandomState or RandomSeed field, at the top level or in its
     %   Execution or Options struct, and returns lines such as
-    %   "Bootstrap: RandomState = 2026". Empty when none is recorded.
+    %   "Bootstrap: Seed = 2026". Empty when none is recorded.
     seeds = strings(0, 1);
     names = string(fieldnames(results));
     for k = 1:numel(names)
@@ -26,6 +26,7 @@ function seeds = recordedSeeds(results)
                     seed = places{p}.(field);
                     if (isnumeric(seed) || isstring(seed)) && isscalar(seed)
                         seeds(end+1, 1) = names(k) + ": " + field + " = " + string(seed); %#ok<AGROW>
+                        break   % Seed first; RandomState is its older name
                     end
                 end
             end

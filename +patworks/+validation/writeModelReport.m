@@ -20,9 +20,9 @@ function result=writeModelReport(model,X,Y,options)
     %       Metadata         - metadata passed to the model (default struct())
     %       FeatureSchema    - fitted patworks.io.FeatureSchema to record
     %       MaxPlotComponents - most components drawn in the plots (default 6)
-    %       ValidationResult - completed crossValidate, nestedValidate or search
+    %       CrossValidation  - completed crossValidate, nestedValidate or search
     %                          result; adds a validation/ subreport
-    %       With ValidationResult only (as in writeValidationReport):
+    %       With CrossValidation only (as in writeValidationReport):
     %       Groups, SampleIDs - group and identifier of each calibration row
     %       ValidationSplits - splits for older results that did not keep them
     %       SpecimenIDs, Conditions, Batches - acquisition of each calibration row
@@ -32,13 +32,14 @@ function result=writeModelReport(model,X,Y,options)
     %   Result:
     %       HTMLFile, SummaryFile (report.json), ModelDescriptionFile,
     %       FigureFiles, OutputFolder, ModelDescriptionSHA256 (fingerprint of the
-    %       documented model), ValidationReportFile (with ValidationResult)
+    %       documented model), ValidationReportFile (with CrossValidation)
     %
     %   Notes:
     %       Spectra and the model object are not written; the validation
     %       subreport does contain responses, predictions and row identifiers.
     %       The caller's figures, current folder and random state are left
     %       unchanged.
+    %       ValidationResult= is a deprecated alias of CrossValidation= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -61,7 +62,8 @@ function result=writeModelReport(model,X,Y,options)
         options.Title {mustBeTextScalar} = "PLS model validation"
         options.Provenance (1,1) {mustBeA(options.Provenance,'struct')} = struct()
         options.FeatureSchema = []
-        options.ValidationResult = []
+        options.CrossValidation = []
+        options.ValidationResult   % deprecated alias of CrossValidation
         options.Groups = []
         options.SampleIDs = []
         options.ValidationSplits = []
@@ -73,11 +75,12 @@ function result=writeModelReport(model,X,Y,options)
         options.MaxPlotComponents (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
             mustBeInteger,mustBePositive} = 6
     end
-    if isempty(options.ValidationResult) && ...
+    options = patworks.internal.deprecatedOption(options, "ValidationResult", "CrossValidation", "patworks.validation.writeModelReport", []);
+    if isempty(options.CrossValidation) && ...
             (~isempty(options.Groups) || ~isempty(options.SampleIDs) || ~isempty(options.ValidationSplits) || ...
              ~isempty(options.SpecimenIDs) || ~isempty(options.Conditions) || ~isempty(options.Batches) || ...
              ~isempty(options.ResponseNames) || options.IncludeValidationPlots)
-        error('patworks:integration:ValidationEvidence','Validation metadata and plot options require ValidationResult.');
+        error('patworks:integration:ValidationEvidence','Validation metadata and plot options require CrossValidation.');
     end
     result=patworks.validation.internal.writeReportFolder(options.OutputFolder, ...
         @(stage,output)exportModel(model,X,Y,options,stage,output));
@@ -109,7 +112,7 @@ function result=exportModel(model,X,Y,options,output,published)
     description=struct('ModelClass',string(class(model)), ...
         'EstimatorClass',string(class(estimator)), ...
         'NumComponents',estimator.NumComponents,'NumFeatures',inspector.NumFeatures, ...
-        'NumTargets',estimator.NumTargets,'XMean',estimator.XMean, ...
+        'NumTargets',estimator.NumResponses,'NumResponses',estimator.NumResponses,'XMean',estimator.XMean, ...
         'YMean',estimator.YMean,'Coef',estimator.Coef, ...
         'XRotations',estimator.XRotations,'YLoadings',estimator.YLoadings, ...
         'PreprocessingTypes',string(cellfun(@class,inspector.Preprocessing,'UniformOutput',false)), ...
@@ -130,8 +133,8 @@ function result=exportModel(model,X,Y,options,output,published)
             'SEP',pm.SEP,'Syx',pm.Syx,'R2',pm.R2, ...
             'Slope',pm.Slope,'Intercept',pm.Intercept);
     end
-    if ~isempty(options.ValidationResult)
-        patworks.validation.writeValidationReport(options.ValidationResult, ...
+    if ~isempty(options.CrossValidation)
+        patworks.validation.writeValidationReport(options.CrossValidation, ...
             OutputFolder=fullfile(output,'validation'),Observed=Y,Groups=options.Groups, ...
             SampleIDs=options.SampleIDs,Splits=options.ValidationSplits, ...
             SpecimenIDs=options.SpecimenIDs,Conditions=options.Conditions,Batches=options.Batches, ...
@@ -145,9 +148,9 @@ function result=exportModel(model,X,Y,options,output,published)
     summary.ModelDescriptionSHA256=patworks.internal.handoffFileHash(descriptionFile);
     images=strings(0,1); imageCaptions=strings(0,1);
     datasets=string(names).';
-    for target=1:estimator.NumTargets
+    for target=1:estimator.NumResponses
         fig=inspector.createPredictedVsActualPlot(datasets, ...
-            TargetIndex=target,Visible='off',ColorBy=[]);
+            Response=target,Visible='off',ColorBy=[]);
         palette=patworks.plotting.internal.colorMap('tab10');
         for splitIndex=1:numel(datasets)
             points=findobj(fig,'Type','scatter','DisplayName',datasets(splitIndex));

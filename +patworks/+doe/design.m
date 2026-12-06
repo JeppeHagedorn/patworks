@@ -44,7 +44,7 @@ function plan=design(schema,options)
     %                       with category levels and mixture lattices)
     %       AvoidDuplicates - D-optimal: do not pick settings already in the
     %                       forced or center runs (default true)
-    %       NumTries      - D-optimal exchange restarts (default 10)
+    %       NumStarts     - D-optimal exchange restarts (default 10)
     %       MixtureDegree - simplex-lattice resolution (default 3)
     %       Generators    - fractional-factorial generators, e.g. "a b ab"
     %       MaxCandidates - cap on generated or supplied candidates
@@ -65,6 +65,7 @@ function plan=design(schema,options)
     %       check Provenance.RejectedCandidateCount and Diagnostics. D-optimal
     %       selection is an exchange search, not a certified optimum. Blocks
     %       are not fitted as model effects.
+    %       NumTries= is a deprecated alias of NumStarts= (warns once per session).
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8], Units=["degC",""]);
@@ -88,7 +89,8 @@ function plan=design(schema,options)
         options.Terms = []
         options.Generators {mustBeTextScalar} = ""
         options.MixtureDegree (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 3
-        options.NumTries (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 10
+        options.NumStarts (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 10
+        options.NumTries (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of NumStarts
         options.AvoidDuplicates (1,1) {mustBeA(options.AvoidDuplicates,'logical')} = true
         options.MaxCandidates (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 50000
         options.Randomize (1,1) {mustBeA(options.Randomize,'logical')} = true
@@ -96,6 +98,7 @@ function plan=design(schema,options)
         options.HardToChange = strings(1,0)
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
     end
+    options = patworks.internal.deprecatedOption(options, "NumTries", "NumStarts", "patworks.doe.design", 10);
     family=string(options.Family); p=numel(schema.Names);
     budget=options.NumRuns;
     if ~isempty(budget) && (~isnumeric(budget) || ~isreal(budget) || ...
@@ -169,7 +172,7 @@ function plan=design(schema,options)
             requireEngine('candexch');
             settings=statset('Streams',stream,'UseParallel',false);
             selected=candexch(candidateMatrix,additional, ...
-                'FixedRows',fixedMatrix/sqrt(replicates),'NumTries',double(options.NumTries), ...
+                'FixedRows',fixedMatrix/sqrt(replicates),'NumTries',double(options.NumStarts), ...
                 'AvoidDuplicates',options.AvoidDuplicates,'Display','off','Options',settings);
             base=candidates(selected,:); candidateIndices=original(selected);
             engine="Statistics:candexch";
@@ -277,7 +280,7 @@ function plan=design(schema,options)
         'GlobalOptimumCertified',false, ...
         'RandomizationScope',"Within fixed blocks; whole-plot settings contiguous; block effects not automatically fitted");
     provenance.AlgorithmSettings=struct('Generators',string(options.Generators), ...
-        'MixtureDegree',double(options.MixtureDegree),'NumTries',double(options.NumTries), ...
+        'MixtureDegree',double(options.MixtureDegree),'NumTries',double(options.NumStarts),'NumStarts',double(options.NumStarts), ...
         'AvoidDuplicates',options.AvoidDuplicates,'MaxCandidates',double(options.MaxCandidates));
     provenance.ConstraintFunction="";
     if ~isempty(options.ConstraintFcn)

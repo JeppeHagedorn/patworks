@@ -15,9 +15,9 @@ classdef RobustPLS < patworks.Transformer
     %                          1 gives a classical, non-robust fit
     %       RobustComponents - dimension of the robust [X Y] subspace ([] =
     %                          max(A, min(rank, max(A+q, 10), n/2)))
-    %       Cutoff           - chi-square level of the outlier limits (0.975)
+    %       Confidence       - chi-square level of the outlier limits (0.975)
     %       NumTrials        - random starts of the FAST-MCD search (250)
-    %       RandomState      - seed of the private random stream (0); fits are
+    %       Seed             - seed of the private random stream (0); fits are
     %                          reproducible and global rng is untouched
     %
     %   Properties (after fit):
@@ -40,6 +40,10 @@ classdef RobustPLS < patworks.Transformer
     %       Centring is robust and internal; there is no scaling option.
     %       Needs at least four calibration samples.
     %       Guide: docs/MODELS.md (robust models).
+    %       RandomState= (option and property) is a deprecated alias of Seed.
+    %       NumTargets (property) is a deprecated alias of NumResponses.
+    %       Cutoff (option and property) is a deprecated alias of Confidence (the chi-square level of the limits, default 0.975).
+    %       XScale is the same as XStd (the name HuberPLS and SVMDA use).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -54,14 +58,14 @@ classdef RobustPLS < patworks.Transformer
         NumComponents = 2
         RobustComponents = []
         Alpha = 0.75
-        Cutoff = 0.975
+        Confidence = 0.975
         NumTrials = 250
-        RandomState = 0
+        Seed = 0
         NumComponentsFitted = 0
         TerminationReason = "not-fitted"
         RobustComponentsFitted = 0
         NumSamples = 0
-        NumTargets = 0
+        NumResponses = 0
         Rank = 0
         XMean = []
         YMean = []
@@ -92,10 +96,14 @@ classdef RobustPLS < patworks.Transformer
                 options.NumComponents (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 2
                 options.RobustComponents {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = []
                 options.Alpha (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThanOrEqual(options.Alpha,.5),mustBeLessThanOrEqual(options.Alpha,1)} = 0.75
-                options.Cutoff (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Cutoff,.5),mustBeLessThan(options.Cutoff,1)} = 0.975
+                options.Confidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Confidence,.5),mustBeLessThan(options.Confidence,1)} = 0.975
+                options.Cutoff (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Cutoff,.5),mustBeLessThan(options.Cutoff,1)}   % deprecated alias of Confidence
                 options.NumTrials (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 250
-                options.RandomState (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.RandomState,4294967295)} = 0
+                options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 0
+                options.RandomState (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.RandomState,4294967295)}   % deprecated alias of Seed
             end
+            options = patworks.internal.deprecatedOption(options, "Cutoff", "Confidence", "patworks.regression.RobustPLS", 0.975);
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.regression.RobustPLS", 0);
             if ~isempty(options.RobustComponents) && ~isscalar(options.RobustComponents)
                 error('patworks:robust:InvalidComponents', ...
                     'RobustComponents must be empty or a positive integer scalar.');
@@ -103,9 +111,9 @@ classdef RobustPLS < patworks.Transformer
             obj.NumComponents = double(options.NumComponents);
             obj.RobustComponents = options.RobustComponents;
             obj.Alpha = double(options.Alpha);
-            obj.Cutoff = double(options.Cutoff);
+            obj.Confidence = double(options.Confidence);
             obj.NumTrials = double(options.NumTrials);
-            obj.RandomState = double(options.RandomState);
+            obj.Seed = double(options.Seed);
         end
 
         function Y = predict(obj, X, options)
@@ -128,7 +136,7 @@ classdef RobustPLS < patworks.Transformer
                 Y = []
                 options.SampleWeights = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumResponses);
             if isempty(Y)
                 error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
@@ -164,7 +172,7 @@ classdef RobustPLS < patworks.Transformer
                 X
                 Y = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumResponses);
             X = obj.validateTransformInput(X);
             centered = X - obj.XMean;
             T = centered * obj.XRotations;
@@ -184,7 +192,7 @@ classdef RobustPLS < patworks.Transformer
                 'Metrics', [], 'Execution', obj.Execution);
 
             if ~isempty(Y)
-                Y = patworks.regression.internal.responseMatrix(Y, size(X, 1), obj.NumTargets);
+                Y = patworks.regression.internal.responseMatrix(Y, size(X, 1), obj.NumResponses);
                 data.ResponseResiduals = Y - prediction;
                 tolerance = patworks.internal.robust.responseTolerance( ...
                     Y, prediction, obj.ResponseReferenceScale);
@@ -226,9 +234,9 @@ classdef RobustPLS < patworks.Transformer
                     'Supply calibration responses to fit robust PLS.');
             end
             Y = patworks.regression.internal.responseMatrix(Y, size(X, 1));
-            stream = RandStream("mt19937ar", "Seed", obj.RandomState);
+            stream = RandStream("mt19937ar", "Seed", obj.Seed);
             state = patworks.internal.robust.rsimpls(X, Y, obj.NumComponents, ...
-                obj.RobustComponents, obj.Alpha, obj.Cutoff, obj.NumTrials, stream);
+                obj.RobustComponents, obj.Alpha, obj.Confidence, obj.NumTrials, stream);
             [n, p] = size(X);
             q = size(Y, 2);
             obj.NumComponentsFitted = state.NumComponentsFitted;
@@ -236,7 +244,7 @@ classdef RobustPLS < patworks.Transformer
             obj.TerminationReason = state.TerminationReason;
             obj.RobustComponentsFitted = state.RobustComponents;
             obj.NumSamples = n;
-            obj.NumTargets = q;
+            obj.NumResponses = q;
             obj.Rank = state.Rank;
             obj.XMean = state.XMean;
             obj.YMean = state.YMean;
@@ -261,8 +269,8 @@ classdef RobustPLS < patworks.Transformer
                 'Source', "Hubert & Vanden Branden (2003); native PATworks implementation", ...
                 'Route', state.Route, 'Alpha', obj.Alpha, 'SubsetSize', state.SubsetSize, ...
                 'JointSubsetSize', state.JointSubsetSize, 'JointRank', state.JointRank, ...
-                'RobustComponents', state.RobustComponents, 'Cutoff', obj.Cutoff, ...
-                'NumTrials', obj.NumTrials, 'RandomState', obj.RandomState);
+                'RobustComponents', state.RobustComponents, 'Cutoff', obj.Confidence, 'Confidence', obj.Confidence, ...
+                'NumTrials', obj.NumTrials, 'RandomState', obj.Seed, 'Seed', obj.Seed);
             obj.Execution = struct('Method', "serial", 'Backend', "native-rsimpls", ...
                 'Concurrency', 1, 'Reason', "ordered robust covariance, deflation and regression stages", ...
                 'RandomStream', "mt19937ar");
@@ -270,6 +278,61 @@ classdef RobustPLS < patworks.Transformer
 
         function T = transformCore(obj, X)
             T = (X - obj.XMean) * obj.XRotations;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        RandomState % deprecated: use Seed
+    end
+
+    methods
+        function value = get.RandomState(obj)
+            value = obj.Seed;
+        end
+
+        function obj = set.RandomState(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Seed = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
+        end
+
+        function obj = set.NumTargets(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumResponses = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        Cutoff % deprecated: use Confidence
+    end
+
+    methods
+        function value = get.Cutoff(obj)
+            value = obj.Confidence;
+        end
+
+        function obj = set.Cutoff(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Confidence = value;
+        end
+    end
+
+    properties (Dependent)
+        XScale
+    end
+
+    methods
+        function value = get.XScale(obj)
+            value = obj.XStd;
         end
     end
 end

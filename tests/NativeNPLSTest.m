@@ -97,7 +97,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
             testCase.verifyEqual(singlePrediction,expected(2,:),AbsTol=2e-10);
             testCase.verifyEqual(fitted,before);
             testCase.verifyEqual(changed.predict(2*Q+5),fresh.predict(2*Q+5),AbsTol=2e-10);
-            testCase.verifyEqual(changed.NumTargets,1);
+            testCase.verifyEqual(changed.NumResponses,1);
             testCase.verifyEqual(changed.YMean,mean(Y(:,1))-7,AbsTol=1e-13);
         end
         function declaredFeatureShapeAlsoAcceptsOneCompleteTensorSample(testCase)

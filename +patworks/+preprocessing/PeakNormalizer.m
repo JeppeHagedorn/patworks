@@ -9,7 +9,7 @@ classdef PeakNormalizer < patworks.Transformer
     %       Point - the point (default: the first variable); an axis value
     %               maps to the nearest variable and must lie on the axis
     %               (within half a step of its ends)
-    %       Units - how Point is read: "auto" (default) an axis value when an
+    %       PositionUnits - how Point is read: "auto" (default) an axis value when an
     %               axis is available, else a 1-based variable index; "index"
     %               a variable index; "axis" an axis value (error when there
     %               is no axis)
@@ -22,7 +22,7 @@ classdef PeakNormalizer < patworks.Transformer
     %                    Point was an axis value; empty otherwise
     %
     %   Notes:
-    %       On SpectralData, Point is an axis value; pass Units="index" to
+    %       On SpectralData, Point is an axis value; pass PositionUnits="index" to
     %       give a variable index. An axis value outside the axis raises
     %       patworks:preprocessing:OutsideAxis (index-style code such as
     %       Point=300 on a 400-2250 nm axis is caught, not clamped).
@@ -40,7 +40,7 @@ classdef PeakNormalizer < patworks.Transformer
 
     properties (SetAccess = private)
         Point = []
-        Units (1,1) string = "auto"
+        PositionUnits (1,1) string = "auto"
         XAxis = []
         PointIndex = []
         FittedAxis = []
@@ -50,7 +50,7 @@ classdef PeakNormalizer < patworks.Transformer
         function obj = PeakNormalizer(options)
             arguments
                 options.Point {mustBeNumeric, mustBeReal, mustBeFinite} = []
-                options.Units {mustBeTextScalar, mustBeMember(options.Units, ["auto","index","axis"])} = "auto"
+                options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
                 options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
             end
             if ~isempty(options.Point) && ~isscalar(options.Point)
@@ -61,7 +61,7 @@ classdef PeakNormalizer < patworks.Transformer
                     'XAxis must be a vector or empty.');
             end
             obj.Point = double(options.Point);
-            obj.Units = string(options.Units);
+            obj.PositionUnits = string(options.PositionUnits);
             obj.XAxis = double(options.XAxis(:).');
         end
     end
@@ -70,7 +70,7 @@ classdef PeakNormalizer < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize", obj.Point);
+                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize", obj.Point);
             obj.FittedAxis = coordinates;
             if isempty(obj.Point)
                 obj.PointIndex = 1;

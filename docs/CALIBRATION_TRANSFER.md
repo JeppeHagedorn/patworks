@@ -96,10 +96,11 @@ yHat = predict(primaryModel, test2.withX(pds.transform(test2.X)));
   the map is the minimum-norm solution, computed from an SVD of the secondary
   standards; it needs standards that span the calibration variation.
 - **PDS** fits one local PLS map per primary variable from a window of
-  `2*WindowLength+1` secondary variables (default `WindowLength=25`, 51
-  variables; `NumComponents=2`; `Scale=false` by default, like PLS; `Scale=true` autoscales each local window).
+  `2*WindowLength+1` secondary variables (`WindowLength` is a **half**-width,
+  unlike the full-width `Window` of the smoothing filters; default
+  `WindowLength=25`, 51 variables; `NumComponents=2`; `Scale=false` by default, like PLS; `Scale=true` autoscales each local window).
   `Storage="band"` stores the coefficients as a band matrix for wide spectra.
-  `SecondWindowLength` and `BackgroundCorrection` are described below.
+  `PoolingWindow` and `BackgroundCorrection` are described below.
 - **SST** concatenates the centred standards of both instruments, keeps
   `NumComponents` joint singular components (default 2) and maps through
   them. Each instrument is centred on its own mean (`WithMean=true`);
@@ -112,7 +113,7 @@ yHat = predict(primaryModel, test2.withX(pds.transform(test2.X)));
 
 ### PDS options
 
-- `SecondWindowLength=M` (odd, default 1) gives **double-window PDS**. The
+- `PoolingWindow=M` (odd, default 1) gives **double-window PDS**. The
   local map of variable *i* is fitted on the standards pooled over the *M*
   neighbouring variables, each with its own shifted first window. This
   multiplies the regression rows by up to *M* and stabilizes maps estimated
@@ -214,7 +215,7 @@ calibration spectra on the response. The leading `NumComponents` directions
 of the new-minus-virtual differences are projected out of every spectrum.
 Refit as new reference values arrive.
 
-`KernelWidth` is in response units; the default `[]` uses Silverman's rule
+`KernelScale` is in response units; the default `[]` uses Silverman's rule
 `1.06*std(YSource)*m^(-1/5)` for m calibration samples (1 when the responses
 are constant). Keep the width small relative to the response range: a wide
 kernel blurs the response itself into the differences, and DOP then removes
@@ -368,15 +369,15 @@ they assume column *j* is the same wavelength on both. Use
 - Slope/bias correction raises `patworks:regression:BiasDegenerateSlope` for a
   zero or non-finite slope. It refuses classifiers.
 - **MMD² statistic.** For distance `d` between spectra the kernel is
-  `exp(-0.5*(d/Bandwidth)^2)`. MMD² is the mean similarity between distinct
+  `exp(-0.5*(d/KernelScale)^2)`. MMD² is the mean similarity between distinct
   reference units plus the mean between distinct new units minus twice the
   mean across the sets. It is dimensionless; excluding self-pairs makes it an
-  unbiased estimate for a fixed bandwidth, so it can be negative. `Bandwidth`
+  unbiased estimate for a fixed bandwidth, so it can be negative. `KernelScale`
   is in the Euclidean distance units of the preprocessed spectra. The default
   is the median of all pairwise distances in the pooled sample (the median
   positive distance when the median is zero); identical spectra give a
   bandwidth of zero, MMD² = 0 and p = 1. To compare periods on the same scale,
-  set a fixed positive `Bandwidth`.
+  set a fixed positive `KernelScale` (`Bandwidth=` is its deprecated name).
 - **MMD² p-value.** Each permutation keeps the group sizes and moves whole
   units; the bandwidth stays fixed. The one-sided p-value is
   `(1 + ExtremeCount)/(1 + NumPermutations)`, with ties counted as extreme, so

@@ -17,14 +17,14 @@ classdef DynamicOrthogonalProjection < patworks.Transformer
     %   Options:
     %       NumComponents - directions removed (default 2; at most the number of
     %                       new samples)
-    %       KernelWidth   - Gaussian kernel width in response units (default []:
+    %       KernelScale   - Gaussian kernel scale in response units (default []:
     %                       Silverman's rule 1.06*std(YCAL)*m^(-1/5) for m
     %                       calibration samples; 1 when YCAL is constant)
     %
     %   Properties:
-    %       EffectiveKernelWidth - kernel width used
+    %       EffectiveKernelScale - kernel scale used
     %       VirtualStandards     - estimated primary-instrument spectra of the new samples
-    %       Loadings             - p-by-K orthonormal removed directions P;
+    %       XLoadings             - p-by-K orthonormal removed directions P;
     %                              transform returns X*(I - P*P')
     %       SingularValues       - singular values of the difference matrix
     %       SourceProvided       - false when fit had no Metadata.XSource (identity)
@@ -33,7 +33,7 @@ classdef DynamicOrthogonalProjection < patworks.Transformer
     %       The new-minus-virtual differences are not centred, so their mean
     %       (a systematic offset between the conditions) is removed too.
     %       One response only. A wide kernel blurs the response into the
-    %       differences, and DOP then removes analyte signal; keep KernelWidth
+    %       differences, and DOP then removes analyte signal; keep KernelScale
     %       small relative to the response range. Refit as new reference values
     %       arrive. A SpectralData XNEW supplies YNEW; XNEW and XCAL may have
     %       different numbers of rows. Without Metadata.XSource, fit warns
@@ -56,10 +56,10 @@ classdef DynamicOrthogonalProjection < patworks.Transformer
 
     properties (SetAccess = private)
         NumComponents = 2 % Maximum number of projected directions
-        KernelWidth = [] % Requested kernel width, empty for automatic
-        EffectiveKernelWidth = [] % Kernel width used in the fit
+        KernelScale = [] % Requested kernel scale, empty for automatic
+        EffectiveKernelScale = [] % Kernel width used in the fit
         VirtualStandards = [] % Estimated calibration-condition spectra
-        Loadings = [] % Orthonormal p-by-K projected directions
+        XLoadings = [] % Orthonormal p-by-K projected directions
         SingularValues = [] % Singular values of the difference matrix
         SourceProvided = false % Whether calibration spectra were supplied
     end
@@ -69,25 +69,25 @@ classdef DynamicOrthogonalProjection < patworks.Transformer
             arguments
                 options.NumComponents (1,1) {mustBeNumeric, mustBeReal, ...
                     mustBeFinite, mustBeInteger, mustBePositive} = 2
-                options.KernelWidth = []
+                options.KernelScale = []
             end
-            width = options.KernelWidth;
+            width = options.KernelScale;
             if ~isempty(width) && ~(isnumeric(width) && isscalar(width) && ...
                     isreal(width) && isfinite(width) && width > 0)
                 error('patworks:adaptation:InvalidKernelWidth', ...
-                    'KernelWidth must be empty or a positive finite scalar.');
+                    'KernelScale must be empty or a positive finite scalar.');
             end
             obj.NumComponents = double(options.NumComponents);
-            obj.KernelWidth = double(width);
+            obj.KernelScale = double(width);
         end
     end
 
     methods (Access = protected)
         function obj = fitWithContextCore(obj, X, y, metadata)
-            obj.Loadings = zeros(size(X, 2), 0);
+            obj.XLoadings = zeros(size(X, 2), 0);
             obj.SingularValues = zeros(0, 1);
             obj.VirtualStandards = [];
-            obj.EffectiveKernelWidth = [];
+            obj.EffectiveKernelScale = [];
             obj.SourceProvided = isfield(metadata, 'XSource') && ...
                 ~isempty(metadata.XSource);
             if ~obj.SourceProvided
@@ -112,25 +112,25 @@ classdef DynamicOrthogonalProjection < patworks.Transformer
                 error('patworks:adaptation:TooManyComponents', ...
                     'NumComponents cannot exceed the number of new-condition samples.');
             end
-            width = obj.KernelWidth;
+            width = obj.KernelScale;
             if isempty(width)
                 width = 1.06*std(sourceY)*numel(sourceY)^(-1/5);
                 if ~(width > 0)
                     width = 1;
                 end
             end
-            obj.EffectiveKernelWidth = width;
+            obj.EffectiveKernelScale = width;
             logWeights = -(y - sourceY.').^2 / (2*width^2);
             weights = exp(logWeights - max(logWeights, [], 2));
             weights = weights ./ sum(weights, 2);
             obj.VirtualStandards = weights*source;
-            [obj.Loadings, obj.SingularValues] = ...
+            [obj.XLoadings, obj.SingularValues] = ...
                 patworks.adaptation.internal.differenceBasis( ...
                 X - obj.VirtualStandards, obj.NumComponents);
         end
 
         function Y = transformCore(obj, X)
-            Y = X - (X*obj.Loadings)*obj.Loadings.';
+            Y = X - (X*obj.XLoadings)*obj.XLoadings.';
         end
     end
 end

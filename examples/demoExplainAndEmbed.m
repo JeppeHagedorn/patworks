@@ -45,8 +45,8 @@ function result = demoExplainAndEmbed(options)
         windows{k} = 10 * (k - 1) + (1:10);
         names(k) = sprintf("%d-%d nm", wavelength(windows{k}(1)), wavelength(windows{k}(end)));
     end
-    shap = patworks.explain.permutationShapley(model, test.X, cal.X, Groups=windows, ...
-        GroupNames=names, NumPermutations=8, Seed=7);
+    shap = patworks.explain.permutationShapley(model, test.X, cal.X, VariableGroups=windows, ...
+        VariableGroupNames=names, NumPermutations=8, Seed=7);
     summaryPlot = patworks.plot.shapley(shap, test, Visible=options.Visible);
     % @end
     [~, order] = sort(summaryPlot.Data.Value, 'descend');
@@ -82,7 +82,7 @@ function result = demoExplainAndEmbed(options)
     classes = patworks.SpectralData(mixture * bands + 0.01 * randn(stream, 45, numel(wavelength)), ...
         Axis=wavelength, AxisName="Wavelength", AxisUnits="nm", ...
         Samples=table(labels, 'VariableNames', {'Class'}), Name="synthetic classes");
-    umap = fit(patworks.decomposition.UMAP(NumNeighbors=10, RandomState=3, NJobs=1), classes);
+    umap = fit(patworks.decomposition.UMAP(NumNeighbors=10, Seed=3, NJobs=1), classes);
     mapPlot = patworks.plot.embedding(umap, classes, ColorBy="Class", Visible=options.Visible);
     % @end
     demoSupport.observe(pace, mapPlot.Figure);

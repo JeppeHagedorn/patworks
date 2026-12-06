@@ -11,8 +11,8 @@ classdef AirPLS < patworks.preprocessing.internal.ReweightedWhittaker
     %   Options:
     %       Lambda                - baseline stiffness (default 1e4); larger = smoother
     %       MaxIterations         - reweighting iterations during fit (default 100)
-    %       MaxIterAfterWarmstart - iterations per spectrum in transform (default 20)
-    %       SolverType            - "banded" (Cholesky, default) or "sparse" (LU)
+    %       MaxIterationsAfterWarmStart - iterations per spectrum in transform (default 20)
+    %       Solver                - "banded" (Cholesky, default) or "sparse" (LU)
     %       NJobs                 - workers over spectra: "auto" (default; a
     %                               thread pool only if Parallel Computing
     %                               Toolbox is installed), a count, or 1 = serial
@@ -21,6 +21,7 @@ classdef AirPLS < patworks.preprocessing.internal.ReweightedWhittaker
     %       Each spectrum gets its own baseline. Fit only stores starting
     %       weights from the first calibration spectrum to speed up transform.
     %       Lambda acts on variable position, not axis units.
+    %       SolverType and MaxIterAfterWarmstart (options and properties) are deprecated aliases of Solver and MaxIterationsAfterWarmStart.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -35,14 +36,18 @@ classdef AirPLS < patworks.preprocessing.internal.ReweightedWhittaker
             arguments
                 options.Lambda (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = 1e4
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 100
-                options.MaxIterAfterWarmstart (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 20
-                options.SolverType {mustBeTextScalar, mustBeMember(options.SolverType, ["banded", "sparse"])} = "banded"
+                options.MaxIterationsAfterWarmStart (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 20
+                options.MaxIterAfterWarmstart (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive}   % deprecated alias of MaxIterationsAfterWarmStart
+                options.Solver {mustBeTextScalar, mustBeMember(options.Solver, ["banded", "sparse"])} = "banded"
+                options.SolverType {mustBeTextScalar, mustBeMember(options.SolverType, ["banded", "sparse"])}   % deprecated alias of Solver
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
+            options = patworks.internal.deprecatedOption(options, "MaxIterAfterWarmstart", "MaxIterationsAfterWarmStart", "patworks.preprocessing.AirPLS", 20);
+            options = patworks.internal.deprecatedOption(options, "SolverType", "Solver", "patworks.preprocessing.AirPLS", "banded");
             obj.Lambda = double(options.Lambda);
             obj.MaxIterations = double(options.MaxIterations);
-            obj.MaxIterAfterWarmstart = double(options.MaxIterAfterWarmstart);
-            obj.SolverType = string(options.SolverType);
+            obj.MaxIterationsAfterWarmStart = double(options.MaxIterationsAfterWarmStart);
+            obj.Solver = string(options.Solver);
             obj.NJobs = options.NJobs;
         end
     end

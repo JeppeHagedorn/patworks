@@ -94,6 +94,10 @@ latent variable (LV); preprocessing step, pipeline; response (not "target" /
 non-spectral); primary / secondary instrument (transfer); limit (T², Q),
 not "threshold" when it is a statistical limit.
 
+Exception: "feature" stays in the core vocabulary inherited from the
+estimator API (`NumFeaturesIn`, `NumFeaturesOut`, `FeatureScores`,
+`FeatureNames`); renaming it would touch every class (API audit 5.10).
+
 ## Executable examples (keep them true)
 
 - `tools/helpExamples.m` extracts the Example block of every public file.

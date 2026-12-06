@@ -8,12 +8,12 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
     methods (Test)
         function oneRawViewMatchesCenteredPLS(t)
             [x,y,z] = spectra();
-            f = patworks.regression.SPORT({[]},Components=3).fit(x,y);
+            f = patworks.regression.SPORT({[]},NumComponents=3).fit(x,y);
             reference = patworks.regression.PLS(NumComponents=3,Scale=false).fit(x,y);
             [prediction,part] = f.predict(z);
             t.verifyEqual(prediction,reference.predict(z),AbsTol=1e-10);
             t.verifyEqual(prediction,mean(y)+part,AbsTol=1e-12);
-            t.verifyEqual(f.ComponentsFitted,3);
+            t.verifyEqual(f.NumComponentsFitted,3);
         end
 
         function twoCorrelatedViewsMatchIndependentScalarRegressions(t)
@@ -45,7 +45,7 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
             y = 2*x(:,1)+x(:,3);
             f = patworks.regression.SPORT({one,one,three}).fit(x,y);
             [yp,parts] = f.predict(z);
-            t.verifyEqual(f.ComponentsFitted,[1 0 1]);
+            t.verifyEqual(f.NumComponentsFitted,[1 0 1]);
             t.verifyEqual(parts(:,2),zeros(size(z,1),1));
             t.verifyEqual(yp,2*z(:,1)+z(:,3),AbsTol=1e-11);
         end
@@ -53,13 +53,13 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
         function zeroViewsAreNeverFittedOrTransformed(t)
             [x,y,z] = spectra();
             outside = patworks.preprocessing.IndexSelector(Features=900);
-            f = patworks.regression.SPORT({outside,[]},Components=[0 2]).fit(x,y);
+            f = patworks.regression.SPORT({outside,[]},NumComponents=[0 2]).fit(x,y);
             ref = patworks.regression.PLS(NumComponents=2,Scale=false).fit(x,y);
             [yp,parts] = f.predict(z);
             t.verifyEmpty(f.FittedViews{1});
             t.verifyEqual(parts(:,1),zeros(size(z,1),1));
             t.verifyEqual(yp,ref.predict(z),AbsTol=1e-11);
-            intercept = patworks.regression.SPORT({outside},Components=0).fit(x,y);
+            intercept = patworks.regression.SPORT({outside},NumComponents=0).fit(x,y);
             t.verifyEqual(intercept.predict(z),repmat(mean(y),size(z,1),1));
         end
 
@@ -67,15 +67,15 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
             [x,y,z] = spectra();
             f = patworks.regression.SPORT({[],patworks.preprocessing.StandardScaler()}).fit(x,y);
             g = f.fit(x,repmat(.3,size(y)));
-            t.verifyEqual(g.ComponentsFitted,[0 0]);
+            t.verifyEqual(g.NumComponentsFitted,[0 0]);
             t.verifyEqual(g.predict(z),repmat(.3,size(z,1),1));
             t.verifyTrue(all(cellfun(@isempty,g.Models)));
-            t.verifyGreaterThan(sum(f.ComponentsFitted),0);
+            t.verifyGreaterThan(sum(f.NumComponentsFitted),0);
         end
 
         function groupedValidationFitsViewsOnlyOnTrainingRows(t)
             [x,y,~] = spectra();
-            factory = @() patworks.regression.SPORT({patworks.preprocessing.StandardScaler(),[]},Components=[1 2]);
+            factory = @() patworks.regression.SPORT({patworks.preprocessing.StandardScaler(),[]},NumComponents=[1 2]);
             groups = repelem((1:12).',2);
             splits = patworks.modelSelection.makeSplits(numel(y),Groups=groups,Method="venetian",NumFolds=3);
             meta = struct('XAxis',1:size(x,2));
@@ -103,9 +103,9 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
             fitted = patworks.preprocessing.StandardScaler().fit(x);
             t.verifyError(@()build(fitted),'patworks:regression:SpectralView');
             t.verifyError(@()build(patworks.Pipeline({patworks.augmentation.AddNoise()})),'patworks:regression:SpectralView');
-            t.verifyError(@()build(patworks.preprocessing.SavGol(Axis=1)),'patworks:regression:SpectralView');
-            t.verifyError(@()patworks.regression.SPORT({[],[]},Components=2),'patworks:regression:SPORTComponents');
-            m = patworks.regression.SPORT({[]},Components=6);
+            t.verifyError(@()build(patworks.preprocessing.SavGol(Dimension=1)),'patworks:regression:SpectralView');
+            t.verifyError(@()patworks.regression.SPORT({[],[]},NumComponents=2),'patworks:regression:SPORTComponents');
+            m = patworks.regression.SPORT({[]},NumComponents=6);
             t.verifyError(@()m.fit(x,y),'patworks:regression:TooManyComponents');
             t.verifyError(@()m.fit(x,[y,y]),'patworks:regression:ResponseSize');
             t.verifyError(@()m.predict(x),'patworks:NotFitted');

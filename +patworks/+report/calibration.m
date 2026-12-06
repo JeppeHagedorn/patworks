@@ -728,7 +728,7 @@ function addBootstrap(report, keep, result, cal)
     names = strings(0, 1);
     values = strings(0, 1);
     for field = ["Type", "NumComponents", "NumBootstraps", "NumValid", "Method", "Resample", ...
-            "Confidence", "RandomState"]
+            "Confidence", "Seed"]
         if isfield(result, field)
             value = result.(field);
             if isscalar(value) || (ischar(value) && isrow(value))

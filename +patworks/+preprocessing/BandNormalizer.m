@@ -13,7 +13,7 @@ classdef BandNormalizer < patworks.Transformer
     %                            included, either axis direction. Indices:
     %                            End is exclusive and End=-1 stops before the
     %                            last variable (as in RangeSelector)
-    %       Units              - how Start and End are read: "auto" (default)
+    %       PositionUnits              - how Start and End are read: "auto" (default)
     %                            axis values when an axis is available, else
     %                            1-based variable indices; "index" indices;
     %                            "axis" axis values (error when there is no axis)
@@ -31,7 +31,7 @@ classdef BandNormalizer < patworks.Transformer
     %                    limits were axis values; empty otherwise
     %
     %   Notes:
-    %       On SpectralData, Start and End are axis values; pass Units="index"
+    %       On SpectralData, Start and End are axis values; pass PositionUnits="index"
     %       to give variable indices.
     %       A band factor that is zero up to round-off relative to the
     %       spectrum (|f| <= p*eps(max|x|), times the band width for areas)
@@ -52,7 +52,7 @@ classdef BandNormalizer < patworks.Transformer
     properties (SetAccess = private)
         Start = []
         End = []
-        Units (1,1) string = "auto"
+        PositionUnits (1,1) string = "auto"
         XAxis = []
         Aggregation = "mean"
         BaselineCorrection = false
@@ -67,7 +67,7 @@ classdef BandNormalizer < patworks.Transformer
             arguments
                 options.Start {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.End {mustBeNumeric, mustBeReal, mustBeFinite} = []
-                options.Units {mustBeTextScalar, mustBeMember(options.Units, ["auto","index","axis"])} = "auto"
+                options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
                 options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Aggregation {mustBeTextScalar, mustBeMember(options.Aggregation, ["mean", "area"])} = "mean"
                 options.BaselineCorrection (1,1) {mustBeA(options.BaselineCorrection, 'logical')} = false
@@ -84,7 +84,7 @@ classdef BandNormalizer < patworks.Transformer
             obj.XAxis = double(options.XAxis(:).');
             obj.Start = double(options.Start);
             obj.End = double(options.End);
-            obj.Units = string(options.Units);
+            obj.PositionUnits = string(options.PositionUnits);
             obj.Aggregation = string(options.Aggregation);
             obj.BaselineCorrection = options.BaselineCorrection;
         end
@@ -94,7 +94,7 @@ classdef BandNormalizer < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize", ...
+                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if obj.Aggregation == "area" && isempty(coordinates)

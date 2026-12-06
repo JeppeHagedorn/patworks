@@ -11,14 +11,14 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
     %   Options:
     %       XTestScores, YTestScores - test scores, drawn with the
     %                            calibration lines
-    %       XValScores, YValScores   - a third (validation) cohort
+    %       XValidationScores, YValidationScores - a third (validation) cohort
     %       Components         - score columns to draw (default all)
     %       ComponentNumbers   - model component numbers for the labels
-    %       ColorBy, TestColorBy, ValColorBy, ColorMode, Colormap,
+    %       ColorBy, TestColorBy, ValidationColorBy, ColorMode, Colormap,
     %       ColorbarLabel ("Value") - point coloring (shared scale)
-    %       Annotations, TestAnnotations, ValAnnotations - point labels
-    %       SampleIDs, TestSampleIDs, ValSampleIDs - names for data tips
-    %       OriginalRows, TestOriginalRows, ValOriginalRows - source rows
+    %       Annotations, TestAnnotations, ValidationAnnotations - point labels
+    %       SampleIDs, TestSampleIDs, ValidationSampleIDs - names for data tips
+    %       OriginalRows, TestOriginalRows, ValidationOriginalRows - source rows
     %       ScoreDefinition    - text describing U (default
     %                            "Observed-response component scores")
     %       show also takes Visible, FigSize, Title, Columns (panels per
@@ -29,6 +29,12 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
     %       getData returns the scores, line parameters and per-cohort
     %       statistics; these are descriptive, not cross-validation metrics.
     %       A NaN column marks an undefined response direction.
+    %       XValScores= is a deprecated alias of XValidationScores= (warns once per session).
+    %       YValScores= is a deprecated alias of YValidationScores= (warns once per session).
+    %       ValColorBy= is a deprecated alias of ValidationColorBy= (warns once per session).
+    %       ValAnnotations= is a deprecated alias of ValidationAnnotations= (warns once per session).
+    %       ValSampleIDs= is a deprecated alias of ValidationSampleIDs= (warns once per session).
+    %       ValOriginalRows= is a deprecated alias of ValidationOriginalRows= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -69,25 +75,37 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
                 options.ComponentNumbers = []
                 options.XTestScores = []
                 options.YTestScores = []
-                options.XValScores = []
-                options.YValScores = []
+                options.XValidationScores = []
+                options.XValScores   % deprecated alias of XValidationScores
+                options.YValidationScores = []
+                options.YValScores   % deprecated alias of YValidationScores
                 options.ColorBy = []
                 options.TestColorBy = []
-                options.ValColorBy = []
+                options.ValidationColorBy = []
+                options.ValColorBy   % deprecated alias of ValidationColorBy
                 options.ColorMode = []
                 options.Colormap = []
                 options.ColorbarLabel {mustBeTextScalar} = "Value"
                 options.Annotations = []
                 options.TestAnnotations = []
-                options.ValAnnotations = []
+                options.ValidationAnnotations = []
+                options.ValAnnotations   % deprecated alias of ValidationAnnotations
                 options.SampleIDs = []
                 options.TestSampleIDs = []
-                options.ValSampleIDs = []
+                options.ValidationSampleIDs = []
+                options.ValSampleIDs   % deprecated alias of ValidationSampleIDs
                 options.OriginalRows = []
                 options.TestOriginalRows = []
-                options.ValOriginalRows = []
+                options.ValidationOriginalRows = []
+                options.ValOriginalRows   % deprecated alias of ValidationOriginalRows
                 options.ScoreDefinition {mustBeTextScalar} = "Observed-response component scores"
             end
+            options = patworks.internal.deprecatedOption(options, "ValOriginalRows", "ValidationOriginalRows", "patworks.plotting.InnerRelationsPlot", []);
+            options = patworks.internal.deprecatedOption(options, "ValSampleIDs", "ValidationSampleIDs", "patworks.plotting.InnerRelationsPlot", []);
+            options = patworks.internal.deprecatedOption(options, "ValAnnotations", "ValidationAnnotations", "patworks.plotting.InnerRelationsPlot", []);
+            options = patworks.internal.deprecatedOption(options, "ValColorBy", "ValidationColorBy", "patworks.plotting.InnerRelationsPlot", []);
+            options = patworks.internal.deprecatedOption(options, "YValScores", "YValidationScores", "patworks.plotting.InnerRelationsPlot", []);
+            options = patworks.internal.deprecatedOption(options, "XValScores", "XValidationScores", "patworks.plotting.InnerRelationsPlot", []);
             [T,U] = scorePair(T,U,[],false);
             count = size(T,2);
             columns = options.Components;
@@ -107,15 +125,15 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
             obj.ColorbarLabel = string(options.ColorbarLabel);
             obj.Splits.Calibration = splitData(T,U,options.Annotations,options.SampleIDs);
             [XT,UT] = scorePair(options.XTestScores,options.YTestScores,count,true);
-            [XV,UV] = scorePair(options.XValScores,options.YValScores,count,true);
+            [XV,UV] = scorePair(options.XValidationScores,options.YValidationScores,count,true);
             obj.Splits.Test = splitData(XT,UT,options.TestAnnotations,options.TestSampleIDs);
-            obj.Splits.Validation = splitData(XV,UV,options.ValAnnotations,options.ValSampleIDs);
+            obj.Splits.Validation = splitData(XV,UV,options.ValidationAnnotations,options.ValidationSampleIDs);
             obj.SampleMap=innerSampleMap(obj.Splits, ...
-                {options.OriginalRows,options.TestOriginalRows,options.ValOriginalRows});
+                {options.OriginalRows,options.TestOriginalRows,options.ValidationOriginalRows});
             obj.Splits.Calibration.Statistics = relationStats(T,U,[]);
             obj.Splits.Test.Statistics = relationStats(XT,UT,obj.Splits.Calibration.Statistics);
             obj.Splits.Validation.Statistics = relationStats(XV,UV,obj.Splits.Calibration.Statistics);
-            values = {options.ColorBy,options.TestColorBy,options.ValColorBy};
+            values = {options.ColorBy,options.TestColorBy,options.ValidationColorBy};
             names = {'Calibration','Test','Validation'};
             pooled = [];
             counts = zeros(1,3);
@@ -259,7 +277,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
             %   [FIG,AX] = SHOW(OBJ,Columns=N) sets the overview width.
             arguments
                 obj
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = "on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = []
                 options.Title {mustBeTextScalar} = "PLS inner relations"
                 options.Columns (1,1) {mustBeNumeric,mustBeReal,mustBeInteger,mustBeNonnegative} = 0
@@ -268,6 +286,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
                 options.ShareYLim (1,1) {mustBeA(options.ShareYLim,'logical')} = false
                 options.SizeData (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 36
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             columns = options.Columns;
             if columns==0, columns = min(3,ceil(sqrt(numel(obj.Components)))); end
             rows = ceil(numel(obj.Components)/columns);

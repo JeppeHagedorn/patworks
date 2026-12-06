@@ -21,7 +21,7 @@ fits its own statistics.
 | | VSN | Normalize only on variables that behave like scatter, learned from calibration | `preprocessing.VSN(NumParameters=2)` |
 | Offset and slope | Derivative | Simple, robust baseline removal; amplifies noise | `preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1)` |
 | | Norris-Williams, SIMCA derivative | Gap-segment or short quadratic derivatives | `NorrisWilliamsDerivative(...)`, `SIMCADerivative()` |
-| Curved baseline | AsLS, ArPLS, AirPLS | Smooth baselines under positive peaks (Raman, fluorescence background) | `preprocessing.AsLS(Lambda=1e5, Penalty=0.01)` |
+| Curved baseline | AsLS, ArPLS, AirPLS | Smooth baselines under positive peaks (Raman, fluorescence background) | `preprocessing.AsLS(Lambda=1e5, Asymmetry=0.01)` |
 | | Polynomial, linear, constant, spline, rubberband, reference | A baseline of known shape or anchor points | `PolynomialBaseline(Order=2)`, `RubberbandBaseline()`, ... |
 | Noise | Savitzky-Golay, Whittaker | Smoothing that keeps peak shape | `SavGol(Window=11, PolyOrder=2)`, `WhittakerFilter(Lambda=1e3)` |
 | | Mean, median, modified sinc | Simple moving filters | `MeanFilter`, `MedianFilter`, `ModifiedSincFilter` |
@@ -32,7 +32,7 @@ fits its own statistics.
 | Columns on different scales | Mean centering | Almost always before PLS/PCA on spectra | `preprocessing.MeanCenter()` |
 | | Autoscaling, Pareto, VAST, range, robust | Variables in different units, or small variables that matter | `StandardScaler`, `ParetoScaler`, `VastScaler(Center=..., Scaling=...)` |
 | | Poisson scaling | Count data whose noise grows with the square root of the signal | `PoissonScaler(OffsetPercent=3)` |
-| | Block scaling | Several instruments or regions should weigh equally | `BlockScaler(Groups=g)` |
+| | Block scaling | Several instruments or regions should weigh equally | `BlockScaler(VariableGroups=g)` |
 | Known instrument or site offsets | Group centering | The group is known when the spectrum is measured | `GroupCenter(Mode="within")` |
 | Variation unrelated to the response | OSC, OPLS filter, DO | Remove the largest Y-orthogonal variation | `OSC(NumComponents=1)`, `OPLSFilter(NumComponents=1)` |
 | | EPO, GLSW | Remove a measured nuisance (temperature, instrument) | `EPO(NumComponents=2)`, `GLSW(Alpha=0.02)` |
@@ -145,7 +145,7 @@ mean signal, for counts whose noise SD grows with √signal.
 
 | Situation | Call and what it does |
 | --- | --- |
-| Several instruments or regions | `BlockScaler(Groups=blockPerColumn)` gives each block total sample variance one; `WithMean=false` keeps offsets |
+| Several instruments or regions | `BlockScaler(VariableGroups=blockPerColumn)` gives each block total sample variance one; `WithMean=false` keeps offsets |
 | Known instrument, site or acquisition group | `GroupCenter(Mode="within")` subtracts the fitted mean of each sample's group; groups come from `Metadata.GroupLabels` at fit and transform |
 | Unequal calibration groups | `GroupCenter(Mode="centroid")` subtracts the equal-weight mean of group means from every row; group IDs are needed only to fit |
 | Centre each spectrum | `FeatureModeScaler(Center="mean")` (or `"median"`); `CenteredVectorNormalizer` centers and then normalizes |
@@ -253,9 +253,9 @@ T = array2table(features, 'VariableNames', fitted.OutputNames);
   **axis values** when an axis is available: their `XAxis` option, or the
   axis of the data at fit (a `SpectralData`, or `Metadata.XAxis` routed by a
   `Pipeline`). Without an axis they are 1-based variable indices. Set
-  `Units="index"` to give indices on `SpectralData`, or `Units="axis"` to
+  `PositionUnits="index"` to give indices on `SpectralData`, or `PositionUnits="axis"` to
   require an axis (error `patworks:preprocessing:NoAxis`). With the default
-  `Units="auto"` and no axis, a position beyond p+1 looks like an axis value
+  `PositionUnits="auto"` and no axis, a position beyond p+1 looks like an axis value
   and also raises `NoAxis`. Omitted positions always mean the documented
   variables (e.g. the first one), never an axis value.
 - **The rule for `Start` and `End`.**
@@ -317,7 +317,7 @@ over the training rows and the offset `OffsetPercent` (default 3) % of the
 largest absolute training mean; `OffsetPercent=0` removes the offset. Signed
 data use the absolute mean. A zero divisor becomes one. This divides by a
 learned statistic and keeps a linear intensity scale; it is not a pointwise
-square-root or Anscombe transform. `Axis="samples"` scales each spectrum by
+square-root or Anscombe transform. `Dimension="samples"` scales each spectrum by
 its own absolute mean, with the offset learned on calibration; invert with
 `s = fitted.scaleFactors(Xnew)` and `fitted.inverseTransform(Xscaled, RowFactors=s)`.
 
@@ -331,7 +331,7 @@ normalized quotients, and keep the product of both divisors). Only the
 selected bands estimate the factor; it is applied to the whole spectrum.
 Reference bands at or below `RelativeTolerance` (default √eps) times the
 largest selected reference intensity are excluded (`UsableVariables`).
-`ReferenceSpectrum` supplies an independent reference in original units;
+`Reference` supplies an independent reference in original units;
 `InitialNormalization="none"` learns or accepts a reference in raw units. An
 empty support, a non-positive median quotient or a zero L1 sum is an error.
 Invert with `fitted.inverseTransform(Xcorrected, dilution)`.
@@ -427,7 +427,7 @@ realistic spectra need many more variables than parameters.
   `VSNBaselineSupport`, `VSNMemoryLimit`.
 - The polynomial uses variable position, not the physical axis: resample an
   irregular axis first if a polynomial in wavelength is intended.
-- One `mrg32k3a` stream seeded by `RandomState` drives the draws (substream 1
+- One `mrg32k3a` stream seeded by `Seed` drives the draws (substream 1
   for pairs, substream *c*+1 for pair *c*); the global random stream is never
   touched. Serial and parallel fits with the same seed give identical weights.
   `NJobs="auto"` uses Parallel Computing Toolbox only for large fits;

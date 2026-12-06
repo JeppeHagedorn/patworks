@@ -17,8 +17,8 @@ function prefix = tuningPreprocessor(settings)
             steps{end+1} = patworks.preprocessing.EMSC(Order=2);
         case "vsn"
             steps{end+1} = patworks.preprocessing.VSN( ...
-                NumParameters=2,Tolerance=.05,NumIterations=40, ...
-                NumCouples=10,RandomState=2300);
+                NumParameters=2,ResidualTolerance=.05,NumIterations=40, ...
+                NumCouples=10,Seed=2300);
         otherwise
             error('patworks:demos:UnknownScatter','Unknown candidate scatter method.');
     end

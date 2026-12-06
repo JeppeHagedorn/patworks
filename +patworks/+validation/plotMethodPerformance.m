@@ -24,8 +24,9 @@ function fig = plotMethodPerformance(assessment,options)
     arguments
         assessment (1,1) struct
         options.Condition (1,1) string = ""
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     condition = options.Condition;
     if condition=="", condition = assessment.Agreement.Condition(1); end
     if ~ismember(condition,assessment.Agreement.Condition)

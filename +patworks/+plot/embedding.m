@@ -16,12 +16,12 @@ function h = embedding(model, data, options)
     %   coordinates are drawn. Other rows are placed with UMAP's transform
     %   against the fixed training map; exact t-SNE is transductive and has
     %   no transform, so a TSNE accepts only its training rows.
-    %   Reference=true draws the training map in light grey underneath, so
+    %   ShowReference=true draws the training map in light grey underneath, so
     %   new rows can be read against it.
     %
     %   H = patworks.plot.embedding(Y,D) draws a plain n-by-2 (or wider)
     %   matrix Y of map coordinates; D, when given, supplies sample IDs and
-    %   ColorBy columns. Method names the axes (default "Embedding").
+    %   ColorBy columns. AxisLabel names the axes (default "Embedding").
     %
     %   With a categorical ColorBy (classes, roles, batches) the card shows
     %   the neighbourhood purity: the fraction of each sample's Neighbors
@@ -33,8 +33,8 @@ function h = embedding(model, data, options)
     %       Components - two map coordinates to draw (default [1 2])
     %       ColorBy    - response name, Samples column, "role" or vector
     %       Neighbors  - neighbours for the purity (default 5)
-    %       Reference  - draw the training map underneath (default false)
-    %       Method     - axis name for a plain matrix (default "Embedding")
+    %       ShowReference - draw the training map underneath (default false)
+    %       AxisLabel  - axis name for a plain matrix (default "Embedding")
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per drawn sample (SampleID, Coordinate1,
@@ -49,7 +49,7 @@ function h = embedding(model, data, options)
     %       model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
     %           patworks.decomposition.UMAP(NumNeighbors=10)}), cal);
     %       patworks.plot.embedding(model, cal, ColorBy="API");
-    %       patworks.plot.embedding(model, d.role("test"), Reference=true);
+    %       patworks.plot.embedding(model, d.role("test"), ShowReference=true);
     %
     %   See also patworks.decomposition.UMAP, patworks.decomposition.TSNE,
     %       patworks.plot.scores
@@ -59,13 +59,14 @@ function h = embedding(model, data, options)
         options.Components (1,2) double {mustBeInteger, mustBePositive} = [1 2]
         options.ColorBy = []
         options.Neighbors (1,1) double {mustBeInteger, mustBePositive} = 5
-        options.Reference (1,1) logical = false
-        options.Method (1,1) string = "Embedding"
+        options.ShowReference (1,1) logical = false
+        options.AxisLabel (1,1) string = "Embedding"
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     c = options.Components;
     estimator = [];
     isTraining = false;
@@ -87,9 +88,9 @@ function h = embedding(model, data, options)
                 error('patworks:plot:Data', 'D needs one row per map point (%d).', n);
             end
         end
-        method = options.Method;
-        if options.Reference
-            error('patworks:plot:Reference', 'Reference=true needs a fitted UMAP or TSNE model.');
+        method = options.AxisLabel;
+        if options.ShowReference
+            error('patworks:plot:Reference', 'ShowReference=true needs a fitted UMAP or TSNE model.');
         end
     else
         [estimator, steps] = embeddingModel(model);
@@ -147,7 +148,7 @@ function h = embedding(model, data, options)
     graphics = struct();
     graphics.Reference = [];
     reference = zeros(0, 2);
-    if options.Reference && ~isTraining
+    if options.ShowReference && ~isTraining
         reference = estimator.Embedding(:, c);
         graphics.Reference = scatter(ax, reference(:, 1), reference(:, 2), 18, [0.72 0.72 0.72], ...
             'o', 'filled', 'MarkerFaceAlpha', 0.6, 'DisplayName', "Training map");

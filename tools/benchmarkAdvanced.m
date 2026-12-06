@@ -306,7 +306,7 @@ function object = makeEstimator(name)
             distribution = "poisson";
         end
         object = patworks.augmentation.AddNoise( ...
-            Distribution=distribution,Scale=0.01,RandomState=2300);
+            Distribution=distribution,Scale=0.01,Seed=2300);
     end
 end
 

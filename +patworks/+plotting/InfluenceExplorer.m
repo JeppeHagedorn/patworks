@@ -286,10 +286,11 @@ classdef InfluenceExplorer < handle
             %   [FIG,AX] = SHOW(OBJ,Visible="off") permits headless exports.
             arguments
                 obj
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}="on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.Title {mustBeTextScalar}="PCA/PLS influence explorer"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=[12.4 7.6]
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             if ~isvector(options.FigSize) || numel(options.FigSize)~=2
                 error('patworks:plotting:InvalidFigureSize','FigSize must contain width and height.');
             end

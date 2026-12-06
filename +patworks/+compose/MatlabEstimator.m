@@ -42,6 +42,7 @@ classdef MatlabEstimator
     %       MATLAB's defaults apply: fitrsvm uses a linear kernel and does not
     %       standardize unless ModelOptions says so.
     %       Guide: docs/MODELS.md (MATLAB estimators).
+    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       % Requires: Statistics
@@ -61,7 +62,7 @@ classdef MatlabEstimator
         IsFitted = false % Whether a successful fit is stored
         NumFeaturesIn = 0 % Predictor columns in the training matrix
         NumSamples = 0 % Rows used in this fit
-        NumTargets = 1 % One regression target or classification label
+        NumResponses = 1 % One regression target or classification label
         Classes = [] % Observed training classes in encoded score order
         Model = [] % Compact fitted MATLAB estimator
         Backend = "" % MATLAB function that fitted the estimator
@@ -243,6 +244,21 @@ classdef MatlabEstimator
             if ~available
                 reason = "Requires a licensed Statistics and Machine Learning Toolbox installation on the MATLAB path.";
             end
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
+        end
+
+        function obj = set.NumTargets(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumResponses = value;
         end
     end
 end

@@ -10,7 +10,7 @@ classdef ChanceAdjustedSelectionTest < matlab.unittest.TestCase
             r=runMasks(masks,["A","A","B","C"]);
             test.verifyEqual(r.ChanceAdjustedStability,1/3,AbsTol=1e-14);
             test.verifyEqual(r.Bands.Band,["A";"B";"C"]);
-            test.verifyEqual(r.Bands.ChannelCount,[2;1;1]);
+            test.verifyEqual(r.Bands.NumVariables,[2;1;1]);
             test.verifyEqual(r.Bands.SelectionFrequency,[1;1;0]);
             test.verifyEqual(r.BandChanceAdjustedStability,1);
         end

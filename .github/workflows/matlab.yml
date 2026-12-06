@@ -17,6 +17,10 @@ on:
         description: Include the Statistics and Machine Learning Toolbox profile
         type: boolean
         default: false
+      package:
+        description: Build the .mltbx and smoke-test the extracted package
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -110,3 +114,55 @@ jobs:
           path: artifacts/ci/${{ env.PATWORKS_CI_PROFILE }}/
           if-no-files-found: warn
           retention-days: 14
+
+  # Packages the allowlisted toolbox and exercises the extracted .mltbx on a
+  # factory path. Runs for version tags (v*) and on request (input package).
+  package:
+    needs: licence
+    if: >-
+      needs.licence.outputs.available == 'true' && needs.licence.outputs.token != 'true' &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.package))
+    name: R2026b / ubuntu-24.04 / package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+
+      - name: Build the toolbox package
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath('tools');
+            report = buildToolbox();
+            disp(report);
+
+      - name: Smoke-test the extracted package in a fresh session
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath('tools');
+            files = dir(fullfile('release', '**', '*.mltbx'));
+            assert(isscalar(files), 'Expected exactly one packaged toolbox.');
+            report = smokePackagedToolbox(fullfile(files(1).folder, files(1).name));
+            disp(report);
+
+      - name: Upload the package and its reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: patworks-package
+          path: |
+            release/**/*.mltbx
+            artifacts/package_report.json
+            artifacts/package_smoke/
+          if-no-files-found: warn
+          retention-days: 30
+

@@ -88,7 +88,7 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
             groups = repelem((1:12).', 3, 1);
 
             [resCase, ~] = patworks.modelSelection.bootstrapPLS(3, X, y, ...
-                NumBootstraps=80, Method="percentile", QueryX=Xquery, RandomState=12, NJobs=1);
+                NumBootstraps=80, Method="percentile", QueryX=Xquery, Seed=12, NJobs=1);
             testCase.verifyTrue(isfield(resCase, 'OOBPrediction'));
             testCase.verifyTrue(isfield(resCase, 'QueryPrediction'));
             testCase.verifyTrue(all(resCase.QueryPrediction.Lower < resCase.QueryPrediction.Upper));
@@ -106,11 +106,11 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
 
             % Cluster-wild Mammen and moving-block modes
             [resWild, ~] = patworks.modelSelection.bootstrapPLS(3, X, y, ...
-                NumBootstraps=60, Method="percentile", Resample="wild-mammen", Groups=groups, RandomState=15, NJobs=1);
+                NumBootstraps=60, Method="percentile", Resample="wild-mammen", Groups=groups, Seed=15, NJobs=1);
             testCase.verifyEqual(resWild.NumValid, 60);
 
             [resBlock, ~] = patworks.modelSelection.bootstrapPLS(3, X, y, ...
-                NumBootstraps=60, Method="bc", Resample="moving-block", BlockLength=4, RandomState=19, NJobs=1);
+                NumBootstraps=60, Method="bc", Resample="moving-block", BlockLength=4, Seed=19, NJobs=1);
             testCase.verifyEqual(resBlock.NumValid, 60);
         end
 
@@ -121,7 +121,7 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
             % Corrupt reference lab value on Sample 2 without corrupting X(2,:)
             y(2) = y(2) + 6.0;
 
-            mccv = patworks.outliers.mccvOutlierMap(3, X, y, NumIterations=120, Seed=55, NJobs=1);
+            mccv = patworks.outliers.mccvOutlierMap(3, X, y, NumResamples=120, Seed=55, NJobs=1);
             testCase.verifyTrue(ismember(2, mccv.FlaggedIndices));
             testCase.verifyTrue(ismember(mccv.Category(2), ["y-error-suspect","joint-outlier"]));
 

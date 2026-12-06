@@ -17,7 +17,7 @@ classdef MLR < patworks.regression.internal.LinearRegressor
     %       Coef, Intercept - q-by-p coefficients and 1-by-q intercept in
     %                         original units
     %       Rank            - numerical rank of the centred calibration X
-    %       XMean, XScale, YMean, NumSamples, NumTargets
+    %       XMean, XScale, YMean, NumSamples, NumResponses
     %
     %   Methods: predict, diagnostics(X,Y) (predictions, residuals, metrics),
     %   score(X,Y,SampleWeights=W) (R²). fit takes Metadata=M from a pipeline
@@ -27,6 +27,7 @@ classdef MLR < patworks.regression.internal.LinearRegressor
     %       With more variables than samples (or collinear variables) the
     %       solution is the minimum-norm SVD solution (Golub and Reinsch 1970):
     %       it fits the calibration set exactly and predicts new samples badly.
+    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -63,7 +64,7 @@ classdef MLR < patworks.regression.internal.LinearRegressor
             [X, Y] = patworks.internal.unwrapData(X, Y);
             [obj, Z, Yc] = obj.prepareCalibration(X, Y);
             [B, obj.Rank] = patworks.regression.internal.linearSolve(Z, Yc);
-            obj = obj.finalizeCalibration(B, obj.NumTargets);
+            obj = obj.finalizeCalibration(B, obj.NumResponses);
         end
     end
 end

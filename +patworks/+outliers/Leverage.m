@@ -28,6 +28,7 @@ classdef Leverage < patworks.outliers.internal.ModelResiduals
     %       The leverages of a batch sum to the number of components, so they
     %       shrink as the batch grows; a batch with fewer samples than
     %       components gives a singular score matrix and an error.
+    %       Limit is the same as CriticalValue.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

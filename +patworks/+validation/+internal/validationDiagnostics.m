@@ -23,7 +23,7 @@ function [info,html] = validationDiagnostics(cv,options,labels,splits,truth,pred
     % regression metric or explicit regression metadata selects this path.
     scoring = "";
     if isfield(cv,'Scoring') && (ischar(cv.Scoring) || (isstring(cv.Scoring) && isscalar(cv.Scoring)))
-        scoring = lower(string(cv.Scoring));
+        scoring = erase(lower(string(cv.Scoring)), "-");
     end
     namedRegression = any(scoring==["rmse","r2","mae","mse","sep","syx","slope"]);
     if ~(requested || namedRegression), return; end
