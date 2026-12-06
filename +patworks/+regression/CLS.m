@@ -1,14 +1,81 @@
 classdef CLS
-    %CLS - Fit native classical least squares mixture concentrations
-    %   OBJ = CLS(PureSpectra=S) treats K-by-P rows of S as fixed pure
-    %   spectra; FIT(OBJ,X) retains the library and PREDICT estimates C in
-    %   X = C*S + E. Without PureSpectra, FIT(OBJ,X,C) estimates S from C.
+    %CLS - Mixture concentrations from pure-component spectra (classical least squares)
+    %   OBJ = CLS(PureSpectra=S) treats the K-by-P rows of S as fixed pure
+    %   spectra; FIT(OBJ,X) retains the library and [C,DETAIL] = PREDICT(OBJ,X)
+    %   estimates the concentrations C in X = C*S + E. Without PureSpectra,
+    %   FIT(OBJ,X,C) first estimates S from calibration spectra and known
+    %   concentrations (indirect CLS). Use it when mixtures follow
+    %   Beer-Lambert additivity and you know (or can calibrate) every
+    %   component; use PACLS for unmodelled interferents and PLS otherwise.
     %
-    %   OBJ = CLS(Algorithm=A) selects "ls", "snnls", "cnnls", "nnls",
-    %   "stepwise", "stepwisennls", or "iot" (closed nonnegative fractions).
-    %   NNLS uses a native Lawson-Hanson (1974) / Bro-De Jong (1997) solver.
+    %   Algorithm="iot" is iterative optimization technology (IOT): fractions
+    %   that are nonnegative and sum to one, imposed during the fit. With
+    %   PureSpectra it is calibration-free (direct IOT); fitted on a few blends
+    %   of known composition it is the minimum-calibration (indirect) variant.
     %
-    %   See also patworks.decomposition.MCR, patworks.regression.MLR
+    %   Options:
+    %       Algorithm      - "cnnls" (default; nonnegative concentrations), "ls"
+    %                        (unconstrained), "snnls" (nonnegative estimated
+    %                        spectra), "nnls" (both), "stepwise", "stepwisennls"
+    %                        (drop components that do not improve the fit), "iot"
+    %       PureSpectra    - K-by-P fixed library ([] = estimate in fit)
+    %       NonnegativeComponents - logical K-vector choosing which concentrations
+    %                        are nonnegative (constrained algorithms only)
+    %       EstimateScale  - "iot" only: also fit one multiplicative factor per
+    %                        spectrum (pathlength, density, total intensity);
+    %                        fractions are then b/sum(b) for the nonnegative
+    %                        fit b of X = b*S (false)
+    %       ConditionTolerance - "iot" only: smallest accepted ratio of smallest to
+    %                        largest singular value of the closure-augmented
+    %                        library (1e-10)
+    %       StepwiseConfidence - F-test confidence for stepwise selection (0.95)
+    %       Tolerance, MaxIterations - active-set solver tolerance (1e-10) and
+    %                        iteration limit (500)
+    %       NJobs          - parallel workers for many spectra ("auto")
+    %
+    %   Properties (after fit):
+    %       Spectra        - K-by-P library used for prediction
+    %       NumComponents  - K
+    %       ConditionRatio - "iot": singular-value ratio checked against
+    %                        ConditionTolerance (NaN otherwise)
+    %       CalibrationConcentrations, Execution, IsFitted, NumFeaturesIn
+    %
+    %   Result of DIAGNOSTICS(OBJ,X,CREF) and the second output of PREDICT:
+    %       Concentrations - N-by-K estimates (fractions for "iot")
+    %       Scale          - N-by-1 fitted factor (ones unless EstimateScale)
+    %       Reconstruction, Residuals, QResiduals - fitted spectra and residuals
+    %       SelectedComponents, Execution, ConcentrationResiduals, Metrics
+    %
+    %   Notes:
+    %       IOT closure does not remove a common multiplicative factor: a blend
+    %       measured at 1.2 times the pathlength of the library gives biased
+    %       fractions unless EstimateScale is true.
+    %       Closure returns fractions even when a component is missing from the
+    %       library; inspect QResiduals. A pseudo-component (a premix of fixed
+    %       composition measured as one spectrum) is entered as one row.
+    %       NNLS uses a native Lawson-Hanson (1974) / Bro-De Jong (1997) solver.
+    %       Guide: docs/MIXTURE_SELECTIVITY.md.
+    %
+    %   References:
+    %       Muteki, K. et al. (2013). Mixture component prediction using
+    %       iterative optimization technology (calibration-free/minimum
+    %       approach). Industrial & Engineering Chemistry Research, 52(35),
+    %       12258-12268.
+    %
+    %   Example:
+    %       x = linspace(1000, 1600, 301);
+    %       S = [exp(-((x-1150)/60).^2); exp(-((x-1300)/80).^2); exp(-((x-1450)/70).^2)];
+    %       C = [0.2 0.5 0.3; 0.6 0.1 0.3];
+    %       model = patworks.regression.CLS(Algorithm="iot", PureSpectra=S);
+    %       model = model.fit(S);
+    %       [fractions, detail] = model.predict(1.1*(C*S) + 1e-3*randn(2, 301));
+    %       scaled = patworks.regression.CLS(Algorithm="iot", PureSpectra=S, EstimateScale=true);
+    %       scaled = scaled.fit(S);
+    %       [fixed, detailScaled] = scaled.predict(1.1*(C*S));
+    %       disp([fractions; fixed]), disp(detailScaled.Scale.')
+    %
+    %   See also patworks.regression.PACLS, patworks.regression.bayesianCLS,
+    %   patworks.decomposition.MCR, patworks.regression.MLR
 
     properties (SetAccess = private)
         Algorithm = "cnnls"
@@ -17,6 +84,9 @@ classdef CLS
         StepwiseConfidence = 0.95
         Tolerance = 1e-10
         MaxIterations = 500
+        EstimateScale = false
+        ConditionTolerance = 1e-10
+        ConditionRatio = NaN
         NJobs = "auto"
         IsFitted = false
         NumFeaturesIn = 0
@@ -38,7 +108,13 @@ classdef CLS
                 options.StepwiseConfidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.StepwiseConfidence,0),mustBeLessThan(options.StepwiseConfidence,1)} = 0.95
                 options.Tolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1e-10
                 options.MaxIterations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 500
+                options.EstimateScale (1,1) logical = false
+                options.ConditionTolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative,mustBeLessThan(options.ConditionTolerance,1)} = 1e-10
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+            end
+            if options.EstimateScale && string(options.Algorithm) ~= "iot"
+                error('patworks:regression:ScaleNeedsClosure', ...
+                    'EstimateScale applies to Algorithm="iot" only.');
             end
             obj.Algorithm = string(options.Algorithm);
             obj.PureSpectra = options.PureSpectra;
@@ -46,6 +122,8 @@ classdef CLS
             obj.StepwiseConfidence = double(options.StepwiseConfidence);
             obj.Tolerance = double(options.Tolerance);
             obj.MaxIterations = double(options.MaxIterations);
+            obj.EstimateScale = options.EstimateScale;
+            obj.ConditionTolerance = double(options.ConditionTolerance);
             obj.NJobs = options.NJobs;
         end
 
@@ -53,6 +131,7 @@ classdef CLS
             %FIT - Calibrate pure spectra or retain a fixed supplied library
             %   FITTED = FIT(OBJ,X,C) estimates spectra from concentrations.
             %   FITTED = FIT(OBJ,X) requires the PureSpectra constructor value.
+            %   Metadata - struct with XAxis/XAxisUnits (checked again at predict for "iot").
             %
             %   See also predict, diagnostics
             arguments
@@ -115,6 +194,13 @@ classdef CLS
                     error('patworks:regression:IndistinguishableMixtures', ...
                         'The spectral contrasts cannot distinguish all closed mixture fractions.');
                 end
+                obj.ConditionRatio = iotConditionRatio(S, obj.EstimateScale);
+                if ~(obj.ConditionRatio > obj.ConditionTolerance)
+                    error('patworks:regression:IndistinguishableMixtures', ...
+                        ['The pure spectra are (nearly) dependent (singular-value ratio %.3g, ' ...
+                        'limit %.3g); fractions are not identifiable. Merge or remove components.'], ...
+                        obj.ConditionRatio, obj.ConditionTolerance);
+                end
                 obj.Projection = [];
             else
                 [left, diagonal, right] = svd(S, 'econ');
@@ -171,7 +257,18 @@ classdef CLS
             end
 
             mask = concentrationMask(obj);
-            if obj.Algorithm == "iot"
+            scale = ones(size(X, 1), 1);
+            if obj.Algorithm == "iot" && obj.EstimateScale
+                % Nonnegative b in X = b*S, then closure by the common factor sum(b).
+                [B, execution] = patworks.regression.internal.mixtureBlock( ...
+                    obj.Spectra.', X.', mask, [], [], ...
+                    obj.NJobs, obj.Tolerance, obj.MaxIterations);
+                B = B.';
+                scale = sum(B, 2);
+                C = B ./ scale;
+                C(~(scale > 0), :) = NaN;
+                selected = B > 0;
+            elseif obj.Algorithm == "iot"
                 origin = obj.Spectra(1, :);
                 [fractions, execution] = patworks.regression.internal.mixtureBlock( ...
                     (obj.Spectra - origin).', (X - origin).', mask, [], 1, ...
@@ -198,9 +295,13 @@ classdef CLS
                 selected = true(size(C));
             end
 
-            reconstruction = C * obj.Spectra;
+            if obj.EstimateScale
+                reconstruction = B * obj.Spectra;
+            else
+                reconstruction = C * obj.Spectra;
+            end
             residual = X - reconstruction;
-            data = struct('Concentrations', C, 'Reconstruction', reconstruction, ...
+            data = struct('Concentrations', C, 'Scale', scale, 'Reconstruction', reconstruction, ...
                 'Residuals', residual, 'QResiduals', sum(residual.^2, 2), ...
                 'SelectedComponents', selected, 'Execution', execution, ...
                 'Algorithm', obj.Algorithm, 'ConcentrationResiduals', [], 'Metrics', []);
@@ -224,6 +325,7 @@ classdef CLS
 
         function value = score(obj, X, C, options)
             %SCORE - Calculate predictive concentration R-squared
+            %   SampleWeights - optional per-sample weights.
             arguments
                 obj
                 X
@@ -259,5 +361,23 @@ function mask = concentrationMask(obj)
                 'IOT requires nonnegativity for every component.');
         end
         mask = supplied(:);
+    end
+end
+
+function ratio = iotConditionRatio(S, estimateScale)
+    % Closed fractions are identifiable when the rows of S are affinely
+    % independent, i.e. when [S, sqrt(lambda)*1] has full row rank (a
+    % combination with zero sum and zero spectrum would be invisible).
+    % lambda = trace(S*S')/K keeps both blocks in the same units. With a
+    % free scale the rows themselves must be linearly independent.
+    k = size(S, 1);
+    A = S;
+    if ~estimateScale
+        A = [S, sqrt(sum(S.^2, 'all') / k) * ones(k, 1)];
+    end
+    singular = svd(A);
+    ratio = 0;
+    if numel(singular) == k && singular(1) > 0
+        ratio = singular(end) / singular(1);
     end
 end

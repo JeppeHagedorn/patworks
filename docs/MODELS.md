@@ -170,6 +170,82 @@ RMS signal of the evaluation blanks. Run `demoMixtureSelectivity` for IOT and
 NAS on the same synthetic blends; [Detection performance](DETECTION_PERFORMANCE.md)
 turns NAS scores into decisions.
 
+### Calibration-free and minimal-calibration methods
+
+These methods estimate composition from spectra with few or no reference analyses. They assume Beer–Lambert additivity: a mixture spectrum is a weighted sum of component spectra in the same units, wavelength order and preprocessing.
+
+| Situation | Method | Call |
+| --- | --- | --- |
+| Pure-component spectra, no reference analyses, fractions sum to one | Direct IOT | `CLS(Algorithm="iot",PureSpectra=S)` |
+| A few blends of known composition instead of pure spectra | Indirect (minimum-calibration) IOT | `CLS(Algorithm="iot").fit(Xcal,Ccal)` |
+| As above, but pathlength, density or total intensity varies between spectra | IOT with a free scale | `CLS(Algorithm="iot",PureSpectra=S,EstimateScale=true)` |
+| A CLS model meets an interferent, drift or instrument change whose shape you can measure | PACLS with supplied shapes | `PACLS(Augmentation=Q)` or `predict(model,X,Augmentation=Q)` |
+| Unknown interferent present, unquantified, in the calibration spectra | PACLS with residual shapes | `PACLS(NumResidualComponents=r)` |
+
+```matlab
+x = linspace(1000,1600,301);
+band = @(mu,w) exp(-((x-mu)/w).^2);
+S = [band(1150,60); band(1300,80); band(1450,70)];   % pure spectra
+C = [0.2 0.5 0.3; 0.6 0.1 0.3];
+X = 1.1*(C*S);                                       % 10 % longer pathlength
+
+iot = patworks.regression.CLS(Algorithm="iot",PureSpectra=S);
+iot = iot.fit(S);
+biased = iot.predict(X);                             % closure does not remove the factor
+scaled = patworks.regression.CLS(Algorithm="iot",PureSpectra=S,EstimateScale=true);
+scaled = scaled.fit(S);
+[fractions,detail] = scaled.predict(X);              % fractions = C, detail.Scale = 1.1
+
+q = band(1250,50);                                   % interferent shape
+Xi = C*S + [0.3;0.5]*q;
+cls = patworks.regression.PACLS(PureSpectra=S);
+cls = cls.fit();                                     % no augmentation: plain CLS
+pacls = patworks.regression.PACLS(PureSpectra=S,Augmentation=q);
+pacls = pacls.fit();
+disp([cls.predict(Xi); pacls.predict(Xi)])           % CLS biased, PACLS returns C
+```
+
+#### IOT (CLS with closure)
+
+For a mixture spectrum `x` (1-by-P) and pure spectra `S` (K-by-P), IOT solves
+
+    minimise ||x - c*S||^2   subject to   c >= 0,  sum(c) = 1
+
+so the fractions are constrained during the fit, not normalised afterwards. The solver is an exact active-set method (Lawson–Hanson with an equality constraint), so the returned fractions are the constrained optimum. Indirect IOT first estimates `S = Ccal\Xcal` from blends whose fractions are known and sum to one (the minimum-calibration variant), then predicts as above.
+
+Points that change results:
+
+- **Closure does not remove a multiplicative factor.** If a blend is measured at `a` times the pathlength of the library, the closed fit returns `c' = a*c + (1-a)*w` with `w = inv(S*S')*1 / (1'*inv(S*S')*1)` (while the bounds are inactive), not `c`. `EstimateScale=true` fits nonnegative `b` in `x = b*S` and returns `c = b/sum(b)` and `Scale = sum(b)`. This is a PATworks option, not taken from the paper. It needs linearly independent pure spectra; plain IOT needs only affinely independent ones.
+- **Identifiability.** Closed fractions are identifiable when `[S, sqrt(lambda)*ones(K,1)]` (`lambda = trace(S*S')/K`) has full row rank. `fit` stops with `patworks:regression:IndistinguishableMixtures` when the ratio of its smallest to largest singular value is at most `ConditionTolerance` (default `1e-10`). The ratio is stored in `ConditionRatio`. Values below about `1e-4` mean that noise is strongly amplified in the fractions.
+- **Response factors and pseudo-components.** The library row is the spectrum of one unit of fraction. If a pure spectrum was recorded at strength `f` (for example diluted to half), divide that row by `f` before fitting. A premix of fixed composition can be one row (a pseudo-component); its fraction is the premix fraction.
+- **Residuals.** Closure always returns fractions, even when a component is missing from the library. Inspect `QResiduals` and the residual spectra.
+
+#### PACLS
+
+Prediction-augmented CLS (Haaland and Melgaard, 2000) fits each spectrum with the pure-component spectra `K` (K-by-P) plus extra shapes `A` (M-by-P):
+
+    x = [c a] * [K; A] + e,     [c a] = x * pinv([K; A])
+
+Only `c` is reported; `a` (`AugmentationScores`) absorbs the interferent or drift. `K` is either supplied (`PureSpectra`) or estimated from calibration spectra and concentrations, `K = C\X`, as in indirect CLS. The added shapes can come from:
+
+- `Augmentation`: measured interferent spectra, drift shapes, or deviations of repeat scans of one sample (`R - mean(R,1)`). `NumAugmentationComponents=r` keeps the `r` leading right singular vectors.
+- `NumResidualComponents=r`: the `r` leading right singular vectors of the calibration residuals (`X - C*K` when concentrations are known, otherwise the part of `X` outside the span of `K` and the supplied shapes). This is a PATworks convenience for shapes that are present but unmeasured. If residual structure is correlated with the analytes it can absorb analyte signal, so validate on independent samples and fit inside each calibration fold.
+- `predict(model,X,Augmentation=Q)`: shapes known only at prediction time (for example the current day's drift), appended for that call.
+
+With no added shapes PACLS is exactly `CLS(Algorithm="ls")`. A shape that is (nearly) a combination of the pure spectra cannot be separated from them and raises `patworks:regression:IllConditionedSpectra` (`ConditionTolerance`, default `1e-8`).
+
+#### Not implemented
+
+- Improved or extended IOT variants. Extended IOT (EIOT; Shi, Hermiller and García Muñoz) adds explicit non-chemical interference terms and is a candidate for a later release.
+- Augmented CLS with concentration-residual augmentation during calibration (CRACLS; Melgaard, Haaland and Wehlburg, 2002).
+
+#### References
+
+- Muteki, K., Blackwood, D. O., Maranzano, B., Zhou, Y., Liu, Y. A., Leeman, K. R. and Reid, G. L. (2013). Mixture component prediction using iterative optimization technology (calibration-free/minimum approach). *Industrial & Engineering Chemistry Research*, 52(35), 12258–12268.
+- Haaland, D. M. and Melgaard, D. K. (2000). New prediction-augmented classical least-squares (PACLS) methods: application to unmodeled interferents. *Applied Spectroscopy*, 54(9), 1303–1312.
+- Melgaard, D. K., Haaland, D. M. and Wehlburg, C. M. (2002). Concentration residual augmented classical least squares (CRACLS): a multivariate calibration method with advantages over partial least squares. *Applied Spectroscopy*, 56(5), 615–624.
+- Lawson, C. L. and Hanson, R. J. (1974). *Solving Least Squares Problems*. Prentice-Hall.
+
 ## Calibrations with outliers: Huber, RSIMPLS and ROBPCA
 
 Use `regression.HuberPLS` when some reference values may be badly wrong. It

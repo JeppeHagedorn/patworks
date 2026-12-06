@@ -21,7 +21,7 @@
 % Decomposition, Modeling & Feature Selection
 %   patworks.decomposition          - PCA, RobustPCA, SparsePCA, RotatedPCA, RotatedPredictor, MCR, UMAP, TSNE, and orthomax
 %   patworks.multiway               - MultiwayPCA, PARAFAC, Tucker, NPLS, and uncertainty-weighted MLPCA
-%   patworks.regression             - PLS (IKPLS/SIMPLS/DSPLS), RobustPLS, HuberPLS, PCR, MLR, CLS, bayesianCLS, SPORT, SBC, DomainInvariantPLS, envelopes, ensembles, and SplitConformalRegressor
+%   patworks.regression             - PLS (IKPLS/SIMPLS/DSPLS), RobustPLS, HuberPLS, PCR, MLR, CLS (incl. calibration-free IOT), PACLS, bayesianCLS, SPORT, SBC, DomainInvariantPLS, envelopes, ensembles, and SplitConformalRegressor
 %   patworks.classification         - PLSDA, SIMCA, and native SMO SVMDA
 %   patworks.featureSelection       - VIPSelector, SRSelector, SPASelector, CARSSelector, CovSelSelector, RecursivePLSSelector, MCUVESelector, and FoldPLSSelector
 %
