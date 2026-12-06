@@ -16,15 +16,22 @@ fits its own statistics.
 | --- | --- | --- | --- |
 | Multiplicative scatter and offset (particle size, path length) | SNV | Default first try; works on each spectrum alone | `preprocessing.SNV()` |
 | | MSC | Scatter relative to a calibration mean (or median) spectrum | `preprocessing.MSC(Method="mean")` |
-| | EMSC | MSC plus a polynomial baseline and known interferents | `preprocessing.EMSC(Order=2, Interferences=K)` |
+| | EMSC | MSC plus a polynomial baseline and known interferents, or interferents learned from "bad" spectra | `preprocessing.EMSC(Order=2, Interferences=K)`, `EMSC(InterferentSamples=B)` |
+| | EISC | Strong, wavelength-dependent scatter; inverted model, needs responses at fit | `preprocessing.EISC(Order=2)` |
+| | OPLEC | Multiplicative path-length changes that SNV/MSC cannot separate from chemistry; needs responses at fit | `preprocessing.OPLEC(NumComponents=3)` |
 | | RNV, SubsetSNV | SNV is pulled by strong peaks or an uninformative region | `preprocessing.RNV(Percentile=25)`, `SubsetSNV(Variables=idx)` |
 | | VSN | Normalize only on variables that behave like scatter, learned from calibration | `preprocessing.VSN(NumParameters=2)` |
 | Offset and slope | Derivative | Simple, robust baseline removal; amplifies noise | `preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1)` |
 | | Norris-Williams, SIMCA derivative | Gap-segment or short quadratic derivatives | `NorrisWilliamsDerivative(...)`, `SIMCADerivative()` |
 | Curved baseline | AsLS, ArPLS, AirPLS | Smooth baselines under positive peaks (Raman, fluorescence background) | `preprocessing.AsLS(Lambda=1e5, Asymmetry=0.01)` |
+| | SNIP, top-hat | Many narrow peaks on a slow background (XRF, Raman, MS); one width parameter | `SNIPBaseline(MaxHalfWidth=20)`, `TopHatBaseline(HalfWidth=25)` |
+| | I-ModPoly | Broad fluorescence under Raman peaks | `IModPolyBaseline(Order=5)` |
+| | BEADS | Separated peaks on a drifting baseline, with denoising | `BEADS(Cutoff=0.006)` |
 | | Polynomial, linear, constant, spline, rubberband, reference | A baseline of known shape or anchor points | `PolynomialBaseline(Order=2)`, `RubberbandBaseline()`, ... |
-| Noise | Savitzky-Golay, Whittaker | Smoothing that keeps peak shape | `SavGol(Window=11, PolyOrder=2)`, `WhittakerFilter(Lambda=1e3)` |
-| | Mean, median, modified sinc | Simple moving filters | `MeanFilter`, `MedianFilter`, `ModifiedSincFilter` |
+| Measured background (glass, container, solvent) | BackgroundFit | Its shape is measured, its amount varies from sample to sample | `BackgroundFit(Background=R)` |
+| Noise | Savitzky-Golay, Whittaker, P-splines | Smoothing that keeps peak shape; Whittaker and P-splines can choose their own smoothness (GCV) | `SavGol(Window=11, PolyOrder=2)`, `WhittakerFilter(Lambda="gcv")`, `PSplineSmoother(NumKnots=100)` |
+| | Wavelet denoising | Sharp and broad features in one spectrum | `WaveletDenoiser(Wavelet="sym8")` |
+| | LOWESS, Gaussian, mean, median, modified sinc | Uneven axis, outlying points (LOWESS), simple kernel or moving filters | `LOWESSSmoother(Span=0.05)`, `GaussianSmoother(Sigma=2)`, `MeanFilter`, ... |
 | Isolated spikes (cosmic rays) | Hampel filter | Single-channel outliers in otherwise smooth spectra | `preprocessing.HampelFilter(Window=7)` |
 | Missing channels (NaN) | Interpolation along the axis | A few dead or removed channels; learns nothing from other samples | `FittedImputer(Strategy="interpolate")` |
 | Dilution or overall intensity | PQN | Samples differ by an unknown overall dilution | `preprocessing.PQN(Variables=idx)` |
@@ -235,6 +242,134 @@ fitted = fit(extractor, Xcal, Metadata=m);
 [features, info] = fitted.extract(Xnew, Metadata=m);
 T = array2table(features, 'VariableNames', fitted.OutputNames);
 ```
+
+## Removing a background (glass, container, solvent)
+
+When the sample is measured through glass, in a vial or in a solvent, the
+background spectrum can be measured on its own (empty vial, solvent blank).
+Its shape is then known, but its amount changes with wall thickness,
+positioning and filling. `BackgroundFit` fits each spectrum as
+`a * background + smooth baseline + remainder` and subtracts the first two:
+
+```matlab
+x = linspace(-1, 1, 400);
+glass = exp(-((x + 0.2)/0.5).^2) + 0.3*exp(-((x - 0.5)/0.15).^2);   % measured vial
+X = exp(-((x - 0.3)/0.02).^2) + [0.8; 1.7]*glass + 0.1 + 0.05*x;     % two samples
+step = patworks.preprocessing.BackgroundFit(Background=glass, Order=2, Asymmetry=0.01);
+[corrected, info] = decompose(fit(step, X), X);
+info.Scale                    % amount of glass in each spectrum (about 0.8 and 1.7)
+```
+
+- The amounts are fitted with asymmetric weights (`Asymmetry`, as in AsLS):
+  points above the model, the sample's own bands, count little, so the
+  background is not over-subtracted. `Asymmetry=0` ignores them entirely.
+- `NonNegativeScale=true` (default) keeps every amount `>= 0`; several
+  backgrounds (glass and solvent) are columns of one `Background` matrix.
+- The baseline is a polynomial (`Order`), a stiff Whittaker curve
+  (`Baseline="whittaker"`, `Lambda`) or nothing. A background as smooth as
+  the baseline cannot be told apart from it: keep the baseline stiffer than
+  the background's features.
+- `decompose` returns `Scale`, `Background`, `Baseline` and `Iterations` per
+  spectrum. The step learns nothing at `fit` (the background is given), so it
+  cannot leak between calibration and test.
+- `ReferenceBaseline` subtracts a fixed reference, or one scaled over a
+  region where only the reference absorbs; `EMSC(Interferences=R)` models the
+  background together with multiplicative scatter.
+
+### Peak-clipping and morphological baselines
+
+`SNIPBaseline` (Ryan et al. 1988; Morháč et al. 1997) clips every point to
+the mean of its neighbours `k` points away for `k = 1..MaxHalfWidth`;
+`TopHatBaseline` takes the morphological opening (moving minimum, then moving
+maximum) over `2*HalfWidth+1` variables. Both need one width, about the
+half-width of the widest peak, given in axis units on `SpectralData` (or
+variables with `PositionUnits="index"`); both leave peaks on a flat baseline
+untouched. SNIP follows curved baselines more closely between peaks, its
+`Transform="lls"` option suits count data with large dynamic range.
+`IModPolyBaseline` (Zhao et al. 2007) is the iterative polynomial fit used for
+Raman fluorescence, and `BEADS` (Ning et al. 2014) separates a low-pass
+baseline, sparse peaks and noise at once (`Output="denoised"` returns the
+peaks without noise).
+
+## Matrix and path-length effects
+
+| Effect | Method | Needs at fit | Call |
+| --- | --- | --- | --- |
+| Offset, slope and curvature from scatter | EMSC | calibration spectra | `EMSC(Order=2)` |
+| Known interferent spectra (water, a solvent) | EMSC | the spectra | `EMSC(Interferences=K)` |
+| Interferent variation shown by "bad" spectra (blanks, replicate differences, the same sample at several temperatures) | EMSC with learned interferents | the bad spectra | `EMSC(InterferentSamples=B, NumInterferentComponents=2)` |
+| Strong, wavelength-dependent scatter (single kernels, powders) | EISC | responses (or constituent spectra) | `EISC(Order=2)` |
+| Multiplicative path length that also changes band shapes relative to SNV | OPLEC | responses | `OPLEC(NumComponents=J)` |
+| Temperature or instrument as a measured nuisance | EPO, GLSW | nuisance spectra | `EPO(NumComponents=2)`, `GLSW(Alpha=0.02)` |
+
+- **EMSC with learned interferents** (Martens, Nielsen and Engelsen 2003;
+  Kohler et al. 2009). `InterferentSamples` are spectra that show only the
+  unwanted variation; their first `NumInterferentComponents` principal
+  components (uncentered SVD) join the EMSC model and are removed. Pass
+  differences from a mean (`B - mean(B)`) when the mean itself should stay.
+  Without `InterferentSamples`, EMSC gives exactly its earlier results.
+- **EISC** (Pedersen et al. 2002) inverts the scatter model: the reference is
+  regressed on each spectrum plus a polynomial and the constituent spectra,
+  and the corrected spectrum is `b*x + polynomial`. The constituent spectra
+  are estimated from the calibration responses (or given with
+  `ConstituentSpectra`), so it is supervised: keep it inside the folds.
+- **OPLEC** (Chen, Morris and Martin 2006) assumes `x = b * (c*S)` with an
+  unknown path length `b` per sample. It estimates `b = x*V*alpha` from the
+  calibration spectra and responses, and divides every spectrum by its own
+  estimate. *Why a transformer:* the paper builds two calibration models (for
+  `b*y` and for `b`) and divides their predictions. Dividing the spectra by
+  the linear path-length estimate first gives the same ratio model for any
+  linear regression that follows, so `Pipeline({OPLEC(NumComponents=J),
+  PLS(NumComponents=A)})` is OPLEC, it cross-validates like any other
+  pipeline, and `pathLengths(fitted, X)` reports the factors. Choose `J` at
+  least the number of absorbing species. Spectra should not be centered or
+  offset-corrected after OPLEC.
+
+```matlab
+pipe = patworks.Pipeline({patworks.preprocessing.OPLEC(NumComponents=3), ...
+    patworks.regression.PLS(NumComponents=3)});
+result = patworks.modelSelection.crossValidate(pipe, cal, Splits=splits);
+```
+
+- **Loading-space standardisation** (LSS, Wülfert et al. 2000) is not
+  implemented. It models PCA loadings as polynomials in temperature from a
+  designed set of the same samples measured at several temperatures; that
+  needs the sample identities and temperatures together and does not reduce
+  to a transformer that reads one metadata column. Use EPO or GLSW with
+  spectra of one sample at several temperatures, or EMSC with
+  `InterferentSamples` set to their differences.
+
+## Choosing a smoother
+
+| Smoother | Good for | Parameter | Automatic choice |
+| --- | --- | --- | --- |
+| `SavGol` | Light smoothing that keeps peak height; derivatives | `Window`, `PolyOrder` (variables) | no |
+| `WhittakerFilter` | Strong smoothing, no edge effects, gaps (`Weights=0`) | `Lambda` | `Lambda="gcv"` or `"cv"` |
+| `PSplineSmoother` | Uneven axes, compact model | `NumKnots`, `Lambda` | `Lambda="gcv"` or `"cv"` |
+| `WaveletDenoiser` | Sharp and broad features together | `Wavelet`, `Threshold` | thresholds from the noise (MAD) |
+| `LOWESSSmoother` | Uneven axes; spikes or outliers (`RobustIterations`) | `Span` (fraction) | no |
+| `GaussianSmoother` | Plain low-pass with a width in axis units | `Sigma` | no |
+| `MeanFilter`, `MedianFilter`, `ModifiedSincFilter` | Simple moving windows | window | no |
+
+`Lambda="gcv"` (generalized cross-validation) and `Lambda="cv"` (leave-one-out
+CV from the diagonal of the hat matrix, Eilers 2003) search `LambdaGrid`
+(log-spaced). With `LambdaScope="spectrum"` (default) every spectrum gets its
+own lambda at transform; `LambdaScope="calibration"` chooses one lambda from
+the calibration spectra at fit and keeps it. `selectLambda(fitted, X)` shows
+the choice and the criterion curve. A numeric `Lambda` gives exactly the
+results of earlier versions. GCV tends to undersmooth when the noise is
+correlated (interpolated or already smoothed spectra): fix `Lambda` there.
+
+```matlab
+fitted = fit(patworks.preprocessing.WhittakerFilter(Lambda="gcv"), cal);
+[lambdas, criterion] = selectLambda(fitted, cal.X);
+semilogx(fitted.LambdaGrid, criterion(1, :))
+```
+
+`WaveletDenoiser` implements the orthogonal DWT itself (Daubechies `db1`–`db8`
+and symlets `sym2`–`sym8`, periodic or symmetric extension); it does not need
+the Wavelet Toolbox. SureShrink (default) adapts the threshold per level,
+VisuShrink (`Threshold="visu"`) smooths more.
 
 ## Details
 
@@ -489,6 +624,46 @@ gives AU·nm, AU and nm; unknown input units stay unspecified).
   mixtures. *Anal. Chem.* 78:4281–4290. <https://doi.org/10.1021/ac051632c>
 - Rabatel G, Marini F, Walczak B, Roger JM (2020). VSN: Variable sorting for
   normalization. *J. Chemometrics* 34(2):e3164. <https://doi.org/10.1002/cem.3164>
+- Eilers PHC, Marx BD (1996). Flexible smoothing with B-splines and
+  penalties. *Stat. Sci.* 11:89–121.
+- Eilers PHC (2003). A perfect smoother. *Anal. Chem.* 75:3631–3636.
+- Eilers PHC, Boelens HFM (2005). Baseline correction with asymmetric least
+  squares smoothing. Leiden University Medical Centre report.
+- Cleveland WS (1979). Robust locally weighted regression and smoothing
+  scatterplots. *J. Am. Stat. Assoc.* 74:829–836.
+- Donoho DL, Johnstone IM (1994). Ideal spatial adaptation by wavelet
+  shrinkage. *Biometrika* 81:425–455; (1995) Adapting to unknown smoothness
+  via wavelet shrinkage. *J. Am. Stat. Assoc.* 90:1200–1224.
+- Ryan CG, Clayton E, Griffin WL, Sie SH, Cousens DR (1988). SNIP, a
+  statistics-sensitive background treatment for the quantitative analysis of
+  PIXE spectra in geoscience applications. *Nucl. Instrum. Methods B*
+  34:396–402.
+- Morháč M, Kliman J, Matoušek V, Veselský M, Turzo I (1997). Background
+  elimination methods for multidimensional coincidence γ-ray spectra.
+  *Nucl. Instrum. Methods A* 401:113–132.
+- Kneen MA, Annegarn HJ (1996). Algorithm for fitting XRF, SEM and PIXE
+  X-ray spectra backgrounds. *Nucl. Instrum. Methods B* 109:209–213.
+- Zhao J, Lui H, McLean DI, Zeng H (2007). Automated autofluorescence
+  background subtraction algorithm for biomedical Raman spectroscopy.
+  *Appl. Spectrosc.* 61:1225–1232.
+- Ning X, Selesnick IW, Duval L (2014). Chromatogram baseline estimation and
+  denoising using sparsity (BEADS). *Chemom. Intell. Lab. Syst.* 139:156–167.
+- Martens H, Nielsen JP, Engelsen SB (2003). Light scattering and light
+  absorbance separated by extended multiplicative signal correction.
+  *Anal. Chem.* 75:394–404.
+- Kohler A, Böcker U, Warringer J, et al. (2009). Reducing inter-replicate
+  variation in Fourier transform infrared spectroscopy by extended
+  multiplicative signal correction. *Appl. Spectrosc.* 63:296–305.
+- Pedersen DK, Martens H, Nielsen JP, Engelsen SB (2002). Near-infrared
+  absorption and scattering separated by extended inverted signal correction
+  (EISC). *Appl. Spectrosc.* 56:1206–1214.
+- Chen ZP, Morris J, Martin E (2006). Extracting chemical information from
+  spectral data with multiplicative light scattering effects by optical path
+  length estimation and correction. *Anal. Chem.* 78(22):7674.
+- Wülfert F, Kok WT, de Noord OE, Smilde AK (2000). Linear techniques to
+  correct for temperature-induced spectral variation in multivariate
+  calibration (loading space standardization). *Chemom. Intell. Lab. Syst.*
+  51:189–200.
 - Eigenvector Research. Poisson scaling (`poissonscale`) documentation.
   <https://www.software.eigenvector.com/docarchive/v79/poissonscale.html>
 

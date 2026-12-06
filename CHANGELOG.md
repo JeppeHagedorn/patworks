@@ -82,6 +82,32 @@ All notable changes to **PATworks** are documented in this file.
     exact closed-form leave-one-out residuals (`LOOResiduals`, `RMSELOO`).
   - `outliers.OneClassSVM`: one-class SVM novelty detector (`Nu`), with the
     1/-1 `predict` and `scoreSamples` of the other detectors.
+- Background and matrix-effect removal in `patworks.preprocessing`
+  ([`docs/PREPROCESSING.md`](docs/PREPROCESSING.md)):
+  `BackgroundFit` (measured glass, container or solvent spectra fitted per
+  spectrum with a polynomial or Whittaker baseline, asymmetric weights and
+  non-negative amounts; `decompose` returns the amounts), `SNIPBaseline`,
+  `TopHatBaseline`, `IModPolyBaseline`, `BEADS` (baseline estimation and
+  denoising with sparsity), `EISC` (extended inverted signal correction) and
+  `OPLEC` (optical path-length estimation and correction as a supervised
+  step in front of PLS; `pathLengths` returns the factors).
+- `EMSC` options `InterferentSamples` and `NumInterferentComponents`: the
+  leading principal components of "bad" spectra (blanks, replicate
+  differences) join the model as interferents (property
+  `InterferentLoadings`). Without them results are unchanged.
+- Smoothing: `WhittakerFilter` chooses `Lambda` by generalized
+  cross-validation (`Lambda="gcv"`) or leave-one-out CV (`"cv"`) over
+  `LambdaGrid`, per spectrum or once at fit (`LambdaScope`), with the
+  hat-matrix diagonal from the banded Cholesky factor; `selectLambda` shows
+  the choice. A numeric `Lambda` gives the earlier results bit for bit, and
+  `FittedLambda` reports the lambda in use. New `PSplineSmoother` (penalized
+  B-splines on the axis, with GCV/CV), `WaveletDenoiser` (native
+  Daubechies/symlet DWT, SureShrink or VisuShrink, soft or hard thresholds;
+  no Wavelet Toolbox), `LOWESSSmoother` (with robustness iterations) and
+  `GaussianSmoother` (width in axis units or variables).
+- Loading-space standardization (LSS) for temperature is documented as not
+  implemented (it needs a designed multi-temperature set with sample
+  identities, not one metadata column).
 
 ### Changed
 - Stricter option checks found by the new generated option tests:

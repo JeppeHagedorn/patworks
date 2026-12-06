@@ -1177,6 +1177,78 @@
       "args": [],
       "extra": [],
       "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.WhittakerFilter",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.PSplineSmoother",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.WaveletDenoiser",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.LOWESSSmoother",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.GaussianSmoother",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.BackgroundFit",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.SNIPBaseline",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.TopHatBaseline",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.IModPolyBaseline",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.BEADS",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.OPLEC",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.EISC",
+      "args": [],
+      "extra": [],
+      "dummy": false
     }
   ],
   "skipped": [
@@ -1277,6 +1349,10 @@
     {
       "case": "patworks.modelSelection.intervalSteps/Width/matrix",
       "reason": "Width is a list of window widths; a matrix is read as that list"
+    },
+    {
+      "case": "patworks.preprocessing.BEADS/Padding/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
     }
   ],
   "knownBugs": []
