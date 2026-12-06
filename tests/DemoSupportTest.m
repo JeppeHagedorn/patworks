@@ -103,6 +103,16 @@ classdef DemoSupportTest < matlab.unittest.TestCase
     end
 
     methods (Test,TestTags={'Graphics','Demos'})
+        function figuresAreHiddenOnlyInBatchSessions(testCase)
+            % MATLAB Online has no local desktop, so the default must not
+            % ask for one: only a -batch start hides the demo figures.
+            expected = 'on';
+            if batchStartupOptionUsed
+                expected = 'off';
+            end
+            testCase.verifyEqual(demoSupport.defaultVisibility(),expected);
+        end
+
         function snvClickPairsTheSameScansAcrossBothPanels(testCase)
             r = demoSNV(Visible="off",PauseBetweenSteps=false);
             testCase.addTeardown(@() closeIfValid(r.Figures));
