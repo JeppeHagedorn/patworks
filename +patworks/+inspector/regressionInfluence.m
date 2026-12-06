@@ -87,7 +87,7 @@ function [data,context]=calibration(model,X,Y,options)
             'Cook influence requires native MLR, PCR or continuous PLS. Robust/weighted, tensor, mixture and classification fits require separate influence definitions.');
     end
     validatePrefix(prefix);
-    if isempty(Y),error('patworks:outliers:MissingResponses','Calibration response values Y are required.');end
+    if isempty(Y),error('patworks:inspector:MissingResponses','Calibration response values Y are required.');end
     Y=patworks.regression.internal.responseMatrix(Y,n,estimator.NumResponses);
     metadata=mergeMetadata(options.Metadata,options.SampleMetadata,n);
     for index=1:numel(prefix)

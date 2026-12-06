@@ -107,7 +107,7 @@ The historical runner name is retained. Its default and supported mode is
 now `Mode="native"`: analytical DS/PDS/EPO tests run on a default MATLAB path,
 with strict discovery, source hashes, Code Analyzer output, JUnit and summary
 reports. It restores the caller's path, folder, figures and random stream.
-The retired `Mode="vendor"` fails with `patworks:NativeOnly` before changing
+The retired `Mode="vendor"` fails with `patworks:review:NativeOnly` before changing
 state. See [the retained test README](../tests/pls_review/README.md).
 
 ## Pinned Python references

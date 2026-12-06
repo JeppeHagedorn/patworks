@@ -31,7 +31,7 @@ function [fig, panels] = plotTargetDetection(result, options)
     options.Visible = patworks.internal.onOff(options.Visible);
     required = ["Scores","Classifications","TargetNames","QResiduals","QLimit","ImageSize"];
     if ~all(isfield(result,required))
-        error('patworks:detection:PlotResult','Supply a result from iterativeTargetDetection or applyTargetDetection.');
+        error('patworks:plotting:PlotResult','Supply a result from iterativeTargetDetection or applyTargetDetection.');
     end
     [count, targets] = size(result.Scores);
     if ~isnumeric(result.Scores) || ~isreal(result.Scores) || ~ismatrix(result.Scores) || ...
@@ -39,21 +39,21 @@ function [fig, panels] = plotTargetDetection(result, options)
             numel(result.TargetNames) ~= targets || ~isnumeric(result.QResiduals) || ...
             ~isreal(result.QResiduals) || ~isequal(size(result.QResiduals),[count 1]) || ...
             ~isnumeric(result.QLimit) || ~isreal(result.QLimit) || ~isscalar(result.QLimit)
-        error('patworks:detection:PlotResult','Check score, classification, target and residual dimensions.');
+        error('patworks:plotting:PlotResult','Check score, classification, target and residual dimensions.');
     end
     if options.Target > targets
-        error('patworks:detection:PlotTarget','Target must identify one column of Scores.');
+        error('patworks:plotting:PlotTarget','Target must identify one column of Scores.');
     end
     imageSize = result.ImageSize;
     if ~isempty(imageSize) && ~(isnumeric(imageSize) && isreal(imageSize) && ...
             numel(imageSize)==2 && all(isfinite(imageSize) & imageSize>=1 & ...
             imageSize==fix(imageSize),'all') && prod(double(imageSize))==count)
-        error('patworks:detection:PlotImageSize','ImageSize must match the number of spectral rows.');
+        error('patworks:plotting:PlotImageSize','ImageSize must match the number of spectral rows.');
     end
     labels = ["clutter","possible","detected","no-call","excluded"];
     [recognized,codes] = ismember(string(result.Classifications(:,options.Target)),labels);
     if ~all(recognized)
-        error('patworks:detection:PlotClass','A target classification is unrecognized.');
+        error('patworks:plotting:PlotClass','A target classification is unrecognized.');
     end
     score = double(result.Scores(:,options.Target));
     residual = double(result.QResiduals);

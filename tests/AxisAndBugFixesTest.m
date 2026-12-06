@@ -307,7 +307,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
                 model, X, y, SampleIDs=["a"; "b"]), 'patworks:inspector:TriageFailed');
             testCase.verifyFalse(summary.OutlierTriage.Available);
             testCase.verifyNotEmpty(summary.OutlierTriage.Error);
-            testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:audit:TriageFailed"));
+            testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:inspector:TriageFailed"));
             testCase.verifyEqual(string(summary.ToolboxVersion), patworks.report.internal.toolboxVersion());
         end
         % ---------------------------------------------------------------- DOE

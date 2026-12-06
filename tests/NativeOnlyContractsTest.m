@@ -12,7 +12,7 @@ classdef NativeOnlyContractsTest < matlab.unittest.TestCase
     methods (Test)
         function retiredDataSetOutputFailsWithMigrationGuidance(testCase,DatasetLoader)
             loader=str2func("patworks.datasets."+DatasetLoader);
-            testCase.verifyError(@()loader(Output="dataset"),'patworks:NativeOnly');
+            testCase.verifyError(@()loader(Output="dataset"),'patworks:datasets:NativeOnly');
         end
         function retiredImportEngineFailsBeforeFileOrProviderLookup(testCase)
             testCase.verifyError(@()patworks.io.importSpectra( ...
@@ -46,9 +46,9 @@ classdef NativeOnlyContractsTest < matlab.unittest.TestCase
             model=patworks.decomposition.PCA(NumComponents=1).fit(X);
             inspector=patworks.inspector.PCAInspector(model,X);
             testCase.verifyError(@()patworks.plotting.InfluenceExplorer( ...
-                model,X,Convention="vendor"),'patworks:NativeOnly');
+                model,X,Convention="vendor"),'patworks:plotting:NativeOnly');
             testCase.verifyError(@()inspector.createInfluenceExplorer( ...
-                Convention="vendor",Visible="off"),'patworks:NativeOnly');
+                Convention="vendor",Visible="off"),'patworks:inspector:NativeOnly');
         end
     end
 end

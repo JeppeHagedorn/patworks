@@ -1,7 +1,7 @@
 function [X,Y,info] = loadData(kind,outputFormat)
     %loadData - Read the bundled upstream CSV data without changing headers
     if outputFormat=="dataset"
-        error('patworks:NativeOnly', ...
+        error('patworks:datasets:NativeOnly', ...
             'DataSet output is retired. Select Output="table" or Output="matrix".');
     end
     dataFolder = fullfile(fileparts(fileparts(mfilename('fullpath'))),'data');

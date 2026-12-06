@@ -50,7 +50,7 @@ function result = modelContributions(model,X,options)
         options.XAxis = []
     end
     if options.Convention~="native"
-        error('patworks:NativeOnly', ...
+        error('patworks:inspector:NativeOnly', ...
             'External contribution conventions are retired. Use Convention="native".');
     end
     X=patworks.internal.matrix(X);

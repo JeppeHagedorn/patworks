@@ -4,7 +4,7 @@ function report = runPLSReview(options)
     %   on the default MATLAB path. No external model provider is required.
     %
     %   Mode="native" is the default and only supported mode. The retired
-    %   Mode="vendor" raises patworks:NativeOnly before changing state.
+    %   Mode="vendor" raises patworks:review:NativeOnly before changing state.
     %   Path isolation checks callable independence, not product removal.
     %
     %   REPORT = runPLSReview(OutputFolder=FOLDER) writes strict discovery,
@@ -19,7 +19,7 @@ function report = runPLSReview(options)
         options.OutputFolder {mustBeTextScalar} = ""
     end
     if options.Mode~="native"
-        error('patworks:NativeOnly', ...
+        error('patworks:review:NativeOnly', ...
             'External review engines are retired. Use Mode="native" for analytical native contracts.');
     end
     root = fileparts(fileparts(mfilename('fullpath')));

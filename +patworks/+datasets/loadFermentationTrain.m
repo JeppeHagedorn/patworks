@@ -9,7 +9,7 @@ function [X,Y,info] = loadFermentationTrain(options)
     %
     %   Options:
     %       Output - "table" (default) or "matrix" (numeric X and Y).
-    %                "dataset" is retired and errors with patworks:NativeOnly.
+    %                "dataset" is retired and errors with patworks:datasets:NativeOnly.
     %
     %   Example:
     %       [X, Y, info] = patworks.datasets.loadFermentationTrain(Output="matrix");

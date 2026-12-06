@@ -171,7 +171,7 @@ classdef NativeCooksDistanceTest < matlab.unittest.TestCase
             detector=fit(patworks.outliers.CooksDistance(model),X,Y);
             testCase.verifyTrue(all(isnan(predict(detector,X,Y))));
             testCase.verifyError(@()predictResiduals(detector,X+1,Y), ...
-                'patworks:inspector:InfluenceCalibrationOnly');
+                'patworks:outliers:InfluenceCalibrationOnly');
         end
         function detectorExplicitComponentsRetainResponseAndPathAxes(testCase)
             [X,Y]=fixture();model=fit(patworks.regression.PCR(NumComponents=3,NJobs=1),X,Y);

@@ -53,7 +53,7 @@ function result=unmixSuccessiveProjection(cube,count,opts)
     if isempty(mask), mask=true(h,w); end
     if ~isequal(size(mask),[h,w]), error('patworks:image:Mask','Mask must match spatial dimensions.'); end
     valid=find(mask); n=numel(valid);
-    if count>min(n,p), error('patworks:image:Rank','Too few pixels or bands for the requested endmembers.'); end
+    if count>min(n,p), error('patworks:detection:Rank','Too few pixels or bands for the requested endmembers.'); end
     orth=zeros(p,count); chosen=zeros(count,1); peak=0;
     % Keep the strip working set bounded even during endmember discovery.
     for j=1:count
@@ -65,7 +65,7 @@ function result=unmixSuccessiveProjection(cube,count,opts)
             if value>best, best=value; row=ind(local); direction=z(local,:)'; end
         end
         if j==1, peak=best; end
-        if best<=eps(peak)*max(n,p), error('patworks:image:Rank','Insufficient independent endmember spectra.'); end
+        if best<=eps(peak)*max(n,p), error('patworks:detection:Rank','Insufficient independent endmember spectra.'); end
         orth(:,j)=direction/best; chosen(j)=row;
     end
     % All feasible fractions sum to one. Remove the common endmember

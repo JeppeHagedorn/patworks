@@ -9,7 +9,7 @@ function [X,Y,info] = loadFermentationTest(options)
     %
     %   Options:
     %       Output - "table" (default) or "matrix" (numeric X and Y).
-    %                "dataset" is retired and errors with patworks:NativeOnly.
+    %                "dataset" is retired and errors with patworks:datasets:NativeOnly.
     %
     %   Notes:
     %       The HPLC samples were taken at other times than the spectra, so Y

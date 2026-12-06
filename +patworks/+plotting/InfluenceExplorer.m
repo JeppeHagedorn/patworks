@@ -102,7 +102,7 @@ classdef InfluenceExplorer < handle
                 options.ColorbarLabel {mustBeTextScalar}="Value"
             end
             if options.Convention~="native"
-                error('patworks:NativeOnly', ...
+                error('patworks:plotting:NativeOnly', ...
                     'External contribution conventions are retired. Use Convention="native".');
             end
             obj.Convention=string(options.Convention);

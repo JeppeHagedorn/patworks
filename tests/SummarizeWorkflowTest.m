@@ -39,7 +39,7 @@ classdef SummarizeWorkflowTest < matlab.unittest.TestCase
             testCase.verifyTrue(summary.OutlierTriage.Available);
             testCase.verifyTrue(ismember(3, summary.OutlierTriage.InfluentialAssaySuspects));
             testCase.verifyTrue(ismember(60, summary.OutlierTriage.GoodLeverageAnchors));
-            testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:audit:InfluentialAssaySuspects"));
+            testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:inspector:InfluentialAssaySuspects"));
 
             decoded = jsondecode(char(jsonText));
             testCase.verifyEqual(string(decoded.ToolboxVersion), patworks.report.internal.toolboxVersion());
@@ -57,8 +57,8 @@ classdef SummarizeWorkflowTest < matlab.unittest.TestCase
 
             summary = patworks.inspector.summarizeWorkflow(pipe, X, y);
             codes = string({summary.Warnings.Code});
-            testCase.verifyTrue(ismember("patworks:audit:ActiveAugmenterInPipeline", codes));
-            testCase.verifyTrue(ismember("patworks:audit:MissingValidationCohort", codes));
+            testCase.verifyTrue(ismember("patworks:inspector:ActiveAugmenterInPipeline", codes));
+            testCase.verifyTrue(ismember("patworks:inspector:MissingValidationCohort", codes));
         end
 
         function newMonteCarloAndTriageSkillRecipesExecuteHeadlessly(testCase)
