@@ -181,9 +181,16 @@ benchmarkFastPLS1(Quick=true)
 
 `benchmarkFastPLS1` times every call site of the batched PLS1 resampling
 engines (MC-UVE, MCCV, bootstrap, LOO and repeated-CV path searches, interval
-search, CARS, permutation test) with the engines on and with
+search, CARS, permutation test, stability selection) with the engines on and with
 `patworks.internal.fastPLS1("off")`, and prints the speed-up and the largest
-relative difference; it writes `artifacts/benchmarkFastPLS1.csv`.
+relative difference; it writes `artifacts/benchmarkFastPLS1.csv`. The cases
+`intervals` and `cars` force the fold Gram route, `intervalsGated` and
+`carsGated` run as shipped. `benchmarkFastPLS1(Sweeps=true)` adds two
+synthetic sweeps for the internal tuning constants (batched against per-fold
+solves; three ways to build Gram matrices of filtered spectra) and writes
+`artifacts/benchmarkFastPLS1-loop.csv` and `benchmarkFastPLS1-filter.csv`.
+The reduced sweeps also run in CI: grep the log of
+`tests/FastPLS1TimingProbeTest.m` for `FASTPLS1-PROBE`.
 
 `benchmarkVSN` measures native learning and application, checking the latter
 against an independent weighted correction equation. It needs no external VSN

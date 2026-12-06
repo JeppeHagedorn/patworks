@@ -309,10 +309,16 @@ These live in an ephemeral session and are attached alongside this document; the
 
 ## 10. Integration status (2026-12-06)
 
-All seven steps of section 6 are wired; nothing has been run in MATLAB yet
-(the cloud session has none), so every statement below waits for the CI run
-of `tests/FastPLS1EngineTest.m` and `tests/FastPLS1IntegrationTest.m`, and
-every speed figure for `tools/benchmarkFastPLS1.m` on the owner's machine.
+All seven steps of section 6 are wired, and the three items first deferred
+(`selectionStability`, the per-fold loop inside engine B, the linear-filter
+Gram transform) were added afterwards. The code is written in a cloud
+session without MATLAB: the maths was checked with line-by-line NumPy ports
+against independent NIPALS/row computations, and every statement about
+MATLAB behaviour waits for the CI run of `tests/FastPLS1EngineTest.m`,
+`tests/FastPLS1IntegrationTest.m`, `tests/FastPLS1GramTest.m`,
+`tests/PLSSelectionWorkflowTest.m` and `tests/FastPLS1TimingProbeTest.m`.
+One MATLAB benchmark run exists (below, "First MATLAB timings"); it changed
+the default of engine B for the interval searches and CARS.
 
 ### What was built
 
@@ -323,6 +329,11 @@ every speed figure for `tools/benchmarkFastPLS1.m` on the owner's machine.
 | Engine B | `+patworks/+regression/+internal/FoldGram.m` | value class: `fromSplits` (downdating for complement splits, direct Grams otherwise), `fromFolds` (per-fold cached data), `setResponse`, `solve`, `press`; responses chunked to bound the basis at about 64 MB |
 | Guards | `+patworks/+regression/+internal/fastPLS1Template.m`, `+patworks/+modelSelection/+internal/isStatelessPrefix.m` | one place for the section 6.3 checks |
 | Escape hatch | `+patworks/+internal/fastPLS1.m` | `scope = fastPLS1("off")` (restored when cleared), session-wide without output, `PATWORKS_FAST_PLS1=off` |
+| Tuning constants | `+patworks/+regression/+internal/fastPLS1Tuning.m` | `FoldLoopThreshold` (Inf), `FilterGramPenalty` (32), `FoldGramAdvantage` (2), `FoldFitOverhead` (2e5), `GramTolerance` (1e-12); query, or set with a scope that restores; all provisional |
+| Engine B gate | `+patworks/+regression/+internal/foldGramWorthwhile.m` | flop model: fold Gram matrices against per-fold fits ("Engine B gate" below) |
+| Filter matrix | `+patworks/+preprocessing/+internal/linearFilterMatrix.m`, `FoldGram.applyLinearFilter` | sparse D of a row-wise linear filter (`SavGol`, `ModifiedSincFilter`, `MeanFilter`, `NorrisWilliamsDerivative`, Pipelines of these) and the guarded transform D'GD |
+| Selection workflow | `+patworks/+modelSelection/plsSelectionWorkflow.m`, `+internal/evaluatePLSSelectionWorkflow.m`, `+internal/batchedPLSSelection.m` | public factory (VIP, selectivity ratio, coefficients; `Threshold` or `TopK`) and its batched evaluation with engine A |
+| Timing probe | `tests/FastPLS1TimingProbeTest.m` | prints `FASTPLS1-PROBE` lines in the CI log; asserts numeric agreement only |
 
 ### Call sites
 
@@ -332,8 +343,9 @@ every speed figure for `tools/benchmarkFastPLS1.m` on the owner's machine.
 | 2 | `outliers.mccvOutlierMap` | splits drawn by the same `mcStreams` substreams, engine A with the per-split component count `fitIKPLS` would use; Pipelines with stateless prefixes too | other templates |
 | 3 | `bootstrapPLS` (`runLatentBootstrap`, `bootstrapReplicateTask`) | engine A per chunk of 64 replicates; coefficients, VIP, X weights and X loadings, OOB and `QueryX` predictions; jackknife draws the same way; wild bootstrap with one response per replicate; alignment, pruning and interval code unchanged (`bootstrapReplicateTask` takes the precomputed values) | `Quantities` with `"scores"`, `Alignment="procrustes"` with `ProcrustesMode` `"scores"`/`"both"`, PCA |
 | 4 | `componentPathTask` / `componentPathSearch` | engine A over all folds of a candidate (LOO, repeated K-fold, any splits); row-wise stateless prefixes applied once | prefixes that learn (MSC, scaling, ...), PLS-DA, multi-response |
-| 5 | `CARSSelector` `subsetRMSECV` | one `FoldGram` (with held-out Grams) for all rounds; PRESS as the quadratic form | fold Grams above 512 MiB (then the existing loop) |
-| 5 | `intervalPLSSearch`, `multiIntervalPLSSearch` | `intervalFoldGrams`: downdated Grams for interval cutting only, `fromFolds` Grams from `precomputeIntervalFolds`' cache when preprocessing is fitted per fold; predictions from the cached test rows; multi-interval builds them once for all stages | settings whose cache failed, total Grams above 512 MiB (interval-only cutting then uses engine A per interval) |
+| 5 | `CARSSelector` `subsetRMSECV` | one `FoldGram` (with held-out Grams) for all rounds; PRESS as the quadratic form | **gate says no** (default on every bundled study), fold Grams above 512 MiB, folds over `GramTolerance` (then the existing loop) |
+| 5 | `intervalPLSSearch`, `multiIntervalPLSSearch` | `intervalFoldGrams`: downdated Grams for interval cutting only, `fromFolds` Grams from `precomputeIntervalFolds`' cache when preprocessing is fitted per fold (or D'GD of the unfiltered folds where exact and cheaper); predictions from the cached test rows; multi-interval builds them once for all stages | **gate says no** (default on every bundled study), settings whose cache failed, total Grams above 512 MiB, folds over `GramTolerance`. Without Grams, interval-only cutting uses engine A per interval when `2·A·n_t·k ≥ FoldFitOverhead`, else the per-fold fits |
+| new | `selectionStability` + new `modelSelection.plsSelectionWorkflow` | recognised through `functions(selector)` (as `plsCVWorkflow`); subsamples drawn by the unchanged code, scores of all subsamples from engine A, cut-off by the same `scoreSupportMask` as the exact evaluation; unusable subsamples (rank, doubtful) evaluated by the closure itself | any other selector, `Y` with several columns, data the guards reject |
 | 6 | `permutationTest` + new `modelSelection.plsCVWorkflow` | `plsCVWorkflow` returns `@(X, y) evaluatePLSCVWorkflow(spec, X, y)` (a `crossValidate`); `permutationTest` recognises it through `functions(workflow)`, draws all row orders with the same `generateRows`/`Permutations` code, scores all shuffled responses from PRESS (engine B; engine A with replicated columns when the Grams would exceed 512 MiB); a shuffle that leaves Y unchanged gets exactly the observed statistic | wrapped workflows, multi-response or label Y |
 | 7 | `nestedValidate` | **not special-cased.** The search is an opaque `@(X, y, inner, context)` closure; recognising "plsPathSearch on a plain PLS" would mean parsing the closure's text and captured variables, which is fragile and would silently change which code runs for a user-written search. The gain arrives through `componentPathTask`: each inner `plsPathSearch` batches its folds (also on parallel workers, where it runs single-threaded). | |
 
@@ -387,12 +399,204 @@ every speed figure for `tools/benchmarkFastPLS1.m` on the owner's machine.
   `ParallelPathSearchTest` and `ParallelSearchTest` switch the engine off
   because they compare serial and parfor scheduling of the exact fits.
 - **Batching threshold.** The prototype switched engine B between one
-  batched Lanczos run over all folds (|J|·M ≤ 300) and a per-fold loop. The
-  MATLAB version always batches with `pagemtimes` over the folds; measure
-  with `benchmarkFastPLS1` before adding the switch.
-- **Not done:** the linear-filter Gram transform `D'GD` (measured not faster
-  at n ≈ 650), `selectionStability` (selectors are opaque), MSC folded into
-  the operator.
+  batched Lanczos run over all folds (|J|·M ≤ 300) and a per-fold loop.
+  `FoldGram` now has both paths (the loop solves one fold at a time with the
+  same `lanczosPLS1` call; agreement tested at 1e-10 relative on PRESS and
+  coefficients). `fastPLS1Tuning("FoldLoopThreshold")` selects the loop when
+  |J|·M exceeds it; the default is Inf (always batched) because the
+  cross-over has not been measured in MATLAB. The probe and
+  `benchmarkFastPLS1(Sweeps=true)` time both.
+- **Not done:** MSC folded into the operator (decided: always the existing
+  path); `nestedValidate` (opaque search callback); a block-wise Gram
+  matrix for disjoint windows (only the diagonal blocks of X'X are needed
+  by an interval search that never joins windows, which would cut the p²
+  set-up to Σk²; not implemented because multi-interval and overlapping
+  searches need the off-diagonal blocks); downdating the Gram matrix of the
+  *filtered* rows for filter grids (see "Linear-filter Gram transform").
+
+### First MATLAB timings (evidence)
+
+MATLAB Online, MATLAB 26.2.0.3468271 (R2026b) Update 2, 8 threads,
+`benchmarkFastPLS1(Quick=true)`, engines as first committed (before the
+gate, the accuracy guard and the items of this section's later
+subsections). Studies: tablets 655×650, beer 40×926, corn 80×700, glucose
+786×2729. Cells: engines on / off (ms), speed-up, largest relative
+difference of the main result.
+
+| Case | tablets | beer | corn | glucose |
+| --- | --- | --- | --- | --- |
+| `mcuve` | 47 / 277 ms, x5.93, 2.5e-13 | 8 / 101 ms, x13.16, 2.5e-14 | 8 / 38 ms, x5.00, 1.1e-13 | 134 / 407 ms, x3.03, 7.0e-14 |
+| `mccv` | 34 / 210 ms, x6.23, 1.0e-14 | 8 / 93 ms, x11.00, 1.4e-13 | 7 / 24 ms, x3.66, 4.7e-13 | 72 / 281 ms, x3.90, 1.7e-13 |
+| `bootstrap` | 90 / 419 ms, x4.64, 6.3e-13 | 60 / 273 ms, x4.52, 1.9e-13 | 50 / 137 ms, x2.75, 4.8e-13 | 174 / 725 ms, x4.17, 1.3e-13 |
+| `bootstrapLatent` | 141 / 474 ms, x3.36, 1.1e-14 | 154 / 336 ms, x2.18, 2.3e-14 | 89 / 162 ms, x1.83, 4.0e-14 | 338 / 886 ms, x2.62, 1.2e-12 |
+| `pathLOO` | 820 / 5130 ms, x6.26, 1.4e-15 | 15 / 155 ms, x10.61, 8.3e-14 | 20 / 95 ms, x4.80, 2.8e-14 | 1300 / 11212 ms, x8.63, 2.3e-14 |
+| `pathRepeated` | 159 / 898 ms, x5.65, 7.4e-16 | 33 / 273 ms, x8.30, 1.9e-14 | 24 / 105 ms, x4.46, 1.8e-14 | 242 / 1449 ms, x5.98, 7.4e-15 |
+| `intervals` | 171 / 174 ms, x1.02, 6.3e-10 | 160 / 88 ms, x0.55, 1.4e-09 | 97 / 94 ms, x0.97, 2.0e-09 | 185 / 344 ms, x1.85, 5.6e-13 |
+| `cars` | 192 / 380 ms, x1.98, 5.8e-10 | 111 / 65 ms, x0.59, 1.0e-12 | 67 / 71 ms, x1.05, 2.0e-10 | 437 / 495 ms, x1.13, 0 |
+| `permutation` | 267 / 2756 ms, x10.30, 3.5e-15 | 292 / 616 ms, x2.11, 7.5e-14 | 193 / 643 ms, x3.34, 8.8e-13 | 184 / 4318 ms, x23.53, 1.2e-13 |
+
+Reading:
+
+- Engine A wins everywhere (x1.8 to x13.2, differences at most 1.2e-12).
+- Engine B wins clearly for the permutation test (x2.1 to x23.5, at most
+  8.8e-13): one set of matrices serves every shuffle and every fold.
+- Engine B does **not** pay for one interval search (x0.55, x0.97, x1.02) or
+  reliably for CARS (x0.59, x1.05, x1.98) on these sizes.
+- The two glucose rows did not run engine B at all: ten 2729×2729 matrices
+  (and their held-out partners) exceed the 512 MiB budget, so `intervals`
+  ran engine A per window (x1.85, 5.6e-13) and `cars` ran the exact loop
+  (difference exactly 0; x1.13 is timing noise).
+- Where engine B did run on windows and subsets, the differences are
+  1e-12 to 2e-9: the Gram route squares the condition number (below).
+- The NumPy prototype's 2-3x for interval searches (section 3.2) was not
+  reproduced. It was measured on 170 overlapping windows and on 190 to 1140
+  interval combinations with an extrapolated baseline; the benchmark's 41
+  disjoint windows share the matrices far less. Its table already showed
+  the 1e-9 deviations.
+
+### Engine B gate
+
+Decision: engine B stays on, ungated, for `permutationTest`. For
+`intervalPLSSearch`, `multiIntervalPLSSearch` and `CARSSelector` it is
+taken only when `foldGramWorthwhile` predicts a clear win; otherwise the
+exact per-fold fits run (or engine A per window, below).
+
+Model, in flops and flop equivalents, for candidates c with k_c variables
+and A_c = min(A, k_c, n_t − 1) components, F folds of n_t training rows and
+p columns in the matrices:
+
+    rows route = Σ_c F·(H + 8·A_c·n_t·k_c)
+    Gram route = (rows accumulated + 8·matrices)·p² + Σ_c F·A_c·k_c²
+    engine B  ⇔  rows route > FoldGramAdvantage · Gram route
+
+"Rows accumulated" is n plus the held-out rows for downdated folds (interval
+cutting only), 3n for CARS (global matrix, downdates, held-out matrices),
+and S times the training rows of all folds for S cached preprocessing
+settings; "matrices" counts the p×p arrays kept (F, 2F for CARS, S·F). The
+factor 8 on the rows stands for the IKPLS products and the copies of the
+fold's rows, the factor 8 on the matrices for the passes over F·p² doubles
+during downdating, and H = `FoldFitOverhead` = 2e5 for the fixed cost of one
+fold fit (validation, object construction).
+
+How well it fits the six in-budget measurements (modelled against measured
+ratio exact/engine B): intervals tablets 0.66 / 1.02, beer 0.78 / 0.55,
+corn 1.00 / 0.97; CARS tablets 1.31 / 1.98, beer 0.41 / 0.59, corn 0.76 /
+1.05 (CARS modelled with its nominal subset sizes). The model ranks the
+cases roughly and is within a factor of about 1.6; it was tuned by hand on
+these six points, not fitted on a designed experiment, so all three
+constants are **provisional**. With `FoldGramAdvantage = 2` none of the
+measured cases takes engine B. Known cost of that choice: the tablets CARS
+run (x1.98 measured) now stays on the exact path. Lowering the advantage to
+about 1.3 would take it back without taking any measured loser, but one
+point does not justify that. `FASTPLS1-PROBE intervals` and `cars` lines
+print n, p, width, A, folds, the three timings and the modelled ratio for
+beer, corn and tablets in every CI log.
+
+Engine A per window. When no Gram matrices are built and the search only
+cuts columns, the folds of each window are batched with engine A if
+`2·A·n_t·k ≥ FoldFitOverhead` (mean over the windows), else the per-fold
+fits run. This keeps the one measured win (glucose: k = 68, n_t ≈ 707,
+x1.85) and leaves narrow windows on the exact path; whether engine A also
+pays for narrow windows has not been timed (the probe's `rows=` column
+times it).
+
+`multiIntervalPLSSearch` builds the matrices once for all stages but the
+gate only sees the first stage's candidates (later stages depend on the
+search): a conservative estimate of the rows route.
+
+`fastPLS1Tuning("FoldGramAdvantage", 0)` forces engine B (tests and the
+benchmark cases `intervals` and `cars` use it); `Inf` forbids it.
+
+### Accuracy of the Gram route
+
+Measured 6e-10 to 2e-9 on forced interval searches and CARS. Cause: with
+Gram matrices the Lanczos recurrence works on X'X, and the relative error of
+the a-component coefficients is about eps·cond(T_a), T_a the Lanczos
+tridiagonal matrix. The Cholesky pivots of T_a are the PLS score norms
+t_a't_a, so `lanczosPLS1` now returns `Loss = max(t't) / min(t't)` per
+problem as the estimate of cond(T_a), and `FoldGram.solve/press` take a
+tolerance: a fold with `eps·Loss > tolerance` is reported doubtful and the
+caller refits it exactly. The existing 1e4 margin on the stopping rules
+could not serve: it is relative to fitIKPLS's limits (score norms near
+eps), far below the level where the Gram route starts to lose digits.
+
+NumPy study (912 cases: eight smooth bands plus noise of 1e-5 to 1e-2,
+windows of 8 to 40 variables at the shapes of the bundled studies, downdated
+fold matrices, 2 to 10 components; held-out predictions of the Gram route
+against a deflation NIPALS on the rows): actual error / estimate was 0.2 in
+the median, 0.64 at the 90th percentile and at most 25. With the guard at an
+estimate of 1e-12 the worst accepted error was 8.6e-13 (at 1e-13: 1.6e-13).
+
+Decision: `GramTolerance = 1e-12` for the interval searches and CARS. This
+does not guarantee the 1e-13 of `.claude/rules/numerics.md` (the estimate
+is not a bound, and engine A itself was measured at 1.2e-12). The
+permutation route is not capped (measured at most 8.8e-13). No test
+tolerance was changed: the integration tests keep 1e-8 on RMSECV and
+identical selections, and run forced engine B both with the guard and with
+`GramTolerance = Inf`.
+
+Consequence for speed, not yet measured: a fold is refitted for all its
+components when its deepest model is over the tolerance, and deep models on
+narrow windows of smooth spectra usually are (the collinear test window has
+eps·cond of 4.7e-9 or more at eight components; the measured 6e-10 to 2e-9
+came from ten components). Forced engine B on such searches therefore runs
+mostly exact fits on top of its set-up: the ungated speed-ups in the table
+above (CARS on the tablets, x1.98) were obtained without the guard and will
+be lower with it. Engine B with the guard is a route for shallow or
+well-conditioned problems and for many candidates; that is one more reason
+for the gate's default.
+
+### Linear-filter Gram transform
+
+For a stateless, linear, row-wise filter x ↦ x·D the fold Gram matrices of
+the filtered spectra are D'G D (training-centred G commutes with the filter
+because the mean row is filtered by the same D). `linearFilterMatrix` builds
+D by filtering the identity matrix with the step itself (so every padding
+mode is included) and stores it sparse;
+`FoldGram.applyLinearFilter` forms `Dt*(Dt*G).'` per fold, takes the cheap
+O(n·p) terms (means, SDs, X'y) from the filtered training rows, and checks
+the result a posteriori against those rows: the diagonal against the
+columns' sums of squares (flat columns referenced to the largest) and the
+action on two Krylov directions, all to 1e-13 relative. Above that the
+transform is rejected and the fold's matrices are accumulated directly.
+
+Findings from the NumPy ports:
+
+- X·D reproduces the filters to 1.2e-13 or better for every padding mode
+  and derivative order tested.
+- Smoothers and the identity pass the guard (errors up to 2e-15).
+  **Derivative filters usually fail it**: a derivative removes most of the
+  variance in G (baseline offsets, broad bands), so D'G D is a difference of
+  large numbers (1e-7 on spectra with a 1e4 baseline). They fall back to
+  direct accumulation, so the transform helps smoothing grids only.
+- Cost model in `intervalFoldGrams` (comment there): direct accumulation
+  costs n_t·p² per fold, the transform 2·p·nnz(D) sparse flops per fold
+  weighted by `FilterGramPenalty` (32: sparse products run far below dense
+  BLAS speed); the transform is taken only when cheaper, and with a dense
+  product when `penalty·nnz(D) > p²`. The penalty is a guess, not a
+  measurement; `FASTPLS1-PROBE dgd` lines print the value the timings
+  imply (n = 2,000 and 20,000, p = 200, six settings).
+- For derivative grids the better route is to downdate the Gram matrix of
+  the *filtered rows* per setting (one n·p² product per setting instead of
+  one per setting and fold). It is exact for the same reason interval
+  cutting is, needs no guard, and the probe times it as `downdate=`. It is
+  not wired: it changes `precomputeIntervalFolds`' per-fold contract and
+  the whole route currently sits behind a gate that says no at the bundled
+  sizes.
+
+### selectionStability
+
+`plsSelectionWorkflow` is the selector analogue of `plsCVWorkflow`: an
+ordinary `@(X, y)` selector whose closure `selectionStability` recognises.
+The subsampling code is untouched (same stream calls, same rows); only the
+evaluation of the drawn subsamples changes. Scores: VIP from the engine;
+selectivity ratio from the target projection, explained = (Z'·t_c)²/(t't)
+per variable against the centred sum of squares; coefficient scores as
+|b|·SD(x)/SD(y). The cut-off is the same `scoreSupportMask` in both paths
+(ties within 1e-10 of the largest score keep column order). NumPy: batched
+scores against the definitions on a deflation NIPALS, 1e-10 or better;
+usable/unusable flags and the VIP of a column constant within a subsample
+agreed over 30 seeds.
 
 ### Risks that need MATLAB
 
@@ -405,3 +609,21 @@ every speed figure for `tools/benchmarkFastPLS1.m` on the owner's machine.
 - Identical columns: MC-UVE ranks exact ties by column order; the batched
   BLAS products should give bitwise-equal values for identical columns, but
   this is not guaranteed by BLAS.
+- Every tuning constant is provisional (`FoldLoopThreshold` Inf,
+  `FilterGramPenalty` 32, `FoldGramAdvantage` 2, `FoldFitOverhead` 2e5, the
+  two factors 8 of the gate, `GramTolerance` 1e-12): set them from the
+  `FASTPLS1-PROBE` lines and `benchmarkFastPLS1(Sweeps=true)`.
+- None of the code added after the first timings has run in MATLAB.
+  Assumptions that only MATLAB can confirm: `functions()` exposes
+  `workspace{1}.spec` for the `plsSelectionWorkflow` closure as it does for
+  `plsCVWorkflow`; a sparse-times-full product returns a full matrix (the
+  transform also calls `full` explicitly); `mustBeA` failures carry the
+  identifier `MATLAB:validators:mustBeA`; the probe finishes in about a
+  minute on a CI runner (n = 20,000 by 200 is its largest case).
+- The accuracy estimate eps·cond(T) was exceeded by up to a factor 25 in
+  the NumPy study; an adversarial window could pass the guard with an
+  error near 1e-11.
+- `describeScreeningStep` lists `SavGol` and `ModifiedSincFilter` as
+  row-wise stateless whatever their `Dimension`; `linearFilterMatrix`
+  returns [] unless `Dimension == 2`, but the hoisting itself (older code)
+  does not look at it. Not changed here.

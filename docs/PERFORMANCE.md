@@ -32,13 +32,14 @@ reproduce the tables below.
 ## Batched PLS1 resampling
 
 Loops that refit one PLS1 model hundreds of times (Monte Carlo
-subsampling, bootstrap, leave-one-out and repeated K-fold CV, interval
-searches, permutation tests) solve all their models at once instead. PLS1
+subsampling, bootstrap, leave-one-out and repeated K-fold CV, stability
+selection, permutation tests) solve all their models at once instead. PLS1
 with *a* components is the *a*-th Lanczos (Krylov) solution of X'X b = X'y
 started at X'y, so many such problems run as one batched Lanczos iteration
-with twice-repeated reorthogonalisation; results agree with refitting to
-round-off (tested to 1e-8 relative on predictions and RMSECV, 1e-6 on
-coefficients, identical selections). Two engines, both exact:
+with twice-repeated reorthogonalisation. Selections are identical to the
+refits in every test; the tests accept 1e-8 relative on predictions and
+RMSECV and 1e-6 on coefficients, and the measured agreement is stated per
+engine below. Two engines:
 
 - **Engine A, weight matrix** (`resamplePLS1`): every resample is a column
   of row weights (bootstrap counts, 1/0 for a training set), with its own
@@ -54,6 +55,8 @@ coefficients, identical selections). Two engines, both exact:
   costs nothing that depends on n. `Scale=true` uses D⁻¹GD⁻¹ with the fold's
   training SD (Engström and Jensen 2025). Memory is F·p² doubles per matrix
   set; above 512 MiB the call falls back to engine A or the exact path.
+  The set-up costs about n·p² flops and several passes over the F·p²
+  matrices, so engine B pays only when many problems share the matrices.
 
 | Call site | What is batched | Engine |
 | --- | --- | --- |
@@ -61,9 +64,10 @@ coefficients, identical selections). Two engines, both exact:
 | `outliers.mccvOutlierMap` | all Monte Carlo splits | A |
 | `bootstrapPLS` | replicates and jackknife: coefficients, VIP, X weights and loadings (from the Lanczos basis), out-of-bag and `QueryX` predictions | A |
 | `plsPathSearch` (and the path searches built on it) | all folds of a candidate, e.g. leave-one-out or repeated K-fold | A |
-| `intervalPLSSearch`, `multiIntervalPLSSearch` | every interval and fold; per-fold Gram matrices from the cached fold data when preprocessing is fitted per fold | B |
-| `CARSSelector` | the RMSECV of every round's subset (the sampling rounds stay sequential) | B |
+| `selectionStability` with `plsSelectionWorkflow` | the VIP, selectivity-ratio or coefficient scores of every subsample | A |
 | `permutationTest` with `plsCVWorkflow` | every shuffled response | B |
+| `intervalPLSSearch`, `multiIntervalPLSSearch` | every interval and fold, **only where the cost model predicts a clear win**; otherwise the folds of each window with engine A (large windows) or the per-fold fits | B (gated), A |
+| `CARSSelector` | the RMSECV of every round's subset, **only where the cost model predicts a clear win** (the sampling rounds stay sequential) | B (gated) |
 
 **Guards.** The batched path is taken only for one response, double
 precision, a `patworks.regression.PLS` with `Algorithm=1` (the default) and
@@ -84,23 +88,107 @@ Inside an outer parallel loop (`nestedValidate` folds on workers) it runs on
 each worker as well. `nestedValidate` itself is not batched: its search is an
 opaque callback, so the gain arrives through the inner `plsPathSearch`.
 
+**Accuracy.** Engine A works on the rows, like an ordinary PLS fit. Engine
+B works on X'X, which squares the condition number: the
+relative error of a model with *a* components is about eps·cond(T_a), where
+T_a is the Lanczos tridiagonal matrix and its condition number is estimated
+by the ratio of the largest to the smallest PLS score norm t't. Deep models
+on narrow, smooth windows therefore lose digits (1e-9 was measured on
+forced interval searches, table below). Interval searches and CARS refit
+exactly every fold whose estimate exceeds 1e-12
+(`fastPLS1Tuning("GramTolerance")`). The estimate is not a bound: in a
+NumPy study of 912 window/fold/depth cases the actual error was 0.2 times
+the estimate in the median and at most 25 times, and with the guard at
+1e-12 the worst accepted error was 8.6e-13. The permutation test has no
+such cap; its measured differences were at most 8.8e-13 on the four
+studies below, and deep models on collinear data can be less accurate
+there. Engine A was measured at 1.2e-12 or better. Neither engine meets
+the 1e-13 that the repository's numerics rule asks of an optimisation in
+every case; about 1e-12 is the measured level, not a proven bound. The
+guard was added after the timings below and its cost has not been
+measured: a fold over the tolerance is refitted for all its components, so
+deep interval searches on smooth spectra run mostly exact fits even when
+engine B is taken.
+
+**Speed, measured.** MATLAB Online, MATLAB 26.2.0.3468271 (R2026b) Update 2,
+8 threads, `benchmarkFastPLS1(Quick=true)` (40 resamples, 50 bootstrap
+replicates, 40 permutations, 10 components; warmed `timeit`), December
+2026, before the gate described below was added. Studies:
+tablets 655×650, beer 40×926, corn 80×700, glucose 786×2729. Speed-up over
+the exact path, and the largest relative difference of the main result:
+
+| Call site (engine) | tablets | beer | corn | glucose |
+| --- | --- | --- | --- | --- |
+| `MCUVESelector` (A) | 5.9×, 2.5e-13 | 13.2×, 2.5e-14 | 5.0×, 1.1e-13 | 3.0×, 7.0e-14 |
+| `mccvOutlierMap` (A) | 6.2×, 1.0e-14 | 11.0×, 1.4e-13 | 3.7×, 4.7e-13 | 3.9×, 1.7e-13 |
+| `bootstrapPLS`, coefficients (A) | 4.6×, 6.3e-13 | 4.5×, 1.9e-13 | 2.7×, 4.8e-13 | 4.2×, 1.3e-13 |
+| `bootstrapPLS`, VIP and loadings (A) | 3.4×, 1.1e-14 | 2.2×, 2.3e-14 | 1.8×, 4.0e-14 | 2.6×, 1.2e-12 |
+| `plsPathSearch`, leave-one-out (A) | 6.3×, 1.4e-15 | 10.6×, 8.3e-14 | 4.8×, 2.8e-14 | 8.6×, 2.3e-14 |
+| `plsPathSearch`, 10×10-fold (A) | 5.7×, 7.4e-16 | 8.3×, 1.9e-14 | 4.5×, 1.8e-14 | 6.0×, 7.4e-15 |
+| `permutationTest` (B) | 10.3×, 3.5e-15 | 2.1×, 7.5e-14 | 3.3×, 8.8e-13 | 23.5×, 1.2e-13 |
+| `intervalPLSSearch` (B, ungated) | 1.02×, 6.3e-10 | **0.55×**, 1.4e-9 | 0.97×, 2.0e-9 | 1.85×, 5.6e-13 (engine A: the matrices exceed 512 MiB) |
+| `CARSSelector` (B, ungated) | 1.98×, 5.8e-10 | **0.59×**, 1.0e-12 | 1.05×, 2.0e-10 | 1.13×, 0 (exact path: the matrices exceed 512 MiB) |
+
+Engine A and the permutation test win everywhere. Fold Gram matrices do not
+pay for one interval search or one CARS run on these sizes: forty narrow
+windows or fifty shrinking subsets do not earn back the p² set-up, and
+they lose where n is much smaller than p (beer).
+
+**The gate.** Since these timings, `intervalPLSSearch`,
+`multiIntervalPLSSearch` and `CARSSelector` build fold Gram matrices only
+when a flop model predicts that the per-fold fits cost more than
+`fastPLS1Tuning("FoldGramAdvantage")` (default 2) times the Gram route:
+
+    rows route = Σ_c F·(H + 8·A_c·n_t·k_c)
+    Gram route = (rows accumulated + 8·matrices)·p² + Σ_c F·A_c·k_c²
+
+over the candidates c with k_c variables and A_c components, F folds of n_t
+training rows, and H = `fastPLS1Tuning("FoldFitOverhead")` = 2·10⁵ flop
+equivalents for the fixed cost of one fold fit. With the default none of
+the eight timed interval and CARS cases takes engine B (the model ratios
+are 0.1–1.3), so they run the per-fold fits as before the engines existed;
+an interval search that only cuts columns batches the folds of
+each window with engine A when a fold fit is larger than its overhead
+(2·A·n_t·k ≥ H: the glucose case, 1.85×). The constants are provisional:
+the model reproduces the measured ratios only within a factor of about 1.6,
+and with advantage 2 the tablets CARS run (1.98× measured) stays on the
+exact path. `tests/FastPLS1TimingProbeTest.m` prints the modelled and the
+measured ratios in every CI log (`FASTPLS1-PROBE` lines) so that the
+constants can be set from measurements; `fastPLS1Tuning("FoldGramAdvantage",
+0)` forces the Gram route.
+
+**Gram matrices of filtered spectra.** When an interval search screens a
+grid of row-wise linear filters (Savitzky–Golay, modified sinc, moving
+average, Norris–Williams), the fold Gram matrices of a filtered spectrum
+are G_f = D'GD with the sparse filter matrix D, without touching the rows.
+It is used only where it is exact and modelled to be cheaper: the transform
+is checked a posteriori against the filtered rows (diagonal and two matrix
+actions, 1e-13 relative) and falls back to the direct accumulation
+otherwise. In practice smoothers pass and derivative filters fail (the
+derivative removes most of the variance in G, so D'GD cancels), and the
+whole route sits behind the gate above. Its flop-rate constant
+(`fastPLS1Tuning("FilterGramPenalty")`, 32) has not been measured in
+MATLAB; the probe prints the implied value.
+
 **Switching it off.** `scope = patworks.internal.fastPLS1("off")` restores
 the per-resample fits until `scope` is cleared;
 `patworks.internal.fastPLS1("off")` without an output switches them off
 for the session, and the environment variable `PATWORKS_FAST_PLS1=off`
 sets the initial state (also on process workers).
+`patworks.regression.internal.fastPLS1Tuning` holds the internal tuning
+constants named above; they are session settings for measurements, not
+options.
 
-**Speed.** The prototype measured, in NumPy on four cores, 5x for
-leave-one-out and 50x repeated 10-fold CV with 20 LVs on the tablets
-(655×650), 11–36x for 1000 bootstrap replicates on tablets, glucose, beer and
-corn, 2–3x for interval and synergy searches and 10x for 1000 permutations of
-a full CV (design hand-over,
-[design/FAST_PLS1_RESAMPLING.md](design/FAST_PLS1_RESAMPLING.md)). These
-figures are indicative only until measured in MATLAB:
-`tools/benchmarkFastPLS1.m` times every call site with the engine on and
-off on the bundled studies and prints the speed-up and the largest relative
-difference. A single 5- or 10-fold CV gains little; the gain grows with the
-number of resamples.
+`tools/benchmarkFastPLS1.m` times every call site with the engines on and
+off on the bundled studies (the cases `intervals` and `cars` force engine
+B, `intervalsGated` and `carsGated` run as shipped) and, with
+`Sweeps=true`, the batched against the per-fold solves inside engine B and
+the three ways of building Gram matrices of filtered spectra. A single 5-
+or 10-fold CV gains little; the gain grows with the number of resamples.
+The NumPy prototype figures in
+[design/FAST_PLS1_RESAMPLING.md](design/FAST_PLS1_RESAMPLING.md) (2–3× for
+interval searches) were not reproduced in MATLAB and are superseded by the
+table above.
 
 ## Cross-Platform Benchmark (`PATworks v0.18.0` R2026b vs Python `chemotools 0.5.0` / `scikit-learn 1.9.1`)
 

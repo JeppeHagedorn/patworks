@@ -367,10 +367,12 @@ faster in serial. `Execution` in each result records what actually ran. See
 [PARALLEL_EXECUTION.md](PARALLEL_EXECUTION.md).
 
 Leave-one-out and repeated K-fold CV of a plain PLS1 (`plsPathSearch` with no
-or row-wise stateless preprocessing, interval searches, `CARSSelector`,
-`MCUVESelector`, `mccvOutlierMap`, `bootstrapPLS`) solve all folds or
-resamples in one batched run; `Execution.Reason` is then `"batched-pls1"` and
-the run is serial. Results agree with the per-fold fits to round-off. For a
+or row-wise stateless preprocessing, `MCUVESelector`, `mccvOutlierMap`,
+`bootstrapPLS`, `selectionStability` with `plsSelectionWorkflow`) solve all
+folds or resamples in one batched run; `Execution.Reason` is then
+`"batched-pls1"` and the run is serial. Results agree with the per-fold fits
+to about 1e-12 relative. Interval searches and `CARSSelector` take a batched
+route only where it is predicted to be clearly faster. For a
 permutation test of a plain PLS use `plsCVWorkflow` (an ordinary
 cross-validation workflow that `permutationTest` evaluates in the same
 batched way; [UNCERTAINTY.md](UNCERTAINTY.md#a-fast-permutation-test-for-a-plain-pls)).

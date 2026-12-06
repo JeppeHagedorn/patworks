@@ -335,6 +335,30 @@ chosen in nearly every draw are robust; a region that appears only
 sometimes is fragile. Frequencies are descriptive: they are neither p-values
 nor prediction accuracy.
 
+For the common case, a PLS on the subsample followed by a cut on VIP,
+selectivity ratio or coefficient size, build the selector with
+`plsSelectionWorkflow`:
+
+```matlab
+selector = patworks.modelSelection.plsSelectionWorkflow(Method="vip", ...
+    NumComponents=3, TopK=40);
+chosen = selector(cal.X, cal.Y);          % an ordinary selection on all rows
+st = patworks.modelSelection.selectionStability(selector, cal, NumResamples=200);
+```
+
+`Method` is `"vip"` (default; `Threshold` 1 unless `TopK` is given), `"sr"`
+or `"coefficient"` (|coefficient| × SD of the variable / SD of the
+response); those two need a `Threshold` or a `TopK`. `Scale=true` autoscales
+inside the PLS. The selection is that of `FoldPLSSelector`, and the function
+works wherever a selector does. `selectionStability` recognises it and
+scores all subsamples in one batched PLS1 run instead of one fit per
+subsample: the subsamples, `Groups`, `Resamples` and `Seed` are unchanged
+and so are the selections; `Execution.Reason` is `"batched-pls1"`. That
+holds for one numeric response, double data and the selector passed
+directly (not wrapped in another function); otherwise, and for subsamples
+near a rank or stability limit, the selector is called as usual. See
+[PERFORMANCE.md](PERFORMANCE.md#batched-pls1-resampling).
+
 ## Details
 
 - **Factories.** A factory must return a new unfitted value every call;
@@ -371,13 +395,16 @@ nor prediction accuracy.
 - **Batched PLS1.** For one response and a plain PLS (`Algorithm=1`,
   double), `plsPathSearch` solves all folds of a recipe at once when the
   recipe is empty or row-wise stateless (SNV, Savitzky–Golay, baselines,
-  range selection: applied once to all rows); `intervalPLSSearch` and
-  `multiIntervalPLSSearch` reuse per-fold Gram matrices for every interval;
-  `CARSSelector` uses them for its round RMSECV and `MCUVESelector` batches
-  its subsets. Results agree with the per-fold fits to round-off; MSC,
-  scaling steps and other fitted preprocessing keep the per-fold fits.
+  range selection: applied once to all rows) and `MCUVESelector` batches
+  its subsets; results agree with the per-fold fits to about 1e-12
+  relative. `intervalPLSSearch`, `multiIntervalPLSSearch` and the round
+  RMSECV of `CARSSelector` can share per-fold Gram matrices, but do so only
+  where a cost model predicts a clear win over the per-fold fits (on the
+  bundled studies it does not, so they run the per-fold fits). MSC, scaling
+  steps and other fitted preprocessing keep the per-fold fits.
   `Work.PreprocessingFitCalls` counts a row-wise recipe once. A permutation
-  test of a plain PLS is fastest with `plsCVWorkflow`. See
+  test of a plain PLS is fastest with `plsCVWorkflow`, a stability
+  selection with `plsSelectionWorkflow`. See
   [PERFORMANCE.md](PERFORMANCE.md#batched-pls1-resampling).
 
 ## References
