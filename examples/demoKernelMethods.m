@@ -24,10 +24,10 @@ function result = demoKernelMethods(options)
     d = patworks.datasets.load("beer");
     cal = d.role("calibration");
     test = d.role("test");
-    pca = patworks.decomposition.PCA(NumComponents=5);
-    svr = fit(patworks.Pipeline({pca, patworks.regression.SVR(BoxConstraint=10, Epsilon=0.05, NJobs=1)}), cal);
-    lssvm = fit(patworks.Pipeline({pca, patworks.regression.LSSVM(Gamma=100)}), cal);
-    gpr = fit(patworks.Pipeline({pca, patworks.regression.GaussianProcess(ARD=true)}), cal);
+    reducer = patworks.decomposition.PCA(NumComponents=5);
+    svr = fit(patworks.Pipeline({reducer, patworks.regression.SVR(BoxConstraint=10, Epsilon=0.05, NJobs=1)}), cal);
+    lssvm = fit(patworks.Pipeline({reducer, patworks.regression.LSSVM(Gamma=100)}), cal);
+    gpr = fit(patworks.Pipeline({reducer, patworks.regression.GaussianProcess(ARD=true)}), cal);
     % @end
     names = ["SVR"; "LS-SVM"; "GPR"];
     models = {svr, lssvm, gpr};
@@ -43,10 +43,10 @@ function result = demoKernelMethods(options)
     % @demo 2
     gp = gpr.Steps{end};
     scores = transform(gpr.Steps{1}, test);
-    [lo, hi, yp, info] = predictInterval(gp, scores, Coverage=0.95);
+    [lo, hi, yp, interval] = predictInterval(gp, scores, Coverage=0.95);
     coverage = mean(test.Y >= lo & test.Y <= hi);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps, table(coverage, mean(info.SD), ...
+    demoSupport.observe(options.PauseBetweenSteps, table(coverage, mean(interval.SD), ...
         sqrt(mean((yp - test.Y).^2)), VariableNames=["IntervalCoverage","MeanSD","RMSEP"]));
 
     regressionFigure = demoSupport.newFigure('Native kernel regressions on the beer test set', ...
@@ -69,13 +69,13 @@ function result = demoKernelMethods(options)
     demoSupport.observe(options.PauseBetweenSteps, table(score(svm, iris), ...
         mean(max(probabilities, [], 2)), sum(flags == -1), ...
         VariableNames=["IrisAccuracy","MeanTopProbability","FlaggedTestSpectra"]));
-    confusion = patworks.plot.confusion(svm, iris, Visible=options.Visible);
+    confusionPlot = patworks.plot.confusion(svm, iris, Visible=options.Visible);
 
     metrics = struct('SVRTestRMSE', rmsep(1), 'LSSVMTestRMSE', rmsep(2), ...
         'GPRTestRMSE', rmsep(3), 'GPRIntervalCoverage', coverage, ...
-        'GPRMeanPredictiveSD', mean(info.SD), 'IrisCalibrationAccuracy', score(svm, iris), ...
+        'GPRMeanPredictiveSD', mean(interval.SD), 'IrisCalibrationAccuracy', score(svm, iris), ...
         'OneClassFlaggedTestSpectra', sum(flags == -1));
-    result = demoSupport.result(mfilename, [regressionFigure, confusion.Figure], metrics, ...
+    result = demoSupport.result(mfilename, [regressionFigure, confusionPlot.Figure], metrics, ...
         'Kernel models are fitted after PCA inside each pipeline; tune their settings by cross-validation before trusting the comparison.');
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);

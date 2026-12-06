@@ -506,26 +506,26 @@ function decision = crossValidatedDecision(X, labels, bounds, settings, folds)
     %crossValidatedDecision - Out-of-fold decision values for Platt scaling
     decision = zeros(size(labels));
     for fold = 1:max(folds)
-        test = folds == fold;
-        if ~any(test)
+        held = folds == fold;
+        if ~any(held)
             continue
         end
-        train = ~test;
-        positives = nnz(labels(train) > 0);
-        negatives = nnz(labels(train) < 0);
+        kept = ~held;
+        positives = nnz(labels(kept) > 0);
+        negatives = nnz(labels(kept) < 0);
         if positives == 0 || negatives == 0
             % One class in the training part: LIBSVM's convention.
-            decision(test) = 1 - 2 * (positives == 0);
+            decision(held) = 1 - 2 * (positives == 0);
             continue
         end
-        local = settings;
+        subSettings = settings;
         if settings.Type == "nu"
-            local.Nu = min(settings.Nu, 2 * min(positives, negatives) / (positives + negatives));
+            subSettings.Nu = min(settings.Nu, 2 * min(positives, negatives) / (positives + negatives));
         end
-        sub = binaryFit(X(train, :), labels(train), bounds(train), local);
-        kernel = patworks.classification.internal.svmKernel(X(test, :), sub.SupportVectors, ...
+        sub = binaryFit(X(kept, :), labels(kept), bounds(kept), subSettings);
+        kernel = patworks.classification.internal.svmKernel(X(held, :), sub.SupportVectors, ...
             settings.Kernel, settings.KernelScale, settings.Degree, settings.Coef0);
-        decision(test) = kernel * sub.Coefficients + sub.Bias;
+        decision(held) = kernel * sub.Coefficients + sub.Bias;
     end
 end
 

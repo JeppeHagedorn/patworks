@@ -58,9 +58,9 @@ classdef OneClassSVM
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       pca = fit(patworks.decomposition.PCA(NumComponents=4), cal);
-    %       detector = fit(patworks.outliers.OneClassSVM(Nu=0.1), transform(pca, cal));
-    %       flags = predict(detector, transform(pca, d.role("test")));
+    %       scorer = fit(patworks.decomposition.PCA(NumComponents=4), cal);
+    %       detector = fit(patworks.outliers.OneClassSVM(Nu=0.1), transform(scorer, cal));
+    %       flags = predict(detector, transform(scorer, d.role("test")));
     %       fprintf("%d of %d test samples outside\n", sum(flags == -1), numel(flags));
     %
     %   See also patworks.outliers.HotellingT2, patworks.outliers.QResiduals,
