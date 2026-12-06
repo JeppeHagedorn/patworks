@@ -1,0 +1,1281 @@
+{
+  "_comment": [
+    "Minimal positional inputs for tests/OptionContractTest.m.",
+    "entries: name = public entry in functionSignatures.json; args = MATLAB expressions for the required (and needed optional) positional inputs, evaluated as @(ctx) <expr> with ctx = testSupport.optionContractContext(); extra = name/expression pairs passed after the positional inputs and before the option under test (dropped when that option is the one tested), used for Visible=\"off\", NJobs=1 and small resample counts; dummy = true when the positional inputs only satisfy the arguments block: then only argument-validation identifiers count as a rejection.",
+    "skipped: entries with name-value options that are not called, with the reason.",
+    "accepted: Entry/Option/Kind cases whose invalid-looking value is legitimately accepted (the call may succeed; an error must still have a validation identifier).",
+    "knownBugs: Entry/Option/Kind cases that currently reach internal code unchecked; the test records them with assumeFail (\"Known bug: ...\") when they misbehave and passes when they are fixed. Remove an entry once fixed."
+  ],
+  "entries": [
+    {
+      "name": "patworks.preprocessing.SavGol",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.EMSC",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.StandardScaler",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.FittedImputer",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.AsLS",
+      "args": [],
+      "extra": [
+        "NJobs",
+        "1"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.preprocessing.AirPLS",
+      "args": [],
+      "extra": [
+        "NJobs",
+        "1"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.decomposition.PCA",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.decomposition.PCA.transform",
+      "args": [
+        "ctx.pca",
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.decomposition.PCA.diagnostics",
+      "args": [
+        "ctx.pca",
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.PLS",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.PLS.predict",
+      "args": [
+        "ctx.pls",
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.PLS.transform",
+      "args": [
+        "ctx.pls",
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.bayesianCLS",
+      "args": [
+        "ctx.mixtures",
+        "ctx.pure"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "NumDraws",
+        "50",
+        "NumWarmup",
+        "10",
+        "NumChains",
+        "1"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.designSpaceMC",
+      "args": [
+        "[]",
+        "[1 2]"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "needs fitted DOE response models; every generated value is rejected by the arguments block"
+    },
+    {
+      "name": "patworks.validation.propagateSpectralUncertainty",
+      "args": [
+        "ctx.pls",
+        "ctx.X(1:4,:)"
+      ],
+      "extra": [
+        "NumSimulations",
+        "20"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.outliers.mccvOutlierMap",
+      "args": [
+        "ctx.plsTemplate",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "NumResamples",
+        "20"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.inspector.PCAInspector",
+      "args": [
+        "ctx.pca",
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.inspector.PLSInspector",
+      "args": [
+        "ctx.pls",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.inspector.PreprocessingInspector",
+      "args": [
+        "ctx.snvPipe",
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.inspector.plsInnerRelations",
+      "args": [
+        "ctx.pls",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.inspector.summarizeWorkflow",
+      "args": [
+        "ctx.pls",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.metrics.sep",
+      "args": [
+        "ctx.y",
+        "ctx.yhat"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.metrics.syx",
+      "args": [
+        "ctx.y",
+        "ctx.yhat"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.metrics.slope",
+      "args": [
+        "ctx.y",
+        "ctx.yhat"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.metrics.regressionStatistics",
+      "args": [
+        "ctx.y",
+        "ctx.yhat"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.metrics.pairedModelComparison",
+      "args": [
+        "ctx.y - ctx.yhat",
+        "2 * (ctx.y - ctx.yhat)"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plotting.OutlierTriagePlot",
+      "args": [
+        "ctx.pls",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.bootstrapPCA",
+      "args": [
+        "ctx.pcaTemplate",
+        "ctx.X"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "NumBootstraps",
+        "50"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.bootstrapPLS",
+      "args": [
+        "ctx.plsTemplate",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "NumBootstraps",
+        "50"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plotting.plotBootstrapCI",
+      "args": [
+        "ctx.boot"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.stepGrid",
+      "args": [
+        "@patworks.preprocessing.SNV"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.intervalSteps",
+      "args": [
+        "40"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.screenPLS",
+      "args": [
+        "{{[], patworks.preprocessing.SNV()}}",
+        "[1 2]",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "Splits",
+        "ctx.splits"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plotting.ScreeningRatioPlot",
+      "args": [
+        "ctx.screen"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.inspector.ScreeningInspector",
+      "args": [
+        "ctx.screen",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.pipeline",
+      "args": [
+        "ctx.plsPipe"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.searchPath",
+      "args": [
+        "ctx.grid"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.report.calibration",
+      "args": [
+        "ctx.plsPipe",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Resolution",
+        "40"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.report.classification",
+      "args": [
+        "ctx.plsda",
+        "ctx.iris"
+      ],
+      "extra": [
+        "Resolution",
+        "40"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.blandAltman",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.bootstrap",
+      "args": [
+        "ctx.boot"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.candidates",
+      "args": [
+        "ctx.path"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.classScores",
+      "args": [
+        "ctx.plsda",
+        "ctx.iris"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.coefficients",
+      "args": [
+        "ctx.pls"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.comparison",
+      "args": [
+        "struct()"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": true,
+      "note": "needs a pairedModelComparison result; every generated value is rejected by the arguments block"
+    },
+    {
+      "name": "patworks.plot.confusion",
+      "args": [
+        "ctx.plsda",
+        "ctx.iris"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.contributions",
+      "args": [
+        "ctx.pca",
+        "ctx.cal",
+        "1"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.correlation",
+      "args": [
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.cvCurve",
+      "args": [
+        "ctx.path"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.cvSchemes",
+      "args": [
+        "24",
+        "{ctx.splits}"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.designSpace",
+      "args": [
+        "[]"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": true,
+      "note": "needs a DOE design; every generated value is rejected by the arguments block"
+    },
+    {
+      "name": "patworks.plot.distances",
+      "args": [
+        "ctx.pca",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.effects",
+      "args": [
+        "ctx.pdp"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.embedding",
+      "args": [
+        "ctx.scores",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.importance",
+      "args": [
+        "ctx.pls"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.innerRelation",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.intervals",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\"",
+        "Lower",
+        "ctx.yhat - 0.1",
+        "Upper",
+        "ctx.yhat + 0.1"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.landscape",
+      "args": [
+        "magic(4)"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.loadings",
+      "args": [
+        "ctx.pca"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.multiwayLoadings",
+      "args": [
+        "[]"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": true,
+      "note": "needs a fitted multiway model; every generated value is rejected by the arguments block"
+    },
+    {
+      "name": "patworks.plot.outlierMap",
+      "args": [
+        "ctx.pca",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.permutation",
+      "args": [
+        "struct()"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": true,
+      "note": "needs a permutationTest result; every generated value is rejected by the arguments block"
+    },
+    {
+      "name": "patworks.plot.predicted",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.preprocessing",
+      "args": [
+        "ctx.snvPipe",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.regions",
+      "args": [
+        "true(1, 40)",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.residuals",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.scores",
+      "args": [
+        "ctx.pca"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.scree",
+      "args": [
+        "ctx.pca"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.screening",
+      "args": [
+        "ctx.screen"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.shapley",
+      "args": [
+        "struct()"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": true,
+      "note": "needs an explain.shapley result; every generated value is rejected by the arguments block"
+    },
+    {
+      "name": "patworks.plot.spectra",
+      "args": [
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.splits",
+      "args": [
+        "ctx.splits"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.stability",
+      "args": [
+        "linspace(0, 1, 40)"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.trajectory",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.transfer",
+      "args": [
+        "ctx.X(1:4,:)",
+        "ctx.X(5:8,:)"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.tuning",
+      "args": [
+        "ctx.grid"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.report.Report",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.crossValidate",
+      "args": [
+        "ctx.plsTemplate",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "Splits",
+        "ctx.splits"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.imputedCrossValidate",
+      "args": [
+        "ctx.plsTemplate",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "Splits",
+        "ctx.splits"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.gridSearch",
+      "args": [
+        "ctx.plsFactory",
+        "ctx.candidates",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "Splits",
+        "ctx.splits"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.randomSearch",
+      "args": [
+        "ctx.plsFactory",
+        "ctx.candidates",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "Splits",
+        "ctx.splits"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.plsPathSearch",
+      "args": [
+        "@(~) []",
+        "struct('ID', 1)",
+        "[1 2]",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "Splits",
+        "ctx.splits"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.plsdaPathSearch",
+      "args": [
+        "@(~) []",
+        "struct('ID', 1)",
+        "[1 2]",
+        "ctx.iris.X",
+        "ctx.irisClasses"
+      ],
+      "extra": [
+        "NJobs",
+        "1"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.intervalPLSSearch",
+      "args": [
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "Splits",
+        "ctx.splits",
+        "Width",
+        "20",
+        "Components",
+        "[1 2]"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.multiIntervalPLSSearch",
+      "args": [
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "Splits",
+        "ctx.splits",
+        "Width",
+        "20",
+        "Components",
+        "[1 2]"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.nestedValidate",
+      "args": [
+        "@(X, y, splits) []",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1"
+      ],
+      "dummy": true,
+      "note": "the search function is a stub; every generated value is rejected by the arguments block"
+    },
+    {
+      "name": "patworks.modelSelection.makeSplits",
+      "args": [
+        "24"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.modelSelection.permutationTest",
+      "args": [
+        "@(X, y) 0",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "NumPermutations",
+        "5"
+      ],
+      "dummy": true,
+      "note": "the workflow is a stub; every generated value is rejected by the arguments block"
+    },
+    {
+      "name": "patworks.modelSelection.selectionStability",
+      "args": [
+        "@(X, y) true(1, size(X, 2))",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "NumResamples",
+        "5"
+      ],
+      "dummy": true,
+      "note": "the selector is a stub; every generated value is rejected by the arguments block"
+    },
+    {
+      "name": "patworks.io.importSpectra",
+      "args": [
+        "\"no-such-file.dat\""
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "no instrument file is needed: every generated value is rejected by the arguments block before the file is opened"
+    },
+    {
+      "name": "patworks.io.readMRSpectra",
+      "args": [
+        "\"no-such-file.dat\""
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "no instrument file is needed: every generated value is rejected by the arguments block before the file is opened"
+    },
+    {
+      "name": "patworks.io.readJCAMP",
+      "args": [
+        "\"no-such-file.dat\""
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "no instrument file is needed: every generated value is rejected by the arguments block before the file is opened"
+    },
+    {
+      "name": "patworks.io.readOPUS",
+      "args": [
+        "\"no-such-file.dat\""
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "no instrument file is needed: every generated value is rejected by the arguments block before the file is opened"
+    },
+    {
+      "name": "patworks.io.readSPC",
+      "args": [
+        "\"no-such-file.dat\""
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "no instrument file is needed: every generated value is rejected by the arguments block before the file is opened"
+    },
+    {
+      "name": "patworks.io.readTable",
+      "args": [
+        "table()"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "every generated value is rejected by the arguments block before the table is read"
+    },
+    {
+      "name": "patworks.SpectralData",
+      "args": [
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    }
+  ],
+  "skipped": [],
+  "accepted": [
+    {
+      "case": "patworks.inspector.ScreeningInspector/MaxRatio/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/RMSECVTolerance/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/MaxRatio/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/RMSECVLimit/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/SelectedModelID/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.modelSelection.screenPLS/MaxPipelines/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.plot.searchPath/Chosen/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.plotting.plotBootstrapCI/Threshold/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.modelSelection.bootstrapPCA/BlockLength/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.modelSelection.bootstrapPLS/BlockLength/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.plot.effects/Centered/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.plot.landscape/Mask/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.inspector.PLSInspector/YTest/wrongClass",
+      "reason": "test responses are only read together with XTest/XValidation, which the minimal call does not pass"
+    },
+    {
+      "case": "patworks.inspector.PLSInspector/YTest/cell",
+      "reason": "test responses are only read together with XTest/XValidation, which the minimal call does not pass"
+    },
+    {
+      "case": "patworks.inspector.PLSInspector/YValidation/wrongClass",
+      "reason": "test responses are only read together with XTest/XValidation, which the minimal call does not pass"
+    },
+    {
+      "case": "patworks.inspector.PLSInspector/YValidation/cell",
+      "reason": "test responses are only read together with XTest/XValidation, which the minimal call does not pass"
+    },
+    {
+      "case": "patworks.plotting.OutlierTriagePlot/YTest/wrongClass",
+      "reason": "test responses are only read together with XTest/XValidation, which the minimal call does not pass"
+    },
+    {
+      "case": "patworks.plotting.OutlierTriagePlot/YTest/cell",
+      "reason": "test responses are only read together with XTest/XValidation, which the minimal call does not pass"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/YTest/wrongClass",
+      "reason": "test responses are only read together with XTest/XValidation, which the minimal call does not pass"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/YTest/cell",
+      "reason": "test responses are only read together with XTest/XValidation, which the minimal call does not pass"
+    },
+    {
+      "case": "patworks.modelSelection.intervalSteps/Width/matrix",
+      "reason": "Width is a list of window widths; a matrix is read as that list"
+    }
+  ],
+  "knownBugs": [
+    {
+      "case": "patworks.inspector.summarizeWorkflow/CrossValidation/wrongClass",
+      "reason": "a non-struct CrossValidation is silently ignored instead of rejected"
+    },
+    {
+      "case": "patworks.modelSelection.bootstrapPCA/Quantities/wrongClass",
+      "reason": "Quantities has no arguments-block validation; a struct fails inside string() without a patworks ID"
+    },
+    {
+      "case": "patworks.modelSelection.bootstrapPLS/Quantities/wrongClass",
+      "reason": "Quantities has no arguments-block validation; a struct fails inside string() without a patworks ID"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/XTest/wrongClass",
+      "reason": "XTest is stored without validation"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/XTest/cell",
+      "reason": "XTest is stored without validation"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/XTest/array3d",
+      "reason": "XTest is stored without validation"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/Axis/wrongClass",
+      "reason": "Axis is converted with double() without validation (non-patworks error)"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/Axis/cell",
+      "reason": "Axis is converted with double() without validation (non-patworks error)"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/Axis/matrix",
+      "reason": "Axis length is not checked against the number of variables"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/MaxRatio/NaN",
+      "reason": "MaxRatio is stored without range or size validation"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/MaxRatio/belowRange",
+      "reason": "MaxRatio is stored without range or size validation"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/MaxRatio/matrix",
+      "reason": "MaxRatio is stored without range or size validation"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/RMSECVTolerance/NaN",
+      "reason": "RMSECVTolerance is stored without range or size validation"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/RMSECVTolerance/belowRange",
+      "reason": "RMSECVTolerance is stored without range or size validation"
+    },
+    {
+      "case": "patworks.inspector.ScreeningInspector/RMSECVTolerance/matrix",
+      "reason": "RMSECVTolerance is stored without range or size validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/MaxRatio/NaN",
+      "reason": "MaxRatio is stored without range or size validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/MaxRatio/belowRange",
+      "reason": "MaxRatio is stored without range or size validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/MaxRatio/matrix",
+      "reason": "MaxRatio is stored without range or size validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/RMSECVLimit/NaN",
+      "reason": "RMSECVLimit is stored without range or size validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/RMSECVLimit/belowRange",
+      "reason": "RMSECVLimit is stored without range or size validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/RMSECVLimit/matrix",
+      "reason": "RMSECVLimit is stored without range or size validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/SelectedModelID/NaN",
+      "reason": "SelectedModelID is stored without validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/SelectedModelID/Inf",
+      "reason": "SelectedModelID is stored without validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/SelectedModelID/belowRange",
+      "reason": "SelectedModelID is stored without validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/SelectedModelID/nonInteger",
+      "reason": "SelectedModelID is stored without validation"
+    },
+    {
+      "case": "patworks.plotting.ScreeningRatioPlot/SelectedModelID/matrix",
+      "reason": "SelectedModelID is stored without validation"
+    },
+    {
+      "case": "patworks.modelSelection.screenPLS/MaxPipelines/matrix",
+      "reason": "MaxPipelines has no size check; a matrix is compared element-wise"
+    },
+    {
+      "case": "patworks.plot.searchPath/Chosen/matrix",
+      "reason": "Chosen has no size check; a matrix silently uses its first element"
+    }
+  ]
+}
