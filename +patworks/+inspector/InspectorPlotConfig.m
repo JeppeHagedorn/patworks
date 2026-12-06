@@ -1,11 +1,28 @@
 classdef InspectorPlotConfig
-    %InspectorPlotConfig - Set inspector figure dimensions in inches
-    %   CONFIG = InspectorPlotConfig creates the source inspector defaults.
+    %InspectorPlotConfig - Figure sizes for the figures opened by inspect
+    %   CONFIG = patworks.inspector.InspectorPlotConfig() holds the default
+    %   width and height, in inches, of each figure that PCAInspector and
+    %   PLSInspector open in inspect. Pass PlotConfig=CONFIG to inspect to
+    %   change them, e.g. for a smaller screen or exported figures.
     %
-    %   CONFIG = InspectorPlotConfig(ScoresFigSize=[W H],...) overrides
-    %   any of the six figure sizes. Use PlotConfig=CONFIG in inspect.
+    %   Options (each [width height] in inches):
+    %       ScoresFigSize     - score plots ([7.0 6.2])
+    %       LoadingsFigSize   - loadings ([10.8 4.8])
+    %       VarianceFigSize   - explained variance ([10.4 5.0])
+    %       SpectraFigSize    - raw and preprocessed spectra ([10.8 4.8])
+    %       DistancesFigSize  - Q and T² distances ([8.6 5.6])
+    %       RegressionFigSize - predicted vs measured, residuals ([7.2 6.2])
     %
-    %   See also PCAInspector, PLSInspector
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.decomposition.PCA(NumComponents=2), cal);
+    %       inspector = patworks.inspector.PCAInspector(model, cal.X);
+    %       config = patworks.inspector.InspectorPlotConfig(ScoresFigSize=[5 4], LoadingsFigSize=[8 3]);
+    %       figures = inspect(inspector, PlotConfig=config, Visible="off");
+    %       closeFigures(inspector);
+    %
+    %   See also patworks.inspector.PCAInspector, patworks.inspector.PLSInspector
     properties (SetAccess = private)
         ScoresFigSize = [7.0 6.2]
         LoadingsFigSize = [10.8 4.8]

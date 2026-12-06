@@ -1,28 +1,57 @@
 function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
-    %summarizeWorkflow - Produce a deterministic JSON-ready workflow audit for agents and reports
-    %   [S, JSON] = patworks.inspector.summarizeWorkflow(MODEL, XTRAIN, YTRAIN)
-    %   inspects a fitted PATworks estimator or Pipeline and returns a
-    %   compact, handle-free struct S (and formatted JSON string when
-    %   requested) summarizing pipeline steps, latent complexity, feature
-    %   retention, calibration/CV/external metrics, 3-way outlier archetypes,
-    %   and automated chemometric guardrail warnings.
+    %summarizeWorkflow - One struct (and JSON) summarizing a fitted model and its checks
+    %   [S, JSON] = patworks.inspector.summarizeWorkflow(MODEL, XCAL, YCAL)
+    %   describes a fitted estimator or Pipeline: its steps, number of
+    %   components and variables, calibration, CV and test metrics, an
+    %   outlier triage of the calibration samples (continuous PLS only) and
+    %   warnings for common problems (too few samples per LV, unstable LVs, no
+    %   out-of-sample check, test error much larger than calibration error,
+    %   augmentation left in the pipeline). JSON is S as JSON text. Use it to
+    %   log or hand over a model in a machine-readable form; use
+    %   patworks.validation.writeModelReport for a report people read.
+    %
+    %   Inputs:
+    %       MODEL      - fitted estimator or Pipeline
+    %       XCAL, YCAL - numeric calibration spectra and responses or labels
+    %                    (YCAL may be [] for unsupervised models)
     %
     %   Options:
-    %       XTest         - Optional external test predictor matrix
-    %       YTest         - Optional external test response matrix/labels
-    %       CVResult      - Optional crossValidate / plsPathSearch BestCV struct
-    %       Groups        - Optional calibration batch/specimen group vector
-    %       SampleIDs     - Optional calibration sample identifiers
-    %       TestSampleIDs - Optional external test sample identifiers
-    %       XAxis         - Optional physical spectral coordinates (1-by-P)
-    %       XAxisUnits    - Optional spectral coordinate unit string
-    %       ResponseUnits - Optional response unit string
-    %       Confidence    - Confidence level for T^2 / Q triage (default 0.95)
-    %       Metadata      - Static pipeline metadata struct (default struct())
-    %       PrettyJSON    - Pretty-print JSON second output (default true)
+    %       XTest, YTest   - test spectra and responses or labels
+    %       CVResult       - crossValidate result (or plsPathSearch BestCV)
+    %       Groups         - calibration group per sample, counted only
+    %       SampleIDs, TestSampleIDs - sample names for the outlier triage
+    %       XAxis, XAxisUnits - spectral axis, also passed to the model as
+    %                        metadata
+    %       ResponseUnits  - recorded in S.Data
+    %       Confidence     - confidence of the T² and Q triage limits (0.95)
+    %       Metadata       - metadata passed to the model (struct())
+    %       PrettyJSON     - indent the JSON text (true)
     %
-    %   See also patworks.inspector.PLSInspector,
-    %       patworks.plotting.OutlierTriagePlot, patworks.validation.writeModelReport
+    %   Result S (struct):
+    %       Model         - classes, task, steps (with roles), NumComponents,
+    %                       MaxStableComponents, feature counts, explained
+    %                       variance (%)
+    %       Data          - calibration and test sample counts, groups, axis span
+    %       Performance   - Calibration, CrossValidation, ExternalTest metrics
+    %       OutlierTriage - limits and calibration rows of good-leverage
+    %                       samples, spectral outliers and suspect assays
+    %       Warnings      - Code, Severity, Message, Remediation per warning
+    %       SchemaVersion, ToolboxVersion
+    %
+    %   Notes:
+    %       If the outlier triage fails, S.OutlierTriage.Available is false and
+    %       no error is raised. The metrics in S.Performance.Calibration are
+    %       in-sample. Guide: docs/REPORTS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       [S, json] = patworks.inspector.summarizeWorkflow(model, cal.X, cal.Y, XTest=test.X, YTest=test.Y, XAxis=d.Axis, XAxisUnits="nm");
+    %       disp(S.Performance.ExternalTest), disp({S.Warnings.Code}.')
+    %
+    %   See also patworks.validation.writeModelReport, patworks.inspector.PLSInspector,
+    %   patworks.modelSelection.crossValidate
 
     arguments
         model

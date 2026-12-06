@@ -1,39 +1,69 @@
 classdef PLSInspector < patworks.inspector.internal.ModelInspector
-    %PLSInspector - Inspect fitted continuous-response PLS models
-    %   OBJ = PLSInspector(MODEL,XTRAIN,YTRAIN) retains a fitted
-    %   native regression model or pipeline without refitting any step.
+    %PLSInspector - Explore a fitted PLS model in linked diagnostic figures
+    %   INSPECTOR = patworks.inspector.PLSInspector(MODEL, XCAL, YCAL) keeps a
+    %   fitted PLS model (or a Pipeline ending in one) with its calibration
+    %   data and, optionally, test and validation sets; nothing is refitted.
+    %   inspect(INSPECTOR) opens every standard figure (scores, loadings,
+    %   explained variance, predicted vs measured, residuals, Q/T², spectra);
+    %   the create...Plot methods open single interactive views where clicking
+    %   selects samples. Use it to explore a model interactively; use the
+    %   patworks.plot functions for single figures in scripts and reports.
     %
-    %   OBJ = PLSInspector(...,XTest=X,YTest=Y,XVal=XV,YVal=YV,
-    %   XAxis=A,Confidence=C) adds external datasets and plot coordinates.
-    %   Every supplied predictor split requires matching observed responses.
-    %   Metadata routes fitted metadata-dependent preprocessing. StepNames
-    %   optionally names the native pipeline prefix for source-like summaries.
+    %   Inputs:
+    %       MODEL      - fitted continuous PLS, or a fitted Pipeline ending in one
+    %       XCAL, YCAL - numeric calibration spectra and responses
     %
-    %   PLSInspector functions:
-    %       getXScores, getYScores, getXLoadings - Latent model arrays
-    %       getXWeights, getXRotations, getRegressionCoefficients - Factors
-    %       getExplainedXVarianceRatio, getExplainedYVarianceRatio - Variance
-    %       getLatentScores, getLatentLoadings - Shared latent-model getters
-    %       getLatentExplainedVariance, latentSummary - Variance and limits
-    %       regressionRMSE, regressionR2, regressionBias - Prediction metrics
-    %       regressionSEP, regressionSyx, regressionSlope - Dispersion and slope
-    %       regressionSummary, summary - Complete native summary structures
-    %       getPredictions, getRegressionStats - Prediction diagnostic data
-    %       getValidationStatistics - Error statistics by cohort and batch
-    %       createPredictedVsActualPlot, createResidualsPlot - Prediction plots
-    %       createQQPlot, createResidualDistributionPlot - Residual plots
-    %       getInnerRelations, createInnerRelationsPlot - Component relations
-    %       createInfluenceExplorer - Linked sample/contribution selection
-    %       inspect, inspectSpectra - Native MATLAB diagnostic orchestration
-    %       closeFigures - Close figures retained by this handle inspector
+    %   Options:
+    %       XTest, YTest - test spectra and responses (both, or neither)
+    %       XVal, YVal   - validation spectra and responses
+    %       XAxis        - one coordinate per raw variable, e.g. wavelengths
+    %       Confidence   - confidence of the T², Q, leverage and studentized
+    %                      residual limits (0.95)
+    %       Metadata     - metadata for the fitted preprocessing (struct())
+    %       StepNames    - names of the preprocessing steps in summaries
+    %   Options of inspect:
+    %       TargetIndex - response to plot (1); ComponentsScores - score views,
+    %       a component, a pair or a cell of them; LoadingsComponents;
+    %       VarianceThreshold (0.95); ColorBy, ColorMode, AnnotateBy;
+    %       PlotConfig - figure sizes (InspectorPlotConfig); Visible ("on")
+    %   Options of the interactive views: Components, InitialComponent,
+    %   SampleIDs, OriginalRows, TestOriginalRows, ValidationOriginalRows
+    %   (sample labels and source rows), Colors, Colormap, Columns and
+    %   ShareYLim (layout), YScoreMode (inner relations), Method and NJobs
+    %   (Cook's distance), ViewMode and AnnotateFlagged (outlier triage),
+    %   Seed and NumBootstraps (getValidationStatistics), Visible, FigSize.
     %
-    %   RMSE is the square root of the mean squared error across all targets.
-    %   R2 uniformly averages target scores, and bias averages YPred-YTrue.
-    %   TargetIndex and latent components use one-based MATLAB indices.
-    %   Model/data properties are read-only snapshots; figure caches mutate.
+    %   Properties: RMSETrain, RMSETest, RMSEVal, R2..., SEP..., Syx...,
+    %   Slope... (per dataset), HotellingT2Limit, QResidualsLimit, Model,
+    %   Estimator, Datasets, NumComponents, NumSamples, XAxis.
     %
-    %   See also PCAInspector, PreprocessingInspector,
-    %       patworks.regression.PLS
+    %   Methods (dataset names are "train", "test", "val"):
+    %       inspect, inspectSpectra, closeFigures - standard figure sets
+    %       createPredictedVsActualPlot, createResidualsPlot, createQQPlot,
+    %       createResidualDistributionPlot - prediction plots
+    %       createInnerRelationsPlot, createLatentDiagnosticsPlot,
+    %       createCooksDistancePlot, createOutlierTriagePlot,
+    %       createInfluenceExplorer - linked interactive views
+    %       getXScores, getYScores, getXLoadings, getXWeights, getXRotations,
+    %       getRegressionCoefficients, getPredictions, getInnerRelations,
+    %       getRegressionInfluence, getValidationStatistics, summary - data
+    %
+    %   Notes:
+    %       RMSE pools all responses; R2 averages them. The inspector is a
+    %       handle object; closeFigures closes the figures it opened.
+    %       Guide: docs/DIAGNOSTICS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       inspector = patworks.inspector.PLSInspector(model, cal.X, cal.Y, XTest=test.X, YTest=test.Y, XAxis=d.Axis);
+    %       fprintf("RMSEC %.3f, RMSEP %.3f\n", inspector.RMSETrain, inspector.RMSETest);
+    %       figures = inspect(inspector, ["train" "test"], Visible="off");
+    %       closeFigures(inspector);
+    %
+    %   See also patworks.inspector.PCAInspector, patworks.plot.predicted,
+    %   patworks.plot.outlierMap, patworks.inspector.InspectorPlotConfig
 
     properties (Dependent, SetAccess = private)
         RMSETrain

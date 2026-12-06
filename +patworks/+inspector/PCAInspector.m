@@ -1,33 +1,63 @@
 classdef PCAInspector < patworks.inspector.internal.ModelInspector
-    %PCAInspector - Inspect fitted PCA models without refitting preprocessing
-    %   OBJ = PCAInspector(MODEL,XTRAIN,YTRAIN) retains a fitted native PCA
-    %   or pipeline and calibration spectra. Optional YTRAIN colors plots.
+    %PCAInspector - Explore a fitted PCA model in linked diagnostic figures
+    %   INSPECTOR = patworks.inspector.PCAInspector(MODEL, XCAL) keeps a fitted
+    %   PCA model (or a Pipeline ending in one) with its calibration spectra
+    %   and, optionally, test and validation spectra; nothing is refitted.
+    %   inspect(INSPECTOR) opens the standard figures (scores, loadings,
+    %   explained variance, Q/T² distances, spectra); createInfluenceExplorer
+    %   and createLatentDiagnosticsPlot open linked views where clicking
+    %   selects samples. Use it to explore a PCA model interactively; use
+    %   patworks.plot.scores and patworks.plot.outlierMap for single figures.
     %
-    %   OBJ = PCAInspector(...,XTest=X,YTest=Y,XVal=XV,YVal=YV,XAxis=A)
-    %   adds external datasets and original feature coordinates. Confidence
-    %   defaults to 0.95. Metadata routes metadata-dependent fitted steps.
-    %   StepNames optionally names the fitted preprocessing prefix.
+    %   Inputs:
+    %       MODEL - fitted PCA, RotatedPCA or SparsePCA, or a fitted Pipeline
+    %               ending in one
+    %       XCAL  - numeric calibration spectra
+    %       YCAL  - optional third input: values used to colour the plots
     %
-    %   PCAInspector functions:
-    %       getScores, getLoadings, getExplainedVarianceRatio - Model arrays
-    %       getLatentScores, getLatentLoadings - Shared latent-model getters
-    %       getLatentExplainedVariance, latentSummary - Variance and limits
-    %       getDataset, getPreprocessedData - Raw and fitted-prefix data
-    %       getPreprocessedXAxis, getPreprocessedMetadata - Feature axes
-    %       summary - Return complete model and variance summary structures
-    %       inspect, inspectSpectra - Create native MATLAB diagnostic figures
-    %       createLatentScoresFigures, createLatentLoadingsFigure - Factors
-    %       createLatentVarianceFigure, createLatentDistanceFigure - Limits
-    %       createInfluenceExplorer - Linked sample/contribution selection
-    %       closeFigures - Close figures owned by this inspector
+    %   Options:
+    %       XTest, YTest - test spectra and their colour values
+    %       XVal, YVal   - validation spectra and their colour values
+    %       XAxis        - one coordinate per raw variable, e.g. wavelengths
+    %       Confidence   - confidence of the T² and Q limits (0.95)
+    %       Metadata     - metadata for the fitted preprocessing (struct())
+    %       StepNames    - names of the preprocessing steps in summaries
+    %   Options of inspect:
+    %       ComponentsScores   - score views: a component, a pair or a cell
+    %       LoadingsComponents - components in the loadings figure ([] = all)
+    %       VarianceThreshold  - line in the variance figure (0.95)
+    %       ColorBy, AnnotateBy - "y", "sample_index" or a vector per sample
+    %       ColorMode          - "continuous" (default) or "categorical"
+    %       PlotConfig         - figure sizes (InspectorPlotConfig)
+    %       Visible            - "on" (default) or "off"
     %
-    %   Components use one-based MATLAB indices. Default sample coordinates
-    %   and missing feature coordinates retain zero-based source values.
-    %   Data/model properties are read-only; caches and figure tracking are
-    %   handle state. Summary returns native structures with PascalCase fields.
+    %   Properties: HotellingT2Limit, QResidualsLimit, Model, Estimator,
+    %   Datasets, NumComponents, NumSamples, XAxis.
     %
-    %   See also PLSInspector, PreprocessingInspector,
-    %       patworks.decomposition.PCA
+    %   Methods (dataset names are "train", "test", "val"):
+    %       inspect, inspectSpectra, closeFigures - standard figure sets
+    %       createLatentScoresFigures, createLatentLoadingsFigure,
+    %       createLatentVarianceFigure, createLatentDistanceFigure - one figure
+    %       createInfluenceExplorer, createLatentDiagnosticsPlot - linked views
+    %       getScores, getLoadings, getExplainedVarianceRatio,
+    %       getPreprocessedData, getPreprocessedXAxis, summary - data
+    %
+    %   Notes:
+    %       The inspector is a handle object; closeFigures closes the figures
+    %       it opened. Guide: docs/DIAGNOSTICS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.decomposition.PCA(NumComponents=3), cal);
+    %       inspector = patworks.inspector.PCAInspector(model, cal.X, cal.Y, XTest=test.X, XAxis=d.Axis);
+    %       info = summary(inspector);
+    %       fprintf("3 PCs explain %.1f%% of the variance\n", info.TotalVariance);
+    %       figures = inspect(inspector, ["train" "test"], Visible="off");
+    %       closeFigures(inspector);
+    %
+    %   See also patworks.inspector.PLSInspector, patworks.plot.scores,
+    %   patworks.plot.outlierMap, patworks.inspector.InspectorPlotConfig
 
     methods
         function obj = PCAInspector(model, XTrain, YTrain, options)

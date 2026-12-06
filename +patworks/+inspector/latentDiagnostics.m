@@ -1,40 +1,54 @@
 function result=latentDiagnostics(model,Xcal,options)
-    %latentDiagnostics - Compute cumulative fitted-component Q and T2 paths
-    %   D = latentDiagnostics(MODEL,XCAL) uses a fitted native PCA, PLS,
-    %   robust PCA/PLS or PCR model and explicit calibration references.
-    %   A fitted Pipeline may supply deterministic row-preserving steps.
-    %   No step or model is fitted. Default Components selects valid paths.
+    %latentDiagnostics - Q and T² of every sample for 1, 2, ..., A model components
+    %   D = patworks.inspector.latentDiagnostics(MODEL, XCAL) returns, for
+    %   each calibration sample, Q and T² computed with the first 1, 2, ..., A
+    %   fitted components of MODEL (no refitting), plus percentile limits
+    %   from the calibration set. Add XTest or XValidation to get the same
+    %   paths for other sets. Use it to see how distances change with the
+    %   number of LVs: a sample whose Q stays high as components are added
+    %   holds variation no component captures. Use patworks.plot.outlierMap
+    %   for one fitted LV count.
     %
-    %   D = latentDiagnostics(...,Components=A,XTest=XT,XValidation=XV)
-    %   retains the distinct positive component indices A in supplied order.
-    %   D.Calibration, Test and Validation contain Q, T2 and T2Increment,
-    %   with samples in rows and requested components in columns. Absent
-    %   external cohorts are empty. Invalid paths have NaN statistics,
-    %   ValidComponents=false and explicit InvalidReasons.
+    %   Inputs:
+    %       MODEL - fitted PCA, PLS, PCR, RobustPCA or RobustPLS, or a fitted
+    %               Pipeline ending in one (rotated and sparse models are not
+    %               supported)
+    %       XCAL  - calibration spectra in raw units (sets the limits)
     %
-    %   Q is the residual sum of squares after the first A fitted factors,
-    %   in original estimator-input units, not independent-component Q.
-    %   PCA uses raw scores/sample eigenvalues even with Whiten=true.
-    %   PLS uses its stored training-score population variances. Robust
-    %   models use their fitted robust score metric without recentering.
-    %   Uncentered PCR uses fitted zero-origin second moments, explicitly
-    %   labelled as a quadratic score distance in Geometry.T2Definition.
+    %   Options:
+    %       XTest, XValidation  - other spectra to evaluate ([] = none)
+    %       Components          - component counts to return ([] = all valid)
+    %       Confidence          - percentile of the calibration values used as
+    %                             QLimit and T2Limit (0.95)
+    %       QLimitMethod, T2LimitMethod - "percentile" (the only method)
+    %       Metadata            - metadata for the fitted preprocessing
+    %       TestMetadata, ValidationMetadata - overlaid on Metadata for XTest
+    %                             and XValidation (struct())
     %
-    %   T2Increment is the change when adding component A to its preceding
-    %   prefix. For correlated scores this is a conditional prefix change,
-    %   not the squared standardized raw coordinate of component A.
-    %   QLimit and T2Limit are calibration-only linear empirical percentiles
-    %   at Confidence (default .95), with no future-coverage guarantee.
-    %   QLimitMethod and T2LimitMethod currently support "percentile" only.
+    %   Result (struct):
+    %       Calibration, Test, Validation - structs with Q, T2 and T2Increment,
+    %                    samples by requested counts (Test/Validation empty if
+    %                    not given)
+    %       Components, ValidComponents, InvalidReasons - the counts returned
+    %       QLimit, T2Limit - calibration percentiles per count
+    %       Kind, ComponentLabel, Geometry, Limits, Confidence, Metadata
     %
-    %   Metadata supplies common preprocessing metadata. TestMetadata and
-    %   ValidationMetadata overlay it for their cohorts. Explicitly align
-    %   row-dependent fields. Transformed calibration metadata is D.Metadata.
-    %   Rotated and sparse sequential paths are unsupported; their existing
-    %   whole-model diagnostics remain distinct interfaces.
+    %   Notes:
+    %       Q is in model-input units after A components. T2Increment is the
+    %       change from adding component A; for correlated scores it is not
+    %       the squared standardized score of component A. The limits are
+    %       descriptive percentiles, not F or Jackson-Mudholkar limits.
+    %       Guide: docs/DIAGNOSTICS.md.
     %
-    %   See also modelContributions, plsInnerRelations,
-    %       patworks.outliers.HotellingT2, patworks.outliers.QResiduals
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=6), cal);
+    %       D = patworks.inspector.latentDiagnostics(model, cal.X, XTest=d.role("test").X);
+    %       disp(table(D.Components(:), median(D.Test.Q).', D.QLimit(:), VariableNames=["LVs" "MedianTestQ" "QLimit"]))
+    %
+    %   See also patworks.inspector.modelContributions, patworks.plot.outlierMap,
+    %   patworks.outliers.QResiduals, patworks.inspector.PLSInspector
     arguments
         model
         Xcal

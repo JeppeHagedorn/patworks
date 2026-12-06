@@ -1,35 +1,52 @@
 function data = plsInnerRelations(model,X,Y,options)
-    %plsInnerRelations - Compute observed-response PLS inner-relation scores
-    %   DATA = plsInnerRelations(MODEL,X,Y) returns component-wise XScores
-    %   and YScores for a fitted continuous PLS model. MODEL may be native
-    %   PLS or a fitted pipeline ending with that native model.
-    %   Y must contain observed responses in their original input units.
+    %plsInnerRelations - X scores against response scores for each PLS latent variable
+    %   DATA = patworks.inspector.plsInnerRelations(MODEL, X, Y) returns, for
+    %   each LV of a fitted PLS model, the X score t and the response score u
+    %   of every sample, computed from the observed responses Y (inner
+    %   relation). Early LVs should show a tight linear t-u relation; curvature
+    %   suggests a nonlinear response and isolated points influential samples.
+    %   Use it for the numbers behind patworks.plot.innerRelation.
     %
-    %   DATA = plsInnerRelations(...,Components=I) selects distinct
-    %   one-based components while retaining every preceding deflation.
-    %   No supplied model or preprocessing step is fitted or modified.
+    %   Inputs:
+    %       MODEL - fitted continuous PLS, or a fitted Pipeline ending in one
+    %       X, Y  - spectra (raw units) and observed responses (not predictions)
     %
-    %   DATA = plsInnerRelations(...,YScoreMode=MODE) uses "deflated"
-    %   (default), "unit-direction", or "projection". The first computes
-    %   u_a = F_(a-1)*q_a/(q_a'*q_a), where F is observed Y after fitted
-    %   scaling and removal of preceding t*q' terms. Unit-direction divides
-    %   by norm(q_a) instead. Projection uses the original response block
-    %   and global response rotations without sequential deflation.
+    %   Options:
+    %       Components - LVs to return, e.g. [1 3] ([] = all); earlier LVs are
+    %                    still deflated
+    %       YScoreMode - how u is computed: "deflated" (default; residual
+    %                    responses after earlier LVs, divided by q'q),
+    %                    "unit-direction" (divided by norm(q)), "direct-scores"
+    %                    (unit-direction u against t scaled to unit calibration
+    %                    norm) or "projection" (global response rotations,
+    %                    no deflation)
+    %       Metadata   - metadata for the fitted preprocessing (struct())
     %
-    %   DATA = plsInnerRelations(...,Metadata=M) forwards metadata through
-    %   a fitted preprocessing prefix. Output Components names the selected
-    %   score columns. ResidualYSSBefore and ResidualYSSAfter hold per-row
-    %   squared response residual norms in fitted response-block units.
+    %   Result (struct):
+    %       XScores, YScores  - N-by-selected t and u
+    %       Components, ValidComponents, InvalidReasons
+    %       ScoreDefinition   - text describing the chosen YScoreMode
+    %       ResponseLoadings, RawResponseLoadings - the q used per LV
+    %       ResidualYSSBefore, ResidualYSSAfter - per-sample squared response
+    %                           residuals before and after each LV
+    %       YScoreMode, NumComponentsTotal, NumTargets,
+    %       RegressionMapRelativeResidual
     %
-    %   ResponseLoadings are effective native regression loadings, also
-    %   retained in RawResponseLoadings. Undefined
-    %   fitted components have NaN response scores, ValidComponents=false
-    %   and explicit InvalidReasons. Regression-loading scaling absorbs
-    %   the inner coefficient, so a calibration slope near one is expected
-    %   by construction and does not establish predictive accuracy.
+    %   Notes:
+    %       With the default "deflated" scores the calibration slope of u on t
+    %       is close to 1 by construction; it is no evidence of good
+    %       prediction. Guide: docs/DIAGNOSTICS.md.
     %
-    %   See also PLSInspector, patworks.plotting.ScoresPlot,
-    %       patworks.regression.PLS
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       R = patworks.inspector.plsInnerRelations(model, cal.X, cal.Y);
+    %       c = corrcoef([R.XScores R.YScores]);
+    %       disp(round(diag(c(1:4, 5:8)).', 3))
+    %
+    %   See also patworks.plot.innerRelation, patworks.inspector.PLSInspector,
+    %   patworks.regression.PLS
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}

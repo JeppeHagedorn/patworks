@@ -1,21 +1,59 @@
 classdef ScreeningInspector < handle
-    %ScreeningInspector - Interactive R2026b explorer for combinatorial PLS screening
-    %   OBJ = ScreeningInspector(RESULT, XTRAIN, YTRAIN, XAxis=A) links a
-    %   Barry Wise / Diviner (RMSECV vs. RMSECV/RMSEC) ratio plot with an
-    %   elite-pool variable-selection consensus profile and live prediction
-    %   & regression-vector inspection for any selected model.
+    %ScreeningInspector - Explore a screenPLS result and pick a model interactively
+    %   INSPECTOR = patworks.inspector.ScreeningInspector(RESULT, XCAL, YCAL)
+    %   keeps a screenPLS result with the calibration data it was run on.
+    %   inspect(INSPECTOR) opens a three-panel dashboard: RMSECV against the
+    %   RMSECV/RMSEC ratio for every screened model, predictions of the
+    %   selected model, and how often each variable is used by the best
+    %   ("sweet spot") models. Clicking a model selects it; fitModel and
+    %   createPLSInspector refit and open it. Use it to choose among screened
+    %   pipelines by eye; use patworks.plot.screening for a static figure.
     %
-    %   ScreeningInspector functions:
-    %       inspect            - Open the 3-panel interactive screening dashboard
-    %       selectModel        - Highlight and preview a specific ModelID
-    %       selectPool         - Update MaxRatio / RMSECVTolerance sweet-spot pool
-    %       fitModel           - Reconstruct and fit the Pipeline for ModelID
-    %       createPLSInspector - Launch a full PLSInspector for ModelID
-    %       summary            - Return screening & sweet-spot summary struct
-    %       closeFigures       - Close figures owned by this inspector
+    %   Inputs:
+    %       RESULT     - struct returned by patworks.modelSelection.screenPLS
+    %       XCAL, YCAL - the numeric calibration spectra and responses used in
+    %                    the screening
     %
-    %   See also patworks.modelSelection.screenPLS,
-    %       patworks.plotting.ScreeningRatioPlot, PLSInspector
+    %   Options:
+    %       MaxRatio        - largest RMSECV/RMSEC ratio in the sweet-spot pool
+    %                         ([] = the screening's setting)
+    %       RMSECVTolerance - pool models within this fraction of the best
+    %                         RMSECV ([] = the screening's setting)
+    %       XAxis           - one coordinate per variable ([] = from RESULT, or
+    %                         1..p)
+    %       XTest, YTest    - test data passed on by createPLSInspector
+    %       Metadata        - metadata used when refitting a model (struct())
+    %   Options of inspect:
+    %       ColorBy - "components" (default), "variables", "r2", "family" or
+    %                 "selection"
+    %       FigSize - [width height] in inches ([13.6 7.8])
+    %       Visible - "on" (default) or "off"
+    %
+    %   Methods:
+    %       inspect             - open the dashboard
+    %       selectModel(ID)     - select a passed model by ModelID
+    %       selectPool          - recompute the pool with new MaxRatio or
+    %                             RMSECVTolerance; returns the pool table
+    %       fitModel(ID)        - refit that pipeline on XCAL, YCAL (cached)
+    %       createPLSInspector  - PLSInspector of the selected model
+    %       summary, closeFigures
+    %
+    %   Properties: SelectedModelID, PoolModelIDs, MaxRatio, RMSECVTolerance,
+    %   ScreeningResult, XTrain, YTrain, XAxis.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       stages = {{[], patworks.preprocessing.SNV()}};
+    %       result = patworks.modelSelection.screenPLS(stages, 1:5, cal.X, cal.Y, NJobs=1);
+    %       inspector = patworks.inspector.ScreeningInspector(result, cal.X, cal.Y, XAxis=d.Axis);
+    %       fig = inspect(inspector, Visible="off");
+    %       info = summary(inspector);
+    %       fprintf("Selected model %d: %s, %d LVs\n", info.SelectedModelID, info.SelectedRecipe, info.SelectedLVs);
+    %       closeFigures(inspector);
+    %
+    %   See also patworks.modelSelection.screenPLS, patworks.plot.screening,
+    %   patworks.inspector.PLSInspector
 
     properties (SetAccess = private)
         ScreeningResult

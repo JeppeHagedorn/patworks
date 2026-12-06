@@ -1,22 +1,47 @@
 function result = modelContributions(model,X,options)
-    %modelContributions - Explain Q and T2 across model-input variables
-    %   DATA = modelContributions(MODEL,X) returns signed QAmplitude and
-    %   T2Amplitude matrices and their elementwise squared Contributions.
-    %   Row sums of the squared contributions give QResiduals/HotellingT2.
-    %   MODEL is a fitted PCA, PLS or compatible preprocessing pipeline.
+    %modelContributions - Split each sample's Q and T² over the model's input variables
+    %   DATA = patworks.inspector.modelContributions(MODEL, X) returns, for
+    %   every sample and model-input variable, the signed residual (Q
+    %   amplitude) and normalized-score amplitude (T² amplitude), and their
+    %   squares, whose row sums are the sample's Q and T². Use it to find
+    %   where in the spectrum an unusual sample differs; use
+    %   patworks.plot.contributions to plot one sample.
     %
-    %   DATA = modelContributions(...,Convention="native") uses original
-    %   estimator-input residual units for Q and the existing native score
-    %   variances for T2, or the full metric for rotated/sparse scores.
-    %   T2 amplitudes use the orthonormal polar loading
-    %   factor; they are not raw nonorthogonal PLS loading reconstructions.
+    %   Inputs:
+    %       MODEL - fitted PCA or PLS (or another model accepted by
+    %               patworks.outliers.QResiduals), or a Pipeline ending in one
+    %       X     - numeric spectra in raw units; the pipeline prefix is applied
     %
-    %   Convention="native" is the supported convention; the retired
-    %   "vendor" option raises patworks:NativeOnly. XAxis and Metadata
-    %   propagate through fitted preprocessing only.
-    %   Undefined retained score variances give NaN T2 with DefinedT2=false.
+    %   Options:
+    %       XAxis      - one coordinate per raw variable; passed through the
+    %                    prefix to DATA.XAxis ([] = 0-based indices)
+    %       Metadata   - metadata for the fitted preprocessing (struct())
+    %       Convention - "native" only; "vendor" is retired and errors
     %
-    %   See also patworks.outliers.QResiduals, patworks.outliers.HotellingT2
+    %   Result (struct):
+    %       QContributions, T2Contributions - N-by-P squared amplitudes
+    %       QAmplitude, T2Amplitude         - N-by-P signed amplitudes
+    %       QResiduals, HotellingT2         - N-by-1 row sums
+    %       XAxis     - model-input axis (after a RangeSelector, the kept window)
+    %       Scores, DefinedT2, ValidComponents, Convention, Units
+    %
+    %   Notes:
+    %       Contributions are in model-input (preprocessed) units. Square the
+    %       signed amplitudes before summing. The T² split uses the orthonormal
+    %       polar factor of the loadings: one well-defined allocation, not a
+    %       unique physical attribution. Guide: docs/DIAGNOSTICS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       C = patworks.inspector.modelContributions(model, test.X, XAxis=d.Axis);
+    %       [~, worst] = max(C.QResiduals);
+    %       [~, where] = max(C.QContributions(worst, :));
+    %       fprintf("Test sample %d: largest Q contribution at %g %s\n", worst, C.XAxis(where), d.AxisUnits);
+    %
+    %   See also patworks.plot.contributions, patworks.outliers.QResiduals,
+    %   patworks.outliers.HotellingT2, patworks.inspector.latentDiagnostics
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}

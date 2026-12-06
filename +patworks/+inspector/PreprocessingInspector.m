@@ -1,38 +1,60 @@
 classdef PreprocessingInspector < handle
-    %PreprocessingInspector - Inspect cumulative fitted preprocessing steps
-    %   OBJ = PreprocessingInspector(PIPELINE,X) stores a fitted pipeline
-    %   and calibration spectra. PCA, PLS, and predictive model steps are
-    %   excluded from preprocessing views. Inspection never refits a step.
+    %PreprocessingInspector - Show the spectra after each step of a fitted pipeline
+    %   INSPECTOR = patworks.inspector.PreprocessingInspector(PIPELINE, XCAL)
+    %   keeps a fitted Pipeline and its calibration spectra; inspect(INSPECTOR)
+    %   opens one figure of the raw spectra and one after each cumulative
+    %   preprocessing step. Model steps (PCA, PLS, any step with predict) are
+    %   left out, and nothing is refitted. Use it to check what each step does
+    %   to your spectra; use patworks.plot.spectra for one figure of one state.
     %
-    %   OBJ = PreprocessingInspector(PIPELINE,X,Y,XTest=XT,YTest=YT,
-    %   XVal=XV,YVal=YV,XAxis=A) also stores external datasets, optional
-    %   responses for coloring, and a spectral axis. Without A, feature
-    %   coordinates start at zero to match the Python inspector.
+    %   Inputs:
+    %       PIPELINE - fitted patworks.Pipeline with at least one
+    %                  preprocessing step
+    %       XCAL     - numeric calibration spectra
+    %       YCAL     - optional third input: values used to colour the spectra
     %
-    %   Metadata=M routes native metadata-dependent preprocessing.
-    %   StepNames=N names the pipeline steps; the default uses lowercase
-    %   class names. Components and selectors retain their fitted state.
+    %   Options:
+    %       XTest, YTest - test spectra and their colour values
+    %       XVal, YVal   - validation spectra and their colour values
+    %       XAxis        - one coordinate per raw variable ([] = 1..p)
+    %       Metadata     - metadata for metadata-dependent steps (struct())
+    %       StepNames    - one name per pipeline step ([] = class names)
+    %   Options of inspect and inspectSpectra:
+    %       ColorBy   - "y" (default), "sample_index", [] or a struct of
+    %                   values per dataset
+    %       ColorMode - "continuous" or "categorical" ("" = automatic)
+    %       XLim      - x-axis limits ([] = full axis)
+    %       FigSize   - [width height] in inches ([12 5])
+    %       Visible   - "on" (default) or "off"
     %
-    %   PreprocessingInspector functions:
-    %       inspect              - Plot raw data and each cumulative step
-    %       inspectSpectra       - Plot raw and fully preprocessed data
-    %       summary              - Return pipeline and dataset information
-    %       closeFigures         - Close figures created by this inspector
-    %       getStepData          - Return cumulative spectra and display axes
-    %       getPreprocessedData  - Return fully preprocessed spectra
-    %       getPreprocessedXAxis - Return the final display axis
+    %   Methods (dataset names are "train", "test", "val"):
+    %       inspect        - raw spectra and each cumulative step
+    %       inspectSpectra - raw and fully preprocessed spectra only
+    %       getStepData    - struct per state: Name, X, XAxis, Metadata
+    %       getPreprocessedData, getPreprocessedXAxis, summary, closeFigures
     %
-    %   PreprocessingInspector properties:
-    %       Pipeline, Model      - Original fitted pipeline value
-    %       Transformer          - Fitted preprocessing prefix
-    %       PreprocessingSteps   - Named fitted preprocessing values
-    %       Datasets             - Stored train, test, and val datasets
-    %       NumFeaturesIn, NumFeatures - Number of raw variables
-    %       NumSamples           - Number of samples per dataset
-    %       XAxis, FeatureNames  - Raw display coordinates
-    %       Metadata             - Native preprocessing metadata
+    %   Properties: Pipeline, PreprocessingSteps (Name, Transformer),
+    %   Transformer (fitted prefix), Datasets, NumFeaturesIn, NumSamples,
+    %   XAxis, Metadata, StepNames.
     %
-    %   See also PCAInspector, PLSInspector, patworks.Pipeline
+    %   Notes:
+    %       After a step that changes the number of variables in another way
+    %       than selecting them, the axis falls back to 0-based indices. The
+    %       inspector is a handle object; closeFigures closes its figures.
+    %       Guide: docs/PREPROCESSING.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       recipe = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol(Window=11, PolyOrder=2), patworks.regression.PLS(NumComponents=4)});
+    %       model = fit(recipe, cal);
+    %       inspector = patworks.inspector.PreprocessingInspector(model, cal.X, cal.Y, XAxis=d.Axis);
+    %       figures = inspect(inspector, Visible="off");
+    %       disp(string(fieldnames(figures)).')
+    %       closeFigures(inspector);
+    %
+    %   See also patworks.plot.spectra, patworks.inspector.PCAInspector,
+    %   patworks.inspector.PLSInspector, patworks.Pipeline
 
     properties (SetAccess = private)
         Pipeline % Original fitted pipeline value
