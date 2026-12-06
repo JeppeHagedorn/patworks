@@ -90,10 +90,15 @@ table(["Slope"; "Bias (mg)"], [card.Slope; card.Bias], [1; 0], [slopeSE; biasSE]
     [abs(card.Slope - 1) > 2*slopeSE; abs(card.Bias) > 2*biasSE], ...
     'VariableNames', ["Statistic", "Value", "Target", "SE", "Flag"])
 fprintf("Reference assay uncertainty: ± %.1f mg\n", d.Info.ReferenceUncertainty);
-%[text] **T² and Q.** Hotelling T² measures how extreme a tablet is *within* the model's LVs; Q is the part of its spectrum the model does not describe. Both 95 % limits are set on the calibration tablets, so about 5 % of calibration tablets fall outside each limit by chance and are not flagged. A test tablet outside a limit is flagged: its prediction is an extrapolation. The outlier map of the test tablets against the calibration limits shows which tablets they are, and its count matches the check.
+%[text] **T² and Q.** Hotelling T² measures how extreme a tablet is *within* the model's LVs; Q is the part of its spectrum the model does not describe. Both 95 % limits are set on the calibration tablets, so about 5 % of tablets from the same population fall outside each limit by chance, test tablets included: about $1 - 0.95^2$ = 9.75 % fall outside either. The report therefore flags the test set only when more tablets are outside than chance explains, P(X ≥ k) < 0.01 for k of n outside (binomial), and lists every tablet outside either way. The outlier map of the test tablets against the calibration limits shows which tablets they are, and its count reproduces the check.
 mapPlot = patworks.plot.outlierMap(model, test, Calibration=cal);
-fprintf("Test tablets outside the T2 (%.3g) or Q (%.3g) limit: %d of %d\n", mapPlot.Info.T2Limit, ...
-    mapPlot.Info.QLimit, nnz(mapPlot.Data.Quadrant ~= "regular"), test.NumSamples);
+numOutside = nnz(mapPlot.Data.Quadrant ~= "regular");
+chanceTail = 1;
+if numOutside > 0
+    chanceTail = betainc(1 - 0.95^2, numOutside, test.NumSamples - numOutside + 1);
+end
+fprintf("Test tablets outside the T2 (%.3g) or Q (%.3g) limit: %d of %d (P = %.2g by chance)\n", ...
+    mapPlot.Info.T2Limit, mapPlot.Info.QLimit, numOutside, test.NumSamples, chanceTail);
 %[text] **Range.** A test reference value outside the calibration range is predicted by extrapolation along the regression line, which the calibration never tested.
 fprintf("Calibration API %.2f-%.2f mg; test tablets outside it: %d\n", min(cal.Y), max(cal.Y), ...
     nnz(test.Y < min(cal.Y) | test.Y > max(cal.Y)));

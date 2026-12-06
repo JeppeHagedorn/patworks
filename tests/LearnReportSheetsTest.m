@@ -120,8 +120,15 @@ classdef LearnReportSheetsTest < matlab.unittest.TestCase
             testCase.verifyEqual(slopeFlagged, abs(metrics.Slope - 1) > 2 * w.slopeSE);
             testCase.verifyEqual(biasFlagged, abs(metrics.Bias) > 2 * w.biasSE);
             outsideTest = nnz(w.mapPlot.Data.Quadrant ~= "regular");
+            numTest = w.test.NumSamples;
+            chance = 1;   % P(X >= k), X ~ Binomial(n, 1 - 0.95^2): the report's rule
+            if outsideTest > 0
+                chance = 1 - sum(arrayfun(@(j) exp(gammaln(numTest + 1) - gammaln(j + 1) - ...
+                    gammaln(numTest - j + 1) + j*log(1 - 0.95^2) + (numTest - j)*log(0.95^2)), ...
+                    0:outsideTest - 1));
+            end
             testCase.verifyEqual(any(contains(checks, "**Flag:**") & contains(checks, "test samples are outside")), ...
-                outsideTest > 0);
+                chance < 0.01);
             testCase.verifyEqual(metrics.NumFlags, nnz(contains(checks, "**Flag:**")));
 
             % The one-page summary.
