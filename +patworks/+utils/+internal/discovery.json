@@ -481,6 +481,15 @@
   ],
   "nativeCompanions": [
     {
+      "name": "Autoencoder",
+      "matlab": "patworks.decomposition.Autoencoder",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
       "name": "BatchMonitor",
       "matlab": "patworks.monitoring.BatchMonitor",
       "types": [
@@ -520,6 +529,24 @@
     {
       "name": "CLS",
       "matlab": "patworks.regression.CLS",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "CNN1D",
+      "matlab": "patworks.classification.CNN1D",
+      "types": [
+        "classifier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "CNN1D",
+      "matlab": "patworks.regression.CNN1D",
       "types": [
         "regressor"
       ],
@@ -752,6 +779,24 @@
       "types": [
         "transformer",
         "selector"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MLP",
+      "matlab": "patworks.classification.MLP",
+      "types": [
+        "classifier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "MLP",
+      "matlab": "patworks.regression.MLP",
+      "types": [
+        "regressor"
       ],
       "requiredProducts": [],
       "discoveryScope": "native-companion"

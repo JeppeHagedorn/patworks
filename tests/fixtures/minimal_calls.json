@@ -1173,6 +1173,36 @@
       "dummy": false
     },
     {
+      "name": "patworks.regression.MLP",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.classification.MLP",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.CNN1D",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.classification.CNN1D",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.decomposition.Autoencoder",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.outliers.OneClassSVM",
       "args": [],
       "extra": [],
