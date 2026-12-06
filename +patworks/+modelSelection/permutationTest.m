@@ -55,7 +55,9 @@ function result = permutationTest(workflow, X, y, options)
     %       defaulted to "maximize" (pass it for a numeric higher-is-better
     %       statistic). The smallest p-value possible is 1 / (1 +
     %       NumPermutations) (0.01 with 99). Replicates of one specimen must
-    %       share a Groups label.
+    %       share a Groups label. A WORKFLOW made by plsCVWorkflow is
+    %       evaluated from per-fold Gram matrices (batched PLS1, serial;
+    %       the same statistics to round-off; docs/PERFORMANCE.md).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -66,7 +68,7 @@ function result = permutationTest(workflow, X, y, options)
     %           NumPermutations=99, NJobs=1);
     %       patworks.plot.permutation(result, StatisticLabel="RMSECV");
     %
-    %   See also crossValidate, nestedValidate, patworks.plot.permutation
+    %   See also crossValidate, nestedValidate, plsCVWorkflow, patworks.plot.permutation
 
     arguments
         workflow (1,1) {mustBeA(workflow, 'function_handle')}

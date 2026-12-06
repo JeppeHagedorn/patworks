@@ -34,7 +34,9 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
     %       Constant wavelengths are never kept. A nonzero coefficient that never
     %       varies scores Inf. No artificial noise variables are added. An empty
     %       selection raises patworks:featureSelection:MonteCarloEmpty.
-    %       MATLAB's global random stream is not used.
+    %       MATLAB's global random stream is not used. With one response all
+    %       subsets are solved in one batched PLS1 run (docs/PERFORMANCE.md),
+    %       equal to per-subset fits to round-off.
     %       Guide: docs/MODEL_SELECTION.md.
     %
     %   Example:

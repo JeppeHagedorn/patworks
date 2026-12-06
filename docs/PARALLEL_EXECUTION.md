@@ -41,6 +41,11 @@ The following model-selection APIs default to `NJobs="auto"`:
 | Positive integer greater than one | Request parallel execution with this task limit before resource bounds. |
 | Negative integer | Request `max(1, availableCPUs + 1 + NJobs)` workers; `-1` requests all available CPUs before other bounds. |
 
+When a call takes the batched PLS1 engine (plain PLS1 resampling:
+[PERFORMANCE.md](PERFORMANCE.md#batched-pls1-resampling)), it runs serially
+on the client whatever `NJobs` says, because its matrix products already use
+every core; `Execution.Reason` is then `"batched-pls1"`.
+
 Zero, fractional values, logical values and other text are invalid. Forced
 requests require PCT unless a single task, an enclosing serial scope or worker
 context already makes concurrency unnecessary. Single-worker plans also

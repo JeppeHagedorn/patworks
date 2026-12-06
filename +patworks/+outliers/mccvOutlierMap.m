@@ -43,7 +43,9 @@ function result = mccvOutlierMap(template, X, y, options)
     %
     %   Notes:
     %       A split whose fit fails is skipped without a warning; samples left
-    %       out fewer than twice are never flagged (check TestCount).
+    %       out fewer than twice are never flagged (check TestCount). A plain
+    %       PLS (with row-wise stateless steps) solves all splits in one
+    %       batched run (serial; docs/PERFORMANCE.md).
     %       Guide: docs/DIAGNOSTICS.md.
     %       NumIterations= is a deprecated alias of NumResamples= (warns once per session).
     %       TrainFraction= is a deprecated alias of SampleFraction= (warns once per session).

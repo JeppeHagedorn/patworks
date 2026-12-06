@@ -65,7 +65,9 @@ function result = intervalPLSSearch(X, y, options)
     %       Preprocessing is fitted on the full spectrum, then the window is
     %       cut, so derivatives see the neighbouring variables. BestScore is
     %       optimistic after choosing among many windows; use nestedValidate for
-    %       an honest error.
+    %       an honest error. With one response and a plain PLS every window
+    %       reuses per-fold Gram matrices (batched PLS1, serial; equal to
+    %       per-fold fits to round-off; docs/PERFORMANCE.md).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");

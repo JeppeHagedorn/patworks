@@ -75,6 +75,8 @@ function result = multiIntervalPLSSearch(X, y, options)
     %       combination; "exhaustive" grows fast with the number of windows.
     %       BestScore is a training-CV result of a large search and therefore
     %       optimistic: validate the whole search with nestedValidate.
+    %       With one response and a plain PLS every subset reuses per-fold
+    %       Gram matrices (batched PLS1, serial; docs/PERFORMANCE.md).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");

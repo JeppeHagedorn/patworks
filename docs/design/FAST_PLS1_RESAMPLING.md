@@ -304,5 +304,104 @@ These live in an ephemeral session and are attached alongside this document; the
 - Björck & Indahl, Fast and stable partial least squares modelling, J. Chemometrics 31 (2017), doi:10.1002/cem.2898
 - Barros & Rutledge, Principal components transform-partial least squares, Chemom. Intell. Lab. Syst. (2004), doi:10.1016/j.chemolab.2004.03.007 (abstract only was read)
 - Dayal & MacGregor, Improved PLS algorithms, J. Chemometrics 11 (1997)
-'''
-open("
+
+---
+
+## 10. Integration status (2026-12-06)
+
+All seven steps of section 6 are wired; nothing has been run in MATLAB yet
+(the cloud session has none), so every statement below waits for the CI run
+of `tests/FastPLS1EngineTest.m` and `tests/FastPLS1IntegrationTest.m`, and
+every speed figure for `tools/benchmarkFastPLS1.m` on the owner's machine.
+
+### What was built
+
+| Piece | File | Notes |
+|---|---|---|
+| Batched Lanczos | `+patworks/+regression/+internal/lanczosPLS1.m` | Section 2.2 reference, twice reorthogonalised, Cholesky recurrence; adds fitIKPLS's stopping rules and a "doubtful" flag (below) and optionally returns the Krylov basis |
+| Engine A | `+patworks/+regression/+internal/resamplePLS1.m` | weight matrix, chunks of 128 resamples, lossless QR compression when p > n and no per-resample column factor, column mask, `Scale`, per-resample Y, predictions of all rows and of query rows, weights/loadings/VIP |
+| Engine B | `+patworks/+regression/+internal/FoldGram.m` | value class: `fromSplits` (downdating for complement splits, direct Grams otherwise), `fromFolds` (per-fold cached data), `setResponse`, `solve`, `press`; responses chunked to bound the basis at about 64 MB |
+| Guards | `+patworks/+regression/+internal/fastPLS1Template.m`, `+patworks/+modelSelection/+internal/isStatelessPrefix.m` | one place for the section 6.3 checks |
+| Escape hatch | `+patworks/+internal/fastPLS1.m` | `scope = fastPLS1("off")` (restored when cleared), session-wide without output, `PATWORKS_FAST_PLS1=off` |
+
+### Call sites
+
+| Step | Call site | Wired as | Not taken for |
+|---|---|---|---|
+| 2 | `MCUVESelector` | all draws first (same `sampleUnitRows` calls), engine A with the per-draw `varying` mask, errors re-raised in draw order | multi-column Y |
+| 2 | `outliers.mccvOutlierMap` | splits drawn by the same `mcStreams` substreams, engine A with the per-split component count `fitIKPLS` would use; Pipelines with stateless prefixes too | other templates |
+| 3 | `bootstrapPLS` (`runLatentBootstrap`, `bootstrapReplicateTask`) | engine A per chunk of 64 replicates; coefficients, VIP, X weights and X loadings, OOB and `QueryX` predictions; jackknife draws the same way; wild bootstrap with one response per replicate; alignment, pruning and interval code unchanged (`bootstrapReplicateTask` takes the precomputed values) | `Quantities` with `"scores"`, `Alignment="procrustes"` with `ProcrustesMode` `"scores"`/`"both"`, PCA |
+| 4 | `componentPathTask` / `componentPathSearch` | engine A over all folds of a candidate (LOO, repeated K-fold, any splits); row-wise stateless prefixes applied once | prefixes that learn (MSC, scaling, ...), PLS-DA, multi-response |
+| 5 | `CARSSelector` `subsetRMSECV` | one `FoldGram` (with held-out Grams) for all rounds; PRESS as the quadratic form | fold Grams above 512 MiB (then the existing loop) |
+| 5 | `intervalPLSSearch`, `multiIntervalPLSSearch` | `intervalFoldGrams`: downdated Grams for interval cutting only, `fromFolds` Grams from `precomputeIntervalFolds`' cache when preprocessing is fitted per fold; predictions from the cached test rows; multi-interval builds them once for all stages | settings whose cache failed, total Grams above 512 MiB (interval-only cutting then uses engine A per interval) |
+| 6 | `permutationTest` + new `modelSelection.plsCVWorkflow` | `plsCVWorkflow` returns `@(X, y) evaluatePLSCVWorkflow(spec, X, y)` (a `crossValidate`); `permutationTest` recognises it through `functions(workflow)`, draws all row orders with the same `generateRows`/`Permutations` code, scores all shuffled responses from PRESS (engine B; engine A with replicated columns when the Grams would exceed 512 MiB); a shuffle that leaves Y unchanged gets exactly the observed statistic | wrapped workflows, multi-response or label Y |
+| 7 | `nestedValidate` | **not special-cased.** The search is an opaque `@(X, y, inner, context)` closure; recognising "plsPathSearch on a plain PLS" would mean parsing the closure's text and captured variables, which is fragile and would silently change which code runs for a user-written search. The gain arrives through `componentPathTask`: each inner `plsPathSearch` batches its folds (also on parallel workers, where it runs single-threaded). | |
+
+### Decisions and deviations from the hand-over
+
+- **Scale=true** (section 5 left it open). Engine A: per resample the
+  weighted sample SD `sqrt((sum(w z.^2) - n_w zbar.^2) / (n_w - 1))` with
+  `n_w = sum(w)`: bootstrap counts act as frequency weights, so the SD is
+  exactly `std` of the replicated rows, as `PLS(Scale=true)` computes it
+  (`preparePLSBlocks`: `std(X, 0, 1)`, SDs `<= eps` set to 1). The operator
+  becomes `D_r^-1 G_r D_r^-1` with `D_r = diag(sd_r)`. Entries whose one-pass
+  variance lost more than six digits (a column nearly constant within the
+  resample) are recomputed with two passes over the rows, so the `<= eps`
+  test sees the same value as `std`. Scaling does not commute with the
+  QR compression, so `Scale=true` (and any column mask) skips compression.
+  The response SD is only needed for the stopping rules (PLS1 coefficients
+  in original units do not depend on it). Engine B: the fold's training SD
+  (computed directly with `std` on the fold's training rows) scales the
+  training Gram matrix and X'y, `D^-1 Gt D^-1` (Engström and Jensen 2025);
+  PRESS uses the unscaled coefficients `D^-1 b`.
+- **Stability.** `lanczosPLS1` reproduces fitIKPLS's two stopping rules from
+  Lanczos quantities: `||X'y_deflated||` before component a is
+  `beta_(a-1) |g_(a-1)| / d_(a-1)` and the score norm `t_a't_a` is the
+  Cholesky pivot `d_a^2`. `Stable` is the count fitIKPLS would accept;
+  `Doubtful` marks any problem with one of the two ratios within 1e4 of its
+  limit or a Lanczos breakdown before A. Callers use the batched result only
+  when `~Doubtful` and `Stable` covers the components they need, and refit
+  everything else with the existing code. So `MaxStableComponents`,
+  `UnstableComponents`, `MonteCarloRank`, `RankDeficient` and the padding of
+  unstable paths come from the existing code by construction; the price is
+  that near-deficient resamples are not accelerated.
+- **Latent quantities.** fitIKPLS's weights are `w_a = (-1)^(a-1) v_a` and its
+  loadings reduce to `(-1)^(a-1) (v_a + (e_a/d_a) v_(a+1))` (three-term
+  recurrence with `T = L L'`); VIP uses `t_a't_a = d_a^2` and
+  `q_a = ||X'y_(a-1)|| / d_a^2`. Verified in NumPy against a deflation NIPALS
+  to 2e-14 before writing the MATLAB. Scores are not reconstructed.
+- **Algorithm 2, SIMPLS, DSPLS, DType single** take the existing path (the
+  hand-over saw 5e-7 differences for IKPLS algorithm 2 on narrow intervals,
+  above the 1e-8 acceptance tolerance).
+- **MSC** always takes the existing path, as decided; no approximate mode.
+- **Parallelism.** A call site that takes the batched path plans itself
+  serially (`Execution.Reason = "batched-pls1"`), whatever `NJobs` says.
+  Path searches decide before planning: each candidate's prefix is built
+  once ("probe") under fold 1's seeded stream; fold 1 reuses the probe and
+  the stream state after it, so factory calls and random draws are
+  unchanged. If some candidates are not stateless the usual plan stands and
+  the batched path is used only when that plan is serial.
+- **Work counters.** `plsPathSearch` counts a row-wise stateless recipe once
+  in `Work.PreprocessingFitCalls` (it is fitted once); `PLSFitCalls` still
+  counts one per fold. `PLSPathSearchTest` was updated accordingly;
+  `ParallelPathSearchTest` and `ParallelSearchTest` switch the engine off
+  because they compare serial and parfor scheduling of the exact fits.
+- **Batching threshold.** The prototype switched engine B between one
+  batched Lanczos run over all folds (|J|·M ≤ 300) and a per-fold loop. The
+  MATLAB version always batches with `pagemtimes` over the folds; measure
+  with `benchmarkFastPLS1` before adding the switch.
+- **Not done:** the linear-filter Gram transform `D'GD` (measured not faster
+  at n ≈ 650), `selectionStability` (selectors are opaque), MSC folded into
+  the operator.
+
+### Risks that need MATLAB
+
+- Round-off on near ties: the selected window, CARS round or component count
+  could flip where two candidates differ by less than about 1e-10; the
+  integration tests check identical selections on the bundled studies only.
+- `functions()` on an anonymous handle is documented for debugging; if a
+  future release changes its fields, `permutationTest` silently takes the
+  exact path (correct, slower).
+- Identical columns: MC-UVE ranks exact ties by column order; the batched
+  BLAS products should give bitwise-equal values for identical columns, but
+  this is not guaranteed by BLAS.

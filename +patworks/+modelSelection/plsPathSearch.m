@@ -71,7 +71,10 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %       is a fraction of the best RMSECV, while ScoreTolerance here is an
     %       absolute difference. LV counts larger than a training fold allows
     %       are recorded as failed. BestScore is optimistic; use nestedValidate
-    %       for an honest error of the whole selection. See
+    %       for an honest error of the whole selection. With one response, a
+    %       plain PLS and no or row-wise stateless preprocessing, all folds of
+    %       a recipe are solved in one batched run (serial; equal to per-fold
+    %       fits to round-off; docs/PERFORMANCE.md). See
     %       docs/MODEL_SELECTION.md.
     %
     %   Example:

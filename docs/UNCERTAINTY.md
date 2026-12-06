@@ -173,6 +173,27 @@ tests a different, optimistic procedure.
 - All response columns move together. Each evaluation starts from the same
   temporary seed; the caller's global RNG is restored.
 
+### A fast permutation test for a plain PLS
+
+For a PLS model with a fixed number of LVs and no fitted preprocessing,
+build the workflow with `plsCVWorkflow` instead of an anonymous function:
+
+```matlab
+workflow = patworks.modelSelection.plsCVWorkflow(NumComponents=3, FoldIDs=folds);
+perm = patworks.modelSelection.permutationTest(workflow, cal, NumPermutations=999);
+```
+
+`workflow(X, y)` is an ordinary `crossValidate` of
+`PLS(NumComponents=3)` (options `Scale`, `Scoring` = `"rmse"`, `"mse"` or
+`"r2"`, `Aggregation`), so it works anywhere a workflow does.
+`permutationTest` recognises it and computes every shuffled RMSECV from
+per-fold Gram matrices instead of refitting (about 10x faster in the
+prototype; see [PERFORMANCE.md](PERFORMANCE.md#batched-pls1-resampling)).
+The row orders, `ExchangeabilityBlocks`, `Groups`, a supplied `Permutations`
+matrix and the p-value are the same as with the exact workflow. Wrapping it
+in another function (`@(X, y) workflow(X, y)`) hides it and gives the exact,
+slower path.
+
 ## Compare two models fairly
 
 ```matlab

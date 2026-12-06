@@ -64,6 +64,9 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %       rows are replicates. Pointwise intervals are not simultaneous: across
     %       hundreds of variables some exclude zero by chance; use the
     %       simultaneous bands for that question. See docs/UNCERTAINTY.md.
+    %       With one response, a plain PLS and no Scores (or Procrustes on
+    %       scores), all replicates are solved in one batched PLS1 run
+    %       (serial; equal to refits to round-off; docs/PERFORMANCE.md).
     %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:

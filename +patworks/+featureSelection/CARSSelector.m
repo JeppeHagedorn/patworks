@@ -47,6 +47,8 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
     %       Wavelengths are drawn with replacement, so a round can keep fewer
     %       than its target. One response only. MATLAB's global random
     %       stream is not used.
+    %       The round RMSECVs share per-fold Gram matrices (batched PLS1,
+    %       docs/PERFORMANCE.md); results equal per-fold fits to round-off.
     %       Li, Liang, Xu and Cao (2009), Anal. Chim. Acta 648, 77-84.
     %       Guide: docs/MODEL_SELECTION.md.
     %

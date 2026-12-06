@@ -29,6 +29,79 @@ separately: they scale differently. The benchmark scripts in `tools/`
 `benchmarkPython.py` and others; see [tools/README.md](../tools/README.md))
 reproduce the tables below.
 
+## Batched PLS1 resampling
+
+Loops that refit one PLS1 model hundreds of times (Monte Carlo
+subsampling, bootstrap, leave-one-out and repeated K-fold CV, interval
+searches, permutation tests) solve all their models at once instead. PLS1
+with *a* components is the *a*-th Lanczos (Krylov) solution of X'X b = X'y
+started at X'y, so many such problems run as one batched Lanczos iteration
+with twice-repeated reorthogonalisation; results agree with refitting to
+round-off (tested to 1e-8 relative on predictions and RMSECV, 1e-6 on
+coefficients, identical selections). Two engines, both exact:
+
+- **Engine A, weight matrix** (`resamplePLS1`): every resample is a column
+  of row weights (bootstrap counts, 1/0 for a training set), with its own
+  centring and, for `Scale=true`, its own sample SD over the replicated rows
+  (denominator sum(w) − 1, SDs ≤ eps set to 1, exactly as `PLS`). Rows are
+  never copied and no Gram matrix is formed. When p > n and no per-resample
+  scaling or column mask is needed, X is first compressed losslessly by an
+  orthonormal QR basis (scaling does not commute with that basis, so
+  `Scale=true` runs uncompressed).
+- **Engine B, fold Gram matrices** (`FoldGram`): one pass over X gives every
+  fold's training and held-out Gram matrices, centred with the fold's
+  training mean; any column subset, response or number of components then
+  costs nothing that depends on n. `Scale=true` uses D⁻¹GD⁻¹ with the fold's
+  training SD (Engström and Jensen 2025). Memory is F·p² doubles per matrix
+  set; above 512 MiB the call falls back to engine A or the exact path.
+
+| Call site | What is batched | Engine |
+| --- | --- | --- |
+| `MCUVESelector` | all subsets; constant columns of a draw are masked | A |
+| `outliers.mccvOutlierMap` | all Monte Carlo splits | A |
+| `bootstrapPLS` | replicates and jackknife: coefficients, VIP, X weights and loadings (from the Lanczos basis), out-of-bag and `QueryX` predictions | A |
+| `plsPathSearch` (and the path searches built on it) | all folds of a candidate, e.g. leave-one-out or repeated K-fold | A |
+| `intervalPLSSearch`, `multiIntervalPLSSearch` | every interval and fold; per-fold Gram matrices from the cached fold data when preprocessing is fitted per fold | B |
+| `CARSSelector` | the RMSECV of every round's subset (the sampling rounds stay sequential) | B |
+| `permutationTest` with `plsCVWorkflow` | every shuffled response | B |
+
+**Guards.** The batched path is taken only for one response, double
+precision, a `patworks.regression.PLS` with `Algorithm=1` (the default) and
+`MissingX="error"`, finite data, and no fitted preprocessing ahead of the
+PLS. Row-wise stateless steps (SNV, Savitzky–Golay, baselines, range
+selection: the steps `screenPLS` hoists across folds) are applied once to all
+rows. MSC, scaling, OSC, selectors and every other fitted step keep the
+existing path; so do PLS2, `DType="single"`, `Algorithm=2`, SIMPLS/DSPLS,
+PLS-DA, bootstrap scores and Procrustes alignment on scores. A resample whose
+data run out of rank, or come within a factor 10⁴ of `fitIKPLS`'s stability
+limits, is refitted exactly, so `MaxStableComponents`, the
+`UnstableComponents` warning and errors such as `MonteCarloRank` behave as
+before. Random draws are made with the same stream calls in the same order
+as before; the same `Seed` gives the same rows. The batched path runs
+serially on the client (its matrix products are multithreaded): the result's
+`Execution.Reason` is `"batched-pls1"` and `NJobs` does not start a pool.
+Inside an outer parallel loop (`nestedValidate` folds on workers) it runs on
+each worker as well. `nestedValidate` itself is not batched: its search is an
+opaque callback, so the gain arrives through the inner `plsPathSearch`.
+
+**Switching it off.** `scope = patworks.internal.fastPLS1("off")` restores
+the per-resample fits until `scope` is cleared;
+`patworks.internal.fastPLS1("off")` without an output switches them off
+for the session, and the environment variable `PATWORKS_FAST_PLS1=off`
+sets the initial state (also on process workers).
+
+**Speed.** The prototype measured, in NumPy on four cores, 5x for
+leave-one-out and 50x repeated 10-fold CV with 20 LVs on the tablets
+(655×650), 11–36x for 1000 bootstrap replicates on tablets, glucose, beer and
+corn, 2–3x for interval and synergy searches and 10x for 1000 permutations of
+a full CV (design hand-over,
+[design/FAST_PLS1_RESAMPLING.md](design/FAST_PLS1_RESAMPLING.md)). These
+figures are indicative only until measured in MATLAB:
+`tools/benchmarkFastPLS1.m` times every call site with the engine on and
+off on the bundled studies and prints the speed-up and the largest relative
+difference. A single 5- or 10-fold CV gains little; the gain grows with the
+number of resamples.
+
 ## Cross-Platform Benchmark (`PATworks v0.18.0` R2026b vs Python `chemotools 0.5.0` / `scikit-learn 1.9.1`)
 
 Post-refactor 3-way performance and IEEE-754 numerical parity benchmark measured on 02 December 2026 across 86 matched `PATworks` vs Python workloads.

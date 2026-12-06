@@ -368,6 +368,17 @@ nor prediction accuracy.
 - **Parallel execution** follows `NJobs` (default `"auto"`); results do not
   depend on the number of workers. See
   [PARALLEL_EXECUTION.md](PARALLEL_EXECUTION.md).
+- **Batched PLS1.** For one response and a plain PLS (`Algorithm=1`,
+  double), `plsPathSearch` solves all folds of a recipe at once when the
+  recipe is empty or row-wise stateless (SNV, Savitzky–Golay, baselines,
+  range selection: applied once to all rows); `intervalPLSSearch` and
+  `multiIntervalPLSSearch` reuse per-fold Gram matrices for every interval;
+  `CARSSelector` uses them for its round RMSECV and `MCUVESelector` batches
+  its subsets. Results agree with the per-fold fits to round-off; MSC,
+  scaling steps and other fitted preprocessing keep the per-fold fits.
+  `Work.PreprocessingFitCalls` counts a row-wise recipe once. A permutation
+  test of a plain PLS is fastest with `plsCVWorkflow`. See
+  [PERFORMANCE.md](PERFORMANCE.md#batched-pls1-resampling).
 
 ## References
 

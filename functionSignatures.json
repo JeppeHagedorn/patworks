@@ -1851,6 +1851,16 @@
       {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
     ]
   },
+  "patworks.modelSelection.plsCVWorkflow": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Splits", "kind": "namevalue"},
+      {"name": "FoldIDs", "kind": "namevalue"},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Scoring", "kind": "namevalue", "type": [["choices={'rmse','mse','r2'}"]]},
+      {"name": "Aggregation", "kind": "namevalue", "type": [["choices={'pooled','mean-fold'}"]]}
+    ]
+  },
   "patworks.modelSelection.selectionStability": {
     "inputs": [
       {"name": "selector", "kind": "required", "type": ["function_handle"]},

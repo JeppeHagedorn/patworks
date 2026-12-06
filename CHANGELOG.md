@@ -5,6 +5,27 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Batched PLS1 resampling engines: loops that refit one PLS1 model many
+  times now solve all models in one Lanczos (Krylov) run with exact
+  per-resample centring and scaling, agreeing with the refits to round-off.
+  A weight-matrix engine serves `MCUVESelector`, `outliers.mccvOutlierMap`,
+  `bootstrapPLS` (coefficients, VIP, X weights and loadings, out-of-bag and
+  query predictions; jackknife) and the fold loop of `plsPathSearch`
+  (leave-one-out, repeated K-fold); per-fold Gram matrices serve
+  `intervalPLSSearch`, `multiIntervalPLSSearch`, the RMSECV of
+  `CARSSelector` and `permutationTest`. Taken only for one response, double
+  data, `PLS` with `Algorithm=1` and no fitted preprocessing ahead of it
+  (row-wise stateless steps are applied once); resamples near a rank or
+  stability limit are refitted exactly. `patworks.internal.fastPLS1("off")`
+  (or `PATWORKS_FAST_PLS1=off`) restores the per-resample fits;
+  `tools/benchmarkFastPLS1.m` times both. See
+  [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md#batched-pls1-resampling) and
+  [`docs/design/FAST_PLS1_RESAMPLING.md`](docs/design/FAST_PLS1_RESAMPLING.md).
+- `modelSelection.plsCVWorkflow(NumComponents=A, Splits=S)`: a
+  cross-validation workflow of a plain PLS (`Scale`, `Scoring` rmse/mse/r2,
+  `Aggregation`) that works as any `@(X, Y)` workflow and that
+  `permutationTest` evaluates from per-fold Gram matrices (same row orders,
+  `ExchangeabilityBlocks`, `Groups` and `Permutations`, same p-value).
 - Three loading views in `patworks.plot` (see the "Loadings: line, heatmap,
   biplot or correlation loadings?" table in [`docs/PLOTTING.md`](docs/PLOTTING.md)):
   - `plot.biplot(model, d)`: scores and X loadings of two components in one
@@ -184,6 +205,13 @@ All notable changes to **PATworks** are documented in this file.
   identities, not one metadata column).
 
 ### Changed
+- When the batched PLS1 engine runs, `MCUVESelector`, `mccvOutlierMap`,
+  `bootstrapPLS`, the path and interval searches and `permutationTest` run
+  serially on the client (multithreaded matrix products) whatever `NJobs`
+  says; `Execution.Reason` is `"batched-pls1"`. `plsPathSearch` counts a
+  row-wise stateless recipe (e.g. SNV) once in `Work.PreprocessingFitCalls`
+  instead of once per fold. Results agree with the earlier per-resample fits
+  to round-off (1e-8 relative on predictions and RMSECV in the tests).
 - Stricter option checks found by the new generated option tests:
   `ScreeningInspector` (`XTest`, `YTest`, `Axis` size, `MaxRatio`,
   `RMSECVTolerance`), `ScreeningRatioPlot` (`MaxRatio`, `RMSECVLimit`,

@@ -1035,6 +1035,15 @@
       "note": "the workflow is a stub; every generated value is rejected by the arguments block"
     },
     {
+      "name": "patworks.modelSelection.plsCVWorkflow",
+      "args": [],
+      "extra": [
+        "FoldIDs",
+        "mod((0:23).', 4) + 1"
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.modelSelection.selectionStability",
       "args": [
         "@(X, y) true(1, size(X, 2))",
