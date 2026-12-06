@@ -20,6 +20,21 @@ classdef ScatterTest < matlab.unittest.TestCase
                 'patworks:preprocessing:FlatSpectrum');
         end
 
+        function snvRejectsASingleVariable(testCase)
+            % One variable has no spread: every output would be NaN.
+            testCase.verifyError(@() fit(patworks.preprocessing.SNV(), [1; 2; 3]), ...
+                'patworks:preprocessing:TooFewFeatures');
+        end
+
+        function rangeNormalizerRejectsASingleVariableAndWarnsWhenFlat(testCase)
+            testCase.verifyError(@() fit(patworks.preprocessing.RangeNormalizer(), [1; 2; 3]), ...
+                'patworks:preprocessing:TooFewFeatures');
+            maximumOnly = fit(patworks.preprocessing.RangeNormalizer(UseMin=false), [1; 2; 3]);
+            testCase.verifyEqual(transform(maximumOnly, [2; 4]), [1; 1], AbsTol=1e-15);
+            fitted = fit(patworks.preprocessing.RangeNormalizer(), [1 2 3; 2 3 5]);
+            testCase.verifyWarning(@() transform(fitted, [4 4 4]), 'patworks:preprocessing:FlatSpectrum');
+        end
+
         function mscReusesTrainingReference(testCase)
             reference = [1 2 4 8];
             X = [reference; 3 * reference + 2];

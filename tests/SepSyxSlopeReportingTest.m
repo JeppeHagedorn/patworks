@@ -131,6 +131,9 @@ classdef SepSyxSlopeReportingTest < matlab.unittest.TestCase
             bcr = patworks.regression.BiasCorrectedRegressor(plsModel).fit(X, y);
             dBCR = bcr.diagnostics(X, y);
             verifyMetricsStruct(testCase, dBCR.Metrics, y, dBCR.Predictions);
+            % A row of references is one response, as in the other regressors.
+            bcrRow = fit(patworks.regression.BiasCorrectedRegressor(plsModel), X, y.');
+            testCase.verifyEqual(predict(bcrRow, X), predict(bcr, X), AbsTol=1e-12);
 
             % SBC
             Xnoise = 0.05 * randn(stream, 12, p);

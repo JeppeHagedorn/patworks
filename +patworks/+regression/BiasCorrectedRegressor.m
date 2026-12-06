@@ -116,6 +116,9 @@ classdef BiasCorrectedRegressor
             mustBeReal(Y);
             mustBeFinite(Y);
             X = patworks.internal.matrix(X);
+            if isvector(Y) && numel(Y) == size(X, 1)
+                Y = Y(:);   % a row of references, one per sample, as in the other regressors
+            end
             Y = patworks.internal.matrix(Y);
             if options.Input == "predictors"
                 prediction = predict(obj.Model, X, Metadata=options.Metadata);
