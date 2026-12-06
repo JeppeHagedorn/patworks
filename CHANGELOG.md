@@ -5,6 +5,33 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Consistent API names (docs/design/API_AUDIT.md). Searches and CV:
+  `gridSearch`, `plsPathSearch`, `plsdaPathSearch` and `intervalPLSSearch`
+  take `Seed` (default 2300, as `crossValidate`; fold *k* runs with the global
+  stream seeded `Seed+k-1`; default results are unchanged); every CV and
+  search result, and the bootstrap results, echo `Seed`. `screenPLS` returns
+  `Results`, `BestIndex`, `BestScore`, `BestNumComponents`, `Scoring` and
+  `Direction` like the other searches (`Models`/`BestModelID` stay).
+  `bootstrapPLS`/`bootstrapPCA` add `Seconds`, `OutOfBagPredictions` and a
+  top-level `Execution.Method/Backend/Concurrency/NJobsRequested`.
+  `nestedValidate` accepts `Splits=` as well as `OuterSplits=`; `makeSplits`
+  accepts `Classes=` for `Labels=`; `SpectralData` accepts `SampleIDs=` for
+  `SampleID=`. Path and interval searches accept `Aggregation="auto"` and
+  `Scoring="auto"` (now their spelled defaults; same results). Metric names
+  accept `"balanced-accuracy"`. Every `Visible` option accepts `true`/`false`
+  and `matlab.lang.OnOffSwitchState`. `plot.blandAltman`, `intervals`,
+  `residuals`, `predicted`, `trajectory`, `distances` and `innerRelation`
+  take `Response` as a name or a column. New non-deprecating aliases:
+  `PLS`/`RobustPLS` `XScale` (= `XStd`), outlier detectors' `Limit`
+  (= `CriticalValue`), `PredictorEnvelope.Coef`, `OSC`/`MultiwayPCA`/`MLPCA`
+  `XLoadings`. Result structs that renamed a field keep the old field next
+  to the new one (`permutationImportance` `Scoring`/`VariableGroups`,
+  `limitOfDetection` `Response`, `mccvOutlierMap` `NumResamples`/
+  `SampleFraction`, `BatchMonitor.compare` `QLimit`/`T2Limit`,
+  `orthomax`/`iterativeTargetDetection` `TerminationReason`,
+  `nestedValidate` `Splits`). `functionSignatures.json` covers every
+  `patworks.plot` function, `patworks.report`, the searches, CV, the io
+  readers and `SpectralData`.
 - `SpectralData` for everyday work: `d(rows)`, `d(rows, cols)`, `d(end)` and `d(rows) = []` index like `rows`/`select` (`numel(d)` and `size(d)` stay 1); `[d1; d2]` stacks samples on the same axis (`patworks:data:AxisMismatch` otherwise), matching responses and `Samples` columns by name and filling gaps with missing values; `join(d, tbl, Key="SampleID")` adds sample-metadata columns (left join; repeated keys are an error); `average(d, By="SampleID", Statistic="mean"|"median")` averages replicate spectra and responses and adds `NumReplicates`; `resample(d, newAxis, Method="linear"|"pchip"|"spline")` interpolates onto a new axis or another dataset's axis (ascending or descending; `Extrapolate=true` to go beyond the data); `hasReference`/`withReferences` select samples with finite responses; `toTable(d, WideSpectra=)` and `export(d, file)` write `.csv` (SampleID, metadata, responses, then one column per axis value) or `.mat`; `disp` shows the axis, each response with units and range, and a summary of each `Samples` column. See [`docs/DATA.md`](docs/DATA.md).
 - Class labels in `SpectralData`: `ClassColumn` (default: a categorical or string `Samples.Class`), `classLabels`, `hasClassLabels`, `withClassColumn`. `PLSDA`, `SIMCA`, `SVMDA`, a classification `MatlabEstimator` and pipelines ending in one take their labels from it in `fit`, `fitTransform` and `score` when none are passed (`fit(patworks.classification.PLSDA(), d)`); the numeric responses are never used as labels (`patworks:classification:NoClassLabels`). `plot.confusion`, `plot.classScores` and `report.classification` read the same column.
 - `patworks.io.readJCAMP(files)`: JCAMP-DX 4.24/5.x reader written from the IUPAC specification (McDonald & Wilks 1988; Lampen et al. 1999). `##XYDATA=(X++(Y..Y))` in AFFN and compressed ASDF form (SQZ, DIF with Y checks, DUP, PAC), `##XYPOINTS=(XY..XY)`, `XFACTOR`/`YFACTOR`, compound (LINK) files with one row per spectral block, several files stacked as rows. `NPOINTS`, `FIRSTX`, `LASTX` and every line's X value are checked against the decoded data (`patworks:io:JCAMPNPoints`, `JCAMPFirstX`, `JCAMPLastX`, `JCAMPXCheck`, `JCAMPYCheck`, `JCAMPCompression`, `JCAMPFormat`, `JCAMPHeader`, `JCAMPVersion`, `JCAMPUnsupported`); peak tables raise `JCAMPPeakTable` unless `PeakTables="skip"`. Returns the reader struct (as `readSPC`/`readOPUS`) and a `SpectralData` as second output.
@@ -20,14 +47,30 @@ All notable changes to **PATworks** are documented in this file.
 - Help contract: `tools/helpContract` checks every public help block (summary line, example, See also, every option named) and `HelpContractTest` gates the converted namespaces and runs their examples (docs/design/HELP_PLAN.md).
 - `reportPATworksTests` runs the suite without input prompts or stopping on failure and writes a compact summary to `artifacts/test-report.txt` (`Name=` filters tests). Intended for MATLAB Online and other interactive sessions.
 - `PATWORKS_DEMO_STEPS` environment variable (`"echo"` or `"off"`) overrides `demoSupport.defaultStepMode` so demo walkthroughs do not pause outside `-batch`.
-- Advanced first-order calibration transfer in `patworks.adaptation`, written from the published papers: `TransferOrthogonalProjection` (TOP; Andrew & Fearn 2004), `DynamicOrthogonalProjection` (DOP with kernel-regression virtual standards; Zeaiter, Roger & Bellon-Maurel 2006) and `CanonicalCorrelationTransfer` (CCA in a reduced PCA space; Fan et al. 2008). `PiecewiseDirectStandardization` gains `SecondWindowLength` (double-window PDS, default 1 = ordinary PDS) and `BackgroundCorrection` (default `true`, the existing local-centering background term of Wang, Veltkamp & Kowalski 1991; `false` fits through-origin local maps). These two options at their defaults leave the algorithm unchanged, but PDS results still change because the local PLS models now default to `Scale=false` (see Changed; pass `Scale=true` for earlier numbers). See [`docs/CALIBRATION_TRANSFER.md`](docs/CALIBRATION_TRANSFER.md).
+- Advanced first-order calibration transfer in `patworks.adaptation`, written from the published papers: `TransferOrthogonalProjection` (TOP; Andrew & Fearn 2004), `DynamicOrthogonalProjection` (DOP with kernel-regression virtual standards; Zeaiter, Roger & Bellon-Maurel 2006) and `CanonicalCorrelationTransfer` (CCA in a reduced PCA space; Fan et al. 2008). `PiecewiseDirectStandardization` gains `PoolingWindow` (double-window PDS, default 1 = ordinary PDS) and `BackgroundCorrection` (default `true`, the existing local-centering background term of Wang, Veltkamp & Kowalski 1991; `false` fits through-origin local maps). These two options at their defaults leave the algorithm unchanged, but PDS results still change because the local PLS models now default to `Scale=false` (see Changed; pass `Scale=true` for earlier numbers). See [`docs/CALIBRATION_TRANSFER.md`](docs/CALIBRATION_TRANSFER.md).
 - Calibration-free and minimal-calibration mixture methods: `patworks.regression.PACLS` (prediction-augmented CLS; Haaland & Melgaard 2000) adds interferent/drift shapes to the CLS library at prediction — supplied (`Augmentation`, `NumAugmentationComponents`), from calibration residuals (`NumResidualComponents`) or per call (`predict(...,Augmentation=Q)`); with no shapes it equals `CLS(Algorithm="ls")`. `CLS(Algorithm="iot")` (IOT; Muteki et al. 2013) gains `EstimateScale` (one fitted pathlength/intensity factor per spectrum, returned as `Scale`; closure alone does not remove it) and `ConditionTolerance` (near-dependent libraries raise `patworks:regression:IndistinguishableMixtures`; ratio in `ConditionRatio`). CLS diagnostics gain a `Scale` field. Existing IOT results are unchanged. See [`docs/MODELS.md`](docs/MODELS.md#calibration-free-and-minimal-calibration-methods) and `tests/MixtureCalibrationFreeTest.m`.
 
 ### Changed
+- **Options renamed before their first release** (added in this cycle, no
+  alias): preprocessing `Units` → `PositionUnits` (`RangeSelector`,
+  `PeakNormalizer`, `BandNormalizer`, `ConstantBaseline`,
+  `ReferenceBaseline`; property too); `DynamicOrthogonalProjection`
+  `KernelWidth` → `KernelScale` (and `EffectiveKernelWidth` →
+  `EffectiveKernelScale`); `TransferOrthogonalProjection` and
+  `DynamicOrthogonalProjection` `Loadings` → `XLoadings`;
+  `PiecewiseDirectStandardization` `SecondWindowLength` → `PoolingWindow`;
+  `plot.outlierMap`/`plot.distances` `QMethod` → `QLimitMethod` (also the
+  `Info` field); `plot.classScores` `Scale="auto|linear|log"` →
+  `LogScale="auto|none|all"`; `plot.embedding` `Method` → `AxisLabel` and
+  `Reference` → `ShowReference`; `plot.comparison` `Info`/`Data`
+  `RMSE_A`/`RMSE_B` → `RMSEA`/`RMSEB`.
+- `crossValidate` returns `TrainIndices`/`TestIndices` by default
+  (`ReturnIndices=true`); pass `ReturnIndices=false` for the earlier empty
+  fields.
 - `datasets.load` records what each study's spectra measure in `Info.SignalLabel` ("Absorbance" for the NIR studies, "Raman intensity" for glucose), which plots use for the signal axis; other data default to "Signal".
 - `PACLS` with `NumResidualComponents > 0` and no calibration concentrations warns `patworks:regression:ResidualShapesNoEffect`: the residual shapes are then orthogonal to the pure spectra and leave the concentrations equal to CLS (only `AugmentationScores` and `Residuals` change). Fit with concentrations or supply the interferent in `Augmentation`. Results unchanged.
 - An explicit `Direction` that contradicts the metric chosen by `Scoring="auto"` (`gridSearch`, `randomSearch`) or reported by the workflow (`permutationTest`) raises `patworks:modelSelection:DirectionConflict`; earlier it silently ranked or tested the opposite way (e.g. `Direction="maximize"` written for the old R² default now meets RMSE).
-- Axis-unit steps (`RangeSelector`, `PeakNormalizer`, `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline`) with `Units="auto"` and no axis raise `patworks:preprocessing:NoAxis` when a position exceeds the number of variables + 1 (it is clearly an axis value) instead of clipping it to the last variable. Pass the data as `SpectralData` or `Metadata.XAxis`, or `Units="index"` to clip as before.
+- Axis-unit steps (`RangeSelector`, `PeakNormalizer`, `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline`) with `PositionUnits="auto"` and no axis raise `patworks:preprocessing:NoAxis` when a position exceeds the number of variables + 1 (it is clearly an axis value) instead of clipping it to the last variable. Pass the data as `SpectralData` or `Metadata.XAxis`, or `PositionUnits="index"` to clip as before.
 - `featureSelection.SRSelector` (and `FoldPLSSelector(Method="sr")`, `plot.importance(Method="sr")`) centres X before computing the selectivity ratio, as defined by Rajalahti et al. (2009). On raw spectra the uncentred ratio passed nearly every variable. `Center=false` gives the earlier (upstream chemotools) behaviour.
 - With `SpectralData` and no labels, `score` of `PLSDA`, `SIMCA` and `SVMDA` raises `patworks:classification:NoClassLabels` (was `patworks:MissingResponses`) when the data have no class column, and `fit` no longer uses numeric responses as labels: name a numeric label column with `ClassColumn` (or pass the labels). `Pipeline.diagnostics` no longer passes `d.Y` to a final classifier. `report.classification` defaults to `ClassColumn=""` (the data's class column, else `"Class"`).
 - `adaptation.PiecewiseDirectStandardization` local PLS models default to `Scale=false`, like `PLS`; pass `Scale=true` for the earlier behaviour (and upstream chemotools parity).
@@ -43,7 +86,7 @@ All notable changes to **PATworks** are documented in this file.
   - Searches build PLS and PLS-DA without autoscaling: `plsPathSearch`, `plsdaPathSearch`, `intervalPLSSearch` and `multiIntervalPLSSearch` take `Scale` from a default `PLS()`/`PLSDA()` (now `Scale=false`) unless `ModelOptions` sets it, matching `screenPLS` and `bootstrapPLS`. Pass `ModelOptions=struct('Scale', true)` for the earlier autoscaled search models.
   - `permutationTest` defaults to `Direction="auto"`: WORKFLOW may return a result struct with `Score` and `Scoring` (e.g. a `crossValidate` or `nestedValidate` result), and the direction follows the metric as in the searches (minimize RMSE, MSE, MAE, SEP, Syx; maximize R², accuracy, balanced accuracy). A workflow that returns a plain number now needs an explicit `Direction` (`patworks:modelSelection:MissingDirection`); pass `Direction="maximize"` for the earlier default. The result gains `Scoring`.
   - Group-leakage errors (`patworks:modelSelection:GroupLeakage`, `NestedGroupLeakage`) now say how to build group folds: `makeSplits(n, Method="group", Groups=groups)`.
-- Axis-aware preprocessing steps read the axis from the data. `RangeSelector`, `PeakNormalizer`, `BandNormalizer`, `ConstantBaseline` and `ReferenceBaseline` take a new `Units` option (`"auto"` default, `"index"`, `"axis"`): with `"auto"` their positions are axis values whenever an axis is available (the `XAxis` option, or the axis of a `SpectralData` or `Metadata.XAxis` at fit), otherwise variable indices; `"axis"` without an axis raises `patworks:preprocessing:NoAxis`. The adopted axis is stored in `FittedAxis` and re-read on every fit. Code that passes **index** positions to a `SpectralData` (or a fit with `Metadata.XAxis`) must add `Units="index"`. Omitted positions now always mean the documented variables, never an axis value: with an axis, the default `Start` of `RangeSelector`, `BandNormalizer` and `ReferenceBaseline` is the first variable (was the axis value 0), `PeakNormalizer`'s default `Point` the first variable (was the axis value 1) and `ConstantBaseline`'s default region the first two variables (was axis values 1 to 2).
+- Axis-aware preprocessing steps read the axis from the data. `RangeSelector`, `PeakNormalizer`, `BandNormalizer`, `ConstantBaseline` and `ReferenceBaseline` take a new `PositionUnits` option (`"auto"` default, `"index"`, `"axis"`): with `"auto"` their positions are axis values whenever an axis is available (the `XAxis` option, or the axis of a `SpectralData` or `Metadata.XAxis` at fit), otherwise variable indices; `"axis"` without an axis raises `patworks:preprocessing:NoAxis`. The adopted axis is stored in `FittedAxis` and re-read on every fit. Code that passes **index** positions to a `SpectralData` (or a fit with `Metadata.XAxis`) must add `PositionUnits="index"`. Omitted positions now always mean the documented variables, never an axis value: with an axis, the default `Start` of `RangeSelector`, `BandNormalizer` and `ReferenceBaseline` is the first variable (was the axis value 0), `PeakNormalizer`'s default `Point` the first variable (was the axis value 1) and `ConstantBaseline`'s default region the first two variables (was axis values 1 to 2).
 - `RangeSelector` and `BandNormalizer` keep the full spectrum by default (`End` omitted keeps the last variable). Results change for code relying on the old default `End=-1`, which dropped the last variable; pass `End=-1` (index units) for the old result.
 - Help rewritten to the help contract for every public function in `patworks.modelSelection`, `patworks.validation` and `patworks.metrics`: when to use each one (and which sibling instead, e.g. `plsPathSearch` vs `gridSearch` vs `screenPLS`), every option with its default, the result fields, result-changing notes (mean-fold vs pooled RMSECV, n − 1 vs n − 2, absolute `ScoreTolerance` vs fractional `RMSECVTolerance`) and a runnable example on bundled data. `HelpContractTest` now gates these namespaces too.
 - Help rewritten to the help contract for every public class and function in `patworks.regression`, `patworks.classification`, `patworks.decomposition`, `patworks.multiway` and `patworks.compose`: plain summaries, when to use each model and which sibling instead (PLS/PCR/MLR, HuberPLS/RobustPLS, PLSDA/SIMCA/SVMDA, PCA/RobustPCA/SparsePCA, PARAFAC/Tucker/NPLS), every option with its default, fitted properties, result-changing notes (scaling and sample-mode defaults; t-SNE cannot place new samples; strict SIMCA can assign no class) and a runnable example on bundled data. `HelpContractTest` gates these namespaces; `Contents.m` lines follow. No code or defaults changed.
@@ -63,6 +106,70 @@ All notable changes to **PATworks** are documented in this file.
 - New `tests/RobustCoreTest.m` for the robust kernels.
 - `NPLS` now runs on a clean-room native implementation written from Bro (1996), de Jong (1998) and Bro, Smilde & de Jong (2001) (internal `fitMultilinearPLS`, `fitMultilinearCore`, replacing `nplsFit`/`nplsRankOne`); public properties, options and error IDs are unchanged, `Execution.Backend` is `"native-multilinear-pls"`, a complete fit reports `"component-limit"`, early stops report `"no-predictive-covariance"`/`"dependent-scores"`, and fitted numbers can differ from earlier releases.
 - `MLPCA` now runs on a clean-room native implementation of the independent-error case written from the published papers (Wentzell et al. 1997; Andrews & Wentzell 1997): new internal kernels `fitWeightedPCA`, `solveWeightedRows`, `projectWeightedRows`, `groupUncertaintyPatterns`, `checkUncertainMatrix`, `weightedSumOfSquares` and `planWeightedSolves` replace `mlpcaALS`/`mlpcaInput`/`mlpcaProject`/`mlpcaWeights`. Public properties, options and documented error IDs are unchanged (invalid data matrices raise `patworks:multiway:MLPCAData`); heterogeneous fits can differ from earlier releases at convergence level, `TerminationReason` values are `"uniform-uncertainty-SVD"`, `"relative-objective"`, `"zero-residual"`, `"maximum-iterations"` and `"nonmonotone-update"`, and `NJobs="auto"` stays serial for small fits.
+
+### Deprecated
+Each old name still works in 0.19, warns `patworks:deprecated:<Old>` once per
+MATLAB session ("<owner>: <Old> is deprecated; use <New>.") and will be
+removed in 0.20; giving both names with different values errors with
+`patworks:arguments:AliasConflict`. Old fitted-property names remain as
+hidden read-only aliases (no warning).
+- Seeds: `RandomState` → `Seed` (option and property) in `PCA`, `RobustPCA`,
+  `MCR`, `TSNE`, `UMAP`, `RobustPLS`, `VSN`, `bootstrapPLS`, `bootstrapPCA`
+  and the seven augmenters (`AddNoise`, `BaselineShift`, `FractionalShift`,
+  `GaussianBroadening`, `IndexShift`, `ScatterShift`, `SpectrumScale`;
+  property on `Augmenter`). Defaults unchanged.
+- Responses: `TargetIndex` → `Response` (`permutationImportance`,
+  `permutationShapley`, `partialDependence`, `accumulatedLocalEffects`,
+  `mathworksExplain`, `PredictionGateway` option and property, every
+  `PLSInspector` method, `QQPlot`, `PredictedVsActualPlot`,
+  `ResidualDistributionPlot`, `OutlierTriagePlot`, `YResidualsPlot` option
+  and property); `plotResidualControlChart` `ResponseIndex` → `Response`;
+  `limitOfDetection` `YColumns` → `Response`.
+- Validation and test sets: `XVal`/`YVal` → `XValidation`/`YValidation`
+  (`PLSInspector`, `PCAInspector`, `PreprocessingInspector`);
+  `InnerRelationsPlot` `XValScores`, `YValScores`, `ValColorBy`,
+  `ValAnnotations`, `ValSampleIDs`, `ValOriginalRows` → `XValidationScores`,
+  `YValidationScores`, `ValidationColorBy`, `ValidationAnnotations`,
+  `ValidationSampleIDs`, `ValidationOriginalRows`; `limitOfDetection`
+  `TestSpectra`/`TestResponses` → `XTest`/`YTest`; `writeModelReport`
+  `ValidationResult` and `summarizeWorkflow` `CVResult` → `CrossValidation`.
+- Variable groups: `Groups` → `VariableGroups` and `GroupNames` →
+  `VariableGroupNames` (`permutationImportance`, `permutationShapley`;
+  `Groups` also in `partialDependence`, `accumulatedLocalEffects`,
+  `mathworksExplain`, and `BlockScaler` option and property).
+- Dimensions: `Axis` → `Dimension` (`SavGol`, `ModifiedSincFilter`,
+  `PoissonScaler`; option and property).
+- Scaling and regularisation: `Standardize` → `Scale` (`SVMDA`, default
+  still `true`; `TSNE`, `UMAP`); `SpectralSpaceTransform` `WithStd` →
+  `Scale`; `Ridge` → `Regularization` (`SBC`, `ConsistencyRegressor`,
+  `StreamingRX`); all option and property.
+- Model settings: `SPORT` `Components` → `NumComponents`; `RobustPCA`/
+  `RobustPLS` `Cutoff` → `Confidence`; `RecursivePLSSelector` `Iterations` →
+  `MaxIterations`; `MetadataFunctionTransformer` `Metadata` →
+  `MetadataFields` (constructor option and property); `PLS`/`PLSDA` `Copy`
+  (no effect; no replacement).
+- Preprocessing: `AsLS` `Penalty` → `Asymmetry`; `ArPLS` `Ratio` →
+  `Tolerance`; `SolverType` → `Solver` and `MaxIterAfterWarmstart` →
+  `MaxIterationsAfterWarmStart` (`AsLS`, `ArPLS`, `AirPLS`; `SolverType` also
+  `WhittakerFilter`); `PQN` `ReferenceSpectrum=` → `Reference=` (the stored
+  `ReferenceSpectrum` property keeps its name); `VSN` `Tolerance` →
+  `ResidualTolerance`.
+- Resampling and design: `mccvOutlierMap` `NumIterations`/`TrainFraction` →
+  `NumResamples`/`SampleFraction`; `makeSplits` `Repeats` → `NumRepeats`;
+  `doe.design` `NumTries` → `NumStarts`; `ResponseSurfaceModel.predict`
+  `Alpha` → `Confidence` (= 1 - Alpha); `permutationImportance` `Metric` →
+  `Scoring`.
+- Plot targets: `plotMCCVOutliers`, `plotDesignSpace` and
+  `explain.plotImportance` `Axes` → `Parent`; `plotBootstrapCI` `Figure` →
+  `Parent`.
+- Fitted properties: `NumTargets` → `NumResponses` (PLS, PLSDA, PCR, MLR,
+  HuberPLS, RobustPLS, NPLS, MLPCA, SPORT, MultiBlockRegressor,
+  BiasCorrectedRegressor, SplitConformalRegressor, PredictionEnsemble,
+  MatlabEstimator, RotatedPredictor); `Iterations` → `NumIterations`
+  (`SparsePCA`, `TSNE`, `OSC`, `HuberPLS`); `StopReason` (`HuberPLS`) and
+  `ConvergenceStatus` (`MCR`, `SparsePCA`, `TSNE`, `UMAP`) →
+  `TerminationReason`; `ComponentsFitted` → `NumComponentsFitted` (`SIMCA`,
+  `SPORT`); `BatchMonitor` `QThreshold`/`T2Threshold` → `QLimit`/`T2Limit`.
 
 ### Fixed
 - **`PLS.Intercept` is the true intercept** (`y = X*Coef.' + Intercept`, i.e. `YMean - XMean*Coef.'`), as documented and as in `HuberPLS`, `RobustPLS`, `MLR` and `PCR`; it held the response mean `YMean` (also inherited by `PLSDA`). Predictions are unchanged. Code that used `Intercept` as the response mean should read `YMean`; `plot.coefficients` now reports the true intercept. `PiecewiseDirectStandardization` and `mccvOutlierMap` were adjusted and give the same numbers.
