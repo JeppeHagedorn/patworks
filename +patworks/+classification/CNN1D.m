@@ -155,7 +155,7 @@ classdef CNN1D < patworks.classification.internal.NativeClassifierBase & patwork
                 obj
                 X {patworks.internal.mustBeDataInput}
                 y = []
-                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct() %#ok<INUSA>
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
             [backend, available, reason] = obj.chooseBackend();
             if ~available
@@ -181,7 +181,8 @@ classdef CNN1D < patworks.classification.internal.NativeClassifierBase & patwork
             extra = struct('Loss', "crossentropy", 'Delta', 1, 'SampleWeights', weights, 'Noise', 0);
             [obj, problem] = obj.trainNetwork(specs, [size(X, 2), 1], Z, T, validation, backend, extra);
             if strlength(problem) > 0
-                error('patworks:classification:Architecture', '%s', problem);
+                error('patworks:classification:Architecture', '%s%s', problem, ...
+                    obj.axisHint(options.Metadata));
             end
             if obj.TerminationReason == "diverged"
                 warning('patworks:classification:Diverged', ['Training stopped at epoch %d: the loss ' ...

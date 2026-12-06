@@ -165,6 +165,24 @@ All notable changes to **PATworks** are documented in this file.
     `patworks:<namespace>:Diverged`.
   - `demoNeuralNetworks`; tests `NeuralNetworkCoreTest` (finite-difference
     gradient checks of every layer and loss) and `NeuralNetworkModelsTest`.
+- Nonlinear models behind a compression step (PCA or PLS scores).
+  - `Pipeline.predictProba` and `Pipeline.decisionFunction` send X through
+    the fitted steps and call the final classifier, so a classifier behind
+    `PCA` or `PLSDA` gives class probabilities and decision values;
+    `patworks:pipeline:NoPredictor` when the final step has no such method.
+  - Guide: "Compress first: PCA or PLS scores in front of a nonlinear model"
+    in [`docs/MODELS.md`](docs/MODELS.md#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model):
+    which step, why it belongs inside every fold, tuning the number of
+    scores with the model, scaling of scores, and which models take spectra.
+  - Learn lesson `tabletsNeuralNetworks`: PLS scores into an MLP and an SVR
+    in one pipeline, the leak when scores are computed first, joint tuning
+    of scores and network, PLS, PCA and autoencoder compression, a CNN on
+    the spectra, training history, seed spread and one look at the test set.
+  - Tests `CompressionPipelineTest` (PCA, whitened PCA and PLS in front of
+    MLP, SVR, LSSVM, GaussianProcess, KNN, RandomForest, GradientBoosting and
+    KernelPLS; PCA and PLSDA in front of the classifiers; fold-wise refit
+    against hand-computed scores; joint grid search) and
+    `LearnNeuralNetworkSheetsTest`.
 - Fitting with missing X. `PCA`, `PLS` and `PLSDA` take the constructor option `MissingX="error"` (default, unchanged: `NaN` in the calibration X raises `MATLAB:validators:mustBeFinite`) | `"em"`: the gaps are imputed by the model itself (iterative/EM imputation; Walczak & Massart 2001): column means first, then an A-component fit of the completed data (centring and scaling re-estimated) and replacement of the gaps by its X reconstruction (`T·P'` for PCA and for the PLS X model), until the imputed values change by less than `Tolerance` (default `1e-8`, relative) or `MaxIterations` (default `500`; warning `patworks:missing:NotConverged`). New properties `MissingX`, `MaxIterations`, `Tolerance`, `NumIterations`, `TerminationReason` (`"relative-change"`, `"maximum-iterations"`, `"complete-data"`), `NumMissing`, `MissingFraction`, `MissingIndices` and `ImputedValues` (only the imputed entries are stored, not the completed matrix). The stored model is the fit to the converged completed data; data without `NaN` give exactly the `MissingX="error"` model. Such a model always keeps `CovarianceFactor`, and its `predict`/`transform`/`diagnostics`/... default to `MissingX="tsr"` for input with `NaN` (Q of gapped rows from the observed variables only, as in 0.19). New errors `patworks:missing:AllSamplesMissing` (a variable missing in every sample), `patworks:missing:TooManyComponents` (`min(n-1,p)` or more components cannot impute); a calibration sample with every variable missing raises `patworks:missing:AllVariablesMissing`.
 - `PARAFAC` and `Tucker` take `MissingX="error"` (default) | `"em"`: missing cells are imputed inside the ALS iterations (single imputation; Tomasi & Bro 2005); variables missing in every sample (e.g. a removed scatter region) are estimated from the multilinear model; the objective and convergence use the observed cells only; same `NumMissing`, `MissingFraction`, `MissingIndices`, `ImputedValues`. `NPLS` and `MultiwayPCA` still need complete arrays.
 - `crossValidate` accepts `NaN` in X when the template fits with missing values: `PLS`/`PLSDA` with `MissingX="em"`, or a `Pipeline` whose first step is such a model, a `PCA(MissingX="em")` or a `FittedImputer`. Imputation is learned on each training fold only; gapped test rows are predicted by TSR from the fold's model. `Pipeline` `fit`/`predict` pass `NaN` under the same rule (a `Pipeline` starting with a `FittedImputer` now fits data with `NaN` directly). Other templates and the searches still reject `NaN` X. See [`docs/MODELS.md`](docs/MODELS.md#gaps-in-the-calibration-data-em-imputation), [`docs/VALIDATION.md`](docs/VALIDATION.md#missing-predictor-values) and `tests/MissingDataFitTest.m`.
@@ -353,6 +371,14 @@ All notable changes to **PATworks** are documented in this file.
   `InnerRelationsPlot.show`/`render` (was `ShowStatistics`). Results are
   unchanged; `iterativeTargetDetection` keeps `Settings.QConfidence` next to
   `Settings.Confidence`.
+- `regression.PLS` rejects non-numeric responses at fit with
+  `patworks:regression:InvalidResponses` and points to
+  `classification.PLSDA` (it was a MATLAB validation error); `PLSDA` is the
+  supervised compression step for class labels.
+- The `patworks:<namespace>:Architecture` error of `CNN1D` and
+  `ConvAutoencoder` says when the inputs are named features without a
+  spectral axis (PCA or PLS scores from an earlier pipeline step), which a
+  convolutional network cannot use.
 
 ### Deprecated
 Each old name still works, warns `patworks:deprecated:<Old>` once per MATLAB
@@ -447,6 +473,10 @@ hidden read-only aliases (no warning).
   carry `Metadata.XExternal`/`XSource` to later pipeline steps. Integer-class
   options of `RobustPCA`, `UMAP`, `TSNE`, `SparsePCA` and `RotatedPCA` are
   stored as doubles.
+- `diagnostics` of a `Pipeline` ending in `classification.SVMDA` failed
+  behind any step that hands on metadata (PCA, PLSDA, a selector) and
+  whenever labels were passed, because `SVMDA.diagnostics` took neither
+  labels nor `Metadata`; it accepts both and ignores them.
 
 ## [0.19.0] - 2026-12-06
 

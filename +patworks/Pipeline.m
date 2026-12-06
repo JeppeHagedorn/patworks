@@ -14,6 +14,8 @@ classdef Pipeline < patworks.Transformer
     %       transform(FITTED,X)     - apply the fitted steps (all must transform)
     %       fitTransform(PIPE,X,Y)  - fit and transform: [OUT,FITTED]
     %       predict(FITTED,X)       - transform, then predict with the final model
+    %       predictProba(FITTED,X)  - class probabilities of a final classifier
+    %       decisionFunction(FITTED,X) - decision values of a final classifier
     %       score(FITTED,X,Y)       - the final model's score; SampleWeights=W optional
     %       diagnostics(FITTED,X,Y) - the final model's diagnostics after preprocessing
     %       transformThrough(FITTED,X,K) - spectra after the first K steps
@@ -135,6 +137,41 @@ classdef Pipeline < patworks.Transformer
             else
                 Y = finalStep.predict(X, y, metaArgs{:});
             end
+        end
+
+        function probabilities = predictProba(obj, X, options)
+            %predictProba - Class probabilities of the final classifier after preprocessing
+            %   P = predictProba(OBJ, X, Metadata=M) transforms X through all
+            %   intermediate steps (scatter correction, PCA or PLS-DA scores,
+            %   ...) and calls the final step's predictProba: one row per
+            %   sample and one column per class, in the order of the final
+            %   step's Classes. A final step without predictProba raises
+            %   patworks:pipeline:NoPredictor.
+            %
+            %   See also predict, decisionFunction
+            arguments
+                obj (1,1) patworks.Pipeline
+                X {patworks.internal.mustBeDataInput}
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+            end
+            probabilities = obj.finalStepOutput('predictProba', X, options.Metadata);
+        end
+
+        function values = decisionFunction(obj, X, options)
+            %decisionFunction - Decision values of the final classifier after preprocessing
+            %   S = decisionFunction(OBJ, X, Metadata=M) transforms X through
+            %   all intermediate steps and calls the final step's
+            %   decisionFunction (its sign and column conventions apply). A
+            %   final step without decisionFunction raises
+            %   patworks:pipeline:NoPredictor.
+            %
+            %   See also predict, predictProba
+            arguments
+                obj (1,1) patworks.Pipeline
+                X {patworks.internal.mustBeDataInput}
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+            end
+            values = obj.finalStepOutput('decisionFunction', X, options.Metadata);
         end
 
         function data = diagnostics(obj, X, y, options)
@@ -381,6 +418,26 @@ classdef Pipeline < patworks.Transformer
             %   steps see what the first one returns.
             first = obj.Steps{1};
             tf = isa(first, 'patworks.Transformer') && first.acceptsMissingX();
+        end
+    end
+
+    methods (Access = private)
+        function output = finalStepOutput(obj, methodName, X, metadataIn)
+            % Transform X through the intermediate steps and call the final
+            % step's METHODNAME (predictProba or decisionFunction) on the result.
+            finalStep = obj.Steps{end};
+            if ~ismethod(finalStep, methodName)
+                error('patworks:pipeline:NoPredictor', ...
+                    'The final pipeline step (%s) does not implement %s.', ...
+                    class(finalStep), methodName);
+            end
+            [X, ~, metadataIn] = patworks.internal.unwrapData(X, [], metadataIn);
+            [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
+            metaArgs = {};
+            if ~isempty(fieldnames(metadata))
+                metaArgs = {'Metadata', metadata};
+            end
+            output = finalStep.(methodName)(X, metaArgs{:});
         end
     end
 

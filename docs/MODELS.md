@@ -45,6 +45,7 @@ in that choice.
 | Fast kernel regression with exact leave-one-out error | LS-SVM | `regression.LSSVM(Gamma=10)` |
 | Flag samples unlike the calibration set, with no model | One-class SVM | `outliers.OneClassSVM(Nu=0.05)` |
 | Large spectral sets (hundreds+) with a nonlinear relation | 1-D CNN, MLP (neural networks) | `regression.CNN1D()`, `regression.MLP(HiddenLayerSizes=16)`, `classification.CNN1D()` |
+| A nonlinear model on spectra with fewer samples than variables | PCA, PLS or PLS-DA scores first, in one `Pipeline` | `Pipeline({regression.PLS(NumComponents=6), regression.SVR()})` ([Compress first](#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model)) |
 | Nonlinear compression or a learned novelty score | Autoencoder (dense or convolutional) | `decomposition.Autoencoder(LatentDimension=3)`, `decomposition.ConvAutoencoder(LatentDimension=3)` |
 | Explore or visualize | PCA, UMAP, t-SNE | `decomposition.PCA`, `decomposition.UMAP`, `decomposition.TSNE` |
 | Use MATLAB's SVM or tree ensembles | MatlabEstimator (Statistics Toolbox) | `compose.MatlabEstimator(Task="regression", Method="svm")` |
@@ -431,6 +432,12 @@ read `membership.IsRejected` and `membership.IsAmbiguous` to tell them apart.
 original label type. Run the [coffee classification](../examples/learn/coffeeClassification.m)
 lesson for PLS-DA with cross-validation.
 
+`PLSDA` is also a pipeline step: in front of another classifier it hands on
+its X scores, a compression that uses the class labels
+([Compress first](#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model)).
+`predictProba` and `decisionFunction` of a `Pipeline` call the final
+classifier after the fitted steps.
+
 ## Support vector machines
 
 All support vector models in PATworks are native: one SMO solver
@@ -511,7 +518,13 @@ patworks.plot.tuning(result);       % log-log C / kernel-scale map
 Sensible ranges: `BoxConstraint` 0.1–1000 (log steps), `KernelScale` a factor
 of 4 either side of the automatic value, `Nu` 0.1–0.8, `Epsilon` 0.01–0.5
 (response SDs). Tune inside the folds and judge the result on a test set or by
-`nestedValidate`.
+`nestedValidate`. The number of PCA or PLS components in front of the SVM is
+one more setting of the same search: put it in the grid and in the factory
+([Compress first](#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model)).
+The automatic kernel scale grows with the number of autoscaled scores (it is
+a median distance), so one numeric `KernelScale` does not mean the same for
+different numbers of components: with the number of components in the grid,
+leave `KernelScale="auto"` or search it for each number separately.
 
 ## Gaussian process regression
 
@@ -629,6 +642,149 @@ and compare the candidates on the same folds.
 | Neural networks (MLP, 1-D CNN, autoencoder) | hundreds to thousands of samples; nonlinear, heterogeneous relations; learned band features | tens of samples (PLS wins); training choices and seeds; validate on the same folds as PLS | `regression.MLP`, `regression.CNN1D`, `classification.MLP`, `classification.CNN1D`, `decomposition.Autoencoder`, `decomposition.ConvAutoencoder` ([Neural networks](#neural-networks)) |
 
 <!-- Rows for other families are added in their own sections; keep one row per family. -->
+
+## Compress first: PCA or PLS scores in front of a nonlinear model
+
+A spectrum has hundreds of collinear variables and a calibration set tens to
+hundreds of samples. Kernel, neighbour and tree models and dense networks
+then work on distances or weights that are mostly noise and redundancy. The
+standard remedy is to compress the spectra to a few scores and give those to
+the nonlinear model. In PATworks the compression is a step of the `Pipeline`:
+
+```matlab
+d = patworks.datasets.load("tablets");
+cal = d.role("calibration");
+test = d.role("test");
+test = test.where("Instrument", 1);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=6), ...
+    patworks.regression.MLP(HiddenLayerSizes=8, MaxEpochs=200)}), cal);
+patworks.plot.predicted(model, cal, test);
+```
+
+| Step | Learns from | Hands on | Use it for |
+| --- | --- | --- | --- |
+| `decomposition.PCA(NumComponents=k)` | the spectra | k scores, largest variance first | any model; keeps every direction with variance, whether or not it relates to the response |
+| `decomposition.PCA(NumComponents=k, Whiten=true)` | the spectra | the same scores, each with unit variance | models that measure distances and do not scale their inputs themselves |
+| `regression.PLS(NumComponents=k)` | the spectra and the numeric responses | k X scores, chosen for their covariance with the responses | regression models |
+| `classification.PLSDA(NumComponents=k)` | the spectra and the class labels | k X scores, chosen to separate the class indicators | classifiers |
+
+All four pass the pipeline's responses on unchanged, so the final model is
+trained on the scores and the original responses or labels. `PLS` as a step
+needs numeric responses (`patworks:regression:InvalidResponses` for class
+labels): for labels the supervised step is `PLSDA`. Any other `Transformer`
+that returns scores (`RobustPCA`, `KernelPCA`, `Autoencoder`) can take the
+same place; the tests in `tests/CompressionPipelineTest.m` cover PCA, PLS and
+PLS-DA with every model named below.
+
+**PCA or PLS scores?** PCA keeps the directions with the most spectral
+variance. That includes scatter, baseline and matrix effects, and excludes
+a small band that carries the analyte if larger effects fill the k
+components. PLS scores are chosen for their covariance with the response, so
+a low-variance direction that predicts the response comes first. The reverse
+case exists too: covariance is a linear measure, so a direction on which the
+response depends only nonlinearly (an optimum, a saturation that is
+symmetric over the calibration range) has no covariance with it and PLS has
+no reason to keep it, while PCA keeps it if it has variance. When in doubt,
+cross-validate both.
+
+**The compression belongs inside every fold.** PLS and PLS-DA scores are
+computed with the reference values. If the scores of all calibration rows are
+computed once and the nonlinear model is then cross-validated on that score
+matrix, the held-out reference values have already shaped the inputs, and the
+cross-validated error describes a procedure that cannot be applied to a new
+sample (Hastie et al. 2009, section 7.10.2). PCA scores computed once use
+only the held-out spectra, so the effect is usually smaller, but the number
+is still not the error of the procedure you will run. With the step in the
+pipeline there is nothing to remember: `crossValidate`, `gridSearch`,
+`randomSearch` and `nestedValidate` refit every step on the training rows of
+each fold.
+
+```matlab
+template = patworks.Pipeline({patworks.regression.PLS(NumComponents=6), ...
+    patworks.regression.SVR(BoxConstraint=10, NJobs=1)});
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=1);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits, NJobs=1);   % leak-free
+```
+
+**How many scores?** Tune the number of components together with the
+settings of the model, on the same folds; the factory of `gridSearch` builds
+the whole pipeline for each candidate.
+
+```matlab
+candidates = patworks.modelSelection.parameterGrid(struct( ...
+    'NumComponents', [4 6 8 10], 'HiddenUnits', [4 8 16]));
+factory = @(p) patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=p.NumComponents), ...
+    patworks.regression.MLP(HiddenLayerSizes=p.HiddenUnits, MaxEpochs=200)});
+result = patworks.modelSelection.gridSearch(factory, candidates, cal, Splits=splits, NJobs=1);
+patworks.plot.tuning(result);
+```
+
+The number of latent variables that cross-validation chooses for linear PLS
+is a starting point, not the answer. A nonlinear model can use a score that
+adds nothing to a linear model, and then needs more components; it can also
+describe a curvature directly that PLS approximated with extra latent
+variables, and then needs fewer. Search a range around the PLS optimum. Every
+extra score is an extra input of a model fitted to the same few samples, so
+prefer the smaller number when two candidates are within the uncertainty of
+the cross-validation.
+
+**Scaling of the scores.** The variance of the scores falls steeply with the
+component number, so it matters whether the model rescales them.
+
+| Model | Default | Consequence on scores |
+| --- | --- | --- |
+| `SVR`, `SVMDA`, `LSSVM`, `GaussianProcess`, `MLP` | `Scale=true`: each input is autoscaled | every score gets the same weight, the last one included: a late, noisy score counts as much as the first. `Whiten` changes nothing. Set `Scale=false` to keep the weighting by variance |
+| `regression.KNN`, `classification.KNN`, `KernelPLS` | `Scale=false` | distances follow the first scores; use `PCA(Whiten=true)` or `Scale=true` (the same thing for PCA scores) to weight them equally |
+| `RandomForest`, `GradientBoosting` | splits on thresholds | not affected by the scale of a score |
+| `DiscriminantAnalysis` | Mahalanobis distances | not affected, unless `Regularization` shrinks towards the identity |
+
+**Models that take the spectra themselves.** `CNN1D` and `ConvAutoencoder`
+convolve along the spectral axis: neighbouring variables must be neighbouring
+wavelengths. Scores have no such order, so do not put a compression step in
+front of them. With fewer inputs than the pooling needs (16 with the
+defaults) they raise `patworks:<namespace>:Architecture`, and the message
+says so when the inputs are named features without an axis. With more scores
+than that they train without complaint and the result means nothing.
+`KernelPLS` and `KernelPCA` compress in the kernel feature space and
+`LocallyWeightedPLS` measures its distances in PLS scores on its own; a PCA
+step in front is allowed but rarely useful.
+
+**Classifiers behind a compression step.** `predict`, `score`, `predictProba`
+and `decisionFunction` of the pipeline send new spectra through the fitted
+steps and call the final classifier, so nothing has to be transformed by
+hand:
+
+```matlab
+iris = patworks.datasets.load("iris");
+classifier = fit(patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2), ...
+    patworks.classification.SVMDA(Kernel="rbf", Probability=true, NJobs=1)}), iris);
+P = predictProba(classifier, iris);          % one column per class, in the SVM's Classes order
+S = decisionFunction(classifier, iris);      % the SVM's vote scores
+```
+
+A final step without the method raises `patworks:pipeline:NoPredictor`.
+
+**Names.** After a compression step the metadata that later steps receive
+has no `XAxis`; `FeatureNames` holds `pca0, pca1, ...`, `plsregression0, ...`
+or `plsda0, ...`. The numbering of these names starts at zero: `pca0` is the
+first component. `transformThrough(model, X, k)` returns the scores after
+step k.
+
+Starting points (not benchmarks; validate each on your own folds):
+
+| Data | Before the compression | Compression | Model, tuned together with the number of scores |
+| --- | --- | --- | --- |
+| NIR, diffuse reflectance, a property | `SNV` or `MSC`, optionally a `SavGol` derivative | `PLS`, about the linear optimum ± 4 | `LSSVM` (`Gamma`, `KernelScale`) or `SVR` (`BoxConstraint`, `KernelScale`); `MLP` with one small layer when there are hundreds of samples |
+| NIR, classes | the same | `PLSDA` or `PCA` | `SVMDA(Kernel="rbf")` (`BoxConstraint`, `KernelScale`); `DiscriminantAnalysis` for Gaussian classes; `classification.KNN` for classes with several clusters |
+| Raman, a property | baseline (`AsLS`, `ArPLS`, ...), then a normalisation | `PLS` | as for NIR; `GaussianProcess` when a prediction uncertainty is wanted |
+| Raman, classes or identification | the same | `PCA(Whiten=true)` | `classification.KNN`, `SVMDA(Kernel="rbf")` |
+| Large set (hundreds to thousands), local band shapes matter | scatter or baseline correction only | none | `CNN1D` on the spectra, against the PLS baseline on the same folds |
+
+The [tablets neural networks](../examples/learn/tabletsNeuralNetworks.m)
+lesson runs the first row (NIR, a property) and a small `CNN1D` against PLS
+on the same folds of one data set.
 
 ## Local and kernel models
 
@@ -837,6 +993,16 @@ baseline and scatter shifts, small axis shifts) applied to the training
 spectra of each fold can make up for part of the missing data; never augment
 test spectra.
 
+An MLP has one weight per input and hidden unit, so on raw spectra it has
+more weights than a small calibration set can determine: give it PCA or PLS
+scores through a `Pipeline`. The convolutional models are the opposite: they
+need the spectra in axis order and must not get scores. Which step, how many
+scores and how they are scaled is in
+[Compress first](#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model);
+the [tablets neural networks](../examples/learn/tabletsNeuralNetworks.m)
+lesson compares PLS, an MLP and an SVR on scores and a CNN on the spectra on
+the same folds.
+
 ### How the networks are built
 
 - **MLP**: `HiddenLayerSizes` dense layers (default one layer of 32 units),
@@ -912,12 +1078,17 @@ is overfitting (more dropout or weight decay, fewer units, more data).
 ```matlab
 d = patworks.datasets.load("beer");
 cal = d.role("calibration");
-model = fit(patworks.regression.MLP(HiddenLayerSizes=8, MaxEpochs=300), ...
-    transform(fit(patworks.decomposition.PCA(NumComponents=5), cal), cal), cal.Y);
-h = model.TrainingHistory;
+model = fit(patworks.Pipeline({patworks.decomposition.PCA(NumComponents=5), ...
+    patworks.regression.MLP(HiddenLayerSizes=8, MaxEpochs=300)}), cal);
+net = model.Steps{end};                      % the fitted MLP
+h = net.TrainingHistory;
 plot(h.Epoch, h.TrainingLoss, h.Epoch, h.ValidationLoss);
-legend("training", "validation"); xline(model.BestEpoch);
+legend("training", "validation"); xline(net.BestEpoch);
 ```
+
+The network sits behind its PCA step in a `Pipeline`, so the same object goes
+to `crossValidate` and `gridSearch` and the scores are recomputed in every
+fold ([Compress first](#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model)).
 
 ### Reproducibility and the Deep Learning Toolbox backend
 
@@ -1698,6 +1869,10 @@ this is a convention, not a unique causal attribution. See
 - Zhang, X., Lin, T., Xu, J., Luo, X. and Ying, Y. (2019). DeepSpectra: an
   end-to-end deep learning approach for quantitative spectral analysis.
   *Analytica Chimica Acta*, 1058, 48–57.
+- Hastie, T., Tibshirani, R. and Friedman, J. (2009). *The Elements of
+  Statistical Learning*, 2nd edition, section 7.10.2 (the wrong and right way
+  to do cross-validation). Springer.
+  [doi:10.1007/978-0-387-84858-7](https://doi.org/10.1007/978-0-387-84858-7)
 
 ## See also
 
@@ -1709,7 +1884,8 @@ this is a convention, not a unique causal attribution. See
 - Learn: [Beer PLS calibration](../examples/learn/beerPLSCalibration.m),
   [Coffee classification](../examples/learn/coffeeClassification.m),
   [Fluorescence landscapes](../examples/learn/fluorescenceMultiwayModels.m),
-  [Corn multiblock fusion](../examples/learn/cornMultiblockFusion.m).
+  [Corn multiblock fusion](../examples/learn/cornMultiblockFusion.m),
+  [Tablets neural networks](../examples/learn/tabletsNeuralNetworks.m).
 - Demos: `demoNativeModels` (CLS, MCR, MLR, PCR, SIMCA, SVM-DA, UMAP, t-SNE),
   `demoModelExpansion` (GLSW, contributions, imputation, multiway PCA, CLS,
   MCR, SIMCA), `demoMultiwayModels`, `demoBeerSPORT`, `demoMixtureSelectivity`,
