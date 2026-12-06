@@ -152,6 +152,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoSelection](demoSelection.m) | Index/range selection and training-only VIP/SR models. |
 | [demoOrthogonalCorrection](demoOrthogonalCorrection.m) | DO, OPLS, OSC and EPO on controlled nuisance variation. |
 | [demoCalibrationTransfer](demoCalibrationTransfer.m) | DS, PDS and SST on paired standards. |
+| [demoTransferMethods](demoTransferMethods.m) | Every transfer method on one simulated instrument pair: DS, PDS, double-window PDS, SST and CCA maps on held-out pairs, then the TOP and DOP projections and the RMSEP of each. |
 | [demoResamplingMetadata](demoResamplingMetadata.m) | Interpolation, changed axes and metadata. |
 | [demoAugmentation](demoAugmentation.m) | Perturbation methods and advancing random streams. |
 | [demoIntensityUnits](demoIntensityUnits.m) | Spectral-unit round trips. |
