@@ -41,6 +41,12 @@ classdef ModelsReferenceTest < matlab.unittest.TestCase
             if ~isfield(settings,'Scale')
                 settings.Scale = true; % fixtures were generated with autoscaling
             end
+            if isfield(settings,'Copy')
+                % The reference library's copy flag has no PATworks
+                % counterpart (value classes never modify their inputs);
+                % the Copy option was removed in 0.20.
+                settings = rmfield(settings,'Copy');
+            end
             optionArguments = namedargs2cell(settings);
             if strcmp(entry.kind,'regression')
                 template = patworks.regression.PLS(optionArguments{:});
