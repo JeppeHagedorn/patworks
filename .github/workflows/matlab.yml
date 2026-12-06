@@ -116,12 +116,15 @@ jobs:
           retention-days: 14
 
   # Packages the allowlisted toolbox and exercises the extracted .mltbx on a
-  # factory path. Runs for version tags (v*) and on request (input package).
+  # factory path. Runs for version tags (v*), on request (input package) and
+  # for pushes whose head commit message contains [package].
   package:
     needs: licence
     if: >-
       needs.licence.outputs.available == 'true' && needs.licence.outputs.token != 'true' &&
-      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.package))
+      (startsWith(github.ref, 'refs/tags/v') ||
+       (github.event_name == 'workflow_dispatch' && inputs.package) ||
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]')))
     name: R2026b / ubuntu-24.04 / package
     runs-on: ubuntu-24.04
     timeout-minutes: 45
