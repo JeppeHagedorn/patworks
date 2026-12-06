@@ -47,6 +47,8 @@ classdef PARAFAC
     %       Center=false (the default) keeps the profiles readable as
     %       spectra (centred profiles mix compounds); pass Center=true, the
     %       default up to 0.18, to model deviations from the mean sample.
+    %       Tucker and NPLS keep Center=true: they model variation about the
+    %       mean (Bro and Smilde 2003).
     %       No nonnegativity is imposed.
     %       Rayleigh scatter is not trilinear; remove it before fitting.
     %       Guide: docs/MODELS.md (multiway).

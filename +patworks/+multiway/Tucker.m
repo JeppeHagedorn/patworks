@@ -37,6 +37,11 @@ classdef Tucker
     %   Notes:
     %       The bases are unique only up to rotation within each mode: read
     %       the subspace, not single columns, as spectra.
+    %       Center=true by default, unlike PARAFAC: Tucker3 is used like PCA
+    %       to model variation about the mean sample (centring across the
+    %       sample mode keeps the multilinear structure; Bro and Smilde 2003,
+    %       J. Chemometrics 17, 16-33). PARAFAC fits raw data so that its
+    %       profiles read as spectra.
     %       SampleMode defaults to 1 (samples first, as in dorrit); pass
     %       SampleMode=3 for the default up to 0.18.
     %       Guide: docs/MODELS.md (multiway).

@@ -36,7 +36,11 @@ classdef NPLS
     %   Metadata=M.
     %
     %   Notes:
-    %       Centred but not scaled. SampleMode defaults to 1 (samples
+    %       Centred but not scaled. Centring X and Y across the sample mode
+    %       is the standard preprocessing for N-PLS regression, as mean
+    %       centring is for PLS (Bro 1996; Bro and Smilde 2003); PARAFAC
+    %       defaults to Center=false because it resolves spectra, not because
+    %       centring is wrong for regression. SampleMode defaults to 1 (samples
     %       first, as in dorrit); pass SampleMode=3 for the default up to 0.18.
     %       Guide: docs/MODELS.md (multiway).
     %

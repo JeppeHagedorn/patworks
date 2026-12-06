@@ -13,14 +13,23 @@ function data = load(name)
     %       tablets  NIR 600-1898 nm; Role calibration (195, instrument 1),
     %                test (460 per instrument), transfer (40 per instrument);
     %                Instrument, Weight and Hardness columns; response API (mg);
-    %                Info.ReferenceUncertainty
+    %                Info.ReferenceUncertainty; the 40 instrument-1 transfer
+    %                rows repeat calibration rows 156-195 (see Notes)
     %       corn     NIR; 80 samples on instruments m5, mp5 and mp6 (Instrument
     %                column); 4 responses
     %       barley   Role calibration (308, assayed) and unassayed (80, Y NaN);
     %                GrowthLocation column
     %       straw    Role calibration (909) and unassayed (203, Y NaN)
     %       glucose  786 spectra from 5 bioreactor runs (Batch column)
-    %       iris     150 samples, 4 measured features, Class column
+    %       iris     150 samples, 4 measured features (axis 1:4), Class column
+    %
+    %   Notes:
+    %       tablets: the instrument-1 transfer spectra are the same
+    %       measurements as calibration rows 156-195 (same SampleID). Do not
+    %       pool the two roles on instrument 1 in random K-fold CV; drop the
+    %       copies with d.rows(~(d.Samples.Role == "transfer" &
+    %       d.Samples.Instrument == 1)) or split by SampleID with group folds.
+    %       The iris axis is the 1-based feature number (1-4).
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");

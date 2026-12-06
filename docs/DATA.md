@@ -64,12 +64,32 @@ published with the data are in `Samples.Role`.
 | `barley` | NIR 1100–2498 nm of milled barley. Role calibration (308, assayed) and unassayed (80, Y is NaN) | `Role`, `GrowthLocation` |
 | `straw` | Vis-NIR of wheat and barley straw. Role calibration (909) and unassayed (203, Y is NaN) | `Role` |
 | `glucose` | 786 bioreactor spectra (357–3085 cm⁻¹) from 5 runs; glucose (g/L) | `Batch` |
-| `iris` | 150 flowers, 4 measured features (cm) | `Class` |
+| `iris` | 150 flowers, 4 measured features (cm); axis = feature number 1–4 | `Class` |
+
+**Tablets: the instrument-1 transfer rows repeat calibration rows.** The 40
+instrument-1 `transfer` spectra are the same measurements as calibration
+rows 156–195 (identical spectra, responses and `SampleID`). Selecting both
+roles on instrument 1 (`d.where("Instrument", 1)`,
+`d.role(["calibration", "transfer"])`) therefore holds 40 exact duplicates,
+and random K-fold CV puts copies in training and test folds (optimistic
+RMSECV). Use one role at a time, or drop the duplicates:
+
+```matlab
+d = patworks.datasets.load("tablets");
+inst1 = d.where("Instrument", 1);
+duplicate = inst1.Samples.Role == "transfer";   % copies of calibration rows 156-195
+inst1 = inst1.rows(~duplicate);
+```
+
+or keep both and split by `SampleID` with group folds
+(`makeSplits(n, Method="group", Groups=inst1.Samples.SampleID)`).
 
 The fluorescence study `dorrit` is a three-way tensor: load it with
 `patworks.datasets.loadStudy("dorrit")`, which returns a struct with `Tensor`,
 `SampleMode` and `Axes`. `loadStudy` also returns the original struct of the
-other studies (`X`, `y`, `XTest`, `yTest`, `XAxis`, ...).
+other studies (`X`, `y`, `XTest`, `yTest`, `XAxis`, ...). The iris axis is
+the 1-based feature number (1–4; stored 0–3 before), so positions such as
+`PeakNormalizer(Point=1)` mean the first feature.
 
 `d.Provenance` holds the citation, source URL, authors and split description;
 `d.Info` holds study notes, such as the tablets' reference uncertainty

@@ -101,5 +101,66 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             testCase.verifyEqual(Y, [1 0 3; 0.5 1 1.5], AbsTol=1e-14);
             testCase.verifyTrue(all(isfinite(Y), 'all'));
         end
+        % --------------------------------------------------------- datasets
+        function irisAxisIsOneBased(testCase)
+            d = patworks.datasets.load("iris");
+            testCase.verifyEqual(d.Axis, 1:4);
+            s = patworks.datasets.loadStudy("iris");
+            testCase.verifyEqual(s.XAxis, 1:4);
+            % Point=1 is the first feature (index semantics on a 1:p axis).
+            fitted = fit(patworks.preprocessing.PeakNormalizer(Point=1), d);
+            testCase.verifyEqual(fitted.PointIndex, 1);
+        end
+
+        function tabletsTransferRowsRepeatCalibrationRows(testCase)
+            % Documented in load help and docs/DATA.md: exact duplicates.
+            d = patworks.datasets.load("tablets");
+            cal = d.role("calibration");
+            transfer1 = d.role("transfer").where("Instrument", 1);
+            testCase.verifyEqual(transfer1.X, cal.X(156:195, :));
+            testCase.verifyEqual(transfer1.Samples.SampleID, cal.Samples.SampleID(156:195));
+        end
+
+        % --------------------------------------------------------- transfer
+        function topDefaultRemovesTheMeanInstrumentDifference(testCase)
+            stream = RandStream("twister", Seed=5);
+            primary = rand(stream, 8, 30);
+            secondary = 0.9*primary + 0.05 + 0.01*rand(stream, 8, 30);
+            fitted = fit(patworks.adaptation.TransferOrthogonalProjection(), secondary, ...
+                Metadata=struct('XSource', primary));
+            direction = mean(primary, 1) - mean(secondary, 1);
+            direction = direction.' / norm(direction);
+            testCase.verifySize(fitted.Loadings, [30 1]);
+            testCase.verifyEqual(abs(fitted.Loadings.' * direction), 1, AbsTol=1e-12);
+            gap = transform(fitted, mean(primary, 1)) - transform(fitted, mean(secondary, 1));
+            testCase.verifyLessThan(norm(gap), 1e-12);
+            testCase.verifyError(@() fit(patworks.adaptation.TransferOrthogonalProjection( ...
+                NumComponents=2), secondary, Metadata=struct('XSource', primary)), ...
+                'patworks:adaptation:TooManyComponents');
+            % The per-sample-difference version is still available.
+            differences = fit(patworks.adaptation.TransferOrthogonalProjection( ...
+                Basis="differences"), secondary, Metadata=struct('XSource', primary));
+            testCase.verifySize(differences.Loadings, [30 2]);
+        end
+
+        function pdsWarnsOncePerFitForUnstableWindows(testCase)
+            % Three standards with centring support at most two components,
+            % so every window is rank deficient for NumComponents=3. With the
+            % warning as an error, the first warning raised is the one seen.
+            stream = RandStream("twister", Seed=6);
+            primary = rand(stream, 3, 12);
+            secondary = primary + 0.01*rand(stream, 3, 12);
+            state = warning('error', 'patworks:regression:UnstableComponents');
+            testCase.addTeardown(@() warning(state));
+            template = patworks.adaptation.PiecewiseDirectStandardization( ...
+                WindowLength=3, NumComponents=3);
+            message = "";
+            try
+                fit(template, secondary, Metadata=struct('XSource', primary));
+            catch err
+                message = string(err.message);
+            end
+            testCase.verifySubstring(message, "12 of 12 local PDS windows");
+        end
     end
 end

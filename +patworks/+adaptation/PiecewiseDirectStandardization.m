@@ -40,6 +40,8 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
     %   Notes:
     %       Without Metadata.XSource, fit warns (patworks:adaptation:MissingSource)
     %       and the step returns spectra unchanged; XSource must have the size of X.
+    %       Windows too flat or too few standards for NumComponents give one
+    %       aggregated patworks:regression:UnstableComponents warning per fit.
     %       SecondWindowLength > 1 assumes the transfer relation changes slowly
     %       over M variables. Wang, Veltkamp and Kowalski (1991), Anal. Chem. 63,
     %       2750; double-window PDS is a PATworks formulation of the idea of Wise
@@ -139,6 +141,13 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
             samples = size(X, 1);
             template = patworks.regression.PLS( ...
                 NumComponents=obj.NumComponents, Scale=obj.Scale);
+            % One PLS per variable: collect rank-deficient windows and warn
+            % once per fit instead of once per window.
+            unstableID = 'patworks:regression:UnstableComponents';
+            previousState = warning('off', unstableID);
+            restoreWarning = onCleanup(@() warning(previousState));
+            unstable = 0;
+            fewestStable = obj.NumComponents;
             for variable = 1:count
                 first = max(1, variable - obj.WindowLength);
                 last = min(count, variable + obj.WindowLength);
@@ -151,6 +160,10 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
                 end
                 if background
                     model = template.fit(predictors, response);
+                    if model.MaxStableComponents < obj.NumComponents
+                        unstable = unstable + 1;
+                        fewestStable = min(fewestStable, model.MaxStableComponents);
+                    end
                     coefficients = model.Coef(:);
                     obj.Bias(variable) = model.Intercept(1);   % YMean - XMean*Coef.'
                 else
@@ -162,6 +175,14 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
                 else
                     obj.CoefBand(variable, 1:last-first+1) = coefficients.';
                 end
+            end
+            clear restoreWarning
+            if unstable > 0
+                warning(unstableID, ...
+                    ['%d of %d local PDS windows support fewer than NumComponents=%d ' ...
+                    'stable components (fewest: %d); those maps use the stable ones. ' ...
+                    'Lower NumComponents or widen WindowLength.'], ...
+                    unstable, count, obj.NumComponents, fewestStable);
             end
             if obj.Storage == "band"
                 obj.InteriorStart = min(obj.WindowLength, count) + 1;

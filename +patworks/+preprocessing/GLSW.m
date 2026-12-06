@@ -38,6 +38,10 @@ classdef GLSW < patworks.Transformer
     %       directions of the calibration spectra themselves, which may carry
     %       the response. A SpectralData X puts its own SampleIDs in M; in
     %       Mode="grouped" give external labels as ExternalSampleIDs.
+    %       The attenuation 1/sqrt(1 + d/Alpha^2) is the form documented for
+    %       PLS_Toolbox glsw (Martens et al. 2003, J. Chemometrics 17,
+    %       153-165); formulations written D = sqrt(S^2/alpha + 1) use
+    %       alpha = Alpha^2.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");

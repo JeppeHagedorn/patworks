@@ -30,6 +30,8 @@ classdef DynamicOrthogonalProjection < patworks.Transformer
     %       SourceProvided       - false when fit had no Metadata.XSource (identity)
     %
     %   Notes:
+    %       The new-minus-virtual differences are not centred, so their mean
+    %       (a systematic offset between the conditions) is removed too.
     %       One response only. A wide kernel blurs the response into the
     %       differences, and DOP then removes analyte signal; keep KernelWidth
     %       small relative to the response range. Refit as new reference values

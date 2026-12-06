@@ -65,10 +65,10 @@ end
 %%
 %[text] ## 5. Two ways to make the model blind to the instrument
 %[text] Projection methods do not map one instrument onto the other. They estimate a few spectral directions of instrument difference and remove them from *every* spectrum, from either instrument, so the model must be refitted on projected calibration spectra.
-%[text] - **TOP** (transfer by orthogonal projection) takes the paired differences of the standards as they are. Their mean, a systematic offset between the instruments, is part of what it removes.
+%[text] - **TOP** (transfer by orthogonal projection) with `Basis="differences"` takes the paired differences of the standards as they are. Their mean, a systematic offset between the instruments, is part of what it removes. (The default, `Basis="means"`, is Andrew and Fearn's original: it removes only the direction between the two instruments' mean spectra.)
 %[text] - **EPO** (external parameter orthogonalization) is given the same differences but centres them, so it removes how the instrument difference *varies* from tablet to tablet, not its mean.
 %[text] Both remove three directions. The projection is fitted on the standards only; the model is then refitted on the 155 projected calibration tablets.
-top = fit(patworks.adaptation.TransferOrthogonalProjection(NumComponents=3), std2, Metadata=paired);
+top = fit(patworks.adaptation.TransferOrthogonalProjection(Basis="differences", NumComponents=3), std2, Metadata=paired);
 topModel = fit(template, transform(top, primaryCal));
 topPrediction = predict(topModel, transform(top, test2));
 
@@ -113,7 +113,7 @@ for k = 1:numel(counts)
     pds = fit(mapTemplates{2}, few2, Metadata=pairs);
     dwpds = fit(mapTemplates{3}, few2, Metadata=pairs);
     sst = fit(mapTemplates{5}, few2, Metadata=pairs);
-    topFew = fit(patworks.adaptation.TransferOrthogonalProjection(NumComponents=3), few2, Metadata=pairs);
+    topFew = fit(patworks.adaptation.TransferOrthogonalProjection(Basis="differences", NumComponents=3), few2, Metadata=pairs);
     topFewModel = fit(template, transform(topFew, primaryCal));
 
     curve(k, 1) = patworks.metrics.rmse(test2.Y, predict(primaryModel, transform(pds, test2)));

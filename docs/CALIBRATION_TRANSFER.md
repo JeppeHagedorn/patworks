@@ -19,7 +19,7 @@ the training part of any split.
 | PDS (piecewise DS) | Differences are local along the axis (band shifts, broadening); the usual first choice | Paired standards | `adaptation.PiecewiseDirectStandardization(WindowLength=5)` |
 | SST (spectral space transform) | Few standards; the difference lives in a few joint components | Paired standards | `adaptation.SpectralSpaceTransform(NumComponents=4)` |
 | CCA transfer | As SST, through canonical correlations of PCA scores | Paired standards | `adaptation.CanonicalCorrelationTransfer(NumComponents=5)` |
-| TOP (transfer by orthogonal projection) | Refit the model so it ignores the between-instrument directions | Paired standards | `adaptation.TransferOrthogonalProjection(NumComponents=3)` |
+| TOP (transfer by orthogonal projection) | Refit the model so it ignores the between-instrument directions | Transfer samples on both instruments | `adaptation.TransferOrthogonalProjection()` (paper: mean spectra) or `(Basis="differences", NumComponents=3)` |
 | EPO | As TOP, from any nuisance spectra (instrument differences, temperature, replicate scatter) | Nuisance spectra (or paired differences) | `preprocessing.EPO(NumComponents=2)` |
 | GLSW | As EPO, but shrinks nuisance directions instead of removing them | Nuisance spectra, pairs or replicate groups | `preprocessing.GLSW(Alpha=0.02)` |
 | DOP (dynamic orthogonal projection) | No sample was measured on both instruments | Secondary samples with reference values, plus the primary calibration | `adaptation.DynamicOrthogonalProjection(NumComponents=4)` |
@@ -131,7 +131,7 @@ becomes blind to those directions; the price is that any analyte signal along
 them is lost too.
 
 ```matlab
-top = patworks.adaptation.TransferOrthogonalProjection(NumComponents=3);
+top = patworks.adaptation.TransferOrthogonalProjection(Basis="differences", NumComponents=3);
 top = top.fit(std2.X, Metadata=struct('XSource', std1.X));
 model = fit(template, primaryCal.withX(top.transform(primaryCal.X)));
 yHat = predict(model, test2.withX(top.transform(test2.X)));
@@ -147,10 +147,15 @@ epoModel = fit(patworks.Pipeline([{patworks.preprocessing.EPO(NumComponents=2)},
 yHat = predict(epoModel, test2);
 ```
 
-- **TOP** takes the uncentred paired differences `XSource - X` and keeps their
-  first `NumComponents` right singular vectors `P` (default 2). Because the
-  differences are not centred, a constant offset between the instruments is
-  part of the removed subspace. Every spectrum becomes `x*(I - P*P')`.
+- **TOP** with the default `Basis="means"` follows Andrew and Fearn (2004):
+  a PCA of the m-by-p matrix of per-instrument mean spectra of the transfer
+  samples, centred over the instruments. With two instruments that is one
+  direction, the mean instrument difference, and the rows need not be paired.
+  `Basis="differences"` (the default up to 0.18) takes the uncentred paired
+  differences `XSource - X` and keeps their first `NumComponents` right
+  singular vectors (default 2): it also removes sample-dependent instrument
+  effects and a constant offset, at a higher risk of removing analyte
+  signal with few standards. Every spectrum becomes `x*(I - P*P')`.
 - **EPO** centres the nuisance spectra (or, with `Metadata.ExternalSampleIDs`,
   one label per `XExternal` row, takes deviations from each group's mean,
   ignoring groups of one; when every group has one row it warns
@@ -164,6 +169,10 @@ yHat = predict(epoModel, test2);
 
 For nuisance covariance eigenvalues `lambda` the attenuation of each direction
 is `1/sqrt(1 + lambda/Alpha^2)`: small `Alpha` (default 0.02) removes more.
+This is the form documented for PLS_Toolbox `glsw` (`diag(S)/a^2` with `S`
+the eigenvalues of the nuisance covariance; Martens et al. 2003). Some
+implementations write `D = sqrt(S^2/alpha + 1)` with `alpha` not squared;
+their `alpha` corresponds to `Alpha^2` here.
 `Normalization="relative"` (default) first divides the eigenvalues by the
 largest, so `Alpha` is relative; `"covariance"` keeps covariance units.
 `NumComponents` caps the number of nuisance directions (default all). A
@@ -338,8 +347,12 @@ they assume column *j* is the same wavelength on both. Use
   CCA equals least-squares regression of the primary PCA scores on the
   secondary PCA scores. For a secondary spectrum x the map is
   `mP + (x - mS)*VS*inv(SS)*L*diag(r)*Q`.
-- TOP is the two-instrument case of Andrew and Fearn's method. DOP and TOP
-  projections are idempotent and orthogonal to the learned subspace.
+- TOP (`Basis="means"`) is the two-instrument case of Andrew and Fearn's
+  method; `NumComponents` above 1 raises `patworks:adaptation:TooManyComponents`
+  there. DOP and TOP projections are idempotent and orthogonal to the
+  learned subspace. DOP decomposes the uncentred differences between the new
+  spectra and their virtual standards: their mean, a systematic offset
+  between the conditions, is part of the removed subspace.
 - EPO and GLSW raise `patworks:projection:ExternalWidth` when the nuisance
   spectra have a different width from `X`. GLSW paired mode without
   `XReference` raises `patworks:projection:PairedReferenceRequired`.

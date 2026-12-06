@@ -573,7 +573,11 @@ implementations.
 **PARAFAC.** Alternating least squares on the tensor as measured
 (`Center=false`, default, so the profiles read as spectra); `Center=true`, the
 default up to 0.18, first subtracts one mean per non-sample coordinate.
-Tucker, N-PLS and MultiwayPCA centre by default. Non-sample factor columns are
+Tucker, N-PLS and MultiwayPCA centre by default: they model variation about
+the mean sample, like PCA and PLS, and centring across the sample mode is the
+standard preprocessing for them (Bro 1996; Bro & Smilde 2003, J. Chemometrics
+17, 16–33). PARAFAC differs because it is used to resolve pure profiles,
+which centring mixes. Non-sample factor columns are
 normalized and the scale goes into the scores; signs and order of components
 are not identified, so compare reconstructions or aligned factors.
 `Initialization="svd"` (default, deterministic) or `"random"` with `Seed`.

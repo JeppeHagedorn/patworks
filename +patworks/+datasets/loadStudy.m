@@ -22,7 +22,8 @@ function data=loadStudy(name)
     %       corn     Blocks (m5, mp5, mp6), Responses (4); y is moisture
     %       barley, straw  XUnassayed, SampleIDs; barley GrowthLocation
     %       glucose  BatchID (5 runs)
-    %       iris     ClassValues, ClassNames, FeatureNames
+    %       iris     ClassValues, ClassNames, FeatureNames; XAxis is the
+    %                1-based feature number 1:4 (the bundled file stores 0:3)
     %       dorrit   Task "multiway": Tensor, SampleMode, Axes and Responses
     %                (23 included samples)
     %
@@ -103,6 +104,11 @@ function data=loadStudy(name)
         data.y=double(data.y);data.XAxis=double(reshape(data.XAxis,1,[]));
         if numel(data.XAxis)~=size(data.X,2) || any(~isfinite(data.XAxis))
             error('patworks:datasets:StudyAxis','Study coordinates must match observation columns.');
+        end
+        if name=="iris"
+            % The bundled file stores the feature number 0-based (0:3);
+            % PATworks indices are 1-based.
+            data.XAxis=1:size(data.X,2);
         end
         if ~isempty(data.XTest)
             data.XTest=patworks.internal.matrix(data.XTest);
