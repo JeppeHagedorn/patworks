@@ -14,12 +14,21 @@ function h = trajectory(model, data, options)
     %   the predictions with its coral control limits; Chart="cusum" marks
     %   the samples where a two-sided tabular CUSUM signals. Both use
     %   patworks.monitoring.ResidualControlChart, fitted on the predictions
-    %   of the ChartReference rows (default all rows: a Phase I chart) and
-    %   run over all predictions in time order. Chart="shewhart" draws an
-    %   individuals chart: a grey dotted centre line at the target and coral
-    %   limits at target +/- LimitMultiplier * SD of the reference
-    %   predictions (the sample SD, as in ResidualControlChart), with every
-    %   value outside the limits marked as an alarm.
+    %   of the reference rows and run over the predictions in time order.
+    %   Chart="shewhart" draws an individuals chart: a grey dotted centre
+    %   line at the target and coral limits at target +/- LimitMultiplier *
+    %   SD of the reference predictions (the sample SD, as in
+    %   ResidualControlChart), with every value outside the limits marked
+    %   as an alarm.
+    %
+    %   With GroupBy, every group (batch) gets its own chart, run over that
+    %   group only in its own time order, so batches are never interleaved.
+    %   Its reference rows are the ChartReference rows within the group or,
+    %   without ChartReference, the first half of the group's samples in
+    %   time order (at least two): limits come from the start of each run,
+    %   not from the drift they should detect. A group without two distinct
+    %   reference values gets no chart (H.Info.SkippedGroups). Without
+    %   GroupBy the reference is ChartReference, or all rows (Phase I).
     %
     %   H = patworks.plot.trajectory(VALUES,D) or trajectory(VALUES) takes
     %   precomputed values (n-by-1, or one column per response) in place
@@ -35,7 +44,8 @@ function h = trajectory(model, data, options)
     %       GroupBy        - Samples column with one line per value (e.g. "Batch")
     %       Chart          - "none" (default), "ewma", "cusum" or "shewhart"
     %       ChartReference - rows (logical or indices) that set the chart's
-    %                        target and SD (default all rows)
+    %                        target and SD (default all rows; with GroupBy
+    %                        the first half of each group)
     %       Target         - fixed chart target in response units (default
     %                        the mean of the reference predictions)
     %       Lambda, LimitMultiplier, Allowance, DecisionInterval - chart
@@ -46,9 +56,13 @@ function h = trajectory(model, data, options)
     %
     %   H.Data has one row per sample in drawing order (SampleID, RowNumber,
     %   Group, Time, Predicted, Reference, and with a chart EWMA,
-    %   LowerLimit, UpperLimit, CUSUMPositive, CUSUMNegative, Alarm).
-    %   H.Info holds the groups, the chart settings, Target, ReferenceScale
-    %   and NumAlarms.
+    %   LowerLimit, UpperLimit, CUSUMPositive, CUSUMNegative, Alarm). For
+    %   Chart="cusum" LowerLimit and UpperLimit are NaN: the CUSUM decision
+    %   interval is DecisionInterval, in reference SDs. H.Info holds the
+    %   groups, the chart settings, Target, ReferenceScale and
+    %   ReferenceCount (scalars, or one per group with GroupBy),
+    %   SkippedGroups and NumAlarms. Samples with a missing GroupBy value
+    %   form the grey group "(missing)".
     %
     %   Examples:
     %       d = patworks.datasets.load("glucose");
@@ -94,7 +108,8 @@ function h = trajectory(model, data, options)
         reference = d.Y(:, r);
     end
     [time, xText, timeColumn] = patworks.plot.internal.bTimeAxis(d, options.TimeColumn, false);
-    if ismissing(options.GroupBy)
+    grouped = ~ismissing(options.GroupBy);
+    if ~grouped
         group = repmat("All", d.NumSamples, 1);
         groups = "All";
     else
@@ -102,18 +117,25 @@ function h = trajectory(model, data, options)
             error('patworks:plot:GroupBy', 'Samples has no column "%s".', options.GroupBy);
         end
         spec = patworks.plot.internal.colorSpec(d, options.GroupBy);
-        group = string(d.Samples.(options.GroupBy));
-        groups = unique(group(~ismissing(group)), 'stable');
+        [~, missingLabel] = patworks.plot.internal.missingColor();
         if spec.Kind == "categorical"
-            groups = spec.Groups(ismember(spec.Groups, groups));
+            group = spec.Values;
+            groups = spec.Groups;
+        else
+            group = string(d.Samples.(options.GroupBy));
+            group(spec.Missing) = missingLabel;
+            groups = unique(group(~spec.Missing), 'stable');
+            if any(spec.Missing)
+                groups(end+1) = missingLabel;
+            end
         end
         groups = reshape(groups, [], 1);
     end
 
-    % Global time order (stable for ties) drives both the lines and the chart.
+    % Time order (stable for ties) drives the lines and, per group, the charts.
     [~, order] = sort(time);
     if options.Chart ~= "none"
-        chartTable = controlChart(prediction, order, options, d.NumSamples);
+        chartTable = controlChart(prediction, order, group, groups, grouped, options, d.NumSamples);
     end
 
     if ~ismissing(options.YLabel)
@@ -183,30 +205,66 @@ function h = trajectory(model, data, options)
     if options.Chart ~= "none"
         [~, where] = ismember(data.RowNumber, chartTable.RowNumber);
         data = [data, chartTable(where, 2:end)];
-        sortedTime = time(order);
         coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+        chartInfo = chartTable.Properties.UserData;
+        segments = chartInfo.Segments;
         if options.Chart == "ewma"
-            graphics.EWMA = plot(ax, sortedTime, chartTable.EWMA, '-', 'Color', S.ReferenceColor, ...
-                'LineWidth', 1.2, 'DisplayName', "EWMA");
-            graphics.Limits = [ ...
-                plot(ax, sortedTime, chartTable.UpperLimit, '--', 'Color', coral, 'LineWidth', 1.2, ...
-                    'DisplayName', "EWMA limits"); ...
-                plot(ax, sortedTime, chartTable.LowerLimit, '--', 'Color', coral, 'LineWidth', 1.2, ...
-                    'HandleVisibility', 'off')];
-            legendHandles(end+1:end+2, 1) = [graphics.EWMA; graphics.Limits(1)];
-            legendLabels(end+1:end+2, 1) = ["EWMA"; "EWMA limits"];
+            graphics.EWMA = gobjects(0, 1);
+            for k = 1:numel(segments)
+                rowsK = segments{k};
+                if isempty(rowsK) || all(isnan(chartTable.EWMA(ismember(chartTable.RowNumber, rowsK))))
+                    continue
+                end
+                [~, at] = ismember(rowsK, chartTable.RowNumber);
+                graphics.EWMA(end+1, 1) = plot(ax, time(rowsK), chartTable.EWMA(at), '-', ...
+                    'Color', S.ReferenceColor, 'LineWidth', 1.2, 'DisplayName', "EWMA");
+                graphics.Limits(end+1:end+2, 1) = [ ...
+                    plot(ax, time(rowsK), chartTable.UpperLimit(at), '--', 'Color', coral, ...
+                        'LineWidth', 1.2, 'DisplayName', "EWMA limits"); ...
+                    plot(ax, time(rowsK), chartTable.LowerLimit(at), '--', 'Color', coral, ...
+                        'LineWidth', 1.2, 'HandleVisibility', 'off')];
+            end
+            if ~isempty(graphics.EWMA)
+                set(graphics.EWMA(2:end), 'HandleVisibility', 'off');
+                set(graphics.Limits(3:end), 'HandleVisibility', 'off');
+                legendHandles(end+1:end+2, 1) = [graphics.EWMA(1); graphics.Limits(1)];
+                legendLabels(end+1:end+2, 1) = ["EWMA"; "EWMA limits"];
+            end
         elseif options.Chart == "shewhart"
-            target = chartTable.Properties.UserData.Target;
             limitText = sprintf("±%g SD limits", options.LimitMultiplier);
-            graphics.Centre = yline(ax, target, ':', 'Color', S.ZeroLineColor, 'LineWidth', 1.2, ...
-                'HandleVisibility', 'off');
-            graphics.Limits = [ ...
-                yline(ax, chartTable.UpperLimit(1), '--', 'Color', coral, 'LineWidth', 1.2, ...
-                    'DisplayName', limitText); ...
-                yline(ax, chartTable.LowerLimit(1), '--', 'Color', coral, 'LineWidth', 1.2, ...
-                    'HandleVisibility', 'off')];
-            legendHandles(end+1, 1) = graphics.Limits(1);
-            legendLabels(end+1, 1) = limitText;
+            if ~grouped
+                graphics.Centre = yline(ax, chartInfo.Target, ':', 'Color', S.ZeroLineColor, ...
+                    'LineWidth', 1.2, 'HandleVisibility', 'off');
+                graphics.Limits = [ ...
+                    yline(ax, chartTable.UpperLimit(1), '--', 'Color', coral, 'LineWidth', 1.2, ...
+                        'DisplayName', limitText); ...
+                    yline(ax, chartTable.LowerLimit(1), '--', 'Color', coral, 'LineWidth', 1.2, ...
+                        'HandleVisibility', 'off')];
+            else
+                graphics.Centre = gobjects(0, 1);
+                for k = 1:numel(segments)
+                    rowsK = segments{k};
+                    if isempty(rowsK) || ~isfinite(chartInfo.Target(k))
+                        continue
+                    end
+                    [~, at] = ismember(rowsK, chartTable.RowNumber);
+                    span = [min(time(rowsK)), max(time(rowsK))];
+                    graphics.Centre(end+1, 1) = plot(ax, span, chartInfo.Target(k) * [1 1], ':', ...
+                        'Color', S.ZeroLineColor, 'LineWidth', 1.2, 'HandleVisibility', 'off');
+                    graphics.Limits(end+1:end+2, 1) = [ ...
+                        plot(ax, span, chartTable.UpperLimit(at(1)) * [1 1], '--', 'Color', coral, ...
+                            'LineWidth', 1.2, 'DisplayName', limitText); ...
+                        plot(ax, span, chartTable.LowerLimit(at(1)) * [1 1], '--', 'Color', coral, ...
+                            'LineWidth', 1.2, 'HandleVisibility', 'off')];
+                end
+                if numel(graphics.Limits) > 1
+                    set(graphics.Limits(2:end), 'HandleVisibility', 'off');
+                end
+            end
+            if ~isempty(graphics.Limits)
+                legendHandles(end+1, 1) = graphics.Limits(1);
+                legendLabels(end+1, 1) = limitText;
+            end
         end
         alarm = chartTable.Alarm;
         alarmText = upper(options.Chart) + " alarm";
@@ -222,9 +280,10 @@ function h = trajectory(model, data, options)
             legendHandles(end+1, 1) = graphics.Alarms;
             legendLabels(end+1, 1) = alarmText;
         end
-        info.Target = chartTable.Properties.UserData.Target;
-        info.ReferenceScale = chartTable.Properties.UserData.ReferenceScale;
-        info.ReferenceCount = chartTable.Properties.UserData.ReferenceCount;
+        info.Target = chartInfo.Target;
+        info.ReferenceScale = chartInfo.ReferenceScale;
+        info.ReferenceCount = chartInfo.ReferenceCount;
+        info.SkippedGroups = chartInfo.Skipped;
         info.Lambda = options.Lambda;
         info.LimitMultiplier = options.LimitMultiplier;
         info.Allowance = options.Allowance;
@@ -235,7 +294,7 @@ function h = trajectory(model, data, options)
                 "CUSUM k = " + patworks.plot.internal.formatValue(options.Allowance) + ...
                 ", h = " + patworks.plot.internal.formatValue(options.DecisionInterval) + ...
                 "  ·  " + info.NumAlarms + " alarms");
-        elseif options.Chart == "shewhart"
+        elseif options.Chart == "shewhart" && ~grouped
             graphics.Metrics = patworks.plot.internal.card(ax, ...
                 "Centre " + patworks.plot.internal.formatValue(info.Target) + ...
                 "  ·  SD " + patworks.plot.internal.formatValue(info.ReferenceScale) + ...
@@ -254,10 +313,12 @@ function h = trajectory(model, data, options)
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
 end
 
-function result = controlChart(prediction, order, options, n)
-    % Fit ResidualControlChart on the reference rows, then run it in time order.
+function result = controlChart(prediction, order, group, groups, grouped, options, n)
+    % One ResidualControlChart per group (one for all rows without GroupBy),
+    % fitted on the group's reference rows and run over the group in time order.
     reference = options.ChartReference;
-    if isempty(reference)
+    supplied = ~isempty(reference);
+    if ~supplied
         reference = true(n, 1);
     elseif ~islogical(reference)
         mask = false(n, 1);
@@ -268,29 +329,71 @@ function result = controlChart(prediction, order, options, n)
     if numel(reference) ~= n
         error('patworks:plot:ChartReference', 'ChartReference needs one logical value per sample (%d).', n);
     end
-    chart = patworks.monitoring.ResidualControlChart(Lambda=options.Lambda, ...
-        LimitMultiplier=options.LimitMultiplier, Allowance=options.Allowance, ...
-        DecisionInterval=options.DecisionInterval);
-    inOrder = order(reference(order));
-    chart = chart.fit(prediction(inOrder), Target=options.Target);
-    values = chart.update(prediction(order));
-    lowerLimit = values.LowerLimit;
-    upperLimit = values.UpperLimit;
-    switch options.Chart
-        case "ewma"
-            alarm = values.EWMAAlarm;
-        case "cusum"
-            alarm = values.CUSUMAlarm;
-        otherwise   % shewhart individuals chart: fixed limits around the target
-            width = options.LimitMultiplier * chart.ReferenceScale;
-            lowerLimit = repmat(chart.Target - width, numel(order), 1);
-            upperLimit = repmat(chart.Target + width, numel(order), 1);
-            alarm = abs(prediction(order) - chart.Target) > width;
+    numGroups = numel(groups);
+    [target, scale, count] = deal(NaN(numGroups, 1));
+    segments = cell(numGroups, 1);
+    skipped = strings(0, 1);
+    parts = cell(numGroups, 1);
+    for k = 1:numGroups
+        members = order(group(order) == groups(k));
+        segments{k} = members;
+        m = numel(members);
+        if m == 0
+            continue
+        end
+        if grouped && ~supplied
+            inReference = members(1:min(m, max(2, ceil(m / 2))));
+        else
+            inReference = members(reference(members));
+        end
+        ewma = NaN(m, 1); lowerLimit = NaN(m, 1); upperLimit = NaN(m, 1);
+        positive = NaN(m, 1); negative = NaN(m, 1); alarm = false(m, 1);
+        chart = patworks.monitoring.ResidualControlChart(Lambda=options.Lambda, ...
+            LimitMultiplier=options.LimitMultiplier, Allowance=options.Allowance, ...
+            DecisionInterval=options.DecisionInterval);
+        fitted = true;
+        try
+            if isempty(inReference)
+                error('patworks:monitoring:ReferenceScale', 'No reference rows in this group.');
+            end
+            chart = chart.fit(prediction(inReference), Target=options.Target);
+        catch failure
+            if ~grouped || failure.identifier ~= "patworks:monitoring:ReferenceScale"
+                rethrow(failure);
+            end
+            fitted = false;
+            skipped(end+1, 1) = groups(k); %#ok<AGROW>
+        end
+        if fitted
+            values = chart.update(prediction(members));
+            ewma = values.EWMA; positive = values.CUSUMPositive; negative = values.CUSUMNegative;
+            lowerLimit = values.LowerLimit;
+            upperLimit = values.UpperLimit;
+            switch options.Chart
+                case "ewma"
+                    alarm = values.EWMAAlarm;
+                case "cusum"
+                    alarm = values.CUSUMAlarm;
+                    lowerLimit = NaN(m, 1);   % not the CUSUM decision interval
+                    upperLimit = NaN(m, 1);
+                otherwise   % shewhart individuals chart: fixed limits around the target
+                    width = options.LimitMultiplier * chart.ReferenceScale;
+                    lowerLimit = repmat(chart.Target - width, m, 1);
+                    upperLimit = repmat(chart.Target + width, m, 1);
+                    alarm = abs(prediction(members) - chart.Target) > width;
+            end
+            target(k) = chart.Target;
+            scale(k) = chart.ReferenceScale;
+            count(k) = chart.CalibrationCount;
+        end
+        parts{k} = table(members, ewma, lowerLimit, upperLimit, positive, negative, alarm, ...
+            'VariableNames', {'RowNumber', 'EWMA', 'LowerLimit', 'UpperLimit', ...
+            'CUSUMPositive', 'CUSUMNegative', 'Alarm'});
     end
-    result = table(order, values.EWMA, lowerLimit, upperLimit, ...
-        values.CUSUMPositive, values.CUSUMNegative, alarm, ...
-        'VariableNames', {'RowNumber', 'EWMA', 'LowerLimit', 'UpperLimit', ...
-        'CUSUMPositive', 'CUSUMNegative', 'Alarm'});
-    result.Properties.UserData = struct('Target', chart.Target, ...
-        'ReferenceScale', chart.ReferenceScale, 'ReferenceCount', chart.CalibrationCount);
+    result = vertcat(parts{~cellfun(@isempty, parts)});
+    if ~grouped
+        target = target(1); scale = scale(1); count = count(1);
+    end
+    result.Properties.UserData = struct('Target', target, 'ReferenceScale', scale, ...
+        'ReferenceCount', count, 'Segments', {segments}, 'Skipped', skipped);
 end

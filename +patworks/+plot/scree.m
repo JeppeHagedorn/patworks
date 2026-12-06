@@ -4,7 +4,7 @@ function h = scree(model, options)
     %   does each component explain?". Bars show the variance explained by
     %   each component of a fitted PCA, PLS or pipeline ending in one; lines
     %   with markers show the cumulative percentage. PLS shows X and Y side
-    %   by side.
+    %   by side. A one-component model shows one bar (pair) and one point.
     %
     %   Options:
     %       Title, Subtitle, Parent, Visible
@@ -43,13 +43,22 @@ function h = scree(model, options)
     cumulativeX = cumsum(xPercent(:));
     if hasY
         cumulativeY = cumsum(yPercent(:));
-        graphics.Bars = bar(ax, components, [xPercent(:), yPercent(:)], 'grouped', ...
-            'EdgeColor', 'none');
+        if A == 1
+            % bar(1, [x y]) would read [x y] as two bars at one x: draw the pair explicitly.
+            offsets = [0.82, 1.18];
+            graphics.Bars = [bar(ax, offsets(1), xPercent, 0.3, 'EdgeColor', 'none'); ...
+                bar(ax, offsets(2), yPercent, 0.3, 'EdgeColor', 'none')];
+        else
+            graphics.Bars = bar(ax, components, [xPercent(:), yPercent(:)], 'grouped', ...
+                'EdgeColor', 'none');
+        end
         graphics.Bars(1).FaceColor = tab(1, :);
         graphics.Bars(2).FaceColor = tab(2, :);
         graphics.Bars(1).DisplayName = "X per component";
         graphics.Bars(2).DisplayName = "Y per component";
-        offsets = [graphics.Bars(1).XEndPoints(:), graphics.Bars(2).XEndPoints(:)];
+        if A > 1
+            offsets = [graphics.Bars(1).XEndPoints(:), graphics.Bars(2).XEndPoints(:)];
+        end
         graphics.Cumulative = [ ...
             plot(ax, offsets(:, 1), cumulativeX, '-o', 'Color', tab(1, :), ...
                 'MarkerFaceColor', tab(1, :), 'MarkerEdgeColor', [1 1 1], ...

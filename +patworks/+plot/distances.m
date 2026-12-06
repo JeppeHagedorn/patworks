@@ -29,9 +29,12 @@ function h = distances(model, data, options)
     %       Response    - response for Cook's distance (default 1)
     %       Title, Subtitle, Parent, Visible
     %
-    %   H.Data has one row per bar (SampleID, RowNumber, Value, AboveLimit).
-    %   H.Info holds Statistic, Limit, LimitMethod, NumAbove and
-    %   LimitReference.
+    %   H.Data has one row per bar (SampleID, RowNumber, Value, OutsideLimit,
+    %   and Color, ColorMissing with ColorBy; samples with a missing ColorBy
+    %   value are drawn in grey). H.Info holds Statistic, Limit, LimitMethod,
+    %   NumOutside and LimitReference. The T² limit is the limit for new
+    %   samples, A(n²-1)/(n(n-A)) F (patworks.outliers.HotellingT2
+    %   PredictionLimit).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -59,6 +62,7 @@ function h = distances(model, data, options)
         options.Visible (1,1) string = "on"
     end
     d = patworks.plot.internal.asData(data);
+    full = d;
     [reference, referenceText] = patworks.plot.internal.bReference(d, options.Calibration);
     rows = (1:d.NumSamples).';
     level = patworks.plot.internal.formatValue(100 * options.Confidence) + " %";
@@ -72,7 +76,8 @@ function h = distances(model, data, options)
             end
             cooks = patworks.outliers.CooksDistance(model);
             cooks = cooks.fit(d.X, d.Y, Metadata=d.metadata());
-            values = cooks.Statistics.CooksDistance(:, min(r, size(cooks.Statistics.CooksDistance, 2)));
+            values = patworks.plot.internal.bResponseColumn(cooks.Statistics.CooksDistance, d, r, ...
+                strings(1, 0), "Cook''s distance");
             limit = cooks.CriticalValue;
             limitMethod = "4/n screening heuristic";
             limitText = "4/n";
@@ -103,7 +108,8 @@ function h = distances(model, data, options)
     end
     above = values > limit;
 
-    spec = patworks.plot.internal.colorSpec(d, options.ColorBy);
+    spec = patworks.plot.internal.colorSpec(full, options.ColorBy);
+    spec = patworks.plot.internal.subsetSpec(spec, rows);
     position = (1:d.NumSamples).';
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "wide", options.Visible);
     S = patworks.plotting.Style;
@@ -126,12 +132,10 @@ function h = distances(model, data, options)
     patworks.plot.internal.finish(ax, titleText, subtitleText, "Sample (row order)", yText);
 
     data = table(string(d.SampleID), rows, values, above, ...
-        'VariableNames', {'SampleID', 'RowNumber', 'Value', 'AboveLimit'});
-    if spec.Kind ~= "none"
-        data.Color = spec.Values;
-    end
+        'VariableNames', {'SampleID', 'RowNumber', 'Value', 'OutsideLimit'});
+    data = patworks.plot.internal.addColorColumns(data, spec);
     info = struct('Statistic', options.Statistic, 'Limit', limit, 'LimitMethod', limitMethod, ...
-        'NumAbove', nnz(above), 'LimitReference', referenceText);
+        'NumOutside', nnz(above), 'LimitReference', referenceText);
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
 end
 
@@ -157,13 +161,12 @@ function [handles, labels, scale] = drawBars(ax, position, values, spec, ids)
     if spec.Kind == "categorical"
         extra = 0;
         for k = 1:numel(spec.Groups)
-            mask = spec.Values == spec.Groups(k);
+            mask = spec.Values == spec.Groups(k);   % missing values form the "(missing)" group
             if ~any(mask)
                 continue
             end
             color = patworks.plot.internal.roleStyle(spec.Groups(k), extra + 1, spec.Groups);
-            if ~any(lower(spec.Groups(k)) == ["calibration","train","training","cal", ...
-                    "test","prediction","external","validation","val"])
+            if ~patworks.plot.internal.isStandardRole(spec.Groups(k))
                 extra = extra + 1;
             end
             shown = values;
@@ -182,8 +185,11 @@ function [handles, labels, scale] = drawBars(ax, position, values, spec, ids)
         if high > low
             index = round(1 + (spec.Values - low) / (high - low) * (size(map, 1) - 1));
         end
-        index(~isfinite(index)) = 1;
-        b.CData = map(index, :);
+        missingRows = ~isfinite(index);
+        index(missingRows) = 1;
+        colors = map(index, :);
+        colors(missingRows, :) = repmat(patworks.plot.internal.missingColor(), nnz(missingRows), 1);
+        b.CData = colors;
         colormap(ax, map);
         if high > low
             clim(ax, [low high]);

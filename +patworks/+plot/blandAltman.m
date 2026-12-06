@@ -19,9 +19,13 @@ function h = blandAltman(model, data, options)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample (SampleID, Reference, Predicted, Mean,
-    %   Difference, OutsideLimits). H.Info holds N, Bias, SD, Limits
-    %   ([lower upper] limits of agreement), Multiplier (1.96) and
-    %   NumOutside.
+    %   Difference, OutsideLimit, and Color, ColorMissing with ColorBy).
+    %   H.Info holds N, Bias, SD, Limits ([lower upper] limits of
+    %   agreement), Multiplier (1.96) and NumOutside.
+    %
+    %   Notes:
+    %       Like the residual limits of patworks.plot.residuals (bias ± 2
+    %       SD), the limits are centred on the bias; SD is taken about it.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -52,9 +56,7 @@ function h = blandAltman(model, data, options)
             'Limits of agreement need at least two samples with reference values.');
     end
     spec = patworks.plot.internal.colorSpec(d, options.ColorBy);
-    if spec.Kind ~= "none"
-        spec.Values = spec.Values(keep);
-    end
+    spec = patworks.plot.internal.subsetSpec(spec, keep);
     reference = reference(keep);
     prediction = prediction(keep);
     ids = d.SampleID(keep);
@@ -94,16 +96,14 @@ function h = blandAltman(model, data, options)
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
             graphics.Points, cellstr(legendLabels), 'Location', 'best');
     end
-    subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d);
+    subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d, n);
     patworks.plot.internal.finish(ax, options.Title, subtitleText, ...
         "Mean of predicted and reference " + responseText, ...
         "Predicted " + char(8722) + " reference " + responseText);
 
     data = table(string(ids), reference, prediction, average, difference, outside, ...
-        'VariableNames', {'SampleID', 'Reference', 'Predicted', 'Mean', 'Difference', 'OutsideLimits'});
-    if spec.Kind ~= "none"
-        data.Color = spec.Values;
-    end
+        'VariableNames', {'SampleID', 'Reference', 'Predicted', 'Mean', 'Difference', 'OutsideLimit'});
+    data = patworks.plot.internal.addColorColumns(data, spec);
     info = struct('Response', r, 'N', n, 'Bias', bias, 'SD', sd, 'Limits', limits, ...
         'Multiplier', multiplier, 'NumOutside', nnz(outside));
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);

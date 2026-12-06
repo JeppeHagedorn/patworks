@@ -4,8 +4,9 @@ function h = multiwayLoadings(model, options)
     %   each component look like in mode K?" (for fluorescence EEM data:
     %   the emission or excitation spectrum of each fitted fluorophore).
     %   MODEL is a fitted patworks.multiway.PARAFAC or Tucker. One line per
-    %   component is drawn along the mode, in tab10 order, with a grey
-    %   dotted zero line. One figure per call: plot each mode separately.
+    %   component is drawn along the mode in the tab10 colours without coral
+    %   (reserved for limits), with a grey dotted zero line. One figure per
+    %   call: plot each mode separately.
     %
     %   For the sample mode the factor holds the sample scores, drawn
     %   against the sample index with markers.
@@ -90,7 +91,6 @@ function h = multiwayLoadings(model, options)
 
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "spectral", options.Visible);
     S = patworks.plotting.Style;
-    tab10 = patworks.plotting.internal.colorMap('tab10');
     graphics = struct();
     graphics.Zero = yline(ax, 0, ':', 'Color', S.ZeroLineColor, 'HandleVisibility', 'off');
     graphics.Lines = gobjects(numel(components), 1);
@@ -100,7 +100,7 @@ function h = multiwayLoadings(model, options)
     end
     for k = 1:numel(components)
         c = components(k);
-        color = tab10(mod(k - 1, 10) + 1, :);
+        color = patworks.plot.internal.roleStyle("component", k);   % never coral (limits)
         graphics.Lines(k) = plot(ax, x, F(:, c).', style, 'Color', color, 'LineWidth', 1.5, ...
             'MarkerSize', 4, 'MarkerFaceColor', color, 'DisplayName', sprintf('Component %d', c));
         patworks.plotting.internal.attachDataTips(graphics.Lines(k), {}, XLabel=xText, ...

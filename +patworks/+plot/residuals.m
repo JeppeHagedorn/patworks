@@ -17,15 +17,24 @@ function h = residuals(model, data, options)
     %       TimeColumn - Samples column for Versus="time" (default "Time");
     %                    datetime columns are shown as hours from the first
     %                    sample, durations in hours
-    %       Limits     - coral dashed lines at ±2 SD of the residuals
-    %                    (default false)
+    %       Limits     - coral dashed lines at bias ± 2 SD of the residuals
+    %                    (bias = mean residual, SD about the bias), with a
+    %                    grey line at the bias (default false)
     %       ColorBy    - response name, Samples column, "role" or vector
     %       Response   - which response (default 1)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample (SampleID, RowNumber, X, Reference,
-    %   Predicted, Residual, and Color with ColorBy). H.Info holds Versus,
-    %   N, RMSE, Bias, SD, Limits ([-2 SD, +2 SD] or empty) and NumOutside.
+    %   Predicted, Residual, OutsideLimit, and Color, ColorMissing with
+    %   ColorBy). H.Info holds Versus, N, RMSE, Bias, SD, Limits
+    %   ([bias - 2 SD, bias + 2 SD] or empty) and NumOutside.
+    %
+    %   Notes:
+    %       The limits are centred on the bias, like the Bland-Altman limits
+    %       of agreement (bias ± 1.96 SD), so a biased model flags samples
+    %       on both sides; a grey line marks the bias.
+    %       A model that predicts fewer responses than Response errors
+    %       (patworks:plot:ResponseMismatch) instead of using another one.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -74,9 +83,7 @@ function h = residuals(model, data, options)
     prediction = prediction(keep);
     position = position(keep);
     residual = prediction - reference;
-    if spec.Kind ~= "none"
-        spec.Values = spec.Values(keep);
-    end
+    spec = patworks.plot.internal.subsetSpec(spec, keep);
     responseText = d.responseLabel(r);
     switch options.Versus
         case "predicted"
@@ -104,13 +111,16 @@ function h = residuals(model, data, options)
     limits = zeros(1, 0);
     outside = false(n, 1);
     graphics.Limits = gobjects(0, 1);
+    graphics.Bias = [];
     if options.Limits
-        limits = [-2 2] * sd;
+        limits = bias + [-2 2] * sd;
         coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+        graphics.Bias = yline(ax, bias, '-', "Bias", 'Color', S.ReferenceColor, 'LineWidth', 1.0, ...
+            'LabelHorizontalAlignment', 'right', 'HandleVisibility', 'off');
         graphics.Limits = [ ...
-            yline(ax, limits(2), '--', "+2 SD", 'Color', coral, 'LineWidth', 1.2, ...
+            yline(ax, limits(2), '--', "Bias +2 SD", 'Color', coral, 'LineWidth', 1.2, ...
                 'LabelHorizontalAlignment', 'left', 'HandleVisibility', 'off'); ...
-            yline(ax, limits(1), '--', char(8722) + "2 SD", 'Color', coral, 'LineWidth', 1.2, ...
+            yline(ax, limits(1), '--', "Bias " + char(8722) + "2 SD", 'Color', coral, 'LineWidth', 1.2, ...
                 'LabelHorizontalAlignment', 'left', 'LabelVerticalAlignment', 'bottom', ...
                 'HandleVisibility', 'off')];
         outside = residual > limits(2) | residual < limits(1);
@@ -125,14 +135,12 @@ function h = residuals(model, data, options)
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
             graphics.Points, cellstr(legendLabels), 'Location', 'best');
     end
-    subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d);
+    subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d, n);
     patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);
 
     data = table(string(ids), rowNumber, x, reference, prediction, residual, outside, ...
         'VariableNames', {'SampleID', 'RowNumber', 'X', 'Reference', 'Predicted', 'Residual', 'OutsideLimit'});
-    if spec.Kind ~= "none"
-        data.Color = spec.Values;
-    end
+    data = patworks.plot.internal.addColorColumns(data, spec);
     info = struct('Versus', options.Versus, 'Response', r, 'N', n, 'RMSE', rmse, ...
         'Bias', bias, 'SD', sd, 'Limits', limits, 'NumOutside', nnz(outside));
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);

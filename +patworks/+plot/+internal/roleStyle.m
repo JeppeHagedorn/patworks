@@ -8,6 +8,9 @@ function [color, marker] = roleStyle(name, index, groups)
     %       pink, grey (so they never look like calibration/test/validation)
     %     - otherwise: blue, orange, green, purple, brown, gold, teal, pink, grey
     %   INDEX counts non-standard groups only. GROUPS defaults to NAME.
+    %   The group "(missing)" (samples without a ColorBy value) is light
+    %   grey (missingColor). Component lines (loadings) use the same
+    %   palette, so coral never marks a component.
     arguments
         name (1,1) string
         index (1,1) double {mustBeInteger, mustBePositive} = 1
@@ -16,7 +19,10 @@ function [color, marker] = roleStyle(name, index, groups)
     S = patworks.plotting.Style;
     tab10 = patworks.plotting.internal.colorMap('tab10');
     key = lower(name);
-    if any(key == ["calibration","train","training","cal"])
+    [grey, missingLabel] = patworks.plot.internal.missingColor();
+    if name == missingLabel
+        color = grey; marker = 'o';
+    elseif any(key == ["calibration","train","training","cal"])
         color = toRgb(S.DatasetColors.train); marker = S.DatasetMarkers.train;
     elseif any(key == ["test","prediction","external"])
         color = toRgb(S.DatasetColors.test); marker = S.DatasetMarkers.test;

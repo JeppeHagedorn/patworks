@@ -441,7 +441,13 @@ classdef PlotApiGroupDTest < matlab.unittest.TestCase
             grouped = patworks.plot.trajectory(predictions, d, GroupBy="Specimen", ...
                 Chart="shewhart", Visible="off");
             testCase.verifyEqual(numel(grouped.Graphics.Lines), 10);
-            testCase.verifyEqual(grouped.Info.Target, mean(predictions), AbsTol=1e-12);
+            % One chart per specimen, its limits from the first half of that specimen.
+            testCase.verifyNumElements(grouped.Info.Target, numel(grouped.Info.Groups));
+            for k = 1:numel(grouped.Info.Groups)
+                p = grouped.Data.Predicted(grouped.Data.Group == grouped.Info.Groups(k));
+                first = p(1:max(2, ceil(numel(p)/2)));
+                testCase.verifyEqual(grouped.Info.Target(k), mean(first), AbsTol=1e-12);
+            end
             testCase.verifyError(@() patworks.plot.trajectory(predictions(1:5), d, Visible="off"), ...
                 'patworks:plot:Prediction');
         end

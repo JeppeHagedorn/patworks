@@ -10,11 +10,14 @@ function h = spectra(data, options)
     %                  "role", or a vector with one value per spectrum
     %       Summary  - "none" (default) or "mean": mean +/- 1 SD per group
     %       Exclude  - N-by-2 axis ranges to shade, e.g. [1720 1898]
-    %       YLabel   - signal label (default from D.Info.SignalLabel or
-    %                  "Absorbance")
+    %       YLabel   - signal label (default D.Info.SignalLabel, else
+    %                  D.Info.Signal, else "Intensity" on a Raman axis,
+    %                  else "Signal")
     %       Title, Subtitle, Parent, Visible
     %
-    %   H.Data has one row per spectrum (or per group with Summary="mean").
+    %   H.Data has one row per spectrum (SampleID, and Color, ColorMissing
+    %   with ColorBy) or per group with Summary="mean". Spectra without a
+    %   ColorBy value are drawn in light grey (a "(missing)" group).
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -45,9 +48,7 @@ function h = spectra(data, options)
         [graphics.Lines, labels, graphics.Colorbar] = ...
             patworks.plot.internal.drawSpectra(ax, d.Axis, d.X, spec);
         data = table(d.SampleID, 'VariableNames', {'SampleID'});
-        if spec.Kind ~= "none"
-            data.Color = spec.Values;
-        end
+        data = patworks.plot.internal.addColorColumns(data, spec);
     end
     ax.XLimitMethod = 'tight';
     graphics.Legend = [];
@@ -60,13 +61,7 @@ function h = spectra(data, options)
             graphics.Lines, cellstr(labels), 'Location', location);
     end
 
-    yText = options.YLabel;
-    if ismissing(yText)
-        yText = "Absorbance";
-        if isfield(d.Info, 'SignalLabel')
-            yText = string(d.Info.SignalLabel);
-        end
-    end
+    yText = patworks.plot.internal.signalLabel(d, options.YLabel);
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
         subtitleText = patworks.plot.internal.describeData(d);
@@ -103,7 +98,9 @@ function [lines, bands, labels, data] = meanBands(ax, d, spec)
         end
         meanSpectra(k, :) = mu; sdSpectra(k, :) = sd;
         color = patworks.plot.internal.roleStyle(groups(k), extra + 1, groups);
-        extra = extra + 1;
+        if ~patworks.plot.internal.isStandardRole(groups(k))
+            extra = extra + 1;   % same colours as scores and outlierMap
+        end
         bands(end+1, 1) = fill(ax, [d.Axis, fliplr(d.Axis)], [mu + sd, fliplr(mu - sd)], ...
             color, 'FaceAlpha', 0.18, 'EdgeColor', 'none', 'HandleVisibility', 'off'); %#ok<AGROW>
         lines(end+1, 1) = plot(ax, d.Axis, mu, 'Color', color, 'LineWidth', 1.6, ...

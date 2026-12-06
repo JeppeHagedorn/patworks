@@ -8,7 +8,15 @@ function h = scores(model, data, options)
     %
     %   Axis labels report explained variance, e.g. "LV1 (31.2 % X, 58.4 % Y)".
     %   A coral ellipse marks the Confidence region (default 95 %) of the
-    %   calibration scores; H.Data.OutsideLimit flags samples outside it.
+    %   calibration scores: the Hotelling T² limit of the two plotted
+    %   components for a new sample, 2(n²-1)/(n(n-2))·F(2, n-2), around the
+    %   mean and covariance (n-1) of the calibration scores, so it is
+    %   rotated when the scores are correlated (RotatedPCA, SparsePCA).
+    %   H.Data.OutsideLimit flags samples outside it.
+    %
+    %   A model with one component is drawn as its score against the sample
+    %   index (whatever Components says), with the limit as two coral
+    %   lines at ±sqrt(T² limit for one component · var).
     %
     %   Options:
     %       Components - two components to plot (default [1 2])
@@ -16,6 +24,13 @@ function h = scores(model, data, options)
     %       Ellipse    - draw the confidence ellipse (default true)
     %       Confidence - ellipse level (default 0.95)
     %       Title, Subtitle, Parent, Visible
+    %
+    %   H.Data has one row per sample (SampleID, the two scores, or
+    %   SampleIndex and the score for one component, OutsideLimit, and
+    %   Color, ColorMissing with ColorBy). H.Info holds Components,
+    %   Confidence, T2Limit, EllipseRadii (half-extent of the limit along
+    %   each plotted component, sqrt(T2Limit·var)), EllipseCenter,
+    %   Covariance and NumOutside.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets"); cal = d.role("calibration");
@@ -42,10 +57,14 @@ function h = scores(model, data, options)
         error('patworks:plot:NoScores', ...
             'The model (or the last pipeline step) must be a fitted latent-variable model with XScores.');
     end
-    calibration = estimator.XScores;
+    calibration = double(estimator.XScores);
     c = options.Components;
-    if any(c > size(calibration, 2))
-        error('patworks:plot:Components', 'The model has %d components.', size(calibration, 2));
+    numComponents = size(calibration, 2);
+    oneComponent = numComponents == 1;
+    if oneComponent
+        c = 1;
+    elseif any(c > numComponents)
+        error('patworks:plot:Components', 'The model has %d components.', numComponents);
     end
     if isempty(data)
         T = calibration;
@@ -59,30 +78,68 @@ function h = scores(model, data, options)
         end
         dataText = patworks.plot.internal.describeData(d);
     end
+    T = double(T);
     spec = patworks.plot.internal.colorSpec(d, options.ColorBy);
-    labels = componentLabels(estimator, c);
+    labels = componentLabels(estimator, [c, c]);
+    if oneComponent
+        x = (1:size(T, 1)).';
+        y = T(:, 1);
+        labels = ["Sample index", labels(1)];
+    else
+        x = T(:, c(1));
+        y = T(:, c(2));
+    end
 
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "square", options.Visible);
     graphics = struct();
     S = patworks.plotting.Style;
     graphics.ZeroLines = [xline(ax, 0, ':', 'Color', S.ZeroLineColor, 'HandleVisibility', 'off'); ...
         yline(ax, 0, ':', 'Color', S.ZeroLineColor, 'HandleVisibility', 'off')];
+    if oneComponent
+        delete(graphics.ZeroLines(1));
+        graphics.ZeroLines = graphics.ZeroLines(2);
+    end
     [graphics.Points, legendLabels, graphics.Colorbar] = patworks.plot.internal.drawPoints( ...
-        ax, T(:, c(1)), T(:, c(2)), spec, d.SampleID, XLabel=labels(1), YLabel=labels(2));
+        ax, x, y, spec, d.SampleID, XLabel=labels(1), YLabel=labels(2));
 
     outside = false(size(T, 1), 1);
-    info = struct('Components', c, 'Confidence', options.Confidence, 'EllipseRadii', [NaN NaN]);
+    info = struct('Components', c, 'Confidence', options.Confidence, 'T2Limit', NaN, ...
+        'EllipseRadii', NaN(1, numel(c)), 'EllipseCenter', NaN(1, numel(c)), ...
+        'Covariance', NaN(numel(c)), 'NumOutside', 0);
     graphics.Ellipse = [];
     if options.Ellipse
-        radii = sqrt(var(calibration(:, c), 0, 1) * ...
-            patworks.internal.robust.chi2Quantile(options.Confidence, 2));
-        angle = linspace(0, 2*pi, 241);
+        n = size(calibration, 1);
+        k = numel(c);
+        if n - k < 1
+            error('patworks:plot:TooFewSamples', ...
+                'The confidence limit needs more calibration samples (%d) than components (%d).', n, k);
+        end
+        limit = k * (n^2 - 1) / (n * (n - k)) * ...
+            patworks.outliers.internal.fQuantile(options.Confidence, k, n - k);
+        center = mean(calibration(:, c), 1);
+        covariance = cov(calibration(:, c));
         coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
-        graphics.Ellipse = plot(ax, radii(1)*cos(angle), radii(2)*sin(angle), '--', ...
-            'Color', coral, 'LineWidth', 1.2, ...
-            'DisplayName', sprintf('%g %% limit', 100*options.Confidence));
-        outside = (T(:, c(1)) / radii(1)).^2 + (T(:, c(2)) / radii(2)).^2 > 1;
-        info.EllipseRadii = radii;
+        limitText = sprintf('%g %% limit', 100*options.Confidence);
+        if oneComponent
+            half = sqrt(limit * covariance);
+            graphics.Ellipse = [ ...
+                yline(ax, center + half, '--', 'Color', coral, 'LineWidth', 1.2, 'DisplayName', limitText); ...
+                yline(ax, center - half, '--', 'Color', coral, 'LineWidth', 1.2, 'HandleVisibility', 'off')];
+            outside = abs(T(:, 1) - center) > half;
+        else
+            [vectors, variances] = eig((covariance + covariance.') / 2, 'vector');
+            theta = linspace(0, 2*pi, 241);
+            circle = [cos(theta); sin(theta)];
+            curve = center.' + vectors * (sqrt(limit * max(variances, 0)) .* circle);
+            graphics.Ellipse = plot(ax, curve(1, :), curve(2, :), '--', ...
+                'Color', coral, 'LineWidth', 1.2, 'DisplayName', limitText);
+            centred = T(:, c) - center;
+            outside = sum((centred / covariance) .* centred, 2) > limit;
+        end
+        info.T2Limit = limit;
+        info.EllipseRadii = sqrt(limit * diag(covariance)).';
+        info.EllipseCenter = center;
+        info.Covariance = covariance;
         info.NumOutside = nnz(outside);
     end
     graphics.Legend = [];
@@ -96,12 +153,15 @@ function h = scores(model, data, options)
     end
     patworks.plot.internal.finish(ax, options.Title, subtitleText, labels(1), labels(2));
 
-    data = table(d.SampleID, T(:, c(1)), T(:, c(2)), outside, ...
-        'VariableNames', {'SampleID', char(shortLabel(estimator, c(1))), ...
-        char(shortLabel(estimator, c(2))), 'OutsideLimit'});
-    if spec.Kind ~= "none"
-        data.Color = spec.Values;
+    if oneComponent
+        data = table(string(d.SampleID), x, y, outside, ...
+            'VariableNames', {'SampleID', 'SampleIndex', char(shortLabel(estimator, 1)), 'OutsideLimit'});
+    else
+        data = table(string(d.SampleID), x, y, outside, ...
+            'VariableNames', {'SampleID', char(shortLabel(estimator, c(1))), ...
+            char(shortLabel(estimator, c(2))), 'OutsideLimit'});
     end
+    data = patworks.plot.internal.addColorColumns(data, spec);
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
 end
 

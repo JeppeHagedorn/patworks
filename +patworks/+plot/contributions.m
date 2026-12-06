@@ -7,8 +7,13 @@ function h = contributions(model, data, sample, options)
     %   calibration samples as a grey reference line. It answers: why is
     %   this sample unusual, and where in the spectrum?
     %
-    %   SAMPLE is a SampleID (text, or a number when SampleID is numeric)
-    %   or, when no SampleID matches, a row number of D.
+    %   H = patworks.plot.contributions(MODEL,D,Row=K) plots row K of D.
+    %
+    %   SAMPLE is a SampleID: text, or a number when the SampleID column is
+    %   numeric and holds it. A number that matches no SampleID is a row
+    %   number. A number that is both a SampleID and a different row number
+    %   (e.g. IDs 2, 4, 6 after d.role) errors with
+    %   patworks:plot:AmbiguousSample: pass Row= or the ID as text.
     %
     %   Contributions come from patworks.inspector.modelContributions: Q
     %   contributions sum over the variables to the sample's Q residual, T²
@@ -17,6 +22,7 @@ function h = contributions(model, data, sample, options)
     %   leaves (e.g. a RangeSelector window).
     %
     %   Options:
+    %       Row         - row number of D instead of SAMPLE
     %       Statistic   - "q" (default) or "t2"
     %       Calibration - SpectralData or matrix for the reference mean
     %                     (default: rows of D with Role "calibration", or D)
@@ -36,7 +42,7 @@ function h = contributions(model, data, sample, options)
     %       test = d.role("test").where("Instrument", 2);
     %       m = patworks.plot.outlierMap(model, test, Calibration=d.role("calibration"));
     %       [~, worst] = max(m.Data.Q);
-    %       patworks.plot.contributions(model, test, worst, ...
+    %       patworks.plot.contributions(model, test, Row=worst, ...
     %           Calibration=d.role("calibration"));
     %
     %   See also patworks.plot.outlierMap, patworks.plot.distances,
@@ -44,7 +50,8 @@ function h = contributions(model, data, sample, options)
     arguments
         model
         data
-        sample
+        sample = []
+        options.Row double {mustBeScalarOrEmpty, mustBeInteger, mustBePositive} = []
         options.Statistic (1,1) string {mustBeMember(options.Statistic, ["q","t2"])} = "q"
         options.Calibration = []
         options.Exclude (:,2) double = zeros(0, 2)
@@ -54,7 +61,7 @@ function h = contributions(model, data, sample, options)
         options.Visible (1,1) string = "on"
     end
     d = patworks.plot.internal.asData(data);
-    row = sampleRow(d, sample);
+    row = sampleRow(d, sample, options.Row);
     [reference, referenceText] = patworks.plot.internal.bReference(d, options.Calibration);
     [~, estimator] = patworks.plot.internal.describeModel(model);
     if patworks.outliers.internal.modelKind(estimator) == ""
@@ -135,31 +142,49 @@ function h = contributions(model, data, sample, options)
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
 end
 
-function row = sampleRow(d, sample)
-    % A SampleID first; a row number when no SampleID matches a number.
+function row = sampleRow(d, sample, rowOption)
+    % Row= is a row number; SAMPLE is a SampleID (text), or a number that is
+    % a SampleID only when SampleID is numeric and matches, else a row number.
+    if ~isempty(rowOption)
+        if ~isempty(sample)
+            error('patworks:plot:Sample', 'Give SAMPLE or Row=, not both.');
+        end
+        if rowOption > d.NumSamples
+            error('patworks:plot:Sample', 'Row %d exceeds the %d samples.', rowOption, d.NumSamples);
+        end
+        row = rowOption;
+        return
+    end
     ids = d.SampleID;
-    if (isstring(sample) || ischar(sample) || iscategorical(sample)) && isscalar(string(sample))
+    if isempty(sample)
+        error('patworks:plot:Sample', 'Supply one SampleID, or a row number with Row=.');
+    elseif (isstring(sample) || ischar(sample) || iscategorical(sample)) && isscalar(string(sample))
         hits = find(string(ids) == string(sample));
     elseif isnumeric(sample) && isscalar(sample)
         hits = [];
         if isnumeric(ids)
             hits = find(ids == sample);
         end
+        isRow = sample == round(sample) && sample >= 1 && sample <= d.NumSamples;
+        if isscalar(hits) && isRow && hits ~= sample
+            error('patworks:plot:AmbiguousSample', ['%g is SampleID of row %d and also row number ' ...
+                '%g; pass Row=%g for the row, or the SampleID as text.'], sample, hits, sample, sample);
+        end
         if isempty(hits)
-            if sample ~= round(sample) || sample < 1 || sample > d.NumSamples
+            if ~isRow
                 error('patworks:plot:Sample', ...
                     'Sample %g is neither a SampleID nor a row number (1..%d).', sample, d.NumSamples);
             end
             hits = sample;
         end
     else
-        error('patworks:plot:Sample', 'Supply one SampleID or one row number.');
+        error('patworks:plot:Sample', 'Supply one SampleID, or a row number with Row=.');
     end
     if isempty(hits)
         error('patworks:plot:Sample', 'No sample has SampleID "%s".', string(sample));
     elseif numel(hits) > 1
-        error('patworks:plot:Sample', ['SampleID "%s" matches %d rows (%s); pass a row ' ...
-            'number instead.'], string(sample), numel(hits), strjoin(string(hits(:).'), ", "));
+        error('patworks:plot:Sample', ['SampleID "%s" matches %d rows (%s); pass Row= ' ...
+            'instead.'], string(sample), numel(hits), strjoin(string(hits(:).'), ", "));
     end
     row = hits;
 end

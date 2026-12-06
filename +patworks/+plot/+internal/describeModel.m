@@ -4,7 +4,7 @@ function [text, estimator, prep] = describeModel(model)
     %   steps (empty when MODEL is not a pipeline).
     prep = [];
     estimator = model;
-    if isnumeric(model)   % precomputed predictions: there is no model to describe
+    if isnumeric(model) || istable(model)   % precomputed predictions: no model to describe
         text = "";
         return
     end

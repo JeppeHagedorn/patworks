@@ -28,17 +28,20 @@ function h = pipeline(model, data, options)
     %   Options:
     %       Thumbnails  - draw the spectra under each box (default true; off
     %                     without D or with Parent)
-    %       ColorBy     - colour the thumbnail spectra: "response" (first
-    %                     response, viridis), a response name, a Samples
+    %       ColorBy     - colour the thumbnail spectra: "response" (the
+    %                     Response, viridis), a response name, a Samples
     %                     column, "role" or one value per sample (default none)
     %       Summary     - "spectra" (default: at most MaxSpectra spectra
     %                     plus the mean) or "mean" (the mean spectrum only)
     %       MaxSpectra  - most spectra per thumbnail (default 40, evenly spaced)
     %       Orientation - "auto" (default: "horizontal", "vertical" above 6
     %                     steps), "horizontal" or "vertical"
-    %       Predictions - out-of-fold predictions of D (n-by-q) or a
-    %                     crossValidate result (its OutOfFoldPredictions),
-    %                     for RMSECV on the card
+    %       Predictions - out-of-fold predictions of D (n-by-q, or a table
+    %                     named by response) or a crossValidate result (its
+    %                     OutOfFoldPredictions), for RMSECV on the card
+    %       Response    - which response the card reports (default 1); the
+    %                     prediction column is chosen as in predicted (an
+    %                     error, never another response, when it is absent)
     %       Title, Subtitle - override the automatic texts
     %       Parent      - existing axes; draws the boxes only (no thumbnails)
     %       Visible     - "on" (default) or "off"
@@ -69,6 +72,7 @@ function h = pipeline(model, data, options)
         options.Orientation (1,1) string {mustBeMember(options.Orientation, ...
             ["auto", "horizontal", "vertical"])} = "auto"
         options.Predictions = []
+        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
         options.Title (1,1) string = "How the model was built"
         options.Subtitle (1,1) string = missing
         options.Parent = []
@@ -114,7 +118,7 @@ function h = pipeline(model, data, options)
     boxes = describeBoxes(flat, infos, stages, d);
 
     % ---- metrics card (regression models with reference values)
-    metrics = modelMetrics(model, flat, d, options.Predictions);
+    metrics = modelMetrics(model, flat, d, options.Predictions, options.Response);
 
     % ---- figure and layout
     orientation = options.Orientation;
@@ -285,6 +289,9 @@ function h = pipeline(model, data, options)
         if (isstring(colorBy) || ischar(colorBy)) && isscalar(string(colorBy)) && ...
                 lower(string(colorBy)) == "response"
             colorBy = "y";
+            if ~isempty(d) && d.NumResponses >= options.Response
+                colorBy = d.ResponseNames(options.Response);
+            end
         end
         if ~isempty(colorBy)
             spec = patworks.plot.internal.colorSpec(d, colorBy);
@@ -507,7 +514,7 @@ function label = axisValueText(value)
     end
 end
 
-function metrics = modelMetrics(model, flat, d, predictions)
+function metrics = modelMetrics(model, flat, d, predictions, r)
     % RMSEC (or RMSEP for a test set) and RMSECV of a regression model.
     metrics = struct('N', NaN, 'Name', "", 'RMSEC', NaN, 'R2', NaN, 'RMSECV', NaN, ...
         'R2CV', NaN, 'Units', "");
@@ -515,22 +522,26 @@ function metrics = modelMetrics(model, flat, d, predictions)
         if isstruct(predictions) && isscalar(predictions) && isfield(predictions, 'OutOfFoldPredictions')
             predictions = predictions.OutOfFoldPredictions;
         end
-        if ~isnumeric(predictions) || isempty(d) || size(predictions, 1) ~= d.NumSamples
+        if ~(isnumeric(predictions) || istable(predictions)) || isempty(d) || ...
+                size(predictions, 1) ~= d.NumSamples
             error('patworks:plot:Predictions', ['Predictions must hold one row of out-of-fold ' ...
                 'predictions per sample of the data (or be a crossValidate result).']);
         end
     end
     estimator = flat.Steps{end};
-    if ~flat.IsModel(end) || isempty(d) || d.NumResponses < 1 || isprop(estimator, 'Classes') || ...
+    if ~flat.IsModel(end) || isempty(d) || d.NumResponses < r || isprop(estimator, 'Classes') || ...
             ~ismethod(estimator, 'predict')
         return
     end
     try
-        fitted = patworks.plot.internal.bPredict(model, d, 1);
-    catch
+        fitted = patworks.plot.internal.bPredict(model, d, r);
+    catch failure
+        if failure.identifier == "patworks:plot:ResponseMismatch"
+            rethrow(failure);   % never report another response's error
+        end
         return
     end
-    reference = d.Y(:, 1);
+    reference = d.Y(:, r);
     keep = isfinite(reference) & isfinite(fitted);
     if nnz(keep) < 2
         return
@@ -548,9 +559,9 @@ function metrics = modelMetrics(model, flat, d, predictions)
     end
     metrics.RMSEC = s.RMSE;
     metrics.R2 = s.R2;
-    metrics.Units = d.ResponseUnits(1);
+    metrics.Units = d.ResponseUnits(r);
     if ~isempty(predictions)
-        cv = double(predictions(:, 1));
+        cv = patworks.plot.internal.bPredict(predictions, d, r);
         keep = isfinite(reference) & isfinite(cv);
         if nnz(keep) >= 2
             c = patworks.regression.internal.predictionMetrics(reference(keep), cv(keep));
@@ -718,8 +729,10 @@ function colors = lineColors(spec, rows)
             if high > low
                 position = round(1 + (values(rows) - low) / (high - low) * (size(map, 1) - 1));
             end
-            position(~isfinite(position)) = 1;
+            absent = ~isfinite(position);
+            position(absent) = 1;
             colors = [map(position, :), repmat(0.75, count, 1)];
+            colors(absent, 1:3) = repmat(patworks.plot.internal.missingColor(), nnz(absent), 1);
         case "categorical"
             colors = zeros(count, 4);
             colors(:, 4) = 0.6;

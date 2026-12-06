@@ -18,7 +18,8 @@ function h = regions(selector, data, options)
     %
     %   Options:
     %       Axis     - axis for a plain matrix D (default 1:p)
-    %       YLabel   - signal label (default D.Info.SignalLabel or "Absorbance")
+    %       YLabel   - signal label (default D.Info.SignalLabel or Signal,
+    %                  "Intensity" on a Raman axis, else "Signal")
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per selected region (Region, Low, High,
@@ -110,13 +111,7 @@ function h = regions(selector, data, options)
     end
     graphics.Metrics = patworks.plot.internal.card(ax, card);
 
-    yText = options.YLabel;
-    if ismissing(yText)
-        yText = "Absorbance";
-        if isfield(d.Info, 'SignalLabel')
-            yText = string(d.Info.SignalLabel);
-        end
-    end
+    yText = patworks.plot.internal.signalLabel(d, options.YLabel);
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
         subtitleText = source.Text + "  ·  " + patworks.plot.internal.describeData(d);

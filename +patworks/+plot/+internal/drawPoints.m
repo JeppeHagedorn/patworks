@@ -4,6 +4,8 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
     %   group (categorical), one viridis-coloured scatter (continuous) or one
     %   plain scatter (none). LABELS are legend entries for H; CB is the
     %   colorbar (or empty). IDS are sample identifiers for the data tips.
+    %   Samples with a missing ColorBy value are drawn as a light grey
+    %   "(missing)" series with its own legend entry, never left out.
     arguments
         ax
         x (:,1) double
@@ -41,14 +43,29 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
                 labels(end+1, 1) = spec.Groups(k); %#ok<AGROW>
             end
         case "continuous"
-            h = scatter(ax, x, y, S.MarkerSize, spec.Values, 'o', common{:});
+            % Samples without a value are drawn grey (a NaN colour would hide them).
+            absent = ~isfinite(spec.Values);
+            h = scatter(ax, x(~absent), y(~absent), S.MarkerSize, spec.Values(~absent), 'o', common{:});
             colormap(ax, patworks.plotting.internal.colorMap('viridis'));
             bar = colorbar(ax);
             bar.Label.String = spec.Label;
             bar.Label.Interpreter = 'none';
             bar.FontSize = S.ColorbarFontSize;
-            tips(h, ids, options, spec.Label, spec.Values);
+            tips(h, ids(~absent), options, spec.Label, spec.Values(~absent));
             handles = h;
+            if any(absent)
+                [grey, missingLabel] = patworks.plot.internal.missingColor();
+                seriesLabel = spec.Label;
+                if strlength(seriesLabel) == 0
+                    seriesLabel = "Samples";
+                end
+                h.DisplayName = seriesLabel;
+                missingPoints = scatter(ax, x(absent), y(absent), S.MarkerSize, grey, 'o', ...
+                    common{:}, 'DisplayName', missingLabel);
+                tips(missingPoints, ids(absent), options, "", []);
+                handles = [h; missingPoints];
+                labels = [seriesLabel; missingLabel];
+            end
         otherwise
             [color, marker] = patworks.plot.internal.roleStyle("calibration", 1);
             h = scatter(ax, x, y, S.MarkerSize, color, marker, common{:});

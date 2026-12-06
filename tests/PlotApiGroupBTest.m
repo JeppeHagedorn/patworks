@@ -76,8 +76,8 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             h = patworks.plot.residuals(testCase.Model, d, Versus="reference", Limits=true, ...
                 ColorBy="role", Visible="off");
             e = predict(testCase.Model, d) - d.Y;
-            testCase.verifyEqual(h.Info.Limits, [-2 2] * std(e), RelTol=1e-12);
-            testCase.verifyEqual(h.Info.NumOutside, nnz(abs(e) > 2*std(e)));
+            testCase.verifyEqual(h.Info.Limits, mean(e) + [-2 2] * std(e), AbsTol=1e-12);
+            testCase.verifyEqual(h.Info.NumOutside, nnz(abs(e - mean(e)) > 2*std(e)));
             testCase.verifyEqual(numel(h.Graphics.Limits), 2);
             coral = patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
             testCase.verifyEqual(h.Graphics.Limits(1).Color, coral, AbsTol=1e-12);
@@ -238,7 +238,8 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Data.T2, t2, RelTol=1e-10);
             t2Detector = patworks.outliers.HotellingT2(testCase.Model).fit(cal.X);
             qDetector = patworks.outliers.QResiduals(testCase.Model).fit(cal.X);
-            testCase.verifyEqual(h.Info.T2Limit, t2Detector.CriticalValue, RelTol=1e-12);
+            testCase.verifyEqual(h.Info.T2Limit, t2Detector.PredictionLimit, RelTol=1e-12);
+            testCase.verifyEqual(h.Info.T2CalibrationLimit, t2Detector.CalibrationLimit, RelTol=1e-12);
             testCase.verifyEqual(h.Info.QLimit, qDetector.CriticalValue, RelTol=1e-12);
             testCase.verifyTrue(contains(h.Info.LimitReference, "calibration"));
             highT2 = t2 > h.Info.T2Limit; highQ = q > h.Info.QLimit;
@@ -268,12 +269,12 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             qPlot = patworks.plot.distances(testCase.Model, d, Statistic="q", ColorBy="role", ...
                 Visible="off");
             testCase.verifyEqual(qPlot.Data.Value, q, RelTol=1e-10);
-            testCase.verifyEqual(qPlot.Data.AboveLimit, q > qPlot.Info.Limit);
+            testCase.verifyEqual(qPlot.Data.OutsideLimit, q > qPlot.Info.Limit);
             testCase.verifyEqual(qPlot.Graphics.Limit.Value, qPlot.Info.Limit);
             coral = patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
             testCase.verifyEqual(qPlot.Graphics.Limit.Color, coral, AbsTol=1e-12);
             testCase.verifyEqual(string(qPlot.Graphics.Legend.String), ["calibration" "test"]);
-            testCase.verifyEqual(numel(qPlot.Graphics.Labels), min(5, qPlot.Info.NumAbove));
+            testCase.verifyEqual(numel(qPlot.Graphics.Labels), min(5, qPlot.Info.NumOutside));
             testCase.verifyTrue(any(contains(string(get(qPlot.Graphics.Labels, 'String')), "S25")));
             testCase.verifyEqual(string(qPlot.Axes.XLabel.String), "Sample (row order)");
         end

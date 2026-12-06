@@ -2,6 +2,8 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
     %drawSpectra - Spectra as lines, coloured by a colorSpec
     %   One plot call per group keeps thousands of spectra fast. Returns one
     %   legend handle per group (categorical) and the colorbar (continuous).
+    %   Spectra with a missing ColorBy value are light grey: the "(missing)"
+    %   group (categorical) or grey lines (continuous).
     arguments
         ax
         axis (1,:) double
@@ -30,8 +32,7 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
                     continue
                 end
                 color = patworks.plot.internal.roleStyle(spec.Groups(k), extra + 1, spec.Groups);
-                if ~any(lower(spec.Groups(k)) == ["calibration","train","training","cal", ...
-                        "test","prediction","external","validation","val"])
+                if ~patworks.plot.internal.isStandardRole(spec.Groups(k))
                     extra = extra + 1;
                 end
                 lines = plot(ax, axis, X(mask, :).', 'Color', [color alpha], 'LineWidth', width);
@@ -50,8 +51,11 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
             else
                 position = ones(size(values));
             end
-            position(~isfinite(position)) = 1;
+            absent = ~isfinite(position);
+            position(absent) = 1;
             colors = [map(position, :), repmat(min(1, alpha + 0.05), numel(values), 1)];
+            % Missing values are grey, never the darkest (lowest) viridis colour.
+            colors(absent, 1:3) = repmat(patworks.plot.internal.missingColor(), nnz(absent), 1);
             set(lines, {'Color'}, num2cell(colors, 2));
             colormap(ax, map);
             if high > low

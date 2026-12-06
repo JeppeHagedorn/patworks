@@ -20,7 +20,8 @@ function h = transfer(primary, secondary, transferred, options)
     %       View    - "difference" (default) or "spectra"
     %       Names   - names of the two instruments (default
     %                 ["primary" "secondary"])
-    %       YLabel  - signal label (default D.Info.SignalLabel or "Absorbance")
+    %       YLabel  - signal label (default D.Info.SignalLabel or Signal,
+    %                 "Intensity" on a Raman axis, else "Signal")
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per difference line (Series, N, Mean, SD, RMS)
@@ -64,13 +65,7 @@ function h = transfer(primary, secondary, transferred, options)
         rmsAfter = sqrt(mean(after.^2, 'all'));
     end
 
-    signal = options.YLabel;
-    if ismissing(signal)
-        signal = "Absorbance";
-        if isfield(a.Info, 'SignalLabel')
-            signal = string(a.Info.SignalLabel);
-        end
-    end
+    signal = patworks.plot.internal.signalLabel(a, options.YLabel);
 
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "spectral", options.Visible);
     S = patworks.plotting.Style;

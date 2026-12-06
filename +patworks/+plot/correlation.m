@@ -4,7 +4,10 @@ function h = correlation(data, options)
     %   does the response correlate with the signal?". It draws Pearson's r
     %   between every column of D.X and the response D.Y(:,1) against the
     %   spectral axis, with a grey zero line. Samples without a reference
-    %   value (NaN) are left out; constant variables give r = NaN.
+    %   value (NaN) are left out; a missing value in one variable leaves
+    %   that sample out of that variable only (pairwise-complete r).
+    %   Constant variables, and variables with fewer than three complete
+    %   samples, give r = NaN.
     %
     %   H = patworks.plot.correlation(X,Axis=AXIS,Y=Y) accepts plain arrays.
     %
@@ -13,8 +16,9 @@ function h = correlation(data, options)
     %       Exclude  - N-by-2 axis ranges to shade (coral)
     %       Title, Subtitle, Parent, Visible
     %
-    %   H.Data has one row per variable (Variable, Axis, r); H.Info holds
-    %   N, MaxAbsR and its axis position AxisAtMaxAbsR.
+    %   H.Data has one row per variable (Variable, Axis, r, N: the samples
+    %   used for that variable); H.Info holds N (samples with a reference
+    %   value), MaxAbsR and its axis position AxisAtMaxAbsR.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -40,7 +44,7 @@ function h = correlation(data, options)
     r = responseIndex(d, options.Response);
 
     y = d.Y(:, r);
-    keep = isfinite(y) & all(isfinite(d.X), 2);
+    keep = isfinite(y);
     n = nnz(keep);
     if n < 3
         error('patworks:plot:TooFewSamples', ...
@@ -48,11 +52,19 @@ function h = correlation(data, options)
     end
     X = d.X(keep, :);
     y = y(keep);
-    Xc = X - mean(X, 1);
-    yc = y - mean(y);
+    % Pairwise-complete correlation: each variable uses its own finite rows.
+    complete = isfinite(X);
+    counts = sum(complete, 1);
+    X(~complete) = 0;
+    Y = repmat(y, 1, size(X, 2));
+    Y(~complete) = 0;
+    meanX = sum(X, 1) ./ max(counts, 1);
+    meanY = sum(Y, 1) ./ max(counts, 1);
+    Xc = (X - meanX) .* complete;
+    Yc = (Y - meanY) .* complete;
     spread = sqrt(sum(Xc.^2, 1));
-    rho = (yc.' * Xc) ./ (spread * sqrt(sum(yc.^2)));
-    flat = spread <= 1e-12 * sqrt(n) * max(abs(X), [], 1);
+    rho = sum(Xc .* Yc, 1) ./ (spread .* sqrt(sum(Yc.^2, 1)));
+    flat = spread <= 1e-12 * sqrt(counts) .* max(abs(X), [], 1) | counts < 3;
     rho(flat) = NaN;
     rho(rho > 1) = 1;            % rounding guard; NaN stays NaN
     rho(rho < -1) = -1;
@@ -81,8 +93,8 @@ function h = correlation(data, options)
     patworks.plot.internal.finish(ax, options.Title, subtitleText, d.axisLabel(), ...
         "Correlation r with " + d.ResponseNames(r));
 
-    data = table((1:d.NumVariables).', d.Axis.', rho.', ...
-        'VariableNames', {'Variable', 'Axis', 'r'});
+    data = table((1:d.NumVariables).', d.Axis.', rho.', counts.', ...
+        'VariableNames', {'Variable', 'Axis', 'r', 'N'});
     [best, at] = max(abs(rho));
     info = struct('Response', r, 'ResponseName', d.ResponseNames(r), 'N', n, ...
         'MaxAbsR', best, 'AxisAtMaxAbsR', d.Axis(at), 'Exclude', options.Exclude);

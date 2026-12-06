@@ -218,7 +218,7 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
                 100 * (1 - sqrt(mean(after.^2, 'all')) / sqrt(mean(before.^2, 'all'))), RelTol=1e-10);
             testCase.verifyEqual(numel(h.Graphics.Lines), 2);
             testCase.verifyEqual(numel(h.Graphics.Legend.String), 2);
-            testCase.verifyEqual(string(h.Axes.YLabel.String), "Absorbance difference");
+            testCase.verifyEqual(string(h.Axes.YLabel.String), "Signal difference");
 
             spectraView = patworks.plot.transfer(primary, secondary, View="spectra", Visible="off");
             testCase.verifyEqual(height(spectraView.Data), 2 * primary.NumSamples);

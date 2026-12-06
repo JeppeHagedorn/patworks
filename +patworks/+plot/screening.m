@@ -188,9 +188,7 @@ function h = screening(result, options)
     data = table(T.ModelID, T.RMSECV, T.RMSEC, T.Ratio, nComp, nVars, isPareto, inSweet, isChosen, ...
         'VariableNames', {'ModelID','RMSECV','RMSEC','Ratio','NumComponents','NumVariables', ...
         'IsPareto','InSweetSpot','IsChosen'});
-    if spec.Kind ~= "none"
-        data.Color = spec.Values;
-    end
+    data = patworks.plot.internal.addColorColumns(data, spec);
     chosenID = [];
     if any(isChosen)
         chosenID = T.ModelID(find(isChosen, 1));

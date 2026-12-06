@@ -100,8 +100,13 @@ classdef PlotApiTest < matlab.unittest.TestCase
             testCase.verifyTrue(startsWith(string(h.Axes.XLabel.String), "LV1 ("));
             testCase.verifyTrue(contains(string(h.Axes.XLabel.String), "% Y"));
             calibration = testCase.Model.Steps{end}.XScores;
-            expected = sqrt(var(calibration(:, 1)) * patworks.internal.robust.chi2Quantile(0.95, 2));
-            testCase.verifyEqual(h.Info.EllipseRadii(1), expected, RelTol=1e-12);
+            % New-sample T² limit of two components: 2(n²-1)/(n(n-2)) F(0.95; 2, n-2).
+            n = size(calibration, 1);
+            x = betaincinv(0.95, 1, (n - 2)/2);
+            limit = 2*(n^2 - 1)/(n*(n - 2)) * ((n - 2)/2) * x/(1 - x);
+            expected = sqrt(var(calibration(:, 1)) * limit);
+            testCase.verifyEqual(h.Info.T2Limit, limit, RelTol=1e-10);
+            testCase.verifyEqual(h.Info.EllipseRadii(1), expected, RelTol=1e-10);
             testCase.verifyEqual(h.Info.NumOutside, nnz(h.Data.OutsideLimit));
             testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "PLS  ·  2 LV  ·  MC"));
         end

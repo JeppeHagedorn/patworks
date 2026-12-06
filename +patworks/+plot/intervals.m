@@ -81,9 +81,9 @@ function h = intervals(model, data, options)
             args = [args, {'Coverage', options.Coverage}];
         end
         [lower, upper, prediction, details] = model.predictInterval(d.X, args{:});
-        lower = lower(:, min(r, size(lower, 2)));
-        upper = upper(:, min(r, size(upper, 2)));
-        prediction = prediction(:, min(r, size(prediction, 2)));
+        [prediction, column] = patworks.plot.internal.bResponseColumn(double(prediction), d, r);
+        lower = lower(:, column);
+        upper = upper(:, column);
         nominal = details.Coverage;
         source = "model";
     else

@@ -160,8 +160,10 @@ function h = embedding(model, data, options)
     purity = NaN;
     chance = NaN;
     perSample = NaN(n, 1);
-    if spec.Kind == "categorical" && numel(spec.Groups) >= 2
-        [perSample, k] = neighbourPurity([x y], spec.Values, options.Neighbors);
+    if spec.Kind == "categorical" && nnz(~ismember(spec.Groups, unique(spec.Values(spec.Missing)))) >= 2
+        labelled = spec.Values;
+        labelled(spec.Missing) = missing;   % samples without a group count in neither purity nor chance
+        [perSample, k] = neighbourPurity([x y], labelled, options.Neighbors);
         valid = isfinite(perSample);
         purity = mean(perSample(valid));
         groups = spec.Values(valid);
@@ -228,9 +230,7 @@ function h = embedding(model, data, options)
     patworks.plot.internal.finish(ax, titleText, subtitleText, xText, yText);
 
     data = table(d.SampleID, x, y, 'VariableNames', {'SampleID', 'Coordinate1', 'Coordinate2'});
-    if spec.Kind ~= "none"
-        data.Color = spec.Values;
-    end
+    data = patworks.plot.internal.addColorColumns(data, spec);
     if isfinite(purity)
         data.NeighborPurity = perSample;
     end

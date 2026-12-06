@@ -6,13 +6,23 @@ function prediction = bPredict(model, d, response)
     %   other wrappers) get D.X with D's metadata.
     %
     %   MODEL may also be the predictions themselves (numeric, one row per
-    %   sample of D), e.g. out-of-fold predictions from crossValidate.
+    %   sample of D), e.g. out-of-fold predictions from crossValidate, or a
+    %   table of them whose variable names are response names.
+    %
+    %   The column for response R is chosen by bResponseColumn: by name when
+    %   the predictions carry response names (table variable names or a
+    %   ResponseNames property of the model), else by position. A model with
+    %   fewer response columns than R errors (patworks:plot:ResponseMismatch).
     arguments
         model
         d (1,1) patworks.SpectralData
         response (1,1) double = 1
     end
-    if isnumeric(model)
+    names = strings(1, 0);
+    if istable(model)
+        names = string(model.Properties.VariableNames);
+        prediction = model{:, :};
+    elseif isnumeric(model)
         prediction = model;
     elseif isa(model, 'patworks.regression.SplitConformalRegressor')
         prediction = predict(model, d.X, Metadata=d.metadata());
@@ -34,5 +44,8 @@ function prediction = bPredict(model, d, response)
         error('patworks:plot:Prediction', 'Got %d predictions for %d samples.', ...
             size(prediction, 1), d.NumSamples);
     end
-    prediction = prediction(:, min(response, size(prediction, 2)));
+    if isobject(model) && ~istable(model) && isprop(model, 'ResponseNames')
+        names = string(model.ResponseNames);
+    end
+    prediction = patworks.plot.internal.bResponseColumn(prediction, d, response, names);
 end

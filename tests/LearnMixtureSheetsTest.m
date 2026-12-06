@@ -123,7 +123,7 @@ classdef LearnMixtureSheetsTest < matlab.unittest.TestCase
             % Q, the multiplied spectrum by Hotelling T^2.
             testCase.verifyTrue(all(ismember(w.plantedRows, w.flagged)));
             testCase.verifyEqual(metrics.PlantedFlagged, 4);
-            testCase.verifyTrue(all(w.cooks.Data.AboveLimit([w.dry w.wet])));
+            testCase.verifyTrue(all(w.cooks.Data.OutsideLimit([w.dry w.wet])));
             testCase.verifyGreaterThan(w.map.Data.Q(w.spikedRow), w.map.Info.QLimit);
             testCase.verifyGreaterThan(w.map.Data.T2(w.scaledRow), w.map.Info.T2Limit);
 

@@ -7,8 +7,14 @@ function spec = colorSpec(d, colorBy)
     %       Values - n-by-1 values (continuous) or string groups (categorical)
     %       Groups - unique groups in display order (categorical)
     %       Label  - legend or colorbar title (with units where known)
+    %       Missing - n-by-1, true where the value is missing (NaN,
+    %                <missing>, <undefined> or empty text). Categorical:
+    %                those rows get the value and last group "(missing)",
+    %                drawn in light grey. Continuous: Values stay NaN and
+    %                the samples are drawn grey, never as the lowest value.
     n = d.NumSamples;
-    spec = struct('Kind', "none", 'Values', [], 'Groups', strings(0,1), 'Label', "");
+    spec = struct('Kind', "none", 'Values', [], 'Groups', strings(0,1), 'Label', "", ...
+        'Missing', false(n, 1));
     if isempty(colorBy)
         return
     end
@@ -36,24 +42,37 @@ function spec = colorSpec(d, colorBy)
         error('patworks:plot:ColorBy', 'ColorBy needs one value per sample (%d).', n);
     end
     values = reshape(values, [], 1);
+    [~, missingLabel] = patworks.plot.internal.missingColor();
     if iscategorical(values) || isstring(values) || iscellstr(values) || ischar(values) || islogical(values) ...
             || (isnumeric(values) && all(values == round(values) | isnan(values)) && numel(unique(values(~isnan(values)))) <= 10)
         spec.Kind = "categorical";
         if iscategorical(values)
+            absent = isundefined(values);
             groups = string(categories(values));
-            groups = groups(ismember(groups, string(values)));
+            groups = groups(ismember(groups, string(values(~absent))));
+        elseif isnumeric(values)
+            absent = isnan(values);
+            groups = string(unique(values(~absent)));
+        elseif islogical(values)
+            absent = false(n, 1);
+            groups = unique(string(values), 'stable');
         else
-            if isnumeric(values)
-                groups = string(unique(values(~isnan(values))));
-            else
-                groups = unique(string(values), 'stable');
-            end
+            asText = string(values);
+            absent = ismissing(asText) | strlength(strip(asText)) == 0;
+            groups = unique(asText(~absent), 'stable');
         end
         spec.Values = string(values);
+        spec.Values(absent) = missingLabel;
         spec.Groups = orderRoles(groups(~ismissing(groups)));
+        if any(absent)
+            spec.Groups(end+1, 1) = missingLabel;
+        end
+        spec.Missing = absent;
     else
         spec.Kind = "continuous";
         spec.Values = double(values);
+        spec.Missing = ~isfinite(spec.Values);
+        spec.Values(spec.Missing) = NaN;
     end
     spec.Label = label;
 end

@@ -21,6 +21,12 @@ function h = predicted(model, data, more, options)
     %
     %   Rows without a reference value (NaN) are left out.
     %
+    %   The prediction column for Response is matched to the data by name
+    %   when the predictions carry response names (a table of predictions),
+    %   else by position; a model with fewer response columns than Response
+    %   errors (patworks:plot:ResponseMismatch) rather than plotting another
+    %   response.
+    %
     %   Options:
     %       Response - which response to plot (default 1)
     %       Metrics  - "full" (default; two lines per set), "compact" (RMSE,
@@ -94,6 +100,9 @@ function h = predicted(model, data, more, options)
             s.Bias, s.R2, s.Slope, s.Intercept, s.Syx}; %#ok<AGROW>
     end
     data = vertcat(rows{:});
+    if height(data) == 0
+        error('patworks:plot:NoReference', 'No sample has both a reference value and a prediction.');
+    end
 
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "square", options.Visible);
     S = patworks.plotting.Style;

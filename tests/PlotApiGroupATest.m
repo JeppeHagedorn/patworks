@@ -326,7 +326,8 @@ classdef PlotApiGroupATest < matlab.unittest.TestCase
             partial = patworks.SpectralData(cal.X, Axis=cal.Axis, Y=Y, Samples=cal.Samples);
             h = patworks.plot.innerRelation(testCase.Model, partial, ColorBy="Batch", Visible="off");
             testCase.verifyEqual(height(h.Data), 17);
-            testCase.verifyEqual(h.Data.SampleID, cal.SampleID(4:end));
+            testCase.verifyEqual(h.Data.SampleID, string(cal.SampleID(4:end)));
+            testCase.verifyEqual(h.Data.RowNumber, (4:20).');
             testCase.verifyEqual(numel(h.Graphics.Legend.String), 3);
         end
     end

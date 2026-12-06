@@ -64,7 +64,7 @@ evidence = table(planted(plantedRows), map.Data.T2(plantedRows), map.Data.Q(plan
 fprintf("Limits: T2 %.3g, Q %.3g, Cook's distance %.3g (4/n)\n", ...
     map.Info.T2Limit, map.Info.QLimit, cooks.Info.Limit);
 %[text] Read the table one error at a time. The spike adds structure that no other spectrum has, so it lands far above the Q limit. The scaled spectrum looks like an extreme but plausible sample: a multiplicative change lies largely inside the model plane (corn spectra already differ from each other mostly by scatter of this kind), so it stands out in $T^2$ rather than Q. The outlier map has no reason to flag the swapped references, because their spectra are normal; their large response residuals give them the largest Cook's distances instead. Cook's distance, in turn, hardly notices the spike: a spectral error that the model cannot use does not move the fit much.
-flagged = find(map.Data.Quadrant ~= "regular" | cooks.Data.AboveLimit);
+flagged = find(map.Data.Quadrant ~= "regular" | cooks.Data.OutsideLimit);
 fprintf("Flagged by either diagnostic: %d samples, %d of the %d planted errors among them\n", ...
     numel(flagged), nnz(ismember(plantedRows, flagged)), numel(plantedRows));
 %[text] The flagged list also contains clean samples: at a 95 % limit about one sample in twenty is expected to exceed each limit by chance, and real data has unusual but correct samples. A flag is a reason to look at the sample (its spectrum, its laboratory record), not a reason to delete it.
