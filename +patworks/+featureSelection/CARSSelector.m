@@ -190,8 +190,13 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
             rmsecv = NaN(completed, 1);
             if chooseByCV
                 folds = mod(unit - 1, min(obj.NumFolds, unitCount)) + 1;
+                % Every round shares one fold vector: one set of fold Gram
+                % matrices (engine B) serves all of them when the batched
+                % PLS1 engine applies (docs/PERFORMANCE.md).
+                engine = subsetEngine(X, y, folds, obj.NumComponents);
                 for k = keepRounds
-                    rmsecv(k) = subsetRMSECV(X(:, selected{k}), y, folds, obj.NumComponents);
+                    rmsecv(k) = subsetRMSECV(X(:, selected{k}), y, folds, obj.NumComponents, ...
+                        engine, selected{k});
                 end
                 [~, best] = min(rmsecv);   % first minimum: the larger subset on ties
             else
@@ -212,9 +217,30 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
     end
 end
 
-function value = subsetRMSECV(X, y, folds, maxComponents)
+function engine = subsetEngine(X, y, folds, maxComponents)
+    % Fold Gram matrices of all columns for the batched subset RMSECV, or
+    % [] when the batched PLS1 engine does not apply (switched off, data not
+    % finite doubles) or the matrices would need more than 512 MiB.
+    engine = [];
+    plan = patworks.regression.internal.fastPLS1Template( ...
+        patworks.regression.PLS(NumComponents=maxComponents, Scale=false), X, y);
+    foldCount = max(folds);
+    if ~plan.Eligible || patworks.regression.internal.FoldGram.bytes( ...
+            size(X, 2), foldCount, true) > 512 * 2^20
+        return
+    end
+    train = arrayfun(@(f) find(folds ~= f), 1:foldCount, UniformOutput=false);
+    test = arrayfun(@(f) find(folds == f), 1:foldCount, UniformOutput=false);
+    engine = patworks.regression.internal.FoldGram.fromSplits(X, train, test, true);
+    engine = engine.setResponse(y);
+end
+
+function value = subsetRMSECV(X, y, folds, maxComponents, engine, columns)
     % Lowest RMSECV over 1..maxComponents LVs of mean-centred PLS on the
-    % given wavelengths; FOLDS holds the fold of every row.
+    % given wavelengths; FOLDS holds the fold of every row. With ENGINE
+    % (fold Gram matrices of all columns) the held-out errors come from
+    % PRESS = yy - 2 b'sh + b'Gh b per fold; a fold the engine flags
+    % (rank, stability limit) is refitted exactly.
     n = size(X, 1);
     foldCount = max(folds);
     limit = min(maxComponents, size(X, 2));
@@ -225,19 +251,33 @@ function value = subsetRMSECV(X, y, folds, maxComponents)
         value = Inf;
         return
     end
-    predictions = NaN(n, limit);
     % Collinear subsets are expected late in the schedule; the stable
     % components are used and the PLS warning is not repeated per fold.
     previousState = warning('off', 'patworks:regression:UnstableComponents');
     restoreWarning = onCleanup(@() warning(previousState)); %#ok<NASGU>
-    for fold = 1:foldCount
-        test = folds == fold;
-        train = ~test;
-        model = fit(patworks.regression.PLS(NumComponents=limit, Scale=false), ...
-            X(train, :), y(train));
-        predictions(test, :) = predictAllComponents(model, X(test, :)).';
+    if ~isempty(engine)
+        [press, info] = engine.press(columns, limit, false, 1:limit);
+        press = reshape(press, foldCount, limit);
+        for fold = find(info.Doubtful(:).' | info.Stable(:).' < limit)
+            test = folds == fold;
+            train = ~test;
+            model = fit(patworks.regression.PLS(NumComponents=limit, Scale=false), ...
+                X(train, :), y(train));
+            residuals = predictAllComponents(model, X(test, :)).' - y(test);
+            press(fold, :) = sum(residuals.^2, 1);
+        end
+        errors = sqrt(sum(press, 1) / n);
+    else
+        predictions = NaN(n, limit);
+        for fold = 1:foldCount
+            test = folds == fold;
+            train = ~test;
+            model = fit(patworks.regression.PLS(NumComponents=limit, Scale=false), ...
+                X(train, :), y(train));
+            predictions(test, :) = predictAllComponents(model, X(test, :)).';
+        end
+        errors = sqrt(mean((predictions - y).^2, 1));
     end
-    errors = sqrt(mean((predictions - y).^2, 1));
     errors(~isfinite(errors)) = Inf;
     value = min(errors);
 end
