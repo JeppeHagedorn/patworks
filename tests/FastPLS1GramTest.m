@@ -161,6 +161,43 @@ classdef FastPLS1GramTest < matlab.unittest.TestCase
             testCase.verifyFalse(any(info.Doubtful));
         end
 
+        function pressToleranceFlagsCancellationOfTheQuadraticForm(testCase)
+            % One component on rank-one data: the Lanczos tridiagonal matrix
+            % is 1-by-1 (condition number 1), so only the cancellation in
+            % yy - 2 b'sh + b'Gh b can make the result doubtful. With an
+            % almost exact fit PRESS / yy is about 1e-15 and no digit of the
+            % quadratic form is left; with a residual of the size of y the
+            % bound eps * 4 * yy / PRESS stays near 1e-14.
+            score = linspace(-1, 1, 40).';
+            X = score * (1:6) / 6 + 2;
+            wiggle = sin(7 * (1:40).');
+            [train, test] = foldRows(40, 5);
+            gram = patworks.regression.internal.FoldGram.fromSplits(X, train, test, true);
+
+            exactFit = gram.setResponse(3 * score + 1e-7 * wiggle);
+            [~, unguarded] = exactFit.press([], 1, false, 1);
+            [~, guarded] = exactFit.press([], 1, false, 1, 1e-12);
+            [~, ~, coefficients] = exactFit.solve([], 1, false, 1e-12);
+            testCase.verifyFalse(any(unguarded.Doubtful));
+            testCase.verifyFalse(any(coefficients.Doubtful));    % b itself is accurate
+            testCase.verifyTrue(all(guarded.Doubtful));
+
+            ordinaryFit = gram.setResponse(3 * score + wiggle);
+            [value, info] = ordinaryFit.press([], 1, false, 1, 1e-12);
+            testCase.verifyFalse(any(info.Doubtful));
+            for f = 1:5
+                Xt = X(train{f}, :);
+                yt = 3 * score(train{f}) + wiggle(train{f});
+                model = fit(patworks.regression.PLS(NumComponents=1, Scale=false), Xt, yt);
+                residual = predict(model, X(test{f}, :)) - (3 * score(test{f}) + wiggle(test{f}));
+                testCase.verifyEqual(value(f), sum(residual.^2), RelTol=1e-10);
+            end
+            looped = patworks.regression.internal.fastPLS1Tuning("FoldLoopThreshold", 0);
+            [~, loopInfo] = exactFit.press([], 1, false, 1, 1e-12);
+            clear looped
+            testCase.verifyTrue(all(loopInfo.Doubtful));
+        end
+
         function costModelFollowsItsFormula(testCase)
             worthwhile = @patworks.regression.internal.foldGramWorthwhile;
             trainCounts = [72 72 72 72 72];

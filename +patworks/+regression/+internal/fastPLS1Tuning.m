@@ -28,8 +28,10 @@ function value = fastPLS1Tuning(name, newValue)
     %       "GramTolerance" - the interval searches and CARSSelector refit a
     %           fold exactly when the estimated relative error of its Gram
     %           route, eps * cond of the Lanczos tridiagonal matrix (largest
-    %           over smallest score norm), exceeds this value. Default 1e-12;
-    %           Inf keeps only the rank and stability guards.
+    %           over smallest score norm), exceeds this value. CARSSelector
+    %           also refits a fold when the cancellation bound of its PRESS
+    %           quadratic form (FoldGram, "Accuracy") exceeds it. Default
+    %           1e-12; Inf keeps only the rank and stability guards.
     %
     %   SCOPE = fastPLS1Tuning(NAME, VALUE) sets the constant until SCOPE is
     %   cleared or goes out of scope (the previous value is then restored),

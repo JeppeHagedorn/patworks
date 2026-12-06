@@ -33,6 +33,13 @@ classdef FoldGram
     %   solve(G, J, A, SCALE, TOLERANCE) and press(G, J, A, SCALE, COMPS,
     %   TOLERANCE) also set INFO.Doubtful where eps * cond(T) exceeds
     %   TOLERANCE (default Inf: only the rank and stability guards).
+    %   press has a second source of error: yy - 2 b'sh + b'Gh b is a small
+    %   difference of large terms when the fit is good or b has large
+    %   coefficients of alternating sign (collinear variables). Its
+    %   relative error is at most about
+    %       eps * (sum_j |b_j| * sqrt(Gh_jj) + sqrt(yy))^2 / PRESS
+    %   (Cauchy-Schwarz on |b|'|Gh||b|), and press with a finite TOLERANCE
+    %   sets INFO.Doubtful where that exceeds TOLERANCE for any of COMPS.
     %
     %   Memory is about (1 + HELDOUT) * F * p^2 doubles; check it first with
     %   FoldGram.bytes(p, F, HELDOUT).
@@ -375,6 +382,12 @@ classdef FoldGram
                 GhJ = obj.Gh(J, J, :);
                 nc = numel(comps);
                 pressOut = zeros(F, M, nc);
+                checkCancellation = isfinite(tolerance);
+                if checkCancellation
+                    % sqrt of the held-out sums of squares, k-by-1-by-F
+                    diagonal = (1:k + 1:k * k).' + (0:F - 1) * (k * k);
+                    heldOutNorm = reshape(sqrt(max(GhJ(diagonal), 0)), k, 1, F);
+                end
                 B = [];
                 b0 = [];
             else
@@ -440,7 +453,15 @@ classdef FoldGram
                         end
                         % The three terms cancel to +/- eps*yy on an exact
                         % fit: a sum of squares is never negative.
-                        pressOut(:, ms, index) = max(yy - 2 * lin + quadratic, 0).';
+                        value = max(yy - 2 * lin + quadratic, 0);
+                        pressOut(:, ms, index) = value.';
+                        if checkCancellation
+                            % Bound on the terms that cancel: |b|'|Gh||b|
+                            % <= (sum |b_j| sqrt(Gh_jj))^2 by Cauchy-Schwarz.
+                            magnitude = reshape(sum(abs(b) .* heldOutNorm, 1), mc, F) + sqrt(yy);
+                            doubtful(ms, :) = doubtful(ms, :) | ...
+                                ~(eps * magnitude.^2 <= tolerance * value);
+                        end
                     end
                 else
                     B(:, ms, :, :) = Bs;

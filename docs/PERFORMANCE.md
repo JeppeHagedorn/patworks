@@ -104,7 +104,12 @@ such cap; its measured differences were at most 8.8e-13 on the four
 studies below, and deep models on collinear data can be less accurate
 there. Engine A was measured at 1.2e-12 or better. Neither engine meets
 the 1e-13 that the repository's numerics rule asks of an optimisation in
-every case; about 1e-12 is the measured level, not a proven bound. The
+every case; about 1e-12 is the measured level, not a proven bound.
+`CARSSelector` computes PRESS on that route as `yy - 2b'sh + b'Gh b`, which
+cancels when the fit is good or the coefficients are large (8.1e-11 was
+measured on the corn study before this was guarded); a fold is now also
+refitted when the bound `eps·(Σ|b_j|·sqrt(Gh_jj) + sqrt(yy))² / PRESS`
+exceeds the same tolerance. The
 guard was added after the timings below and its cost has not been
 measured: a fold over the tolerance is refitted for all its components, so
 deep interval searches on smooth spectra run mostly exact fits even when

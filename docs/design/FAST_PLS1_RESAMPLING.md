@@ -546,6 +546,26 @@ be lower with it. Engine B with the guard is a route for shallow or
 well-conditioned problems and for many candidates; that is one more reason
 for the gate's default.
 
+**PRESS as a quadratic form (CARS).** The study above compared held-out
+predictions, which is what the interval searches use (cached test rows).
+`CARSSelector` takes PRESS from `yy - 2 b'sh + b'Gh b`, and that expression
+cancels on its own, even with an exact b: forced engine B on the corn study
+differed from the exact RMSECV path by 8.1e-11 with the guard at 1e-12
+(MATLAB Online, December 2026). The evaluation error is about
+`eps * (yy + 2|b|'|sh| + |b|'|Gh||b|)`, large against PRESS when the fit is
+good or b has large coefficients of alternating sign. `FoldGram.press` with
+a finite tolerance therefore also reports a fold doubtful when
+`eps * (sum_j |b_j| sqrt(Gh_jj) + sqrt(yy))^2 > tolerance * PRESS` for any
+requested component (Cauchy-Schwarz bound on the three terms, O(k) per fold
+and component). NumPy study (2235 cases: eight smooth bands, noise 1e-5 to
+1e-2, 8 to 100 variables, 2 to 10 components, b from NIPALS on the rows,
+truth in extended precision): the quadratic form was wrong by up to 1.6e-8,
+its error was 0.05 times the bound in the median and at most 0.57 times; at
+1e-12 the bound accepted 84 % of the cases with a worst accepted error of
+1.6e-13. The permutation test calls `press` without a tolerance and is
+unchanged: its statistic is R2 or Q2 of permuted responses, where PRESS is
+of the size of yy.
+
 ### Linear-filter Gram transform
 
 For a stateless, linear, row-wise filter x ↦ x·D the fold Gram matrices of
