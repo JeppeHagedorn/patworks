@@ -230,6 +230,9 @@ function output = incompleteDetails(results,availability,suite)
                     contains(diagnostic,"Statistics and Machine Learning Toolbox"))
                 % Any test that skipped by assumption because Statistics is missing.
                 reason = "Statistics and Machine Learning Toolbox is not callable/licensed.";
+            elseif contains(diagnostic,"Deep Learning Toolbox is not installed and licensed")
+                % The optional Deep Learning Toolbox fast path of the neural networks.
+                reason = "Deep Learning Toolbox is not installed/licensed.";
             end
         end
         output(index) = struct('Name',name,'ExpectedOptional',reason~="" && ~knownBug, ...
