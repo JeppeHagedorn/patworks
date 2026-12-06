@@ -143,7 +143,7 @@ A complete PAT calibration, from reportable units to handoff, is in the
   CV in parallel (`NJobs=1` forces serial; see
   [Parallel execution](PARALLEL_EXECUTION.md)); Statistics and Machine
   Learning Toolbox enables the MATLAB model bridges
-  ([MATLAB estimators](MATLAB_ESTIMATORS.md)). Nothing else is required.
+  ([MATLAB estimators](MODELS.md#use-matlabs-svm-and-tree-ensembles)). Nothing else is required.
 
 ### Start from the simplest plausible model
 

@@ -14,7 +14,7 @@ function r = replayReferenceRun(intensity,scans,library,initial,assays,options)
     %
     %   R.Predictions identifies the reference and calibration version for
     %   each scan and analyte. R.Calibrations lists its exact assay IDs.
-    %   See docs/REFERENCE_RUN.md for the input tables and timing rules.
+    %   See docs/MONITORING.md (reference runs) for the input tables and timing rules.
     %
     %   See also patworks.monitoring.traceRunPrediction, patworks.regression.CLS
     arguments

@@ -44,10 +44,7 @@ runnable example on bundled data, then gives the details and references.
 | Guide | Read it when you want to |
 | --- | --- |
 | [Design of experiments](DOE.md) | Plan runs, fit response surfaces, decompose designed spectral experiments (ASCA) |
-| [Model expansion](MODEL_EXPANSION.md) | Nuisance filters, contributions and native mixture and class models |
 | [Handoff expansion](HANDOFF_EXPANSION.md) | Input identity checks, physical registration and model handoff |
-| [Ecosystem companions](ECOSYSTEM.md) | Spectral branches, limits, feature unions and PCA variants |
-| [MATLAB estimators](MATLAB_ESTIMATORS.md) | Use MATLAB SVM, tree and ensemble models inside PATworks pipelines and CV |
 | [Parallel execution](PARALLEL_EXECUTION.md) | Run searches and CV in parallel, or force serial runs |
 | [Performance](PERFORMANCE.md) | Benchmarks against the Python reference implementation |
 | [Visual style](VISUAL_STYLE.md) | The palette, typography and interaction rules every figure follows |
