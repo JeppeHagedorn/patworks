@@ -8,7 +8,7 @@ All notable changes to **PATworks** are documented in this file.
 - Neural networks in base MATLAB: MLP, 1-D CNN and two autoencoders.
 - Native SVR, Gaussian process, LS-SVM, LW-PLS, k-NN, forests and boosting.
 - PCA, PLS, PARAFAC and Tucker fit calibration data with gaps (EM imputation).
-- PLS1 resampling in one batched run: 1.8 to 24 times faster on bundled data.
+- PLS1 resampling in one batched run: about 2 to 20 times faster on bundled data.
 - Reports for any model, also without a test set, names, units or an axis.
 - Blend end point by moving-block SD, and the variogram of sampling theory.
 - Preprocessing: background fit, more baselines and smoothers, LSS.
