@@ -162,8 +162,8 @@ classdef ModelInspector < handle
         function axisValues = getPreprocessedXAxis(obj)
             %getPreprocessedXAxis - Resolve the source inspector plotting axis
             %   A = getPreprocessedXAxis(OBJ) composes fitted selector masks.
-            %   Missing coordinates or other width changes use zero-based
-            %   indices, matching the source inspector's plotting contract.
+            %   Missing coordinates or other width changes use the variable
+            %   indices 1..width.
             %   Composite prefixes propagate axes through transformMetadata;
             %   mixed latent blocks use indices or explicit text labels.
             %

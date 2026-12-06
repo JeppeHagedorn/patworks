@@ -143,14 +143,14 @@ classdef AuditPlotFixesTest < matlab.unittest.TestCase
             % holding every point. They are numbered and keep RMSEP.
             reference1 = [1; 2; 3; 4; 5];
             reference2 = [2; 4; 6; 8];
-            first = patworks.SpectralData(zeros(5, 3), Y=reference1, ...
+            setOne = patworks.SpectralData(zeros(5, 3), Y=reference1, ...
                 Samples=table(repmat("test", 5, 1), 'VariableNames', {'Role'}), Name="first campaign");
-            second = patworks.SpectralData(zeros(4, 3), Y=reference2, ...
+            setTwo = patworks.SpectralData(zeros(4, 3), Y=reference2, ...
                 Samples=table(repmat("test", 4, 1), 'VariableNames', {'Role'}), Name="second campaign");
             predicted1 = reference1 + [0.5; -0.5; 0.5; -0.5; 0.5];
             predicted2 = reference2 + [1; -1; 1; -1];
 
-            h = patworks.plot.predicted(predicted1, first, second, ...
+            h = patworks.plot.predicted(predicted1, setOne, setTwo, ...
                 Predictions={[], predicted2}, Visible="off");
 
             testCase.verifyEqual(h.Info.Metrics.Set, ["test (1)"; "test (2)"]);
@@ -257,7 +257,7 @@ classdef AuditPlotFixesTest < matlab.unittest.TestCase
             end
             for k = 1:numel(labels)
                 at = find(shownLabels == labels(k));
-                testCase.assertNumElements(at, 1, "One label per sample is expected.");
+                testCase.assertNumElements(at, 1, 'One label per sample is expected.');
                 testCase.verifyEqual(shownY(at), residuals(k), AbsTol=1e-12);
             end
         end
@@ -285,7 +285,7 @@ classdef AuditPlotFixesTest < matlab.unittest.TestCase
             % unstyled; it is now styled and gets the click-to-toggle callback.
             fig = figure('Visible', 'off');
             ax = axes(fig);
-            series = plot(ax, 1:3, [1 2 3], 'DisplayName', 'a_b');
+            curve = plot(ax, 1:3, [1 2 3], 'DisplayName', 'a_b');
             lgd = legend(ax);
 
             out = patworks.plotting.internal.enableInteractiveLegend(lgd);
@@ -295,9 +295,9 @@ classdef AuditPlotFixesTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(lgd.Interpreter), "none");
             testCase.assertNotEmpty(lgd.ItemHitFcn);
             callback = lgd.ItemHitFcn;
-            testCase.verifyEqual(string(series.Visible), "on");
-            callback(lgd, struct('Peer', series));
-            testCase.verifyEqual(string(series.Visible), "off");
+            testCase.verifyEqual(string(curve.Visible), "on");
+            callback(lgd, struct('Peer', curve));
+            testCase.verifyEqual(string(curve.Visible), "off");
         end
 
         function bootstrapIntervalsExcludingZeroAreMarked(testCase)
@@ -354,13 +354,13 @@ classdef AuditPlotFixesTest < matlab.unittest.TestCase
             numComponents = 2;
             Tcal = model.XScores - mean(model.XScores, 1);
             Tnew = transform(model, Xnew);
-            leverage = 1/n + sum((Tnew / (Tcal.' * Tcal)) .* Tnew, 2);
-            testCase.assertLessThan(leverage, 0.95);
+            hatValue = 1/n + sum((Tnew / (Tcal.' * Tcal)) .* Tnew, 2);
+            testCase.assertLessThan(hatValue, 0.95);
             errorVariance = sum((y - predict(model, X)).^2) / (n - numComponents - 1);
             residual = ynew - predict(model, Xnew);
-            expectedStudentized = abs(residual) ./ sqrt(errorVariance * (1 + leverage));
+            expectedStudentized = abs(residual) ./ sqrt(errorVariance * (1 + hatValue));
             expectedCook = (residual.^2 / ((numComponents + 1) * errorVariance)) .* ...
-                (leverage ./ (1 - leverage).^2) / (4 / n);
+                (hatValue ./ (1 - hatValue).^2) / (4 / n);
 
             tbl = triage.TriageTable;
             inTest = tbl.Cohort == "test";
