@@ -38,6 +38,7 @@ function result = randomSearch(factory, candidates, X, y, options)
     %       CandidateIndices  - which elements of CANDIDATES were drawn
     %       BestOriginalIndex - index of the winner in CANDIDATES (BestIndex
     %                           counts within the drawn subset)
+    %       Seed              - the Seed of the draw (the folds used 2300)
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -87,6 +88,7 @@ function result = randomSearch(factory, candidates, X, y, options)
     result = patworks.modelSelection.gridSearch(factory, candidates(selected), X, y, args{:});
     result.CandidateIndices = selected(:);
     result.BestOriginalIndex = selected(result.BestIndex);
+    result.Seed = double(options.Seed);
     clear restoreCaller
 end
 
