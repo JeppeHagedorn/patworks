@@ -71,6 +71,18 @@ classdef PredictorEnvelope < patworks.Transformer
             X = obj.validateTransformInput(X);
             y = obj.Intercept + (X - obj.Center) * obj.Coefficients;
         end
+
+        function names = getFeatureNamesOut(obj, inputFeatures)
+            %getFeatureNamesOut - Names of the envelope scores that transform returns
+            %   NAMES = getFeatureNamesOut(FITTED) returns "envelope0",
+            %   "envelope1", ... one per Dimension column of transform.
+            arguments
+                obj
+                inputFeatures = []
+            end
+            getFeatureNamesOut@patworks.Transformer(obj, inputFeatures);
+            names = "envelope" + string(0:obj.Dimension - 1);
+        end
     end
 
     methods (Access = protected)

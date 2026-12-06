@@ -54,6 +54,19 @@ All notable changes to **PATworks** are documented in this file.
   `tests/InvarianceTest` checks row-order, offset and scale invariances of
   PLS, PCR, MLR, PCA and the row normalizers, leak-free group splits and
   out-of-fold predictions, Pipeline chaining and SpectralData inputs.
+- Conformance suite (`tests/ConformanceTest.m`, in the spirit of
+  scikit-learn's `check_estimator`): every concrete estimator, transformer,
+  selector and detector with a public `fit` (found by scanning `+patworks`)
+  is checked for value semantics, SpectralData = matrix input, the
+  wrong-width error, non-finite X and y, degenerate shapes (one or two
+  samples, one variable, n < p, too many components, constant column or
+  response, row-vector y, unused or one-member classes), save/load,
+  determinism and the global random stream, figures and anonymous warnings,
+  and output sizes. Construction recipes, exclusions and skips (with
+  reasons) are in `tests/fixtures/conformance_recipes.json`; see
+  CONTRIBUTING.md. `testSupport.isCleanError` holds the shared rule of what
+  error may reach a user (`patworks:*` or argument validation), also used by
+  `OptionContractTest`.
 - CI: weekly workflow (`.github/workflows/weekly.yml`) with the optional
   toolbox profiles and a seed sweep of the `Stochastic` tests
   (`tools/seedSweep.m`, `testSupport.seed`); `ciValidate` prints
@@ -175,6 +188,23 @@ hidden read-only aliases (no warning).
   `PoissonScaler(Axis="samples")` → `PoissonScaler(Dimension="samples")`,
   and read `obj.Dimension` instead of `obj.Axis`. The old name now raises
   MATLAB's unknown-argument error.
+
+### Fixed
+- `preprocessing.SNV` and `preprocessing.RangeNormalizer` (with `UseMin=true`)
+  reject a single variable at fit (`patworks:preprocessing:TooFewFeatures`)
+  instead of returning `NaN` for every sample.
+- `preprocessing.RangeNormalizer` warns `patworks:preprocessing:FlatSpectrum`
+  for a spectrum with zero range (or zero maximum), as `SNV` does, instead of
+  returning `NaN`/`Inf` silently.
+- `preprocessing.OPLSFilter` raises `patworks:preprocessing:ZeroNorm` when no
+  variation orthogonal to the response is left for a component (for example
+  with one variable) instead of normalising a zero weight to `NaN`.
+- `regression.PredictorEnvelope` and the paired regressors
+  (`ConsistencyRegressor`, `PairedBarlowRegressor`): `getFeatureNamesOut`
+  names the columns `transform` returns (`envelope0..`, `prediction`)
+  instead of the input variables.
+- `regression.BiasCorrectedRegressor` accepts a row vector of reference
+  values, like the other regressors.
 
 ## [0.19.0] - 2026-12-06
 

@@ -24,6 +24,16 @@ classdef (Abstract) PairedRegressor < patworks.Transformer
             X = patworks.internal.unwrapData(X);
             y = obj.transform(X);
         end
+
+        function names = getFeatureNamesOut(obj, inputFeatures)
+            % transform returns the one predicted response column.
+            arguments
+                obj
+                inputFeatures = []
+            end
+            getFeatureNamesOut@patworks.Transformer(obj, inputFeatures);
+            names = "prediction";
+        end
     end
 
     methods (Access = protected)

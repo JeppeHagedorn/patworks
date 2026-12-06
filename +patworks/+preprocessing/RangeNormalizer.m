@@ -9,6 +9,11 @@ classdef RangeNormalizer < patworks.Transformer
     %   Options:
     %       UseMin - subtract the minimum first (default true)
     %
+    %   Notes:
+    %       A flat spectrum (zero range) gives NaN, with the warning
+    %       patworks:preprocessing:FlatSpectrum; with UseMin=true fit needs at
+    %       least two variables.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
@@ -31,6 +36,13 @@ classdef RangeNormalizer < patworks.Transformer
     end
 
     methods (Access = protected)
+        function obj = fitCore(obj, X)
+            if obj.UseMin && size(X, 2) < 2
+                error('patworks:preprocessing:TooFewFeatures', ...
+                    'Range normalization needs at least two variables (one variable has zero range).');
+            end
+        end
+
         function Y = transformCore(obj, X)
             Y = obj.normalizeRows(X);
         end
@@ -43,6 +55,10 @@ classdef RangeNormalizer < patworks.Transformer
                 offset = min(X, [], 2);
                 factor = factor - offset;
                 X = X - offset;
+            end
+            if nargout < 2 && any(factor == 0)
+                warning('patworks:preprocessing:FlatSpectrum', ...
+                    'A spectrum has zero range (or zero maximum); it yields NaN or Inf.');
             end
             Y = X ./ factor;
             if nargout > 1

@@ -81,6 +81,64 @@ runtests("tests/DatasetsTest.m")   % one class while iterating
 runPATworksTests                   % full suite, strict discovery
 ```
 
+### Conformance suite
+
+`tests/ConformanceTest.m` runs one contract against every estimator,
+transformer, selector and detector. It scans `+patworks` (outside
+`+internal`) for concrete value classes with a public `fit` method, so a new
+class is tested as soon as it exists. What every class must pass, on tiny
+seeded data (`testSupport.conformanceData`, 24-by-40):
+
+- **Value semantics.** `fit` leaves the template unfitted and unchanged;
+  fitting it again does not change an earlier fitted object.
+- **SpectralData.** Fitting and predicting on a `SpectralData` gives the
+  numbers of the matrix call.
+- **Width.** `predict`/`transform` with one variable fewer raises
+  `patworks:estimator:FeatureMismatch` (or the documented identifier listed
+  in the recipe).
+- **Non-finite input.** `NaN` or `Inf` in X, and `NaN` in y, raise a clean
+  error at fit, unless the class accepts missing values (`acceptsMissingX`,
+  `MissingY="omit"`, or `missingX`/`missingY` in the recipe).
+- **Degenerate shapes.** One and two samples, one variable, n < p, too many
+  components, a constant column or response, a row-vector y, an unused
+  category and a one-member class either work (finite output of the right
+  size; `NaN` only with a `patworks:` warning) or raise a clean error.
+- **Save/load, determinism, side effects, sizes.** A reloaded object
+  predicts identically; two fits agree and leave `rng` untouched; no figure
+  stays open and every warning has an identifier; `predict` returns
+  n-by-q and `transform` n-by-k, consistent with `NumFeaturesOut`,
+  `getFeatureNamesOut` and `transformMetadata`.
+
+A *clean* error has an identifier starting with `patworks:` or one from
+argument validation (`MATLAB:validators:*`, ...). MATLAB's internal errors
+(`MATLAB:badsubscript`, `MATLAB:index:*`, `MATLAB:nonExistentField`,
+dimension mismatches, errors without an identifier, ...) must never reach a
+user; the list is in `tests/+testSupport/isCleanError.m`, shared with
+`OptionContractTest`. Fix such a crash in the source with an input check or
+a guard (`patworks:<namespace>:<Reason>`), not in the test.
+
+**Adding a recipe.** A class without an entry is built with `Class()` and
+fitted on the default data of its namespace: classification on X and class
+labels, regression and featureSelection on X and y, multiway on a 3-way
+array, everything else on X alone. If that is not enough, add an entry to
+`tests/fixtures/conformance_recipes.json`:
+
+```json
+{"class": "patworks.featureSelection.VIPSelector", "fit": "X",
+ "construct": "patworks.featureSelection.VIPSelector(fit(patworks.regression.PLS(NumComponents=2), X, y))"}
+```
+
+`construct` is a MATLAB expression in the training data `X` and `y`;
+`fit` is the data kind (`X`, `X,y`, `X,labels`, `tensor`, `tensor,y`,
+`paired`), `fitExpression` and `apply` are expressions in `obj`/`fitted`,
+`X`, `y` and `M` (X as a matrix) for calls that need metadata. Use
+`NJobs=1` and small iteration counts; mark a slow class `"slow": true`
+(value semantics, SpectralData, width and save/load only). `exclude` drops
+one check and `knownBugs` records a real bug left for later (reported with
+`assumeFail("Known bug: ...")`); both need a reason. A class that cannot run
+the contract at all goes under `skipped` with its reason. The comment at the
+top of the JSON file lists every field.
+
 ## Quality gates
 
 From the repository root:

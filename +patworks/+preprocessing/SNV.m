@@ -11,7 +11,8 @@ classdef SNV < patworks.Transformer
     %
     %   Notes:
     %       Uses the population standard deviation (divide by p, not p - 1);
-    %       SubsetSNV uses p - 1. A flat spectrum gives NaN, with a warning.
+    %       SubsetSNV uses p - 1. A flat spectrum gives NaN, with a warning;
+    %       fit needs at least two variables (patworks:preprocessing:TooFewFeatures).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -22,6 +23,13 @@ classdef SNV < patworks.Transformer
     %   See also MSC, EMSC, RNV, SubsetSNV, normalizationReport
 
     methods (Access = protected)
+        function obj = fitCore(obj, X)
+            if size(X, 2) < 2
+                error('patworks:preprocessing:TooFewFeatures', ...
+                    'SNV needs at least two variables; one variable has no spread.');
+            end
+        end
+
         function Y = transformCore(obj, X)
             Y = obj.normalizeRows(X);
         end

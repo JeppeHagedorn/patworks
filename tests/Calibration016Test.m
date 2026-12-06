@@ -36,6 +36,8 @@ classdef Calibration016Test < matlab.unittest.TestCase
             m = m.fit(x,y);
             t.verifyEqual(m.predict(x),[ones(length(y),1) x]*([ones(length(y),1) x]\y),AbsTol=1e-8);
             t.verifySize(m.transform(x),[length(y) 3]);
+            % One output name per transform column (it returned the input names before).
+            t.verifyEqual(getFeatureNamesOut(m),"envelope"+string(0:2));
         end
         function envelopeDropsDirectionsBelowCovarianceResolution(t)
             [x,y]=example(); x=[x,1e-12*sin((1:length(y))'*.31)];
@@ -52,6 +54,8 @@ classdef Calibration016Test < matlab.unittest.TestCase
             t.verifyEqual(a.predict(x),b.predict(x),AbsTol=1e-12);
             t.verifyEqual(rng,original);
             t.verifyEqual(a.LabeledCount,nnz(isfinite(y)));
+            t.verifyEqual(getFeatureNamesOut(a),"prediction");
+            t.verifySize(transform(a,x),[size(x,1) 1]);
             t.verifyLessThanOrEqual(a.Loss(end),a.Loss(1)+1e-10);
             t.verifyEqual(a.predict(x),a.Intercept+(x-a.Center)*a.Coefficients,AbsTol=1e-9);
             t.verifyError(@()m.fitPaired(x,x(2:end,:),y),'patworks:regression:Pairs');

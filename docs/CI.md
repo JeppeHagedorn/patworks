@@ -167,6 +167,13 @@ bug with `assumeFail("Known bug: ...")` is reported under
 `Tests.KnownBugDetails` in `summary.json` and counted as `KnownBugs`; it does
 not fail the gate. Remove the entry once the bug is fixed.
 
+`tests/ConformanceTest.m` runs one contract (value semantics, SpectralData
+input, wrong width, non-finite values, degenerate shapes, save/load,
+determinism, side effects, output sizes) against every concrete class with a
+public `fit` under `+patworks`; recipes, exclusions, known bugs and skips are
+in `tests/fixtures/conformance_recipes.json` (see `CONTRIBUTING.md`). Both
+suites use `testSupport.isCleanError` for the errors a user may see.
+
 
 ## Historical baselines
 

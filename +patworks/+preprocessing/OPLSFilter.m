@@ -24,6 +24,9 @@ classdef OPLSFilter < patworks.Transformer
     %   Notes:
     %       It learns from the responses: fit it inside the cross-validation
     %       folds (in a Pipeline), or the CV error is optimistic.
+    %       fit raises patworks:preprocessing:ZeroNorm when no variation
+    %       orthogonal to the response is left for a component (for example
+    %       with a single variable).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -86,9 +89,13 @@ classdef OPLSFilter < patworks.Transformer
                 weight = left(:, 1);
                 weight = weight / norm(weight);
                 scores = Xk*weight / (weight.'*weight);
+                requireVariation(norm(scores)^2 > 1e-12 * total, component);
                 loading = (scores.'*Xk).' / (scores.'*scores);
                 orthogonalWeight = loading - ...
                     (weight.'*loading / (weight.'*weight))*weight;
+                % One variable, or nothing left orthogonal to y: the
+                % orthogonal direction is undefined (0/0 would give NaN).
+                requireVariation(norm(orthogonalWeight) > 1e-8 * norm(loading), component);
                 orthogonalWeight = orthogonalWeight / norm(orthogonalWeight);
                 orthogonalScores = Xk*orthogonalWeight / ...
                     (orthogonalWeight.'*orthogonalWeight);
@@ -114,5 +121,14 @@ classdef OPLSFilter < patworks.Transformer
             end
             Y = Xc + obj.MeanX;
         end
+    end
+end
+
+function requireVariation(enough, component)
+    % The tolerances are relative (to the centred calibration variance, or
+    % to the loading), so the check does not depend on the units of X.
+    if ~enough
+        error('patworks:preprocessing:ZeroNorm', ...
+            'Component %d has no variation orthogonal to the response; use fewer components.', component);
     end
 end

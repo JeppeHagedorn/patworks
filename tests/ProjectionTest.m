@@ -131,6 +131,14 @@ classdef ProjectionTest < matlab.unittest.TestCase
                 'patworks:preprocessing:TooManyComponents');
         end
 
+        function oplsRejectsMissingOrthogonalVariation(testCase)
+            % With one variable nothing is orthogonal to y: the orthogonal
+            % weight is zero and normalising it gave NaN before.
+            X = (1:6).' + [0.1; -0.2; 0.3; 0; 0.2; -0.1];
+            testCase.verifyError(@() fit(patworks.preprocessing.OPLSFilter(), X, (1:6).'), ...
+                'patworks:preprocessing:ZeroNorm');
+        end
+
         function oscRejectsZeroNormScores(testCase, oscMethod)
             template = patworks.preprocessing.OSC( ...
                 NumComponents=1, Method=oscMethod);
