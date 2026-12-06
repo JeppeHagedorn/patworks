@@ -8,7 +8,7 @@ classdef HelpContractTest < matlab.unittest.TestCase
     %   "patworks" gates the root files (SpectralData, Pipeline, ...).
 
     properties (Constant)
-        GatedNamespaces = ["patworks" "plot" "datasets" "preprocessing" "modelSelection" "validation" "metrics"]
+        GatedNamespaces = ["patworks" "classification" "compose" "datasets" "decomposition" "metrics" "modelSelection" "multiway" "plot" "preprocessing" "regression" "validation"]
     end
 
     properties (TestParameter)

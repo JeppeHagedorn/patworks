@@ -11,7 +11,7 @@
 %   patworks.Pipeline               - Chain preprocessing steps and an optional final model
 %   patworks.SpectralData           - Spectra with their axis, responses and sample metadata
 %   patworks.plot                   - One-call plots with a standard look and output (spectra, scores, predicted, ...)
-%   patworks.compose                - ColumnTransformer, FeatureUnion, and MatlabEstimator
+%   patworks.compose                - Preprocess column blocks differently (ColumnTransformer), join preprocessings (FeatureUnion), use MATLAB SVM/trees (MatlabEstimator)
 %
 % Spectral Preprocessing, Transfer & Augmentation
 %   patworks.preprocessing          - Unified baseline (AirPLS, ArPLS, AsLS, spline, rubberband), scatter (SNV, RNV, MSC, EMSC, VSN), SavGol/Whittaker/Hampel/ModifiedSinc smoothing & derivatives, scaling/normalization (MeanCenter, StandardScaler, Pareto, PQN), OSC/OPLSFilter/EPO/GLSW orthogonalization, intensity conversion, RangeSelector/IndexSelector, and imputation
@@ -19,10 +19,10 @@
 %   patworks.augmentation           - Controlled noise, baseline, scatter, broadening, and shift simulation
 %
 % Decomposition, Modeling & Feature Selection
-%   patworks.decomposition          - PCA, RobustPCA, SparsePCA, RotatedPCA, RotatedPredictor, MCR, UMAP, TSNE, and orthomax
-%   patworks.multiway               - MultiwayPCA, PARAFAC, Tucker, NPLS, and uncertainty-weighted MLPCA
-%   patworks.regression             - PLS (IKPLS/SIMPLS/DSPLS), RobustPLS, HuberPLS, PCR, MLR, CLS (incl. calibration-free IOT), PACLS, bayesianCLS, SPORT, SBC, DomainInvariantPLS, envelopes, ensembles, and SplitConformalRegressor
-%   patworks.classification         - PLSDA, SIMCA, and native SMO SVMDA
+%   patworks.decomposition          - Summarise and explore spectra: PCA, RobustPCA, SparsePCA, RotatedPCA/orthomax, MCR-ALS pure spectra, UMAP and TSNE maps
+%   patworks.multiway               - Three-way data (EEM, batches): PARAFAC, Tucker, unfolded MultiwayPCA, NPLS regression; uncertainty-weighted MLPCA
+%   patworks.regression             - Predict responses from spectra: PLS, PCR, MLR; robust HuberPLS, RobustPLS; mixtures CLS, PACLS, bayesianCLS, SBC; SPORT, MultiBlockRegressor; DomainInvariantPLS, correctBias; PredictionEnsemble, SplitConformalRegressor intervals
+%   patworks.classification         - Assign classes: PLSDA (nearest class), SIMCA (accept or reject each class), SVMDA (support vector machines)
 %   patworks.featureSelection       - VIPSelector, SRSelector, SPASelector, CARSSelector, CovSelSelector, RecursivePLSSelector, MCUVESelector, and FoldPLSSelector
 %
 % Model Selection, Metrics & Method Validation
