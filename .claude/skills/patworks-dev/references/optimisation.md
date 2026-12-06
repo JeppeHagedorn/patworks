@@ -13,8 +13,9 @@ Optimise only with a measurement, and never trade accuracy for speed silently.
 5. **Accuracy:** assert agreement with the old output. Use relative error
    ≤ `1e-13` for deterministic algorithms, and exact equality for discrete
    outputs (selected indices, splits).
-6. **Record** the result in `docs/PERFORMANCE.md`, including slower or noisy
-   cases.
+6. **Record** the result in `docs/history/PERFORMANCE_BENCHMARKS.md`, including
+   slower or noisy cases; `docs/PERFORMANCE.md` is the user guide and carries
+   only the summary a user needs.
 
 In a cloud session without MATLAB, steps 1, 2 and 4 cannot run. Make the
 change only if it is clearly algorithmic (e.g. removing O(np) work per LV),

@@ -45,7 +45,7 @@ section-by-section documents, open the [Learn lessons](learn/README.md).
 | [demoMethodPerformance](demoMethodPerformance.m) | Why an agreement slope of one can hide curvature, how precision changes across four laboratories, and which routine check fails. Open the [uncertainty guide](../docs/UNCERTAINTY.md#assess-an-analytical-procedure) to adapt the study. |
 | `demoMixtureSelectivity` (development source) | Direct and indirect IOT estimate the fractions of held-out blends. A fitted NAS model scores each spectrum relative to independent blank RMS. |
 | `demoReferenceRun` (development source) | Trace the first prediction after a delayed assay release to its reference, smoothed scan window and calibration members. [Run replay](../docs/MONITORING.md#replay-a-run-and-trace-a-prediction) |
-| `demoPairedModelComparison` | Absolute errors of two fixed recipes for each test beer, and the change in RMSE for each specimen |
+| `demoPairedModelComparison` | Absolute errors of two fixed recipes for each test beer, the change in RMSE for each specimen, and a randomisation test of the difference |
 | `demoCARSSelection` | How many wavelengths survive CARS and how its external predictions compare with full-spectrum PLS |
 | `demoCovSelSelection` | Which wavelengths cover four corn analytes and what the smaller panel costs each response |
 | `demoReferenceAcquisition` | Held-out prediction error at successive assay budgets, starting each method with the same labeled beers |
@@ -124,7 +124,8 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoExplainAndEmbed](demoExplainAndEmbed.m) | Simulated spectra with one active band: do group Shapley values and ALE point at it? Then a UMAP map of three classes scored by neighbourhood purity. |
 | [demoExperimentalDesign](demoExperimentalDesign.m) | Physical bounds, randomized run sheets and response surfaces. |
 | [demoFutureBatchMonitoring](demoFutureBatchMonitoring.m) | Fitted calibration references applied to future batches. |
-| [demoSelectionStability](demoSelectionStability.m) | Grouped resamples, interval selection and an independent test set. |
+| [demoBlendMonitoring](demoBlendMonitoring.m) | Blend end point from the moving-block SD of NIR scans, block RSD of the predicted content, and variograms that separate measurement error from process variation. |
+| [demoSelectionStability](demoSelectionStability.m) | Grouped resamples, interval selection and an independent test set; then VIP selection frequencies and a permutation test with the batched PLS workflows. |
 | [demoMultiwayModels](demoMultiwayModels.m) | Native PARAFAC, Tucker, N-PLS and weighted MLPCA. |
 | [demoParallelWorkflows](demoParallelWorkflows.m) | Serial/automatic/forced searches, nested CV and actual execution plans. |
 | [demoNativeModels](demoNativeModels.m) | Native chemometric and embedding families on independent generated data. |
@@ -155,7 +156,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoSelection](demoSelection.m) | Index/range selection and training-only VIP/SR models. |
 | [demoOrthogonalCorrection](demoOrthogonalCorrection.m) | DO, OPLS, OSC and EPO on controlled nuisance variation. |
 | [demoCalibrationTransfer](demoCalibrationTransfer.m) | DS, PDS and SST on paired standards. |
-| [demoTransferMethods](demoTransferMethods.m) | Every transfer method on one simulated instrument pair: DS, PDS, double-window PDS, SST and CCA maps on held-out pairs, then the TOP and DOP projections and the RMSEP of each. |
+| [demoTransferMethods](demoTransferMethods.m) | Every transfer method on one simulated instrument pair: DS, PDS, double-window PDS, SST and CCA maps on held-out pairs, then the TOP and DOP projections and the RMSEP of each, and loading space standardization for a temperature effect. |
 | [demoResamplingMetadata](demoResamplingMetadata.m) | Interpolation, changed axes and metadata. |
 | [demoAugmentation](demoAugmentation.m) | Perturbation methods and advancing random streams. |
 | [demoIntensityUnits](demoIntensityUnits.m) | Spectral-unit round trips. |
@@ -166,7 +167,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | --- | --- |
 | [demoPCAInspection](demoPCAInspection.m) | Scores/loadings, variance and preprocessing inspection. |
 | [demoPLSValidation](demoPLSValidation.m) | Grouped CV, component candidates, final refit and held-out regression. |
-| [demoCoffeePLSDA](demoCoffeePLSDA.m) | Coffee-origin validation and confusion counts. |
+| [demoCoffeePLSDA](demoCoffeePLSDA.m) | Coffee-origin validation and confusion counts; gradient-boosted trees on PCA scores with class probabilities. |
 | [demoOutliers](demoOutliers.m) | Whole-model Q, T², DModX, leverage and Studentized residuals. |
 | [demoPreprocessingWorkflow](demoPreprocessingWorkflow.m) | A complete fitted preprocessing workflow. |
 | [demoFermentationPLS](demoFermentationPLS.m) | An explicitly untuned holdout with aligned calibration rows. |
@@ -182,7 +183,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoKernelMethods](demoKernelMethods.m) | Native SVR, LS-SVM and Gaussian process regression on PCA scores, SVM-DA probabilities, one-class SVM. |
 | [demoCalibrationFree](demoCalibrationFree.m) | Blend fractions from pure-component spectra on simulated blends: IOT with and without `EstimateScale` under pathlength variation, PACLS with a supplied water shape against CLS, and indirect IOT against PLS from six calibration blends. |
 | [demoNonlinearModels](demoNonlinearModels.m) | Beer extract from full spectra: global PLS against locally weighted PLS, a random forest (out-of-bag error, permutation importance) and gradient boosting on the test beers. |
-| [demoNeuralNetworks](demoNeuralNetworks.m) | Beer extract: PLS against an MLP on PCA scores and a 1-D CNN (training history, early stopping), and autoencoder reconstruction error as a novelty score. |
+| [demoNeuralNetworks](demoNeuralNetworks.m) | Beer extract: PLS against an MLP on PCA scores and a 1-D CNN (training history, early stopping), and autoencoder reconstruction error (dense and convolutional) as a novelty score. |
 
 ## Run and inspect results
 
