@@ -18,8 +18,8 @@ function result=partialDependence(model,X,options)
     %       Grid           - increasing values of variable J, at most 128
     %                        ([] = NumGridPoints quantiles of X(:,J))
     %       NumGridPoints  - number of quantile grid points, ties merged (15)
-    %       Groups         - declared multi-column groups; J may not lie in one
-    %       TargetIndex, ClassLabel, Metadata - choose the output and pass
+    %       VariableGroups - declared multi-column groups; J may not lie in one
+    %       Response, ClassLabel, Metadata - choose the output and pass
     %                        metadata, as in PredictionGateway
     %       MaxEvaluations - limit on predicted rows (100000)
     %
@@ -32,6 +32,8 @@ function result=partialDependence(model,X,options)
     %   Notes:
     %       The curves describe the fitted model under intervention, not causal
     %       effects. Guide: docs/EXPLAINABILITY.md.
+    %       TargetIndex= is a deprecated alias of Response= (warns once per session).
+    %       Groups= is a deprecated alias of VariableGroups= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -51,15 +53,19 @@ function result=partialDependence(model,X,options)
         options.Feature=1
         options.Grid=[]
         options.NumGridPoints (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeGreaterThanOrEqual(options.NumGridPoints,2)}=15
-        options.Groups=[]
+        options.VariableGroups = []
+        options.Groups   % deprecated alias of VariableGroups
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
-        options.TargetIndex=[]
+        options.Response = []
+        options.TargetIndex   % deprecated alias of Response
         options.ClassLabel=[]
         options.MaxEvaluations=100000
     end
+    options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.explain.partialDependence", []);
+    options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.partialDependence", []);
     X=patworks.internal.matrix(X);
     gridCount=double(options.NumGridPoints);
-    feature=patworks.explain.internal.singleFeature(options.Feature,size(X,2),options.Groups);
+    feature=patworks.explain.internal.singleFeature(options.Feature,size(X,2),options.VariableGroups);
     if isempty(options.Grid)
         if gridCount>128, error('patworks:explain:Limits','Use at most 128 grid points.'); end
         grid=unique(patworks.explain.internal.quantiles(X(:,feature),linspace(0,1,gridCount))).';
@@ -72,7 +78,7 @@ function result=partialDependence(model,X,options)
         end
         grid=double(grid(:));
     end
-    gateway=patworks.explain.internal.gateway(model,options.Metadata,options.TargetIndex,options.ClassLabel);
+    gateway=patworks.explain.internal.gateway(model,options.Metadata,options.Response,options.ClassLabel);
     patworks.explain.internal.continuous(gateway);
     evaluator=patworks.explain.internal.Evaluator(gateway,options.MaxEvaluations,size(X,1)*numel(grid));
     curves=zeros(size(X,1),numel(grid));

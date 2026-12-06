@@ -7,7 +7,7 @@ classdef QQPlot < patworks.plotting.BasePlot
     %   with a least-squares reference line.
     %
     %   Options:
-    %       TargetIndex       - response column when R is a matrix (default 1)
+    %       Response          - response column when R is a matrix (default 1)
     %       AddReferenceLine  - draw the fitted line (default true)
     %       AddConfidenceBand - [] or false (default, none), a probability, or
     %                           true for 95 %
@@ -18,6 +18,9 @@ classdef QQPlot < patworks.plotting.BasePlot
     %       TheoreticalQuantiles, SampleQuantiles, Slope, Intercept, RValue,
     %       and the options above
     %
+    %   Notes:
+    %       TargetIndex= (option and property) is a deprecated alias of Response.
+    %
     %   Example:
     %       r = 0.1*sin((1:40)') + 0.02*(1:40)'/40;
     %       v = patworks.plotting.QQPlot(r, AddConfidenceBand=0.95);
@@ -27,7 +30,7 @@ classdef QQPlot < patworks.plotting.BasePlot
     %   See also ResidualDistributionPlot, YResidualsPlot, patworks.plot.residuals
     properties (SetAccess=private)
         Residuals
-        TargetIndex = 1
+        Response = 1
         Annotations = []
         Label = "Residuals"
         Color = "#4E79A7"
@@ -47,19 +50,21 @@ classdef QQPlot < patworks.plotting.BasePlot
         function obj = QQPlot(residuals,options)
             arguments
                 residuals {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger}   % deprecated alias of Response
                 options.Annotations = []
                 options.Label {mustBeTextScalar} = "Residuals"
                 options.Color = "#4E79A7"
                 options.AddReferenceLine (1,1) {mustBeA(options.AddReferenceLine,'logical')} = true
                 options.AddConfidenceBand = []
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.QQPlot", 1);
             if numel(residuals)<3
                 error('patworks:plotting:TooFewSamples','Need at least three residuals.');
             end
-            [obj.Values,obj.Multivariate] = patworks.plotting.internal.diagnosticTarget(residuals,options.TargetIndex);
+            [obj.Values,obj.Multivariate] = patworks.plotting.internal.diagnosticTarget(residuals,options.Response);
             obj.Residuals = residuals;
-            obj.TargetIndex = options.TargetIndex;
+            obj.Response = options.Response;
             obj.Annotations = options.Annotations;
             obj.Label = string(options.Label);
             obj.Color = options.Color;
@@ -116,7 +121,7 @@ classdef QQPlot < patworks.plotting.BasePlot
         function labels = defaultLabels(obj)
             text = "Normal Q-Q Plot";
             if obj.Multivariate
-                shownTarget = obj.TargetIndex+double(obj.TargetIndex<0);
+                shownTarget = obj.Response+double(obj.Response<0);
                 text = text+" (Target "+string(shownTarget)+")";
             end
             labels = struct('Title',text,'XLabel',"Theoretical Normal Quantiles",'YLabel',"Ordered Residuals");
@@ -165,6 +170,16 @@ classdef QQPlot < patworks.plotting.BasePlot
             else
                 patworks.plotting.internal.updateLegend(ax);
             end
+        end
+    end
+
+    properties (Dependent, Hidden)
+        TargetIndex % deprecated: use Response
+    end
+
+    methods
+        function value = get.TargetIndex(obj)
+            value = obj.Response;
         end
     end
 end

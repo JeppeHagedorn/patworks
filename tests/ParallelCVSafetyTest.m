@@ -38,7 +38,7 @@ classdef ParallelCVSafetyTest < matlab.unittest.TestCase
         function callbackFailureDoesNotLeakSerialPolicy(testCase)
             [X,y,~,outer] = data();
             testCase.verifyError(@()patworks.modelSelection.nestedValidate( ...
-                @failingSearch,X,y,OuterSplits=outer,NJobs=1), ...
+                @failingSearch,X,y,Splits=outer,NJobs=1), ...
                 'support:SerialCallbackFailure');
             testCase.verifyFalse(patworks.internal.serialExecutionScope());
         end
@@ -116,7 +116,7 @@ classdef ParallelCVSafetyTest < matlab.unittest.TestCase
             before = globalStream.getState();
             testCase.addTeardown(@()globalStream.setState(before));
             testCase.verifyError(@()patworks.modelSelection.nestedValidate( ...
-                @unsafeInnerSearch,X,y,OuterSplits=outer,NJobs=6), ...
+                @unsafeInnerSearch,X,y,Splits=outer,NJobs=6), ...
                 'patworks:modelSelection:UnseededParallelEstimator');
             testCase.verifyEqual(globalStream.getState(),before);
         end
@@ -126,7 +126,7 @@ classdef ParallelCVSafetyTest < matlab.unittest.TestCase
             [X,y,~,outer] = data();
             callback = @(a,b,c,d)support.parallelNestedSearch(a,b,c,d,ProbeInner=true);
             actual = patworks.modelSelection.nestedValidate(callback,X,y, ...
-                OuterSplits=outer,NJobs=1);
+                Splits=outer,NJobs=1);
 
             testCase.verifyEqual(actual.Execution.Method,"serial");
             testCase.verifyEqual(string(cellfun(@(s)s.Inner.Execution.Method, ...

@@ -45,8 +45,8 @@ function result = demoExplainAndEmbed(options)
         windows{k} = 10 * (k - 1) + (1:10);
         names(k) = sprintf("%d-%d nm", wavelength(windows{k}(1)), wavelength(windows{k}(end)));
     end
-    shap = patworks.explain.permutationShapley(model, test.X, cal.X, Groups=windows, ...
-        GroupNames=names, NumPermutations=8, Seed=7);
+    shap = patworks.explain.permutationShapley(model, test.X, cal.X, VariableGroups=windows, ...
+        VariableGroupNames=names, NumPermutations=8, Seed=7);
     summaryPlot = patworks.plot.shapley(shap, test, Visible=options.Visible);
     % @end
     [~, order] = sort(summaryPlot.Data.Value, 'descend');

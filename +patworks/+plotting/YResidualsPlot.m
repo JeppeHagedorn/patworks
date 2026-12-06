@@ -7,7 +7,7 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
     %
     %   Options:
     %       XValues           - values for the horizontal axis instead
-    %       TargetIndex       - response column when R is a matrix (default 1)
+    %       Response          - response column when R is a matrix (default 1)
     %       AddZeroLine       - draw the zero line (default true)
     %       AddConfidenceBand - [] or false (default, none); true draws +/- 2
     %                           population SD, a number K draws +/- K SD
@@ -16,7 +16,10 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
     %       Label ("Residuals"), Color ("#4E79A7") - legend entry and color
     %
     %   Properties:
-    %       Residuals, XValues, TargetIndex and the options above
+    %       Residuals, XValues, Response and the options above
+    %
+    %   Notes:
+    %       TargetIndex= (option and property) is a deprecated alias of Response.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
@@ -29,7 +32,7 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
     properties (SetAccess=private)
         Residuals
         XValues = []
-        TargetIndex = 1
+        Response = 1
         ColorBy = []
         Annotations = []
         Label = "Residuals"
@@ -50,7 +53,8 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
             arguments
                 residuals {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
                 options.XValues {mustBeNumeric,mustBeReal,mustBeFinite} = []
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.ColorBy = []
                 options.Annotations = []
                 options.Label {mustBeTextScalar} = "Residuals"
@@ -61,7 +65,8 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
                 options.ColorMode = []
                 options.ColorbarLabel {mustBeTextScalar} = "Value"
             end
-            [obj.Values,obj.Multivariate] = patworks.plotting.internal.diagnosticTarget(residuals,options.TargetIndex);
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.YResidualsPlot", 1);
+            [obj.Values,obj.Multivariate] = patworks.plotting.internal.diagnosticTarget(residuals,options.Response);
             obj.Residuals = residuals;
             names = fieldnames(options);
             for k=1:numel(names)
@@ -99,7 +104,7 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
         function labels = defaultLabels(obj)
             text = "Residuals Plot";
             if obj.Multivariate
-                text = text+" - Target "+string(obj.TargetIndex);
+                text = text+" - Target "+string(obj.Response);
             end
             xText = "X Values";
             if isempty(obj.XValues)
@@ -148,6 +153,16 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
             elseif ~hadLegend
                 legend(ax,'off');
             end
+        end
+    end
+
+    properties (Dependent, Hidden)
+        TargetIndex % deprecated: use Response
+    end
+
+    methods
+        function value = get.TargetIndex(obj)
+            value = obj.Response;
         end
     end
 end

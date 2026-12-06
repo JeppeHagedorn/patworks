@@ -26,7 +26,7 @@ function result=demoSelectionStability(options)
         Groups=groups,NumResamples=12,SampleFraction=.75,Seed=71);
     splits=patworks.modelSelection.makeSplits(60,Groups=groups,NumFolds=3,Seed=72);
     evaluation=patworks.modelSelection.nestedValidate(@searchIntervals,X,y, ...
-        OuterSplits=splits,Groups=groups,NumInnerFolds=3,Seed=73);
+        Splits=splits,Groups=groups,NumInnerFolds=3,Seed=73);
     context=struct('Metadata',struct(),'SampleMetadata',struct(),'SampleWeights',[]);
     final=searchIntervals(X,y,splits,context);
     % @end

@@ -19,28 +19,28 @@ classdef ExplainCallbackBoundaryTest < matlab.unittest.TestCase
         function randomMetricDoesNotConsumeTheCallerStream(testCase)
             stream=RandStream.getGlobalStream(); state=stream.State;
             patworks.explain.permutationImportance(@(X) X,(1:4).',(1:4).', ...
-                Metric=@randomMetric,Direction="minimize",NumRepeats=2);
+                Scoring=@randomMetric,Direction="minimize",NumRepeats=2);
             testCase.verifySameHandle(RandStream.getGlobalStream(),stream);
             testCase.verifyEqual(stream.State,state);
         end
         function metricErrorsAlsoRestoreTheExactCallerStream(testCase)
             stream=RandStream.getGlobalStream(); state=stream.State;
             testCase.verifyError(@() patworks.explain.permutationImportance( ...
-                @(X) X,(1:4).',(1:4).',Metric=@failingMetric,Direction="minimize"), ...
+                @(X) X,(1:4).',(1:4).',Scoring=@failingMetric,Direction="minimize"), ...
                 'explaintest:MetricFailure');
             testCase.verifySameHandle(RandStream.getGlobalStream(),stream);
             testCase.verifyEqual(stream.State,state);
         end
         function callbackWeightsUseTheSharedValidationContract(testCase,invalidWeights)
             testCase.verifyError(@() patworks.explain.permutationImportance( ...
-                @(X) X,(1:4).',(1:4).',Metric=@(~,~,~) 0, ...
+                @(X) X,(1:4).',(1:4).',Scoring=@(~,~,~) 0, ...
                 Direction="minimize",SampleWeights=invalidWeights), ...
                 'patworks:metrics:InvalidWeights');
         end
         function callbackWeightsAreValidatedColumnVectors(testCase)
             X=(1:4).'; weights=[1;2;3;4];
             result=patworks.explain.permutationImportance(@(X) X,X,zeros(4,1), ...
-                Metric=@weightedMetric,Direction="minimize",SampleWeights=weights.',NumRepeats=2);
+                Scoring=@weightedMetric,Direction="minimize",SampleWeights=weights.',NumRepeats=2);
             expected=sum(weights.*reshape(X(result.RowPermutations),4,2).^2,1)/sum(weights);
             testCase.verifyEqual(result.BaselineScore,sum(weights.*X.^2)/sum(weights),AbsTol=1e-12);
             testCase.verifyEqual(result.PermutedScores,expected,AbsTol=1e-12);

@@ -15,14 +15,14 @@ function result=permutationShapley(model,X,background,options)
     %                    rows); choose a relevant set, e.g. calibration samples
     %
     %   Options:
-    %       Groups          - cell array of column-index vectors that together
+    %       VariableGroups  - cell array of column-index vectors that together
     %                         cover every column once, e.g. bands (at most 32;
     %                         [] = each column, so only for few variables)
-    %       GroupNames      - one label per group ("group_1", ...)
+    %       VariableGroupNames - one label per group ("group_1", ...)
     %       NumPermutations - random group orders, at most 512 (64)
     %       Seed            - seed of the orders; the global stream is not
     %                         changed (2300)
-    %       TargetIndex, ClassLabel, Metadata - choose the output and pass
+    %       Response, ClassLabel, Metadata - choose the output and pass
     %                         metadata, as in PredictionGateway
     %       MaxEvaluations  - limit on predicted rows (200000)
     %
@@ -32,8 +32,8 @@ function result=permutationShapley(model,X,background,options)
     %       Prediction        - prediction of each row of X
     %       StandardDeviation - spread over the random orders
     %       MeanAbsoluteValue - groups-by-1 mean |Values|
-    %       Groups, GroupNames, GroupOrders, NumPermutations, Seed, Work,
-    %       Provenance
+    %       VariableGroups, VariableGroupNames (also as Groups, GroupNames),
+    %       GroupOrders, NumPermutations, Seed, Work, Provenance
     %
     %   Notes:
     %       Replaced groups take background values independently of the other
@@ -41,6 +41,9 @@ function result=permutationShapley(model,X,background,options)
     %       the model, not causes. Group correlated variables. Spectra with
     %       many variables must be grouped explicitly; nothing is subsampled.
     %       Guide: docs/EXPLAINABILITY.md.
+    %       TargetIndex= is a deprecated alias of Response= (warns once per session).
+    %       Groups= is a deprecated alias of VariableGroups= (warns once per session).
+    %       GroupNames= is a deprecated alias of VariableGroupNames= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -48,7 +51,7 @@ function result=permutationShapley(model,X,background,options)
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
     %       edges = round(linspace(1, d.NumVariables + 1, 9));
     %       bands = arrayfun(@(k) edges(k):edges(k+1)-1, 1:8, UniformOutput=false);
-    %       R = patworks.explain.permutationShapley(model, test.X(1:2, :), cal.X(1:20, :), Groups=bands, NumPermutations=8);
+    %       R = patworks.explain.permutationShapley(model, test.X(1:2, :), cal.X(1:20, :), VariableGroups=bands, NumPermutations=8);
     %       disp([R.BaseValue + sum(R.Values, 2), R.Prediction])
     %       [fig, ~] = patworks.explain.plotImportance(R, SampleIndex=1, Visible="off");
     %       close(fig);
@@ -59,25 +62,31 @@ function result=permutationShapley(model,X,background,options)
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         background {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-        options.Groups=[]
-        options.GroupNames=[]
+        options.VariableGroups = []
+        options.Groups   % deprecated alias of VariableGroups
+        options.VariableGroupNames = []
+        options.GroupNames   % deprecated alias of VariableGroupNames
         options.NumPermutations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=64
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)}=2300
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
-        options.TargetIndex=[]
+        options.Response = []
+        options.TargetIndex   % deprecated alias of Response
         options.ClassLabel=[]
         options.MaxEvaluations=200000
     end
+    options = patworks.internal.deprecatedOption(options, "GroupNames", "VariableGroupNames", "patworks.explain.permutationShapley", []);
+    options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.explain.permutationShapley", []);
+    options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.permutationShapley", []);
     X=patworks.internal.matrix(X); background=patworks.internal.matrix(background);
     if size(X,2)~=size(background,2)
         error('patworks:explain:FeatureWidth','Query and background raw widths must agree.');
     end
-    [groups,names]=patworks.explain.internal.groups(options.Groups,size(X,2),options.GroupNames,true);
+    [groups,names]=patworks.explain.internal.groups(options.VariableGroups,size(X,2),options.VariableGroupNames,true);
     n=size(X,1); m=size(background,1); g=numel(groups); b=double(options.NumPermutations);
     if n>32 || m>64 || g>32 || b>512
         error('patworks:explain:Limits','Use at most 32 query rows, 64 background rows, 32 groups and 512 permutations.');
     end
-    gateway=patworks.explain.internal.gateway(model,options.Metadata,options.TargetIndex,options.ClassLabel);
+    gateway=patworks.explain.internal.gateway(model,options.Metadata,options.Response,options.ClassLabel);
     patworks.explain.internal.continuous(gateway);
     evaluator=patworks.explain.internal.Evaluator(gateway,options.MaxEvaluations,m+n+n*b*(g-1)*m);
     base=mean(evaluator.predict(background)); prediction=evaluator.predict(X);
@@ -103,7 +112,8 @@ function result=permutationShapley(model,X,background,options)
         error('patworks:explain:Numerics','Shapley aggregation overflowed; rescale the selected response.');
     end
     result=struct('Method',"empirical-interventional-group-permutation",'Conditional',false, ...
-        'Groups',{groups},'GroupNames',names,'BaseValue',base,'Prediction',prediction, ...
+        'Groups',{groups},'GroupNames',names,'VariableGroups',{groups}, ...
+        'VariableGroupNames',names,'BaseValue',base,'Prediction',prediction, ...
         'Values',values,'MeanAbsoluteValue',mean(abs(values),1).', ...
         'StandardDeviation',std(draws,0,3),'VariabilityKind',"permutation-path-standard-deviation", ...
         'NumPermutations',b,'BackgroundCount',m,'QueryCount',n,'GroupOrders',orders, ...

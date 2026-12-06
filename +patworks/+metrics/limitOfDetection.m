@@ -28,14 +28,14 @@ function result=limitOfDetection(model,X,Y,options)
     %                            (default: calibration residual SSE / residual df)
     %       CVPredictions      - cross-validated predictions of Y; their MSE is used
     %                            as the response variance instead
-    %       TestSpectra, TestResponses - independent test set; adds
+    %       XTest, YTest       - independent test set; adds
     %                            TestPseudounivariateLOD
-    %       YColumns           - responses to report (default all)
+    %       Response           - responses to report (default all)
     %       Legacy             - true uses the older average-leverage and
     %                            test-residual conventions; needs BlankSpectra and a
     %                            test set (default false)
     %       Metadata, BlankMetadata, TestMetadata - metadata passed to the Pipeline
-    %                            for X, BlankSpectra and TestSpectra
+    %                            for X, BlankSpectra and XTest
     %
     %   Result (one column per reported response):
     %       LODMin, LODMax           - detection-limit interval (response units)
@@ -52,6 +52,9 @@ function result=limitOfDetection(model,X,Y,options)
     %       the calibration fit and is optimistic; pass CVPredictions (e.g.
     %       crossValidate's OutOfFoldPredictions) for a realistic one. The model
     %       must be centered (have an intercept).
+    %       TestSpectra= is a deprecated alias of XTest= (warns once per session).
+    %       TestResponses= is a deprecated alias of YTest= (warns once per session).
+    %       YColumns= is a deprecated alias of Response= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -70,18 +73,24 @@ function result=limitOfDetection(model,X,Y,options)
         options.ResponseVariance {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative}=[]
         options.CVPredictions {mustBeNumeric,mustBeReal,mustBeFinite}=[]
         options.BlankSpectra {mustBeNumeric,mustBeReal,mustBeFinite}=[]
-        options.TestSpectra {mustBeNumeric,mustBeReal,mustBeFinite}=[]
-        options.TestResponses {mustBeNumeric,mustBeReal,mustBeFinite}=[]
+        options.XTest {mustBeNumeric,mustBeReal,mustBeFinite} = []
+        options.TestSpectra {mustBeNumeric,mustBeReal,mustBeFinite}   % deprecated alias of XTest
+        options.YTest {mustBeNumeric,mustBeReal,mustBeFinite} = []
+        options.TestResponses {mustBeNumeric,mustBeReal,mustBeFinite}   % deprecated alias of YTest
         options.Multiplier {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=3.3
         options.Alpha (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Alpha,0),mustBeLessThan(options.Alpha,1)}=.05
         options.Beta (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Beta,0),mustBeLessThan(options.Beta,1)}=.05
         options.LOQFactor (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=10/3.3
-        options.YColumns {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=[]
+        options.Response {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = []
+        options.YColumns {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
         options.Legacy (1,1) {mustBeA(options.Legacy,'logical')}=false
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
         options.BlankMetadata (1,1) {mustBeA(options.BlankMetadata,'struct')}=struct()
         options.TestMetadata (1,1) {mustBeA(options.TestMetadata,'struct')}=struct()
     end
+    options = patworks.internal.deprecatedOption(options, "YColumns", "Response", "patworks.metrics.limitOfDetection", []);
+    options = patworks.internal.deprecatedOption(options, "TestResponses", "YTest", "patworks.metrics.limitOfDetection", []);
+    options = patworks.internal.deprecatedOption(options, "TestSpectra", "XTest", "patworks.metrics.limitOfDetection", []);
     X=patworks.internal.matrix(X);Y=patworks.internal.matrix(Y);
     [estimator,Z]=terminal(model,X,options.Metadata);
     accepted=isa(estimator,'patworks.regression.PLS') && ~isa(estimator,'patworks.classification.PLSDA') || ...
@@ -115,25 +124,25 @@ function result=limitOfDetection(model,X,Y,options)
             [~,E]=geometry(estimator,blank);vxsource="blank-residual";
         end
         if options.Legacy
-            if isempty(options.BlankSpectra),error('patworks:metrics:LODLegacy','Legacy mode requires BlankSpectra and independent TestResponses/TestSpectra.');end
+            if isempty(options.BlankSpectra),error('patworks:metrics:LODLegacy','Legacy mode requires BlankSpectra and independent YTest/XTest.');end
             vx=mean(var(E,0,1));vxsource="legacy-test-column-variance";
         else,vx=mean(E(:).^2);end
     end
     if ~isscalar(vx),error('patworks:metrics:LODInstrumentVariance','SpectralVariance must be one scalar in estimator-input squared units.');end
     vy=options.ResponseVariance;vysource="value";
     testPrediction=[];
-    if ~isempty(options.TestSpectra)
-        testPrediction=predict(model,options.TestSpectra,Metadata=options.TestMetadata);
-        if ~isequal(size(testPrediction),size(options.TestResponses))
-            error('patworks:metrics:LODTestResponses','Supply one complete TestResponses matrix matching TestSpectra.');
+    if ~isempty(options.XTest)
+        testPrediction=predict(model,options.XTest,Metadata=options.TestMetadata);
+        if ~isequal(size(testPrediction),size(options.YTest))
+            error('patworks:metrics:LODTestResponses','Supply one complete YTest matrix matching XTest.');
         end
-    elseif ~isempty(options.TestResponses)
-        error('patworks:metrics:LODTestResponses','TestResponses requires TestSpectra.');
+    elseif ~isempty(options.YTest)
+        error('patworks:metrics:LODTestResponses','YTest requires XTest.');
     end
     if isempty(vy)
         if options.Legacy
             if isempty(testPrediction),error('patworks:metrics:LODLegacy','Legacy mode requires independent test predictions and references.');end
-            vy=var(options.TestResponses-testPrediction,0,1);vysource="legacy-test-residual";
+            vy=var(options.YTest-testPrediction,0,1);vysource="legacy-test-residual";
         elseif ~isempty(options.CVPredictions)
             if ~isequal(size(options.CVPredictions),size(Y)),error('patworks:metrics:LODCVPredictions','CVPredictions must match calibration responses.');end
             vy=mean((Y-options.CVPredictions).^2,1);vysource="cv";
@@ -145,10 +154,10 @@ function result=limitOfDetection(model,X,Y,options)
     end
     if isscalar(vy),vy=repmat(vy,1,q);end
     if ~isvector(vy) || numel(vy)~=q,error('patworks:metrics:LODResponseVariance','ResponseVariance must be scalar or one value per fitted response.');end
-    vy=reshape(vy,1,[]);columns=options.YColumns;
+    vy=reshape(vy,1,[]);columns=options.Response;
     if isempty(columns),columns=1:q;end
     if ~isvector(columns) || any(columns>q) || numel(unique(columns))~=numel(columns)
-        error('patworks:metrics:LODResponseColumns','YColumns must contain unique fitted response indices.');
+        error('patworks:metrics:LODResponseColumns','Response must contain unique fitted response indices.');
     end
     columns=reshape(double(columns),1,[]);count=numel(columns);blank=nan(1,count);
     result=struct('LODMin',blank,'LODMax',blank,'LOQMin',blank,'LOQMax',blank, ...
@@ -177,14 +186,14 @@ function result=limitOfDetection(model,X,Y,options)
         result.PseudoVariance(index)=variance;result.PseudoSlope(index)=slope;
         result.PseudoH0(index)=pseudoH0;
         if ~isempty(testPrediction)
-            [result.TestPseudounivariateLOD(index),~,~,result.TestPseudoH0(index)]=pseudo(options.TestResponses(:,column), ...
+            [result.TestPseudounivariateLOD(index),~,~,result.TestPseudoH0(index)]=pseudo(options.YTest(:,column), ...
                 testPrediction(:,column),double(multiplier),low,options.Legacy);
         end
         result.Defined(index)=all(isfinite(limits));
         if ~isfinite(pu),result.Reasons(index)="pseudounivariate-slope-or-degrees-undefined";end
     end
     result.NumCalibrationSamples=n;result.NumModelVariables=p;result.GeometryRank=r;
-    result.YColumns=columns;result.Multiplier=double(multiplier);result.Alpha=double(options.Alpha);
+    result.YColumns=columns;result.Response=columns;result.Multiplier=double(multiplier);result.Alpha=double(options.Alpha);
     result.Beta=double(options.Beta);result.LOQFactor=double(options.LOQFactor);result.Legacy=options.Legacy;
     result.Leverage=leverage;result.SpectralVarianceSource=vxsource;result.ResponseVarianceSource=vysource;
     result.SensitivityDomain="estimator-input-after-prefix";

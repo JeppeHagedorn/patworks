@@ -17,7 +17,7 @@ function [values,multivariate] = diagnosticTarget(data,target)
         index = size(data,2)+index+1;
     end
     if index<1 || index>size(data,2)
-        error('patworks:plotting:InvalidTarget','TargetIndex is outside the response matrix.');
+        error('patworks:plotting:InvalidTarget','Response is outside the response matrix.');
     end
     values = double(data(:,index));
 end

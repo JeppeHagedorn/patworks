@@ -56,7 +56,7 @@ classdef NativeModelIntegrationTest < matlab.unittest.TestCase
             [X,y]=regressionData();
             outer=patworks.modelSelection.makeSplits(size(X,1),NumFolds=3,Seed=23);
             result=patworks.modelSelection.nestedValidate(@pcrSearch,X,y, ...
-                OuterSplits=outer,NumInnerFolds=3,Seed=9,NJobs=1);
+                Splits=outer,NumInnerFolds=3,Seed=9,NJobs=1);
             first=result.Searches{1}.BestEstimator;
             train=outer(1).TrainIndices;
             testCase.verifyEqual(first.Steps{1}.Mean,mean(X(train,:),1),AbsTol=1e-14);

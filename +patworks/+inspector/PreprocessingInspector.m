@@ -15,7 +15,7 @@ classdef PreprocessingInspector < handle
     %
     %   Options:
     %       XTest, YTest - test spectra and their colour values
-    %       XVal, YVal   - validation spectra and their colour values
+    %       XValidation, YValidation - validation spectra and their colour values
     %       XAxis        - one coordinate per raw variable ([] = 1..p)
     %       Metadata     - metadata for metadata-dependent steps (struct())
     %       StepNames    - one name per pipeline step ([] = class names)
@@ -42,6 +42,8 @@ classdef PreprocessingInspector < handle
     %       than selecting them, the axis falls back to 0-based indices. The
     %       inspector is a handle object; closeFigures closes its figures.
     %       Guide: docs/PREPROCESSING.md.
+    %       XVal= is a deprecated alias of XValidation= (warns once per session).
+    %       YVal= is a deprecated alias of YValidation= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -88,12 +90,16 @@ classdef PreprocessingInspector < handle
                 ytrain = []
                 options.XTest = []
                 options.YTest = []
-                options.XVal = []
-                options.YVal = []
+                options.XValidation = []
+                options.XVal   % deprecated alias of XValidation
+                options.YValidation = []
+                options.YVal   % deprecated alias of YValidation
                 options.XAxis = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.StepNames = []
             end
+            options = patworks.internal.deprecatedOption(options, "YVal", "YValidation", "patworks.inspector.PreprocessingInspector", []);
+            options = patworks.internal.deprecatedOption(options, "XVal", "XValidation", "patworks.inspector.PreprocessingInspector", []);
             if ~pipeline.IsFitted
                 error('patworks:inspector:PipelineNotFitted', ...
                     'Fit the pipeline before constructing an inspector.');
@@ -128,9 +134,9 @@ classdef PreprocessingInspector < handle
                 obj.Datasets.test = patworks.inspector.PreprocessingInspector.dataset( ...
                     options.XTest,options.YTest,obj.NumFeaturesIn);
             end
-            if ~isempty(options.XVal)
+            if ~isempty(options.XValidation)
                 obj.Datasets.val = patworks.inspector.PreprocessingInspector.dataset( ...
-                    options.XVal,options.YVal,obj.NumFeaturesIn);
+                    options.XValidation,options.YValidation,obj.NumFeaturesIn);
             end
             obj.Metadata = options.Metadata;
             if isempty(options.XAxis)

@@ -22,7 +22,7 @@ replicates of one specimen (or scans of one batch) stay in the same fold.
 | Forward in time | The model must predict future rows from past rows | `makeSplits(n, Method="time", NumFolds=3, InitialTrainSize=40, TestSize=10, Gap=2)` |
 | Forward in batches | The model must predict future batches | `makeSplits(n, Method="group-time", Groups=b, NumFolds=3, InitialTrainSize=5, TestSize=2, Gap=1)` |
 | Repeated holdout | Monte Carlo CV with a fixed test fraction | `makeSplits(n, Method="holdout", TestFraction=0.2, Repeats=20)` |
-| Nested CV | You need an error estimate for a procedure that also tunes itself | `nestedValidate(searchFcn, X, y, OuterSplits=s)` |
+| Nested CV | You need an error estimate for a procedure that also tunes itself | `nestedValidate(searchFcn, X, y, Splits=s)` |
 | Representative test set | You must split one collection into calibration and test | `selectSamples(X, k, Method="kennard-stone")` |
 
 All calls are in `patworks.modelSelection`. Plot a design with
@@ -161,7 +161,7 @@ search = @(Xt, yt, inner, ctx) patworks.modelSelection.plsPathSearch( ...
     SampleWeights=ctx.SampleWeights, NJobs=1);
 outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Repeats=3, Seed=42);
 nested = patworks.modelSelection.nestedValidate(search, cal, ...
-    OuterSplits=outer, NumInnerFolds=4, Seed=2300);
+    Splits=outer, NumInnerFolds=4, Seed=2300);
 nested.Score                                         % pooled outer RMSE of the procedure
 cellfun(@(s) s.BestNumComponents, nested.Searches)   % LVs chosen per outer split
 patworks.plot.splits(nested, cal);

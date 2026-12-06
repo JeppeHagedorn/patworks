@@ -12,7 +12,7 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
     %   Options:
     %       XTest, YTest       - test cohort (YTest required with XTest)
     %       Confidence         - T² and Q limit level (default 0.95)
-    %       TargetIndex        - response column (default 1)
+    %       Response           - response column (default 1)
     %       ViewMode           - "2d" (default) or "3d"
     %       SampleIDs, TestSampleIDs, OriginalRows, TestOriginalRows -
     %                            sample names and source rows
@@ -24,6 +24,9 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
     %   Properties:
     %       TriageTable - one row per sample with the scaled statistics and
     %                     class; Limits; Selection
+    %
+    %   Notes:
+    %       TargetIndex= (option and property) is a deprecated alias of Response.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
@@ -38,7 +41,7 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
     properties (SetAccess = private)
         Confidence = 0.95
         ViewMode = "2d"
-        TargetIndex = 1
+        Response = 1
         TriageTable = table()
         Limits = struct()
         Selection = struct('Cohort',{},'SampleID',{},'OriginalRow',{}, ...
@@ -67,7 +70,8 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
                 options.XTest = []
                 options.YTest = []
                 options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = 0.95
-                options.TargetIndex (1,1) double {mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) double {mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) double {mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.ViewMode (1,1) string {mustBeMember(options.ViewMode,["2d","3d"])} = "2d"
                 options.SampleIDs = []
                 options.TestSampleIDs = []
@@ -75,18 +79,19 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
                 options.TestOriginalRows = []
                 options.Metadata (1,1) struct = struct()
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.OutlierTriagePlot", 1);
 
             XTrain = patworks.internal.matrix(XTrain);
             nCal = size(XTrain, 1);
             YTrain = patworks.regression.internal.responseMatrix(YTrain, nCal);
-            if options.TargetIndex > size(YTrain, 2)
-                error('patworks:plotting:InvalidTarget', 'TargetIndex (%d) exceeds response columns (%d).', ...
-                    options.TargetIndex, size(YTrain, 2));
+            if options.Response > size(YTrain, 2)
+                error('patworks:plotting:InvalidTarget', 'Response (%d) exceeds response columns (%d).', ...
+                    options.Response, size(YTrain, 2));
             end
 
             obj.Confidence = options.Confidence;
             obj.ViewMode = options.ViewMode;
-            obj.TargetIndex = options.TargetIndex;
+            obj.Response = options.Response;
 
             % Fit Q and T^2 detectors on calibration cohort
             t2Det = patworks.outliers.HotellingT2(model, Confidence=options.Confidence).fit( ...
@@ -103,8 +108,8 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
             t2Cal = double(t2Det.predictResiduals(XTrain, Metadata=options.Metadata));
             qCal = double(qDet.predictResiduals(XTrain, Metadata=options.Metadata));
             cookMat = double(infData.CooksDistance); % samples x responses x path
-            cookCal = reshape(cookMat(:, options.TargetIndex, end), nCal, 1);
-            resCal = reshape(double(infData.Residuals(:, options.TargetIndex, end)), nCal, 1);
+            cookCal = reshape(cookMat(:, options.Response, end), nCal, 1);
+            resCal = reshape(double(infData.Residuals(:, options.Response, end)), nCal, 1);
             levCal = reshape(double(infData.Leverage(:, end)), nCal, 1);
             pEff = double(infData.ComponentCounts(end)) + 1;
             mseCal = max(sum(resCal.^2) / max(1, nCal - pEff), realmin);
@@ -134,7 +139,7 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
 
                 % Pseudo-Cook influence on held-out observations from standardized Y error & leverage
                 yPredTe = double(model.predict(XTest, Metadata=options.Metadata));
-                eTe = YTest(:, options.TargetIndex) - yPredTe(:, options.TargetIndex);
+                eTe = YTest(:, options.Response) - yPredTe(:, options.Response);
                 nLV = numel(infData.ComponentCounts);
                 hTe = min(0.95, max(1/nCal, (1/nCal) + t2Te(:) * (max(1, nLV) / max(1, nCal - 1))));
                 studTe = abs(eTe) ./ sqrt(mseCal * (1 + hTe));
@@ -438,6 +443,16 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
             end
             if ~held, hold(obj.ActiveAxes, 'off'); end
             obj.SelectedGraphics = hSel;
+        end
+    end
+
+    properties (Dependent, Hidden)
+        TargetIndex % deprecated: use Response
+    end
+
+    methods
+        function value = get.TargetIndex(obj)
+            value = obj.Response;
         end
     end
 end

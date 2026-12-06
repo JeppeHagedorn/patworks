@@ -15,14 +15,14 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %
     %   Options:
     %       XTest, YTest - test spectra and responses (both, or neither)
-    %       XVal, YVal   - validation spectra and responses
+    %       XValidation, YValidation - validation spectra and responses
     %       XAxis        - one coordinate per raw variable, e.g. wavelengths
     %       Confidence   - confidence of the T², Q, leverage and studentized
     %                      residual limits (0.95)
     %       Metadata     - metadata for the fitted preprocessing (struct())
     %       StepNames    - names of the preprocessing steps in summaries
     %   Options of inspect:
-    %       TargetIndex - response to plot (1); ComponentsScores - score views,
+    %       Response    - response to plot (1); ComponentsScores - score views,
     %       a component, a pair or a cell of them; LoadingsComponents;
     %       VarianceThreshold (0.95); ColorBy, ColorMode, AnnotateBy;
     %       PlotConfig - figure sizes (InspectorPlotConfig); Visible ("on")
@@ -52,6 +52,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       RMSE pools all responses; R2 averages them. The inspector is a
     %       handle object; closeFigures closes the figures it opened.
     %       Guide: docs/DIAGNOSTICS.md.
+    %       TargetIndex= (in every method) is a deprecated alias of Response=.
+    %       XVal= is a deprecated alias of XValidation= (warns once per session).
+    %       YVal= is a deprecated alias of YValidation= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -99,8 +102,10 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 YTrain {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
                 options.XTest = []
                 options.YTest = []
-                options.XVal = []
-                options.YVal = []
+                options.XValidation = []
+                options.XVal   % deprecated alias of XValidation
+                options.YValidation = []
+                options.YVal   % deprecated alias of YValidation
                 options.XAxis = []
                 options.Confidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
                     mustBeGreaterThan(options.Confidence,0), ...
@@ -108,6 +113,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.StepNames = []
             end
+            options = patworks.internal.deprecatedOption(options, "YVal", "YValidation", "patworks.inspector.PLSInspector", []);
+            options = patworks.internal.deprecatedOption(options, "XVal", "XValidation", "patworks.inspector.PLSInspector", []);
             obj@patworks.inspector.internal.ModelInspector( ...
                 model,XTrain,YTrain,options,"pls");
             names = fieldnames(obj.Datasets);
@@ -243,7 +250,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %
             %   [FIG,AX,DISPLAY] = createInnerRelationsPlot(...,Components=I)
             %   returns axes and a reusable native display. ColorBy="y"
-            %   colors by TargetIndex; it does not change multiresponse U.
+            %   colors by Response; it does not change multiresponse U.
             %   Set YScoreMode="unit-direction" to retain response-direction
             %   magnitude in the slope, or "projection" for global Y scores.
             %
@@ -264,7 +271,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.ColorMode = []
                 options.Colormap = []
                 options.AnnotateBy = []
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = "on"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = []
                 options.Columns (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 0
@@ -272,7 +280,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.TestOriginalRows=[]
                 options.ValidationOriginalRows=[]
             end
-            obj.targetIndex(options.TargetIndex,size(obj.Datasets.train.Y,2));
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
+            obj.targetIndex(options.Response,size(obj.Datasets.train.Y,2));
             calibration = obj.getInnerRelations('train',Components=options.Components, ...
                 YScoreMode=options.YScoreMode);
             includeTest = options.IncludeTest && isfield(obj.Datasets,'test');
@@ -280,7 +289,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             splitCount = 1+double(includeTest)+double(includeValidation);
             settings = struct('ComponentNumbers',calibration.Components, ...
                 'ScoreDefinition',calibration.ScoreDefinition, ...
-                'ColorBy',obj.targetColors(options.ColorBy,'train',splitCount,options.TargetIndex), ...
+                'ColorBy',obj.targetColors(options.ColorBy,'train',splitCount,options.Response), ...
                 'ColorMode',options.ColorMode, ...
                 'Colormap',options.Colormap, ...
                 'Annotations',obj.annotationValues(options.AnnotateBy,'train'), ...
@@ -288,7 +297,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             settings.OriginalRows=options.OriginalRows;
             if (ischar(options.ColorBy) || isstring(options.ColorBy)) && ...
                     isscalar(string(options.ColorBy)) && string(options.ColorBy)=="y"
-                settings.ColorbarLabel = "Observed response "+string(options.TargetIndex);
+                settings.ColorbarLabel = "Observed response "+string(options.Response);
             end
             if includeTest
                 settings.TestOriginalRows=options.TestOriginalRows;
@@ -296,19 +305,19 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     YScoreMode=options.YScoreMode);
                 settings.XTestScores = external.XScores;
                 settings.YTestScores = external.YScores;
-                settings.TestColorBy = obj.targetColors(options.ColorBy,'test',splitCount,options.TargetIndex);
+                settings.TestColorBy = obj.targetColors(options.ColorBy,'test',splitCount,options.Response);
                 settings.TestAnnotations = obj.annotationValues(options.AnnotateBy,'test');
                 settings.TestSampleIDs = obj.Datasets.test.Labels;
             end
             if includeValidation
-                settings.ValOriginalRows=options.ValidationOriginalRows;
+                settings.ValidationOriginalRows=options.ValidationOriginalRows;
                 external = obj.getInnerRelations('val',Components=options.Components, ...
                     YScoreMode=options.YScoreMode);
-                settings.XValScores = external.XScores;
-                settings.YValScores = external.YScores;
-                settings.ValColorBy = obj.targetColors(options.ColorBy,'val',splitCount,options.TargetIndex);
-                settings.ValAnnotations = obj.annotationValues(options.AnnotateBy,'val');
-                settings.ValSampleIDs = obj.Datasets.val.Labels;
+                settings.XValidationScores = external.XScores;
+                settings.YValidationScores = external.YScores;
+                settings.ValidationColorBy = obj.targetColors(options.ColorBy,'val',splitCount,options.Response);
+                settings.ValidationAnnotations = obj.annotationValues(options.AnnotateBy,'val');
+                settings.ValidationSampleIDs = obj.Datasets.val.Labels;
             end
             args = namedargs2cell(settings);
             display = patworks.plotting.InnerRelationsPlot( ...
@@ -336,12 +345,14 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 obj
                 options.ViewMode {mustBeTextScalar,mustBeMember(options.ViewMode,["2d","3d"])} = "2d"
                 options.IncludeTest (1,1) logical = true
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.AnnotateFlagged (1,1) logical = true
                 options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = "on"
                 options.FigSize (1,2) double {mustBePositive,mustBeFinite} = [9.2 6.4]
             end
-            obj.targetIndex(options.TargetIndex,size(obj.Datasets.train.Y,2));
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
+            obj.targetIndex(options.Response,size(obj.Datasets.train.Y,2));
             xTest = []; yTest = []; teIDs = [];
             if options.IncludeTest && isfield(obj.Datasets,'test')
                 xTest = obj.Datasets.test.X;
@@ -351,7 +362,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             viewer = patworks.plotting.OutlierTriagePlot(obj.Model, ...
                 obj.Datasets.train.X, obj.Datasets.train.Y, ...
                 XTest=xTest, YTest=yTest, Confidence=obj.Confidence, ...
-                TargetIndex=options.TargetIndex, ViewMode=string(options.ViewMode), ...
+                Response=options.Response, ViewMode=string(options.ViewMode), ...
                 SampleIDs=obj.Datasets.train.Labels, TestSampleIDs=teIDs, ...
                 Metadata=obj.Metadata);
             [fig,ax] = viewer.show(Visible=options.Visible, FigSize=options.FigSize, ...
@@ -390,7 +401,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 obj
                 options.Components=[]
                 options.InitialComponent=[]
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Method {mustBeTextScalar,mustBeMember(options.Method,["conditional","refit"])}="conditional"
                 options.NJobs {patworks.internal.mustBeParallelJobs}="auto"
                 options.SampleIDs=[]
@@ -399,10 +411,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}="on"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=[12 6]
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             ids=options.SampleIDs;if isempty(ids),ids=obj.Datasets.train.Labels;end
             viewer=patworks.plotting.RegressionInfluencePlot(obj.Model, ...
                 obj.Datasets.train.X,obj.Datasets.train.Y,Components=options.Components, ...
-                InitialComponent=options.InitialComponent,Response=options.TargetIndex, ...
+                InitialComponent=options.InitialComponent,Response=options.Response, ...
                 Method=options.Method,NJobs=options.NJobs,Metadata=obj.Metadata, ...
                 SampleIDs=ids,OriginalRows=options.OriginalRows,Colors=options.Colors);
             [fig,ax]=viewer.show(Visible=options.Visible,FigSize=options.FigSize);
@@ -679,7 +692,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
 
         function statistics = getRegressionStats(obj, dataset, options)
             %getRegressionStats - Return selected-target regression diagnostics
-            %   S = getRegressionStats(OBJ,DATASET,TargetIndex=I) returns
+            %   S = getRegressionStats(OBJ,DATASET,Response=I) returns
             %   raw X, selected YTrue/YPred, signed batch-local Studentized
             %   residuals, and current-batch score leverage.
             %
@@ -687,11 +700,13 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             arguments
                 obj
                 dataset {mustBeTextScalar} = "train"
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             data = obj.getDataset(dataset);
             predictions = obj.getPredictions(dataset);
-            index = obj.targetIndex(options.TargetIndex,size(data.Y,2));
+            index = obj.targetIndex(options.Response,size(data.Y,2));
             residual = data.Y(:,index)-predictions(:,index);
             leverage = obj.LeverageDetector.predictResiduals(data.X,Metadata=obj.Metadata);
             spread = patworks.outliers.internal.realSqrt( ...
@@ -708,7 +723,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
         function figureHandle = createPredictedVsActualPlot(obj, dataset, options)
             %createPredictedVsActualPlot - Plot predictions against references
             %   FIG = createPredictedVsActualPlot(OBJ,DATASET) overlays
-            %   selected splits. TargetIndex selects a one-based response.
+            %   selected splits. Response selects a one-based response.
             %
             %   See also createResidualsPlot, inspect
             arguments
@@ -718,9 +733,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.AnnotateBy = []
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [6 6]
                 options.ColorMode = []
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             figureHandle = obj.drawRegressionFigure(dataset,'predicted',options);
         end
 
@@ -737,9 +754,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.AnnotateBy = []
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 4]
                 options.ColorMode = []
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             figureHandle = obj.drawRegressionFigure(dataset,'residuals',options);
         end
 
@@ -752,9 +771,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 obj
                 dataset = "train"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [6 6]
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             options.ColorBy = [];
             options.AnnotateBy = [];
             options.ColorMode = 'continuous';
@@ -771,9 +792,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 obj
                 dataset = "train"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 4]
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             options.ColorBy = [];
             options.AnnotateBy = [];
             options.ColorMode = 'continuous';
@@ -782,7 +805,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
 
         function figures = inspect(obj, dataset, options)
             %INSPECT - Create every latent and regression diagnostic figure
-            %   FIGS = INSPECT(OBJ,DATASET,TargetIndex=I) returns source-style
+            %   FIGS = INSPECT(OBJ,DATASET,Response=I) returns source-style
             %   figure keys. ComponentsScores uses one-based scalar/pair
             %   views or cells of views. Visible='off' supports batch use.
             %
@@ -797,9 +820,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.AnnotateBy = []
                 options.PlotConfig = patworks.inspector.InspectorPlotConfig()
                 options.ColorMode {mustBeTextScalar,mustBeMember(options.ColorMode,{'continuous','categorical'})} = 'continuous'
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             names = obj.datasetNames(dataset);
             colorBy = options.ColorBy;
             if isempty(colorBy) && numel(names) == 1
@@ -809,7 +834,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             if isempty(separatedColorBy)
                 separatedColorBy = "y";
             end
-            obj.targetIndex(options.TargetIndex,size(obj.Datasets.train.Y,2));
+            obj.targetIndex(options.Response,size(obj.Datasets.train.Y,2));
             views = obj.componentViews(options.ComponentsScores);
             components = options.LoadingsComponents;
             if isempty(components)
@@ -848,7 +873,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     U = obj.getYScores();
                     plotObject = patworks.plotting.ScoresPlot([T(:,pair(1)) U(:,pair(2))], ...
                         Components=[1 2],ColorBy=obj.targetColors( ...
-                        separatedColorBy,'train',1,options.TargetIndex), ...
+                        separatedColorBy,'train',1,options.Response), ...
                         ColorMode=options.ColorMode, ...
                         Annotations=obj.annotationValues(options.AnnotateBy,'train'));
                     [figureHandle,axesHandle] = plotObject.render(Visible=options.Visible);
@@ -862,12 +887,12 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 ColorBy=colorBy,AnnotateBy=options.AnnotateBy, ...
                 FigSize=config.DistancesFigSize,ColorMode=options.ColorMode,Visible=options.Visible);
             figures.distances_q_y_residuals = obj.drawQYDistances(names,options,config);
-            statistics = obj.getRegressionStats('train',TargetIndex=options.TargetIndex);
+            statistics = obj.getRegressionStats('train',Response=options.Response);
             limit = patworks.outliers.internal.linearPercentile( ...
                 abs(statistics.Studentized),obj.Confidence);
             plotObject = patworks.plotting.DistancesPlot(statistics.Studentized, ...
                 X=statistics.Leverages,ColorBy=obj.targetColors( ...
-                separatedColorBy,'train',1,options.TargetIndex), ...
+                separatedColorBy,'train',1,options.Response), ...
                 ConfidenceLines=[obj.LeverageDetector.CriticalValue limit], ...
                 ColorMode=options.ColorMode);
             [figures.distances_leverage_studentized,axesHandle] = ...
@@ -879,15 +904,15 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             figures.predicted_vs_actual = obj.createPredictedVsActualPlot(names, ...
                 ColorBy=colorBy,AnnotateBy=options.AnnotateBy, ...
                 FigSize=config.RegressionFigSize,ColorMode=options.ColorMode, ...
-                TargetIndex=options.TargetIndex,Visible=options.Visible);
+                Response=options.Response,Visible=options.Visible);
             figures.residuals = obj.createResidualsPlot(names, ...
                 ColorBy=separatedColorBy,AnnotateBy=options.AnnotateBy, ...
                 FigSize=config.RegressionFigSize,ColorMode=options.ColorMode, ...
-                TargetIndex=options.TargetIndex,Visible=options.Visible);
+                Response=options.Response,Visible=options.Visible);
             figures.qq_plot = obj.createQQPlot(names,FigSize=config.RegressionFigSize, ...
-                TargetIndex=options.TargetIndex,Visible=options.Visible);
+                Response=options.Response,Visible=options.Visible);
             figures.residual_distribution = obj.createResidualDistributionPlot(names, ...
-                FigSize=config.RegressionFigSize,TargetIndex=options.TargetIndex,Visible=options.Visible);
+                FigSize=config.RegressionFigSize,Response=options.Response,Visible=options.Visible);
             figures = obj.merge(figures,obj.inspectSpectra(names, ...
                 ColorBy=colorBy,FigSize=config.SpectraFigSize, ...
                 ColorMode=options.ColorMode,Visible=options.Visible));
@@ -931,7 +956,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     axesHandle = nexttile(layout);
                 end
                 data = obj.getDataset(names(index));
-                target = obj.targetIndex(options.TargetIndex,size(data.Y,2));
+                target = obj.targetIndex(options.Response,size(data.Y,2));
                 predictions = obj.getPredictions(names(index));
                 ytrue = data.Y(:,target);
                 ypred = predictions(:,target);
@@ -1000,12 +1025,12 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             for index = 1:numel(names)
                 data = obj.getDataset(names(index));
                 predictions = obj.getPredictions(names(index));
-                residual = data.Y(:,options.TargetIndex)- ...
-                    predictions(:,options.TargetIndex);
+                residual = data.Y(:,options.Response)- ...
+                    predictions(:,options.Response);
                 q = obj.QDetectorCache.predictResiduals(data.X,Metadata=obj.Metadata);
                 plotObject = patworks.plotting.DistancesPlot(q,X=residual, ...
                     ColorBy=obj.targetColors( ...
-                    options.ColorBy,names(index),numel(names),options.TargetIndex), ...
+                    options.ColorBy,names(index),numel(names),options.Response), ...
                     Annotations=obj.annotationValues(options.AnnotateBy,names(index)), ...
                     Label=names(index),ColorMode=options.ColorMode);
                 plotObject.render(axesHandle);
@@ -1030,7 +1055,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
         function index = targetIndex(index, count)
             if index > count
                 error('patworks:inspector:InvalidTarget', ...
-                    'TargetIndex must select one of %d response columns.',count);
+                    'Response must select one of %d response columns.',count);
             end
         end
     end

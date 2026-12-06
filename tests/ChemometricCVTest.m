@@ -66,7 +66,7 @@ classdef ChemometricCVTest < matlab.unittest.TestCase
             labels=repelem(["A";"B"],12);
             outer=patworks.modelSelection.makeSplits(24,Method="venetian",Groups=groups,NumFolds=3);
             design=struct('Method',"venetian",'NumFolds',2,'Labels',labels);
-            r=patworks.modelSelection.nestedValidate(@fitOne,x,y,OuterSplits=outer(2), ...
+            r=patworks.modelSelection.nestedValidate(@fitOne,x,y,Splits=outer(2), ...
                 Groups=groups,InnerDesign=design,NJobs=1);
             train=outer(2).TrainIndices;
             expected=patworks.modelSelection.makeSplits(numel(train),Method="venetian", ...
@@ -122,7 +122,7 @@ classdef ChemometricCVTest < matlab.unittest.TestCase
             x=(1:20)'; groups=repelem((1:10)',2);
             outer=struct('TrainIndices',[9:16 1:8]','TestIndices',(17:20)');
             inner=struct('Method',"time",'InitialTrainSize',6,'TestSize',4,'Gap',2,'NumFolds',2);
-            result=patworks.modelSelection.nestedValidate(@fitOne,x,x.^2,OuterSplits=outer, ...
+            result=patworks.modelSelection.nestedValidate(@fitOne,x,x.^2,Splits=outer, ...
                 Groups=groups,InnerDesign=inner,NJobs=1);
             first=result.InnerSplitsOriginal{1}(1);
             tc.verifyEqual(first.TrainIndices,(1:6)');

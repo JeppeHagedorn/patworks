@@ -73,9 +73,9 @@ classdef ModelInspector < handle
                 obj.Datasets.test = obj.buildDataset( ...
                     options.XTest,options.YTest,kind == "pls",'test');
             end
-            if ~isempty(options.XVal)
+            if ~isempty(options.XValidation)
                 obj.Datasets.val = obj.buildDataset( ...
-                    options.XVal,options.YVal,kind == "pls",'val');
+                    options.XValidation,options.YValidation,kind == "pls",'val');
             end
             if patworks.outliers.internal.modelKind(estimator)=="pca"
                 obj.NumComponents = estimator.NumComponentsFitted;

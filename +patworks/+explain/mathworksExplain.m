@@ -22,11 +22,11 @@ function result=mathworksExplain(model,X,background,options)
     %                                ([] = min(10, columns))
     %       Seed                   - seed of a temporary global stream, restored
     %                                afterwards (2300)
-    %       TargetIndex, ClassLabel, Metadata - choose the output and pass
+    %       Response, ClassLabel, Metadata - choose the output and pass
     %                                metadata, as in PredictionGateway
     %       MaxEvaluations         - limit on predicted rows; the provider may
     %                                stop partway when reached (100000)
-    %       Groups                 - not supported; must be empty
+    %       VariableGroups         - not supported; must be empty
     %
     %   Result (struct):
     %       Explainer              - the MathWorks shapley or lime object
@@ -39,6 +39,8 @@ function result=mathworksExplain(model,X,background,options)
     %       Errors with patworks:explain:MissingMathWorks when the toolbox or
     %       the MathWorks provider is unavailable or shadowed; check first
     %       with mathworksAvailable. Guide: docs/EXPLAINABILITY.md.
+    %       TargetIndex= is a deprecated alias of Response= (warns once per session).
+    %       Groups= is a deprecated alias of VariableGroups= (warns once per session).
     %
     %   Example:
     %       % Requires: Statistics
@@ -54,17 +56,21 @@ function result=mathworksExplain(model,X,background,options)
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         background {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         options.Method {mustBeTextScalar,mustBeMember(options.Method,["shapley","lime"])}="shapley"
-        options.Groups=[]
+        options.VariableGroups = []
+        options.Groups   % deprecated alias of VariableGroups
         options.MaxNumSubsets (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=128
         options.NumSyntheticData (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=500
         options.NumImportantPredictors=[]
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)}=2300
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
-        options.TargetIndex=[]
+        options.Response = []
+        options.TargetIndex   % deprecated alias of Response
         options.ClassLabel=[]
         options.MaxEvaluations=100000
     end
-    if ~isempty(options.Groups)
+    options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.explain.mathworksExplain", []);
+    options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.mathworksExplain", []);
+    if ~isempty(options.VariableGroups)
         error('patworks:explain:UnsupportedGroups','MathWorks bridges do not implement grouped games; use native permutationShapley.');
     end
     X=patworks.internal.matrix(X); background=patworks.internal.matrix(background);
@@ -103,7 +109,7 @@ function result=mathworksExplain(model,X,background,options)
     if ~verified
         error('patworks:explain:ProviderConflict','The bound explainer differs from the verified MathWorks provider.');
     end
-    gateway=patworks.explain.internal.gateway(model,options.Metadata,options.TargetIndex,options.ClassLabel);
+    gateway=patworks.explain.internal.gateway(model,options.Metadata,options.Response,options.ClassLabel);
     patworks.explain.internal.continuous(gateway);
     evaluator=patworks.explain.internal.Evaluator(gateway,options.MaxEvaluations);
     predictResponse=@(data) evaluator.predict(data);

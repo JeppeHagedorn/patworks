@@ -126,7 +126,7 @@ classdef PairedModelComparisonTest < matlab.unittest.TestCase
             ordinary=patworks.modelSelection.crossValidate( ...
                 patworks.regression.PLS(NumComponents=1),X,y,Splits=splits,Scoring="rmse",NJobs=1);
             nested=patworks.modelSelection.nestedValidate(@fixedSearch,X,y, ...
-                OuterSplits=splits,NumInnerFolds=2,Scoring="rmse",NJobs=1);
+                Splits=splits,NumInnerFolds=2,Scoring="rmse",NJobs=1);
             comparison=patworks.metrics.pairedModelComparison(ordinary,nested);
             t.verifyEqual(comparison.Summary.DeltaRMSE,0,AbsTol=1e-12);
             t.verifyEqual(comparison.Coverage.TestAppearances,ones(16,1));

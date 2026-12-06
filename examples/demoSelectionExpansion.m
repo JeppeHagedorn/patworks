@@ -32,7 +32,7 @@ function result = demoSelectionExpansion(options)
     [selected,design] = patworks.modelSelection.selectSamples(X,12);
     outer = patworks.modelSelection.makeSplits(size(X,1),NumFolds=3,Seed=2300);
     evaluation = patworks.modelSelection.nestedValidate(@searchIntervals,X,y, ...
-        OuterSplits=outer,NumInnerFolds=3,Seed=17);
+        Splits=outer,NumInnerFolds=3,Seed=17);
     final = searchIntervals(X,y,outer,struct());
     % @end
 

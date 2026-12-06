@@ -17,7 +17,7 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     %
     %   Options:
     %       XTest, YTest   - test spectra and responses or labels
-    %       CVResult       - crossValidate result (or plsPathSearch BestCV)
+    %       CrossValidation - crossValidate result (or plsPathSearch BestCV)
     %       Groups         - calibration group per sample, counted only
     %       SampleIDs, TestSampleIDs - sample names for the outlier triage
     %       XAxis, XAxisUnits - spectral axis, also passed to the model as
@@ -45,6 +45,7 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     %       patworks:audit:TriageFailed entry; no error is raised.
     %       ToolboxVersion is read from the installed toolbox (Contents.m). The metrics in S.Performance.Calibration are
     %       in-sample. Guide: docs/REPORTS.md.
+    %       CVResult= is a deprecated alias of CrossValidation= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -62,7 +63,8 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
         YTrain = []
         options.XTest = []
         options.YTest = []
-        options.CVResult = []
+        options.CrossValidation = []
+        options.CVResult   % deprecated alias of CrossValidation
         options.Groups = []
         options.SampleIDs = []
         options.TestSampleIDs = []
@@ -73,6 +75,7 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
         options.Metadata (1,1) struct = struct()
         options.PrettyJSON (1,1) logical = true
     end
+    options = patworks.internal.deprecatedOption(options, "CVResult", "CrossValidation", "patworks.inspector.summarizeWorkflow", []);
 
     if ~isobject(model) || ~isscalar(model) || (isprop(model, 'IsFitted') && ~model.IsFitted)
         error('patworks:inspector:NotFitted', ...
@@ -215,9 +218,9 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
         end
     end
 
-    hasCV = ~isempty(options.CVResult) && isstruct(options.CVResult);
+    hasCV = ~isempty(options.CrossValidation) && isstruct(options.CrossValidation);
     if hasCV
-        cv = options.CVResult;
+        cv = options.CrossValidation;
         cvEntry = struct();
         if isfield(cv, 'MeanScore'), cvEntry.MeanScore = cv.MeanScore; end
         if isfield(cv, 'PooledScore'), cvEntry.PooledScore = cv.PooledScore; end
@@ -320,7 +323,7 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     if ~isUnsupervised && ~hasCV && ~hasTest
         warningsList(end+1, 1) = makeWarning( ...
             "patworks:audit:MissingValidationCohort", "warning", ...
-            "Only in-sample calibration metrics are present (no CVResult or XTest/YTest supplied).", ...
+            "Only in-sample calibration metrics are present (no CrossValidation or XTest/YTest supplied).", ...
             "Evaluate out-of-sample error with grouped/forward crossValidate, nestedValidate, or an independent lot holdout.");
     end
     if isfield(perf.ExternalTest, 'OverfitRatio') && perf.ExternalTest.OverfitRatio > 2.0

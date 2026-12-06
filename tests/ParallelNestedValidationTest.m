@@ -12,7 +12,7 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
         function serialEvidenceAndContextSeedsAreExplicit(testCase)
             [X,y,outer] = data();
             actual = patworks.modelSelection.nestedValidate( ...
-                @support.parallelNestedSearch,X,y,OuterSplits=outer,NJobs=1,Seed=41);
+                @support.parallelNestedSearch,X,y,Splits=outer,NJobs=1,Seed=41);
 
             testCase.verifyEqual(actual.Execution.Method,"serial");
             testCase.verifyEqual(actual.Execution.Backend,"for");
@@ -26,9 +26,9 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
         function automaticNestedPredictionsMatchEmptySerialRequest(testCase)
             [X,y,outer] = data();
             automatic = patworks.modelSelection.nestedValidate( ...
-                @support.parallelNestedSearch,X,y,OuterSplits=outer);
+                @support.parallelNestedSearch,X,y,Splits=outer);
             disabled = patworks.modelSelection.nestedValidate( ...
-                @support.parallelNestedSearch,X,y,OuterSplits=outer,NJobs=[]);
+                @support.parallelNestedSearch,X,y,Splits=outer,NJobs=[]);
 
             testCase.verifyTrue(automatic.Execution.AvailabilityChecked);
             testCase.verifyEqual(automatic.Execution.NJobsRequested,"auto");
@@ -42,7 +42,7 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
             state = stream.State;
             search = @(a,b,c,d)support.parallelNestedSearch(a,b,c,d,UseRandom=true);
             actual = patworks.modelSelection.nestedValidate(search,X,y, ...
-                OuterSplits=outer,NJobs=1,Seed=4294967295);
+                Splits=outer,NJobs=1,Seed=4294967295);
 
             testCase.verifyEqual(RandStream.getGlobalStream,stream);
             testCase.verifyEqual(stream.State,state);
@@ -57,7 +57,7 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
             stream = RandStream.getGlobalStream;
             state = stream.State;
             testCase.verifyError(@()patworks.modelSelection.nestedValidate( ...
-                @failingSearch,X,y,OuterSplits=outer,NJobs=1), ...
+                @failingSearch,X,y,Splits=outer,NJobs=1), ...
                 'support:RandomSearchFailure');
             testCase.verifyEqual(RandStream.getGlobalStream,stream);
             testCase.verifyEqual(stream.State,state);
@@ -66,10 +66,10 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
         function invalidJobsFailBeforeCallback(testCase)
             [X,y,outer] = data();
             testCase.verifyError(@()patworks.modelSelection.nestedValidate( ...
-                @failingSearch,X,y,OuterSplits=outer,NJobs=0), ...
+                @failingSearch,X,y,Splits=outer,NJobs=0), ...
                 'patworks:InvalidNJobs');
             testCase.verifyError(@()patworks.modelSelection.nestedValidate( ...
-                @failingSearch,X,y,OuterSplits=outer,NJobs=1.5), ...
+                @failingSearch,X,y,Splits=outer,NJobs=1.5), ...
                 'patworks:InvalidNJobs');
         end
     end
@@ -83,9 +83,9 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
                 UseRandom=true,ProbeInner=true);
             before = rng;
             expected = patworks.modelSelection.nestedValidate(plain,X,y, ...
-                OuterSplits=outer,NJobs=1,Seed=77);
+                Splits=outer,NJobs=1,Seed=77);
             actual = patworks.modelSelection.nestedValidate(probing,X,y, ...
-                OuterSplits=outer,NJobs=6,Seed=77);
+                Splits=outer,NJobs=6,Seed=77);
 
             testCase.verifyEqual(actual.OutOfFoldPredictions,expected.OutOfFoldPredictions,AbsTol=0);
             testCase.verifyEqual(actual.FoldScores,expected.FoldScores,AbsTol=0);
@@ -106,7 +106,7 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
             [metadata,samples] = metadataFor(X);
             weights = (1:24).';
             actual = patworks.modelSelection.nestedValidate( ...
-                @support.parallelNestedSearch,X,y,OuterSplits=outer,NJobs=6, ...
+                @support.parallelNestedSearch,X,y,Splits=outer,NJobs=6, ...
                 Groups=groups,Metadata=metadata,SampleMetadata=samples,SampleWeights=weights);
             train = outer(2).TrainIndices;
 
@@ -126,9 +126,9 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
                 'TestIndices',{(1:8).',(5:12).',[2;5;8]});
             weights = (1:24).';
             expected = patworks.modelSelection.nestedValidate( ...
-                @support.parallelNestedSearch,X,y,OuterSplits=outer,NJobs=1,SampleWeights=weights);
+                @support.parallelNestedSearch,X,y,Splits=outer,NJobs=1,SampleWeights=weights);
             actual = patworks.modelSelection.nestedValidate( ...
-                @support.parallelNestedSearch,X,y,OuterSplits=outer,NJobs=6,SampleWeights=weights);
+                @support.parallelNestedSearch,X,y,Splits=outer,NJobs=6,SampleWeights=weights);
 
             testCase.verifyEqual(actual.PooledSampleIndices,[(1:8).';(5:12).';2;5;8]);
             testCase.verifyEqual(actual.PooledPredictions,expected.PooledPredictions,AbsTol=0);
@@ -144,9 +144,9 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
             [X,~,outer] = data();
             labels = repmat(["a";"b"],12,1);
             expected = patworks.modelSelection.nestedValidate( ...
-                @support.parallelNestedSearch,X,labels,OuterSplits=outer,NJobs=1,Scoring="accuracy");
+                @support.parallelNestedSearch,X,labels,Splits=outer,NJobs=1,Scoring="accuracy");
             actual = patworks.modelSelection.nestedValidate( ...
-                @support.parallelNestedSearch,X,labels,OuterSplits=outer,NJobs=6,Scoring="accuracy");
+                @support.parallelNestedSearch,X,labels,Splits=outer,NJobs=6,Scoring="accuracy");
 
             testCase.verifyEqual(actual.OutOfFoldPredictions,expected.OutOfFoldPredictions);
             testCase.verifyClass(actual.PooledPredictions,'string');
@@ -159,7 +159,7 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
             search = @(a,b,c,d)support.parallelNestedSearch(a,b,c,d, ...
                 FailByHeldOutRow=true);
             testCase.verifyError(@()patworks.modelSelection.nestedValidate( ...
-                search,X,y,OuterSplits=outer,NJobs=6),'support:ParallelFirstFold');
+                search,X,y,Splits=outer,NJobs=6),'support:ParallelFirstFold');
         end
 
         function sufficientlyLargeAutomaticNestedWorkUsesParfor(testCase)
@@ -168,7 +168,7 @@ classdef ParallelNestedValidationTest < matlab.unittest.TestCase
             X = repmat(rows,1,600);
             outer = patworks.modelSelection.makeSplits(400,NumFolds=3,Seed=4);
             actual = patworks.modelSelection.nestedValidate( ...
-                @support.parallelNestedSearch,X,rows,OuterSplits=outer);
+                @support.parallelNestedSearch,X,rows,Splits=outer);
 
             testCase.verifyEqual(actual.Execution.Method,"parallel");
             testCase.verifyEqual(actual.Execution.Backend,"parfor");

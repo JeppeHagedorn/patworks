@@ -50,12 +50,12 @@ validation = patworks.validation.writeValidationReport(cv, ...
 web(validation.HTMLFile)
 ```
 
-To include the same evidence alongside the calibration and independent external predictions of a fitted PLS model, pass `ValidationResult=cv` to the existing model report. The calibration responses supplied to the model report must correspond to the rows of the validation run.
+To include the same evidence alongside the calibration and independent external predictions of a fitted PLS model, pass `CrossValidation=cv` to the existing model report. The calibration responses supplied to the model report must correspond to the rows of the validation run.
 
 ```matlab
 modelReport = patworks.validation.writeModelReport(fitted,X,y, ...
     XTest=Xexternal,YTest=yExternal,OutputFolder="results/beer-model", ...
-    ValidationResult=cv,SampleIDs=sampleID,Groups=batchID);
+    CrossValidation=cv,SampleIDs=sampleID,Groups=batchID);
 web(modelReport.ValidationReportFile)
 ```
 

@@ -197,7 +197,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             weights = [3; -1; 0.2; 2; -0.5];
             f = @(raw) raw * weights;
             result = patworks.explain.permutationShapley(f, X(1:3, :), X(4:15, :), ...
-                GroupNames=["w", "x", "y", "z", "v"], NumPermutations=8);
+                VariableGroupNames=["w", "x", "y", "z", "v"], NumPermutations=8);
             analytical = (X(1:3, :) - mean(X(4:15, :), 1)) .* weights.';
             h = patworks.plot.shapley(result, Visible="off");
             testCase.verifyEqual(h.Info.Layout, "bars");
@@ -226,7 +226,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             y = X * beta;
             groups = arrayfun(@(k) k:k+9, 1:10:40, 'UniformOutput', false);
             result = patworks.explain.permutationImportance(@(raw) raw * beta, X, y, ...
-                Groups=groups, GroupNames="band " + string(1:4), NumRepeats=3);
+                VariableGroups=groups, VariableGroupNames="band " + string(1:4), NumRepeats=3);
             d = patworks.SpectralData(X, Axis=testCase.Axis, AxisName="Wavelength", AxisUnits="nm", ...
                 Y=y, ResponseNames="API", ResponseUnits="mg");
             h = patworks.plot.shapley(result, d, Visible="off");
@@ -458,7 +458,7 @@ function [result, analytical, query] = linearShapley(testCase)
     rows = X(13:16, :);
     groups = arrayfun(@(k) k:k+9, 1:10:40, 'UniformOutput', false);
     result = patworks.explain.permutationShapley(@(raw) 2 + raw * beta, rows, background, ...
-        Groups=groups, GroupNames="band " + string(1:4), NumPermutations=16);
+        VariableGroups=groups, VariableGroupNames="band " + string(1:4), NumPermutations=16);
     analytical = zeros(4, 4);
     for g = 1:4
         columns = groups{g};

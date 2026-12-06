@@ -75,9 +75,9 @@ classdef CalibrationTransferDiagnosticsTest < matlab.unittest.TestCase
             X=(-5:5)';model=patworks.regression.MLR().fit(X,X);
             signal=[-3;-3;0;1;5];truth=(-2:2)';
             first=patworks.metrics.limitOfDetection(model,X,X,SpectralVariance=.04,ResponseVariance=.09, ...
-                TestSpectra=signal,TestResponses=truth);
+                XTest=signal,YTest=truth);
             scaled=patworks.metrics.limitOfDetection(model,X,X,SpectralVariance=.04,ResponseVariance=.09, ...
-                TestSpectra=10*signal,TestResponses=truth);
+                XTest=10*signal,YTest=truth);
             expected=3.3/2*sqrt((1+1/5)*4/3);
             testCase.verifyEqual(first.TestPseudounivariateLOD,expected,AbsTol=2e-13);
             testCase.verifyEqual(scaled.TestPseudounivariateLOD,expected,AbsTol=2e-13);

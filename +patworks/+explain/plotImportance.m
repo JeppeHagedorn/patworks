@@ -31,7 +31,7 @@ function [fig,ax,data]=plotImportance(result,options)
     %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
     %       edges = round(linspace(1, d.NumVariables + 1, 7));
     %       bands = arrayfun(@(k) edges(k):edges(k+1)-1, 1:6, UniformOutput=false);
-    %       R = patworks.explain.permutationImportance(model, test.X, test.Y, Groups=bands, NumRepeats=5);
+    %       R = patworks.explain.permutationImportance(model, test.X, test.Y, VariableGroups=bands, NumRepeats=5);
     %       [fig, ax, data] = patworks.explain.plotImportance(R, Title="Beer: permutation importance", Visible="off");
     %       disp(data.Values.'), close(fig);
     %

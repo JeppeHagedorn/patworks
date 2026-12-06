@@ -179,7 +179,7 @@ classdef SepSyxSlopeReportingTest < matlab.unittest.TestCase
 
             model = patworks.regression.PLS(NumComponents=2).fit(Xtr, ytr);
             insp = patworks.inspector.PLSInspector(model, Xtr, ytr, ...
-                XTest=Xte, YTest=yte, XVal=Xva, YVal=yva);
+                XTest=Xte, YTest=yte, XValidation=Xva, YValidation=yva);
 
             % Dependent properties and methods
             testCase.verifyEqual(insp.SEPTrain, insp.regressionSEP('train'), AbsTol=1e-15);

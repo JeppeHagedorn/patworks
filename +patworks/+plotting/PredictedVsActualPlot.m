@@ -8,7 +8,7 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
     %   slope.
     %
     %   Options:
-    %       TargetIndex   - response column when Y is a matrix (default 1)
+    %       Response      - response column when Y is a matrix (default 1)
     %       Label         - cohort name, e.g. "Calibration" or "Test"
     %       ShowMetrics   - draw the metrics box (default true)
     %       NumComponents - number of LVs, shown in the box header
@@ -19,7 +19,10 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
     %       Color ("#4E79A7"), Marker ("o"), AddIdealLine (true) - display
     %
     %   Properties:
-    %       YTrue, YPred, TargetIndex and the options above
+    %       YTrue, YPred, Response and the options above
+    %
+    %   Notes:
+    %       TargetIndex= (option and property) is a deprecated alias of Response.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
@@ -31,7 +34,7 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
     properties (SetAccess=private)
         YTrue
         YPred
-        TargetIndex = 1
+        Response = 1
         ColorBy = []
         SampleIDs = []
         Label = ""
@@ -56,7 +59,8 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
             arguments
                 actual {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
                 predicted {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger} = 1
+                options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger} = 1
+                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger}   % deprecated alias of Response
                 options.ColorBy = []
                 options.SampleIDs = []
                 options.Label {mustBeTextScalar} = ""
@@ -71,11 +75,12 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
                 options.ColorMode = []
                 options.ColorbarLabel {mustBeTextScalar} = "Value"
             end
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.PredictedVsActualPlot", 1);
             if ~isequal(size(actual),size(predicted))
                 error('patworks:plotting:ShapeMismatch','Observed and predicted arrays must have the same shape.');
             end
-            [obj.Actual,obj.Multivariate] = patworks.plotting.internal.diagnosticTarget(actual,options.TargetIndex);
-            obj.Predicted = patworks.plotting.internal.diagnosticTarget(predicted,options.TargetIndex);
+            [obj.Actual,obj.Multivariate] = patworks.plotting.internal.diagnosticTarget(actual,options.Response);
+            obj.Predicted = patworks.plotting.internal.diagnosticTarget(predicted,options.Response);
             obj.YTrue = actual;
             obj.YPred = predicted;
             names = fieldnames(options);
@@ -105,7 +110,7 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
         function labels = defaultLabels(obj)
             text = "Predicted vs Actual";
             if obj.Multivariate
-                shownTarget = obj.TargetIndex+double(obj.TargetIndex<0);
+                shownTarget = obj.Response+double(obj.Response<0);
                 text = text+" (Target "+string(shownTarget)+")";
             end
             unitSuffix = "";
@@ -168,6 +173,16 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
                 patworks.plotting.internal.metricsBox(ax,summaryLines, ...
                     Location="southeast",Append=true);
             end
+        end
+    end
+
+    properties (Dependent, Hidden)
+        TargetIndex % deprecated: use Response
+    end
+
+    methods
+        function value = get.TargetIndex(obj)
+            value = obj.Response;
         end
     end
 end

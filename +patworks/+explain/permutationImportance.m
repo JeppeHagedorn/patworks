@@ -15,22 +15,22 @@ function result=permutationImportance(model,X,y,options)
     %               class labels with PredictionType="labels")
     %
     %   Options:
-    %       Groups          - cell array of column-index vectors shuffled
+    %       VariableGroups  - cell array of column-index vectors shuffled
     %                         together, e.g. one per band; may cover part of
     %                         the spectrum, no overlaps ([] = each column)
-    %       GroupNames      - one label per group ("group_1", ...)
+    %       VariableGroupNames - one label per group ("group_1", ...)
     %       NumRepeats      - shuffles per group (10)
     %       Seed            - seed of the shuffles; the global stream is not
     %                         changed (2300)
-    %       Metric          - "auto" (default: "rmse", or "accuracy" for
+    %       Scoring         - "auto" (default: "rmse", or "accuracy" for
     %                         labels), a patworks.metrics name, or @(y, yhat)
     %       Direction       - "auto" (from the metric), "minimize" or
-    %                         "maximize"; required for a callback Metric
+    %                         "maximize"; required for a callback Scoring
     %       SampleWeights   - weights passed to the metric ([])
     %       RowBlocks       - one block label per row; shuffles stay within a
     %                         block, e.g. a batch ([] = one block)
     %       PredictionType  - "numeric" (default) or "labels"
-    %       TargetIndex, ClassLabel, Metadata - choose the output and pass
+    %       Response, ClassLabel, Metadata - choose the output and pass
     %                         metadata, as in PredictionGateway
     %       MaxEvaluations  - limit on predicted rows, checked before any work
     %                         (100000)
@@ -39,13 +39,18 @@ function result=permutationImportance(model,X,y,options)
     %       MeanImportance    - groups-by-1 mean score change (positive = worse)
     %       StandardDeviation - spread over the repeats (not a confidence interval)
     %       Importance        - groups-by-NumRepeats changes
-    %       BaselineScore, PermutedScores, Metric, Direction, Groups,
-    %       GroupNames, RowPermutations, Seed, Work, Provenance
+    %       BaselineScore, PermutedScores, Scoring (also as Metric), Direction,
+    %       VariableGroups, VariableGroupNames (also as Groups, GroupNames),
+    %       RowPermutations, Seed, Work, Provenance
     %
     %   Notes:
     %       Correlated variables share importance: shuffling one wavelength
-    %       of a broad band changes little. Shuffle whole bands with Groups.
+    %       of a broad band changes little. Shuffle whole bands with VariableGroups.
     %       Guide: docs/EXPLAINABILITY.md.
+    %       TargetIndex= is a deprecated alias of Response= (warns once per session).
+    %       Groups= is a deprecated alias of VariableGroups= (warns once per session).
+    %       GroupNames= is a deprecated alias of VariableGroupNames= (warns once per session).
+    %       Metric= is a deprecated alias of Scoring= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -53,8 +58,8 @@ function result=permutationImportance(model,X,y,options)
     %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
     %       edges = round(linspace(1, d.NumVariables + 1, 9));
     %       bands = arrayfun(@(k) edges(k):edges(k+1)-1, 1:8, UniformOutput=false);
-    %       R = patworks.explain.permutationImportance(model, test.X, test.Y, Groups=bands, NumRepeats=5);
-    %       disp(table(R.GroupNames, R.MeanImportance, R.StandardDeviation))
+    %       R = patworks.explain.permutationImportance(model, test.X, test.Y, VariableGroups=bands, NumRepeats=5);
+    %       disp(table(R.VariableGroupNames, R.MeanImportance, R.StandardDeviation))
     %       [fig, ~] = patworks.explain.plotImportance(R, Visible="off");
     %       close(fig);
     %
@@ -64,26 +69,34 @@ function result=permutationImportance(model,X,y,options)
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         y
-        options.Groups=[]
-        options.GroupNames=[]
+        options.VariableGroups = []
+        options.Groups   % deprecated alias of VariableGroups
+        options.VariableGroupNames = []
+        options.GroupNames   % deprecated alias of VariableGroupNames
         options.NumRepeats (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=10
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)}=2300
         options.RowBlocks=[]
-        options.Metric="auto"
+        options.Scoring = "auto"
+        options.Metric   % deprecated alias of Scoring
         options.Direction {mustBeTextScalar,mustBeMember(options.Direction,["auto","minimize","maximize"])}="auto"
         options.SampleWeights=[]
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
-        options.TargetIndex=[]
+        options.Response = []
+        options.TargetIndex   % deprecated alias of Response
         options.ClassLabel=[]
         options.PredictionType {mustBeTextScalar,mustBeMember(options.PredictionType,["numeric","labels"])}="numeric"
         options.MaxEvaluations=100000
     end
+    options = patworks.internal.deprecatedOption(options, "Metric", "Scoring", "patworks.explain.permutationImportance", "auto");
+    options = patworks.internal.deprecatedOption(options, "GroupNames", "VariableGroupNames", "patworks.explain.permutationImportance", []);
+    options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.explain.permutationImportance", []);
+    options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.permutationImportance", []);
     originalStream=RandStream.getGlobalStream(); originalState=originalStream.State;
     cleanup=onCleanup(@() restoreStream(originalStream,originalState)); %#ok<NASGU>
     X=patworks.internal.matrix(X); n=size(X,1);
     repeats=double(options.NumRepeats);
-    [groups,names]=patworks.explain.internal.groups(options.Groups,size(X,2),options.GroupNames,false);
-    gateway=patworks.explain.internal.gateway(model,options.Metadata,options.TargetIndex,options.ClassLabel,options.PredictionType);
+    [groups,names]=patworks.explain.internal.groups(options.VariableGroups,size(X,2),options.VariableGroupNames,false);
+    gateway=patworks.explain.internal.gateway(model,options.Metadata,options.Response,options.ClassLabel,options.PredictionType);
     labels=gateway.Provenance.OutputKind=="class-label";
     if labels
         valid=isnumeric(y) || islogical(y) || isstring(y) || iscellstr(y) || iscategorical(y);
@@ -102,7 +115,7 @@ function result=permutationImportance(model,X,y,options)
     if ~isempty(weights), weights=patworks.metrics.internal.weights(weights,n); end
     evaluator=patworks.explain.internal.Evaluator(gateway,options.MaxEvaluations,n*(1+numel(groups)*repeats));
     direction=string(options.Direction);
-    metric=options.Metric;
+    metric=options.Scoring;
     if isa(metric,'function_handle')
         if direction=="auto", error('patworks:explain:Direction','A metric callback needs an explicit ranking direction.'); end
         metricName="callback";
@@ -137,10 +150,11 @@ function result=permutationImportance(model,X,y,options)
     importance=perturbed-baseline;
     if direction=="maximize", importance=-importance; end
     result=struct('Method',"group-predictor-permutation",'Groups',{groups}, ...
-        'GroupNames',names,'BaselineScore',baseline,'PermutedScores',perturbed, ...
+        'GroupNames',names,'VariableGroups',{groups},'VariableGroupNames',names, ...
+        'BaselineScore',baseline,'PermutedScores',perturbed, ...
         'Importance',importance,'MeanImportance',mean(importance,2), ...
         'StandardDeviation',std(importance,0,2),'VariabilityKind',"repeat-standard-deviation", ...
-        'Metric',metricName,'Direction',direction,'RowPermutations',permutations, ...
+        'Metric',metricName,'Scoring',metricName,'Direction',direction,'RowPermutations',permutations, ...
         'Seed',double(options.Seed),'Work',evaluator.work(),'Provenance',gateway.Provenance);
 end
 function value=score(y,prediction,metric,weights)

@@ -103,7 +103,7 @@ classdef InteractiveInnerRelationsTest < matlab.unittest.TestCase
             numerical=inspector.getLatentDiagnostics(Components=[2 1]);
             testCase.verifyEqual(numerical.Components,[2 1]);
             [latentFigure,~,latent]=inspector.createLatentDiagnosticsPlot(Visible="off");
-            [cookFigure,~,cook]=inspector.createCooksDistancePlot(Visible="off",TargetIndex=2);
+            [cookFigure,~,cook]=inspector.createCooksDistancePlot(Visible="off",Response=2);
             testCase.addTeardown(@()inspector.closeFigures());
             testCase.verifyEqual(cook.Response,2);testCase.verifyEqual(latent.Component,2);
             testCase.verifyTrue(isgraphics(latentFigure));testCase.verifyTrue(isgraphics(cookFigure));
@@ -130,7 +130,7 @@ classdef InteractiveInnerRelationsTest < matlab.unittest.TestCase
             metadata=struct('OriginalRows',(201:224)', ...
                 'SampleIDs',"metadata-"+string((1:24)'));
             inspector=patworks.inspector.PLSInspector(model,X,Y, ...
-                XTest=X(1:3,:),YTest=Y(1:3,:),XVal=X(4:5,:),YVal=Y(4:5,:), ...
+                XTest=X(1:3,:),YTest=Y(1:3,:),XValidation=X(4:5,:),YValidation=Y(4:5,:), ...
                 Metadata=metadata);
             testCase.addTeardown(@()inspector.closeFigures());
             sourceRows=(101:124)';ids="source-"+sourceRows;
@@ -171,7 +171,7 @@ classdef InteractiveInnerRelationsTest < matlab.unittest.TestCase
             metadata=struct('OriginalRows',sourceRows, ...
                 'SampleIDs',"calibration-"+sourceRows,'XAxis',1200:1203);
             inspector=patworks.inspector.PLSInspector(model,X,Y, ...
-                XTest=X(1:3,:),YTest=Y(1:3,:),XVal=X(4:5,:),YVal=Y(4:5,:), ...
+                XTest=X(1:3,:),YTest=Y(1:3,:),XValidation=X(4:5,:),YValidation=Y(4:5,:), ...
                 Metadata=metadata);
             testCase.addTeardown(@()inspector.closeFigures());
             [~,~,viewer]=inspector.createLatentDiagnosticsPlot(Visible="off");
