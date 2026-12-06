@@ -10,6 +10,6 @@ function pipeline = tuningPipeline(settings)
     end
     prefix = demoSupport.tuningPreprocessor(settings);
     steps = prefix.Steps;
-    steps{end+1} = patworks.regression.PLS(NumComponents=settings.Components);
+    steps{end+1} = patworks.regression.PLS(NumComponents=settings.Components,Scale=false);
     pipeline = patworks.Pipeline(steps);
 end

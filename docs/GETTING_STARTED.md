@@ -95,8 +95,8 @@ spectra. Pass `Scale=true` to autoscale variables measured in different units.
 ## Report a cross-validated error for a fixed model
 
 ```matlab
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, ...
-    Splits=splits, Scoring="rmse", Aggregation="pooled");
+cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits);
+cv.Score                                   % RMSECV: pooled out-of-fold RMSE
 patworks.plot.predicted(model, cal, cal, Predictions={[], cv.OutOfFoldPredictions}, ...
     Names=["calibration" "cross-validation"]);
 ```

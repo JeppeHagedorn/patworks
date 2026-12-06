@@ -43,8 +43,8 @@ patworks.plot.splits(splits, cal);
 
 template = patworks.Pipeline({patworks.preprocessing.SavGol(Window=11, PolyOrder=2), ...
     patworks.regression.PLS(NumComponents=4)});
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, ...
-    Scoring="rmse", Aggregation="pooled");
+cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits);
+cv.Score                                             % pooled RMSECV (the default)
 model = fit(template, cal);
 
 patworks.plot.predicted(model, cal, cal, Predictions={[], cv.OutOfFoldPredictions}, ...
@@ -78,7 +78,9 @@ count must be zero. Here only `"group"` keeps the runs intact.
 
 - **Groups** are indivisible. Pass the same `Groups` vector to
   `crossValidate`, `gridSearch` or `nestedValidate` as well: they then reject
-  any split in which a group is on both sides before fitting.
+  any split in which a group is on both sides before fitting (they check the
+  folds, they do not build them; the error message points to
+  `makeSplits(n, Method="group", Groups=g)`).
 - **Labels** are strata: the pattern restarts within each class, so every
   fold contains every class. A group must belong to a single class, and each
   class needs at least as many units as folds.
@@ -126,12 +128,18 @@ stats.Summary(:, ["Cohort" "N" "RMSE" "SEP" "Bias" "Slope" "R2"])
 
 State which aggregate you report:
 
-- `MeanScore` gives each fold one vote (mean of the fold RMSEs; default
-  `Aggregation="mean-fold"`).
 - `PooledScore` scores all held-out predictions together. Pooled RMSE is the
-  usual RMSECV. With leave-one-out, the mean of single-row RMSEs is the mean
-  absolute error, and R² per singleton fold is undefined, so use `"pooled"`.
-- `Score` is whichever of the two `Aggregation` selects.
+  classical RMSECV, and it is what `Score` holds by default
+  (`Aggregation="pooled"`, used whenever `Scoring` is a metric name or a
+  callback). With leave-one-out it is the only sensible choice: the mean of
+  single-row RMSEs is the mean absolute error, and R² per singleton fold is
+  undefined.
+- `MeanScore` gives each fold one vote (mean of the fold scores;
+  `Aggregation="mean-fold"`). With unequal folds it differs from the pooled
+  value. `Scoring="model"` (the estimator's own `score`) can only be
+  averaged over folds, so it keeps `"mean-fold"`.
+- `Score` is whichever of the two `Aggregation` selects; the result records
+  the `Scoring` and `Aggregation` that were used.
 
 `OutOfFoldPredictions` is filled only when every row is tested exactly once.
 For repeated or partial designs use `PooledSampleIndices`, `PooledTruth` and
@@ -154,7 +162,7 @@ search = @(Xt, yt, inner, ctx) patworks.modelSelection.plsPathSearch( ...
 outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Repeats=3, Seed=42);
 nested = patworks.modelSelection.nestedValidate(search, cal.X, cal.Y, ...
     OuterSplits=outer, NumInnerFolds=4, Seed=2300);
-nested.PooledScore                                   % outer RMSE of the procedure
+nested.Score                                         % pooled outer RMSE of the procedure
 cellfun(@(s) s.BestNumComponents, nested.Searches)   % LVs chosen per outer split
 patworks.plot.splits(nested, cal);
 ```
@@ -166,7 +174,7 @@ How to read it:
   is descriptive.
 - For deployment, run the same search once on all calibration data and use
   its `BestEstimator`. Do not pick the outer split with the lowest error.
-- Inner `BestScore` and outer `PooledScore` answer different questions.
+- Inner `BestScore` and outer `Score` answer different questions.
   Outer models are trained on fewer rows, so the outer estimate is slightly
   pessimistic for the final model; it is not a guarantee of future
   performance.
@@ -261,12 +269,27 @@ order of first appearance).
 `TestCounts`, `FoldScores`, `MeanScore`, `PooledScore`, `Score` and, for a
 complete partition, `OutOfFoldPredictions`. `ReturnModels=true` keeps the
 fitted model per split; `ReturnIndices=true` keeps the indices. Searches keep
-the CV of their winner in `BestCV`. Scoring: `"model"` (the estimator's own
-`score`, the default of `crossValidate`), a named metric (`"rmse"`, `"mae"`,
-`"r2"`, `"accuracy"`, `"balancedAccuracy"`, ...) or a callback
-`@(truth, prediction)` (or with weights). `SampleWeights` affect evaluation
-only. `SampleMetadata` fields are sliced by row for each split; `Metadata`
+the CV of their winner in `BestCV`. Scoring: `"auto"` (the default of
+`crossValidate`, `imputedCrossValidate`, `gridSearch`, `randomSearch` and
+`nestedValidate`: `"rmse"` for regressors, `"accuracy"` for classifiers such
+as PLSDA, SIMCA, SVMDA or a pipeline ending in one, or when the responses are
+labels), a named metric (`"rmse"`, `"mae"`, `"r2"`, `"accuracy"`,
+`"balancedAccuracy"`, ...), `"model"` (the estimator's own `score`, R² for
+PLS) or a callback `@(truth, prediction)` (or with weights).
+`SampleWeights` affect evaluation only. `SampleMetadata` fields are sliced by row for each split; `Metadata`
 is passed unchanged.
+
+### Defaults and how to get the earlier ones
+
+| Setting | Default | Earlier default (pass it to reproduce older numbers) |
+| --- | --- | --- |
+| `Scoring` of `crossValidate` | `"auto"`: RMSE for regressors, accuracy for classifiers | `Scoring="model"` (R² for PLS) |
+| `Aggregation` of `crossValidate`, the searches and `nestedValidate` | pooled over all held-out predictions (`"mean-fold"` for `Scoring="model"`) | `Aggregation="mean-fold"` |
+| `Direction` of `permutationTest` | `"auto"`: from the `Scoring` of the result the workflow returns | `Direction="maximize"` |
+
+Every named metric and callback can be pooled: accuracy and balanced
+accuracy pooled are computed over all out-of-fold predictions, R², SEP and
+slope pooled over all held-out rows. Only `Scoring="model"` cannot be pooled.
 
 ### Uncertainty of a CV estimate
 

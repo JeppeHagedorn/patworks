@@ -46,7 +46,7 @@ recipes = struct('Window', {7, 11, 15, 21});
 factory = @(c) patworks.Pipeline({patworks.preprocessing.SavGol( ...
     Window=c.Window, PolyOrder=2, Derivative=1)});
 search = patworks.modelSelection.plsPathSearch(factory, recipes, 1:8, cal.X, cal.Y, ...
-    Splits=splits, Aggregation="pooled", ScoreTolerance=0.05);
+    Splits=splits, ScoreTolerance=0.05);
 
 patworks.plot.candidates(search, cal);   % one RMSECV curve per window
 patworks.plot.cvCurve(search, cal);      % RMSEC and RMSECV of the chosen window
@@ -67,9 +67,14 @@ factory returns **preprocessing only** (a Pipeline, a single step, or `[]`
 for none); do not include the PLS model. Each recipe is fitted once per
 training fold and one PLS fit with the largest feasible LV count supplies
 all smaller counts, so the search is fast. Nothing fitted is shared between
-folds. `ModelOptions=struct('Scale', false)` passes PLS settings (`Scale`,
-`Algorithm`, `DType`); PLS centers internally, so a separate `MeanCenter` is
-optional.
+folds. `ModelOptions` passes PLS settings (`Scale`, `Algorithm`, `DType`).
+The search PLS centers but does **not** autoscale (`Scale=false`, as in
+`screenPLS` and `bootstrapPLS`), unlike `PLS()` built directly, which
+defaults to `Scale=true`; pass `ModelOptions=struct('Scale', true)` or put a
+`StandardScaler` in the recipe to autoscale. The same holds for
+`intervalPLSSearch` and `multiIntervalPLSSearch`. A separate `MeanCenter` is
+optional. Scores are pooled over all held-out predictions (the classical
+RMSECV) unless you pass `Aggregation="mean-fold"`.
 
 How to read it:
 
@@ -101,7 +106,7 @@ recipes = struct('Name', {"SNV", "MSC", "d1 + SNV"}, 'Steps', { ...
     {patworks.preprocessing.SNV()}, {patworks.preprocessing.MSC()}, ...
     {patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), patworks.preprocessing.SNV()}});
 search = patworks.modelSelection.plsPathSearch(@(c) patworks.Pipeline(c.Steps), recipes, 1:8, ...
-    cal.X, cal.Y, Splits=splits, Aggregation="pooled");
+    cal.X, cal.Y, Splits=splits);
 patworks.plot.candidates(search, cal, Labels=[recipes.Name]);
 ```
 
@@ -118,8 +123,7 @@ grid = patworks.modelSelection.parameterGrid(struct('Window', [7 11 15 21], ...
     'NumComponents', 2:6));
 factory = @(p) patworks.Pipeline({patworks.preprocessing.SavGol(Window=p.Window, PolyOrder=2), ...
     patworks.regression.PLS(NumComponents=p.NumComponents)});
-result = patworks.modelSelection.gridSearch(factory, grid, cal.X, cal.Y, ...
-    Splits=splits, Scoring="rmse");
+result = patworks.modelSelection.gridSearch(factory, grid, cal.X, cal.Y, Splits=splits);
 patworks.plot.tuning(result, cal);
 ```
 
@@ -141,9 +145,15 @@ at the edge of the grid means the grid is too small.
 - `Refit=false` leaves `BestEstimator` empty. `ErrorAction="record"`
   (default) records failed candidates and continues; `"error"` stops at the
   first failure. If all fail, the search errors with the first reason.
-- Ranking minimises RMSE/MSE/MAE and maximises R²/accuracy/balanced
-  accuracy; ties keep input order. Callbacks and `Scoring="model"` need an
-  explicit `Direction`.
+- `Scoring="auto"` (default) ranks regressors by RMSECV and classifiers
+  (PLSDA, SIMCA, SVMDA, a classification `MatlabEstimator`, or label
+  responses) by accuracy; the first candidate decides which. Ranking
+  minimises RMSE/MSE/MAE and maximises R²/accuracy/balanced accuracy; ties
+  keep input order. Callbacks and `Scoring="model"` need an explicit
+  `Direction`.
+- Scores are pooled over all held-out predictions (`Aggregation="pooled"`,
+  default; `"mean-fold"` is used for `Scoring="model"`, which cannot be
+  pooled). `Aggregation="mean-fold"` averages the fold scores instead.
 
 Use `plsPathSearch` rather than `gridSearch` when only the LV count varies
 for PLS: it gives the same scores (within floating-point tolerance) at a
@@ -233,8 +243,7 @@ support = @() patworks.regression.PLS(NumComponents=3, Scale=false);
 template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.featureSelection.FoldPLSSelector(Method="vip", Threshold=1, ModelFactory=support), ...
     patworks.regression.PLS(NumComponents=3, Scale=false)});
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, ...
-    Scoring="rmse", Aggregation="pooled");
+cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits);
 fitted = fit(template, cal);
 patworks.plot.regions(fitted, cal);
 ```
@@ -333,8 +342,15 @@ nor prediction accuracy.
 - **Scoring and weights.** `Scoring` takes a named metric or a callback
   `@(truth, prediction)` (`@(truth, prediction, weights)` with weights).
   Multi-response RMSE is the mean of the per-response RMSEs. `SampleWeights`
-  affect evaluation only. `Aggregation="pooled"` ranks by the pooled
-  held-out score; see [VALIDATION.md](VALIDATION.md#report-rmsec-rmsecv-and-rmsep).
+  affect evaluation only. Every search ranks by the pooled held-out score by
+  default; `Aggregation="mean-fold"` ranks by the mean of the fold scores
+  (the earlier default). See
+  [VALIDATION.md](VALIDATION.md#report-rmsec-rmsecv-and-rmsep).
+- **Defaults that changed.** Path and interval searches build PLS with
+  `Scale=false` (earlier: `Scale=true`; pass `ModelOptions=struct('Scale',
+  true)` for the old models) and pool the CV predictions (earlier:
+  `Aggregation="mean-fold"`). `gridSearch` and `randomSearch` default to
+  `Scoring="auto"` (RMSE or accuracy); they used `"rmse"` for every model.
 - **Timing fields.** `Seconds` in path searches is the group time divided
   across component counts (`SharedGroupSeconds` holds the total); it is not
   an independent per-count timing. `Work` counts preprocessing and model

@@ -101,8 +101,8 @@ for supported models and conditional versus deleted-case influence.
 out-of-fold CV and held-out predictions with matching residual panels. Each
 panel reports its RMSEC, RMSECV or RMSEP alongside signed bias, predictive
 R², MAE, SEP and predicted-versus-reference slope. The CV panels use pooled
-out-of-fold errors. The candidate ranking in `demoPipelineTuning` and
-`demoBeerTuning` uses the mean of the fold RMSEs. Read the full table in
+out-of-fold errors, and so does the candidate ranking in `demoPipelineTuning`
+and `demoBeerTuning` (the default pooled RMSECV). Read the full table in
 `result.RegressionStatistics.Summary`. The final stage of `demoPipelineTuning`
 also opens Cook's distance for the selected pipeline's calibration scans.
 

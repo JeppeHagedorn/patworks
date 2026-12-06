@@ -146,12 +146,16 @@ scans belong to specimens. Not available with the wild bootstraps.
 
 ```matlab
 folds = mod((0:cal.NumSamples-1).', 5) + 1;
-workflow = @(X, y) getfield(patworks.modelSelection.crossValidate( ...
-    patworks.regression.PLS(NumComponents=3), X, y, FoldIDs=folds, Scoring="rmse"), 'Score');
-perm = patworks.modelSelection.permutationTest(workflow, cal.X, cal.Y, ...
-    Direction="minimize", NumPermutations=99);
+workflow = @(X, y) patworks.modelSelection.crossValidate( ...
+    patworks.regression.PLS(NumComponents=3), X, y, FoldIDs=folds);
+perm = patworks.modelSelection.permutationTest(workflow, cal.X, cal.Y, NumPermutations=99);
 patworks.plot.permutation(perm, StatisticLabel="RMSECV (% Plato)");
 ```
+
+The workflow returns the whole `crossValidate` result: `permutationTest`
+uses its `Score` (the pooled RMSECV) and reads `Direction="auto"` from its
+`Scoring` (RMSE: smaller is better). A workflow that returns a plain number
+needs `Direction="minimize"` or `"maximize"`.
 
 The histogram is the RMSECV with the responses shuffled; the dark line is
 the real RMSECV. A real value far beyond the null distribution means the
