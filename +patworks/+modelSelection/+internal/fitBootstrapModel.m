@@ -16,7 +16,7 @@ function [model, value, featureMetadata] = fitBootstrapModel(kind, template, X, 
     end
     if ~isfield(featureMetadata, 'FeatureNames') || ...
             numel(featureMetadata.FeatureNames) ~= latent.NumFeaturesIn
-        error('patworks:bootstrap:FeatureIdentity', ...
+        error('patworks:modelSelection:FeatureIdentity', ...
             'Preprocessing must expose stable feature identities.');
     end
     featureMetadata.FeatureNames = reshape(string(featureMetadata.FeatureNames), 1, []);
@@ -26,7 +26,7 @@ function [model, value, featureMetadata] = fitBootstrapModel(kind, template, X, 
         eigenvalues = latent.ExplainedVariance;
         numericalRank = nnz(eigenvalues > max(size(X)) * eps(max(eigenvalues)));
         if numericalRank < required
-            error('patworks:bootstrap:RankDeficient', ...
+            error('patworks:modelSelection:RankDeficient', ...
                 'A PCA replicate has insufficient numerical rank.');
         end
         keep = min(numericalRank, size(latent.XLoadings, 2));
@@ -35,7 +35,7 @@ function [model, value, featureMetadata] = fitBootstrapModel(kind, template, X, 
         value.VarianceExplained = latent.ExplainedVarianceRatio(1:required);
     else
         if latent.MaxStableComponents < required
-            error('patworks:bootstrap:RankDeficient', ...
+            error('patworks:modelSelection:RankDeficient', ...
                 'A PLS replicate has insufficient stable components.');
         end
         value.Loadings = latent.XLoadings(:, 1:required);

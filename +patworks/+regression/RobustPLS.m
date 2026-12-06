@@ -105,7 +105,7 @@ classdef RobustPLS < patworks.Transformer
             options = patworks.internal.deprecatedOption(options, "Cutoff", "Confidence", "patworks.regression.RobustPLS", 0.975);
             options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.regression.RobustPLS", 0);
             if ~isempty(options.RobustComponents) && ~isscalar(options.RobustComponents)
-                error('patworks:robust:InvalidComponents', ...
+                error('patworks:regression:InvalidComponents', ...
                     'RobustComponents must be empty or a positive integer scalar.');
             end
             obj.NumComponents = double(options.NumComponents);

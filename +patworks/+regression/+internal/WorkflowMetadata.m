@@ -28,7 +28,7 @@ classdef WorkflowMetadata
                 names = unique([names; groupField], 'stable');
             end
             if ~isempty(intersect(fieldnames(static), fieldnames(sample)))
-                error('patworks:modelSelection:MetadataOverlap', 'Static and sample metadata fields cannot overlap.');
+                error('patworks:regression:MetadataOverlap', 'Static and sample metadata fields cannot overlap.');
             end
             for name = names(:).'
                 if isfield(static, name)
@@ -41,7 +41,7 @@ classdef WorkflowMetadata
             sampleNames = fieldnames(sample);
             for index = 1:numel(sampleNames)
                 if size(sample.(sampleNames{index}), 1) ~= n
-                    error('patworks:modelSelection:SampleMetadataSize', ...
+                    error('patworks:regression:SampleMetadataSize', ...
                         'Every sample metadata field must have one row per sample.');
                 end
             end

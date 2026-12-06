@@ -75,7 +75,7 @@ classdef PairedBarlowRegressor < patworks.regression.internal.PairedRegressor
             singular = diag(s);
             r = min(obj.NumBasis, nnz(singular > max(size(stacked)) * eps(max(singular))));
             if obj.Dimension > r
-                error('patworks:semi:Rank', ...
+                error('patworks:regression:Rank', ...
                     'Embedding dimension exceeds the retained spectral rank.');
             end
 

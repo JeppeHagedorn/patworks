@@ -388,7 +388,7 @@ for that.
   by sign or rotation.
 - **Failures and memory.** Failed draws are counted in `NumValid`,
   `NumFailed` and `Diagnostics`, never silently replaced; more than 5 %
-  raises the warning `patworks:bootstrap:FailedReplicates`. `MaxMemoryMB`
+  raises the warning `patworks:modelSelection:FailedReplicates`. `MaxMemoryMB`
   (default 512) bounds the arrays before work starts.
 - **Supported templates.** Pipelines may contain spectral corrections,
   derivatives, scalers and orthogonal filters (`EPO`, `GLSW`, `OSC`, ...)

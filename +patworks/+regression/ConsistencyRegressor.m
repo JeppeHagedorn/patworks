@@ -76,7 +76,7 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
             end
             opts = patworks.internal.deprecatedOption(opts, "Ridge", "Regularization", "patworks.regression.ConsistencyRegressor", 1e-4);
             if opts.SyntheticCount > 0 && opts.Method ~= "teacher"
-                error('patworks:semi:Generator', ...
+                error('patworks:regression:Generator', ...
                     'Synthetic training pairs require the teacher method.');
             end
             obj.Regularization = opts.Regularization;
