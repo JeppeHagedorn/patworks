@@ -34,8 +34,9 @@ function [result, model] = runLatentBootstrap(kind, template, X, Y, options)
     [context, queryMeta] = buildWorkerContext( ...
         kind, template, X, Y, model, original, featureMetadata, fullMeta, options, k, nvars, plan);
 
+    batched = batchedBootstrapPlan(kind, template, X, Y, options, plan, fullMeta, queryMeta);
     [outputs, bootExec, bootSec, jackOutputs, jackExec, jackSec] = executeReplicateFits( ...
-        context, X, k, B, plan, options.NJobs);
+        context, X, k, B, plan, options.NJobs, batched);
 
     nValid = nnz(cellfun(@(o) o.Success, outputs));
     result = initBootstrapResult( ...
@@ -360,18 +361,24 @@ function [context, queryMeta] = buildWorkerContext( ...
 end
 
 function [outputs, bootExec, bootSec, jackOutputs, jackExec, jackSec] = ...
-        executeReplicateFits(context, X, k, B, plan, nJobs)
+        executeReplicateFits(context, X, k, B, plan, nJobs, batched)
     bootWork = double(numel(X)) * k * B;
-    bootExec = patworks.internal.parallelPlan( ...
-        B, NJobs=nJobs, WorkEstimate=bootWork, TaskName="native bootstrap fits");
-    bootShared = patworks.internal.poolConstant( ...
-        struct('Context', context, 'Draws', {plan.Draws}, 'WildMults', {plan.WildMults}), bootExec);
-    tBoot = tic;
-    outputs = patworks.internal.executeTasks( ...
-        @(idx) patworks.modelSelection.internal.bootstrapReplicateTask( ...
-            bootShared.Value.Context, idx, bootShared.Value.Draws{idx}, ...
-            B + 1, bootShared.Value.WildMults{idx}), ...
-        bootExec);
+    if batched.Eligible
+        bootExec = batchedPlan(B, nJobs, bootWork, "native bootstrap fits");
+        tBoot = tic;
+        outputs = batchedReplicateFits(context, batched, plan.Draws, plan.WildMults, B + 1);
+    else
+        bootExec = patworks.internal.parallelPlan( ...
+            B, NJobs=nJobs, WorkEstimate=bootWork, TaskName="native bootstrap fits");
+        bootShared = patworks.internal.poolConstant( ...
+            struct('Context', context, 'Draws', {plan.Draws}, 'WildMults', {plan.WildMults}), bootExec);
+        tBoot = tic;
+        outputs = patworks.internal.executeTasks( ...
+            @(idx) patworks.modelSelection.internal.bootstrapReplicateTask( ...
+                bootShared.Value.Context, idx, bootShared.Value.Draws{idx}, ...
+                B + 1, bootShared.Value.WildMults{idx}), ...
+            bootExec);
+    end
     bootSec = toc(tBoot);
 
     nFailed = nnz(~cellfun(@(o) o.Success, outputs));
@@ -390,18 +397,126 @@ function [outputs, bootExec, bootSec, jackOutputs, jackExec, jackSec] = ...
         jackCtx.CollectOOB = false;
         jackCtx.YHat = [];
         jackCtx.YResiduals = [];
-        jackExec = patworks.internal.parallelPlan( ...
-            J, NJobs=nJobs, WorkEstimate=double(numel(X)) * k * J, ...
-            TaskName="native bootstrap jackknife fits");
-        jackShared = patworks.internal.poolConstant( ...
-            struct('Context', jackCtx, 'Draws', {plan.JackDraws}), jackExec);
-        tJack = tic;
-        jackOutputs = patworks.internal.executeTasks( ...
-            @(idx) patworks.modelSelection.internal.bootstrapReplicateTask( ...
-                jackShared.Value.Context, idx, jackShared.Value.Draws{idx}, ...
-                2 * B + 1, []), ...
-            jackExec);
+        if batched.Eligible
+            jackExec = batchedPlan(J, nJobs, double(numel(X)) * k * J, ...
+                "native bootstrap jackknife fits");
+            tJack = tic;
+            jackOutputs = batchedReplicateFits(jackCtx, batched, plan.JackDraws, ...
+                cell(1, J), 2 * B + 1);
+        else
+            jackExec = patworks.internal.parallelPlan( ...
+                J, NJobs=nJobs, WorkEstimate=double(numel(X)) * k * J, ...
+                TaskName="native bootstrap jackknife fits");
+            jackShared = patworks.internal.poolConstant( ...
+                struct('Context', jackCtx, 'Draws', {plan.JackDraws}), jackExec);
+            tJack = tic;
+            jackOutputs = patworks.internal.executeTasks( ...
+                @(idx) patworks.modelSelection.internal.bootstrapReplicateTask( ...
+                    jackShared.Value.Context, idx, jackShared.Value.Draws{idx}, ...
+                    2 * B + 1, []), ...
+                jackExec);
+        end
         jackSec = toc(tJack);
+    end
+end
+
+function batched = batchedBootstrapPlan(kind, template, X, Y, options, plan, fullMeta, queryMeta)
+    % Guards of the batched PLS1 bootstrap (docs/PERFORMANCE.md): a plain
+    % PLS1 template (stateless row-wise steps allowed), quantities the
+    % engine produces exactly (coefficients, VIP, X loadings and weights:
+    % not scores), and an alignment that needs no replicate scores.
+    batched = struct('Eligible', false, 'X', [], 'QueryX', [], 'NumComponents', 0, 'Scale', false);
+    if kind ~= "pls"
+        return
+    end
+    desired = plan.Desired;
+    usesScores = any(desired == "Scores") || ...
+        (options.Alignment == "procrustes" && options.ProcrustesMode ~= "loadings");
+    if usesScores
+        return
+    end
+    check = patworks.regression.internal.fastPLS1Template(template, X, Y);
+    if ~check.Eligible
+        return
+    end
+    [Xp, ~, fittedPrefix] = patworks.regression.internal.applyStatelessPrefix( ...
+        check.Prefix, X, Y, fullMeta);
+    queryX = [];
+    if ~isempty(options.QueryX)
+        queryX = options.QueryX;
+        for index = 1:numel(fittedPrefix)
+            queryX = fittedPrefix{index}.transform(queryX, Metadata=queryMeta);
+            queryMeta = fittedPrefix{index}.transformMetadata(queryMeta);
+        end
+        queryX = double(queryX);
+    end
+    batched = struct('Eligible', true, 'X', Xp, 'QueryX', queryX, ...
+        'NumComponents', check.NumComponents, 'Scale', check.Scale);
+end
+
+function execution = batchedPlan(count, nJobs, work, taskName)
+    % The batched engine is BLAS-threaded on the client: never a parfor.
+    execution = patworks.internal.parallelPlan(count, NJobs=1, WorkEstimate=work, ...
+        TaskName=taskName);
+    execution.NJobsRequested = nJobs;
+    execution.Reason = "batched-pls1";
+end
+
+function outputs = batchedReplicateFits(context, batched, draws, wildMults, offset)
+    % Every replicate's coefficients, VIP, weights, loadings and OOB/query
+    % predictions from resamplePLS1 (chunks of replicates); replicates that
+    % are rank-deficient or near a stability limit are refitted exactly by
+    % bootstrapReplicateTask. Alignment and pruning are unchanged.
+    X = batched.X;
+    n = size(X, 1);
+    R = numel(draws);
+    k = context.NumComponents;
+    outputs = cell(1, R);
+    chunk = 64;
+    for first = 1:chunk:R
+        indices = first:min(first + chunk - 1, R);
+        m = numel(indices);
+        Wt = zeros(n, m);
+        wild = ~isempty(wildMults{indices(1)});
+        Y = context.Y;
+        if wild
+            Y = zeros(n, m);
+        end
+        for j = 1:m
+            Wt(:, j) = accumarray(draws{indices(j)}(:), 1, [n, 1]);
+            if wild
+                Y(:, j) = context.YHat + wildMults{indices(j)} .* context.YResiduals;
+            end
+        end
+        out = patworks.regression.internal.resamplePLS1(X, Y, k, Wt, struct( ...
+            'Scale', batched.Scale, 'Components', k, 'PredictRows', context.CollectOOB, ...
+            'QueryX', batched.QueryX, 'Latent', true, 'ChunkSize', chunk));
+        for j = 1:m
+            idx = indices(j);
+            rows = draws{idx};
+            if out.Doubtful(j) || out.Stable(j) < k
+                outputs{idx} = patworks.modelSelection.internal.bootstrapReplicateTask( ...
+                    context, idx, rows, offset, wildMults{idx});
+                continue
+            end
+            values = struct('RegressionCoefficients', out.Coef(:, j, 1), ...
+                'Loadings', out.Loadings(:, :, j), 'Weights', out.Weights(:, :, j), ...
+                'VIP', out.VIP(:, j), 'Scores', []);
+            precomputed = struct('Values', values, 'OOBRows', zeros(0, 1), ...
+                'OOBPred', [], 'QueryPred', []);
+            if context.CollectOOB
+                oobRows = find(Wt(:, j) == 0);
+                if ~isempty(oobRows)
+                    precomputed.OOBRows = oobRows;
+                    precomputed.OOBPred = out.Pred(oobRows, j, 1);
+                end
+                if ~isempty(batched.QueryX)
+                    precomputed.QueryPred = out.QueryPred(:, j, 1);
+                end
+            end
+            outputs{idx} = patworks.modelSelection.internal.bootstrapReplicateTask( ...
+                context, idx, rows, offset, wildMults{idx}, precomputed);
+        end
     end
 end
 

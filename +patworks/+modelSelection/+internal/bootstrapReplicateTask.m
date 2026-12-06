@@ -1,13 +1,21 @@
-function out = bootstrapReplicateTask(context, index, rows, offset, wildMult)
+function out = bootstrapReplicateTask(context, index, rows, offset, wildMult, precomputed)
     %bootstrapReplicateTask - Fit one native bootstrap draw with worker-local cleanup
     %   OUT = bootstrapReplicateTask(CONTEXT, INDEX, ROWS, OFFSET, WILD) returns
     %   aligned latent quantities, optional OOB/query predictions, or a
     %   recorded failure without mutating caller RNG state.
+    %   OUT = bootstrapReplicateTask(..., PRECOMPUTED) skips the fit and uses
+    %   the replicate's quantities from the batched PLS1 engine: a struct
+    %   with Values (RegressionCoefficients, Loadings, Weights, VIP; Scores
+    %   empty), OOBRows, OOBPred and QueryPred. Alignment and pruning are the
+    %   same as for a fitted replicate.
     %
     %   See also patworks.modelSelection.bootstrapPCA, patworks.modelSelection.bootstrapPLS
 
     if nargin < 5
         wildMult = [];
+    end
+    if nargin < 6
+        precomputed = [];
     end
     k = context.NumComponents;
     emptyAlignment = struct( ...
@@ -29,59 +37,76 @@ function out = bootstrapReplicateTask(context, index, rows, offset, wildMult)
         RandStream.setGlobalStream(stream);
         innerScope = patworks.internal.serialExecutionScope(1); %#ok<NASGU>
 
-        current = context.Template;
-        if context.Kind == "pca"
-            count = min([k + context.ExtraComponents, numel(rows) - 1, context.NumFeatures]);
-            if count < k
-                error('patworks:modelSelection:RankDeficient', ...
-                    'A resample has too few rows for retained axes.');
+        if isempty(precomputed)
+            current = context.Template;
+            if context.Kind == "pca"
+                count = min([k + context.ExtraComponents, numel(rows) - 1, context.NumFeatures]);
+                if count < k
+                    error('patworks:modelSelection:RankDeficient', ...
+                        'A resample has too few rows for retained axes.');
+                end
+                current = rebuildPCAComponents(context.Template, count);
             end
-            current = rebuildPCAComponents(context.Template, count);
-        end
 
-        yr = [];
-        if context.Kind == "pls"
-            if ~isempty(wildMult)
-                yr = context.YHat + wildMult .* context.YResiduals;
-            else
-                yr = context.Y(rows, :);
+            yr = [];
+            if context.Kind == "pls"
+                if ~isempty(wildMult)
+                    yr = context.YHat + wildMult .* context.YResiduals;
+                else
+                    yr = context.Y(rows, :);
+                end
             end
-        end
 
-        sampleNames = fieldnames(context.SampleMetadata);
-        metadata = patworks.modelSelection.internal.sliceMetadata( ...
-            context.Metadata, context.SampleMetadata, rows, sampleNames);
-        [repModel, value, fmeta] = patworks.modelSelection.internal.fitBootstrapModel( ...
-            context.Kind, current, context.X(rows, :), yr, metadata, k);
-        if ~isequal(fmeta.FeatureNames, context.ExpectedFeatures)
-            error('patworks:modelSelection:FeatureIdentity', ...
-                'A replicate changed the identities/order of modeled features.');
-        end
-
-        if context.CollectOOB
-            nTotal = size(context.X, 1);
-            inBag = false(nTotal, 1);
-            inBag(rows) = true;
-            oobRows = find(~inBag);
-            if ~isempty(oobRows)
-                oobMeta = patworks.modelSelection.internal.sliceMetadata( ...
-                    context.Metadata, context.SampleMetadata, oobRows, sampleNames);
-                out.OOBRows = oobRows;
-                out.OOBPred = double(repModel.predict(context.X(oobRows, :), Metadata=oobMeta));
+            sampleNames = fieldnames(context.SampleMetadata);
+            metadata = patworks.modelSelection.internal.sliceMetadata( ...
+                context.Metadata, context.SampleMetadata, rows, sampleNames);
+            [repModel, value, fmeta] = patworks.modelSelection.internal.fitBootstrapModel( ...
+                context.Kind, current, context.X(rows, :), yr, metadata, k);
+            if ~isequal(fmeta.FeatureNames, context.ExpectedFeatures)
+                error('patworks:modelSelection:FeatureIdentity', ...
+                    'A replicate changed the identities/order of modeled features.');
             end
-            if ~isempty(context.QueryX)
-                out.QueryPred = double(repModel.predict( ...
-                    context.QueryX, Metadata=context.QueryMetadata));
+
+            if context.CollectOOB
+                nTotal = size(context.X, 1);
+                inBag = false(nTotal, 1);
+                inBag(rows) = true;
+                oobRows = find(~inBag);
+                if ~isempty(oobRows)
+                    oobMeta = patworks.modelSelection.internal.sliceMetadata( ...
+                        context.Metadata, context.SampleMetadata, oobRows, sampleNames);
+                    out.OOBRows = oobRows;
+                    out.OOBPred = double(repModel.predict(context.X(oobRows, :), Metadata=oobMeta));
+                end
+                if ~isempty(context.QueryX)
+                    out.QueryPred = double(repModel.predict( ...
+                        context.QueryX, Metadata=context.QueryMetadata));
+                end
+            end
+        else
+            value = precomputed.Values;
+            if context.CollectOOB
+                out.OOBRows = precomputed.OOBRows;
+                out.OOBPred = precomputed.OOBPred;
+                out.QueryPred = precomputed.QueryPred;
             end
         end
 
         [~, uniquePosition] = unique(rows, 'stable');
+        referenceScores = [];
+        replicateScores = [];
+        if ~isempty(value.Scores)
+            referenceScores = context.ReferenceScores(rows(uniquePosition), :);
+            replicateScores = value.Scores(uniquePosition, :);
+        end
         [Q, alignment] = alignLatentFactors( ...
             context.ReferenceLoadings, value.Loadings, context.Alignment, ...
-            context.ReferenceScores(rows(uniquePosition), :), value.Scores(uniquePosition, :), ...
+            referenceScores, replicateScores, ...
             context.ProcrustesMode, context.AllowReflection);
         value.Loadings = value.Loadings * Q;
-        value.Scores = value.Scores * Q;
+        if ~isempty(value.Scores)
+            value.Scores = value.Scores * Q;
+        end
         if isfield(value, 'Weights')
             value.Weights = value.Weights * Q;
         end
@@ -150,7 +175,10 @@ function [Q, info] = alignLatentFactors( ...
     end
 
     matched = replicate * selection;
-    matchedScores = Treplicate * selection;
+    matchedScores = [];
+    if ~isempty(Treplicate)
+        matchedScores = Treplicate * selection;
+    end
     rotation = eye(k);
     if method == "procrustes"
         switch mode
