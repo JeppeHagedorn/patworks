@@ -18,16 +18,18 @@ function result = crossValidate(template, X, y, options)
     %   Options:
     %       Splits / FoldIDs - the CV design: makeSplits output, or one fold label
     %                        per row; give exactly one
-    %       Scoring          - "model" (default: the estimator's own score method,
-    %                        R² for PLS), a metric name ("rmse", "sep", "r2",
-    %                        "accuracy", ...) or a function f(Y, YP) (f(Y, YP, W)
-    %                        with SampleWeights)
-    %       Aggregation      - "mean-fold" (default: mean of the fold scores) or
-    %                        "pooled" (one score over all held-out predictions;
-    %                        not with "model")
+    %       Scoring          - "auto" (default: "rmse" for regressors, "accuracy"
+    %                        for classifiers), a metric name ("rmse", "sep", "r2",
+    %                        "balancedAccuracy", ...), "model" (the estimator's
+    %                        own score method, R² for PLS) or a function f(Y, YP)
+    %                        (f(Y, YP, W) with SampleWeights)
+    %       Aggregation      - "auto" (default: "pooled", or "mean-fold" for
+    %                        Scoring="model"), "pooled" (one score over all
+    %                        held-out predictions: the classical RMSECV) or
+    %                        "mean-fold" (mean of the fold scores)
     %       Groups           - group label per row; an error is raised if a fold has
     %                        a group in both training and test (it does not build
-    %                        folds: use makeSplits(Method="group"))
+    %                        folds: use makeSplits(n, Method="group", Groups=g))
     %       SampleWeights    - one nonnegative weight per row, used in scoring
     %       Metadata         - struct passed unchanged to every fit and predict
     %       SampleMetadata   - struct of per-row fields (one row per sample), sliced
@@ -41,10 +43,11 @@ function result = crossValidate(template, X, y, options)
     %                        worker count
     %
     %   Result:
-    %       Score                - the selected score (MeanScore or PooledScore)
+    %       Score                - the selected score (PooledScore or MeanScore)
     %       MeanScore, FoldScores - mean of the fold scores, and one per fold
     %       PooledScore          - score of all held-out predictions together
     %                            (named metrics, or "pooled")
+    %       Scoring, Aggregation - the metric and rule used ("auto" resolved)
     %       OutOfFoldPredictions - one prediction per row (only when every row is
     %                            tested exactly once; [] otherwise)
     %       SplitPredictions     - predictions of each fold
@@ -53,16 +56,17 @@ function result = crossValidate(template, X, y, options)
     %       Splits, TestCounts, IsPartition, FoldIDs, FittedModels, Execution
     %
     %   Notes:
-    %       The default Scoring="model" gives R² for PLS (higher is better), not
-    %       RMSE; ask for Scoring="rmse" for the RMSECV. With unequal folds the
-    %       mean of fold RMSEs differs from the classical pooled RMSECV
-    %       (Aggregation="pooled"). See docs/VALIDATION.md.
+    %       By default Score is the pooled RMSECV for regressors (lower is
+    %       better) and the pooled accuracy for classifiers. Earlier releases
+    %       defaulted to Scoring="model" (R² for PLS), Aggregation="mean-fold";
+    %       pass both to get those numbers. With unequal folds the mean of fold
+    %       RMSEs differs from the pooled RMSECV. See docs/VALIDATION.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
     %       s = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
     %       pls = patworks.regression.PLS(NumComponents=4);
-    %       cv = patworks.modelSelection.crossValidate(pls, cal.X, cal.Y, Splits=s, Scoring="rmse", NJobs=1);
+    %       cv = patworks.modelSelection.crossValidate(pls, cal.X, cal.Y, Splits=s, NJobs=1);
     %       model = fit(pls, cal);
     %       oof = {[], cv.OutOfFoldPredictions};
     %       patworks.plot.predicted(model, cal, cal, Predictions=oof, Names=["calibration" "cross-validation"]);
@@ -77,8 +81,8 @@ function result = crossValidate(template, X, y, options)
         options.FoldIDs = []
         options.Splits = []
         options.Groups = []
-        options.Scoring = "model"
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "mean-fold"
+        options.Scoring = "auto"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["auto", "mean-fold", "pooled"])} = "auto"
         options.SampleWeights = []
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()

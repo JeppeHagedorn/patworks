@@ -15,7 +15,6 @@ function result = runCVFolds(template, X, y, options, imputer)
     patworks.modelSelection.internal.checkSplitGroups(splits, options.Groups, sampleCount);
 
     weights = validateWeights(options.SampleWeights, sampleCount);
-    scorer = validateScorer(options.Scoring, options.Aggregation);
     sampleNames = patworks.modelSelection.internal.sliceMetadata( ...
         options.Metadata, options.SampleMetadata, [], sampleCount);
 
@@ -23,6 +22,16 @@ function result = runCVFolds(template, X, y, options, imputer)
     originalStream = RandStream.getGlobalStream;
     originalState = originalStream.State;
     restoreCaller = onCleanup(@() restoreStream(originalStream, originalState));
+
+    scoringText = ischar(options.Scoring) && isrow(options.Scoring) || ...
+        isstring(options.Scoring) && isscalar(options.Scoring);
+    if scoringText && strcmpi(options.Scoring, 'auto')
+        options.Scoring = patworks.modelSelection.internal.resolveScoring( ...
+            options.Scoring, probeEstimator(template, isFactory), y);
+    end
+    options.Aggregation = patworks.modelSelection.internal.resolveAggregation( ...
+        options.Aggregation, options.Scoring);
+    scorer = validateScorer(options.Scoring, options.Aggregation);
 
     taskName = "cross-validation folds";
     if ~isempty(imputer)
@@ -64,6 +73,24 @@ function result = runCVFolds(template, X, y, options, imputer)
         result, splits, y, weights, options.Aggregation);
     result.Groups = options.Groups(:);
     clear restoreCaller
+end
+
+function estimator = probeEstimator(template, isFactory)
+    % One factory model shows whether "auto" scoring means regression or
+    % classification; the caller's random stream is restored afterwards.
+    estimator = template;
+    if ~isFactory
+        return
+    end
+    stream = RandStream.getGlobalStream;
+    state = stream.State;
+    try
+        estimator = template();
+    catch
+        estimator = [];
+    end
+    RandStream.setGlobalStream(stream);
+    stream.State = state;
 end
 
 function weights = validateWeights(weights, sampleCount)

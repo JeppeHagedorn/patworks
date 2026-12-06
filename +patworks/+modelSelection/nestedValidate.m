@@ -26,11 +26,15 @@ function result = nestedValidate(searchFcn, X, y, options)
     %       InnerSplitsFcn - @(XTRAIN, YTRAIN, CONTEXT) returning the inner splits
     %                        instead of InnerDesign
     %       Groups         - group per row; kept together at both levels (error if
-    %                        an outer split divides a group)
+    %                        an outer split divides a group: build OuterSplits
+    %                        with makeSplits(n, Method="group", Groups=g))
     %       Seed           - seed for outer fold k is Seed+k-1 (inner splits and
     %                        the search's random stream; default 2300)
-    %       Scoring        - outer metric name (default "rmse") or f(Y, YP)
-    %       Aggregation    - "mean-fold" (default) or "pooled": which score is Score
+    %       Scoring        - outer metric: "auto" (default: "rmse", or "accuracy"
+    %                        when the chosen model is a classifier or Y holds
+    %                        labels), a metric name or f(Y, YP)
+    %       Aggregation    - "pooled" (default: one score over all outer
+    %                        predictions) or "mean-fold": which score is Score
     %       SampleWeights  - one nonnegative weight per row (scoring and CONTEXT)
     %       Metadata       - struct given to SEARCH (CONTEXT.Metadata) and predict
     %       SampleMetadata - per-row fields, sliced to the outer training or test rows
@@ -38,7 +42,7 @@ function result = nestedValidate(searchFcn, X, y, options)
     %                        possible), 1 for serial, or a worker count
     %
     %   Result:
-    %       Score                - the outer score (MeanScore or PooledScore)
+    %       Score                - the outer score (PooledScore or MeanScore)
     %       MeanScore, FoldScores - mean of the outer fold scores, and each
     %       PooledScore          - score of all outer predictions together
     %       OutOfFoldPredictions - one prediction per row (when every row is
@@ -73,8 +77,8 @@ function result = nestedValidate(searchFcn, X, y, options)
         options.InnerDesign (1,1) struct = struct()
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.Groups = []
-        options.Scoring = "rmse"
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "mean-fold"
+        options.Scoring = "auto"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
@@ -103,7 +107,11 @@ function result = nestedValidate(searchFcn, X, y, options)
     if ~isempty(weights)
         weights = patworks.metrics.internal.weights(weights, n);
     end
-    if ~isa(options.Scoring, 'function_handle')
+    autoScoring = ~isa(options.Scoring, 'function_handle') && ...
+        (ischar(options.Scoring) && isrow(options.Scoring) || ...
+        isstring(options.Scoring) && isscalar(options.Scoring)) && ...
+        strcmpi(options.Scoring, 'auto');
+    if ~isa(options.Scoring, 'function_handle') && ~autoScoring
         patworks.metrics.definition(options.Scoring);
     end
 
@@ -153,7 +161,8 @@ function result = nestedValidate(searchFcn, X, y, options)
         outOfFold(allRows, :) = allPredictions;
     end
 
-    pooledScore = scoreOuter(options.Scoring, allTruth, allPredictions, allWeights, false);
+    scoring = tasks{1}.Scoring;
+    pooledScore = scoreOuter(scoring, allTruth, allPredictions, allWeights, false);
     finalScore = mean(foldScores);
     if options.Aggregation == "pooled"
         finalScore = pooledScore;
@@ -167,7 +176,7 @@ function result = nestedValidate(searchFcn, X, y, options)
         'PooledPredictions', {allPredictions}, 'PooledTruth', {allTruth}, ...
         'PooledSampleIndices', allRows, 'OutOfFoldPredictions', {outOfFold}, ...
         'TestCounts', coverage, 'IsPartition', all(coverage == 1), ...
-        'Scoring', options.Scoring, 'Execution', execution, ...
+        'Scoring', scoring, 'Execution', execution, ...
         'PooledWeights', allWeights, 'Groups', {options.Groups(:)}, ...
         'Aggregation', options.Aggregation, 'Score', finalScore);
     clear restoreCaller
@@ -254,10 +263,11 @@ function result = evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNam
     if ~isempty(weights)
         scoringWeights = weights(test);
     end
+    scoring = patworks.modelSelection.internal.resolveScoring(options.Scoring, fitted, y);
     if options.Aggregation == "pooled" && ~isempty(scoringWeights) && ~any(scoringWeights > 0)
         value = NaN;
     else
-        value = scoreOuter(options.Scoring, y(test, :), predicted, scoringWeights, ...
+        value = scoreOuter(scoring, y(test, :), predicted, scoringWeights, ...
             options.Aggregation == "pooled");
     end
     result = struct( ...
@@ -265,7 +275,8 @@ function result = evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNam
         'Predictions', {predicted}, ...
         'Inner', inner, ...
         'MappedInner', mapped, ...
-        'Score', value);
+        'Score', value, ...
+        'Scoring', {scoring});
     clear cleanup
 end
 
@@ -343,7 +354,8 @@ function ensureGroupSeparation(splits, codes)
     for index = 1:numel(splits)
         if ~isempty(intersect(codes(splits(index).TrainIndices), codes(splits(index).TestIndices)))
             error('patworks:modelSelection:NestedGroupLeakage', ...
-                'Training and validation rows must not share a group at either level.');
+                ['Training and validation rows must not share a group at either level. ' ...
+                 'Build group folds with makeSplits(n, Method="group", Groups=groups).']);
         end
     end
 end

@@ -7,7 +7,9 @@ function checkSplitGroups(splits,groups,n)
         test = codes(splits(fold).TestIndices);
         if ~isempty(intersect(train,test))
             error('patworks:modelSelection:GroupLeakage', ...
-                'Split %d places observations from the same group in training and test.',fold);
+                ['Split %d places observations from the same group in training and test. ' ...
+                 'Build group folds with makeSplits(n, Method="group", Groups=groups) ' ...
+                 '(n = number of rows) and pass them as Splits.'],fold);
         end
     end
 end

@@ -60,11 +60,11 @@ function result = screenPLS(stages, components, X, y, options)
     %       NumModels, NumPipelines, Splits, StageCells, ChoiceMatrix, Execution
     %
     %   Notes:
-    %       RMSECV here pools all held-out predictions (classical RMSECV), unlike
-    %       plsPathSearch's default mean of fold RMSEs; plsPathSearch's
-    %       ScoreTolerance is absolute, RMSECVTolerance here is a fraction. PLS
-    %       does not scale the variables by default here (Scale=false), so put
-    %       any scaling in a stage. Steps that learn from data are fitted inside
+    %       RMSECV here pools all held-out predictions (classical RMSECV), as
+    %       plsPathSearch does by default; plsPathSearch's ScoreTolerance is
+    %       absolute, RMSECVTolerance here is a fraction. PLS does not scale
+    %       the variables by default here (Scale=false, as in the other
+    %       searches), so put any scaling in a stage. Steps that learn from data are fitted inside
     %       each training fold; steps that work on each spectrum alone (SNV,
     %       SavGol, selectors) are applied once. If no model meets MaxRatio, the
     %       Pareto models within the RMSECV limit form the sweet spot. Use

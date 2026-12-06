@@ -19,8 +19,10 @@ function result = imputedCrossValidate(template, X, y, options)
     %                        (default FittedImputer(): column means)
     %       Splits / FoldIDs - the CV design (makeSplits output or a fold per row);
     %                        give exactly one
-    %       Scoring          - metric name (default "rmse"), "model" or f(Y, YP)
-    %       Aggregation      - "mean-fold" (default) or "pooled"
+    %       Scoring          - "auto" (default: "rmse" for regressors, "accuracy"
+    %                        for classifiers), a metric name, "model" or f(Y, YP)
+    %       Aggregation      - "auto" (default: "pooled", or "mean-fold" for
+    %                        Scoring="model"), "pooled" or "mean-fold"
     %       Groups           - group per row; error if a group is split across
     %                        training and test
     %       SampleWeights    - one nonnegative weight per row, used in scoring
@@ -35,9 +37,9 @@ function result = imputedCrossValidate(template, X, y, options)
     %       OutOfFoldPredictions, ...) plus FittedImputers with ReturnModels.
     %
     %   Notes:
-    %       Unlike crossValidate the default Scoring is "rmse" and ReturnIndices
-    %       is true. A variable that is entirely NaN in a training fold is an
-    %       error with the default imputer.
+    %       Unlike crossValidate, ReturnIndices is true by default. A variable
+    %       that is entirely NaN in a training fold is an error with the
+    %       default imputer.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -58,8 +60,8 @@ function result = imputedCrossValidate(template, X, y, options)
         options.Splits = []
         options.Groups = []
         options.Imputer = patworks.preprocessing.FittedImputer()
-        options.Scoring = "rmse"
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "mean-fold"
+        options.Scoring = "auto"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["auto", "mean-fold", "pooled"])} = "auto"
         options.SampleWeights = []
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()

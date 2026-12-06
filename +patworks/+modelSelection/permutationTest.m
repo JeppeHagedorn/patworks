@@ -1,6 +1,6 @@
 function result = permutationTest(workflow, X, y, options)
     %permutationTest - Test whether a model beats chance by shuffling the responses
-    %   RESULT = patworks.modelSelection.permutationTest(WORKFLOW, X, Y, Direction=D)
+    %   RESULT = patworks.modelSelection.permutationTest(WORKFLOW, X, Y)
     %   computes the statistic WORKFLOW(X, Y) once on the real responses and
     %   NumPermutations times with the rows of Y shuffled, and returns the
     %   permutation p-value: how often a model built on meaningless responses
@@ -9,14 +9,19 @@ function result = permutationTest(workflow, X, y, options)
     %   relation; it does not tell how good the model is.
     %
     %   Inputs:
-    %       WORKFLOW - @(X, Y) returning one finite number, typically a
-    %                  cross-validated score; everything that learns from data,
+    %       WORKFLOW - @(X, Y) returning one finite number, or a result struct
+    %                  with Score (and Scoring), e.g. a crossValidate or
+    %                  nestedValidate result; everything that learns from data,
     %                  including the CV and any search, must happen inside it
     %       X, Y     - spectra (numeric, rows = samples) and responses or labels
     %
     %   Options:
-    %       Direction             - "maximize" (default: larger statistic is better,
-    %                               e.g. R², accuracy) or "minimize" (RMSE)
+    %       Direction             - "auto" (default: from the Scoring of the
+    %                               returned struct, "minimize" for rmse, mse,
+    %                               mae, sep, syx and "maximize" for r2,
+    %                               accuracy, balancedAccuracy), "minimize" or
+    %                               "maximize"; required when WORKFLOW returns a
+    %                               number
     %       NumPermutations       - number of shuffles (default 199)
     %       Seed                  - seed of the shuffles (default 2300); every
     %                               WORKFLOW call starts from the same global
@@ -36,23 +41,24 @@ function result = permutationTest(workflow, X, y, options)
     %       NullStatistics    - WORKFLOW on each shuffled Y
     %       ExtremeCount      - shuffles at least as good as the observed statistic
     %       Permutations      - row orders (with ReturnPermutations)
-    %       Direction, NumPermutations, NumEvaluations, NumPermutationUnits,
-    %       NumExchangeabilityBlocks, Seed, Execution
+    %       Direction, Scoring ("" when unknown), NumPermutations,
+    %       NumEvaluations, NumPermutationUnits, NumExchangeabilityBlocks,
+    %       Seed, Execution
     %
     %   Notes:
-    %       The default Direction is "maximize": set "minimize" for errors such
-    %       as RMSE, or every p-value is near 1. The smallest p-value possible
-    %       is 1 / (1 + NumPermutations) (0.01 with 99). Replicates of one
-    %       specimen must share a Groups label.
+    %       A wrong Direction makes every p-value near 1; earlier releases
+    %       defaulted to "maximize" (pass it for a numeric higher-is-better
+    %       statistic). The smallest p-value possible is 1 / (1 +
+    %       NumPermutations) (0.01 with 99). Replicates of one specimen must
+    %       share a Groups label.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
     %       folds = mod((0:cal.NumSamples-1).', 5) + 1;
     %       pls = patworks.regression.PLS(NumComponents=3);
-    %       cv = @(X, y) patworks.modelSelection.crossValidate(pls, X, y, FoldIDs=folds, Scoring="rmse", NJobs=1);
-    %       workflow = @(X, y) getfield(cv(X, y), 'Score');
+    %       workflow = @(X, y) patworks.modelSelection.crossValidate(pls, X, y, FoldIDs=folds, NJobs=1);
     %       result = patworks.modelSelection.permutationTest(workflow, cal.X, cal.Y, ...
-    %           Direction="minimize", NumPermutations=99, NJobs=1);
+    %           NumPermutations=99, NJobs=1);
     %       patworks.plot.permutation(result, StatisticLabel="RMSECV");
     %
     %   See also crossValidate, nestedValidate, patworks.plot.permutation
@@ -62,7 +68,7 @@ function result = permutationTest(workflow, X, y, options)
         X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
         y
         options.NumPermutations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 199
-        options.Direction {mustBeTextScalar, mustBeMember(options.Direction, ["maximize", "minimize"])} = "maximize"
+        options.Direction {mustBeTextScalar, mustBeMember(options.Direction, ["auto", "maximize", "minimize"])} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.ExchangeabilityBlocks = []
         options.Groups = []
@@ -110,7 +116,8 @@ function result = permutationTest(workflow, X, y, options)
 
     permutationStream = RandStream('mt19937ar', 'Seed', double(options.Seed));
     workflowSeed = mod(double(options.Seed) + 1, 4294967296);
-    observed = evaluateWorkflow(workflow, X, y, workflowSeed);
+    [observed, scoring] = evaluateWorkflow(workflow, X, y, workflowSeed);
+    direction = resolveDirection(options.Direction, scoring);
 
     null = zeros(drawCount, 1);
     keepPerms = options.ReturnPermutations;
@@ -172,7 +179,7 @@ function result = permutationTest(workflow, X, y, options)
     if ~keepPerms
         retained = [];
     end
-    if string(options.Direction) == "maximize"
+    if direction == "maximize"
         extreme = nnz(null >= observed);
     else
         extreme = nnz(null <= observed);
@@ -180,7 +187,8 @@ function result = permutationTest(workflow, X, y, options)
 
     result = struct( ...
         'ObservedStatistic', observed, 'NullStatistics', null, ...
-        'PValue', (1 + extreme) / (1 + drawCount), 'Direction', string(options.Direction), ...
+        'PValue', (1 + extreme) / (1 + drawCount), 'Direction', direction, ...
+        'Scoring', scoring, ...
         'NumPermutations', drawCount, 'NumEvaluations', drawCount + 1, ...
         'ExtremeCount', extreme, 'Permutations', retained, 'Seed', double(options.Seed), ...
         'NumExchangeabilityBlocks', numel(blockValues), 'NumPermutationUnits', unitCount, ...
@@ -297,18 +305,44 @@ function validateAssignments(permutations, groups, unitRows, unitBlocks)
     end
 end
 
-function value = evaluateWorkflow(workflow, X, y, seed)
+function [value, scoring] = evaluateWorkflow(workflow, X, y, seed)
     original = RandStream.getGlobalStream();
     state = original.State;
     cleanup = onCleanup(@() restoreRandom(original, state));
     RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
     value = workflow(X, y);
+    scoring = "";
+    if isstruct(value) && isscalar(value) && isfield(value, 'Score')
+        if isfield(value, 'Scoring') && (ischar(value.Scoring) && isrow(value.Scoring) || ...
+                isstring(value.Scoring) && isscalar(value.Scoring))
+            scoring = string(value.Scoring);
+        end
+        value = value.Score;
+    end
     if ~isnumeric(value) || ~isreal(value) || ~isscalar(value) || ~isfinite(value)
         error('patworks:modelSelection:InvalidScore', ...
-            'The complete workflow must return one finite real statistic.');
+            'The complete workflow must return one finite real statistic (or a struct with Score).');
     end
     value = double(value);
     clear cleanup
+end
+
+function direction = resolveDirection(requested, scoring)
+    % "auto" follows the metric the workflow reports, as the searches do
+    direction = string(requested);
+    if direction ~= "auto"
+        return
+    end
+    if strlength(scoring) > 0 && lower(scoring) ~= "model"
+        definition = patworks.metrics.definition(scoring);
+        direction = string(definition.Direction);
+    end
+    if ~any(direction == ["minimize", "maximize"])
+        error('patworks:modelSelection:MissingDirection', ...
+            ['Direction="auto" needs a workflow that returns a result struct with a ' ...
+             'named Scoring metric (e.g. crossValidate); otherwise set Direction ' ...
+             '"minimize" (errors such as RMSE) or "maximize" (R², accuracy).']);
+    end
 end
 
 function restoreRandom(stream, state)

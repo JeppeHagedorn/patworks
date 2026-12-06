@@ -40,9 +40,10 @@ function result = pairedModelComparison(a,b,options)
     %
     %   Notes:
     %       Negative DeltaRMSE and DeltaMAE favour B. Bias is prediction minus
-    %       reference. RMSE here pools all held-out predictions, so it can differ
-    %       from crossValidate's Score, which by default is the mean of the fold
-    %       RMSEs. Intervals are conditional on these two fitted models; resample
+    %       reference. RMSE here pools all held-out predictions, like
+    %       crossValidate's default Score (pooled RMSECV); it differs from a
+    %       Score with Aggregation="mean-fold". Intervals are conditional on
+    %       these two fitted models; resample
     %       the unit that is really independent (specimen or batch).
     %       See docs/PAIRED_MODEL_COMPARISON.md.
     %

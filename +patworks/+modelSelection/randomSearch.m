@@ -17,9 +17,11 @@ function result = randomSearch(factory, candidates, X, y, options)
     %                        min(10, numel(CANDIDATES)))
     %       Seed             - seed of the draw (default 2300)
     %       Splits / FoldIDs - the CV design; exactly one is required
-    %       Scoring          - metric name (default "rmse"), "model" or f(Y, YP)
+    %       Scoring          - "auto" (default: "rmse" for regressors, "accuracy"
+    %                        for classifiers), a metric name, "model" or f(Y, YP)
     %       Direction        - "auto" (default), "minimize" or "maximize"
-    %       Aggregation      - "mean-fold" (default) or "pooled"
+    %       Aggregation      - "auto" (default: "pooled"; "mean-fold" for
+    %                        "model"), "pooled" or "mean-fold"
     %       Refit            - refit the best candidate on all rows (default true)
     %       ErrorAction      - "record" (default) or "error"
     %       Groups           - group per row; error if a fold splits a group
@@ -55,8 +57,8 @@ function result = randomSearch(factory, candidates, X, y, options)
         options.Splits = []
         options.Groups = []
         options.FoldIDs = []
-        options.Scoring = "rmse"
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "mean-fold"
+        options.Scoring = "auto"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["auto", "mean-fold", "pooled"])} = "auto"
         options.Direction = 'auto'
         options.ErrorAction = 'record'
         options.Refit = true

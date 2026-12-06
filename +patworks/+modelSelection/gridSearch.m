@@ -18,16 +18,20 @@ function result = gridSearch(factory, candidates, X, y, options)
     %   Options:
     %       Splits / FoldIDs - the CV design (makeSplits output or a fold per row);
     %                        exactly one is required
-    %       Scoring          - metric name (default "rmse"), "model" or a function
-    %                        f(Y, YP); see patworks.metrics.evaluate
+    %       Scoring          - "auto" (default: "rmse" for regressors, "accuracy"
+    %                        for classifiers, judged from the first candidate),
+    %                        a metric name, "model" or a function f(Y, YP); see
+    %                        patworks.metrics.evaluate
     %       Direction        - "auto" (default: from the metric), "minimize" or
     %                        "maximize"; required for "model" and functions
-    %       Aggregation      - "mean-fold" (default) or "pooled" (one score over all
-    %                        held-out predictions)
+    %       Aggregation      - "auto" (default: "pooled", one score over all
+    %                        held-out predictions; "mean-fold" for "model"),
+    %                        "pooled" or "mean-fold" (mean of the fold scores)
     %       Refit            - refit the best candidate on all rows (default true)
     %       ErrorAction      - "record" (default: a failing candidate is marked
     %                        failed and skipped) or "error" (stop)
     %       Groups           - group per row; error if a fold splits a group
+    %                        (build group folds with makeSplits(Method="group"))
     %       SampleWeights    - one nonnegative weight per row, used in scoring
     %       Metadata, SampleMetadata - passed to fit and predict as in crossValidate
     %       NJobs            - "auto" (default: parallel candidates when Parallel
@@ -42,7 +46,8 @@ function result = gridSearch(factory, candidates, X, y, options)
     %       Results        - one row per candidate: Candidate, Parameters, MeanScore,
     %                        PooledScore, SelectionScore, Rank, Status, Seconds,
     %                        ErrorIdentifier, ErrorMessage
-    %       Direction, Scoring, Aggregation, RefitSeconds, Execution
+    %       Direction, Scoring, Aggregation ("auto" resolved), RefitSeconds,
+    %       Execution
     %
     %   Notes:
     %       BestScore is optimistic because it was used to choose; validate the
@@ -68,8 +73,8 @@ function result = gridSearch(factory, candidates, X, y, options)
         options.Splits = []
         options.Groups = []
         options.FoldIDs = []
-        options.Scoring = "rmse"
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "mean-fold"
+        options.Scoring = "auto"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["auto", "mean-fold", "pooled"])} = "auto"
         options.Direction {mustBeTextScalar, mustBeMember(options.Direction, {'auto', 'minimize', 'maximize'})} = 'auto'
         options.ErrorAction {mustBeTextScalar, mustBeMember(options.ErrorAction, {'record', 'error'})} = 'record'
         options.Refit (1,1) {mustBeA(options.Refit, 'logical')} = true
@@ -91,6 +96,12 @@ function result = gridSearch(factory, candidates, X, y, options)
     if ~isempty(options.Splits)
         options.Splits = patworks.modelSelection.internal.validateSplits(options.Splits, size(X, 1));
     end
+    if isAutoText(options.Scoring)
+        options.Scoring = patworks.modelSelection.internal.resolveScoring( ...
+            options.Scoring, probeCandidate(factory, candidates(1)), y);
+    end
+    options.Aggregation = patworks.modelSelection.internal.resolveAggregation( ...
+        options.Aggregation, options.Scoring);
     direction = resolveSearchDirection(options.Scoring, options.Direction);
 
     count = numel(candidates);
@@ -213,6 +224,25 @@ function direction = resolveSearchDirection(scoring, requested)
     elseif ~isa(scoring, 'function_handle') && ~strcmpi(scoring, 'model')
         patworks.metrics.definition(scoring);
     end
+end
+
+function tf = isAutoText(value)
+    tf = (ischar(value) && isrow(value) || isstring(value) && isscalar(value)) && ...
+        strcmpi(value, 'auto');
+end
+
+function estimator = probeCandidate(factory, settings)
+    % The first candidate shows whether "auto" scoring means regression or
+    % classification; the random stream is restored afterwards.
+    stream = RandStream.getGlobalStream();
+    state = stream.State;
+    try
+        estimator = factory(settings);
+    catch
+        estimator = [];
+    end
+    RandStream.setGlobalStream(stream);
+    stream.State = state;
 end
 
 function restoreCallerStream(stream, state)

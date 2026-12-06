@@ -30,8 +30,11 @@ function result = intervalPLSSearch(X, y, options)
     %                           element per recipe (default struct(): one)
     %       Scoring           - regression metric name (default "rmse") or f(Y, YP)
     %       Direction         - "auto" (default), "minimize" or "maximize"
-    %       Aggregation       - "mean-fold" (default) or "pooled"
-    %       ModelOptions      - struct of PLS options (not NumComponents)
+    %       Aggregation       - "pooled" (default: one score over all held-out
+    %                           predictions) or "mean-fold" (mean of fold scores)
+    %       ModelOptions      - struct of PLS options (not NumComponents); Scale
+    %                           defaults to false here (struct('Scale', true)
+    %                           autoscales, as PLS() on its own does)
     %       Refit             - refit the chosen model on all rows (default true)
     %       ErrorAction       - "record" (default) or "error"
     %       Groups            - group per row; error if a fold splits a group
@@ -87,7 +90,7 @@ function result = intervalPLSSearch(X, y, options)
         options.Groups = []
         options.ModelOptions (1,1) {mustBeA(options.ModelOptions, 'struct')} = struct()
         options.Scoring = "rmse"
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "mean-fold"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
         options.Direction {mustBeTextScalar, mustBeMember(options.Direction, ["auto", "minimize", "maximize"])} = "auto"
         options.ErrorAction {mustBeTextScalar, mustBeMember(options.ErrorAction, ["record", "error"])} = "record"
         options.Refit (1,1) {mustBeA(options.Refit, 'logical')} = true
@@ -99,6 +102,7 @@ function result = intervalPLSSearch(X, y, options)
 
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
     X = patworks.internal.matrix(X);
+    options.ModelOptions = patworks.modelSelection.internal.searchModelOptions(options.ModelOptions);
     [n, p] = size(X);
     [windows, starts, width, step, axis, mandatory, excluded] = ...
         patworks.modelSelection.internal.intervalWindows( ...

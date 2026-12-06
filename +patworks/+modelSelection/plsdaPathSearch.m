@@ -24,7 +24,8 @@ function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, o
     %                        percentage points of balanced accuracy); default none
     %       Direction        - "auto" (default: maximize), "minimize" or "maximize";
     %                        required for a scoring function
-    %       Aggregation      - "mean-fold" (default) or "pooled"
+    %       Aggregation      - "pooled" (default: one score over all held-out
+    %                        predictions) or "mean-fold" (mean of fold scores)
     %       ModelOptions     - struct of PLSDA options (not NumComponents)
     %       Refit            - refit the chosen model on all rows (default true)
     %       ErrorAction      - "record" (default) or "error"
@@ -72,7 +73,7 @@ function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, o
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "mean-fold"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
     end
     X = patworks.internal.matrix(X);

@@ -30,14 +30,17 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %                        none: the best score wins
     %       Direction        - "auto" (default: from the metric), "minimize" or
     %                        "maximize"; required for a scoring function
-    %       Aggregation      - "mean-fold" (default: mean of fold scores) or
-    %                        "pooled" (one score over all held-out predictions)
-    %       ModelOptions     - struct of PLS options, e.g. struct('Scale', false)
-    %                        (not NumComponents)
+    %       Aggregation      - "pooled" (default: one score over all held-out
+    %                        predictions, the classical RMSECV) or "mean-fold"
+    %                        (mean of the fold scores)
+    %       ModelOptions     - struct of PLS options (not NumComponents); Scale
+    %                        defaults to false here, struct('Scale', true)
+    %                        autoscales
     %       Refit            - refit the chosen model on all rows (default true)
     %       ErrorAction      - "record" (default: failed rows are marked and
     %                        skipped) or "error"
     %       Groups           - group per row; error if a fold splits a group
+    %                        (build group folds with makeSplits(Method="group"))
     %       SampleWeights    - one nonnegative weight per row, used in scoring
     %       Metadata, SampleMetadata - passed to fit and predict as in crossValidate
     %       NJobs            - "auto" (default), 1 for serial, or a worker count
@@ -57,8 +60,10 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %       BestIndex, BestParameters, Direction, Work, Execution
     %
     %   Notes:
-    %       PLS scales the variables by default (ModelOptions Scale=true); note
-    %       that screenPLS defaults to Scale=false. screenPLS's RMSECVTolerance
+    %       The search PLS does not scale the variables (Scale=false, as in
+    %       screenPLS and bootstrapPLS), while PLS() on its own autoscales
+    %       (Scale=true); put scaling in FACTORY or pass ModelOptions=
+    %       struct('Scale', true). screenPLS's RMSECVTolerance
     %       is a fraction of the best RMSECV, while ScoreTolerance here is an
     %       absolute difference. LV counts larger than a training fold allows
     %       are recorded as failed. BestScore is optimistic; use nestedValidate
@@ -94,11 +99,12 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "mean-fold"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
     end
     X = patworks.internal.matrix(X);
     y = patworks.regression.internal.responseMatrix(y, size(X, 1));
+    options.ModelOptions = patworks.modelSelection.internal.searchModelOptions(options.ModelOptions);
     result = patworks.modelSelection.internal.componentPathSearch( ...
         prefixFactory, candidates, components, X, y, options, ...
         @patworks.regression.PLS, "plsPathSearch");
