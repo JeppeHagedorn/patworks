@@ -1,26 +1,39 @@
 function [scores,details] = spectralSimilarity(X,targets,options)
-    %spectralSimilarity - Compare sample spectra with target spectra
-    %   SCORES = spectralSimilarity(X,TARGETS) returns the signed spectral
-    %   angle mapper cosine for every row of X against every row of TARGETS.
-    %   Columns of both matrices must describe the same spectral variables.
+    %spectralSimilarity - Cosine similarity of spectra to target spectra (SAM, GSAM, ACE)
+    %   SCORES = patworks.detection.spectralSimilarity(X, TARGETS) returns the
+    %   N-by-T cosine of the angle between every spectrum in X and every
+    %   target spectrum (spectral angle mapper, SAM): 1 for the same shape, 0
+    %   for unrelated, -1 for opposite. Intensity does not matter. Use it to
+    %   match spectra against a library one target at a time; use
+    %   iterativeTargetDetection when targets are mixed with a background.
     %
-    %   SCORES = spectralSimilarity(...,Method="gsam",Clutter=C) whitens
-    %   the samples and targets using the covariance of the rows in C.
-    %   Method="ace" first subtracts the clutter mean from both. Supply at
-    %   least two clutter spectra. Method="sam" uses only X and TARGETS.
+    %   Inputs:
+    %       X       - spectra (rows = spectra)
+    %       TARGETS - target spectra on the same variables
     %
-    %   SCORES = spectralSimilarity(...,Regularization=R) uses a diagonal
-    %   ridge of R times the largest clutter covariance eigenvalue. The
-    %   default R is 0.01. R=0 requires full-rank covariance. For constant
-    %   clutter and R>0 the whitening weights are isotropic.
+    %   Options:
+    %       Method         - "sam" (default), "gsam" (whiten X and TARGETS with
+    %                        the clutter covariance first) or "ace" (also
+    %                        subtract the clutter mean: adaptive cosine estimator)
+    %       Clutter        - background spectra, at least two rows; required
+    %                        for "gsam" and "ace"
+    %       Regularization - ridge added to the clutter covariance, as a
+    %                        fraction of its largest eigenvalue (0.01; 0
+    %                        needs full-rank clutter)
     %
-    %   [SCORES,DETAILS] = spectralSimilarity(...) identifies zero-norm
-    %   samples and targets after centering. Their cosine is undefined
-    %   and their entries in SCORES are NaN. Finite scores range from
-    %   -1 for opposite directions to 1 for parallel directions.
+    %   Second output DETAILS (struct): Method, Center (subtracted clutter
+    %   mean), UndefinedSamples, UndefinedTargets (zero-norm spectra, whose
+    %   scores are NaN).
     %
-    %   See also patworks.metrics.spectralDistance,
-    %       patworks.preprocessing.GLSW
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       sam = patworks.detection.spectralSimilarity(test.X, mean(cal.X, 1));
+    %       gsam = patworks.detection.spectralSimilarity(test.X, mean(cal.X, 1), Method="gsam", Clutter=cal.X);
+    %       disp([min(sam) min(gsam)])
+    %
+    %   See also patworks.metrics.spectralDistance, patworks.preprocessing.GLSW,
+    %   patworks.detection.iterativeTargetDetection
     arguments
         X
         targets

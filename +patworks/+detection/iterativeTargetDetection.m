@@ -1,28 +1,68 @@
 function result = iterativeTargetDetection(X,targets,options)
-%iterativeTargetDetection - Screen a reflectance image for known spectra
-%   R = patworks.detection.iterativeTargetDetection(X,S) estimates target
-%   contributions by jointly fitting the rows of S and an image-specific
-%   clutter basis. X is pixels by bands or height by width by bands. S is
-%   targets by bands on the same spectral axis. Rows are L1-normalized.
-%
-%   R = patworks.detection.iterativeTargetDetection(X,S,Mask=ROI) fits and
-%   scores the indicated pixels. Rows in R follow MATLAB linear indexing.
-%   R.Classifications has one column per target. R.PixelClass combines
-%   target decisions, giving unexplained spectral residuals precedence.
-%
-%   R = patworks.detection.iterativeTargetDetection(...,XAxis=A,XAxisUnits=U)
-%   records the ordered band coordinates and units of X and S. Supply
-%   the same coordinates when applying R.Model to a new acquisition.
-%
-%   ClutterComponents selects the uncentered PCA dimension. Method is
-%   "els-gls" or "els". MaxCondition bounds the residual covariance
-%   condition number for GLS. LowThreshold and HighThreshold are in
-%   clutter standard deviations. QConfidence sets the residual limit.
-%   See docs/TARGET_DETECTION.md for assumptions and output definitions.
-%
-%   See also patworks.detection.applyTargetDetection,
-%       patworks.detection.spectralSimilarity,
-%       patworks.plotting.plotTargetDetection
+    %iterativeTargetDetection - Find known materials in a spectral image (target detection)
+    %   R = patworks.detection.iterativeTargetDetection(X, S) fits every target
+    %   spectrum in S together with a background (clutter) basis learned from
+    %   the image X itself, and labels each pixel "detected", "possible",
+    %   "no-call" (a residual the model cannot explain) or "clutter". Pixels
+    %   that look like targets leave the background and the fit is repeated
+    %   until the background is stable. Use it to screen an image for known
+    %   materials; use applyTargetDetection to score a new image with the
+    %   fitted R.Model, and spectralSimilarity for a single SAM/ACE score per
+    %   spectrum and target.
+    %
+    %   Inputs:
+    %       X - pixels-by-bands matrix or height-by-width-by-bands cube
+    %       S - targets-by-bands reference spectra on the same bands and in
+    %           the same units as X; every row is L1-normalized, like X
+    %
+    %   Options:
+    %       TargetNames       - one distinct name per target ("Target 1", ...)
+    %       ClutterComponents - number of background directions K (1); extra
+    %                           components can absorb target signal
+    %       LowThreshold, HighThreshold - one-sided score limits in clutter
+    %                           SDs for "possible" (2.5) and "detected" (5)
+    %       QConfidence       - quantile of the residual (Q) limit (0.999)
+    %       Method            - "els-gls" (default; weight bands by the
+    %                           residual clutter covariance) or "els"
+    %       MaxCondition      - largest condition number of that covariance
+    %                           (10; 1 gives equal weights)
+    %       MaxIterations     - maximum clutter-removal passes (10)
+    %       Mask              - logical pixel mask; only these pixels are fitted
+    %                           and scored ([] = all)
+    %       XAxis, XAxisUnits - band coordinates and units, recorded in the
+    %                           model and checked by applyTargetDetection
+    %
+    %   Result (struct; one row per pixel in MATLAB linear order):
+    %       Classifications - pixels-by-targets labels
+    %       PixelClass      - combined label; "no-call" overrides detections
+    %       Scores          - standardized target coefficients (clutter SDs)
+    %       Contributions   - nonnegative coefficients of the L1-normalized
+    %                         targets (not mass fractions)
+    %       QResiduals, QLimit - weighted squared residual and its limit
+    %       Model           - fitted detector for applyTargetDetection
+    %       ImageSize, TargetNames, ClutterMask, ModelClutterMask, History,
+    %       Converged, StopReason, FinalRefit, DecisionMode, Settings
+    %
+    %   Notes:
+    %       Thresholds are screening settings; check false alarms on separate
+    %       blank acquisitions before you trust them. Excluded pixels are
+    %       labelled "excluded" with NaN diagnostics.
+    %       Gallagher and Watson; Forland, Gallagher and Johnson (2025), J.
+    %       Appl. Remote Sens. Guide: docs/TARGET_DETECTION.md.
+    %
+    %   Example:
+    %       rng(0); x = linspace(0, 1, 60);
+    %       target = exp(-((x - 0.4)/0.05).^2);
+    %       cube = reshape(1 + 0.3*x, 1, 1, []) .* (0.8 + 0.4*rand(20, 20)) + 0.002*randn(20, 20, 60);
+    %       cube(5:8, 5:8, :) = cube(5:8, 5:8, :) + 0.3*reshape(target, 1, 1, []);
+    %       r = patworks.detection.iterativeTargetDetection(cube, target, TargetNames="A");
+    %       fprintf("%d pixels detected (16 planted), stop: %s\n", nnz(r.PixelClass == "detected"), r.StopReason);
+    %       fig = patworks.plotting.plotTargetDetection(r, Visible="off");
+    %       close(fig);
+    %
+    %   See also patworks.detection.applyTargetDetection,
+    %   patworks.detection.scoreTargetTiles, patworks.detection.spectralSimilarity,
+    %   patworks.plotting.plotTargetDetection
     arguments
         X {mustBeNumeric,mustBeNonempty,mustBeReal}
         targets

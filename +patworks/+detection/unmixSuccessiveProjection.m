@@ -1,9 +1,45 @@
 function result=unmixSuccessiveProjection(cube,count,opts)
-%unmixSuccessiveProjection - Extract endmember pixels and estimate fractions.
-%   R = unmixSuccessiveProjection(CUBE,K) selects linearly independent
-%   spectra by maximum orthogonal residual, then solves least squares on
-%   the abundance simplex. Mask excludes pixels. Fractions assume linear
-%   mixing and representative pure pixels. Residual norms retain data units.
+    %unmixSuccessiveProjection - Find pure pixels in an image and each pixel's fractions
+    %   R = patworks.detection.unmixSuccessiveProjection(CUBE, K) picks K
+    %   endmember pixels by the successive projection algorithm (each new pick
+    %   is the pixel farthest from the span of those already chosen), then
+    %   estimates for every pixel the fractions of the K endmembers
+    %   (nonnegative, summing to one). Use it when the image contains pure
+    %   pixels of each material but you have no reference library; use
+    %   iterativeTargetDetection when you do.
+    %
+    %   Inputs:
+    %       CUBE - height-by-width-by-bands image
+    %       K    - number of endmembers
+    %
+    %   Options:
+    %       Mask          - height-by-width logical mask of pixels to use
+    %                       ([] = all); other pixels get NaN
+    %       MaxIterations - iterations of the fraction solver, K >= 3 (500)
+    %       Tolerance     - convergence tolerance of the fractions (1e-8)
+    %       TileSize      - pixels processed at a time, to bound memory (8192)
+    %
+    %   Result (struct):
+    %       Endmembers   - K-by-bands spectra of the chosen pixels
+    %       PixelIndices - linear indices of those pixels
+    %       Abundances   - height-by-width-by-K fractions
+    %       Residual     - height-by-width norm of the misfit (data units)
+    %       Converged, Iterations - solver status
+    %
+    %   Notes:
+    %       Assumes linear mixing and at least one pure pixel per material;
+    %       noisy or saturated pixels are easily picked as endmembers.
+    %
+    %   Example:
+    %       rng(3); x = linspace(0, 1, 40);
+    %       E = [exp(-((x - 0.2)/0.1).^2); exp(-((x - 0.5)/0.1).^2); exp(-((x - 0.8)/0.1).^2)];
+    %       A = rand(400, 3); A = A./sum(A, 2); A(1:3, :) = eye(3);
+    %       cube = reshape(A*E, 20, 20, 40);
+    %       R = patworks.detection.unmixSuccessiveProjection(cube, 3);
+    %       disp(sort(R.PixelIndices).'), disp(max(R.Residual, [], "all"))
+    %
+    %   See also patworks.detection.iterativeTargetDetection,
+    %   patworks.decomposition.MCR
     arguments
         cube {mustBeNumeric,mustBeReal,mustBeNonempty}
         count (1,1) double {mustBeInteger,mustBePositive}

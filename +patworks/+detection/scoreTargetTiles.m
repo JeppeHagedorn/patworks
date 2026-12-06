@@ -1,8 +1,41 @@
 function out=scoreTargetTiles(model,cube,opts)
-%scoreTargetTiles - Score a calibrated ITD model in bounded image strips.
-%   R = scoreTargetTiles(M,CUBE,TileHeight=32) returns spatial maps.
-%   Sink=@(rows,tile)writeTile(rows,tile) delivers strips progressively
-%   and returns an empty structure. The model stays fixed across strips.
+    %scoreTargetTiles - Score a large spectral image strip by strip with a fitted detector
+    %   R = patworks.detection.scoreTargetTiles(MODEL, CUBE) applies a fitted
+    %   target detector (applyTargetDetection) to horizontal strips of CUBE
+    %   and returns the results as height-by-width maps. With Sink=F it hands
+    %   each strip to F instead and keeps nothing in memory. Use it when the
+    %   image is too large to score at once; the model is the same for every
+    %   strip, so the result equals applyTargetDetection on the whole image.
+    %
+    %   Inputs:
+    %       MODEL - the Model field of an iterativeTargetDetection result (or
+    %               the complete result)
+    %       CUBE  - height-by-width-by-bands image on the same bands as the fit
+    %
+    %   Options:
+    %       TileHeight        - image rows per strip (32)
+    %       Sink              - @(rows, tile) callback receiving the row
+    %                           indices and a struct of strip maps; R is then
+    %                           an empty struct ([] = collect all maps in R)
+    %       Mask              - height-by-width logical mask of pixels to score
+    %       XAxis, XAxisUnits - band coordinates and units checked against the
+    %                           model (as in applyTargetDetection)
+    %
+    %   Result (struct, without Sink): height-by-width(-by-targets) maps
+    %   PixelClass, Classifications, Contributions, Scores, QResiduals,
+    %   ClutterMask, plus TargetNames and QLimit.
+    %
+    %   Example:
+    %       rng(0); x = linspace(0, 1, 60);
+    %       target = exp(-((x - 0.4)/0.05).^2);
+    %       cube = reshape(1 + 0.3*x, 1, 1, []) .* (0.8 + 0.4*rand(40, 20)) + 0.002*randn(40, 20, 60);
+    %       cube(5:8, 5:8, :) = cube(5:8, 5:8, :) + 0.3*reshape(target, 1, 1, []);
+    %       fitted = patworks.detection.iterativeTargetDetection(cube, target);
+    %       R = patworks.detection.scoreTargetTiles(fitted.Model, cube, TileHeight=10);
+    %       disp(size(R.Scores)), disp(nnz(R.PixelClass == "detected"))
+    %
+    %   See also patworks.detection.applyTargetDetection,
+    %   patworks.detection.iterativeTargetDetection
     arguments
         model (1,1) struct
         cube {mustBeNumeric,mustBeReal,mustBeNonempty}

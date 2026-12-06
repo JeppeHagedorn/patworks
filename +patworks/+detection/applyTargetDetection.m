@@ -1,22 +1,45 @@
 function result = applyTargetDetection(calibration,X,options)
-    %applyTargetDetection - Apply a fitted ITD model to new spectra
-    %   R = applyTargetDetection(CALIBRATION,X) scores a spectral matrix
-    %   or height-by-width-by-bands cube with the final clutter geometry,
-    %   target library, score scales and limits from iterativeTargetDetection.
-    %   CALIBRATION can be a complete scene result or its versioned Model.
+    %applyTargetDetection - Score a new spectral image with a fitted target detector
+    %   R = patworks.detection.applyTargetDetection(MODEL, X) scores the
+    %   spectra or image X in one pass with the background basis, target
+    %   library, score scales and limits fitted by iterativeTargetDetection;
+    %   nothing is refitted. Use it to apply a detector calibrated on earlier
+    %   scenes to a new acquisition; use iterativeTargetDetection to fit one.
     %
-    %   R = applyTargetDetection(...,XAxis=A,XAxisUnits=U) checks the
-    %   coordinates and units recorded at fit. Supply both for a model
-    %   fitted with an axis. A model fitted without coordinates accepts
-    %   spectra in the original band order and checks their band count.
+    %   Inputs:
+    %       MODEL - the Model field of an iterativeTargetDetection result, or a
+    %               complete (also earlier saved) result
+    %       X     - pixels-by-bands matrix or height-by-width-by-bands cube on
+    %               the same bands as the fit
     %
-    %   R = applyTargetDetection(...,Mask=ROI) scores the included pixels.
-    %   Excluded rows retain their positions and carry NaN diagnostics.
-    %   Each decision uses the calibrated model in a single pass. A high
-    %   residual overrides all target calls. R.DecisionMode is "calibrated".
+    %   Options:
+    %       XAxis, XAxisUnits - band coordinates and units; must equal those
+    %                           given at fit (omit both if none were given)
+    %       Mask              - logical pixel mask; excluded pixels keep their
+    %                           rows, are labelled "excluded" and carry NaN
+    %
+    %   Result (struct): Classifications, PixelClass, Scores, Contributions,
+    %   QResiduals, QLimit, ClutterMask, ImageSize, TargetNames, as in
+    %   iterativeTargetDetection; DecisionMode is "calibrated".
+    %
+    %   Notes:
+    %       A changed, shifted or reversed axis or different units are an
+    %       error. Without a recorded axis only the band count is checked.
+    %       Guide: docs/TARGET_DETECTION.md.
+    %
+    %   Example:
+    %       rng(0); x = linspace(0, 1, 60);
+    %       target = exp(-((x - 0.4)/0.05).^2);
+    %       scene = @() reshape(1 + 0.3*x, 1, 1, []) .* (0.8 + 0.4*rand(20, 20)) + 0.002*randn(20, 20, 60);
+    %       cube = scene();
+    %       cube(5:8, 5:8, :) = cube(5:8, 5:8, :) + 0.3*reshape(target, 1, 1, []);
+    %       fitted = patworks.detection.iterativeTargetDetection(cube, target, XAxis=1000 + 10*(0:59), XAxisUnits="nm");
+    %       newCube = scene();
+    %       r = patworks.detection.applyTargetDetection(fitted.Model, newCube, XAxis=1000 + 10*(0:59), XAxisUnits="nm");
+    %       disp(groupcounts(r.PixelClass))
     %
     %   See also patworks.detection.iterativeTargetDetection,
-    %       patworks.plotting.plotTargetDetection
+    %   patworks.detection.scoreTargetTiles, patworks.plotting.plotTargetDetection
     arguments
         calibration (1,1) struct
         X {mustBeNumeric,mustBeNonempty,mustBeReal}

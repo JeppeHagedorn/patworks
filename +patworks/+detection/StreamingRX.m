@@ -1,9 +1,50 @@
 classdef StreamingRX
-    %StreamingRX - Score line-scan images with exponentially moving RX.
-    %   [MAP,STATE] = STATE.score(CUBE) accepts height-by-width-by-bands
-    %   strips or one pixels-by-bands line. Retain STATE for the next strip.
-    %   Scores are Mahalanobis distances to the preceding background.
-    %   Warm-up lines return NaN. A fresh object starts a new acquisition.
+    %StreamingRX - Flag unusual pixels in a line-scan image as the lines arrive (RX)
+    %   RX = patworks.detection.StreamingRX() creates a detector;
+    %   [MAP, RX] = score(RX, LINES) returns, for every pixel, the Mahalanobis
+    %   distance of its spectrum to the background seen in the preceding lines
+    %   (Reed-Xiaoli, RX), and the updated detector to pass with the next
+    %   lines. The background mean and covariance follow the stream as an
+    %   exponentially weighted average. Use it to flag anything unusual when no
+    %   target spectrum is known; use iterativeTargetDetection for known targets.
+    %
+    %   Inputs of score:
+    %       LINES - height-by-width-by-bands strip (lines are rows), or one
+    %               pixels-by-bands line; at least two pixels per line
+    %
+    %   Options:
+    %       NumProjections - spectra are reduced to this many sparse random
+    %                        projections before the distance (8; all bands if
+    %                        there are fewer)
+    %       WarmupLines    - lines used only to learn the background; their
+    %                        scores are NaN (10)
+    %       Momentum       - weight of each new line in the running mean and
+    %                        covariance, in (0,1] (0.1)
+    %       UpdateLimit    - pixels above this distance are left out of the
+    %                        background update (Inf = use all)
+    %       Ridge          - added to the covariance diagonal (1e-6, absolute)
+    %       Seed           - seed of the random projection (380)
+    %
+    %   Properties: Mean, Covariance (projected background), Projection,
+    %   LinesSeen, and the options above.
+    %
+    %   Notes:
+    %       MAP holds distances, not squared distances. The projection is fixed
+    %       at the first call; a different band count later is an error. Create
+    %       a new detector for a new acquisition.
+    %
+    %   Example:
+    %       rng(2); lines = randn(30, 40, 20);
+    %       lines(20, 10, :) = lines(20, 10, :) + 5;
+    %       rx = patworks.detection.StreamingRX(WarmupLines=5, UpdateLimit=6);
+    %       [map, rx] = score(rx, lines(1:15, :, :));
+    %       [map2, rx] = score(rx, lines(16:end, :, :));
+    %       [~, where] = max(map2(:));
+    %       [row, column] = ind2sub(size(map2), where);
+    %       fprintf("Largest distance at line %d, pixel %d\n", 15 + row, column);
+    %
+    %   See also patworks.detection.iterativeTargetDetection,
+    %   patworks.detection.spectralSimilarity
     properties (SetAccess=private)
         NumProjections
         Momentum
@@ -31,6 +72,7 @@ classdef StreamingRX
             obj.UpdateLimit=opts.UpdateLimit;
         end
         function [map,obj]=score(obj,cube)
+            %score - Distances of the pixels in CUBE; returns the updated detector
             validateattributes(cube,{'numeric'},{'real','finite','nonempty','nonsparse'});
             if ismatrix(cube), cube=reshape(cube,1,size(cube,1),size(cube,2)); end
             if ndims(cube)>3 || size(cube,2)<2, error('patworks:image:Line','Supply at least two pixels per line.'); end

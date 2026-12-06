@@ -1,16 +1,54 @@
 function model = fitNetAnalyteSignal(reference,background,options)
-    %fitNetAnalyteSignal - Fit a net analyte direction from reference and blanks
-    %   M = patworks.detection.fitNetAnalyteSignal(R,B) projects the mean
-    %   analyte-bearing reference spectrum away from the uncentered span
-    %   of the background spectra. Rows are spectra, columns are channels.
-    %   The mean reference has unit response on the resulting signal scale.
+    %fitNetAnalyteSignal - Fit a net analyte signal (NAS) detector from references and blanks
+    %   M = patworks.detection.fitNetAnalyteSignal(R, B) removes from the mean
+    %   reference spectrum R everything that the blank (background) spectra B
+    %   can explain, and keeps the remaining net analyte direction. Its scale
+    %   is set so that the mean reference gives a signal of 1. Score new
+    %   spectra with applyNetAnalyteSignal. Use it when you have spectra of
+    %   the analyte and of analyte-free backgrounds but no concentration
+    %   series; use PLS when you have a calibration set with reference values.
     %
-    %   EvaluationBlanks=E estimates the NAS-SE denominator from spectra
-    %   reserved independently of B. NumBackgroundComponents=K truncates
-    %   the fitted SVD to K directions. The default uses numerical rank.
-    %   Metadata describes the common wavelength grid of all three inputs.
+    %   Inputs:
+    %       R - spectra containing the analyte (rows = spectra)
+    %       B - background (blank) spectra on the same variables; their
+    %           uncentered span is projected out
     %
-    %   See also patworks.detection.applyNetAnalyteSignal
+    %   Options:
+    %       EvaluationBlanks        - blank spectra kept apart from B, used to
+    %                                 estimate the signal noise (BlankRMS) and
+    %                                 hence SignalToError ([] = not available)
+    %       NumBackgroundComponents - number of background directions K
+    %                                 ([] = the numerical rank of B)
+    %       Metadata                - struct with XAxis or FeatureNames; records
+    %                                 the variable identities, checked when
+    %                                 applying (struct())
+    %
+    %   Result (struct M):
+    %       Coefficients         - P-by-1 vector; signal = X*Coefficients
+    %       NetReferenceSpectrum - the net analyte part of the mean reference
+    %       ReferenceNetFraction - norm of that part relative to the reference
+    %                              (small = analyte hidden by the background)
+    %       BackgroundBasis, BackgroundRank, BackgroundNumericalRank
+    %       BlankRMS, EvaluationBlankScores, SignalToErrorStatus
+    %       ReferenceSpectrum, NumFeatures, FeatureSchema, Kind, Version
+    %
+    %   Notes:
+    %       The background is not centred: an offset common to all blanks is
+    %       part of the background. Guide: docs/TARGET_DETECTION.md.
+    %
+    %   Example:
+    %       rng(1); x = linspace(0, 1, 50);
+    %       background = [ones(1, 50); x; x.^2];
+    %       analyte = exp(-((x - 0.5)/0.08).^2);
+    %       blanks = rand(20, 3)*background;
+    %       references = analyte + rand(5, 3)*background;
+    %       holdout = rand(10, 3)*background + 1e-3*randn(10, 50);
+    %       M = patworks.detection.fitNetAnalyteSignal(references, blanks, EvaluationBlanks=holdout);
+    %       R = patworks.detection.applyNetAnalyteSignal(M, 0.2*analyte + rand(4, 3)*background);
+    %       disp([R.Signal R.SignalToError])
+    %
+    %   See also patworks.detection.applyNetAnalyteSignal,
+    %   patworks.detection.spectralSimilarity, patworks.regression.PLS
     arguments
         reference
         background
