@@ -1,7 +1,7 @@
 # PATworks public API consistency audit (main @ fcd7ae0, 6 Dec 2026)
 
 Scope: 321 public `.m` files under `+patworks` (excluding `+internal`). Parsed
-with `/tmp/claude-0/s/912688473692/scratchpad/parse.py` → `api.json`:
+with a small parser script (not committed):
 2,014 `arguments` entries (name-value options with default and validator),
 1,409 error-ID literals, 1,419 class properties. Call-site counts come from
 `count.py`/grep over `tests/ examples/ docs/ skills/`; they are single-line
