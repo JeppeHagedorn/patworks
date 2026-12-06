@@ -36,8 +36,6 @@ classdef VSN < patworks.Transformer
     %       The weights are learned from the calibration spectra; fit VSN
     %       inside the training folds (Pipeline). Fitting takes longer than
     %       SNV; reduce NumCouples and NumIterations for quick trials.
-    %       RandomState= (option and property) is a deprecated alias of Seed.
-    %       Tolerance (option and property) is a deprecated alias of ResidualTolerance.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -76,18 +74,14 @@ classdef VSN < patworks.Transformer
             arguments
                 options.NumParameters = 2
                 options.ResidualTolerance = "auto"
-                options.Tolerance   % deprecated alias of ResidualTolerance
                 options.NumCouples = "auto"
                 options.NumIterations = "auto"
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
                 options.BatchSize (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 64
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 128
                 options.ZeroScale {mustBeTextScalar, mustBeMember(options.ZeroScale, ["error", "zero"])} = "error"
             end
-            options = patworks.internal.deprecatedOption(options, "Tolerance", "ResidualTolerance", "patworks.preprocessing.VSN", "auto");
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.preprocessing.VSN", 2300);
             obj.NumParameters = validatedSetting(options.NumParameters, "NumParameters", true);
             obj.ResidualTolerance = validatedSetting(options.ResidualTolerance, "ResidualTolerance", false);
             obj.NumCouples = validatedSetting(options.NumCouples, "NumCouples", true);
@@ -148,36 +142,6 @@ classdef VSN < patworks.Transformer
                      'baseline removal. Use ZeroScale="zero" to map them to zeros.'], ...
                     nnz(d.Action == "reject"));
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        RandomState % deprecated: use Seed
-    end
-
-    methods
-        function value = get.RandomState(obj)
-            value = obj.Seed;
-        end
-
-        function obj = set.RandomState(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Seed = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Tolerance % deprecated: use ResidualTolerance
-    end
-
-    methods
-        function value = get.Tolerance(obj)
-            value = obj.ResidualTolerance;
-        end
-
-        function obj = set.Tolerance(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.ResidualTolerance = value;
         end
     end
 end

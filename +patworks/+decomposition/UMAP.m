@@ -39,8 +39,6 @@ classdef UMAP < patworks.Transformer
     %       another Seed can move clusters while keeping members
     %       together. Fit inside each training fold if used in a Pipeline.
     %       Guide: docs/MODELS.md (explore).
-    %       RandomState= (option and property) is a deprecated alias of Seed.
-    %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
     %       MaxEpochs= (option and property) is a deprecated alias of
     %       MaxIterations, the name every iterative PATworks model uses.
     %
@@ -103,12 +101,10 @@ classdef UMAP < patworks.Transformer
                 options.Initialization {mustBeTextScalar, mustBeMember(options.Initialization, ["spectral", "random"])} = "spectral"
                 options.Standardize (1,1) {mustBeA(options.Standardize, 'logical')} = false
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
                 options.BlockSize (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 128
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.UMAP", 0);
             options = patworks.internal.deprecatedOption(options, "MaxEpochs", "MaxIterations", "patworks.decomposition.UMAP", 300);
             if options.MinDist > options.Spread
                 error('patworks:decomposition:InvalidMinDist', ...
@@ -280,36 +276,6 @@ classdef UMAP < patworks.Transformer
                     obj.TransformEpochs, obj.LearningRate / 4, ...
                     obj.NegativeSampleRate, obj.RepulsionStrength, stream, false);
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        RandomState % deprecated: use Seed
-    end
-
-    methods
-        function value = get.RandomState(obj)
-            value = obj.Seed;
-        end
-
-        function obj = set.RandomState(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Seed = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        ConvergenceStatus % deprecated: use TerminationReason
-    end
-
-    methods
-        function value = get.ConvergenceStatus(obj)
-            value = obj.TerminationReason;
-        end
-
-        function obj = set.ConvergenceStatus(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.TerminationReason = value;
         end
     end
 

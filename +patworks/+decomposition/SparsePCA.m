@@ -41,8 +41,6 @@ classdef SparsePCA < patworks.Transformer
     %   Notes:
     %       Sparse loadings are not orthogonal and the scores correlate; T²
     %       uses their full covariance.
-    %       Iterations (property) is a deprecated alias of NumIterations.
-    %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -284,36 +282,6 @@ classdef SparsePCA < patworks.Transformer
             scores = patworks.regression.internal.linearPredict( ...
                 (X - obj.Mean) ./ obj.XScale, obj.Projection, ...
                 zeros(1, obj.NumComponentsFitted), obj.NJobs);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Iterations % deprecated: use NumIterations
-    end
-
-    methods
-        function value = get.Iterations(obj)
-            value = obj.NumIterations;
-        end
-
-        function obj = set.Iterations(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumIterations = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        ConvergenceStatus % deprecated: use TerminationReason
-    end
-
-    methods
-        function value = get.ConvergenceStatus(obj)
-            value = obj.TerminationReason;
-        end
-
-        function obj = set.ConvergenceStatus(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.TerminationReason = value;
         end
     end
 end

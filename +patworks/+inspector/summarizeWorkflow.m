@@ -45,7 +45,6 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     %       patworks:inspector:TriageFailed entry; no error is raised.
     %       ToolboxVersion is read from the installed toolbox (Contents.m). The metrics in S.Performance.Calibration are
     %       in-sample. Guide: docs/REPORTS.md.
-    %       CVResult= is a deprecated alias of CrossValidation= (warns once per session).
     %       XAxis= and XAxisUnits= are deprecated aliases of Axis= and
     %       AxisUnits= (warn once per session).
     %
@@ -66,7 +65,6 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
         options.XTest = []
         options.YTest = []
         options.CrossValidation = []
-        options.CVResult   % deprecated alias of CrossValidation
         options.Groups = []
         options.SampleIDs = []
         options.TestSampleIDs = []
@@ -79,7 +77,6 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
         options.Metadata (1,1) struct = struct()
         options.PrettyJSON (1,1) logical = true
     end
-    options = patworks.internal.deprecatedOption(options, "CVResult", "CrossValidation", "patworks.inspector.summarizeWorkflow", []);
     options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.summarizeWorkflow", []);
     options = patworks.internal.deprecatedOption(options, "XAxisUnits", "AxisUnits", "patworks.inspector.summarizeWorkflow", "");
     if ~isempty(options.CrossValidation) && ~isstruct(options.CrossValidation)

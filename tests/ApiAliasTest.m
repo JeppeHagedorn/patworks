@@ -1,18 +1,26 @@
 classdef ApiAliasTest < matlab.unittest.TestCase
-    %ApiAliasTest - Deprecated option and property names keep working (0.19, 0.20)
-    %   Every renamed option still accepts its old name: the old name gives
-    %   the same result as the new one, warns patworks:deprecated:<Old>
-    %   exactly once per session, and errors with
+    %ApiAliasTest - Deprecated names of 0.20 keep working; those of 0.19 are gone
+    %   Every option renamed in 0.20 still accepts its old name: the old
+    %   name gives the same result as the new one, warns
+    %   patworks:deprecated:<Old> exactly once per session, and errors with
     %   patworks:arguments:AliasConflict when both names are given with
-    %   different values. Old fitted-property names read the new values
-    %   without a warning. Cases whose function needs real work after the
-    %   options are resolved (reports, toolbox bridges) check the warning by
-    %   turning it into an error, which is raised before any work starts.
-    %   Data are tiny so the class runs in seconds.
+    %   different values. Old property names read the new values without a
+    %   warning. Cases whose function needs real work after the options are
+    %   resolved (reports, toolbox bridges) check the warning by turning it
+    %   into an error, which is raised before any work starts.
+    %
+    %   The names that 0.19 deprecated were removed in 0.20. For a sample of
+    %   them (options, option-and-property pairs, a plot target, hidden
+    %   fitted-property aliases) the tests check that the old option name is
+    %   rejected before any PATworks code runs while the same call with the
+    %   new name runs, and that the old property no longer exists. Data are
+    %   tiny so the class runs in seconds.
 
     properties (TestParameter)
         OptionCase = ApiAliasTest.optionCases()
         PropertyCase = ApiAliasTest.propertyCases()
+        RemovedOptionCase = ApiAliasTest.removedOptionCases()
+        RemovedPropertyCase = ApiAliasTest.removedPropertyCases()
     end
 
     methods (TestMethodSetup)
@@ -109,14 +117,57 @@ classdef ApiAliasTest < matlab.unittest.TestCase
             testCase.verifyEqual(scaler.Dimension, "samples");
         end
 
-        function copyIsDeprecatedWithoutReplacement(testCase)
-            plain = patworks.regression.PLS(NumComponents=2);
-            copied = testCase.verifyWarning(@() patworks.regression.PLS(NumComponents=2, ...
-                Copy=true), 'patworks:deprecated:Copy');
-            testCase.verifyEqual(copied.NumComponents, plain.NumComponents);
-            testCase.verifyWarningFree(@() patworks.regression.PLS(NumComponents=2));
-            testCase.verifyWarning(@() patworks.classification.PLSDA(Copy=true), ...
-                'patworks:deprecated:Copy');
+        function removedOptionNameIsRejected(testCase, RemovedOptionCase)
+            % The names 0.19 deprecated are no longer declared, so MATLAB's
+            % own argument check rejects them before any PATworks code runs.
+            % The control call differs only in the name (or leaves the option
+            % out), so the error can only come from the removed name.
+            c = RemovedOptionCase;
+            if strlength(c.ControlError) == 0
+                c.Call(c.NewArguments);
+            else
+                testCase.verifyError(@() c.Call(c.NewArguments), char(c.ControlError));
+            end
+            id = char("patworks:deprecated:" + c.Old);
+            state = warning('error', id);   % an alias that still warned would throw this
+            restore = onCleanup(@() warning(state));
+            problem = [];
+            try
+                c.Call(c.OldArguments);
+            catch problem
+            end
+            clear restore
+            testCase.assertNotEmpty(problem, c.Old + " is still accepted.");
+            testCase.verifyFalse(startsWith(string(problem.identifier), "patworks:"), ...
+                c.Old + " reached PATworks code: " + string(problem.identifier));
+        end
+
+        function removedPropertyNameIsGone(testCase, RemovedPropertyCase)
+            c = RemovedPropertyCase;
+            object = c.Make();
+            classInfo = metaclass(object);
+            names = string({classInfo.PropertyList.Name});
+            testCase.verifyFalse(any(names == c.Old), c.Old + " is still a property.");
+            if strlength(c.New) > 0
+                testCase.verifyTrue(any(names == c.New), c.New + " is missing.");
+            end
+        end
+
+        function pqnKeepsItsStoredReferenceSpectrum(testCase)
+            % Only the option name ReferenceSpectrum= was removed.
+            step = patworks.preprocessing.PQN(Reference=[1 2 3 4]);
+            testCase.verifyEqual(step.ReferenceSpectrum, [1 2 3 4]);
+        end
+
+        function resultsKeepTheirOldFieldNames(testCase)
+            % Result fields are not options: the kernel test still reports
+            % Bandwidth next to KernelScale, and predict still reports Alpha.
+            [X, ~] = ApiAliasTest.data();
+            result = patworks.monitoring.kernelTwoSampleTest(X(1:4, :), X(5:8, :), KernelScale=2);
+            testCase.verifyEqual(result.Bandwidth, result.KernelScale);
+            [~, details] = ApiAliasTest.surfaceInterval({'Confidence', 0.9});
+            testCase.verifyEqual(details.Alpha, 0.1, AbsTol=1e-12);
+            testCase.verifyEqual(details.Confidence, 0.9, AbsTol=1e-12);
         end
 
         function silentSynonymsNeedNoWarning(testCase)
@@ -172,39 +223,6 @@ classdef ApiAliasTest < matlab.unittest.TestCase
             R = [y - mean(y), X(:, 1) - mean(X(:, 1))];
             cases = struct();
 
-            % ---- RandomState -> Seed (classes): the stored seed
-            seeded = {
-                'PCA', @(a) patworks.decomposition.PCA(a{:})
-                'RobustPCA', @(a) patworks.decomposition.RobustPCA(a{:})
-                'MCR', @(a) patworks.decomposition.MCR(a{:})
-                'TSNE', @(a) patworks.decomposition.TSNE(a{:})
-                'UMAP', @(a) patworks.decomposition.UMAP(a{:})
-                'RobustPLS', @(a) patworks.regression.RobustPLS(a{:})
-                'VSN', @(a) patworks.preprocessing.VSN(a{:})
-                'AddNoise', @(a) patworks.augmentation.AddNoise(a{:})
-                'BaselineShift', @(a) patworks.augmentation.BaselineShift(a{:})
-                'FractionalShift', @(a) patworks.augmentation.FractionalShift(a{:})
-                'GaussianBroadening', @(a) patworks.augmentation.GaussianBroadening(a{:})
-                'IndexShift', @(a) patworks.augmentation.IndexShift(a{:})
-                'ScatterShift', @(a) patworks.augmentation.ScatterShift(a{:})
-                'SpectrumScale', @(a) patworks.augmentation.SpectrumScale(a{:})};
-            for k = 1:size(seeded, 1)
-                cases.([seeded{k, 1} '_RandomState']) = ApiAliasTest.option( ...
-                    seeded{k, 2}, "RandomState", "Seed", 3, 5, @(o) o.Seed);
-            end
-            cases.AddNoise_RandomStateResult = ApiAliasTest.option( ...
-                @(a) fitTransform(patworks.augmentation.AddNoise(a{:}, Scale=0.1), X), ...
-                "RandomState", "Seed", 3, 5, @(Z) Z);
-            cases.bootstrapPLS_RandomState = ApiAliasTest.option( ...
-                @(a) patworks.modelSelection.bootstrapPLS(patworks.regression.PLS(NumComponents=1), ...
-                X, y, a{:}, NumBootstraps=50, NJobs=1), "RandomState", "Seed", 3, 5, ...
-                @(r) r.RegressionCoefficients.Lower);
-            cases.bootstrapPCA_RandomState = ApiAliasTest.option( ...
-                @(a) patworks.modelSelection.bootstrapPCA(patworks.decomposition.PCA(NumComponents=1), ...
-                X, a{:}, NumBootstraps=50, NJobs=1), "RandomState", "Seed", 3, 5, ...
-                @(r) r.Loadings.Lower);
-
-            % ---- preprocessing
             % ---- XAxis -> Axis (0.20): the spectral-axis steps
             axisSteps = {
                 'RangeSelector', @(a) patworks.preprocessing.RangeSelector(a{:})
@@ -220,204 +238,8 @@ classdef ApiAliasTest < matlab.unittest.TestCase
             cases.RangeSelector_XAxisResult = ApiAliasTest.option( ...
                 @(a) fitTransform(patworks.preprocessing.RangeSelector(a{:}, Start=15, End=35), X), ...
                 "XAxis", "Axis", [10 20 30 40], [40 30 20 10], @(Z) Z);
-            cases.BlockScaler_Groups = ApiAliasTest.option(@(a) fitTransform(patworks.preprocessing.BlockScaler(a{:}), X), ...
-                "Groups", "VariableGroups", [1 1 2 2], [1 2 1 2], @(Z) Z);
-            cases.AsLS_Penalty = ApiAliasTest.option(@(a) patworks.preprocessing.AsLS(a{:}), ...
-                "Penalty", "Asymmetry", 0.02, 0.05, @(o) o.Asymmetry);
-            cases.ArPLS_Ratio = ApiAliasTest.option(@(a) patworks.preprocessing.ArPLS(a{:}), ...
-                "Ratio", "Tolerance", 0.02, 0.05, @(o) o.Tolerance);
-            whittaker = {
-                'AsLS', @(a) patworks.preprocessing.AsLS(a{:})
-                'ArPLS', @(a) patworks.preprocessing.ArPLS(a{:})
-                'AirPLS', @(a) patworks.preprocessing.AirPLS(a{:})};
-            for k = 1:size(whittaker, 1)
-                cases.([whittaker{k, 1} '_SolverType']) = ApiAliasTest.option(whittaker{k, 2}, ...
-                    "SolverType", "Solver", "banded", "sparse", @(o) o.Solver);
-                cases.([whittaker{k, 1} '_MaxIterAfterWarmstart']) = ApiAliasTest.option(whittaker{k, 2}, ...
-                    "MaxIterAfterWarmstart", "MaxIterationsAfterWarmStart", 5, 7, ...
-                    @(o) o.MaxIterationsAfterWarmStart);
-            end
-            cases.WhittakerFilter_SolverType = ApiAliasTest.option(@(a) patworks.preprocessing.WhittakerFilter(a{:}), ...
-                "SolverType", "Solver", "banded", "sparse", @(o) o.Solver);
-            cases.PQN_ReferenceSpectrum = ApiAliasTest.option(@(a) patworks.preprocessing.PQN(a{:}), ...
-                "ReferenceSpectrum", "Reference", [1 2 3 4], [4 3 2 1], @(o) o.ReferenceSpectrum);
-            cases.VSN_Tolerance = ApiAliasTest.option(@(a) patworks.preprocessing.VSN(a{:}), ...
-                "Tolerance", "ResidualTolerance", 0.05, 0.1, @(o) o.ResidualTolerance);
-
-            % ---- models
-            cases.SVMDA_Standardize = ApiAliasTest.option(@(a) patworks.classification.SVMDA(a{:}), ...
-                "Standardize", "Scale", true, false, @(o) o.Scale);
-            cases.SBC_Ridge = ApiAliasTest.option(@(a) patworks.regression.SBC(a{:}), ...
-                "Ridge", "Regularization", 0.1, 0.2, @(o) o.Regularization);
-            cases.ConsistencyRegressor_Ridge = ApiAliasTest.option(@(a) patworks.regression.ConsistencyRegressor(a{:}), ...
-                "Ridge", "Regularization", 1e-3, 1e-2, @(o) o.Regularization);
-            cases.StreamingRX_Ridge = ApiAliasTest.option(@(a) patworks.detection.StreamingRX(a{:}), ...
-                "Ridge", "Regularization", 1e-5, 1e-4, @(o) o.Regularization);
-            cases.SPORT_Components = ApiAliasTest.option( ...
-                @(a) patworks.regression.SPORT({[], patworks.preprocessing.SNV()}, a{:}), ...
-                "Components", "NumComponents", [1 1], [2 2], @(o) o.NumComponents);
-            cases.RobustPCA_Cutoff = ApiAliasTest.option(@(a) patworks.decomposition.RobustPCA(a{:}), ...
-                "Cutoff", "Confidence", 0.9, 0.95, @(o) o.Confidence);
-            cases.RobustPLS_Cutoff = ApiAliasTest.option(@(a) patworks.regression.RobustPLS(a{:}), ...
-                "Cutoff", "Confidence", 0.9, 0.95, @(o) o.Confidence);
-            cases.RecursivePLSSelector_Iterations = ApiAliasTest.option( ...
-                @(a) patworks.featureSelection.RecursivePLSSelector(a{:}), ...
-                "Iterations", "MaxIterations", 3, 4, @(o) o.MaxIterations);
-            cases.MetadataFunctionTransformer_Metadata = ApiAliasTest.option( ...
-                @(a) patworks.adaptation.MetadataFunctionTransformer(a{:}, Func="addOffset"), ...
-                "Metadata", "MetadataFields", "offset", "other", @(o) o.MetadataFields);
-
-            % ---- responses
-            twoOutputs = @(Z) [Z(:, 1), 2 * Z(:, 2)];
-            cases.PredictionGateway_TargetIndex = ApiAliasTest.option( ...
-                @(a) patworks.explain.PredictionGateway(twoOutputs, a{:}), ...
-                "TargetIndex", "Response", 2, 1, @(g) predict(g, X));
-            legacy = {
-                'QQPlot', @(a) patworks.plotting.QQPlot(R, a{:})
-                'ResidualDistributionPlot', @(a) patworks.plotting.ResidualDistributionPlot(R, a{:})
-                'YResidualsPlot', @(a) patworks.plotting.YResidualsPlot(R, a{:})
-                'PredictedVsActualPlot', @(a) patworks.plotting.PredictedVsActualPlot(R, R + 0.1, a{:})};
-            for k = 1:size(legacy, 1)
-                cases.([legacy{k, 1} '_TargetIndex']) = ApiAliasTest.option(legacy{k, 2}, ...
-                    "TargetIndex", "Response", 1, 2, @(o) o.Response);
-            end
-            cases.OutlierTriagePlot_TargetIndex = ApiAliasTest.option( ...
-                @(a) patworks.plotting.OutlierTriagePlot([], X, y, a{:}), "TargetIndex", "Response", 1, 2, []);
-            cases.plotResidualControlChart_ResponseIndex = ApiAliasTest.option( ...
-                @(a) patworks.plotting.plotResidualControlChart(struct(), a{:}, Visible="off"), ...
-                "ResponseIndex", "Response", 1, 2, []);
-            cases.limitOfDetection_YColumns = ApiAliasTest.option( ...
-                @(a) patworks.metrics.limitOfDetection(ApiAliasTest.fittedPLS(), X, y, a{:}), ...
-                "YColumns", "Response", 1, 2, @(r) r.LODMin);
-            cases.limitOfDetection_TestSpectra = ApiAliasTest.option( ...
-                @(a) patworks.metrics.limitOfDetection(ApiAliasTest.fittedPLS(), X, y, a{:}, YTest=y(1:4)), ...
-                "TestSpectra", "XTest", X(1:4, :), X(5:8, :), @(r) r.TestPseudounivariateLOD);
-            cases.limitOfDetection_TestResponses = ApiAliasTest.option( ...
-                @(a) patworks.metrics.limitOfDetection(ApiAliasTest.fittedPLS(), X, y, a{:}, XTest=X(1:4, :)), ...
-                "TestResponses", "YTest", y(1:4), y(5:8), @(r) r.TestPseudounivariateLOD);
-
-            % ---- explanation
-            sumModel = @(Z) Z(:, 1) + Z(:, 2);
-            bands = {[1 2], [3 4]};
-            otherBands = {[1 3], [2 4]};
-            cases.permutationImportance_Metric = ApiAliasTest.option( ...
-                @(a) patworks.explain.permutationImportance(sumModel, X, y, a{:}, NumRepeats=2), ...
-                "Metric", "Scoring", "mse", "mae", @(r) r.Importance);
-            cases.permutationImportance_TargetIndex = ApiAliasTest.option( ...
-                @(a) patworks.explain.permutationImportance(twoOutputs, X, y, a{:}, NumRepeats=2), ...
-                "TargetIndex", "Response", 2, 1, @(r) r.Importance);
-            cases.permutationImportance_Groups = ApiAliasTest.option( ...
-                @(a) patworks.explain.permutationImportance(sumModel, X, y, a{:}, NumRepeats=2), ...
-                "Groups", "VariableGroups", bands, otherBands, @(r) r.Importance);
-            cases.permutationImportance_GroupNames = ApiAliasTest.option( ...
-                @(a) patworks.explain.permutationImportance(sumModel, X, y, a{:}, NumRepeats=2, ...
-                VariableGroups=bands), "GroupNames", "VariableGroupNames", ["a" "b"], ["c" "d"], ...
-                @(r) r.VariableGroupNames);
-            cases.permutationShapley_Groups = ApiAliasTest.option( ...
-                @(a) patworks.explain.permutationShapley(sumModel, X(1:2, :), X(3:6, :), ...
-                a{:}, NumPermutations=2), "Groups", "VariableGroups", bands, otherBands, @(r) r.Values);
-            cases.permutationShapley_GroupNames = ApiAliasTest.option( ...
-                @(a) patworks.explain.permutationShapley(sumModel, X(1:2, :), X(3:6, :), ...
-                a{:}, NumPermutations=2, VariableGroups=bands), "GroupNames", "VariableGroupNames", ...
-                ["a" "b"], ["c" "d"], @(r) r.VariableGroupNames);
-            cases.permutationShapley_TargetIndex = ApiAliasTest.option( ...
-                @(a) patworks.explain.permutationShapley(twoOutputs, X(1:2, :), X(3:6, :), ...
-                a{:}, NumPermutations=2, VariableGroups=bands), "TargetIndex", "Response", 2, 1, @(r) r.Values);
-            cases.partialDependence_Groups = ApiAliasTest.option( ...
-                @(a) patworks.explain.partialDependence(sumModel, X, a{:}, Feature=1, NumGridPoints=3), ...
-                "Groups", "VariableGroups", {[2 3]}, {[3 4]}, @(r) r.ICE);
-            cases.partialDependence_TargetIndex = ApiAliasTest.option( ...
-                @(a) patworks.explain.partialDependence(twoOutputs, X, a{:}, Feature=1, NumGridPoints=3), ...
-                "TargetIndex", "Response", 2, 1, @(r) r.ICE);
-            cases.accumulatedLocalEffects_Groups = ApiAliasTest.option( ...
-                @(a) patworks.explain.accumulatedLocalEffects(sumModel, X, a{:}, Feature=1, NumBins=2), ...
-                "Groups", "VariableGroups", {[2 3]}, {[3 4]}, @(r) r.Effects);
-            cases.accumulatedLocalEffects_TargetIndex = ApiAliasTest.option( ...
-                @(a) patworks.explain.accumulatedLocalEffects(twoOutputs, X, a{:}, Feature=1, NumBins=2), ...
-                "TargetIndex", "Response", 2, 1, @(r) r.Effects);
-            cases.mathworksExplain_Groups = ApiAliasTest.option( ...
-                @(a) patworks.explain.mathworksExplain(sumModel, X, X, a{:}), ...
-                "Groups", "VariableGroups", {1}, {2}, []);
-            cases.mathworksExplain_TargetIndex = ApiAliasTest.option( ...
-                @(a) patworks.explain.mathworksExplain(twoOutputs, X, X, a{:}), ...
-                "TargetIndex", "Response", 2, 1, []);
-
-            % ---- validation/test sets and inspectors
-            inspectors = {
-                'PLSInspector', @(a) patworks.inspector.PLSInspector(ApiAliasTest.fittedPLS(), X, y, a{:})
-                'PCAInspector', @(a) patworks.inspector.PCAInspector(ApiAliasTest.fittedPCA(), X, [], a{:})
-                'PreprocessingInspector', @(a) patworks.inspector.PreprocessingInspector(ApiAliasTest.fittedSNV(), X, [], a{:})};
-            for k = 1:size(inspectors, 1)
-                make = inspectors{k, 2};
-                withY = make;
-                if inspectors{k, 1} == "PLSInspector"
-                    % A PLS validation set needs its responses.
-                    withY = @(a) make([a, {'YValidation', y(1:3)}]);
-                end
-                cases.([inspectors{k, 1} '_XVal']) = ApiAliasTest.option(withY, ...
-                    "XVal", "XValidation", X(1:3, :), X(4:6, :), @(o) o.Datasets.val.X);
-                cases.([inspectors{k, 1} '_YVal']) = ApiAliasTest.option( ...
-                    @(a) make([{'XValidation', X(1:3, :)}, a]), ...
-                    "YVal", "YValidation", y(1:3), y(4:6), @(o) o.Datasets.val.Y);
-            end
-            cases.PLSInspector_TargetIndex = ApiAliasTest.option( ...
-                @(a) getRegressionStats(patworks.inspector.PLSInspector(ApiAliasTest.fittedPLS(), X, y), "train", a{:}), ...
-                "TargetIndex", "Response", 1, 2, @(s) s.YPred);
             T = X(:, 1:2);
             U = [y, X(:, 3)];
-            innerBase = {'XValidationScores', T(1:3, :), 'YValidationScores', U(1:3, :)};
-            inner = @(a) patworks.plotting.InnerRelationsPlot(T, U, a{:});
-            cases.InnerRelationsPlot_XValScores = ApiAliasTest.option( ...
-                @(a) inner([{'YValidationScores', U(1:3, :)}, a]), "XValScores", "XValidationScores", ...
-                T(1:3, :), T(4:6, :), @(o) getData(o));
-            cases.InnerRelationsPlot_YValScores = ApiAliasTest.option( ...
-                @(a) inner([{'XValidationScores', T(1:3, :)}, a]), "YValScores", "YValidationScores", ...
-                U(1:3, :), U(4:6, :), @(o) getData(o));
-            cases.InnerRelationsPlot_ValColorBy = ApiAliasTest.option(@(a) inner([innerBase, a]), ...
-                "ValColorBy", "ValidationColorBy", (1:3).', (4:6).', @(o) getData(o));
-            cases.InnerRelationsPlot_ValAnnotations = ApiAliasTest.option(@(a) inner([innerBase, a]), ...
-                "ValAnnotations", "ValidationAnnotations", ["a"; "b"; "c"], ["d"; "e"; "f"], @(o) getData(o));
-            cases.InnerRelationsPlot_ValSampleIDs = ApiAliasTest.option(@(a) inner([innerBase, a]), ...
-                "ValSampleIDs", "ValidationSampleIDs", ["v1"; "v2"; "v3"], ["w1"; "w2"; "w3"], @(o) getData(o));
-            cases.InnerRelationsPlot_ValOriginalRows = ApiAliasTest.option(@(a) inner([innerBase, a]), ...
-                "ValOriginalRows", "ValidationOriginalRows", [11; 12; 13], [21; 22; 23], @(o) getData(o));
-            cases.writeModelReport_ValidationResult = ApiAliasTest.option( ...
-                @(a) patworks.validation.writeModelReport([], X, y, a{:}), ...
-                "ValidationResult", "CrossValidation", struct('A', 1), struct('A', 2), []);
-            cases.summarizeWorkflow_CVResult = ApiAliasTest.option( ...
-                @(a) patworks.inspector.summarizeWorkflow([], X, y, a{:}), ...
-                "CVResult", "CrossValidation", struct('A', 1), struct('A', 2), []);
-
-            % ---- resampling, design and plotting targets
-            cases.mccvOutlierMap_NumIterations = ApiAliasTest.option( ...
-                @(a) patworks.outliers.mccvOutlierMap(1, X, y, a{:}, NJobs=1), ...
-                "NumIterations", "NumResamples", 20, 21, @(r) r.MeanAbsError);
-            cases.mccvOutlierMap_TrainFraction = ApiAliasTest.option( ...
-                @(a) patworks.outliers.mccvOutlierMap(1, X, y, a{:}, NumResamples=20, NJobs=1), ...
-                "TrainFraction", "SampleFraction", 0.75, 0.7, @(r) r.MeanAbsError);
-            cases.kernelTwoSampleTest_Bandwidth = ApiAliasTest.option( ...
-                @(a) patworks.monitoring.kernelTwoSampleTest(X(1:4, :), X(5:8, :), a{:}), ...
-                "Bandwidth", "KernelScale", 2, 3, @(r) r.MMD2);
-            cases.makeSplits_Repeats = ApiAliasTest.option( ...
-                @(a) patworks.modelSelection.makeSplits(8, a{:}, NumFolds=2), ...
-                "Repeats", "NumRepeats", 2, 3, @(s) s);
-            cases.doe_design_NumTries = ApiAliasTest.option( ...
-                @(a) patworks.doe.design(doetest.processSchema(), a{:}, Family="d-optimal", NumRuns=5), ...
-                "NumTries", "NumStarts", 2, 3, []);
-            cases.ResponseSurfaceModel_predict_Alpha = ApiAliasTest.option( ...
-                @(a) ApiAliasTest.surfaceInterval(a), "Alpha", "Confidence", 0.1, 0.8, []);
-            cases.plotMCCVOutliers_Axes = ApiAliasTest.option( ...
-                @(a) patworks.plotting.plotMCCVOutliers(struct(), a{:}), "Axes", "Parent", [], ...
-                1, []);
-            cases.plotDesignSpace_Axes = ApiAliasTest.option( ...
-                @(a) patworks.plotting.plotDesignSpace(struct(), a{:}), "Axes", "Parent", [], ...
-                1, []);
-            cases.plotImportance_Axes = ApiAliasTest.option( ...
-                @(a) patworks.explain.plotImportance(struct(), a{:}), "Axes", "Parent", [], ...
-                1, []);
-            cases.plotBootstrapCI_Figure = ApiAliasTest.option( ...
-                @(a) patworks.plotting.plotBootstrapCI(struct(), a{:}), "Figure", "Parent", [], ...
-                1, []);
 
             % ---- 0.20: XAxis/XAxisUnits/XAxisLabel/Wavelengths -> Axis/AxisUnits/AxisLabel
             axis4 = [10 20 30 40];
@@ -502,12 +324,6 @@ classdef ApiAliasTest < matlab.unittest.TestCase
             [X, y] = ApiAliasTest.data();
             R = [y - mean(y), X(:, 1) - mean(X(:, 1))];
             pairs = {
-                'PCA', @() patworks.decomposition.PCA(), 'RandomState', 'Seed'
-                'RobustPCA', @() patworks.decomposition.RobustPCA(), 'RandomState', 'Seed'
-                'MCR', @() patworks.decomposition.MCR(), 'RandomState', 'Seed'
-                'RobustPLS', @() patworks.regression.RobustPLS(), 'RandomState', 'Seed'
-                'VSN', @() patworks.preprocessing.VSN(), 'RandomState', 'Seed'
-                'AddNoise', @() patworks.augmentation.AddNoise(Seed=4), 'RandomState', 'Seed'
                 'RangeSelector', @() patworks.preprocessing.RangeSelector(Axis=[10 20 30 40]), 'XAxis', 'Axis'
                 'IndexSelector', @() patworks.preprocessing.IndexSelector(Axis=[10 20 30 40]), 'XAxis', 'Axis'
                 'PeakNormalizer', @() patworks.preprocessing.PeakNormalizer(Axis=[10 20 30 40]), 'XAxis', 'Axis'
@@ -519,51 +335,122 @@ classdef ApiAliasTest < matlab.unittest.TestCase
                 'PreprocessingInspector', @() patworks.inspector.PreprocessingInspector(ApiAliasTest.fittedSNV(), X, []), 'XAxis', 'Axis'
                 'BatchMonitor', @() fit(patworks.monitoring.BatchMonitor(NumComponents=1), X), 'XAxis', 'Axis'
                 'UMAP', @() patworks.decomposition.UMAP(MaxIterations=40), 'MaxEpochs', 'MaxIterations'
-                'ResidualDistributionPlot', @() patworks.plotting.ResidualDistributionPlot(R, ShowMetrics=false), 'AddStats', 'ShowMetrics'
-                'BlockScaler', @() patworks.preprocessing.BlockScaler(VariableGroups=[1 1 2 2]), 'Groups', 'VariableGroups'
-                'AsLS', @() patworks.preprocessing.AsLS(), 'Penalty', 'Asymmetry'
-                'ArPLS', @() patworks.preprocessing.ArPLS(), 'Ratio', 'Tolerance'
-                'AirPLSSolver', @() patworks.preprocessing.AirPLS(), 'SolverType', 'Solver'
-                'AirPLSWarm', @() patworks.preprocessing.AirPLS(), 'MaxIterAfterWarmstart', 'MaxIterationsAfterWarmStart'
-                'WhittakerFilter', @() patworks.preprocessing.WhittakerFilter(), 'SolverType', 'Solver'
-                'VSNTolerance', @() patworks.preprocessing.VSN(), 'Tolerance', 'ResidualTolerance'
-                'SVMDA', @() patworks.classification.SVMDA(), 'Standardize', 'Scale'
-                'SBC', @() patworks.regression.SBC(), 'Ridge', 'Regularization'
-                'ConsistencyRegressor', @() patworks.regression.ConsistencyRegressor(), 'Ridge', 'Regularization'
-                'StreamingRX', @() patworks.detection.StreamingRX(), 'Ridge', 'Regularization'
-                'SPORTComponents', @() patworks.regression.SPORT({[]}, NumComponents=2), 'Components', 'NumComponents'
-                'SPORTFitted', @() patworks.regression.SPORT({[]}), 'ComponentsFitted', 'NumComponentsFitted'
-                'SIMCA', @() patworks.classification.SIMCA(), 'ComponentsFitted', 'NumComponentsFitted'
-                'RobustPCACutoff', @() patworks.decomposition.RobustPCA(), 'Cutoff', 'Confidence'
-                'RobustPLSCutoff', @() patworks.regression.RobustPLS(), 'Cutoff', 'Confidence'
-                'RecursivePLSSelector', @() patworks.featureSelection.RecursivePLSSelector(), 'Iterations', 'MaxIterations'
-                'MetadataFunctionTransformer', @() patworks.adaptation.MetadataFunctionTransformer(MetadataFields="a"), 'Metadata', 'MetadataFields'
-                'PredictionGateway', @() patworks.explain.PredictionGateway(@(Z) Z(:, 1:2), Response=2), 'TargetIndex', 'Response'
-                'QQPlot', @() patworks.plotting.QQPlot([y, y]), 'TargetIndex', 'Response'
-                'PLSNumTargets', @() patworks.regression.PLS(), 'NumTargets', 'NumResponses'
-                'PLSFittedNumTargets', @() fit(patworks.regression.PLS(NumComponents=1), X, [y, 2 * y]), 'NumTargets', 'NumResponses'
-                'PCRNumTargets', @() patworks.regression.PCR(), 'NumTargets', 'NumResponses'
-                'MLRNumTargets', @() patworks.regression.MLR(), 'NumTargets', 'NumResponses'
-                'HuberPLSNumTargets', @() patworks.regression.HuberPLS(), 'NumTargets', 'NumResponses'
-                'RobustPLSNumTargets', @() patworks.regression.RobustPLS(), 'NumTargets', 'NumResponses'
-                'NPLSNumTargets', @() patworks.multiway.NPLS(), 'NumTargets', 'NumResponses'
-                'MLPCANumTargets', @() patworks.multiway.MLPCA(), 'NumTargets', 'NumResponses'
-                'SplitConformalNumTargets', @() patworks.regression.SplitConformalRegressor(), 'NumTargets', 'NumResponses'
-                'SparsePCAIterations', @() patworks.decomposition.SparsePCA(), 'Iterations', 'NumIterations'
-                'TSNEIterations', @() patworks.decomposition.TSNE(), 'Iterations', 'NumIterations'
-                'OSCIterations', @() patworks.preprocessing.OSC(), 'Iterations', 'NumIterations'
-                'HuberPLSIterations', @() patworks.regression.HuberPLS(), 'Iterations', 'NumIterations'
-                'HuberPLSStopReason', @() patworks.regression.HuberPLS(), 'StopReason', 'TerminationReason'
-                'MCRConvergence', @() patworks.decomposition.MCR(), 'ConvergenceStatus', 'TerminationReason'
-                'SparsePCAConvergence', @() patworks.decomposition.SparsePCA(), 'ConvergenceStatus', 'TerminationReason'
-                'TSNEConvergence', @() patworks.decomposition.TSNE(), 'ConvergenceStatus', 'TerminationReason'
-                'UMAPConvergence', @() patworks.decomposition.UMAP(), 'ConvergenceStatus', 'TerminationReason'
-                'BatchMonitorQ', @() patworks.monitoring.BatchMonitor(), 'QThreshold', 'QLimit'
-                'BatchMonitorT2', @() patworks.monitoring.BatchMonitor(), 'T2Threshold', 'T2Limit'};
+                'ResidualDistributionPlot', @() patworks.plotting.ResidualDistributionPlot(R, ShowMetrics=false), 'AddStats', 'ShowMetrics'};
             cases = struct();
             for k = 1:size(pairs, 1)
                 cases.(pairs{k, 1} + "_" + pairs{k, 3}) = struct('Make', pairs{k, 2}, ...
                     'Old', pairs{k, 3}, 'New', pairs{k, 4});
+            end
+        end
+
+        function cases = removedOptionCases()
+            % Rows: name, call, old name, its value, new name, its value,
+            % control error. A new name '' means there is no replacement:
+            % the control call leaves the option out. A control error is the
+            % identifier that a placeholder input raises after the arguments
+            % block accepted the new name. The rows are options of
+            % functions and methods first, then options that were also
+            % properties, then a plot target.
+            [X, y] = ApiAliasTest.data();
+            rows = {
+                'makeSplits_Repeats', @(a) patworks.modelSelection.makeSplits(8, a{:}, NumFolds=2), ...
+                    'Repeats', 2, 'NumRepeats', 2, ""
+                'mccvOutlierMap_NumIterations', @(a) patworks.outliers.mccvOutlierMap(1, X, y, a{:}, NJobs=1), ...
+                    'NumIterations', 20, 'NumResamples', 20, ""
+                'kernelTwoSampleTest_Bandwidth', @(a) patworks.monitoring.kernelTwoSampleTest(X(1:4, :), X(5:8, :), a{:}), ...
+                    'Bandwidth', 2, 'KernelScale', 2, ""
+                'ResponseSurfaceModel_predict_Alpha', @(a) ApiAliasTest.surfaceInterval(a), ...
+                    'Alpha', 0.1, 'Confidence', 0.9, ""
+                'PLSInspector_getRegressionStats_TargetIndex', ...
+                    @(a) getRegressionStats(patworks.inspector.PLSInspector(ApiAliasTest.fittedPLS(), X, y), "train", a{:}), ...
+                    'TargetIndex', 1, 'Response', 1, ""
+                'PLS_Copy', @(a) patworks.regression.PLS(a{:}, NumComponents=2), ...
+                    'Copy', true, '', [], ""
+                'PLSDA_Copy', @(a) patworks.classification.PLSDA(a{:}), ...
+                    'Copy', true, '', [], ""
+                'PCA_RandomState', @(a) patworks.decomposition.PCA(a{:}), ...
+                    'RandomState', 3, 'Seed', 3, ""
+                'AddNoise_RandomState', @(a) patworks.augmentation.AddNoise(a{:}), ...
+                    'RandomState', 3, 'Seed', 3, ""
+                'SPORT_Components', @(a) patworks.regression.SPORT({[], patworks.preprocessing.SNV()}, a{:}), ...
+                    'Components', [1 1], 'NumComponents', [1 1], ""
+                'VSN_Tolerance', @(a) patworks.preprocessing.VSN(a{:}), ...
+                    'Tolerance', 0.05, 'ResidualTolerance', 0.05, ""
+                'ArPLS_Ratio', @(a) patworks.preprocessing.ArPLS(a{:}), ...
+                    'Ratio', 0.02, 'Tolerance', 0.02, ""
+                'PQN_ReferenceSpectrum', @(a) patworks.preprocessing.PQN(a{:}), ...
+                    'ReferenceSpectrum', [1 2 3 4], 'Reference', [1 2 3 4], ""
+                'RecursivePLSSelector_Iterations', @(a) patworks.featureSelection.RecursivePLSSelector(a{:}), ...
+                    'Iterations', 3, 'MaxIterations', 3, ""
+                'BlockScaler_Groups', @(a) patworks.preprocessing.BlockScaler(a{:}), ...
+                    'Groups', [1 1 2 2], 'VariableGroups', [1 1 2 2], ""
+                'MetadataFunctionTransformer_Metadata', ...
+                    @(a) patworks.adaptation.MetadataFunctionTransformer(a{:}, Func="addOffset"), ...
+                    'Metadata', "offset", 'MetadataFields', "offset", ""
+                'plotMCCVOutliers_Axes', @(a) patworks.plotting.plotMCCVOutliers(struct(), a{:}), ...
+                    'Axes', [], 'Parent', [], "patworks:plotting:InvalidMCCVResult"};
+            cases = struct();
+            for k = 1:size(rows, 1)
+                newArguments = {};
+                if ~isempty(rows{k, 5})
+                    newArguments = {rows{k, 5}, rows{k, 6}};
+                end
+                cases.(rows{k, 1}) = struct('Call', rows{k, 2}, 'Old', string(rows{k, 3}), ...
+                    'OldArguments', {{rows{k, 3}, rows{k, 4}}}, 'NewArguments', {newArguments}, ...
+                    'ControlError', string(rows{k, 7}));
+            end
+        end
+
+        function cases = removedPropertyCases()
+            % Rows: name, constructor, removed name, name that replaced it
+            % ('' for none). Hidden fitted-property aliases first, then
+            % properties that echoed a renamed option, then PLS Copy.
+            [X, y] = ApiAliasTest.data();
+            pairs = {
+                'PLS', @() patworks.regression.PLS(), 'NumTargets', 'NumResponses'
+                'PLSFitted', @() fit(patworks.regression.PLS(NumComponents=1), X, [y, 2 * y]), 'NumTargets', 'NumResponses'
+                'PLSDA', @() patworks.classification.PLSDA(), 'NumTargets', 'NumResponses'
+                'PCR', @() patworks.regression.PCR(), 'NumTargets', 'NumResponses'
+                'MLR', @() patworks.regression.MLR(), 'NumTargets', 'NumResponses'
+                'HuberPLS', @() patworks.regression.HuberPLS(), 'NumTargets', 'NumResponses'
+                'RobustPLS', @() patworks.regression.RobustPLS(), 'NumTargets', 'NumResponses'
+                'NPLS', @() patworks.multiway.NPLS(), 'NumTargets', 'NumResponses'
+                'MLPCA', @() patworks.multiway.MLPCA(), 'NumTargets', 'NumResponses'
+                'SplitConformalRegressor', @() patworks.regression.SplitConformalRegressor(), 'NumTargets', 'NumResponses'
+                'SparsePCA', @() patworks.decomposition.SparsePCA(), 'Iterations', 'NumIterations'
+                'TSNE', @() patworks.decomposition.TSNE(), 'Iterations', 'NumIterations'
+                'OSC', @() patworks.preprocessing.OSC(), 'Iterations', 'NumIterations'
+                'HuberPLS', @() patworks.regression.HuberPLS(), 'Iterations', 'NumIterations'
+                'HuberPLS', @() patworks.regression.HuberPLS(), 'StopReason', 'TerminationReason'
+                'MCR', @() patworks.decomposition.MCR(), 'ConvergenceStatus', 'TerminationReason'
+                'SparsePCA', @() patworks.decomposition.SparsePCA(), 'ConvergenceStatus', 'TerminationReason'
+                'UMAP', @() patworks.decomposition.UMAP(), 'ConvergenceStatus', 'TerminationReason'
+                'SIMCA', @() patworks.classification.SIMCA(), 'ComponentsFitted', 'NumComponentsFitted'
+                'SPORT', @() patworks.regression.SPORT({[]}), 'ComponentsFitted', 'NumComponentsFitted'
+                'BatchMonitor', @() patworks.monitoring.BatchMonitor(), 'QThreshold', 'QLimit'
+                'BatchMonitor', @() patworks.monitoring.BatchMonitor(), 'T2Threshold', 'T2Limit'
+                'PCA', @() patworks.decomposition.PCA(), 'RandomState', 'Seed'
+                'AddNoise', @() patworks.augmentation.AddNoise(Seed=4), 'RandomState', 'Seed'
+                'SVMDA', @() patworks.classification.SVMDA(), 'Standardize', 'Scale'
+                'SBC', @() patworks.regression.SBC(), 'Ridge', 'Regularization'
+                'SPORT', @() patworks.regression.SPORT({[]}, NumComponents=2), 'Components', 'NumComponents'
+                'RobustPCA', @() patworks.decomposition.RobustPCA(), 'Cutoff', 'Confidence'
+                'RecursivePLSSelector', @() patworks.featureSelection.RecursivePLSSelector(), 'Iterations', 'MaxIterations'
+                'MetadataFunctionTransformer', @() patworks.adaptation.MetadataFunctionTransformer(MetadataFields="a"), 'Metadata', 'MetadataFields'
+                'BlockScaler', @() patworks.preprocessing.BlockScaler(VariableGroups=[1 1 2 2]), 'Groups', 'VariableGroups'
+                'AsLS', @() patworks.preprocessing.AsLS(), 'Penalty', 'Asymmetry'
+                'ArPLS', @() patworks.preprocessing.ArPLS(), 'Ratio', 'Tolerance'
+                'AirPLS', @() patworks.preprocessing.AirPLS(), 'SolverType', 'Solver'
+                'AirPLS', @() patworks.preprocessing.AirPLS(), 'MaxIterAfterWarmstart', 'MaxIterationsAfterWarmStart'
+                'WhittakerFilter', @() patworks.preprocessing.WhittakerFilter(), 'SolverType', 'Solver'
+                'VSN', @() patworks.preprocessing.VSN(), 'Tolerance', 'ResidualTolerance'
+                'PredictionGateway', @() patworks.explain.PredictionGateway(@(Z) Z(:, 1:2), Response=2), 'TargetIndex', 'Response'
+                'QQPlot', @() patworks.plotting.QQPlot([y, y]), 'TargetIndex', 'Response'
+                'PLS', @() patworks.regression.PLS(), 'Copy', ''};
+            cases = struct();
+            for k = 1:size(pairs, 1)
+                cases.(pairs{k, 1} + "_" + pairs{k, 3}) = struct('Make', pairs{k, 2}, ...
+                    'Old', string(pairs{k, 3}), 'New', string(pairs{k, 4}));
             end
         end
     end
@@ -589,11 +476,11 @@ classdef ApiAliasTest < matlab.unittest.TestCase
             pipeline = fit(patworks.Pipeline({patworks.preprocessing.SNV()}), X);
         end
 
-        function interval = surfaceInterval(args)
+        function [interval, details] = surfaceInterval(args)
             schema = patworks.doe.FactorSchema("Dose", Bounds=[-1 1]);
             runs = table([-1; -1; 0; 0; 1; 1], VariableNames={'Dose'});
             model = patworks.doe.fitResponseSurface(schema, runs, [-2; 0; 0; 2; 2; 4]);
-            [~, lower, upper] = model.predict(table(0, VariableNames={'Dose'}), args{:});
+            [~, lower, upper, details] = model.predict(table(0, VariableNames={'Dose'}), args{:});
             interval = [lower, upper];
         end
     end

@@ -32,8 +32,6 @@ function result=partialDependence(model,X,options)
     %   Notes:
     %       The curves describe the fitted model under intervention, not causal
     %       effects. Guide: docs/EXPLAINABILITY.md.
-    %       TargetIndex= is a deprecated alias of Response= (warns once per session).
-    %       Groups= is a deprecated alias of VariableGroups= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -54,15 +52,11 @@ function result=partialDependence(model,X,options)
         options.Grid=[]
         options.NumGridPoints (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeGreaterThanOrEqual(options.NumGridPoints,2)}=15
         options.VariableGroups = []
-        options.Groups   % deprecated alias of VariableGroups
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
         options.Response = []
-        options.TargetIndex   % deprecated alias of Response
         options.ClassLabel=[]
         options.MaxEvaluations=100000
     end
-    options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.explain.partialDependence", []);
-    options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.partialDependence", []);
     X=patworks.internal.matrix(X);
     gridCount=double(options.NumGridPoints);
     feature=patworks.explain.internal.singleFeature(options.Feature,size(X,2),options.VariableGroups);

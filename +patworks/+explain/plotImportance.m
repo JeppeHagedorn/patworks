@@ -24,7 +24,6 @@ function [fig,ax,data]=plotImportance(result,options)
     %
     %   Notes:
     %       Error bars show spread, not confidence intervals.
-    %       Axes= is a deprecated alias of Parent= (warns once per session).
     %       XAxis= is a deprecated alias of Axis= (warns once per session).
     %
     %   Example:
@@ -46,10 +45,8 @@ function [fig,ax,data]=plotImportance(result,options)
         options.XAxis   % deprecated alias of Axis
         options.Visible {patworks.internal.mustBeOnOff} = "on"
         options.Parent = []
-        options.Axes   % deprecated alias of Parent
         options.Title {mustBeTextScalar}=""
     end
-    options = patworks.internal.deprecatedOption(options, "Axes", "Parent", "patworks.explain.plotImportance", []);
     options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.explain.plotImportance", []);
     options.Visible = patworks.internal.onOff(options.Visible);
     if ~isfield(result,'Groups') || ~isfield(result,'Provenance')
@@ -91,7 +88,7 @@ function [fig,ax,data]=plotImportance(result,options)
         [fig,ax]=patworks.plotting.setupFigure( ...
             FigSize=S.DefaultFigSize,Visible=options.Visible);
     elseif ~isscalar(options.Parent) || ~isgraphics(options.Parent,'axes')
-        error('patworks:explain:PlotAxes','Axes must identify existing MATLAB axes.');
+        error('patworks:explain:PlotAxes','Parent must identify existing MATLAB axes.');
     else
         ax=options.Parent; fig=ancestor(ax,'figure');
         patworks.plotting.internal.styleAxes(ax);

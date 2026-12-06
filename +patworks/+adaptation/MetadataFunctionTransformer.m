@@ -28,7 +28,6 @@ classdef MetadataFunctionTransformer < patworks.Transformer
     %       from a call is left out of S; the helper names raise
     %       patworks:adaptation:MissingMetadata instead. Per-sample values (one
     %       row per spectrum) must match the rows of that call.
-    %       Metadata= (constructor option and property) is a deprecated alias of MetadataFields; it clashed with the Metadata=struct() that fit and transform take.
     %
     %   Example:
     %       X = [1 2 3; 4 5 6];
@@ -56,10 +55,8 @@ classdef MetadataFunctionTransformer < patworks.Transformer
             arguments
                 options.Func = []
                 options.MetadataFields = strings(1, 0)
-                options.Metadata   % deprecated alias of MetadataFields
                 options.Validate (1,1) {mustBeA(options.Validate, 'logical')} = true
             end
-            options = patworks.internal.deprecatedOption(options, "Metadata", "MetadataFields", "patworks.adaptation.MetadataFunctionTransformer", strings(1, 0));
             obj.Func = options.Func;
             obj.MetadataFields = options.MetadataFields;
             obj.Validate = options.Validate;
@@ -154,21 +151,6 @@ classdef MetadataFunctionTransformer < patworks.Transformer
             obj.MetadataFields = patworks.adaptation.internal.metadataNames(obj.MetadataFields);
             obj.Configuration = patworks.adaptation.internal.resolveFunction( ...
                 obj.Func, obj.MetadataFields);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Metadata % deprecated: use MetadataFields
-    end
-
-    methods
-        function value = get.Metadata(obj)
-            value = obj.MetadataFields;
-        end
-
-        function obj = set.Metadata(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.MetadataFields = value;
         end
     end
 end

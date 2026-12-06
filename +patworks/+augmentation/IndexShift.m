@@ -23,7 +23,6 @@ classdef IndexShift < patworks.augmentation.Augmenter
     %       (patworks:augmentation:InvalidMirrorShift) for a negative shift as
     %       long as the spectrum. Positive shifts move bands to higher variable
     %       numbers, as in FractionalShift.
-    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -46,9 +45,7 @@ classdef IndexShift < patworks.augmentation.Augmenter
                 options.PaddingMode {mustBeTextScalar,mustBeMember(options.PaddingMode,["linear","zeros","constant","wrap","extend","mirror"])} = "linear"
                 options.PadValue (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0
                 options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.IndexShift", []);
             obj.Shift = double(options.Shift);
             obj.PaddingMode = string(options.PaddingMode);
             obj.PadValue = double(options.PadValue);

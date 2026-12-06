@@ -29,13 +29,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
     %       getData returns the scores, line parameters and per-cohort
     %       statistics; these are descriptive, not cross-validation metrics.
     %       A NaN column marks an undefined response direction.
-    %       XValScores= is a deprecated alias of XValidationScores= (warns once per session).
-    %       YValScores= is a deprecated alias of YValidationScores= (warns once per session).
-    %       ValColorBy= is a deprecated alias of ValidationColorBy= (warns once per session).
-    %       ValAnnotations= is a deprecated alias of ValidationAnnotations= (warns once per session).
     %       ShowStatistics= (show, render) is a deprecated alias of ShowMetrics= (warns once per session).
-    %       ValSampleIDs= is a deprecated alias of ValidationSampleIDs= (warns once per session).
-    %       ValOriginalRows= is a deprecated alias of ValidationOriginalRows= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -77,36 +71,24 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
                 options.XTestScores = []
                 options.YTestScores = []
                 options.XValidationScores = []
-                options.XValScores   % deprecated alias of XValidationScores
                 options.YValidationScores = []
-                options.YValScores   % deprecated alias of YValidationScores
                 options.ColorBy = []
                 options.TestColorBy = []
                 options.ValidationColorBy = []
-                options.ValColorBy   % deprecated alias of ValidationColorBy
                 options.ColorMode = []
                 options.Colormap = []
                 options.ColorbarLabel {mustBeTextScalar} = "Value"
                 options.Annotations = []
                 options.TestAnnotations = []
                 options.ValidationAnnotations = []
-                options.ValAnnotations   % deprecated alias of ValidationAnnotations
                 options.SampleIDs = []
                 options.TestSampleIDs = []
                 options.ValidationSampleIDs = []
-                options.ValSampleIDs   % deprecated alias of ValidationSampleIDs
                 options.OriginalRows = []
                 options.TestOriginalRows = []
                 options.ValidationOriginalRows = []
-                options.ValOriginalRows   % deprecated alias of ValidationOriginalRows
                 options.ScoreDefinition {mustBeTextScalar} = "Observed-response component scores"
             end
-            options = patworks.internal.deprecatedOption(options, "ValOriginalRows", "ValidationOriginalRows", "patworks.plotting.InnerRelationsPlot", []);
-            options = patworks.internal.deprecatedOption(options, "ValSampleIDs", "ValidationSampleIDs", "patworks.plotting.InnerRelationsPlot", []);
-            options = patworks.internal.deprecatedOption(options, "ValAnnotations", "ValidationAnnotations", "patworks.plotting.InnerRelationsPlot", []);
-            options = patworks.internal.deprecatedOption(options, "ValColorBy", "ValidationColorBy", "patworks.plotting.InnerRelationsPlot", []);
-            options = patworks.internal.deprecatedOption(options, "YValScores", "YValidationScores", "patworks.plotting.InnerRelationsPlot", []);
-            options = patworks.internal.deprecatedOption(options, "XValScores", "XValidationScores", "patworks.plotting.InnerRelationsPlot", []);
             [T,U] = scorePair(T,U,[],false);
             count = size(T,2);
             columns = options.Components;

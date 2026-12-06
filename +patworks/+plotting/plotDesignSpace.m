@@ -16,7 +16,6 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
     %       Visible        - "on" (default) or "off"
     %
     %   Notes:
-    %       Axes= is a deprecated alias of Parent= (warns once per session).
     %       ShowMetricsBox= is a deprecated alias of ShowMetrics= (warns once per session).
     %
     %   Example:
@@ -33,7 +32,6 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
     arguments
         ds (1,1) struct
         options.Parent = []
-        options.Axes   % deprecated alias of Parent
         options.DesignRuns = []
         options.ShowOptimum (1,1) logical = true
         options.ShowMetrics (1,1) logical = true
@@ -41,7 +39,6 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
         options.Title string = ""
         options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
-    options = patworks.internal.deprecatedOption(options, "Axes", "Parent", "patworks.plotting.plotDesignSpace", []);
     options = patworks.internal.deprecatedOption(options, "ShowMetricsBox", "ShowMetrics", "patworks.plotting.plotDesignSpace", true);
     options.Visible = patworks.internal.onOff(options.Visible);
 

@@ -42,7 +42,6 @@ classdef MatlabEstimator
     %       MATLAB's defaults apply: fitrsvm uses a linear kernel and does not
     %       standardize unless ModelOptions says so.
     %       Guide: docs/MODELS.md (MATLAB estimators).
-    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       % Requires: Statistics
@@ -244,21 +243,6 @@ classdef MatlabEstimator
             if ~available
                 reason = "Requires a licensed Statistics and Machine Learning Toolbox installation on the MATLAB path.";
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
         end
     end
 end

@@ -119,7 +119,7 @@ def append_cases(add, x_train, x_test, grid):
         add(
             f"adaptation_metadata_{name}", MetadataFunctionTransformer, metadata_class,
             {"func": getattr(functions, name), "metadata": [key]},
-            {"Func": helper_names[name], "Metadata": [key]},
+            {"Func": helper_names[name], "MetadataFields": [key]},
             fit_parameters={key: train_value, "ignored": 123},
             transform_parameters={key: test_value, "ignored": 456},
             matlab_metadata={key: train_value, "ignored": 123},
@@ -131,14 +131,14 @@ def append_cases(add, x_train, x_test, grid):
         add(
             f"adaptation_metadata_{name}_per_sample", MetadataFunctionTransformer,
             metadata_class, {"func": getattr(functions, name), "metadata": [key]},
-            {"Func": helper_names[name], "Metadata": [key]},
+            {"Func": helper_names[name], "MetadataFields": [key]},
             fit_parameters={key: train_values}, transform_parameters={key: test_values},
             matlab_metadata={key: train_values}, matlab_transform_metadata={key: test_values},
         )
     add(
         "adaptation_metadata_full_reference", MetadataFunctionTransformer, metadata_class,
         {"func": functions.subtract_reference, "metadata": ["reference"]},
-        {"Func": "subtractReference", "Metadata": ["reference"]},
+        {"Func": "subtractReference", "MetadataFields": ["reference"]},
         fit_parameters={"reference": 0.1*np.sin(x_train)},
         transform_parameters={"reference": 0.2*np.cos(x_test)},
         matlab_metadata={"reference": 0.1*np.sin(x_train)},
@@ -147,7 +147,7 @@ def append_cases(add, x_train, x_test, grid):
     add(
         "adaptation_metadata_no_validation", MetadataFunctionTransformer, metadata_class,
         {"func": functions.add_offset, "metadata": ["offset"], "validate": False},
-        {"Func": "addOffset", "Metadata": ["offset"], "Validate": False},
+        {"Func": "addOffset", "MetadataFields": ["offset"], "Validate": False},
         fit_parameters={"offset": 0.25}, transform_parameters={"offset": -0.5},
         matlab_metadata={"offset": 0.25}, matlab_transform_metadata={"offset": -0.5},
     )

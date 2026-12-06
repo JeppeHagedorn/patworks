@@ -67,7 +67,6 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %       With one response, a plain PLS and no Scores (or Procrustes on
     %       scores), all replicates are solved in one batched PLS1 run
     %       (serial; equal to refits to round-off; docs/PERFORMANCE.md).
-    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -96,14 +95,12 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
         options.KeepBootstraps (1,1) {mustBeA(options.KeepBootstraps, 'logical')} = false
         options.Jackknife {mustBeTextScalar, mustBeMember(options.Jackknife, ["on", "off", "auto"])} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
-        options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
         options.Quantities {mustBeText} = ["loadings", "weights", "reg", "vip"]
     end
-    options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.modelSelection.bootstrapPLS", 0);
     options.ExtraComponents = 0;
     [X, Y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...

@@ -24,7 +24,6 @@ classdef FractionalShift < patworks.augmentation.Augmenter
     %       returns the spectrum unchanged. Up to 0.18 the last variable was
     %       always padded and positive shifts moved bands the other way, so
     %       seeded results differ from those versions.
-    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -49,9 +48,7 @@ classdef FractionalShift < patworks.augmentation.Augmenter
                 options.PaddingMode {mustBeTextScalar,mustBeMember(options.PaddingMode,["linear","zeros","constant","extend","mirror"])} = "linear"
                 options.PadValue (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0
                 options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.FractionalShift", []);
             if ~isempty(options.MinShift) && ...
                     (~isscalar(options.MinShift) || options.MinShift > options.Shift)
                 error('patworks:augmentation:InvalidMinimumShift', ...

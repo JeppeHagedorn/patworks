@@ -21,7 +21,6 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
     %   Notes:
     %       Uses the sample standard deviation (N - 1); needs at least two
     %       calibration rows.
-    %       Groups (option and property) is a deprecated alias of VariableGroups.
     %
     %   Example:
     %       X = [randn(20, 50), 10*randn(20, 5)];
@@ -41,10 +40,8 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
         function obj = BlockScaler(options)
             arguments
                 options.VariableGroups = []
-                options.Groups   % deprecated alias of VariableGroups
                 options.WithMean (1,1) logical = true
             end
-            options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.preprocessing.BlockScaler", []);
             obj.VariableGroups = options.VariableGroups;
             obj.WithMean = options.WithMean;
         end
@@ -72,21 +69,6 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
                 center = mean(X, 1);
             end
             obj = obj.setAffine(center, scale);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Groups % deprecated: use VariableGroups
-    end
-
-    methods
-        function value = get.Groups(obj)
-            value = obj.VariableGroups;
-        end
-
-        function obj = set.Groups(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.VariableGroups = value;
         end
     end
 end

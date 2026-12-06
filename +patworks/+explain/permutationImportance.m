@@ -47,10 +47,6 @@ function result=permutationImportance(model,X,y,options)
     %       Correlated variables share importance: shuffling one wavelength
     %       of a broad band changes little. Shuffle whole bands with VariableGroups.
     %       Guide: docs/EXPLAINABILITY.md.
-    %       TargetIndex= is a deprecated alias of Response= (warns once per session).
-    %       Groups= is a deprecated alias of VariableGroups= (warns once per session).
-    %       GroupNames= is a deprecated alias of VariableGroupNames= (warns once per session).
-    %       Metric= is a deprecated alias of Scoring= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -70,27 +66,19 @@ function result=permutationImportance(model,X,y,options)
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         y
         options.VariableGroups = []
-        options.Groups   % deprecated alias of VariableGroups
         options.VariableGroupNames = []
-        options.GroupNames   % deprecated alias of VariableGroupNames
         options.NumRepeats (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=10
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)}=2300
         options.RowBlocks=[]
         options.Scoring = "auto"
-        options.Metric   % deprecated alias of Scoring
         options.Direction {mustBeTextScalar,mustBeMember(options.Direction,["auto","minimize","maximize"])}="auto"
         options.SampleWeights=[]
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
         options.Response = []
-        options.TargetIndex   % deprecated alias of Response
         options.ClassLabel=[]
         options.PredictionType {mustBeTextScalar,mustBeMember(options.PredictionType,["numeric","labels"])}="numeric"
         options.MaxEvaluations=100000
     end
-    options = patworks.internal.deprecatedOption(options, "Metric", "Scoring", "patworks.explain.permutationImportance", "auto");
-    options = patworks.internal.deprecatedOption(options, "GroupNames", "VariableGroupNames", "patworks.explain.permutationImportance", []);
-    options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.explain.permutationImportance", []);
-    options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.permutationImportance", []);
     originalStream=RandStream.getGlobalStream(); originalState=originalStream.State;
     cleanup=onCleanup(@() restoreStream(originalStream,originalState)); %#ok<NASGU>
     X=patworks.internal.matrix(X); n=size(X,1);

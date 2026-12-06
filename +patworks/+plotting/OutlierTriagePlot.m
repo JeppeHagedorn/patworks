@@ -25,9 +25,6 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
     %       TriageTable - one row per sample with the scaled statistics and
     %                     class; Limits; Selection
     %
-    %   Notes:
-    %       TargetIndex= (option and property) is a deprecated alias of Response.
-    %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
@@ -71,7 +68,6 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
                 options.YTest = []
                 options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = 0.95
                 options.Response (1,1) double {mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) double {mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.ViewMode (1,1) string {mustBeMember(options.ViewMode,["2d","3d"])} = "2d"
                 options.SampleIDs = []
                 options.TestSampleIDs = []
@@ -79,7 +75,6 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
                 options.TestOriginalRows = []
                 options.Metadata (1,1) struct = struct()
             end
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.OutlierTriagePlot", 1);
 
             XTrain = patworks.internal.matrix(XTrain);
             nCal = size(XTrain, 1);
@@ -454,21 +449,6 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
             end
             if ~held, hold(obj.ActiveAxes, 'off'); end
             obj.SelectedGraphics = hSel;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        TargetIndex % deprecated: use Response
-    end
-
-    methods
-        function value = get.TargetIndex(obj)
-            value = obj.Response;
-        end
-
-        function obj = set.TargetIndex(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Response = value;
         end
     end
 end

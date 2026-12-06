@@ -21,9 +21,6 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
     %   Properties:
     %       YTrue, YPred, Response and the options above
     %
-    %   Notes:
-    %       TargetIndex= (option and property) is a deprecated alias of Response.
-    %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
@@ -60,7 +57,6 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
                 actual {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
                 predicted {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger}   % deprecated alias of Response
                 options.ColorBy = []
                 options.SampleIDs = []
                 options.Label {mustBeTextScalar} = ""
@@ -75,7 +71,6 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
                 options.ColorMode = []
                 options.ColorbarLabel {mustBeTextScalar} = "Value"
             end
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.PredictedVsActualPlot", 1);
             if ~isequal(size(actual),size(predicted))
                 error('patworks:plotting:ShapeMismatch','Observed and predicted arrays must have the same shape.');
             end
@@ -176,21 +171,6 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
                 patworks.plotting.internal.metricsBox(ax,summaryLines, ...
                     Location="southeast",Append=true);
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        TargetIndex % deprecated: use Response
-    end
-
-    methods
-        function value = get.TargetIndex(obj)
-            value = obj.Response;
-        end
-
-        function obj = set.TargetIndex(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Response = value;
         end
     end
 end

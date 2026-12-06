@@ -20,7 +20,6 @@ classdef GaussianBroadening < patworks.augmentation.Augmenter
     %       A zero width (Sigma=0, or a drawn width of exactly 0) leaves the
     %       spectrum unchanged: the limit of a Gaussian of vanishing width.
     %       Up to 0.18 it raised patworks:augmentation:ZeroGaussianWidth.
-    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -45,9 +44,7 @@ classdef GaussianBroadening < patworks.augmentation.Augmenter
                 options.PadValue (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0
                 options.Truncate (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 4
                 options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.GaussianBroadening", []);
             obj.Sigma = double(options.Sigma);
             obj.Mode = string(options.Mode);
             obj.PadValue = double(options.PadValue);

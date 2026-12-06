@@ -45,7 +45,6 @@ classdef BatchMonitor
     %       mean-shift thresholds are descriptive; none is a p-value or a
     %       guaranteed false-alarm rate. PSI depends on the batch size. Nothing
     %       is corrected or updated. Guide: docs/MONITORING.md.
-    %       QThreshold and T2Threshold (properties) are deprecated aliases of QLimit and T2Limit.
     %       XAxis (property) is a deprecated alias of Axis, the axis of the
     %       preprocessed variables.
     %
@@ -210,36 +209,6 @@ classdef BatchMonitor
                 'Axis',obj.Axis,'XAxis',obj.Axis,'Metadata',obj.ModelMetadata, ...
                 'DistanceUnits',"standardized calibration-prefix outputs", ...
                 'Interpretation',"Descriptive calibration-based applicability and shift diagnostics; no p-value or future false-alarm guarantee.");
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        QThreshold % deprecated: use QLimit
-    end
-
-    methods
-        function value = get.QThreshold(obj)
-            value = obj.QLimit;
-        end
-
-        function obj = set.QThreshold(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.QLimit = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        T2Threshold % deprecated: use T2Limit
-    end
-
-    methods
-        function value = get.T2Threshold(obj)
-            value = obj.T2Limit;
-        end
-
-        function obj = set.T2Threshold(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.T2Limit = value;
         end
     end
 

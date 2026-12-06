@@ -12,9 +12,6 @@ function fig = plotResidualControlChart(r,options)
     %       ResponseLabel - y-axis label (default "Prediction residual")
     %       Visible       - "on" (default) or "off"
     %
-    %   Notes:
-    %       ResponseIndex= is a deprecated alias of Response= (warns once per session).
-    %
     %   Example:
     %       reference = 0.1*sin((1:30)');
     %       chart = fit(patworks.monitoring.ResidualControlChart(), reference);
@@ -25,12 +22,10 @@ function fig = plotResidualControlChart(r,options)
     arguments
         r (1,1) struct
         options.Response (1,1) double {mustBeInteger,mustBePositive,mustBeFinite} = 1
-        options.ResponseIndex (1,1) double {mustBeInteger,mustBePositive,mustBeFinite}   % deprecated alias of Response
         options.ResponseLabel (1,1) string = "Prediction residual"
         options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
     options.Visible = patworks.internal.onOff(options.Visible);
-    options = patworks.internal.deprecatedOption(options, "ResponseIndex", "Response", "patworks.plotting.plotResidualControlChart", 1);
     j=options.Response;
     if ~all(isfield(r,{'Row','Residual','EWMA','UpperLimit','LowerLimit','Target','CUSUMPositive', ...
             'CUSUMNegative','EWMAAlarm','CUSUMAlarm','DecisionInterval'})) || j>size(r.Residual,2)

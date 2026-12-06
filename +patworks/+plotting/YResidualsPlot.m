@@ -18,9 +18,6 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
     %   Properties:
     %       Residuals, XValues, Response and the options above
     %
-    %   Notes:
-    %       TargetIndex= (option and property) is a deprecated alias of Response.
-    %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
@@ -54,7 +51,6 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
                 residuals {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
                 options.XValues {mustBeNumeric,mustBeReal,mustBeFinite} = []
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.ColorBy = []
                 options.Annotations = []
                 options.Label {mustBeTextScalar} = "Residuals"
@@ -65,7 +61,6 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
                 options.ColorMode = []
                 options.ColorbarLabel {mustBeTextScalar} = "Value"
             end
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.YResidualsPlot", 1);
             [obj.Values,obj.Multivariate] = patworks.plotting.internal.diagnosticTarget(residuals,options.Response);
             obj.Residuals = residuals;
             names = fieldnames(options);
@@ -153,21 +148,6 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
             elseif ~hadLegend
                 legend(ax,'off');
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        TargetIndex % deprecated: use Response
-    end
-
-    methods
-        function value = get.TargetIndex(obj)
-            value = obj.Response;
-        end
-
-        function obj = set.TargetIndex(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Response = value;
         end
     end
 end

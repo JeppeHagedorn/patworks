@@ -99,7 +99,6 @@ classdef PCA < patworks.Transformer
     %       Each component's sign is fixed so that its largest loading is
     %       positive.
     %       Guide: docs/MODELS.md (explore).
-    %       RandomState= (option and property) is a deprecated alias of Seed.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -159,7 +158,6 @@ classdef PCA < patworks.Transformer
                 options.Whiten (1,1) {mustBeA(options.Whiten, 'logical')} = false
                 options.Solver {mustBeTextScalar} = "full"
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 0
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative}   % deprecated alias of Seed
                 options.Oversamples (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 10
                 options.PowerIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 2
                 options.StoreCovariance (1,1) {mustBeA(options.StoreCovariance, 'logical')} = false
@@ -167,7 +165,6 @@ classdef PCA < patworks.Transformer
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 500
                 options.Tolerance (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1e-8
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.PCA", 0);
             count = options.NumComponents;
             if ~isempty(count) && ...
                     (~isscalar(count) || count <= 0 || (count >= 1 && fix(count) ~= count))
@@ -540,21 +537,6 @@ classdef PCA < patworks.Transformer
                 error('patworks:estimator:NotFitted', ...
                     'Fit the PCA model and retain its returned value first.');
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        RandomState % deprecated: use Seed
-    end
-
-    methods
-        function value = get.RandomState(obj)
-            value = obj.Seed;
-        end
-
-        function obj = set.RandomState(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Seed = value;
         end
     end
 end

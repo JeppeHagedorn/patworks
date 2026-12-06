@@ -26,7 +26,6 @@ classdef OSC < patworks.Transformer
     %   Notes:
     %       It learns from the responses: fit it inside the cross-validation
     %       folds (in a Pipeline), or the CV error is optimistic.
-    %       Iterations (property) is a deprecated alias of NumIterations.
     %       XLoadings is the same as Loadings (the name of the other two-way models).
     %
     %   Example:
@@ -198,21 +197,6 @@ classdef OSC < patworks.Transformer
             loadings = X.' * scores * patworks.decomposition.internal.pseudoInverse(scoreGram);
             Xk = X - scores * loadings.';
             iterations = ones(1, obj.NumComponents);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Iterations % deprecated: use NumIterations
-    end
-
-    methods
-        function value = get.Iterations(obj)
-            value = obj.NumIterations;
-        end
-
-        function obj = set.Iterations(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumIterations = value;
         end
     end
 

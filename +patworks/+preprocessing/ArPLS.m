@@ -22,8 +22,6 @@ classdef ArPLS < patworks.preprocessing.internal.ReweightedWhittaker
     %       Each spectrum gets its own baseline. Fit only stores starting
     %       weights from the first calibration spectrum to speed up transform.
     %       Lambda acts on variable position, not axis units.
-    %       SolverType and MaxIterAfterWarmstart (options and properties) are deprecated aliases of Solver and MaxIterationsAfterWarmStart.
-    %       Ratio (option and property) is a deprecated alias of Tolerance.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -42,17 +40,11 @@ classdef ArPLS < patworks.preprocessing.internal.ReweightedWhittaker
             arguments
                 options.Lambda (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = 1e4
                 options.Tolerance (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative, mustBeLessThanOrEqual(options.Tolerance, 1)} = 0.01
-                options.Ratio (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative, mustBeLessThanOrEqual(options.Ratio, 1)}   % deprecated alias of Tolerance
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 100
                 options.MaxIterationsAfterWarmStart (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 20
-                options.MaxIterAfterWarmstart (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive}   % deprecated alias of MaxIterationsAfterWarmStart
                 options.Solver {mustBeTextScalar, mustBeMember(options.Solver, ["banded", "sparse"])} = "banded"
-                options.SolverType {mustBeTextScalar, mustBeMember(options.SolverType, ["banded", "sparse"])}   % deprecated alias of Solver
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
-            options = patworks.internal.deprecatedOption(options, "Ratio", "Tolerance", "patworks.preprocessing.ArPLS", 0.01);
-            options = patworks.internal.deprecatedOption(options, "MaxIterAfterWarmstart", "MaxIterationsAfterWarmStart", "patworks.preprocessing.ArPLS", 20);
-            options = patworks.internal.deprecatedOption(options, "SolverType", "Solver", "patworks.preprocessing.ArPLS", "banded");
             obj.Lambda = double(options.Lambda);
             obj.Tolerance = double(options.Tolerance);
             obj.MaxIterations = double(options.MaxIterations);
@@ -67,21 +59,6 @@ classdef ArPLS < patworks.preprocessing.internal.ReweightedWhittaker
             ratioSq = obj.Tolerance^2;
             updater = @(spectrum, baseline, weights, ~) ...
                 updateArPLS(spectrum, baseline, weights, ratioSq);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Ratio % deprecated: use Tolerance
-    end
-
-    methods
-        function value = get.Ratio(obj)
-            value = obj.Tolerance;
-        end
-
-        function obj = set.Ratio(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Tolerance = value;
         end
     end
 end

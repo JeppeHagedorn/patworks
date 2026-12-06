@@ -460,7 +460,8 @@ they assume column *j* is the same wavelength on both. Use
   is the median of all pairwise distances in the pooled sample (the median
   positive distance when the median is zero); identical spectra give a
   bandwidth of zero, MMD² = 0 and p = 1. To compare periods on the same scale,
-  set a fixed positive `KernelScale` (`Bandwidth=` is its deprecated name).
+  set a fixed positive `KernelScale` (called `Bandwidth=` until 0.19; the old
+  option name was removed in 0.20, the result keeps both fields).
 - **MMD² p-value.** Each permutation keeps the group sizes and moves whole
   units; the bandwidth stays fixed. The one-sided p-value is
   `(1 + ExtremeCount)/(1 + NumPermutations)`, with ties counted as extreme, so

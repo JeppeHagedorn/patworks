@@ -34,7 +34,6 @@ function h=plotBootstrapCI(results,what,components,options)
     %       H - struct with Figure, Axes, Lines, Intervals and marker handles
     %
     %   Notes:
-    %       Figure= is a deprecated alias of Parent= (warns once per session).
     %       XAxis= is a deprecated alias of Axis= (warns once per session).
     %
     %   Example:
@@ -51,7 +50,6 @@ function h=plotBootstrapCI(results,what,components,options)
         options.BandType {mustBeTextScalar,mustBeMember(options.BandType,["pointwise","simultaneous"])}="pointwise"
         options.Visible {patworks.internal.mustBeOnOff} = "on"
         options.Parent = []
-        options.Figure   % deprecated alias of Parent
         options.Axis {mustBeNumeric,mustBeReal,mustBeFinite}=[]
         options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite}   % deprecated alias of Axis
         options.ShowZero (1,1) {mustBeA(options.ShowZero,'logical')}=true
@@ -61,7 +59,6 @@ function h=plotBootstrapCI(results,what,components,options)
         options.LineWidth (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=1.5
         options.MaxPlots (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=6
     end
-    options = patworks.internal.deprecatedOption(options, "Figure", "Parent", "patworks.plotting.plotBootstrapCI", []);
     options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.plotting.plotBootstrapCI", []);
     options.Visible = patworks.internal.onOff(options.Visible);
     names=["VIP","Loadings","Scores","RegressionCoefficients","Weights"];
@@ -122,7 +119,7 @@ function h=plotBootstrapCI(results,what,components,options)
     else
         fig=options.Parent;
         if ~isscalar(fig) || ~isgraphics(fig,'figure')
-            error('patworks:plotting:PlotFigure','Figure must be a live native figure handle.');
+            error('patworks:plotting:PlotFigure','Parent must be a live native figure handle.');
         end
     end
     S=patworks.plotting.Style;

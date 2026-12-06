@@ -419,3 +419,66 @@ Kept, with the reason:
 | 1.12 `DModX MeanCentered` | skipped: states whether the model was centred, not a scaling switch; not recommended |
 | 2.10 `RelativeScoreTolerance` | skipped: optional in the audit and a new behaviour, not a rename |
 | 1.12 `TSNE/UMAP Standardize`, `SpectralSpaceTransform WithStd` | still open (not part of this pass) |
+
+## Status: 0.20 removal of the 0.19 aliases
+
+> **Status:** done for 0.20. The names that 0.19 deprecated (CHANGELOG
+> `[0.19.0]` → Deprecated) are deleted: the old option is no longer declared
+> in the `arguments` block, so MATLAB rejects it as an unknown name-value
+> argument; the hidden Dependent alias properties and their get/set methods
+> are gone. No "was removed" error was added. The old → new table for users
+> is in [`docs/INSTALLATION.md`](../INSTALLATION.md#upgrading-from-019).
+
+Removed (items of sections (a) and (b) above):
+
+| Item | Removed alias | Kept name |
+|---|---|---|
+| (b)1 | `Groups`, `GroupNames` for variable groups (explain ×5, `BlockScaler`) | `VariableGroups`, `VariableGroupNames` |
+| (b)3 | `RandomState` (16 constructors and functions; property on 7 classes and `Augmenter`) | `Seed` |
+| (b)5 | `SPORT` `Components` | `NumComponents` |
+| (b)6 | `MetadataFunctionTransformer` `Metadata` (constructor) | `MetadataFields` |
+| (b)8 | `NumTargets`, `Iterations`, `StopReason`, `ConvergenceStatus`, `ComponentsFitted`, `QThreshold`, `T2Threshold` (hidden properties) | `NumResponses`, `NumIterations`, `TerminationReason`, `NumComponentsFitted`, `QLimit`, `T2Limit` |
+| (b)9 | `SVMDA` `Standardize` | `Scale` (default `true`) |
+| (b)10 | `Ridge` (`SBC`, `ConsistencyRegressor`, `StreamingRX`); `PLS`/`PLSDA` `Copy` (option and stored property, no replacement) | `Regularization` |
+| 1.x responses | `TargetIndex`, `ResponseIndex`, `YColumns` | `Response` |
+| 1.x validation and test sets | `XVal`, `YVal`, `XValScores`, `YValScores`, `ValColorBy`, `ValAnnotations`, `ValSampleIDs`, `ValOriginalRows`, `TestSpectra`, `TestResponses`, `ValidationResult`, `CVResult` | `XValidation`, `YValidation`, `XValidationScores`, `YValidationScores`, `ValidationColorBy`, `ValidationAnnotations`, `ValidationSampleIDs`, `ValidationOriginalRows`, `XTest`, `YTest`, `CrossValidation` |
+| 1.x model settings | `RobustPCA`/`RobustPLS` `Cutoff`; `RecursivePLSSelector` `Iterations` | `Confidence`; `MaxIterations` |
+| 1.x preprocessing | `AsLS` `Penalty`; `ArPLS` `Ratio`; `SolverType`; `MaxIterAfterWarmstart`; `PQN` `ReferenceSpectrum=`; `VSN` `Tolerance` | `Asymmetry`; `Tolerance`; `Solver`; `MaxIterationsAfterWarmStart`; `Reference=`; `ResidualTolerance` |
+| 1.x resampling and design | `mccvOutlierMap` `NumIterations`/`TrainFraction`; `makeSplits` `Repeats`; `doe.design` `NumTries`; `ResponseSurfaceModel.predict` `Alpha`; `permutationImportance` `Metric`; `kernelTwoSampleTest` `Bandwidth` | `NumResamples`/`SampleFraction`; `NumRepeats`; `NumStarts`; `Confidence` (= 1 − `Alpha`); `Scoring`; `KernelScale` |
+| 1.x plot targets | `Axes` (`plotMCCVOutliers`, `plotDesignSpace`, `explain.plotImportance`); `Figure` (`plotBootstrapCI`) | `Parent` |
+
+Kept on purpose:
+
+- The 0.20 deprecations of the section above (`XAxis`, `XAxisUnits`,
+  `XAxisLabel`, `Wavelengths`, `QConfidence`, `UMAP` `MaxEpochs`,
+  `ShowMetricsBox`, `AddStats`, `ShowStatistics`) and the machinery
+  (`patworks.internal.deprecatedOption`, `deprecationWarning`,
+  `patworks:arguments:AliasConflict`).
+- Result-struct fields. 0.19 added the new field next to the old one
+  (CHANGELOG `[0.19.0]` → Added) and did not deprecate the old field:
+  `permutationImportance` `Groups`, `GroupNames`, `Metric`;
+  `permutationShapley` `Groups`, `GroupNames`; `PredictionGateway` details
+  `TargetIndex`; `limitOfDetection`
+  `YColumns`; `mccvOutlierMap` `NumIterations`, `TrainFraction`;
+  `kernelTwoSampleTest` `Bandwidth`; `BatchMonitor.compare` `QThreshold`,
+  `T2Threshold`; `RobustPCA`/`RobustPLS` settings `Cutoff`, `RandomState`;
+  `doe.design` `NumTries`; `MCR` `ConvergenceStatus`; `orthomax` and
+  `iterativeTargetDetection` `StopReason`; `plsInnerRelations` and
+  `writeModelReport` `NumTargets`; `ResponseSurfaceModel.predict` details
+  `Alpha`. `patworks.plot.shapley` and `report.internal.recordedSeeds` read
+  some of them. Removing them is a separate breaking change.
+- The stored `PQN.ReferenceSpectrum` property (only the option name went).
+- The non-deprecating synonyms of 0.19 (`SpectralData` `SampleID=`,
+  `makeSplits` `Classes=`, `nestedValidate` `OuterSplits=`, `XScale`,
+  `Limit`, `XLoadings`).
+- Error identifiers that carry an old word (`patworks:explain:TargetIndex`,
+  `patworks:explain:Groups`, `patworks:explain:Metric`): identifiers are not
+  renamed with options; the messages name the current options.
+
+`functionSignatures.json` and `tests/fixtures/minimal_calls.json` never
+listed the aliases, so they did not change. `tests/ApiAliasTest.m` keeps the
+0.20 alias cases and checks a sample of the removed names (rejected option,
+missing property). Reference fixtures: `upstream_reference.json` now passes
+`MetadataFields` to `MetadataFunctionTransformer` (generator
+`tools/reference_adaptation.py`), and `ModelsReferenceTest` drops the
+reference library's `Copy` flag before it builds the PATworks model.

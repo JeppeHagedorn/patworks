@@ -52,7 +52,6 @@ function [results, model] = bootstrapPCA(template, X, options)
     %       before intervals are formed, but components with nearly equal
     %       variance may still mix. Resample whole groups when rows are
     %       replicates. See docs/UNCERTAINTY.md.
-    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -77,7 +76,6 @@ function [results, model] = bootstrapPCA(template, X, options)
         options.KeepBootstraps (1,1) {mustBeA(options.KeepBootstraps, 'logical')} = false
         options.Jackknife {mustBeTextScalar, mustBeMember(options.Jackknife, ["on", "off", "auto"])} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
-        options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
@@ -85,7 +83,6 @@ function [results, model] = bootstrapPCA(template, X, options)
         options.ExtraComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 1
         options.Quantities {mustBeText} = ["loadings", "scores"]
     end
-    options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.modelSelection.bootstrapPCA", 0);
     [X, ~, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
         X, [], options.Metadata, options.SampleMetadata);

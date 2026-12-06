@@ -48,7 +48,6 @@ classdef SIMCA
     %       Each class needs at least three samples; components are capped
     %       at the class rank, n-2 and p-1.
     %       Guide: docs/MODELS.md (classification).
-    %       ComponentsFitted (property) is a deprecated alias of NumComponentsFitted.
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -230,21 +229,6 @@ classdef SIMCA
             end
             value = patworks.metrics.accuracy(string(y(:)), string(obj.predict(X)), ...
                 SampleWeights=options.SampleWeights);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        ComponentsFitted % deprecated: use NumComponentsFitted
-    end
-
-    methods
-        function value = get.ComponentsFitted(obj)
-            value = obj.NumComponentsFitted;
-        end
-
-        function obj = set.ComponentsFitted(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumComponentsFitted = value;
         end
     end
 end

@@ -27,8 +27,8 @@ classdef PQN < patworks.Transformer
     %   Notes:
     %       Every spectrum needs a positive median quotient, else transform errors.
     %       With "l1" the output is on the scale of the L1-normalized reference.
-    %       ReferenceSpectrum= is a deprecated alias of Reference=; the supplied
-    %       spectrum is stored in the ReferenceSpectrum property as before.
+    %       The spectrum given as Reference= is stored in the ReferenceSpectrum
+    %       property; the fitted Reference property is the one in use.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -54,10 +54,8 @@ classdef PQN < patworks.Transformer
                 options.InitialNormalization (1,1) string {mustBeMember(options.InitialNormalization, ["l1", "none"])} = "l1"
                 options.Variables = []
                 options.Reference = []
-                options.ReferenceSpectrum   % deprecated alias of Reference
                 options.RelativeTolerance (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative, mustBeLessThan(options.RelativeTolerance, 1)} = sqrt(eps)
             end
-            options = patworks.internal.deprecatedOption(options, "ReferenceSpectrum", "Reference", "patworks.preprocessing.PQN", []);
             obj.InitialNormalization = options.InitialNormalization;
             obj.Variables = options.Variables;
             obj.ReferenceSpectrum = options.Reference;

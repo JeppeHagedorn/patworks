@@ -69085,7 +69085,7 @@
       "matlabClass": "patworks.adaptation.MetadataFunctionTransformer",
       "options": {
         "Func": "subtractReference",
-        "Metadata": [
+        "MetadataFields": [
           "reference"
         ]
       },
@@ -69426,7 +69426,7 @@
       "matlabClass": "patworks.adaptation.MetadataFunctionTransformer",
       "options": {
         "Func": "divideByReference",
-        "Metadata": [
+        "MetadataFields": [
           "reference"
         ]
       },
@@ -69767,7 +69767,7 @@
       "matlabClass": "patworks.adaptation.MetadataFunctionTransformer",
       "options": {
         "Func": "scaleByFactor",
-        "Metadata": [
+        "MetadataFields": [
           "factor"
         ]
       },
@@ -70108,7 +70108,7 @@
       "matlabClass": "patworks.adaptation.MetadataFunctionTransformer",
       "options": {
         "Func": "addOffset",
-        "Metadata": [
+        "MetadataFields": [
           "offset"
         ]
       },
@@ -70409,7 +70409,7 @@
       "matlabClass": "patworks.adaptation.MetadataFunctionTransformer",
       "options": {
         "Func": "subtractReference",
-        "Metadata": [
+        "MetadataFields": [
           "reference"
         ]
       },
@@ -70731,7 +70731,7 @@
       "matlabClass": "patworks.adaptation.MetadataFunctionTransformer",
       "options": {
         "Func": "scaleByFactor",
-        "Metadata": [
+        "MetadataFields": [
           "factor"
         ]
       },
@@ -71053,7 +71053,7 @@
       "matlabClass": "patworks.adaptation.MetadataFunctionTransformer",
       "options": {
         "Func": "subtractReference",
-        "Metadata": [
+        "MetadataFields": [
           "reference"
         ]
       },
@@ -71487,7 +71487,7 @@
       "matlabClass": "patworks.adaptation.MetadataFunctionTransformer",
       "options": {
         "Func": "addOffset",
-        "Metadata": [
+        "MetadataFields": [
           "offset"
         ],
         "Validate": false

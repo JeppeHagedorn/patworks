@@ -33,9 +33,6 @@ classdef HuberPLS < patworks.Transformer
     %       Scale defaults to false here, unlike PLS (true).
     %       One response only. Centring uses the weighted mean, done internally.
     %       Guide: docs/MODELS.md (robust models).
-    %       NumTargets (property) is a deprecated alias of NumResponses.
-    %       Iterations (property) is a deprecated alias of NumIterations.
-    %       StopReason (property) is a deprecated alias of TerminationReason.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -268,51 +265,6 @@ classdef HuberPLS < patworks.Transformer
             obj.XRotations = rotations(:, 1:fitted);
             obj.Coef = b.' ./ obj.XScale;
             obj.Intercept = obj.YMean - obj.XMean * obj.Coef.';
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Iterations % deprecated: use NumIterations
-    end
-
-    methods
-        function value = get.Iterations(obj)
-            value = obj.NumIterations;
-        end
-
-        function obj = set.Iterations(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumIterations = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        StopReason % deprecated: use TerminationReason
-    end
-
-    methods
-        function value = get.StopReason(obj)
-            value = obj.TerminationReason;
-        end
-
-        function obj = set.StopReason(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.TerminationReason = value;
         end
     end
 end

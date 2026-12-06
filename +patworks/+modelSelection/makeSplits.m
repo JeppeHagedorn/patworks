@@ -60,7 +60,6 @@ function splits = makeSplits(sampleCount, options)
     %       and the CV error is too optimistic. "time" designs and holdout do
     %       not test every row, so crossValidate returns no OutOfFoldPredictions
     %       for them. See docs/VALIDATION.md.
-    %       Repeats= is a deprecated alias of NumRepeats= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("glucose");
@@ -83,12 +82,10 @@ function splits = makeSplits(sampleCount, options)
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.TestFraction (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThan(options.TestFraction, 0), mustBeLessThan(options.TestFraction, 1)} = 0.2
         options.NumRepeats (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1
-        options.Repeats (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive}   % deprecated alias of NumRepeats
         options.InitialTrainSize {mustBeNumeric, mustBeReal, mustBeFinite} = []
         options.TestSize {mustBeNumeric, mustBeReal, mustBeFinite} = []
         options.Gap (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 0
     end
-    options = patworks.internal.deprecatedOption(options, "Repeats", "NumRepeats", "patworks.modelSelection.makeSplits", 1);
     if ~isempty(options.Classes)
         if ~isempty(options.Labels) && ~isequal(options.Labels, options.Classes)
             error('patworks:arguments:AliasConflict', ...
