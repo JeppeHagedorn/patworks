@@ -45,7 +45,7 @@ Every public function or class help block follows this shape (the
 %   Options:
 %       Splits / FoldIDs / Groups - the CV design (makeSplits); one is required
 %       Scoring         - "rmse" (default), "r2", ... ; Direction follows it
-%       ScoreTolerance  - pick the smallest model within T of the best (0.05 = 5 %)
+%       ScoreTolerance  - pick the fewest LVs whose score is within T of the best (absolute, score units)
 %       ...             - (every option, one line, default in brackets)
 %
 %   Result:

@@ -31,7 +31,7 @@ randomSplits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="kfold"
 patworks.plot.splits(randomSplits, cal, GroupBy="Batch", Title="Random folds mix the runs");
 %%
 %[text] ## 5. Preprocessing and the number of latent variables
-%[text] A first-derivative Savitzky-Golay filter removes the sloping baseline, SNV removes the intensity differences, and mean centring prepares for PLS. All three are refitted inside every training fold. The leave-one-run-out error is computed for 1 to 12 LVs, and `ScoreTolerance` takes the smallest model within 5 % of the best.
+%[text] A first-derivative Savitzky-Golay filter removes the sloping baseline, SNV removes the intensity differences, and mean centring prepares for PLS. All three are refitted inside every training fold. The leave-one-run-out error is computed for 1 to 12 LVs, and `ScoreTolerance=0.05` takes the smallest model whose RMSECV is within 0.05 g/L of the best (an absolute tolerance in the error's units).
 prepFactory = @(~) patworks.Pipeline({ ...
     patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), ...
     patworks.preprocessing.SNV(), patworks.preprocessing.MeanCenter()});

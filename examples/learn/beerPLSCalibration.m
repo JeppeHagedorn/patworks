@@ -53,7 +53,7 @@ learnResult = struct('Name', "beerPLSCalibration", 'Status', "passed", ...
     'Figures', [splitPlot.Figure, curvePlot.Figure, testPlot.Figure, coefPlot.Figure]);
 %%
 %[text] ## Try this
-%[text] - Rerun the search with `ScoreTolerance=0.05`, which picks the smallest model within 5 % of the best RMSECV. How many LVs does it choose, and what does that cost in RMSECV?
+%[text] - Rerun the search with `ScoreTolerance=0.05`, which picks the smallest model whose RMSECV is within 0.05 (in the response units) of the best. How many LVs does it choose, and what does that cost in RMSECV?
 %[text] - Change the seed of `makeSplits` to 7202 and 7203. Does the chosen number of LVs stay the same? What does that tell you about the precision of RMSECV with 40 samples?
 %[text] - Wrap the whole search in `patworks.modelSelection.nestedValidate` to estimate the error of the *procedure* "choose LVs by CV, then fit", and compare it with the minimum RMSECV.
 

@@ -3,8 +3,10 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %   RESULT = plsPathSearch(FACTORY, CANDIDATES, COMPONENTS, X, Y, Splits=S)
     %   compares preprocessing settings and positive component counts using
     %   vectorized path evaluation inside each fold (supply Splits or FoldIDs).
-    %   ScoreTolerance=T selects the most parsimonious model within T of
-    %   the optimum while OptimalIndex retains the numerical optimum.
+    %   ScoreTolerance=T selects the most parsimonious model whose score is
+    %   within T of the optimum (an absolute difference in the score's
+    %   units, e.g. 0.1 mg of RMSECV, not a fraction) while OptimalIndex
+    %   retains the numerical optimum.
     %
     %   See also plsdaPathSearch, gridSearch, crossValidate
 

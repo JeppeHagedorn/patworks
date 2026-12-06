@@ -44,7 +44,7 @@ patworks.plot.scores(pcaModel, cal, Components=[1 apiPC], ColorBy="API");
 patworks.plot.loadings(pcaModel, cal, Components=[1 apiPC], Exclude=noisyWall);
 %%
 %[text] ## 4. Preprocessing and the number of latent variables
-%[text] The baseline recipe is a first-derivative Savitzky-Golay filter (removes offsets and slopes), SNV (removes multiplicative scatter) and mean centring. Ten venetian-blind folds estimate the prediction error for 1 to 10 LVs. `ScoreTolerance` picks the smallest model within 15 % of the best, and we cap it at 5 LVs.
+%[text] The baseline recipe is a first-derivative Savitzky-Golay filter (removes offsets and slopes), SNV (removes multiplicative scatter) and mean centring. Ten venetian-blind folds estimate the prediction error for 1 to 10 LVs. `ScoreTolerance=0.15` picks the smallest model whose RMSECV is within 0.15 mg of the best (an absolute tolerance, in the response units), and we cap it at 5 LVs.
 prepFactory = @(~) patworks.Pipeline({ ...
     patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), ...
     patworks.preprocessing.SNV(), patworks.preprocessing.MeanCenter()});
