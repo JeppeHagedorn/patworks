@@ -28,7 +28,7 @@ classdef MCR
     %   Properties (after fit):
     %       Spectra                   - K-by-p resolved pure spectra
     %       CalibrationConcentrations - n-by-K concentrations of the fit data
-    %       Converged, ConvergenceStatus, NumIterations, ObjectiveHistory
+    %       Converged, TerminationReason, NumIterations, ObjectiveHistory
     %       StartObjectives, SelectedStart - fit of each start and the winner
     %
     %   Methods: [C,D] = predict(FITTED,X) (D: Reconstruction, Residuals,
@@ -44,6 +44,7 @@ classdef MCR
     %       No centring: X is modelled as measured.
     %       Guide: docs/MODELS.md (mixtures).
     %       RandomState= (option and property) is a deprecated alias of Seed.
+    %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
     %
     %   Example:
     %       x = linspace(1000, 1600, 301);
@@ -77,7 +78,7 @@ classdef MCR
         NormalizedObjectiveHistory = []
         NumIterations = 0
         Converged = false
-        ConvergenceStatus = "unfitted"
+        TerminationReason = "unfitted"
         StartObjectives = []
         NormalizedStartObjectives = []
         SelectedStart = 0
@@ -174,7 +175,7 @@ classdef MCR
             obj.NormalizedObjectiveHistory = chosen.NormalizedObjectiveHistory;
             obj.NumIterations = chosen.Iterations;
             obj.Converged = chosen.Converged;
-            obj.ConvergenceStatus = chosen.Status;
+            obj.TerminationReason = chosen.Status;
             obj.StartObjectives = objectives;
             obj.NormalizedStartObjectives = normalizedObjectives;
             obj.SelectedStart = winner;
@@ -216,7 +217,7 @@ classdef MCR
             residual = X - reconstruction;
             data = struct('Concentrations', C, 'Reconstruction', reconstruction, ...
                 'Residuals', residual, 'QResiduals', sum(residual.^2, 2), ...
-                'Execution', execution, 'ConvergenceStatus', obj.ConvergenceStatus);
+                'Execution', execution, 'ConvergenceStatus', obj.TerminationReason, 'TerminationReason', obj.TerminationReason);
         end
 
         function Xhat = reconstruct(obj, X)
@@ -249,6 +250,16 @@ classdef MCR
     methods
         function value = get.RandomState(obj)
             value = obj.Seed;
+        end
+    end
+
+    properties (Dependent, Hidden)
+        ConvergenceStatus % deprecated: use TerminationReason
+    end
+
+    methods
+        function value = get.ConvergenceStatus(obj)
+            value = obj.TerminationReason;
         end
     end
 end

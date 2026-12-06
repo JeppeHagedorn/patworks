@@ -15,7 +15,7 @@ classdef HuberPLSTest < matlab.unittest.TestCase
             reference = patworks.regression.PLS(NumComponents=2,Scale=autoscale).fit(x,y);
             t.verifyEqual(h.TrainingWeights,ones(size(y)));
             t.verifyTrue(h.Converged);
-            t.verifyEqual(h.Iterations,1);
+            t.verifyEqual(h.NumIterations,1);
             t.verifyEqual(h.predict(x),reference.predict(x),AbsTol=1e-9);
             t.verifyEqual(h.Coef,reference.Coef,AbsTol=1e-10);
         end
@@ -59,7 +59,7 @@ classdef HuberPLSTest < matlab.unittest.TestCase
         function iterationLimitRetainsActualFitWeights(t)
             [x,y]=calibration; y(11)=y(11)+30;
             h=patworks.regression.HuberPLS(MaxIterations=1).fit(x,y);
-            t.verifyFalse(h.Converged); t.verifyEqual(h.StopReason,"iteration-limit");
+            t.verifyFalse(h.Converged); t.verifyEqual(h.TerminationReason,"iteration-limit");
             t.verifyGreaterThan(h.WeightChange,.5); t.verifyEqual(h.TrainingWeights,ones(size(y)));
         end
 

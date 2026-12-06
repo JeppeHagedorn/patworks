@@ -10,7 +10,7 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
     %
     %   Options:
     %       NumComponents - LVs of each PLS model (default 2)
-    %       Iterations    - maximum number of reweighting rounds (default 8)
+    %       MaxIterations - maximum number of reweighting rounds (default 8)
     %       Threshold     - keep weights at or above it, in (0,1] (default 0.01)
     %       Tolerance     - stop early when no weight changes by more (default 1e-8)
     %
@@ -22,19 +22,20 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
     %
     %   Notes:
     %       One response, which must vary. More rounds usually keep fewer
-    %       wavelengths; tune Iterations and Threshold inside CV.
+    %       wavelengths; tune MaxIterations and Threshold inside CV.
+    %       Iterations (option and property) is a deprecated alias of MaxIterations.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       rpls = fit(patworks.featureSelection.RecursivePLSSelector(Iterations=4), cal);
+    %       rpls = fit(patworks.featureSelection.RecursivePLSSelector(MaxIterations=4), cal);
     %       patworks.plot.regions(rpls, cal);
     %
     %   See also CARSSelector, MCUVESelector, FoldPLSSelector
 
     properties (SetAccess = private)
         NumComponents
-        Iterations
+        MaxIterations
         Threshold
         Tolerance
         WeightPath = []
@@ -46,12 +47,14 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
         function obj = RecursivePLSSelector(opts)
             arguments
                 opts.NumComponents (1,1) double {mustBeInteger, mustBePositive} = 2
-                opts.Iterations (1,1) double {mustBeInteger, mustBePositive} = 8
+                opts.MaxIterations (1,1) double {mustBeInteger, mustBePositive} = 8
+                opts.Iterations (1,1) double {mustBeInteger, mustBePositive}   % deprecated alias of MaxIterations
                 opts.Threshold (1,1) double {mustBeGreaterThan(opts.Threshold, 0), mustBeLessThanOrEqual(opts.Threshold, 1)} = 0.01
                 opts.Tolerance (1,1) double {mustBeNonnegative, mustBeFinite} = 1e-8
             end
+            opts = patworks.internal.deprecatedOption(opts, "Iterations", "MaxIterations", "patworks.featureSelection.RecursivePLSSelector", 8);
             obj.NumComponents = opts.NumComponents;
-            obj.Iterations = opts.Iterations;
+            obj.MaxIterations = opts.MaxIterations;
             obj.Threshold = opts.Threshold;
             obj.Tolerance = opts.Tolerance;
         end
@@ -70,12 +73,12 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
             end
 
             weights = ones(1, size(X, 2));
-            path = zeros(obj.Iterations + 1, size(X, 2));
+            path = zeros(obj.MaxIterations + 1, size(X, 2));
             path(1, :) = weights;
-            counts = zeros(obj.Iterations, 1);
+            counts = zeros(obj.MaxIterations, 1);
             obj.Converged = false;
 
-            for k = 1:obj.Iterations
+            for k = 1:obj.MaxIterations
                 model = patworks.regression.PLS( ...
                     NumComponents=obj.NumComponents, Scale=false);
                 model = model.fit(X .* weights, y);
@@ -102,6 +105,16 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
             obj.WeightPath = path(1:k + 1, :);
             obj.ComponentsUsed = counts(1:k);
             obj = obj.setMask(weights >= obj.Threshold);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Iterations % deprecated: use MaxIterations
+    end
+
+    methods
+        function value = get.Iterations(obj)
+            value = obj.MaxIterations;
         end
     end
 end

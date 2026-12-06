@@ -1,6 +1,6 @@
 classdef MetadataFunctionTransformer < patworks.Transformer
     %MetadataFunctionTransformer - Apply your own function to spectra, with values passed per call
-    %   OBJ = patworks.adaptation.MetadataFunctionTransformer(Func=F,Metadata=NAMES)
+    %   OBJ = patworks.adaptation.MetadataFunctionTransformer(Func=F,MetadataFields=NAMES)
     %   wraps a function as a pipeline step. transform(FITTED,X,Metadata=M)
     %   calls F(X,S), where S holds only the fields NAMES of M, and returns its
     %   result. Use it for corrections that need values known only for the
@@ -13,13 +13,13 @@ classdef MetadataFunctionTransformer < patworks.Transformer
     %                  of the helper names "subtractReference" or
     %                  "divideByReference" (NAMES = "reference"), "scaleByFactor"
     %                  ("factor") or "addOffset" ("offset")
-    %       Metadata - names of the fields of the call's Metadata to pass to F
+    %       MetadataFields - names of the fields of the call's Metadata to pass to F
     %                  (default none; case-sensitive; X and y are reserved)
     %       Validate - check the input matrix and its width against fit (default
     %                  true); false passes X to F unchanged and skips the checks
     %
     %   Properties:
-    %       Func, Metadata, Validate - the settings
+    %       Func, MetadataFields, Validate - the settings
     %
     %   Notes:
     %       Nothing is learned: fit only checks the function's input signature,
@@ -28,13 +28,14 @@ classdef MetadataFunctionTransformer < patworks.Transformer
     %       from a call is left out of S; the helper names raise
     %       patworks:adaptation:MissingMetadata instead. Per-sample values (one
     %       row per spectrum) must match the rows of that call.
+    %       Metadata= (constructor option and property) is a deprecated alias of MetadataFields; it clashed with the Metadata=struct() that fit and transform take.
     %
     %   Example:
     %       X = [1 2 3; 4 5 6];
-    %       step = patworks.adaptation.MetadataFunctionTransformer(Func="subtractReference", Metadata="reference");
+    %       step = patworks.adaptation.MetadataFunctionTransformer(Func="subtractReference", MetadataFields="reference");
     %       fitted = fit(step, X);
     %       Y = transform(fitted, X, Metadata=struct('reference', [1; 4]))
-    %       dilute = patworks.adaptation.MetadataFunctionTransformer(Func=@(X, s) X .* s.dilution, Metadata="dilution");
+    %       dilute = patworks.adaptation.MetadataFunctionTransformer(Func=@(X, s) X .* s.dilution, MetadataFields="dilution");
     %       Y2 = transform(fit(dilute, X), X, Metadata=struct('dilution', [2; 10]))
     %
     %   See also checkMetadataFunction, subtractReference, divideByReference,
@@ -42,7 +43,7 @@ classdef MetadataFunctionTransformer < patworks.Transformer
 
     properties (SetAccess = private)
         Func = [] % MATLAB callable or predefined helper name
-        Metadata = strings(1, 0) % Raw metadata names to forward
+        MetadataFields = strings(1, 0) % Raw metadata names to forward
         Validate = true % Whether to validate input matrices and width
     end
 
@@ -54,11 +55,13 @@ classdef MetadataFunctionTransformer < patworks.Transformer
         function obj = MetadataFunctionTransformer(options)
             arguments
                 options.Func = []
-                options.Metadata = strings(1, 0)
+                options.MetadataFields = strings(1, 0)
+                options.Metadata   % deprecated alias of MetadataFields
                 options.Validate (1,1) {mustBeA(options.Validate, 'logical')} = true
             end
+            options = patworks.internal.deprecatedOption(options, "Metadata", "MetadataFields", "patworks.adaptation.MetadataFunctionTransformer", strings(1, 0));
             obj.Func = options.Func;
-            obj.Metadata = options.Metadata;
+            obj.MetadataFields = options.MetadataFields;
             obj.Validate = options.Validate;
         end
 
@@ -141,16 +144,26 @@ classdef MetadataFunctionTransformer < patworks.Transformer
 
         function Y = transformWithContextCore(obj, X, metadata)
             Y = patworks.adaptation.internal.applyFunction( ...
-                obj.Configuration, obj.Metadata, X, metadata);
+                obj.Configuration, obj.MetadataFields, X, metadata);
         end
     end
 
     methods (Access = private)
         function obj = prepareFunction(obj)
             %prepareFunction - Validate names and bind the native call convention
-            obj.Metadata = patworks.adaptation.internal.metadataNames(obj.Metadata);
+            obj.MetadataFields = patworks.adaptation.internal.metadataNames(obj.MetadataFields);
             obj.Configuration = patworks.adaptation.internal.resolveFunction( ...
-                obj.Func, obj.Metadata);
+                obj.Func, obj.MetadataFields);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Metadata % deprecated: use MetadataFields
+    end
+
+    methods
+        function value = get.Metadata(obj)
+            value = obj.MetadataFields;
         end
     end
 end

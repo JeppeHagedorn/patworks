@@ -40,6 +40,7 @@ classdef MultiBlockRegressor
     %       BlockScaling takes effect; an Estimator with Scale=true autoscales
     %       every column and undoes it.
     %       Guide: docs/MODELS.md (combining blocks).
+    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("corn");
@@ -67,7 +68,7 @@ classdef MultiBlockRegressor
         BlockScale = []
         TrainingSampleIDs = strings(0, 1)
         NumFeaturesIn = 0
-        NumTargets = 0
+        NumResponses = 0
     end
 
     methods
@@ -154,7 +155,7 @@ classdef MultiBlockRegressor
             matrix = cat(2, joined{:});
             obj.Model = obj.Estimator.fit(matrix, y);
             obj.NumFeaturesIn = size(matrix, 2);
-            obj.NumTargets = size(y, 2);
+            obj.NumResponses = size(y, 2);
             obj.TrainingSampleIDs = retained;
             obj.IsFitted = true;
         end
@@ -213,7 +214,7 @@ classdef MultiBlockRegressor
             if ~isempty(y)
                 names = fieldnames(blocks);
                 sourceIDs = resolveSourceIDs(options.SampleIDs, sampleIDs(blocks.(names{1}).SampleIDs));
-                y = patworks.regression.internal.responseMatrix(y, numel(sourceIDs), obj.NumTargets);
+                y = patworks.regression.internal.responseMatrix(y, numel(sourceIDs), obj.NumResponses);
                 [found, rows] = ismember(ids, sourceIDs);
                 if ~all(found)
                     error('patworks:compose:SampleIDsMismatch', ...
@@ -236,13 +237,23 @@ classdef MultiBlockRegressor
             [prediction, ids] = obj.predict(blocks);
             names = fieldnames(blocks);
             sourceIDs = resolveSourceIDs(options.SampleIDs, sampleIDs(blocks.(names{1}).SampleIDs));
-            y = patworks.regression.internal.responseMatrix(y, numel(sourceIDs), obj.NumTargets);
+            y = patworks.regression.internal.responseMatrix(y, numel(sourceIDs), obj.NumResponses);
             [found, rows] = ismember(ids, sourceIDs);
             if ~all(found)
                 error('patworks:compose:SampleIDsMismatch', ...
                     'Observed responses must identify every predicted sample.');
             end
             value = patworks.metrics.r2(y(rows, :), prediction, VectorAsSamples=false);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
         end
     end
 end

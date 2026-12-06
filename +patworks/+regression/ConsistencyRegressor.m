@@ -15,7 +15,7 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
     %       Method            - "paired" (default): penalise differences
     %                           between view predictions; "teacher": refit on
     %                           pseudo-labels predicted from the first view
-    %       Ridge             - ridge penalty on the coefficients (1e-4)
+    %       Regularization    - ridge penalty on the coefficients (1e-4)
     %       ConsistencyWeight - weight of the agreement term (1; 0 = ridge only)
     %       TeacherUpdates    - pseudo-label rounds, "teacher" only (8)
     %       MaxDisagreement   - accept a pseudo-label only when the views
@@ -34,6 +34,7 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
     %   Notes:
     %       One response only; X is centred on the assayed rows, not scaled.
     %       Not a Pipeline step for fitting: call fitPaired, not fit.
+    %       Ridge (option and property) is a deprecated alias of Regularization.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -48,7 +49,7 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
     %   patworks.regression.DomainInvariantPLS
 
     properties (SetAccess = private)
-        Ridge
+        Regularization
         ConsistencyWeight
         Method
         TeacherUpdates
@@ -63,7 +64,8 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
     methods
         function obj = ConsistencyRegressor(opts)
             arguments
-                opts.Ridge (1,1) double {mustBePositive,mustBeFinite} = 1e-4
+                opts.Regularization (1,1) double {mustBePositive,mustBeFinite} = 1e-4
+                opts.Ridge (1,1) double {mustBePositive,mustBeFinite}   % deprecated alias of Regularization
                 opts.ConsistencyWeight (1,1) double {mustBeNonnegative,mustBeFinite} = 1
                 opts.Method (1,1) string {mustBeMember(opts.Method,["paired","teacher"])} = "paired"
                 opts.TeacherUpdates (1,1) double {mustBeInteger,mustBePositive} = 8
@@ -72,11 +74,12 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
                 opts.GANEpochs (1,1) double {mustBeInteger,mustBePositive} = 100
                 opts.Seed (1,1) double {mustBeInteger,mustBeNonnegative} = 271
             end
+            opts = patworks.internal.deprecatedOption(opts, "Ridge", "Regularization", "patworks.regression.ConsistencyRegressor", 1e-4);
             if opts.SyntheticCount > 0 && opts.Method ~= "teacher"
                 error('patworks:semi:Generator', ...
                     'Synthetic training pairs require the teacher method.');
             end
-            obj.Ridge = opts.Ridge;
+            obj.Regularization = opts.Regularization;
             obj.ConsistencyWeight = opts.ConsistencyWeight;
             obj.Method = opts.Method;
             obj.TeacherUpdates = opts.TeacherUpdates;
@@ -108,7 +111,7 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
             target = y(lab);
             n = nnz(lab);
             dim = size(x, 2);
-            A = (train' * train) / n + obj.Ridge * eye(dim);
+            A = (train' * train) / n + obj.Regularization * eye(dim);
             rhs = (train' * target) / n;
 
             obj.PseudoLabelCounts = [];
@@ -153,6 +156,16 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
             end
             obj.Coefficients = coef;
             obj.Intercept = obj.Intercept + offset;
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Ridge % deprecated: use Regularization
+    end
+
+    methods
+        function value = get.Ridge(obj)
+            value = obj.Regularization;
         end
     end
 end

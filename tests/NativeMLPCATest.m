@@ -13,7 +13,7 @@ classdef NativeMLPCATest < matlab.unittest.TestCase
         function unfittedAndMissingUncertaintyContractsAreExplicit(testCase)
             model=patworks.multiway.MLPCA(NumComponents=1,NJobs=1);
             testCase.verifyFalse(model.IsFitted);
-            testCase.verifyEqual(model.NumTargets,0);
+            testCase.verifyEqual(model.NumResponses,0);
             testCase.verifyError(@()model.transform(ones(2,3),StandardDeviations=ones(2,3)), ...
                 'patworks:NotFitted');
             testCase.verifyError(@()model.fit(reshape(1:12,4,3)), ...

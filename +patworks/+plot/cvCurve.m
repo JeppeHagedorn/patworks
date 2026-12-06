@@ -203,7 +203,7 @@ function rmsec = calibrationError(fitted, d, components)
         return
     end
     Y = d.Y;
-    if isempty(Y) || size(Y, 2) ~= estimator.NumTargets || any(~isfinite(Y), 'all')
+    if isempty(Y) || size(Y, 2) ~= estimator.NumResponses || any(~isfinite(Y), 'all')
         error('patworks:plot:NoReference', ...
             'D must hold the calibration responses the search was run on.');
     end

@@ -43,6 +43,7 @@ classdef SplitConformalRegressor
     %       Intervals have the same width for every sample.
     %       The default ESTIMATOR is PLS() with two LVs, mean-centred (Scale=false).
     %       Guide: docs/UNCERTAINTY.md.
+    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -66,7 +67,7 @@ classdef SplitConformalRegressor
         FittedEstimator = []
         IsFitted = false
         NumFeaturesIn = 0
-        NumTargets = 0
+        NumResponses = 0
         TrainingIndices = []
         CalibrationIndices = []
         CalibrationScores = []
@@ -208,7 +209,7 @@ classdef SplitConformalRegressor
             obj.CalibrationCount = size(scores, 1);
             obj.ResponseScale = scale;
             obj.NumFeaturesIn = size(Xtrain, 2);
-            obj.NumTargets = size(ytrain, 2);
+            obj.NumResponses = size(ytrain, 2);
             obj.NumTrainingRows = size(Xtrain, 1);
             obj.NumCalibrationRows = size(Xcal, 1);
             obj.TrainingIndices = [];
@@ -234,7 +235,7 @@ classdef SplitConformalRegressor
             end
             prediction = checkedPrediction( ...
                 obj.FittedEstimator.predict(X, Metadata=options.Metadata), ...
-                size(X, 1), obj.NumTargets);
+                size(X, 1), obj.NumResponses);
         end
 
         function [lower, upper, prediction, info] = predictInterval(obj, X, options)
@@ -272,15 +273,25 @@ classdef SplitConformalRegressor
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleWeights = []
             end
-            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumTargets);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumResponses);
             if isempty(y)
                 error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X, Metadata=metadata);
-            y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);
+            y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumResponses);
             value = patworks.metrics.r2(y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
         end
     end
 end

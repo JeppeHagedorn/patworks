@@ -43,6 +43,7 @@ classdef NPLS
     %       centring is wrong for regression. SampleMode defaults to 1 (samples
     %       first, as in dorrit); pass SampleMode=3 for the default up to 0.18.
     %       Guide: docs/MODELS.md (multiway).
+    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       s = patworks.datasets.loadStudy("dorrit");    % samples in mode 1
@@ -75,7 +76,7 @@ classdef NPLS
         NumFeaturesIn = 0
         NumFeaturesOut = 0
         NumSamples = 0
-        NumTargets = 0
+        NumResponses = 0
         NumComponentsFitted = 0
         Mean = []
         YMean = []
@@ -188,7 +189,7 @@ classdef NPLS
             obj.NumFeaturesIn = p;
             obj.NumFeaturesOut = components;
             obj.NumSamples = n;
-            obj.NumTargets = q;
+            obj.NumResponses = q;
             obj.NumComponentsFitted = components;
             obj.Mean = average;
             obj.YMean = yAverage;
@@ -288,7 +289,7 @@ classdef NPLS
             end
             n = size(scores, 1);
             count = numel(obj.ModeSizes);
-            memoryGuard(obj, n, obj.NumFeaturesIn, obj.NumTargets, ...
+            memoryGuard(obj, n, obj.NumFeaturesIn, obj.NumResponses, ...
                 count, obj.FeatureModeSizes, obj.NumComponentsFitted);
             if obj.NumComponentsFitted == 0
                 matrix = repmat(obj.Mean, n, 1);
@@ -315,7 +316,7 @@ classdef NPLS
                 X
                 Y = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumResponses);
             matrix = predictionMatrix(obj, X);
             scores = (matrix - obj.Mean) * obj.FeatureWeights;
             rebuilt = obj.inverseTransform(scores);
@@ -326,7 +327,7 @@ classdef NPLS
                 'Scores', scores, 'Predictions', prediction, 'Reconstruction', rebuilt, ...
                 'QResiduals', sum((matrix - rows).^2, 2), 'Residuals', [], 'Metrics', []);
             if ~isempty(Y)
-                Y = patworks.regression.internal.responseMatrix(Y, size(matrix, 1), obj.NumTargets);
+                Y = patworks.regression.internal.responseMatrix(Y, size(matrix, 1), obj.NumResponses);
                 data.Residuals = Y - prediction;
                 data.Metrics = patworks.regression.internal.predictionMetrics(Y, prediction);
             end
@@ -340,13 +341,23 @@ classdef NPLS
                 Y = []
                 options.SampleWeights = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumResponses);
             if isempty(Y)
                 error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(Y, obj.predict(X), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
         end
     end
 end
@@ -391,7 +402,7 @@ function matrix = predictionMatrix(obj, X)
     else
         n = size(X, obj.SampleMode);
     end
-    memoryGuard(obj, n, obj.NumFeaturesIn, obj.NumTargets, ...
+    memoryGuard(obj, n, obj.NumFeaturesIn, obj.NumResponses, ...
         numel(obj.ModeSizes), obj.FeatureModeSizes, obj.NumComponentsFitted);
     if useMatrixShape
         matrix = double(X);

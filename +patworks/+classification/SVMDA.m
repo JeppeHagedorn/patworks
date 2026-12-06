@@ -17,7 +17,7 @@ classdef SVMDA
     %                       median heuristic, see Notes) or a positive number
     %       BoxConstraint - penalty C on margin violations (1); larger fits
     %                       the calibration set more tightly
-    %       Standardize   - autoscale variables before training (true)
+    %       Scale         - autoscale variables before training (true)
     %       ClassWeights  - [] (equal), "balanced" (inverse class frequency)
     %                       or one positive weight per sorted class
     %       Tolerance     - SMO convergence tolerance (1e-3)
@@ -47,12 +47,13 @@ classdef SVMDA
     %       probabilities.
     %       KernelScale="auto" sets s = median(d)/sqrt(2), where d are the
     %       Euclidean distances between all pairs of training rows on the
-    %       data the kernel sees (standardized when Standardize=true); rows
+    %       data the kernel sees (standardized when Scale=true); rows
     %       round(linspace(1,n,500)) are used when n > 500, zero distances
     %       are ignored if the median is zero, and s = 1 if all rows are
     %       equal. It is computed once in fit. Up to 0.18 the default was 1.
     %       Tune KernelScale by cross-validation around this value.
     %       Guide: docs/MODELS.md (classification).
+    %       Standardize (option and property) is a deprecated alias of Scale; SVMDA keeps its default Scale=true (other models default to false).
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -66,7 +67,7 @@ classdef SVMDA
         Kernel = "linear"
         KernelScale = "auto"
         BoxConstraint = 1
-        Standardize = true
+        Scale = true
         Tolerance = 1e-3
         MaxIterations = 100000
         CacheSizeMB = 128
@@ -95,13 +96,15 @@ classdef SVMDA
                 options.Kernel {mustBeTextScalar,mustBeMember(options.Kernel,["linear","rbf"])} = "linear"
                 options.KernelScale {mustBeKernelScale(options.KernelScale)} = "auto"
                 options.BoxConstraint (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1
-                options.Standardize (1,1) {mustBeA(options.Standardize,'logical')} = true
+                options.Scale (1,1) {mustBeA(options.Scale,'logical')} = true
+                options.Standardize (1,1) {mustBeA(options.Standardize,'logical')}   % deprecated alias of Scale
                 options.Tolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1e-3
                 options.MaxIterations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 100000
                 options.CacheSizeMB (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 128
                 options.ClassWeights = []
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
+            options = patworks.internal.deprecatedOption(options, "Standardize", "Scale", "patworks.classification.SVMDA", true);
             weight = options.ClassWeights;
             isEmptyNumeric = isempty(weight) && isnumeric(weight);
             isPosVector = isnumeric(weight) && isreal(weight) && isvector(weight) && ...
@@ -120,7 +123,7 @@ classdef SVMDA
                 obj.KernelScale = "auto";
             end
             obj.BoxConstraint = double(options.BoxConstraint);
-            obj.Standardize = options.Standardize;
+            obj.Scale = options.Scale;
             obj.Tolerance = double(options.Tolerance);
             obj.MaxIterations = double(options.MaxIterations);
             obj.CacheSizeMB = double(options.CacheSizeMB);
@@ -166,7 +169,7 @@ classdef SVMDA
             obj.NumFeaturesOut = count;
             obj.XMean = zeros(1, p);
             obj.XScale = ones(1, p);
-            if obj.Standardize
+            if obj.Scale
                 obj.XMean = mean(X, 1);
                 obj.XScale = std(X, 0, 1);
                 obj.XScale(obj.XScale == 0) = 1;
@@ -312,6 +315,16 @@ classdef SVMDA
                 error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.accuracy(y, obj.predict(X), SampleWeights=options.SampleWeights);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Standardize % deprecated: use Scale
+    end
+
+    methods
+        function value = get.Standardize(obj)
+            value = obj.Scale;
         end
     end
 end

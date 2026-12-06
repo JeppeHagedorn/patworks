@@ -34,6 +34,7 @@ classdef QResiduals < patworks.outliers.internal.ModelResiduals
     %       derivative, not absorbance). The parametric limits use the
     %       eigenvalues of the residuals of the XCAL passed to fit.
     %       Guide: docs/DIAGNOSTICS.md.
+    %       Limit is the same as CriticalValue.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

@@ -27,7 +27,7 @@ classdef SIMCA
     %       Classes          - sorted class labels
     %       ClassModels      - one struct per class: Mean, Scale, Loadings,
     %                          Eigenvalues, QLimit, T2Limit, XScores, TrainingQ
-    %       ComponentsFitted - components kept per class
+    %       NumComponentsFitted - components kept per class
     %
     %   Methods:
     %       [LABELS,D] = predict(FITTED,X) - labels; D as from diagnostics
@@ -48,6 +48,7 @@ classdef SIMCA
     %       Each class needs at least three samples; components are capped
     %       at the class rank, n-2 and p-1.
     %       Guide: docs/MODELS.md (classification).
+    %       ComponentsFitted (property) is a deprecated alias of NumComponentsFitted.
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -72,7 +73,7 @@ classdef SIMCA
         NumSamples = 0
         Classes = []
         ClassModels = {}
-        ComponentsFitted = []
+        NumComponentsFitted = []
         Execution = struct()
     end
 
@@ -134,7 +135,7 @@ classdef SIMCA
             obj.ClassModels = patworks.internal.executeTasks( ...
                 @(index) fitClass(X(codes == index, :), counts(index), settings), execution);
 
-            obj.ComponentsFitted = reshape( ...
+            obj.NumComponentsFitted = reshape( ...
                 cellfun(@(model) model.NumComponents, obj.ClassModels), 1, []);
             obj.Classes = classes;
             obj.NumFeaturesIn = size(X, 2);
@@ -229,6 +230,16 @@ classdef SIMCA
             end
             value = patworks.metrics.accuracy(string(y(:)), string(obj.predict(X)), ...
                 SampleWeights=options.SampleWeights);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        ComponentsFitted % deprecated: use NumComponentsFitted
+    end
+
+    methods
+        function value = get.ComponentsFitted(obj)
+            value = obj.NumComponentsFitted;
         end
     end
 end

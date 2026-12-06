@@ -507,7 +507,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             analyteSpec = exp(-((1:size(X, 2)) - 20).^2 / 18);
             Xnoise = 0.02 * randn(30, size(X, 2));
             sbc = patworks.regression.SBC( ...
-                AnalyteSpectrum=analyteSpec, Ridge=1e-2, NJobs=1);
+                AnalyteSpectrum=analyteSpec, Regularization=1e-2, NJobs=1);
             sbcFit = sbc.fit(Xnoise);
             testCase.verifyFalse(sbc.IsFitted);
             CoreRefactorParityTest.assertClose(testCase, sbcFit.UnitResponse, 1, 1e-13);
@@ -515,7 +515,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             ySemi = y;
             ySemi(1:3:end) = NaN;
             consReg = patworks.regression.ConsistencyRegressor( ...
-                Ridge=1e-3, ConsistencyWeight=0.5, Method="paired");
+                Regularization=1e-3, ConsistencyWeight=0.5, Method="paired");
             consFit = consReg.fitPaired(X, X + 0.01 * randn(size(X)), ySemi);
             testCase.verifyFalse(consReg.IsFitted);
             testCase.verifySize(consFit.predict(Xtest), [size(Xtest, 1), 1]);

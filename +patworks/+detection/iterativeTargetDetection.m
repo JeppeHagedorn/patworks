@@ -41,7 +41,7 @@ function result = iterativeTargetDetection(X,targets,options)
     %       QResiduals, QLimit - weighted squared residual and its limit
     %       Model           - fitted detector for applyTargetDetection
     %       ImageSize, TargetNames, ClutterMask, ModelClutterMask, History,
-    %       Converged, StopReason, FinalRefit, DecisionMode, Settings
+    %       Converged, StopReason (also as TerminationReason), FinalRefit, DecisionMode, Settings
     %
     %   Notes:
     %       Thresholds are screening settings; check false alarms on separate
@@ -143,6 +143,7 @@ function result = iterativeTargetDetection(X,targets,options)
     result.Converged = isequal(result.ModelClutterMask,result.ClutterMask);
     if result.Converged, reason = "stable"; end
     result.StopReason = reason;
+    result.TerminationReason = reason;
     result.FinalRefit = finalRefit;
     result.Settings = rmfield(options,{'Mask','TargetNames','XAxis','XAxisUnits'});
 end

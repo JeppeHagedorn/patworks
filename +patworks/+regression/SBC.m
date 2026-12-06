@@ -15,7 +15,7 @@ classdef SBC
     %       AnalyteSpectrum     - 1-by-p response per unit concentration (required)
     %       NumNoiseComponents  - keep only the leading noise directions in S^+
     %                             (0 = all numerically stable directions)
-    %       Ridge               - add Ridge*trace(S)/p to the noise covariance (0)
+    %       Regularization      - add Regularization*trace(S)/p to the noise covariance (0)
     %       Center              - subtract the mean noise spectrum (true)
     %       Scale               - scale noise and G by the noise standard
     %                             deviation of each variable (false)
@@ -41,6 +41,7 @@ classdef SBC
     %       variation, or the regression vector cancels the analyte itself.
     %       Responses stored in a SpectralData passed to fit are ignored.
     %       Guide: docs/MODELS.md (calibration-free and minimal-calibration methods).
+    %       Ridge (option and property) is a deprecated alias of Regularization.
     %
     %   Example:
     %       x = linspace(0, 1, 100);
@@ -58,7 +59,7 @@ classdef SBC
     properties (SetAccess = private)
         AnalyteSpectrum = []
         NumNoiseComponents = 0
-        Ridge = 0
+        Regularization = 0
         ConcentrationOffset = 0
         Center = true
         Scale = false
@@ -92,15 +93,17 @@ classdef SBC
             arguments
                 options.AnalyteSpectrum {mustBeNumeric,mustBeReal,mustBeFinite} = []
                 options.NumNoiseComponents (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 0
-                options.Ridge (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
+                options.Regularization (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
+                options.Ridge (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative}   % deprecated alias of Regularization
                 options.ConcentrationOffset (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0
                 options.Center (1,1) {mustBeA(options.Center,'logical')} = true
                 options.Scale (1,1) {mustBeA(options.Scale,'logical')} = false
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
+            options = patworks.internal.deprecatedOption(options, "Ridge", "Regularization", "patworks.regression.SBC", 0);
             obj.AnalyteSpectrum = options.AnalyteSpectrum;
             obj.NumNoiseComponents = double(options.NumNoiseComponents);
-            obj.Ridge = double(options.Ridge);
+            obj.Regularization = double(options.Regularization);
             obj.ConcentrationOffset = double(options.ConcentrationOffset);
             obj.Center = options.Center;
             obj.Scale = options.Scale;
@@ -172,7 +175,7 @@ classdef SBC
             gScaled = g(:) ./ obj.XScale.';
             gAmplitude = max(abs(gScaled));
             unitSignal = gScaled / gAmplitude;
-            ridge = obj.Ridge * sum(eigenvalues) / p;
+            ridge = obj.Regularization * sum(eigenvalues) / p;
             basis = V(:, 1:retained);
             projected = basis.' * unitSignal;
             projTol = max(n, p) * eps * norm(unitSignal);
@@ -291,6 +294,16 @@ classdef SBC
                     'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(y, obj.predict(X), SampleWeights=options.SampleWeights);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Ridge % deprecated: use Regularization
+    end
+
+    methods
+        function value = get.Ridge(obj)
+            value = obj.Regularization;
         end
     end
 end

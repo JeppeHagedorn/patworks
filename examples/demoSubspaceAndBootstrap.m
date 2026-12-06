@@ -161,7 +161,7 @@ function [figures,metrics]=calibrationWorkflow(data,options)
     template=patworks.regression.PLS(NumComponents=2,Scale=false);
     pls=template.fit(data.X,data.Y);originalCoefficient=pls.Coef;
     sbc=patworks.regression.SBC(AnalyteSpectrum=data.Analyte, ...
-        Ridge=.02,NJobs=options.NJobs).fit(data.Noise);
+        Regularization=.02,NJobs=options.NJobs).fit(data.Noise);
     prediction=pls.predict(data.Test);physical=sbc.predict(data.Test);
     % @end
     folds=repmat((1:4).',12,1);

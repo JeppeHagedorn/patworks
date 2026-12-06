@@ -34,7 +34,7 @@ function Y = checkMetadataFunction(func, X, options)
     X = patworks.internal.matrix(X);
     names = string(fieldnames(options.Metadata)).';
     template = patworks.adaptation.MetadataFunctionTransformer( ...
-        Func=func, Metadata=names);
+        Func=func, MetadataFields=names);
     Y = template.fitTransform(X, Metadata=options.Metadata);
     if ~(isnumeric(Y) || islogical(Y)) || ~isreal(Y) || ~ismatrix(Y) || ...
             isempty(Y) || any(~isfinite(Y), 'all')

@@ -34,6 +34,7 @@ classdef PredictionEnsemble
     %   Notes:
     %       Median combines without weights; Weights and CVWeighting cannot
     %       be combined with each other or with Method="median".
+    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -60,7 +61,7 @@ classdef PredictionEnsemble
         WeightSplits = []
         IsFitted = false
         NumFeaturesIn = 0
-        NumTargets = 0
+        NumResponses = 0
     end
 
     methods
@@ -183,7 +184,7 @@ classdef PredictionEnsemble
                 obj.FittedMembers{index} = obj.Members{index}.fit(X, y, Metadata=metadata);
             end
             obj.NumFeaturesIn = size(X, 2);
-            obj.NumTargets = size(y, 2);
+            obj.NumResponses = size(y, 2);
             obj.IsFitted = true;
         end
 
@@ -205,11 +206,11 @@ classdef PredictionEnsemble
             end
             n = size(X, 1);
             memberCount = numel(obj.FittedMembers);
-            predictions = zeros(n, obj.NumTargets, memberCount);
+            predictions = zeros(n, obj.NumResponses, memberCount);
             for index = 1:memberCount
                 value = obj.FittedMembers{index}.predict(X, Metadata=options.Metadata);
                 if ~isnumeric(value) || ~isreal(value) || ...
-                        ~isequal(size(value), [n, obj.NumTargets]) || any(~isfinite(value), 'all')
+                        ~isequal(size(value), [n, obj.NumResponses]) || any(~isfinite(value), 'all')
                     error('patworks:regression:EnsemblePrediction', ...
                         'Each member must return aligned finite numeric responses.');
                 end
@@ -242,15 +243,25 @@ classdef PredictionEnsemble
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleWeights = []
             end
-            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumTargets);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumResponses);
             if isempty(y)
                 error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X, Metadata=metadata);
-            y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);
+            y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumResponses);
             value = patworks.metrics.r2(y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
         end
     end
 end

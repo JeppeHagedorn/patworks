@@ -25,7 +25,7 @@ in that choice.
 | Resolve unknown pure spectra and concentrations | MCR-ALS | `decomposition.MCR(NumComponents=2)` |
 | A few reference values are badly wrong | Huber PLS | `regression.HuberPLS(NumComponents=3)` |
 | Outlying spectra and responses | Robust PLS (RSIMPLS), robust PCA (ROBPCA) | `regression.RobustPLS(NumComponents=3)`, `decomposition.RobustPCA` |
-| Two preprocessings carry different information | SPORT | `regression.SPORT({[], preprocessing.SNV()}, Components=[2 2])` |
+| Two preprocessings carry different information | SPORT | `regression.SPORT({[], preprocessing.SNV()}, NumComponents=[2 2])` |
 | Blocks of variables need different preprocessing | ColumnTransformer, FeatureUnion | `compose.ColumnTransformer({...})` |
 | Three-way data (EEM, batch × time × variable): regression | N-PLS | `multiway.NPLS(NumComponents=2)` |
 | Three-way data: decomposition | PARAFAC, Tucker, unfolded PCA | `multiway.PARAFAC(NumComponents=2)` |
@@ -288,13 +288,13 @@ that SNV removes, for example.
 
 ```matlab
 views = {[], patworks.preprocessing.SNV()};      % [] = raw spectra
-f = fit(patworks.regression.SPORT(views, Components=[2 2]), cal);
+f = fit(patworks.regression.SPORT(views, NumComponents=[2 2]), cal);
 [prediction, contribution] = f.predict(test);    % prediction = f.YMean + sum(contribution, 2)
 ```
 
 Each view is an unfitted transformer, pipeline or `[]`; all start from the
 same rows and are centred in their own units, without extra scaling. A zero
-count skips a view, and `ComponentsFitted` reports the components actually
+count skips a view, and `NumComponentsFitted` reports the components actually
 kept. The share given to each view depends on the order. Include the
 single-view alternatives (`[4 0]`, `[0 4]`) in the same grid search. On the
 beer test set `demoBeerSPORT` gave RMSEP 0.655 °Plato for raw PLS, 0.792 for
@@ -512,7 +512,7 @@ free). `ConcentrationNonnegative` and `SpectrumNonnegative` take one logical
 or one per component (default `true`). `Closure=true` imposes
 `sum(C,2) = ClosureTotal` (default 1) inside the least-squares step, over all
 components. `NumStarts` compares seeded starts; `ObjectiveHistory`,
-`Converged`, `ConvergenceStatus`, `StartObjectives` and `SelectedStart` report
+`Converged`, `TerminationReason`, `StartObjectives` and `SelectedStart` report
 the fit. Stopping uses the objective normalized by the training sum of
 squares, so small physical units do not stop it early. An increasing update
 is rejected. Convergence is local, not a global optimum.
@@ -535,7 +535,7 @@ model and its own data.
 `Scale=true`). A sample's weight is 1 when |residual| is below the cutoff and
 cutoff/|residual| otherwise; the cutoff is `TuningConstant` (default 1.345)
 times the residual MAD/0.67448975 (with a fallback for a zero MAD).
-`TrainingWeights`, `ResidualScale`, `Iterations`, `WeightChange` and
+`TrainingWeights`, `ResidualScale`, `NumIterations`, `WeightChange` and
 `Converged` describe the fit; at the iteration limit the last model is kept
 with `StopReason="iteration-limit"`.
 
@@ -627,15 +627,15 @@ new spectrum its earlier scores and that regression give its residual block.
 
 **PLS-DA, SIMCA and SVM-DA.**
 - SIMCA's `NumComponents` is capped at rank, class size − 2 and variables − 1
-  (`ComponentsFitted`). `Scale=true` scales within each class. Q limits use
+  (`NumComponentsFitted`). `Scale=true` scales within each class. Q limits use
   Jackson–Mudholkar, T² a finite-sample F limit; `Rule="combined"` accepts a
   reduced Euclidean distance up to √2. Nominal confidence relies on
   distributional assumptions. `score` counts strict rejections as errors.
 - SVM-DA solves C-SVM by sequential minimal optimization, one-versus-one for
-  several classes. `Standardize=true` (default) uses training means and sample
+  several classes. `Scale=true` (default for SVM-DA) uses training means and sample
   SDs; the RBF kernel is `exp(-d^2/(2*s^2))`. `KernelScale="auto"` (default)
   sets `s` to the median Euclidean distance between pairs of training rows
-  (standardized when `Standardize=true`; at most 500 rows,
+  (standardized when `Scale=true`; at most 500 rows,
   `round(linspace(1,n,500))`) divided by √2, stored in `FittedKernelScale`;
   a number sets `s` directly (the default up to 0.18 was 1). Check `Converged` and
   each pair's `Convergence`; `CacheSizeMB` (default 128) bounds the kernel

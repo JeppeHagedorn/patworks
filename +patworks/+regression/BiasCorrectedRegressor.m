@@ -35,6 +35,7 @@ classdef BiasCorrectedRegressor
     %       Fit the correction on samples not used to fit MODEL, and validate
     %       on yet other samples; CalibrationRMSEAfter is optimistic.
     %       A response whose references are all equal gets a bias only.
+    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -55,7 +56,7 @@ classdef BiasCorrectedRegressor
         Tolerance = 1e-10
         IsFitted = false
         NumFeaturesIn = 0
-        NumTargets = 0
+        NumResponses = 0
         NumSamples = 0
         Intercept = []
         Slope = []
@@ -167,7 +168,7 @@ classdef BiasCorrectedRegressor
 
             obj.Intercept = intercept;
             obj.Slope = slope;
-            obj.NumTargets = q;
+            obj.NumResponses = q;
             obj.NumSamples = n;
             obj.IsFitted = true;
             obj.Statistics = struct('Intercept', intercept, 'Slope', slope, 'Weights', weights, ...
@@ -192,7 +193,7 @@ classdef BiasCorrectedRegressor
                 error('patworks:NotFitted', 'Fit the correction using separate reference samples.');
             end
             raw = patworks.internal.matrix(predict(obj.Model, X, Metadata=options.Metadata));
-            if size(raw, 2) ~= obj.NumTargets
+            if size(raw, 2) ~= obj.NumResponses
                 error('patworks:regression:BiasResponses', 'The base response width changed.');
             end
             prediction = (raw - obj.Intercept) ./ obj.Slope;
@@ -209,7 +210,7 @@ classdef BiasCorrectedRegressor
                 Y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata, obj.NumTargets);
+            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata, obj.NumResponses);
             prediction = obj.predict(X, Metadata=metadata);
             data = struct('Predictions', prediction, 'Residuals', [], 'Metrics', []);
             if ~isempty(Y)
@@ -228,7 +229,7 @@ classdef BiasCorrectedRegressor
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleWeights = []
             end
-            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata, obj.NumTargets);
+            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata, obj.NumResponses);
             if isempty(Y)
                 error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
@@ -237,6 +238,16 @@ classdef BiasCorrectedRegressor
             Y = patworks.regression.internal.responseMatrix(Y, size(prediction, 1), size(prediction, 2));
             value = patworks.metrics.r2(Y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
         end
     end
 end

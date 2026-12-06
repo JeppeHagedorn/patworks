@@ -5,7 +5,7 @@ classdef BadPredictor
         FailureThreshold = -inf
         IsFitted = false
         NumFeaturesIn = 0
-        NumTargets = 0
+        NumResponses = 0
     end
     methods
         function obj = BadPredictor(options)
@@ -24,7 +24,7 @@ classdef BadPredictor
                 options.Metadata = struct()
             end
             obj.NumFeaturesIn = size(X,2);
-            obj.NumTargets = size(y,2);
+            obj.NumResponses = size(y,2);
             obj.IsFitted = true;
         end
         function prediction = predict(obj,X,options)
@@ -34,7 +34,7 @@ classdef BadPredictor
                 options.Metadata = struct()
             end
             n = size(X,1);
-            q = obj.NumTargets;
+            q = obj.NumResponses;
             prediction = zeros(n,q);
             if ~any(X(:)>obj.FailureThreshold), return; end
             switch obj.Mode

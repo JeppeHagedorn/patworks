@@ -7,7 +7,7 @@ classdef Calibration016Test < matlab.unittest.TestCase
             w = abs(first.Coef)/max(abs(first.Coef));
             next = first.fit(x.*w,y);
             w2 = w.*abs(next.Coef);
-            s = patworks.featureSelection.RecursivePLSSelector(NumComponents=1,Iterations=2,Threshold=.1);
+            s = patworks.featureSelection.RecursivePLSSelector(NumComponents=1,MaxIterations=2,Threshold=.1);
             s = s.fit(x,y);
             t.verifyEqual(s.WeightPath,[ones(1,3);w;w2/max(w2)],AbsTol=1e-9);
             t.verifyEqual(s.transform(x),x(:,s.getSupport()));
@@ -58,12 +58,12 @@ classdef Calibration016Test < matlab.unittest.TestCase
         end
         function consistencyHasSupervisedLimitAndUsesUnlabelledPairs(t)
             [x,y] = example(); y(2:2:end)=NaN;
-            m = patworks.regression.ConsistencyRegressor(Ridge=.001,ConsistencyWeight=0);
+            m = patworks.regression.ConsistencyRegressor(Regularization=.001,ConsistencyWeight=0);
             m = m.fitPaired(x,x,y);
             k=isfinite(y); z=x(k,:)-mean(x(k,:),1);
             expected=(z'*z/nnz(k)+.001*eye(3))\(z'*(y(k)-mean(y(k)))/nnz(k));
             t.verifyEqual(m.Coefficients,expected,AbsTol=1e-8);
-            n=patworks.regression.ConsistencyRegressor(Ridge=.001,ConsistencyWeight=4);
+            n=patworks.regression.ConsistencyRegressor(Regularization=.001,ConsistencyWeight=4);
             n=n.fitPaired(x,x.*[1 1 2],y);
             t.verifyLessThan(abs(n.Coefficients(3)),abs(expected(3)));
             t.verifyError(@()m.fitPaired(x,x,nan(size(y))),'patworks:semi:Labels');

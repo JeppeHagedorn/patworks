@@ -32,7 +32,7 @@ classdef SparsePCA < patworks.Transformer
     %       ExplainedVarianceRatio - A-by-1 extra variance explained by each
     %                                component after the earlier ones
     %       ScoreCovariance, ScoreWhitening - for T² of correlated scores
-    %       Converged, ConvergenceStatus, Iterations, ObjectiveHistory,
+    %       Converged, TerminationReason, NumIterations, ObjectiveHistory,
     %       L1BoundFitted, Mean, XScale, AlgorithmScores
     %
     %   Methods: transform (scores), inverseTransform, diagnostics(X)
@@ -41,6 +41,8 @@ classdef SparsePCA < patworks.Transformer
     %   Notes:
     %       Sparse loadings are not orthogonal and the scores correlate; T²
     %       uses their full covariance.
+    %       Iterations (property) is a deprecated alias of NumIterations.
+    %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -77,9 +79,9 @@ classdef SparsePCA < patworks.Transformer
         ScoreWhitening = []
         ExplainedVariance = []
         ExplainedVarianceRatio = []
-        Iterations = []
+        NumIterations = []
         Converged = false
-        ConvergenceStatus = "unfitted"
+        TerminationReason = "unfitted"
         ObjectiveHistory = []
         NonzeroLoadings = []
         L1BoundFitted = []
@@ -261,9 +263,9 @@ classdef SparsePCA < patworks.Transformer
             obj.NumSamples = n;
             obj.NumComponentsFitted = k;
             obj.NumFeaturesOut = k;
-            obj.Iterations = result.Iterations;
+            obj.NumIterations = result.Iterations;
             obj.Converged = result.Converged;
-            obj.ConvergenceStatus = result.ConvergenceStatus;
+            obj.TerminationReason = result.ConvergenceStatus;
             obj.ObjectiveHistory = result.ObjectiveHistory * amplitude^2;
             obj.NonzeroLoadings = sum(loadings ~= 0, 1);
             obj.L1BoundFitted = bounds;
@@ -282,6 +284,26 @@ classdef SparsePCA < patworks.Transformer
             scores = patworks.regression.internal.linearPredict( ...
                 (X - obj.Mean) ./ obj.XScale, obj.Projection, ...
                 zeros(1, obj.NumComponentsFitted), obj.NJobs);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Iterations % deprecated: use NumIterations
+    end
+
+    methods
+        function value = get.Iterations(obj)
+            value = obj.NumIterations;
+        end
+    end
+
+    properties (Dependent, Hidden)
+        ConvergenceStatus % deprecated: use TerminationReason
+    end
+
+    methods
+        function value = get.ConvergenceStatus(obj)
+            value = obj.TerminationReason;
         end
     end
 end

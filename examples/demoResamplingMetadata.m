@@ -58,7 +58,7 @@ function result = demoResamplingMetadata(options)
     for k = 1:numel(functions)
         metadata = struct(); metadata.(fields(k)) = values(k);
         step = patworks.adaptation.MetadataFunctionTransformer( ...
-            Func=functions(k),Metadata=fields(k));
+            Func=functions(k),MetadataFields=fields(k));
         [calibration,fitted] = step.fitTransform(calibration,Metadata=metadata);
         restored = fitted.transform(restored,Metadata=metadata);
     end

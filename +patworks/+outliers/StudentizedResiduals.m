@@ -33,6 +33,7 @@ classdef StudentizedResiduals < patworks.outliers.internal.ModelResiduals
     %       from the batch you pass, not from the calibration set. With several
     %       responses the values are ordered sample by sample.
     %       fitPredict(OBJ,X,Y) fits on X and Y and labels the same samples.
+    %       Limit is the same as CriticalValue.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -87,7 +88,7 @@ classdef StudentizedResiduals < patworks.outliers.internal.ModelResiduals
                 y = patworks.regression.internal.responseMatrix(y, nBatch);
             else
                 y = patworks.regression.internal.responseMatrix( ...
-                    y, nBatch, obj.Estimator.NumTargets);
+                    y, nBatch, obj.Estimator.NumResponses);
             end
 
             residual = y - double(predictions);

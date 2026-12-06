@@ -227,13 +227,13 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
         function sbcAgreesWithDenseCovarianceOracle(testCase)
             [X,g]=noiseFixture();ridge=.15;S=cov(X);S=S+ridge*trace(S)/size(X,2)*eye(size(X,2));
             raw=S\g;expected=raw/(g.'*raw);
-            model=patworks.regression.SBC(AnalyteSpectrum=g,Ridge=ridge).fit(X);
+            model=patworks.regression.SBC(AnalyteSpectrum=g,Regularization=ridge).fit(X);
             testCase.verifyEqual(model.Coef,expected,AbsTol=1e-10);
         end
         function sbcWideRidgeIncludesCovarianceNullSpace(testCase)
             stream=RandStream('mt19937ar','Seed',39);X=randn(stream,7,30);g=randn(stream,30,1);
             ridge=.2;S=cov(X);S=S+ridge*trace(S)/30*eye(30);raw=S\g;expected=raw/(g.'*raw);
-            model=patworks.regression.SBC(AnalyteSpectrum=g,Ridge=ridge).fit(X);
+            model=patworks.regression.SBC(AnalyteSpectrum=g,Regularization=ridge).fit(X);
             testCase.verifyEqual(model.Coef,expected,AbsTol=2e-10);
             testCase.verifyEqual(model.UnitResponse,1,AbsTol=1e-12);
         end

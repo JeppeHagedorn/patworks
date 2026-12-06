@@ -16,7 +16,7 @@ classdef SpectralSpaceTransform < patworks.Transformer
     %       NumComponents - joint singular components kept (default 2; at most the
     %                       number of standards)
     %       WithMean      - centre each instrument on its own mean (default true)
-    %       WithStd       - also divide each instrument by its population SD per
+    %       Scale         - also divide each instrument by its population SD per
     %                       variable (default false; a zero SD becomes 1, with a warning)
     %
     %   Properties:
@@ -24,7 +24,7 @@ classdef SpectralSpaceTransform < patworks.Transformer
     %       A              - p-by-K pseudoinverse of P2
     %       T              - p-by-p map I + A*(P1 - P2), computed when requested
     %       SourceMean, TargetMean - primary and secondary standard means
-    %       SourceStd, TargetStd   - their SDs (ones when WithStd=false)
+    %       SourceStd, TargetStd   - their SDs (ones when Scale=false)
     %       Scale, Bias    - combined scaling and offset applied by transform
     %       SourceProvided - false when fit had no Metadata.XSource (identity)
     %
@@ -34,6 +34,7 @@ classdef SpectralSpaceTransform < patworks.Transformer
     %       Without Metadata.XSource, fit warns (patworks:adaptation:MissingSource)
     %       and the step returns spectra unchanged; XSource must have the size of X.
     %       Guide: docs/CALIBRATION_TRANSFER.md.
+    %       WithStd (option and property) is a deprecated alias of Scale.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -50,7 +51,7 @@ classdef SpectralSpaceTransform < patworks.Transformer
     properties (SetAccess = private)
         NumComponents = 2 % Joint latent-space component count
         WithMean = true % Whether to center each domain independently
-        WithStd = false % Whether to scale each domain independently
+        Scale = false % Whether to scale each domain independently
         TargetMean = [] % Target-domain calibration means
         SourceMean = [] % Source-domain calibration means
         TargetStd = [] % Target-domain population deviations or ones
@@ -78,11 +79,13 @@ classdef SpectralSpaceTransform < patworks.Transformer
                 options.NumComponents (1,1) {mustBeNumeric, mustBeReal, ...
                     mustBeFinite, mustBeInteger, mustBePositive} = 2
                 options.WithMean (1,1) {mustBeA(options.WithMean, 'logical')} = true
-                options.WithStd (1,1) {mustBeA(options.WithStd, 'logical')} = false
+                options.Scale (1,1) {mustBeA(options.Scale, 'logical')} = false
+                options.WithStd (1,1) {mustBeA(options.WithStd, 'logical')}   % deprecated alias of Scale
             end
+            options = patworks.internal.deprecatedOption(options, "WithStd", "Scale", "patworks.adaptation.SpectralSpaceTransform", false);
             obj.NumComponents = double(options.NumComponents);
             obj.WithMean = options.WithMean;
-            obj.WithStd = options.WithStd;
+            obj.Scale = options.Scale;
         end
 
         function map = get.T(obj)
@@ -117,7 +120,7 @@ classdef SpectralSpaceTransform < patworks.Transformer
                 obj.TargetMean = mean(X, 1);
                 obj.SourceMean = mean(source, 1);
             end
-            if obj.WithStd
+            if obj.Scale
                 obj.TargetStd = std(X, 1, 1);
                 obj.SourceStd = std(source, 1, 1);
                 targetZero = obj.TargetStd == 0;
@@ -157,11 +160,21 @@ classdef SpectralSpaceTransform < patworks.Transformer
                 return
             end
             correction = (X*obj.EffectiveA)*obj.EffectiveDifference + obj.Bias;
-            if obj.WithStd
+            if obj.Scale
                 Y = X.*obj.Scale + correction;
             else
                 Y = X + correction;
             end
+        end
+    end
+
+    properties (Dependent, Hidden)
+        WithStd % deprecated: use Scale
+    end
+
+    methods
+        function value = get.WithStd(obj)
+            value = obj.Scale;
         end
     end
 end

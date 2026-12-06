@@ -4,7 +4,7 @@ function Y = subtractReference(X, reference)
     %   REFERENCE is a scalar, a row (one reference spectrum), a column (one
     %   value per spectrum) or a matrix the size of X. Use it, for example, to
     %   remove a blank or background spectrum measured with each batch, as
-    %   MetadataFunctionTransformer(Func="subtractReference",Metadata="reference").
+    %   MetadataFunctionTransformer(Func="subtractReference",MetadataFields="reference").
     %
     %   Example:
     %       X = [1 2 3; 4 5 6];

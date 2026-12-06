@@ -22,7 +22,7 @@ classdef HuberPLS < patworks.Transformer
     %       TrainingWeights   - n-by-1 sample weights of the final fit (1 = full)
     %       ResidualScale     - robust (MAD) standard deviation of the residuals
     %       XRotations        - p-by-A map from centred X to scores
-    %       Iterations, Converged, StopReason ("weights-stable" or
+    %       NumIterations, Converged, TerminationReason ("weights-stable" or
     %       "iteration-limit"), WeightChange, NumComponentsFitted, XMean, YMean
     %
     %   Methods: predict, transform (scores), diagnostics(X,y) (predictions,
@@ -33,6 +33,9 @@ classdef HuberPLS < patworks.Transformer
     %       Scale defaults to false here, unlike PLS (true).
     %       One response only. Centring uses the weighted mean, done internally.
     %       Guide: docs/MODELS.md (robust models).
+    %       NumTargets (property) is a deprecated alias of NumResponses.
+    %       Iterations (property) is a deprecated alias of NumIterations.
+    %       StopReason (property) is a deprecated alias of TerminationReason.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -50,7 +53,7 @@ classdef HuberPLS < patworks.Transformer
         MaxIterations = 100
         Tolerance = 1e-6
         NumComponentsFitted = 0
-        NumTargets = 0
+        NumResponses = 0
         XMean = []
         XScale = []
         YMean = []
@@ -59,10 +62,10 @@ classdef HuberPLS < patworks.Transformer
         XRotations = []
         TrainingWeights = []
         ResidualScale = NaN
-        Iterations = 0
+        NumIterations = 0
         WeightChange = NaN
         Converged = false
-        StopReason = "unfitted"
+        TerminationReason = "unfitted"
     end
 
     methods
@@ -101,7 +104,7 @@ classdef HuberPLS < patworks.Transformer
                 y = []
                 options.Metadata (1,1) struct = struct()
             end
-            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumTargets);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumResponses);
             prediction = obj.predict(X, Metadata=metadata);
             data = struct('Predictions', prediction, 'Residuals', [], 'Metrics', []);
             if ~isempty(y)
@@ -119,7 +122,7 @@ classdef HuberPLS < patworks.Transformer
                 y = []
                 options.SampleWeights = []
             end
-            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumResponses);
             if isempty(y)
                 error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
@@ -162,7 +165,7 @@ classdef HuberPLS < patworks.Transformer
             madFactor = 0.6744897501960817;
 
             obj.Converged = false;
-            obj.StopReason = "iteration-limit";
+            obj.TerminationReason = "iteration-limit";
             for iteration = 1:obj.MaxIterations
                 obj = weightedFit(obj, X, y, weights, constantX, constantY);
                 residuals = y - (X * obj.Coef.' + obj.Intercept);
@@ -172,7 +175,7 @@ classdef HuberPLS < patworks.Transformer
                 end
                 obj.ResidualScale = max(residualScale, floorScale);
                 obj.TrainingWeights = weights;
-                obj.Iterations = iteration;
+                obj.NumIterations = iteration;
 
                 next = ones(n, 1);
                 threshold = obj.TuningConstant * obj.ResidualScale;
@@ -181,13 +184,13 @@ classdef HuberPLS < patworks.Transformer
                 obj.WeightChange = max(abs(next - weights));
                 if obj.WeightChange <= obj.Tolerance
                     obj.Converged = true;
-                    obj.StopReason = "weights-stable";
+                    obj.TerminationReason = "weights-stable";
                     break
                 end
                 weights = next;
             end
             obj.NumFeaturesOut = obj.NumComponentsFitted;
-            obj.NumTargets = 1;
+            obj.NumResponses = 1;
         end
 
         function scores = transformCore(obj, X)
@@ -265,6 +268,36 @@ classdef HuberPLS < patworks.Transformer
             obj.XRotations = rotations(:, 1:fitted);
             obj.Coef = b.' ./ obj.XScale;
             obj.Intercept = obj.YMean - obj.XMean * obj.Coef.';
+        end
+    end
+
+    properties (Dependent, Hidden)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Iterations % deprecated: use NumIterations
+    end
+
+    methods
+        function value = get.Iterations(obj)
+            value = obj.NumIterations;
+        end
+    end
+
+    properties (Dependent, Hidden)
+        StopReason % deprecated: use TerminationReason
+    end
+
+    methods
+        function value = get.StopReason(obj)
+            value = obj.TerminationReason;
         end
     end
 end

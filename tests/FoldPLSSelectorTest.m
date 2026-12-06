@@ -120,7 +120,7 @@ classdef FoldPLSSelectorTest < matlab.unittest.TestCase
             supporting = supportModel().fit(X,responses);
             expected = originalSelector(method,supporting).fit(X);
 
-            testCase.verifyEqual(fitted.Model.NumTargets,2);
+            testCase.verifyEqual(fitted.Model.NumResponses,2);
             testCase.verifyEqual(fitted.FeatureScores,expected.FeatureScores,AbsTol=0);
             testCase.verifyEqual(fitted.getSupport(),expected.getSupport());
         end

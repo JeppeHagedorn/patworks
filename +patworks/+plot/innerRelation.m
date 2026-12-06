@@ -50,8 +50,8 @@ function h = innerRelation(model, data, options)
     end
     spec = patworks.plot.internal.colorSpec(d, options.ColorBy);   % before rows are left out
     targets = d.NumResponses;
-    if isprop(estimator, 'NumTargets') && isnumeric(estimator.NumTargets) && estimator.NumTargets > 0
-        targets = double(estimator.NumTargets);
+    if isprop(estimator, 'NumResponses') && isnumeric(estimator.NumResponses) && estimator.NumResponses > 0
+        targets = double(estimator.NumResponses);
     end
     if targets == d.NumResponses
         Y = d.Y;

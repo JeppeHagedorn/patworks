@@ -274,7 +274,7 @@ function prefix = preprocessor(settings)
         case "row", prefix = patworks.preprocessing.SNV();
         case "metadata"
             prefix = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func=@metadataCorrection,Metadata=["factor","reference"]);
+                Func=@metadataCorrection,MetadataFields=["factor","reference"]);
         case "seeded"
             prefix = patworks.augmentation.AddNoise(Scale=.002,Seed=23);
         otherwise

@@ -88,7 +88,7 @@ function [data,context]=calibration(model,X,Y,options)
     end
     validatePrefix(prefix);
     if isempty(Y),error('patworks:outliers:MissingResponses','Calibration response values Y are required.');end
-    Y=patworks.regression.internal.responseMatrix(Y,n,estimator.NumTargets);
+    Y=patworks.regression.internal.responseMatrix(Y,n,estimator.NumResponses);
     metadata=mergeMetadata(options.Metadata,options.SampleMetadata,n);
     for index=1:numel(prefix)
         X=prefix{index}.transform(X,Metadata=metadata);

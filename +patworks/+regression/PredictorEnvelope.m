@@ -28,6 +28,7 @@ classdef PredictorEnvelope < patworks.Transformer
     %
     %   Notes:
     %       One response only. X is centred internally, not scaled.
+    %       Coef is Coefficients as a 1-by-p row, the layout of PLS and the other regressors.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -119,6 +120,16 @@ classdef PredictorEnvelope < patworks.Transformer
 
         function scores = transformCore(obj, X)
             scores = (X - obj.Center) * obj.Basis;
+        end
+    end
+
+    properties (Dependent)
+        Coef
+    end
+
+    methods
+        function value = get.Coef(obj)
+            value = reshape(obj.Coefficients, 1, []);
         end
     end
 end

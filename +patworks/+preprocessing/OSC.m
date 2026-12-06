@@ -19,13 +19,15 @@ classdef OSC < patworks.Transformer
     %       MeanX, MeanY          - calibration means
     %       Weights, Loadings     - p-by-K weights and loadings of removed components
     %       Scores                - their calibration scores
-    %       Iterations            - iterations used per component
+    %       NumIterations         - iterations used per component
     %       RemovedVarianceRatio  - fraction of centered calibration variance removed
     %       RetainedVarianceRatio - 1 - RemovedVarianceRatio
     %
     %   Notes:
     %       It learns from the responses: fit it inside the cross-validation
     %       folds (in a Pipeline), or the CV error is optimistic.
+    %       Iterations (property) is a deprecated alias of NumIterations.
+    %       XLoadings is the same as Loadings (the name of the other two-way models).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -46,7 +48,7 @@ classdef OSC < patworks.Transformer
         Scores = []
         Weights = []
         Loadings = []
-        Iterations = []
+        NumIterations = []
         RetainedVarianceRatio = []
         RemovedVarianceRatio = []
     end
@@ -80,10 +82,10 @@ classdef OSC < patworks.Transformer
             total = sum(Xc.^2, 'all');
             if obj.Method == "fearn"
                 [obj.Scores, obj.Weights, obj.Loadings, ...
-                    obj.Iterations, residual] = obj.fearn(Xc, Yc);
+                    obj.NumIterations, residual] = obj.fearn(Xc, Yc);
             else
                 [obj.Scores, obj.Weights, obj.Loadings, ...
-                    obj.Iterations, residual] = obj.iterativeDeflation( ...
+                    obj.NumIterations, residual] = obj.iterativeDeflation( ...
                     Xc, Yc, obj.Method == "wold");
             end
             obj.RetainedVarianceRatio = sum(residual.^2, 'all') / total;
@@ -197,6 +199,27 @@ classdef OSC < patworks.Transformer
             iterations = ones(1, obj.NumComponents);
         end
     end
+
+    properties (Dependent, Hidden)
+        Iterations % deprecated: use NumIterations
+    end
+
+    methods
+        function value = get.Iterations(obj)
+            value = obj.NumIterations;
+        end
+    end
+
+    properties (Dependent)
+        XLoadings
+    end
+
+    methods
+        function value = get.XLoadings(obj)
+            value = obj.Loadings;
+        end
+    end
+
 end
 
 function orthScores = orthogonalizeCentered(scores, Y, yInverse)

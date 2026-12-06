@@ -136,7 +136,7 @@ function m=trainModel(method,setting,x,other,y,label)
         case "Two-view PLS"
             m=pls(numeric); m=m.fit([x(label,:);other(label,:)],[y(label);y(label)]);
         case "rPLS + PLS"
-            sel=patworks.featureSelection.RecursivePLSSelector(NumComponents=numeric,Iterations=setting(2),Threshold=.02);
+            sel=patworks.featureSelection.RecursivePLSSelector(NumComponents=numeric,MaxIterations=setting(2),Threshold=.02);
             sel=sel.fit(x(label,:),y(label)); k=min(numeric,nnz(sel.SupportMask));
             m=patworks.Pipeline({sel,pls(k)}); m=m.fit(x(label,:),y(label));
         case "Predictor envelope"

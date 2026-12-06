@@ -123,7 +123,7 @@ classdef SepSyxSlopeReportingTest < matlab.unittest.TestCase
             verifyMetricsStruct(testCase, dRobust.Metrics, y, dRobust.Predictions);
 
             % SPORT
-            sport = patworks.regression.SPORT({[]}, Components=2).fit(X, y);
+            sport = patworks.regression.SPORT({[]}, NumComponents=2).fit(X, y);
             dSport = sport.diagnostics(X, y);
             verifyMetricsStruct(testCase, dSport.Metrics, y, dSport.Predictions);
 

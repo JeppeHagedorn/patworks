@@ -27,6 +27,9 @@ classdef RotatedPredictor
     %   diagnostics(X) (QResiduals, HotellingT2). fit errors: refit BASE and
     %   rotate again.
     %
+    %   Notes:
+    %       NumTargets (property) is a deprecated alias of NumResponses.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       pls = fit(patworks.regression.PLS(NumComponents=4, Scale=false), d.role("calibration"));
@@ -46,7 +49,7 @@ classdef RotatedPredictor
         NumFeaturesOut = 0
         NumComponents = 0
         NumComponentsFitted = 0
-        NumTargets = 0
+        NumResponses = 0
         NumSamples = 0
         Coef = []
         Intercept = []
@@ -107,7 +110,7 @@ classdef RotatedPredictor
             obj.NumFeaturesOut = k;
             obj.NumComponents = k;
             obj.NumComponentsFitted = k;
-            obj.NumTargets = base.NumTargets;
+            obj.NumResponses = base.NumResponses;
             obj.NumSamples = size(base.XScores, 1);
             obj.Coef = base.Coef;
             obj.Intercept = base.Intercept;
@@ -157,7 +160,7 @@ classdef RotatedPredictor
                 y = []
                 options.SampleWeights = []
             end
-            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumResponses);
             if isempty(y)
                 error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
@@ -174,7 +177,7 @@ classdef RotatedPredictor
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
             if nargout > 1
-                [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumTargets);
+                [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumResponses);
             else
                 [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             end
@@ -239,6 +242,16 @@ classdef RotatedPredictor
             %DIAGNOSTICS - Return unchanged Q and covariance-correct score T2
             X = patworks.internal.unwrapData(X);
             data = patworks.decomposition.internal.latentDiagnostics(obj, X);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
         end
     end
 end
