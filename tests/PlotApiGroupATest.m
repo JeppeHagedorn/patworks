@@ -222,7 +222,7 @@ classdef PlotApiGroupATest < matlab.unittest.TestCase
             rmsec = zeros(1, 4);
             for a = 1:4
                 model = patworks.Pipeline({patworks.preprocessing.MeanCenter(), ...
-                    patworks.regression.PLS(NumComponents=a)}).fit(cal);
+                    patworks.regression.PLS(NumComponents=a,Scale=false)}).fit(cal);
                 rmsec(a) = sqrt(mean((predict(model, cal) - cal.Y).^2));
             end
             testCase.verifyEqual(h.Info.RMSEC, rmsec, RelTol=1e-9);

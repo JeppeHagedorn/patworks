@@ -13,7 +13,7 @@ classdef CrossValidationTest < matlab.unittest.TestCase
             expected = CrossValidationTest.manual(template,X,y,ids);
 
             result = patworks.modelSelection.crossValidate( ...
-                template,X,y,FoldIDs=ids.',ReturnIndices=true);
+                template,X,y,FoldIDs=ids.',ReturnIndices=true,Scoring="model");
 
             testCase.verifyEqual(result.FoldIDs,ids);
             testCase.verifyEqual(result.FoldValues,[10;20;30]);
@@ -33,7 +33,7 @@ classdef CrossValidationTest < matlab.unittest.TestCase
             expected = CrossValidationTest.manual(template,X,y,ids);
 
             result = patworks.modelSelection.crossValidate( ...
-                template,X,y,FoldIDs=ids,ReturnModels=true,ReturnIndices=true);
+                template,X,y,FoldIDs=ids,ReturnModels=true,ReturnIndices=true,Scoring="model");
 
             testCase.verifyEqual(result.OutOfFoldPredictions,expected.Predictions,AbsTol=1e-12);
             testCase.verifyEqual(result.FoldScores,expected.Scores,AbsTol=1e-12);
@@ -54,7 +54,7 @@ classdef CrossValidationTest < matlab.unittest.TestCase
             expected = CrossValidationTest.manual(template,X,y(:,1),ids);
 
             result = patworks.modelSelection.crossValidate( ...
-                template,X,y(:,1),FoldIDs=ids,ReturnModels=true);
+                template,X,y(:,1),FoldIDs=ids,ReturnModels=true,Scoring="model");
 
             testCase.verifyEqual(result.OutOfFoldPredictions,expected.Predictions,AbsTol=1e-10);
             testCase.verifyEqual(result.FoldScores,expected.Scores,AbsTol=1e-10);
@@ -76,7 +76,8 @@ classdef CrossValidationTest < matlab.unittest.TestCase
             expected = CrossValidationTest.manualMetadata(template,X,y,ids,static,samples);
 
             result = patworks.modelSelection.crossValidate(template,X,y,FoldIDs=ids, ...
-                Metadata=static,SampleMetadata=samples,ReturnModels=true,ReturnIndices=true);
+                Metadata=static,SampleMetadata=samples,ReturnModels=true,ReturnIndices=true, ...
+                Scoring="model");
 
             testCase.verifyEqual(result.OutOfFoldPredictions,expected.Predictions,AbsTol=1e-12);
             testCase.verifyEqual(result.FoldScores,expected.Scores,AbsTol=1e-12);
@@ -103,9 +104,10 @@ classdef CrossValidationTest < matlab.unittest.TestCase
             expected = patworks.modelSelection.crossValidate(inner,X,y,FoldIDs=ids, ...
                 SampleMetadata=samples,SampleWeights=weights,Scoring="r2",NJobs=1);
             direct = patworks.modelSelection.crossValidate(ensemble,X,y,FoldIDs=ids, ...
-                SampleMetadata=samples,SampleWeights=weights,NJobs=1);
+                SampleMetadata=samples,SampleWeights=weights,Scoring="model",NJobs=1);
             nested = patworks.modelSelection.crossValidate(patworks.Pipeline({inner}), ...
-                X,y,FoldIDs=ids,SampleMetadata=samples,SampleWeights=weights,NJobs=1);
+                X,y,FoldIDs=ids,SampleMetadata=samples,SampleWeights=weights, ...
+                Scoring="model",NJobs=1);
             testCase.verifyEqual(direct.FoldScores,expected.FoldScores,AbsTol=1e-12);
             testCase.verifyEqual(nested.FoldScores,expected.FoldScores,AbsTol=1e-12);
         end
@@ -124,6 +126,58 @@ classdef CrossValidationTest < matlab.unittest.TestCase
             testCase.verifySize(result.OutOfFoldPredictions,[size(X,1) 1]);
             testCase.verifySize(result.FoldScores,[3 1]);
             testCase.verifyEqual(numel(result.FittedModels),3);
+        end
+
+        function defaultScoreIsPooledRmsecvForRegressors(testCase)
+            [X,y,ids] = CrossValidationTest.example();
+            template = patworks.regression.PLS(NumComponents=2);
+
+            result = patworks.modelSelection.crossValidate(template,X,y(:,1),FoldIDs=ids,NJobs=1);
+
+            residual = result.OutOfFoldPredictions-y(:,1);
+            testCase.verifyEqual(result.Scoring,"rmse");
+            testCase.verifyEqual(result.Aggregation,"pooled");
+            testCase.verifyEqual(result.Score,sqrt(mean(residual.^2)),AbsTol=1e-12);
+            testCase.verifyEqual(result.Score,result.PooledScore);
+            folds = unique(ids);
+            perFold = zeros(numel(folds),1);
+            for index = 1:numel(folds)
+                perFold(index) = sqrt(mean(residual(ids == folds(index)).^2));
+            end
+            testCase.verifyEqual(result.FoldScores,perFold,AbsTol=1e-12);
+            testCase.verifyEqual(result.MeanScore,mean(perFold),AbsTol=1e-12);
+        end
+
+        function explicitModelScoringKeepsMeanFoldAggregation(testCase)
+            [X,y,ids] = CrossValidationTest.example();
+            template = patworks.regression.PLS(NumComponents=2);
+            expected = CrossValidationTest.manual(template,X,y,ids);
+
+            result = patworks.modelSelection.crossValidate(template,X,y,FoldIDs=ids, ...
+                Scoring="model",NJobs=1);
+            meanFold = patworks.modelSelection.crossValidate(template,X,y,FoldIDs=ids, ...
+                Aggregation="mean-fold",NJobs=1);
+
+            testCase.verifyEqual(result.Aggregation,"mean-fold");
+            testCase.verifyEqual(result.Score,mean(expected.Scores),AbsTol=1e-12);
+            testCase.verifyEqual(meanFold.Scoring,"rmse");
+            testCase.verifyEqual(meanFold.Score,meanFold.MeanScore);
+            testCase.verifyError(@() patworks.modelSelection.crossValidate(template,X,y, ...
+                FoldIDs=ids,Scoring="model",Aggregation="pooled"), ...
+                'patworks:modelSelection:PooledModelScore');
+        end
+
+        function defaultScoreIsPooledAccuracyForClassifiers(testCase)
+            [X,labels,ids] = CrossValidationTest.classificationExample("numeric");
+            factory = @() patworks.Pipeline({patworks.preprocessing.StandardScaler(), ...
+                patworks.classification.PLSDA(NumComponents=2)});
+
+            result = patworks.modelSelection.crossValidate(factory,X,labels,FoldIDs=ids,NJobs=1);
+
+            testCase.verifyEqual(result.Scoring,"accuracy");
+            testCase.verifyEqual(result.Aggregation,"pooled");
+            testCase.verifyEqual(result.Score,mean(result.OutOfFoldPredictions == labels), ...
+                AbsTol=1e-12);
         end
 
         function defaultRetentionFlagsReturnEmptyCellArrays(testCase)
@@ -148,7 +202,7 @@ classdef CrossValidationTest < matlab.unittest.TestCase
             expected = CrossValidationTest.manual(template,X,y,ids);
 
             result = patworks.modelSelection.crossValidate( ...
-                template,X,y,FoldIDs=ids,ReturnModels=true);
+                template,X,y,FoldIDs=ids,ReturnModels=true,Scoring="model");
 
             testCase.verifyEqual(result.OutOfFoldPredictions,expected.Predictions,AbsTol=1e-12);
             testCase.verifyEqual(result.FoldScores,expected.Scores,AbsTol=1e-12);

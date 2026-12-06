@@ -118,10 +118,10 @@ function minimum=independentMinimum(X,y,folds)
     scores=zeros(6,3);
     for subset=1:6
         for count=1:3
-            model=patworks.regression.PLS(NumComponents=count);
+            model=patworks.regression.PLS(NumComponents=count,Scale=false);
             result=patworks.modelSelection.crossValidate(model, ...
                 X(:,subsets{subset}),y,FoldIDs=folds,Scoring='rmse');
-            scores(subset,count)=result.MeanScore;
+            scores(subset,count)=result.Score;
         end
     end
     minimum=min(scores,[],'all');

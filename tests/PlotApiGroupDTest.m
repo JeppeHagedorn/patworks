@@ -340,7 +340,7 @@ classdef PlotApiGroupDTest < matlab.unittest.TestCase
             d = testCase.Data;
             workflow = @(X, y) abs(X(:, 26).' * (y - mean(y)));
             result = patworks.modelSelection.permutationTest(workflow, d.X, d.Y, ...
-                NumPermutations=19, Seed=4, NJobs=1);
+                NumPermutations=19, Seed=4, NJobs=1, Direction="maximize");
             h = patworks.plot.permutation(result, StatisticLabel="Covariance", Visible="off");
             testCase.verifyEqual(h.Info.PValue, result.PValue);
             testCase.verifyEqual(h.Info.Observed, result.ObservedStatistic);

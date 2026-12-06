@@ -24,7 +24,7 @@ classdef IntervalSelectionExpansionTest < matlab.unittest.TestCase
                 NumComponents=actual.BestNumComponents,Scale=false);
             expected = patworks.modelSelection.crossValidate(direct,X(:,1:4),y, ...
                 FoldIDs=folds,Scoring="rmse");
-            testCase.verifyEqual(actual.BestScore,expected.MeanScore,AbsTol=2e-10);
+            testCase.verifyEqual(actual.BestScore,expected.Score,AbsTol=2e-10);
         end
         function includesFinalPartialWindowAndUsesOnePathPerFold(testCase)
             [X,y,folds] = data();
@@ -49,7 +49,7 @@ classdef IntervalSelectionExpansionTest < matlab.unittest.TestCase
                 Width=4,Components=1,FoldIDs=folds,PreprocessingFactory=prefix);
             expected = patworks.Pipeline({patworks.preprocessing.MeanFilter(Window=3), ...
                 patworks.preprocessing.IndexSelector(Features=actual.SelectedIndices), ...
-                patworks.regression.PLS(NumComponents=1)});
+                patworks.regression.PLS(NumComponents=1,Scale=false)});
             expected = expected.fit(X,y);
             testCase.verifyEqual(actual.BestEstimator.predict(X),expected.predict(X),AbsTol=1e-10);
         end

@@ -60,7 +60,7 @@ classdef ModelSelectionCompatibilityTest < matlab.unittest.TestCase
             X = (1:5).';
             template = patworks.regression.PLS(NumComponents=1);
             result = patworks.modelSelection.crossValidate( ...
-                template,X,2*X+3,FoldIDs=(1:5).');
+                template,X,2*X+3,FoldIDs=(1:5).',Scoring='model');
 
             testCase.verifyTrue(all(isnan(result.FoldScores)));
             testCase.verifyTrue(isnan(result.MeanScore));

@@ -108,10 +108,12 @@ classdef IntervalImputedAggregationTest < matlab.unittest.TestCase
                 evaluate = calls{k};
                 testCase.verifyError(@() evaluate(bad),'patworks:modelSelection:GroupLeakage');
                 result = evaluate(groups);
-                testCase.verifyEqual(result.Aggregation,"mean-fold");
+                testCase.verifyEqual(result.Aggregation,"pooled");
                 if isfield(result,'BestCV'), cv = result.BestCV; else, cv = result; end
                 testCase.verifyEqual(cv.Groups,groups);
-                testCase.verifyEqual(cv.Score,mean(cv.FoldScores),AbsTol=1e-12);
+                testCase.verifyEqual(cv.Score,cv.PooledScore,AbsTol=1e-12);
+                residual = cv.PooledPredictions-cv.PooledTruth;
+                testCase.verifyEqual(cv.Score,sqrt(mean(residual.^2)),AbsTol=1e-12);
             end
         end
     end

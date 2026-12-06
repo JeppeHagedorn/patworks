@@ -7,7 +7,7 @@ classdef ParallelResamplingTest < matlab.unittest.TestCase
         end
         function explicitSerialPermutationReportsItsPlan(testCase)
             result=patworks.modelSelection.permutationTest(@statistic, ...
-                (1:6).',(1:6).',NumPermutations=3,NJobs=[]);
+                (1:6).',(1:6).',NumPermutations=3,NJobs=[],Direction="maximize");
             testCase.verifyEqual(result.Execution.Backend,"for");
         end
     end
@@ -47,7 +47,8 @@ classdef ParallelResamplingTest < matlab.unittest.TestCase
             stream=RandStream.getGlobalStream(); state=stream.State;
             X=(1:12).'; y=[X 2*X];
             args={'Groups',repelem((1:6).',2),'ExchangeabilityBlocks', ...
-                repelem((1:2).',6),'NumPermutations',9,'Seed',53,'ReturnPermutations',true};
+                repelem((1:2).',6),'NumPermutations',9,'Seed',53,'ReturnPermutations',true, ...
+                'Direction',"maximize"};
             a=patworks.modelSelection.permutationTest(@statistic,X,y,args{:},NJobs=1);
             b=patworks.modelSelection.permutationTest(@statistic,X,y,args{:},NJobs=6);
             testCase.verifyEqual(b.NullStatistics,a.NullStatistics);
