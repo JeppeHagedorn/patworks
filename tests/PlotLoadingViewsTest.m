@@ -48,8 +48,8 @@ classdef PlotLoadingViewsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(h.Info.Scaling, scaling);
                 testCase.verifyEqual(h.Info.Scores * h.Info.Loadings.', approximation, AbsTol=1e-10);
                 testCase.verifyEqual(h.Info.SingularValues, diag(S(1:2, 1:2)).', RelTol=1e-10);
-                testCase.verifyEqual(h.Info.ExplainedVariance, ...
-                    100 * testCase.PCA.ExplainedVarianceRatio(1:2), AbsTol=1e-10);
+                testCase.verifyEqual(reshape(h.Info.ExplainedVariance, 1, []), ...
+                    reshape(100 * testCase.PCA.ExplainedVarianceRatio(1:2), 1, []), AbsTol=1e-10);
                 testCase.verifyEqual(h.Axes.DataAspectRatio, [1 1 1]);
             end
             % alpha = 1: the points are the scores, the arrows the unit loadings.
