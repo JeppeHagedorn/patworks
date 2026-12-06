@@ -361,6 +361,21 @@
       {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
     ]
   },
+  "patworks.classification.GradientBoosting": {
+    "inputs": [
+      {"name": "NumTrees", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "LearningRate", "kind": "namevalue", "type": ["numeric", "scalar", "positive", "<=1"]},
+      {"name": "MaxDepth", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MinLeafSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MaxNumSplits", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "NumPredictorsToSample", "kind": "namevalue", "type": [["numeric", "scalar", "integer", "positive"], ["choices={'all'}"]]},
+      {"name": "Subsample", "kind": "namevalue", "type": ["numeric", "scalar", "positive", "<=1"]},
+      {"name": "NumBins", "kind": "namevalue", "type": ["numeric", "scalar", ">=2"]},
+      {"name": "ValidationFraction", "kind": "namevalue", "type": ["numeric", "scalar", ">=0", "<1"]},
+      {"name": "NumIterationsNoChange", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
   "patworks.classification.DiscriminantAnalysis": {
     "inputs": [
       {"name": "Type", "kind": "namevalue", "type": [["choices={'linear','quadratic'}"]]},

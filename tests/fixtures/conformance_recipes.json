@@ -121,6 +121,10 @@
    "construct": "patworks.classification.RandomForest(NumTrees=10, NJobs=1)"
   },
   {
+   "class": "patworks.classification.GradientBoosting",
+   "construct": "patworks.classification.GradientBoosting(NumTrees=10)"
+  },
+  {
    "class": "patworks.classification.SVMDA",
    "construct": "patworks.classification.SVMDA(NJobs=1)"
   },

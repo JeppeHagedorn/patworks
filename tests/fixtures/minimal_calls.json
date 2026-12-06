@@ -1198,6 +1198,12 @@
       "dummy": false
     },
     {
+      "name": "patworks.classification.GradientBoosting",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.classification.DiscriminantAnalysis",
       "args": [],
       "extra": [],

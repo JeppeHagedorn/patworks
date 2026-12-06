@@ -24,6 +24,7 @@ NATIVE_COMPANION_TYPES = {
     "patworks.adaptation.SpectralRegistration": ["transformer"],
     "patworks.classification.CNN1D": ["classifier"],
     "patworks.classification.DiscriminantAnalysis": ["classifier"],
+    "patworks.classification.GradientBoosting": ["classifier"],
     "patworks.classification.KNN": ["classifier"],
     "patworks.classification.MLP": ["classifier"],
     "patworks.classification.RandomForest": ["classifier"],
