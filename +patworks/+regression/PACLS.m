@@ -22,7 +22,11 @@ classdef PACLS
     %       NumResidualComponents - add the leading right singular vectors of
     %                           the calibration residual spectra (0). Residuals
     %                           are X - C*K with known C, otherwise the part of X
-    %                           outside the span of K and Augmentation.
+    %                           outside the span of K and Augmentation. Without C
+    %                           these shapes are orthogonal to K, so they cannot
+    %                           remove the part of an interferent that overlaps
+    %                           the pure spectra (it is confounded with them);
+    %                           give C, or supply the interferent in Augmentation.
     %       PureSpectra       - fixed K-by-P library ([] = estimate from X and C)
     %       ConditionTolerance - smallest accepted ratio of the smallest to the
     %                           largest singular value of the augmented library (1e-8)

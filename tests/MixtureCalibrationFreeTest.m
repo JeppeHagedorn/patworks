@@ -146,9 +146,13 @@ classdef MixtureCalibrationFreeTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(abs(shape * d.q.') / norm(d.q), 0.999);
             testCase.verifyLessThan(rms(predict(residual, d.Xtest) - d.Ctest, 'all'), 1e-3);
 
-            % Fixed pure spectra: residuals are the part of X outside span(S).
+            % Fixed pure spectra without C: residual shapes lie outside span(S),
+            % so the part of the interferent inside span(S) stays confounded with
+            % the analytes and predictions equal plain CLS on the same library.
             library = fit(patworks.regression.PACLS(PureSpectra=d.S, NumResidualComponents=1), d.Xcal);
-            testCase.verifyLessThan(rms(predict(library, d.Xtest) - d.Ctest, 'all'), 1e-3);
+            testCase.verifyLessThan(norm(library.ResidualShapes * d.S.'), 1e-8 * norm(d.S));
+            plain = fit(patworks.regression.PACLS(PureSpectra=d.S));
+            testCase.verifyEqual(predict(library, d.Xtest), predict(plain, d.Xtest), AbsTol=1e-9);
             known = fit(patworks.regression.PACLS(PureSpectra=d.S, NumResidualComponents=1), d.Xcal, d.Ccal);
             testCase.verifyLessThan(rms(predict(known, d.Xtest) - d.Ctest, 'all'), 1e-3);
         end
