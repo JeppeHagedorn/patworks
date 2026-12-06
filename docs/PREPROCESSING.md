@@ -26,6 +26,7 @@ fits its own statistics.
 | Noise | Savitzky-Golay, Whittaker | Smoothing that keeps peak shape | `SavGol(Window=11, PolyOrder=2)`, `WhittakerFilter(Lambda=1e3)` |
 | | Mean, median, modified sinc | Simple moving filters | `MeanFilter`, `MedianFilter`, `ModifiedSincFilter` |
 | Isolated spikes (cosmic rays) | Hampel filter | Single-channel outliers in otherwise smooth spectra | `preprocessing.HampelFilter(Window=7)` |
+| Missing channels (NaN) | Interpolation along the axis | A few dead or removed channels; learns nothing from other samples | `FittedImputer(Strategy="interpolate")` |
 | Dilution or overall intensity | PQN | Samples differ by an unknown overall dilution | `preprocessing.PQN(Variables=idx)` |
 | | Band, peak, vector, range normalizers | Normalize to an internal standard band, a point, the norm or the range | `BandNormalizer(Start=a, End=b)`, `PeakNormalizer(Point=x)`, `VectorNormalizer` |
 | Columns on different scales | Mean centering | Almost always before PLS/PCA on spectra | `preprocessing.MeanCenter()` |
@@ -186,6 +187,27 @@ find(info.Replaced(1, :))          % channels replaced in the first spectrum
 Choose the window (in channels) and the intensity floor so that narrow genuine
 peaks survive. `Replaced`, `LocalMedian` and `RobustSigma` show the evidence
 for each replacement.
+
+## Missing channels
+
+```matlab
+imputer = patworks.preprocessing.FittedImputer(Strategy="interpolate");
+fitted = fit(imputer, Xcal);                                % learns nothing
+filled = transform(fitted, Xnew, Metadata=struct('XAxis', wavelength));
+```
+
+Each `NaN` is replaced by linear interpolation between the nearest observed
+channels of the same spectrum, along `Metadata.XAxis` (or the axis of a
+`SpectralData`; else the axis seen at `fit`; else the channel index 1..p).
+Gaps at either end take the nearest observed value (no extrapolation). The
+axis may be decreasing or unevenly spaced. Because a spectrum is filled
+from itself only, the step cannot leak information between calibration and
+test samples. A spectrum with no observed value is an error
+(`patworks:preprocessing:AllMissingRow`) unless `AllMissing="constant"`
+fills it with `FillValue`. For a fitted PCA or PLS model, scoring the
+incomplete spectrum directly with `MissingX="tsr"` uses the correlation
+structure of the calibration data instead
+([`MODELS.md`](MODELS.md#missing-values)).
 
 ## Align shifting peaks
 

@@ -21,6 +21,9 @@ classdef PCA < patworks.Transformer
     %       RandomState     - seed of the randomized solver (0)
     %       Oversamples     - extra random directions, randomized solver (10)
     %       PowerIterations - power iterations, randomized solver (2)
+    %       StoreCovariance - keep a compact factor of the calibration
+    %                         covariance (CovarianceFactor), needed by
+    %                         MissingX="tsr" (false)
     %
     %   Properties (after fit):
     %       XScores                - n-by-A calibration scores (never whitened)
@@ -29,10 +32,29 @@ classdef PCA < patworks.Transformer
     %       ExplainedVariance      - 1-by-A score variances (n-1 divisor)
     %       SingularValues, Mean, NoiseVariance (mean discarded variance),
     %       NumComponentsFitted, SolverFitted
+    %       CovarianceFactor       - p-by-r F with F*F' the covariance of the
+    %                                centred calibration X (StoreCovariance=true;
+    %                                r <= min(n-1,p)), else []
     %
     %   Methods: transform (scores; whitened when Whiten=true),
     %   transformLatent (raw scores), inverseTransform (rebuild spectra from
-    %   scores), fitTransform. All take SpectralData or a matrix.
+    %   scores), diagnostics (Scores, Reconstruction, Residuals, QResiduals,
+    %   HotellingT2), fitTransform. All take SpectralData or a matrix;
+    %   transform takes Metadata=M like other steps.
+    %   transform, transformLatent and diagnostics take MissingX=M for new
+    %   samples with missing variables (NaN):
+    %       "error" - (default) NaN is an error, as before
+    %       "tsr"   - trimmed score regression (Arteaga & Ferrer 2002;
+    %                 recommended); needs StoreCovariance=true at fit
+    %       "pmp"   - projection to the model plane: least-squares fit of the
+    %                 observed variables to the loadings (Nelson et al. 1996)
+    %   Rows without NaN give exactly the scores of MissingX="error". A row
+    %   with every variable missing is an error
+    %   (patworks:missing:AllVariablesMissing). For rows with gaps,
+    %   diagnostics computes QResiduals over the observed variables only (so
+    %   Q is smaller than for a complete row), fills Reconstruction at the
+    %   missing variables from the model, leaves Residuals NaN there, and
+    %   computes HotellingT2 from the estimated scores.
     %
     %   Notes:
     %       PCA centres internally but does not scale; put a StandardScaler
@@ -46,6 +68,10 @@ classdef PCA < patworks.Transformer
     %       cal = d.role("calibration");
     %       model = fit(patworks.decomposition.PCA(NumComponents=4), cal);
     %       patworks.plot.scores(model, cal, ColorBy="API");
+    %       X = cal.X;
+    %       X = X(1:5, :);
+    %       X(2, 10:40) = NaN;                       % a gap in one spectrum
+    %       t = transform(model, X, MissingX="pmp");  % scores of all 5 rows
     %
     %   See also patworks.decomposition.RobustPCA, patworks.decomposition.SparsePCA,
     %   patworks.regression.PCR, patworks.plot.scores, patworks.plot.scree
@@ -67,6 +93,8 @@ classdef PCA < patworks.Transformer
         RandomState = 0
         Oversamples = 10
         PowerIterations = 2
+        StoreCovariance = false
+        CovarianceFactor = []
     end
 
     properties (Dependent, SetAccess = private)
@@ -82,6 +110,7 @@ classdef PCA < patworks.Transformer
                 options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 0
                 options.Oversamples (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 10
                 options.PowerIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 2
+                options.StoreCovariance (1,1) {mustBeA(options.StoreCovariance, 'logical')} = false
             end
             count = options.NumComponents;
             if ~isempty(count) && ...
@@ -105,6 +134,30 @@ classdef PCA < patworks.Transformer
             obj.RandomState = double(options.RandomState);
             obj.Oversamples = double(options.Oversamples);
             obj.PowerIterations = double(options.PowerIterations);
+            obj.StoreCovariance = options.StoreCovariance;
+        end
+
+        function Y = transform(obj, X, options)
+            %TRANSFORM - Scores of new samples; MissingX="tsr"/"pmp" accepts NaN gaps
+            arguments
+                obj (1,1) patworks.decomposition.PCA
+                X {patworks.internal.mustBeDataInput}
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "tsr", "pmp"])} = "error"
+            end
+            if string(options.MissingX) == "error"
+                Y = transform@patworks.Transformer(obj, X, Metadata=options.Metadata);
+                return
+            end
+            [X, ~, metadata, source] = patworks.internal.unwrapData(X, [], options.Metadata);
+            Y = obj.latentWithMissing(X, string(options.MissingX));
+            if obj.Whiten
+                scales = max(sqrt(obj.ExplainedVariance), eps);
+                Y = Y ./ scales.';
+            end
+            if ~isempty(source)
+                Y = patworks.internal.wrapOutput(Y, source, obj.transformMetadata(metadata));
+            end
         end
 
         function loadings = get.XLoadings(obj)
@@ -130,14 +183,51 @@ classdef PCA < patworks.Transformer
             X = scores * obj.Components + obj.Mean;
         end
 
-        function scores = transformLatent(obj, X)
+        function scores = transformLatent(obj, X, options)
             %transformLatent - Project raw scores independently of whitening
+            %   Takes MissingX="error" (default), "tsr" or "pmp" as transform.
             arguments
                 obj (1,1) patworks.decomposition.PCA
-                X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+                X {mustBeNumeric, mustBeReal, mustBeNonempty}
+                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "tsr", "pmp"])} = "error"
             end
-            X = obj.validateTransformInput(X);
-            scores = X * obj.Components.' - obj.Mean * obj.Components.';
+            if string(options.MissingX) == "error"
+                mustBeFinite(X);
+                X = obj.validateTransformInput(X);
+                scores = X * obj.Components.' - obj.Mean * obj.Components.';
+            else
+                scores = obj.latentWithMissing(X, string(options.MissingX));
+            end
+        end
+
+        function data = diagnostics(obj, X, options)
+            %DIAGNOSTICS - Scores, reconstruction, Q residuals and Hotelling T²
+            %   DATA = diagnostics(FITTED,X) returns Scores (raw), Reconstruction,
+            %   Residuals, QResiduals (sum of squared residuals) and HotellingT2
+            %   (sum of scores² over ExplainedVariance). MissingX="tsr"/"pmp"
+            %   accepts NaN gaps; Q then sums over the observed variables only.
+            arguments
+                obj (1,1) patworks.decomposition.PCA
+                X {patworks.internal.mustBeDataInput}
+                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "tsr", "pmp"])} = "error"
+            end
+            X = patworks.internal.unwrapData(X);
+            method = string(options.MissingX);
+            if method == "error"
+                X = obj.validateTransformInput(X);
+                scores = X * obj.Components.' - obj.Mean * obj.Components.';
+            else
+                [scores, X] = obj.latentWithMissing(X, method);
+            end
+            reconstruction = scores * obj.Components + obj.Mean;
+            residuals = X - reconstruction;
+            variances = reshape(max(sqrt(obj.ExplainedVariance), eps).^2, 1, []);
+            data = struct( ...
+                'Scores', scores, ...
+                'Reconstruction', reconstruction, ...
+                'Residuals', residuals, ...
+                'QResiduals', sum(residuals.^2, 2, 'omitnan'), ...
+                'HotellingT2', sum(scores.^2 ./ variances, 2));
         end
 
         function names = getFeatureNamesOut(obj, inputFeatures)
@@ -210,6 +300,15 @@ classdef PCA < patworks.Transformer
             obj.ExplainedVariance = variances(1:count);
             obj.ExplainedVarianceRatio = variances(1:count) / totalVariance;
 
+            obj.CovarianceFactor = [];
+            if obj.StoreCovariance
+                if obj.Solver == "randomized"
+                    obj.CovarianceFactor = patworks.internal.covarianceFactor(centered);
+                else
+                    obj.CovarianceFactor = patworks.internal.covarianceFactor(right, values, n);
+                end
+            end
+
             obj.NoiseVariance = 0;
             if obj.Solver == "randomized" && count < maxRank
                 discarded = max(totalVariance - sum(variances(1:count)), 0);
@@ -235,6 +334,29 @@ classdef PCA < patworks.Transformer
     end
 
     methods (Access = private)
+        function [scores, X] = latentWithMissing(obj, X, method)
+            % Raw scores of rows that may contain NaN. Complete rows go
+            % through the ordinary projection on a matrix of the same size
+            % (NaN entries zero-filled), so they match MissingX="error" exactly.
+            X = patworks.preprocessing.internal.missingMatrix(X);
+            obj.requireFitted();
+            if size(X, 2) ~= obj.NumFeaturesIn
+                error('patworks:FeatureMismatch', ...
+                    'Expected %d variables, received %d.', obj.NumFeaturesIn, size(X, 2));
+            end
+            gaps = isnan(X);
+            filled = X;
+            filled(gaps) = 0;
+            scores = filled * obj.Components.' - obj.Mean * obj.Components.';
+            incomplete = any(gaps, 2);
+            if any(incomplete)
+                loadings = obj.Components.';
+                scores(incomplete, :) = patworks.internal.missingScores( ...
+                    X(incomplete, :) - obj.Mean, method, loadings, loadings, ...
+                    obj.CovarianceFactor);
+            end
+        end
+
         function [left, values, right, variances, totalVariance] = decompose(obj, X, centered, count)
             [n, p] = size(centered);
             maxRank = min(n, p);

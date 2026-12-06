@@ -70,6 +70,10 @@ function result = crossValidate(template, X, y, options)
     %       named metric is the mean of the per-response values, which mixes
     %       units (corn: four constituents); validate one response at a time,
     %       or pass Scoring=f(Y, YP) to weight them. See docs/VALIDATION.md.
+    %       Y may contain NaN only when the model drops such rows itself
+    %       (PLS, or a Pipeline ending in one, with MissingY="omit"): those
+    %       rows are left out of every training fit and every score, but
+    %       still get an out-of-fold prediction from their spectra.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");

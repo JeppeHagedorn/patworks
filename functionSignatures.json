@@ -71,7 +71,23 @@
       {"name": "Solver", "kind": "namevalue", "type": [["choices={'auto','full','randomized'}"]]},
       {"name": "RandomState", "kind": "namevalue"},
       {"name": "Oversamples", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
-      {"name": "PowerIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+      {"name": "PowerIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "StoreCovariance", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.decomposition.PCA.transform": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.decomposition.PCA"]},
+      {"name": "X", "kind": "required"},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','tsr','pmp'}"]]}
+    ]
+  },
+  "patworks.decomposition.PCA.diagnostics": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.decomposition.PCA"]},
+      {"name": "X", "kind": "required"},
+      {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','tsr','pmp'}"]]}
     ]
   },
   "patworks.regression.PLS": {
@@ -79,7 +95,33 @@
       {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "Algorithm", "kind": "namevalue", "type": [["numeric", "scalar"], ["choices={'ikpls1','ikpls2','simpls','dspls'}"]]},
-      {"name": "DType", "kind": "namevalue", "type": [["choices={'double','single'}"]]}
+      {"name": "DType", "kind": "namevalue", "type": [["choices={'double','single'}"]]},
+      {"name": "MissingY", "kind": "namevalue", "type": [["choices={'error','omit'}"]]},
+      {"name": "StoreCovariance", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.regression.PLS.predict": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.regression.PLS"]},
+      {"name": "X", "kind": "required"},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','tsr','pmp'}"]]}
+    ]
+  },
+  "patworks.regression.PLS.transform": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.regression.PLS"]},
+      {"name": "X", "kind": "required"},
+      {"name": "y", "kind": "optional"},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','tsr','pmp'}"]]}
+    ]
+  },
+  "patworks.preprocessing.FittedImputer": {
+    "inputs": [
+      {"name": "Strategy", "kind": "namevalue", "type": [["choices={'mean','median','constant','interpolate'}"]]},
+      {"name": "AllMissing", "kind": "namevalue", "type": [["choices={'error','constant'}"]]},
+      {"name": "FillValue", "kind": "namevalue", "type": ["numeric", "scalar"]}
     ]
   },
   "patworks.regression.bayesianCLS": {

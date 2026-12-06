@@ -478,7 +478,107 @@ cv = patworks.modelSelection.imputedCrossValidate(template, XwithNaN, y, ...
 
 `imputedCrossValidate` fits a fresh imputer on each training subset and
 completes the test rows with those statistics. `Strategy="median"` and a
-constant fill are also available.
+constant fill are also available. `Strategy="interpolate"` fills each gap
+within its own spectrum by linear interpolation along the axis (nearest
+value at the ends) and learns nothing from other samples; see
+[`PREPROCESSING.md`](PREPROCESSING.md#missing-channels).
+
+| Situation | Use | Call |
+| --- | --- | --- |
+| New spectra with a few missing variables, fitted PCA/PLS | trimmed score regression | `predict(model, X, MissingX="tsr")` (model fitted with `StoreCovariance=true`) |
+| Same, without the stored covariance | projection to the model plane | `predict(model, X, MissingX="pmp")` |
+| A few dead channels in spectra, before any model | interpolation along the axis | `FittedImputer(Strategy="interpolate")` |
+| Calibration samples without a reference value | drop them from the PLS fit | `PLS(MissingY="omit")` |
+| Gaps in calibration X | impute inside the folds | `imputedCrossValidate` |
+
+### Missing variables in new samples (PCA, PLS, PLS-DA)
+
+A fitted `PCA` or `PLS` can score a new sample with some variables missing
+(`NaN`) without imputing them first. `transform`, `transformLatent` and
+`diagnostics` of `PCA`, and `predict`, `predictAllComponents`, `transform`
+and `diagnostics` of `PLS` (and `PLSDA`'s `predict`, `predictProba`,
+`decisionFunction`, `transform`, `diagnostics`) take `MissingX`:
+
+- `"error"` (default): `NaN` is an error, as before
+  (`MATLAB:validators:mustBeFinite`).
+- `"tsr"`: trimmed score regression (Arteaga & Ferrer 2002), recommended.
+  The calibration scores `T = Xc·R` are regressed on the *trimmed* scores
+  `T* = Xc*·R*` that the observed variables alone give, and the regression is
+  applied to the new sample's trimmed score `t* = x*·R*`:
+  `t' = R'S(:,O)R* (R*'S(O,O)R*)⁻¹ R*'x*'`, with `S` the covariance of the
+  centred (and scaled) calibration X and `O` the observed variables. For PCA
+  (`R = P`) this is the published `Θ P*'P* (P*'S**P*)⁻¹ P*'x*`. For PLS the
+  trimmed scores use the rotations `R = XRotations` (`t = x·R`), so with
+  every variable observed TSR returns the ordinary PLS scores exactly.
+- `"pmp"`: projection to the model plane (Nelson, Taylor & MacGregor 1996),
+  the least-squares fit of the observed variables to the loadings,
+  `t = x*·P*(P*'P*)⁻¹` (`P = XLoadings` for PLS). Needs nothing beyond the
+  loadings. It ignores how the missing variables co-vary with the observed
+  ones in the calibration data, so it is less accurate than TSR when many
+  variables are missing.
+
+PLS responses are predicted from the estimated scores, `ŷ = t·Q'`;
+`predictAllComponents` estimates the scores of each submodel (1..A LVs)
+separately. Rows without `NaN` give exactly (bit for bit) the result of
+`MissingX="error"`; a row with every variable missing raises
+`patworks:missing:AllVariablesMissing`. When the observed variables cannot
+determine all A scores (fewer observed variables than components, or
+collinear ones) the minimum-norm estimate is used and
+`patworks:missing:IllConditioned` is warned.
+
+**What TSR stores.** TSR needs the calibration covariance restricted to the
+observed variables, `S(O,O)`, for a pattern `O` known only at prediction.
+The A loadings and the A-by-A score covariance are not enough: with
+`S ≈ PΘP'` TSR collapses algebraically to PMP. So `StoreCovariance=true`
+(constructor option of `PCA` and `PLS`, default `false`) keeps
+`CovarianceFactor`, a p-by-r matrix `F` with `F·F' = Xc'Xc/(n-1)`, built from
+the economy SVD of the centred calibration X and truncated at its numerical
+rank, `r ≤ min(n-1, p)`. It is exact and never larger than the calibration
+data or the p-by-p covariance (for spectra, n ≪ p: e.g. 40 samples × 576
+variables store 576 × 39 numbers instead of 576²). PCA with the full or
+eigen solver gets it from its own decomposition at no extra cost; PLS and
+randomized PCA compute one extra SVD at fit time, which is why it is off by
+default. `MissingX="tsr"` on a model fitted without it raises
+`patworks:missing:CovarianceNotStored` (only when a row actually has gaps).
+
+**Q and T² for rows with gaps.** `diagnostics` sums `QResiduals` over the
+observed variables only, so Q of an incomplete row is smaller than it would
+be for the complete row and is not directly comparable with a Q limit set
+on complete rows; T² (`HotellingT2` of `PCA.diagnostics`) uses the
+estimated scores. `Reconstruction` fills the missing variables from the
+model (a model-based imputation); `PCA.diagnostics` leaves `Residuals`
+`NaN` there.
+
+`MissingX` is an option of the model methods; a `Pipeline` still needs
+finite data (put a `FittedImputer` first).
+
+```matlab
+d = patworks.datasets.load("beer"); cal = d.role("calibration");
+model = fit(patworks.regression.PLS(NumComponents=4, StoreCovariance=true), cal);
+test = d.role("test");
+X = test.X;
+X(1:3, 100:140) = NaN;                 % a detector gap in three spectra
+yTsr = predict(model, X, MissingX="tsr");
+yPmp = predict(model, X, MissingX="pmp");
+```
+
+### Samples without a reference value (missing responses)
+
+`PLS(MissingY="omit")` drops every calibration row with a `NaN` in any
+response before fitting (for several responses: a row is dropped if any of
+its responses is missing) and records how many in `NumOmittedRows`. The
+default `MissingY="error"` keeps the earlier behaviour: `NaN` responses
+raise `MATLAB:validators:mustBeFinite`. This makes unassayed samples, such
+as the `unassayed` role of the barley and straw studies, usable as they are:
+`fit(patworks.regression.PLS(MissingY="omit"), d)`.
+
+`crossValidate` accepts `NaN` responses with such a model (or a `Pipeline`
+ending in one): the rows are left out of every training fit and every score
+(fold and pooled), but still get an out-of-fold prediction from their
+spectra (`OutOfFoldPredictions`, `PooledPredictions`; `PooledTruth` keeps
+the `NaN`). In a `Pipeline` only the PLS step drops the rows; earlier steps
+are fitted on all rows (they learn from X only). Other models and searches
+still require finite responses.
 
 ## Details
 
@@ -721,6 +821,13 @@ this is a convention, not a unique causal attribution. See
   [doi:10.2307/2348005](https://doi.org/10.2307/2348005)
 - de Jong, S. (1993). SIMPLS: an alternative approach to partial least squares
   regression. *Chemometrics and Intelligent Laboratory Systems*, 18, 251–263.
+- Nelson, P. R. C., Taylor, P. A. and MacGregor, J. F. (1996). Missing data
+  methods in PCA and PLS: score calculations with incomplete observations.
+  *Chemometrics and Intelligent Laboratory Systems*, 35, 45–65.
+  [doi:10.1016/S0169-7439(96)00007-X](https://doi.org/10.1016/S0169-7439(96)00007-X)
+- Arteaga, F. and Ferrer, A. (2002). Dealing with missing data in MSPC:
+  several methods, different interpretations, some examples. *Journal of
+  Chemometrics*, 16, 408–418. [doi:10.1002/cem.750](https://doi.org/10.1002/cem.750)
 - Platt, J. (1998). Sequential minimal optimization: a fast algorithm for
   training support vector machines. Microsoft Research Technical Report
   MSR-TR-98-14. [PDF](https://www.microsoft.com/en-us/research/wp-content/uploads/1998/04/sequential-minimal-optimization.pdf)

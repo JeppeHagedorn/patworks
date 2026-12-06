@@ -13,7 +13,12 @@ function result = runCVFolds(template, X, y, options, imputer)
         fitResponses = ~(ismethod(template, 'usesResponses') && ~template.usesResponses());
     end
     sampleCount = size(X, 1);
-    y = validateResponses(y, sampleCount);
+    % Missing numeric responses (NaN) are accepted only when the model drops
+    % them itself (PLS with MissingY="omit"); those rows are still predicted
+    % from X but left out of every score.
+    options.MissingResponses = isnumeric(y) && any(isnan(y), 'all') && ...
+        allowsMissingResponses(template, isFactory);
+    y = validateResponses(y, sampleCount, options.MissingResponses);
     [splits, coverage, foldIDs, foldValues] = patworks.modelSelection.internal.resolveSplits( ...
         options.Splits, options.FoldIDs, sampleCount);
     patworks.modelSelection.internal.checkSplitGroups(splits, options.Groups, sampleCount);
@@ -73,6 +78,9 @@ function result = runCVFolds(template, X, y, options, imputer)
     result = assembleCVResult( ...
         tasks, splits, coverage, foldIDs, foldValues, scorer, execution, ...
         sampleCount, options, imputer);
+    if options.MissingResponses
+        result.MeanScore = mean(result.FoldScores, 'omitnan');
+    end
     result = patworks.modelSelection.internal.finalizeCVScore( ...
         result, splits, y, weights, options.Aggregation);
     result.Groups = options.Groups(:);
@@ -228,8 +236,21 @@ function result = evaluateFold( ...
         scorer = patworks.modelSelection.internal.resolveScoring(scorer, fitted, y);
         resolved = string(scorer);
     end
-    value = scoreFold(fitted, testX, y(testRows, :), predicted, testMetadata, ...
-        weights, testRows, scorer, options.Aggregation);
+    truth = y(testRows, :);
+    if options.MissingResponses
+        % Rows without a reference value are predicted but not scored.
+        known = ~any(isnan(truth), 2);
+        if any(known)
+            value = scoreFold(fitted, testX(known, :), truth(known, :), ...
+                predicted(known, :), keepMetadataRows(testMetadata, known), ...
+                weights, testRows(known), scorer, options.Aggregation);
+        else
+            value = NaN;
+        end
+    else
+        value = scoreFold(fitted, testX, truth, predicted, testMetadata, ...
+            weights, testRows, scorer, options.Aggregation);
+    end
     result = struct('Predictions', {predicted}, 'Score', value, 'Fitted', [], ...
         'Scoring', resolved);
     if options.ReturnModels
@@ -307,7 +328,31 @@ function restoreStream(stream, state)
     stream.State = state;
 end
 
-function y = validateResponses(y, count)
+function allowed = allowsMissingResponses(template, isFactory)
+    % True when the (final) model drops calibration rows with NaN responses.
+    model = template;
+    if isFactory
+        model = template();
+    end
+    if isa(model, 'patworks.Pipeline')
+        model = model.Steps{end};
+    end
+    allowed = isa(model, 'patworks.regression.PLS') && model.MissingY == "omit";
+end
+
+function metadata = keepMetadataRows(metadata, keep)
+    % Slice per-row metadata fields (one entry per test row) to KEEP.
+    names = fieldnames(metadata);
+    for k = 1:numel(names)
+        value = metadata.(names{k});
+        if (isvector(value) || istable(value)) && size(value, 1) == numel(keep) && ...
+                numel(keep) > 1 && ~ischar(value)
+            metadata.(names{k}) = value(keep, :);
+        end
+    end
+end
+
+function y = validateResponses(y, count, missingAllowed)
     accepted = isnumeric(y) || islogical(y) || isstring(y) || ...
         iscellstr(y) || iscategorical(y);
     if ~accepted || isempty(y) || ~ismatrix(y)
@@ -321,7 +366,13 @@ function y = validateResponses(y, count)
         error('patworks:modelSelection:ResponseSize', ...
             'Y must contain one row per sample.');
     end
-    if isnumeric(y)
+    if isnumeric(y) && missingAllowed
+        mustBeReal(y);
+        if any(isinf(y), 'all')
+            error('patworks:modelSelection:ResponseSize', ...
+                'Responses may contain NaN (missing) but not Inf.');
+        end
+    elseif isnumeric(y)
         mustBeReal(y);
         mustBeFinite(y);
     elseif iscategorical(y) && any(isundefined(y), 'all')

@@ -19,6 +19,13 @@ classdef PLS < patworks.Transformer
     %                       "simpls" (de Jong 1993) or "dspls" (Andersson 2009)
     %       DType         - "double" (default) or "single" precision
     %       Copy          - kept for compatibility; no effect (true)
+    %       MissingY      - calibration rows with a missing response (NaN):
+    %                       "error" (default; MATLAB:validators:mustBeFinite,
+    %                       as before) or "omit" (drop every row with a NaN
+    %                       in any response before fitting; NumOmittedRows)
+    %       StoreCovariance - keep a compact factor of the calibration
+    %                       X covariance (CovarianceFactor), needed by
+    %                       MissingX="tsr" (false)
     %
     %   Properties (after fit):
     %       Coef           - q-by-p regression coefficients in original units
@@ -34,6 +41,10 @@ classdef PLS < patworks.Transformer
     %                        when Scale=false)
     %       MaxStableComponents - LVs that could be extracted before the
     %                        data ran out of rank
+    %       NumOmittedRows - calibration rows dropped by MissingY="omit"
+    %       CovarianceFactor - p-by-r F with F*F' the covariance of the
+    %                        centred (and scaled) calibration X, r <=
+    %                        min(n-1,p) (StoreCovariance=true), else []
     %
     %   Methods:
     %       predict(FITTED,X)    - predicted responses with all A LVs
@@ -44,19 +55,37 @@ classdef PLS < patworks.Transformer
     %   All methods take SpectralData or a matrix; Metadata=M passes pipeline
     %   metadata and is otherwise ignored.
     %
+    %   Missing predictor values: predict, predictAllComponents, transform
+    %   and diagnostics take MissingX=M for new samples with NaN variables:
+    %       "error" - (default) NaN is an error, as before
+    %       "tsr"   - trimmed score regression (Arteaga & Ferrer 2002;
+    %                 recommended); needs StoreCovariance=true at fit
+    %       "pmp"   - projection to the model plane: least-squares fit of the
+    %                 observed variables to XLoadings (Nelson et al. 1996)
+    %   The responses are predicted from the estimated scores (T*YLoadings').
+    %   Rows without NaN give exactly the MissingX="error" result; a row with
+    %   every variable missing is an error (patworks:missing:AllVariablesMissing).
+    %   diagnostics sums QResiduals over the observed variables only.
+    %
     %   Notes:
     %       Scale defaults to false (mean centring only), the usual choice for
     %       spectra in the same units; autoscaling would give noisy, low-signal
     %       wavelengths the same weight as strong bands. Pass Scale=true when
     %       variables have different units (the default up to 0.18).
     %       Centring is done internally; do not add a centring step before PLS.
-    %       Guide: docs/MODELS.md (PLS, PCR and MLR).
+    %       MissingY="omit" drops rows only from the PLS fit; in a Pipeline
+    %       the earlier steps still see every row.
+    %       Guide: docs/MODELS.md (PLS, PCR and MLR; Missing values).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
-    %       model = patworks.regression.PLS(NumComponents=4);
+    %       model = patworks.regression.PLS(NumComponents=4, StoreCovariance=true);
     %       model = fit(model, d.role("calibration"));
     %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
+    %       test = d.role("test");
+    %       Xnew = test.X;
+    %       Xnew(1, 50:80) = NaN;                     % a gap in one spectrum
+    %       yhat = predict(model, Xnew, MissingX="tsr");
     %
     %   See also patworks.regression.PCR, patworks.regression.MLR,
     %   patworks.regression.RobustPLS, patworks.classification.PLSDA,
@@ -68,6 +97,8 @@ classdef PLS < patworks.Transformer
         Algorithm = 1 % Solver: 1, 2, "simpls", or "dspls"
         Copy = true % Stored compatibility option for value semantics
         DType = "double" % Arithmetic precision, double or single
+        MissingY = "error" % Calibration rows with missing responses: "error" or "omit"
+        StoreCovariance = false % Keep the calibration covariance factor for TSR
     end
 
     properties (SetAccess = protected)
@@ -88,6 +119,8 @@ classdef PLS < patworks.Transformer
         ExplainedYVarianceRatio = [] % Per-component Y variance reductions
         MaxStableComponents = 0 % Leading numerically stable components
         NumTargets = 0 % Number of response variables
+        NumOmittedRows = 0 % Calibration rows dropped by MissingY="omit"
+        CovarianceFactor = [] % p-by-r factor F of the calibration covariance, S = F*F'
     end
 
     properties (Dependent, SetAccess = private)
@@ -104,12 +137,17 @@ classdef PLS < patworks.Transformer
                 options.Copy (1,1) {mustBeA(options.Copy,'logical')} = true
                 options.DType {mustBeTextScalar, ...
                     mustBeMember(options.DType,["double","single"])} = "double"
+                options.MissingY {mustBeTextScalar, ...
+                    mustBeMember(options.MissingY,["error","omit"])} = "error"
+                options.StoreCovariance (1,1) {mustBeA(options.StoreCovariance,'logical')} = false
             end
             obj.NumComponents = double(options.NumComponents);
             obj.Scale = options.Scale;
             obj.Algorithm = parsePLSAlgorithm(options.Algorithm);
             obj.Copy = options.Copy;
             obj.DType = string(options.DType);
+            obj.MissingY = string(options.MissingY);
+            obj.StoreCovariance = options.StoreCovariance;
         end
 
         function rotations = get.YRotations(obj)
@@ -119,24 +157,34 @@ classdef PLS < patworks.Transformer
 
         function [T, U] = transform(obj, X, y, options)
             %TRANSFORM - Project predictors and optional responses to scores
+            %   MissingX="tsr" or "pmp" estimates the scores of rows with NaN.
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
                 X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+                options.MissingX {mustBeTextScalar, ...
+                    mustBeMember(options.MissingX,["error","tsr","pmp"])} = "error"
             end
             if nargout > 1
                 [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
             else
                 X = patworks.internal.unwrapData(X); % stored responses only feed U
             end
-            mustBeFinite(X);
-            X = obj.validateTransformInput(X);
-            T = obj.transformCore(X);
+            method = string(options.MissingX);
+            if method == "error"
+                mustBeFinite(X);
+                X = obj.validateTransformInput(X);
+                T = obj.transformCore(X);
+            else
+                X = obj.scaledMissingPredictors(X);
+                T = obj.missingScoresPath(X, method);
+            end
             U = [];
             if ~isempty(y)
-                y = patworks.regression.internal.responseMatrix(y, size(X, 1), obj.NumTargets);
+                [y, unknown] = obj.scoreResponses(y, size(X, 1));
                 U = ((cast(y, obj.DType) - obj.YMean) ./ obj.YStd) * obj.YRotations;
+                U(unknown, :) = NaN;
             end
         end
 
@@ -156,32 +204,74 @@ classdef PLS < patworks.Transformer
 
         function Y = predict(obj, X, options)
             %PREDICT - Predict responses with the fitted component count
+            %   MissingX="tsr" or "pmp" predicts rows with NaN variables.
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
                 X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+                options.MissingX {mustBeTextScalar, ...
+                    mustBeMember(options.MissingX,["error","tsr","pmp"])} = "error"
             end
             X = patworks.internal.unwrapData(X);
-            X = obj.scaledPredictors(X);
+            method = string(options.MissingX);
+            if method == "error"
+                X = obj.scaledPredictors(X);
+                coefficients = reshape( ...
+                    obj.ComponentCoefficients(obj.NumComponents, :, :), ...
+                    obj.NumFeaturesIn, obj.NumTargets);
+                Y = (X * coefficients) .* obj.YStd + obj.YMean;
+                return
+            end
+            X = obj.scaledMissingPredictors(X);
             coefficients = reshape( ...
                 obj.ComponentCoefficients(obj.NumComponents, :, :), ...
                 obj.NumFeaturesIn, obj.NumTargets);
-            Y = (X * coefficients) .* obj.YStd + obj.YMean;
+            incomplete = any(isnan(X), 2);
+            filled = X;
+            filled(isnan(filled)) = 0;
+            Y = filled * coefficients;
+            if any(incomplete)
+                count = obj.NumComponents;
+                T = obj.missingLatent(X(incomplete, :), method, count);
+                Y(incomplete, :) = T * obj.YLoadings(:, 1:count).';
+            end
+            Y = Y .* obj.YStd + obj.YMean;
         end
 
         function Y = predictAllComponents(obj, X, options)
             %predictAllComponents - Predict using every leading component count
+            %   MissingX="tsr" or "pmp" estimates rows with NaN variables
+            %   separately for each component count.
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
                 X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+                options.MissingX {mustBeTextScalar, ...
+                    mustBeMember(options.MissingX,["error","tsr","pmp"])} = "error"
             end
             X = patworks.internal.unwrapData(X);
-            X = obj.scaledPredictors(X);
+            method = string(options.MissingX);
+            incomplete = false(0, 1);
+            missingRows = [];
+            if method == "error"
+                X = obj.scaledPredictors(X);
+            else
+                X = obj.scaledMissingPredictors(X);
+                incomplete = any(isnan(X), 2);
+                missingRows = X(incomplete, :);
+                X(isnan(X)) = 0;
+            end
             coefficients = reshape(permute(obj.ComponentCoefficients, [2 3 1]), ...
                 obj.NumFeaturesIn, obj.NumTargets * obj.NumComponents);
             Y = permute(reshape(X * coefficients, size(X, 1), ...
                 obj.NumTargets, obj.NumComponents), [3 1 2]);
+            if any(incomplete)
+                for count = 1:obj.NumComponents
+                    T = obj.missingLatent(missingRows, method, count);
+                    Y(count, incomplete, :) = reshape( ...
+                        T * obj.YLoadings(:, 1:count).', 1, [], obj.NumTargets);
+                end
+            end
             Y = Y .* reshape(obj.YStd, 1, 1, []) + reshape(obj.YMean, 1, 1, []);
         end
 
@@ -204,21 +294,39 @@ classdef PLS < patworks.Transformer
 
         function data = diagnostics(obj, X, y, options)
             %DIAGNOSTICS - Return scores, predictions, residuals, and regression metrics
+            %   MissingX="tsr" or "pmp" accepts rows with NaN variables; their
+            %   QResiduals sum over the observed variables only.
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
                 X {patworks.internal.mustBeDataInput}
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+                options.MissingX {mustBeTextScalar, ...
+                    mustBeMember(options.MissingX,["error","tsr","pmp"])} = "error"
             end
             [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
-            mustBeFinite(X);
-            obj.requireFitted();
-            X = obj.validateTransformInput(X);
-            T = obj.transformCore(X);
-            prediction = obj.predict(X);
-            rebuilt = obj.inverseTransform(T);
+            method = string(options.MissingX);
+            if method == "error"
+                mustBeFinite(X);
+                obj.requireFitted();
+                X = obj.validateTransformInput(X);
+                T = obj.transformCore(X);
+                prediction = obj.predict(X);
+                rebuilt = obj.inverseTransform(T);
+                residualQ = sum((X - rebuilt).^2, 2);
+            else
+                obj.requireFitted();
+                X = patworks.preprocessing.internal.missingMatrix(X);
+                T = obj.transform(X, MissingX=method);
+                prediction = obj.predict(X, MissingX=method);
+                rebuilt = obj.inverseTransform(T);
+                residualQ = sum((X - rebuilt).^2, 2);
+                incomplete = any(isnan(X), 2);
+                residualQ(incomplete) = sum( ...
+                    (X(incomplete, :) - rebuilt(incomplete, :)).^2, 2, 'omitnan');
+            end
             data = struct('Scores', T, 'Predictions', prediction, ...
-                'Reconstruction', rebuilt, 'QResiduals', sum((X - rebuilt).^2, 2), ...
+                'Reconstruction', rebuilt, 'QResiduals', residualQ, ...
                 'Residuals', [], 'Metrics', []);
             if ~isempty(y)
                 y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);
@@ -284,6 +392,10 @@ classdef PLS < patworks.Transformer
 
     methods (Access = protected)
         function obj = fitWithContextCore(obj, X, y, ~)
+            obj.NumOmittedRows = 0;
+            if obj.MissingY == "omit"
+                [X, y, obj.NumOmittedRows] = omitMissingResponses(X, y);
+            end
             if size(X, 1) < 2
                 error('patworks:regression:TooFewSamples', ...
                     'PLS regression requires at least two calibration samples.');
@@ -322,6 +434,11 @@ classdef PLS < patworks.Transformer
             obj.ExplainedXVarianceRatio = state.ExplainedXVarianceRatio;
             obj.ExplainedYVarianceRatio = state.ExplainedYVarianceRatio;
             obj.NumFeaturesOut = obj.NumComponents;
+            obj.CovarianceFactor = [];
+            if obj.StoreCovariance
+                scaled = (double(X) - double(state.XMean)) ./ double(state.XStd);
+                obj.CovarianceFactor = patworks.internal.covarianceFactor(scaled);
+            end
         end
 
         function T = transformCore(obj, X)
@@ -345,6 +462,59 @@ classdef PLS < patworks.Transformer
             X = (cast(X, obj.DType) - obj.XMean) ./ obj.XStd;
         end
 
+        function X = scaledMissingPredictors(obj, X)
+            % Centre and scale predictors that may contain NaN (kept as NaN)
+            X = patworks.preprocessing.internal.missingMatrix(X);
+            obj.requireFitted();
+            if size(X, 2) ~= obj.NumFeaturesIn
+                error('patworks:FeatureMismatch', ...
+                    'Expected %d variables, received %d.', obj.NumFeaturesIn, size(X, 2));
+            end
+            X = obj.scaledPredictorsCore(X);
+        end
+
+        function T = missingScoresPath(obj, X, method)
+            % Scores of scaled rows; complete rows use the ordinary product
+            % on a same-size zero-filled matrix, so they match exactly.
+            incomplete = any(isnan(X), 2);
+            filled = X;
+            filled(isnan(filled)) = 0;
+            T = filled * obj.XRotations;
+            if any(incomplete)
+                T(incomplete, :) = obj.missingLatent(X(incomplete, :), method, obj.NumComponents);
+            end
+        end
+
+        function T = missingLatent(obj, X, method, count)
+            % Scores of the COUNT-component submodel for scaled rows with NaN.
+            % Components beyond MaxStableComponents have zero loadings and
+            % get zero scores, as in the complete-data coefficient path.
+            T = zeros(size(X, 1), count, 'like', X);
+            stable = min(count, obj.MaxStableComponents);
+            if stable < 1
+                return
+            end
+            estimate = patworks.internal.missingScores(double(X), method, ...
+                double(obj.XLoadings(:, 1:stable)), double(obj.XRotations(:, 1:stable)), ...
+                obj.CovarianceFactor);
+            T(:, 1:stable) = cast(estimate, 'like', X);
+        end
+
+        function [y, unknown] = scoreResponses(obj, y, rows)
+            % Responses for Y scores; with MissingY="omit" NaN rows give NaN.
+            unknown = false(rows, 1);
+            if obj.MissingY == "omit" && isnumeric(y) && any(isnan(y), 'all')
+                if isvector(y) && numel(y) == rows
+                    y = y(:);
+                end
+                if size(y, 1) == rows
+                    unknown = any(isnan(y), 2);
+                    y(unknown, :) = 0;
+                end
+            end
+            y = patworks.regression.internal.responseMatrix(y, rows, obj.NumTargets);
+        end
+
         function scores = scoreMatrix(obj, scores)
             scores = patworks.internal.matrix(scores);
             if size(scores, 2) > obj.NumComponents
@@ -354,6 +524,29 @@ classdef PLS < patworks.Transformer
             scores = cast(scores, obj.DType);
         end
     end
+end
+
+function [X, y, omitted] = omitMissingResponses(X, y)
+    % Drop calibration rows with a NaN in any response (MissingY="omit")
+    omitted = 0;
+    if isempty(y) || ~isnumeric(y)
+        return
+    end
+    rows = size(X, 1);
+    if isvector(y) && numel(y) == rows
+        y = y(:);
+    end
+    if ~ismatrix(y) || size(y, 1) ~= rows
+        return   % responseMatrix reports the size error
+    end
+    unknown = any(isnan(y), 2);
+    omitted = nnz(unknown);
+    if omitted == rows
+        error('patworks:regression:TooFewSamples', ...
+            'Every calibration row has a missing response (MissingY="omit").');
+    end
+    X = X(~unknown, :);
+    y = y(~unknown, :);
 end
 
 function alg = parsePLSAlgorithm(value)

@@ -146,6 +146,14 @@ model = fit(template, assayed);
 predicted = predict(model, d(~d.hasReference("API")));
 ```
 
+`PLS(MissingY="omit")` does the same inside `fit` (and inside every
+`crossValidate` training fold): `fit(patworks.regression.PLS(MissingY="omit"), d)`
+drops the unassayed rows and records their number in `NumOmittedRows`.
+Missing values in the spectra themselves are handled by
+`FittedImputer(Strategy="interpolate")` (channel gaps) or by scoring a
+fitted PCA/PLS with `MissingX="tsr"`; see
+[`MODELS.md`](MODELS.md#missing-values).
+
 ## Combine, average and resample
 
 ```matlab
