@@ -250,7 +250,7 @@ T = array2table(features, 'VariableNames', fitted.OutputNames);
   are exposed, and `inverseTransform` restores column units.
 - Steps that take spectral positions (`RangeSelector`, `PeakNormalizer`,
   `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline`) read them as
-  **axis values** when an axis is available: their `XAxis` option, or the
+  **axis values** when an axis is available: their `Axis` option, or the
   axis of the data at fit (a `SpectralData`, or `Metadata.XAxis` routed by a
   `Pipeline`). Without an axis they are 1-based variable indices. Set
   `PositionUnits="index"` to give indices on `SpectralData`, or `PositionUnits="axis"` to

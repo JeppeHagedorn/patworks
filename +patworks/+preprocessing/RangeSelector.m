@@ -17,11 +17,11 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     %               when an axis is available, else variable indices; "index"
     %               1-based variable indices; "axis" axis values (error when
     %               there is no axis)
-    %       XAxis - axis values, one per variable (default none: the axis of
+    %       Axis  - axis values, one per variable (default none: the axis of
     %               the data at fit, from SpectralData or a Pipeline's metadata)
     %
     %   Properties:
-    %       FittedAxis - axis used at fit: XAxis, else the data's axis when the
+    %       FittedAxis - axis used at fit: Axis, else the data's axis when the
     %                    positions were axis values; empty otherwise
     %   getSupport(FITTED) returns the kept mask (Indices=true: the indices).
     %   A SpectralData input gives a SpectralData on the kept axis values.
@@ -36,6 +36,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     %       for the old default (End=-1, dropping the last variable) now
     %       keeps it. On SpectralData, positions are axis values; pass
     %       PositionUnits="index" to give variable indices.
+    %       XAxis (option and property) is a deprecated alias of Axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -49,7 +50,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
         Start = []
         End = []
         PositionUnits (1,1) string = "auto"
-        XAxis = []
+        Axis = []
         FittedAxis = []
     end
     methods
@@ -58,21 +59,23 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
                 options.Start {mustBeNumeric,mustBeReal,mustBeFinite} = []
                 options.End {mustBeNumeric,mustBeReal,mustBeFinite} = []
                 options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
-                options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite} = []
+                options.Axis {mustBeNumeric,mustBeReal,mustBeFinite} = []
+                options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite}   % deprecated alias of Axis
             end
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.preprocessing.RangeSelector", []);
             if ~isempty(options.Start) && ~isscalar(options.Start)
                 error('patworks:preprocessing:InvalidRange','Start must be scalar.');
             end
             if ~isempty(options.End) && ~isscalar(options.End)
                 error('patworks:preprocessing:InvalidRange','End must be scalar.');
             end
-            if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:preprocessing:InvalidAxis','XAxis must be a vector.');
+            if ~isempty(options.Axis) && ~isvector(options.Axis)
+                error('patworks:preprocessing:InvalidAxis','Axis must be a vector.');
             end
             obj.Start = double(options.Start);
             obj.End = double(options.End);
             obj.PositionUnits = string(options.PositionUnits);
-            obj.XAxis = reshape(double(options.XAxis),1,[]);
+            obj.Axis = reshape(double(options.Axis),1,[]);
         end
 
         function metadata = transformMetadata(obj, metadata)
@@ -91,7 +94,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
         function obj = fitWithContextCore(obj,X,~,metadata)
             count = size(X,2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.PositionUnits, obj.XAxis, metadata, count, "patworks:preprocessing:InvalidAxis", ...
+                obj.PositionUnits, obj.Axis, metadata, count, "patworks:preprocessing:InvalidAxis", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if useAxis
@@ -126,6 +129,21 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
             mask = false(1,count);
             mask(min(max(first,1),count+1):min(max(last-1,0),count)) = true;
             obj = obj.setMask(mask);
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function obj = set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

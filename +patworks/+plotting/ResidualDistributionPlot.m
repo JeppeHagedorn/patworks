@@ -14,7 +14,7 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
     %                        "sturges", "sqrt"
     %       Density        - normalise to a density (default true)
     %       AddNormalCurve - draw the normal curve (default true)
-    %       AddStats       - draw the statistics box (default true)
+    %       ShowMetrics    - draw the statistics box (default true)
     %       Color ("#4E79A7"), Alpha (0.6) - bar appearance
     %
     %   Properties:
@@ -23,6 +23,7 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
     %
     %   Notes:
     %       TargetIndex= (option and property) is a deprecated alias of Response.
+    %       AddStats= (option and property) is a deprecated alias of ShowMetrics.
     %
     %   Example:
     %       r = 0.1*sin((1:60)') + 0.05*cos(3*(1:60)');
@@ -38,7 +39,7 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
         Bins = "auto"
         Density = true
         AddNormalCurve = true
-        AddStats = true
+        ShowMetrics = true
         Color = "#4E79A7"
         Alpha = 0.6
         Mean
@@ -62,13 +63,15 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
                 options.Bins = "auto"
                 options.Density (1,1) {mustBeA(options.Density,'logical')} = true
                 options.AddNormalCurve (1,1) {mustBeA(options.AddNormalCurve,'logical')} = true
-                options.AddStats (1,1) {mustBeA(options.AddStats,'logical')} = true
+                options.ShowMetrics (1,1) {mustBeA(options.ShowMetrics,'logical')} = true
+                options.AddStats (1,1) {mustBeA(options.AddStats,'logical')}   % deprecated alias of ShowMetrics
                 options.Color = "#4E79A7"
                 options.Alpha (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
                     mustBeGreaterThanOrEqual(options.Alpha,0), ...
                     mustBeLessThanOrEqual(options.Alpha,1)} = 0.6
             end
             options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.ResidualDistributionPlot", 1);
+            options = patworks.internal.deprecatedOption(options, "AddStats", "ShowMetrics", "patworks.plotting.ResidualDistributionPlot", true);
             if numel(residuals) < 3
                 error('patworks:plotting:TooFewSamples', ...
                     'Need at least three residuals for a distribution plot.');
@@ -163,11 +166,11 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
                     struct('Color',S.DatasetColors.test,'LineWidth',2.0,'Alpha',0.9, ...
                     'Label',caption,'XTipLabel','Residual','YTipLabel','Normal Density'));
                 patworks.plotting.internal.updateLegend(ax);
-                if obj.AddStats && ~isempty(ax.Legend)
+                if obj.ShowMetrics && ~isempty(ax.Legend)
                     ax.Legend.Location = 'northwest';
                 end
             end
-            if obj.AddStats
+            if obj.ShowMetrics
                 caption = sprintf(['n = %d\nMean: %.4g\nSD: %.4g\n' ...
                     'Skewness: %.3f\nKurtosis: %.3f'], ...
                     numel(obj.Values),obj.Mean,obj.Std,obj.Skewness,obj.Kurtosis);
@@ -188,6 +191,21 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
         function obj = set.TargetIndex(obj, value)
             % Lets objects saved before the rename load their value.
             obj.Response = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        AddStats % deprecated: use ShowMetrics
+    end
+
+    methods
+        function value = get.AddStats(obj)
+            value = obj.ShowMetrics;
+        end
+
+        function obj = set.AddStats(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.ShowMetrics = value;
         end
     end
 end

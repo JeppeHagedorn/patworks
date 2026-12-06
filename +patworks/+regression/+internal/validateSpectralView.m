@@ -13,7 +13,7 @@ function validateSpectralView(view)
     if (isa(view, 'patworks.preprocessing.SavGol') || ...
             isa(view, 'patworks.preprocessing.ModifiedSincFilter')) && view.Dimension == 1
         error('patworks:regression:SpectralView', ...
-            'Filter wavelengths (Axis=2) to predict each specimen independently.');
+            'Filter wavelengths (Dimension=2) to predict each specimen independently.');
     end
     if isa(view, 'patworks.Pipeline')
         for k = 1:numel(view.Steps)

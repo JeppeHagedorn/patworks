@@ -8,6 +8,67 @@ All notable changes to **PATworks** are documented in this file.
 - Fitting with missing X. `PCA`, `PLS` and `PLSDA` take the constructor option `MissingX="error"` (default, unchanged: `NaN` in the calibration X raises `MATLAB:validators:mustBeFinite`) | `"em"`: the gaps are imputed by the model itself (iterative/EM imputation; Walczak & Massart 2001): column means first, then an A-component fit of the completed data (centring and scaling re-estimated) and replacement of the gaps by its X reconstruction (`T·P'` for PCA and for the PLS X model), until the imputed values change by less than `Tolerance` (default `1e-8`, relative) or `MaxIterations` (default `500`; warning `patworks:missing:NotConverged`). New properties `MissingX`, `MaxIterations`, `Tolerance`, `NumIterations`, `TerminationReason` (`"relative-change"`, `"maximum-iterations"`, `"complete-data"`), `NumMissing`, `MissingFraction`, `MissingIndices` and `ImputedValues` (only the imputed entries are stored, not the completed matrix). The stored model is the fit to the converged completed data; data without `NaN` give exactly the `MissingX="error"` model. Such a model always keeps `CovarianceFactor`, and its `predict`/`transform`/`diagnostics`/... default to `MissingX="tsr"` for input with `NaN` (Q of gapped rows from the observed variables only, as in 0.19). New errors `patworks:missing:AllSamplesMissing` (a variable missing in every sample), `patworks:missing:TooManyComponents` (`min(n-1,p)` or more components cannot impute); a calibration sample with every variable missing raises `patworks:missing:AllVariablesMissing`.
 - `PARAFAC` and `Tucker` take `MissingX="error"` (default) | `"em"`: missing cells are imputed inside the ALS iterations (single imputation; Tomasi & Bro 2005); variables missing in every sample (e.g. a removed scatter region) are estimated from the multilinear model; the objective and convergence use the observed cells only; same `NumMissing`, `MissingFraction`, `MissingIndices`, `ImputedValues`. `NPLS` and `MultiwayPCA` still need complete arrays.
 - `crossValidate` accepts `NaN` in X when the template fits with missing values: `PLS`/`PLSDA` with `MissingX="em"`, or a `Pipeline` whose first step is such a model, a `PCA(MissingX="em")` or a `FittedImputer`. Imputation is learned on each training fold only; gapped test rows are predicted by TSR from the fold's model. `Pipeline` `fit`/`predict` pass `NaN` under the same rule (a `Pipeline` starting with a `FittedImputer` now fits data with `NaN` directly). Other templates and the searches still reject `NaN` X. See [`docs/MODELS.md`](docs/MODELS.md#gaps-in-the-calibration-data-em-imputation), [`docs/VALIDATION.md`](docs/VALIDATION.md#missing-predictor-values) and `tests/MissingDataFitTest.m`.
+- `io.readMRSpectra` is back (removed in 0.19.0): MRSpectra Raman binaries
+  with their JSON sidecar, and `.mrspectra` files in `importSpectra`
+  (`Method="mrspectra"`).
+
+### Changed
+- `tests/AxisAndBugFixesTest` CARS case: the two signal wavelengths carry
+  comparable weight, so the test no longer depends on the reweighted
+  sampling keeping a weak variable; it again asserts that both survive.
+- **One name for the spectral axis** (docs/design/API_AUDIT.md 1.8, 1.9).
+  Options and properties that hold axis values, their units or their label
+  are now `Axis`, `AxisUnits` and `AxisLabel`, as on `SpectralData`:
+  `RangeSelector`, `IndexSelector`, `PeakNormalizer`, `BandNormalizer`,
+  `ConstantBaseline` and `ReferenceBaseline` (option and property `Axis`);
+  `PLSInspector`, `PCAInspector`, `PreprocessingInspector` and
+  `ScreeningInspector` (option and property `Axis`; `createInfluenceExplorer`
+  `AxisLabel`); `BatchMonitor` (property `Axis`; `compare` also returns
+  `Axis`); `summarizeWorkflow` (`Axis`, `AxisUnits`); `modelContributions`
+  (`Axis`; the result also has `Axis`); `propagateSpectralUncertainty`,
+  `plotBootstrapCI` and `explain.plotImportance` (`Axis`; `plotImportance`
+  data also has `Axis`); `InfluenceExplorer` (`Axis`, `AxisLabel`);
+  `DetectionPerformancePlot` (`Axis`, was `Wavelengths`);
+  `iterativeTargetDetection`, `applyTargetDetection` and `scoreTargetTiles`
+  (`Axis`, `AxisUnits`). The metadata struct keeps its field names
+  (`Metadata.XAxis`, `XAxisUnits`, `XAxisFromData`), and so do result fields
+  that already carried them (`bootstrapPLS`/`bootstrapPCA`, `selectionStability`,
+  `screenPLS`, the target detector's `Model.XAxis`, the readers); see
+  [`docs/DATA.md`](docs/DATA.md). `plot.landscape` keeps `XAxis`/`YAxis`
+  (the two axes of a map) and `XAxisInterpolator` keeps `CommonXAxis`.
+  Results are unchanged.
+- `plot.coefficients` and `plot.pipeline` take `Response` as a column number
+  or a response name, like the other `plot.*` functions (`plot.designSpace`
+  keeps the column number: a response surface has no response names).
+- `iterativeTargetDetection` `QConfidence` → `Confidence` (default still
+  0.999), `UMAP` `MaxEpochs` → `MaxIterations` (option and property), and the
+  metrics-box switches of the legacy plotting views are `ShowMetrics`:
+  `plotMCCVOutliers` and `plotDesignSpace` (was `ShowMetricsBox`),
+  `ResidualDistributionPlot` (was `AddStats`, option and property) and
+  `InnerRelationsPlot.show`/`render` (was `ShowStatistics`). Results are
+  unchanged; `iterativeTargetDetection` keeps `Settings.QConfidence` next to
+  `Settings.Confidence`.
+
+### Deprecated
+Each old name still works, warns `patworks:deprecated:<Old>` once per MATLAB
+session and will be removed in a later release; both names with different
+values raise `patworks:arguments:AliasConflict`. Old property names remain as
+hidden read-only aliases (no warning).
+- `XAxis` → `Axis` (options and properties listed under Changed), `XAxisUnits`
+  → `AxisUnits`, `XAxisLabel` → `AxisLabel`, `DetectionPerformancePlot`
+  `Wavelengths` → `Axis`.
+- `iterativeTargetDetection` `QConfidence` → `Confidence`; `UMAP`
+  `MaxEpochs` → `MaxIterations`; `ShowMetricsBox`, `AddStats` and
+  `ShowStatistics` → `ShowMetrics`.
+
+### Removed
+- **`Axis` meaning a dimension (breaking).** The 0.19 alias `Axis` of
+  `Dimension` in `SavGol`, `ModifiedSincFilter` and `PoissonScaler` (option
+  and property) is gone, so `Axis` always means axis values. Migration:
+  `SavGol(Axis=1)` → `SavGol(Dimension=1)`,
+  `PoissonScaler(Axis="samples")` → `PoissonScaler(Dimension="samples")`,
+  and read `obj.Dimension` instead of `obj.Axis`. The old name now raises
+  MATLAB's unknown-argument error.
 
 ## [0.19.0] - 2026-12-06
 

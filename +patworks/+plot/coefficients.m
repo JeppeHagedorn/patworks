@@ -13,7 +13,7 @@ function h = coefficients(model, data, options)
     %   preprocessing) and the response name and units from D.
     %
     %   Options:
-    %       Response - which response (default 1)
+    %       Response - which response, by column or name (default 1)
     %       Exclude  - N-by-2 axis ranges to shade
     %       Title, Subtitle, Parent, Visible
     %
@@ -31,7 +31,7 @@ function h = coefficients(model, data, options)
     arguments
         model
         data = []
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.Exclude (:,2) double = zeros(0, 2)
         options.Title (1,1) string = "Regression vector"
         options.Subtitle (1,1) string = missing
@@ -49,7 +49,7 @@ function h = coefficients(model, data, options)
     if size(B, 2) ~= p && size(B, 1) == p
         B = B.';                     % features-by-targets storage
     end
-    r = options.Response;
+    r = patworks.plot.internal.responseIndex(options.Response, data);
     if r > size(B, 1)
         error('patworks:plot:Response', 'The model has %d responses.', size(B, 1));
     end

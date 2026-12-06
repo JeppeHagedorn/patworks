@@ -42,7 +42,7 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
             Xfit = InspectorsReferenceTest.unpack(entry.Xfit);
             Yfit = InspectorsReferenceTest.unpack(entry.Yfit);
             model = model.fit(Xfit,Yfit);
-            options = struct('XAxis',InspectorsReferenceTest.unpack(entry.XAxis), ...
+            options = struct('Axis',InspectorsReferenceTest.unpack(entry.XAxis), ...
                 'Confidence',entry.confidence,'StepNames',prefixNames);
             for index = 2:numel(entry.datasets)
                 dataset = entry.datasets(index);
@@ -71,15 +71,15 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(inspector.NumComponents,entry.numComponents);
             testCase.verifyEqual(inspector.NumSamples,jsondecode(entry.numSamplesJson));
             testCase.verifyEqual(inspector.Confidence,entry.confidence);
-            implicitAxis = isempty(options.XAxis);
+            implicitAxis = isempty(options.Axis);
             if implicitAxis
                 expectedDisp = InspectorsReferenceTest.unpack(entry.displayXAxis) + 1;
                 expectedPrep = InspectorsReferenceTest.unpack(entry.preprocessedXAxis) + 1;
-                testCase.verifyEqual(double(inspector.XAxis(:)),expectedDisp,AbsTol=2e-9,RelTol=5e-9);
+                testCase.verifyEqual(double(inspector.Axis(:)),expectedDisp,AbsTol=2e-9,RelTol=5e-9);
                 axis = inspector.getPreprocessedXAxis();
                 testCase.verifyEqual(double(axis(:)),expectedPrep,AbsTol=2e-9,RelTol=5e-9);
             else
-                testCase.compare(inspector.XAxis(:),entry.displayXAxis);
+                testCase.compare(inspector.Axis(:),entry.displayXAxis);
                 axis = inspector.getPreprocessedXAxis();
                 testCase.compare(axis(:),entry.preprocessedXAxis);
             end

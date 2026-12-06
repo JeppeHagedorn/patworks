@@ -191,7 +191,7 @@ samples the model learns from. Plot it with
 `patworks.inspector.PLSInspector(model, Xcal, Ycal, XTest=Xt, YTest=Yt)`
 gives linked views: `createLatentDiagnosticsPlot` (Q/T² by component count),
 `createCooksDistancePlot`, and `createInnerRelationsPlot`.
-`patworks.plotting.InfluenceExplorer(model, Xcal, XTest=Xt, XAxis=w)` links a
+`patworks.plotting.InfluenceExplorer(model, Xcal, XTest=Xt, Axis=w)` links a
 Q-versus-T² overview to the selected samples' spectra and contributions.
 `patworks.plotting.linkSelections({view1, view2, ...})` synchronises
 selection across views.

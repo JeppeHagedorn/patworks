@@ -19,14 +19,14 @@ classdef ReferenceBaseline < patworks.Transformer
     %                        values when an axis is available, else 1-based
     %                        variable indices; "index" indices; "axis" axis
     %                        values (error when there is no axis)
-    %       XAxis          - axis values, one per variable (default none: the
+    %       Axis           - axis values, one per variable (default none: the
     %                        axis of the data at fit, from SpectralData or a
     %                        Pipeline's metadata)
     %
     %   Properties:
     %       ScalingIndices - variables used to fit the factor
     %       ScalingAxis    - their axis values (empty without an axis)
-    %       FittedAxis     - axis used at fit: XAxis, else the data's axis when
+    %       FittedAxis     - axis used at fit: Axis, else the data's axis when
     %                        the limits were axis values; empty otherwise
     %
     %   Notes:
@@ -37,6 +37,7 @@ classdef ReferenceBaseline < patworks.Transformer
     %       axis value there, not "the last variable"). A reference that is
     %       zero up to round-off over the region raises
     %       patworks:preprocessing:ZeroReferenceNorm.
+    %       XAxis (option and property) is a deprecated alias of Axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -53,7 +54,7 @@ classdef ReferenceBaseline < patworks.Transformer
         Start = []
         End = []
         PositionUnits (1,1) string = "auto"
-        XAxis = []
+        Axis = []
         StartIndex = []
         EndIndex = []
         ScalingIndices = []
@@ -66,18 +67,20 @@ classdef ReferenceBaseline < patworks.Transformer
             arguments
                 options.Reference {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.ScaleReference (1,1) {mustBeA(options.ScaleReference, 'logical')} = false
-                options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite}   % deprecated alias of Axis
                 options.Start {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.End {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
             end
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.preprocessing.ReferenceBaseline", []);
             if ~isempty(options.Reference) && ~isvector(options.Reference)
                 error('patworks:preprocessing:InvalidReference', ...
                     'Reference must be a vector or empty.');
             end
-            if ~isempty(options.XAxis) && ~isvector(options.XAxis)
+            if ~isempty(options.Axis) && ~isvector(options.Axis)
                 error('patworks:preprocessing:InvalidAxis', ...
-                    'XAxis must be a vector or empty.');
+                    'Axis must be a vector or empty.');
             end
             if (~isempty(options.Start) && ~isscalar(options.Start)) || ...
                     (~isempty(options.End) && ~isscalar(options.End))
@@ -86,7 +89,7 @@ classdef ReferenceBaseline < patworks.Transformer
             end
             obj.Reference = double(options.Reference(:).');
             obj.ScaleReference = options.ScaleReference;
-            obj.XAxis = double(options.XAxis(:).');
+            obj.Axis = double(options.Axis(:).');
             obj.Start = double(options.Start);
             obj.End = double(options.End);
             obj.PositionUnits = string(options.PositionUnits);
@@ -108,7 +111,7 @@ classdef ReferenceBaseline < patworks.Transformer
 
             if obj.ScaleReference
                 [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                    obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:preprocessing:InvalidAxis", ...
+                    obj.PositionUnits, obj.Axis, metadata, nFeatures, "patworks:preprocessing:InvalidAxis", ...
                     [obj.Start(:); obj.End(:)]);
                 obj.FittedAxis = coordinates;
                 if useAxis
@@ -147,6 +150,21 @@ classdef ReferenceBaseline < patworks.Transformer
             end
             factors = (X(:, obj.ScalingIndices) * referenceCut.') / denominator;
             Y = X - factors * obj.Reference;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function obj = set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

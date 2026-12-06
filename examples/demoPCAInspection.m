@@ -42,9 +42,9 @@ function result = demoPCAInspection(options)
         "The inspectors read the stored steps; they never refit them on the test scans.");
     % @demo 3
     inspector = patworks.inspector.PCAInspector(fitted,cal.X,cal.Y, ...
-        XTest=test.X,YTest=test.Y,XAxis=cal.Axis);
+        XTest=test.X,YTest=test.Y,Axis=cal.Axis);
     preprocessing = patworks.inspector.PreprocessingInspector( ...
-        fitted,cal.X,cal.Y,XTest=test.X,YTest=test.Y,XAxis=cal.Axis);
+        fitted,cal.X,cal.Y,XTest=test.X,YTest=test.Y,Axis=cal.Axis);
     testScores = inspector.getScores('test');
     variance = inspector.getExplainedVarianceRatio();
     steps = preprocessing.getStepData('test');

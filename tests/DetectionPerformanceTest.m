@@ -117,7 +117,7 @@ classdef DetectionPerformanceTest < matlab.unittest.TestCase
             r = patworks.metrics.detectionPerformance([0;1;0;1],[0;3;4;1], ...
                 Threshold=2,Cohort=c,OriginalRows=rows);
             X = [9 8 3;1 2 2;4 1 9;3 2 5];
-            v = patworks.plotting.DetectionPerformancePlot(r,X,Wavelengths=[1000 1400 2000]);
+            v = patworks.plotting.DetectionPerformancePlot(r,X,Axis=[1000 1400 2000]);
             w = patworks.plotting.DetectionPerformancePlot(r,X);
             t.addTeardown(@delete,v); t.addTeardown(@delete,w);
             link = patworks.plotting.linkSelections({v,w}); t.addTeardown(@delete,link);

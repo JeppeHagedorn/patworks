@@ -22,7 +22,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
     %       ScoreDefinition    - text describing U (default
     %                            "Observed-response component scores")
     %       show also takes Visible, FigSize, Title, Columns (panels per
-    %       row), ShowStatistics (true), ShowFit (true), ShareYLim (false)
+    %       row), ShowMetrics (true), ShowFit (true), ShareYLim (false)
     %       and SizeData (36)
     %
     %   Notes:
@@ -33,6 +33,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
     %       YValScores= is a deprecated alias of YValidationScores= (warns once per session).
     %       ValColorBy= is a deprecated alias of ValidationColorBy= (warns once per session).
     %       ValAnnotations= is a deprecated alias of ValidationAnnotations= (warns once per session).
+    %       ShowStatistics= (show, render) is a deprecated alias of ShowMetrics= (warns once per session).
     %       ValSampleIDs= is a deprecated alias of ValidationSampleIDs= (warns once per session).
     %       ValOriginalRows= is a deprecated alias of ValidationOriginalRows= (warns once per session).
     %
@@ -281,11 +282,13 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = []
                 options.Title {mustBeTextScalar} = "PLS inner relations"
                 options.Columns (1,1) {mustBeNumeric,mustBeReal,mustBeInteger,mustBeNonnegative} = 0
-                options.ShowStatistics (1,1) {mustBeA(options.ShowStatistics,'logical')} = true
+                options.ShowMetrics (1,1) {mustBeA(options.ShowMetrics,'logical')} = true
+                options.ShowStatistics (1,1) {mustBeA(options.ShowStatistics,'logical')}   % deprecated alias of ShowMetrics
                 options.ShowFit (1,1) {mustBeA(options.ShowFit,'logical')} = true
                 options.ShareYLim (1,1) {mustBeA(options.ShareYLim,'logical')} = false
                 options.SizeData (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 36
             end
+            options = patworks.internal.deprecatedOption(options, "ShowStatistics", "ShowMetrics", "patworks.plotting.InnerRelationsPlot.show", true);
             options.Visible = patworks.internal.onOff(options.Visible);
             columns = options.Columns;
             if columns==0, columns = min(3,ceil(sqrt(numel(obj.Components)))); end
@@ -305,7 +308,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
             layout = tiledlayout(fig,rows,columns,'TileSpacing','compact','Padding','compact');
             ax = gobjects(1,numel(obj.Components));
             for index=1:numel(ax), ax(index) = nexttile(layout); end
-            obj.render(ax,ShowStatistics=options.ShowStatistics, ...
+            obj.render(ax,ShowMetrics=options.ShowMetrics, ...
                 ShowFit=options.ShowFit,ShareYLim=options.ShareYLim,SizeData=options.SizeData);
             title(layout,string(options.Title)+newline+obj.ScoreDefinition, ...
                 'Interpreter','none','FontSize',12,'FontWeight','bold');
@@ -318,11 +321,13 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
             arguments
                 obj
                 axesHandles
-                options.ShowStatistics (1,1) {mustBeA(options.ShowStatistics,'logical')} = true
+                options.ShowMetrics (1,1) {mustBeA(options.ShowMetrics,'logical')} = true
+                options.ShowStatistics (1,1) {mustBeA(options.ShowStatistics,'logical')}   % deprecated alias of ShowMetrics
                 options.ShowFit (1,1) {mustBeA(options.ShowFit,'logical')} = true
                 options.ShareYLim (1,1) {mustBeA(options.ShareYLim,'logical')} = false
                 options.SizeData (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 36
             end
+            options = patworks.internal.deprecatedOption(options, "ShowStatistics", "ShowMetrics", "patworks.plotting.InnerRelationsPlot.render", true);
             if ~isvector(axesHandles) || numel(axesHandles)~=numel(obj.Components) || ...
                     ~all(isgraphics(axesHandles,'axes'))
                 error('patworks:plotting:InvalidAxes','Provide one axes per selected component.');
@@ -348,7 +353,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
                         'k--','LineWidth',1.3,'DisplayName','Calibration fit', ...
                         'Tag','InnerRelationsCalibrationFit');
                 end
-                if options.ShowStatistics
+                if options.ShowMetrics
                     obj.drawStatistics(ax,column);
                 end
                 S = patworks.plotting.Style;

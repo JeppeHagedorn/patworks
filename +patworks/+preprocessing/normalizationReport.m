@@ -187,9 +187,9 @@ function [axis, names, units] = bandMetadata(meta, fitted, width)
     end
     fittedAxis = [];
     if isprop(fitted, 'FittedAxis') && ~isempty(fitted.FittedAxis)
-        fittedAxis = fitted.FittedAxis;   % XAxis, or the axis read from the data
-    elseif isprop(fitted, 'XAxis') && ~isempty(fitted.XAxis)
-        fittedAxis = fitted.XAxis;
+        fittedAxis = fitted.FittedAxis;   % Axis, or the axis read from the data
+    elseif isprop(fitted, 'Axis') && ~isempty(fitted.Axis)
+        fittedAxis = fitted.Axis;
     end
     if ~isempty(fittedAxis)
         if ~isempty(axis) && ~isequal(axis, fittedAxis)

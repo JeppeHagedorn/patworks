@@ -31,7 +31,7 @@ classdef SPORT
     %   Notes:
     %       The order of VIEWS matters: earlier views take the shared variation.
     %       Each view is centred internally and fitted with PLS(Scale=false).
-    %       One response only. Filters must run along wavelengths (Axis=2).
+    %       One response only. Filters must run along wavelengths (Dimension=2).
     %       Guide: docs/MODELS.md (combining blocks).
     %       Components (option and property) and ComponentsFitted are deprecated aliases of NumComponents and NumComponentsFitted.
     %       NumTargets (property) is a deprecated alias of NumResponses.

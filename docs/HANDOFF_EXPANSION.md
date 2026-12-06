@@ -85,7 +85,7 @@ spc = patworks.io.importSpectra("spectrum.spc");
 Tables whose column names include numbers are read as tidy tables
 (`readTable`: numeric names become the axis, other columns sample metadata);
 other numeric CSV/TSV/text tables retain their variable names and reject
-nonnumeric columns. Native JCAMP-DX, SPC and OPUS readers preserve their documented axes,
+nonnumeric columns. Native JCAMP-DX, SPC, OPUS and MRSpectra readers preserve their documented axes,
 sample identities and source positions. `MissingVariables` controls nonfinite
 binary-variable handling. Explicit metadata can overlay known physical
 coordinates/units; apart from numeric tidy-table headers, the importer does

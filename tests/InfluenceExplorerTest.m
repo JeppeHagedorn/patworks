@@ -125,7 +125,7 @@ classdef InfluenceExplorerTest < matlab.unittest.TestCase
             model=patworks.Pipeline({ ...
                 patworks.decomposition.PCA(NumComponents=3), ...
                 patworks.regression.PLS(NumComponents=2)}).fit(X,y);
-            viewer=patworks.plotting.InfluenceExplorer(model,X,XAxis=900:10:980);
+            viewer=patworks.plotting.InfluenceExplorer(model,X,Axis=900:10:980);
             testCase.addTeardown(@() delete(viewer));
             viewer.selectSamples("calibration",2);
             selected=viewer.exportSelected();
@@ -137,10 +137,10 @@ classdef InfluenceExplorerTest < matlab.unittest.TestCase
         end
         function selectedContributionsEqualPredictionAPI(testCase)
             [model,X,T]=fixture();
-            viewer=patworks.plotting.InfluenceExplorer(model,X,XTest=T,XAxis=900:10:980);
+            viewer=patworks.plotting.InfluenceExplorer(model,X,XTest=T,Axis=900:10:980);
             testCase.addTeardown(@() delete(viewer));
             viewer.selectSamples("test",[4 2]);
-            expected=patworks.inspector.modelContributions(model,T([4 2],:),XAxis=900:10:980);
+            expected=patworks.inspector.modelContributions(model,T([4 2],:),Axis=900:10:980);
             selected=viewer.exportSelected();
             testCase.verifyEqual(selected.QAmplitude,expected.QAmplitude,AbsTol=1e-13);
             testCase.verifyEqual(selected.T2Contributions,expected.T2Contributions,AbsTol=1e-13);
@@ -151,7 +151,7 @@ classdef InfluenceExplorerTest < matlab.unittest.TestCase
             model=patworks.Pipeline({ ...
                 patworks.preprocessing.IndexSelector(Features=[8 2 5 1]), ...
                 patworks.regression.PLS(NumComponents=2)}).fit(X,y);
-            viewer=patworks.plotting.InfluenceExplorer(model,X,XAxis=900:10:980);
+            viewer=patworks.plotting.InfluenceExplorer(model,X,Axis=900:10:980);
             testCase.addTeardown(@() delete(viewer));
             viewer.selectSamples("calibration",2);
             selected=viewer.exportSelected();

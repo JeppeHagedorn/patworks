@@ -10,13 +10,14 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
     %   Options:
     %       DesignRuns     - table of runs to overlay (e.g. plan.PhysicalRuns)
     %       ShowOptimum    - mark the best operating point (default true)
-    %       ShowMetricsBox - draw the summary box (default true)
+    %       ShowMetrics    - draw the summary box (default true)
     %       Parent         - axes to draw into (default a new figure)
     %       Title          - axes title (default automatic)
     %       Visible        - "on" (default) or "off"
     %
     %   Notes:
     %       Axes= is a deprecated alias of Parent= (warns once per session).
+    %       ShowMetricsBox= is a deprecated alias of ShowMetrics= (warns once per session).
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -35,11 +36,13 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
         options.Axes   % deprecated alias of Parent
         options.DesignRuns = []
         options.ShowOptimum (1,1) logical = true
-        options.ShowMetricsBox (1,1) logical = true
+        options.ShowMetrics (1,1) logical = true
+        options.ShowMetricsBox (1,1) logical   % deprecated alias of ShowMetrics
         options.Title string = ""
         options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
     options = patworks.internal.deprecatedOption(options, "Axes", "Parent", "patworks.plotting.plotDesignSpace", []);
+    options = patworks.internal.deprecatedOption(options, "ShowMetricsBox", "ShowMetrics", "patworks.plotting.plotDesignSpace", true);
     options.Visible = patworks.internal.onOff(options.Visible);
 
     if ~all(isfield(ds, {'JointProbability','MinProbability','PlotFactors','Axis1'}))
@@ -156,7 +159,7 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
         patworks.plotting.internal.enableInteractiveLegend(lgd);
     end
 
-    if options.ShowMetricsBox
+    if options.ShowMetrics
         lines = [ ...
             sprintf('CQAs: %d | MC: %d', numel(ds.ResponseNames), ds.NumSimulations), ...
             sprintf('P >= %.0f%%: %.1f%% of grid', 100*ds.MinProbability, 100*ds.DesignSpaceFraction), ...

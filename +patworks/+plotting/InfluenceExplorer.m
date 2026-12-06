@@ -15,7 +15,7 @@ classdef InfluenceExplorer < handle
     %   Options:
     %       XTest, XValidation   - further cohorts drawn with the calibration
     %                              model and limits
-    %       XAxis, XAxisLabel    - axis of the spectra and contribution panels
+    %       Axis, AxisLabel      - axis of the spectra and contribution panels
     %                              (default 1..p, "Input feature coordinate")
     %       Metadata, TestMetadata, ValidationMetadata - passed to the model
     %       SampleIDs, TestSampleIDs, ValidationSampleIDs - sample names
@@ -39,11 +39,13 @@ classdef InfluenceExplorer < handle
     %   Notes:
     %       Contributions are on the model inputs: after a PCA prefix they do
     %       not map back to wavelengths.
+    %       XAxis= and XAxisLabel= are deprecated aliases of Axis= and
+    %       AxisLabel= (warn once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
     %       model = fit(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y);
-    %       v = patworks.plotting.InfluenceExplorer(model, cal.X, XTest=test.X, XAxis=cal.Axis);
+    %       v = patworks.plotting.InfluenceExplorer(model, cal.X, XTest=test.X, Axis=cal.Axis);
     %       v.show(Visible="off");
     %       v.selectSamples("test", 2);
     %       v.closeFigures();
@@ -60,7 +62,7 @@ classdef InfluenceExplorer < handle
     end
     properties (Access=private)
         Cohorts=struct()
-        XAxisLabel="Input feature coordinate"
+        AxisLabel="Input feature coordinate"
         ColorbarLabel="Value"
         ColorInfo=[]
         Graphics=gobjects(0)
@@ -81,8 +83,10 @@ classdef InfluenceExplorer < handle
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
                 options.TestMetadata (1,1) {mustBeA(options.TestMetadata,'struct')}=struct()
                 options.ValidationMetadata (1,1) {mustBeA(options.ValidationMetadata,'struct')}=struct()
-                options.XAxis=[]
-                options.XAxisLabel {mustBeTextScalar}="Input feature coordinate"
+                options.Axis=[]
+                options.XAxis   % deprecated alias of Axis
+                options.AxisLabel {mustBeTextScalar}="Input feature coordinate"
+                options.XAxisLabel {mustBeTextScalar}   % deprecated alias of AxisLabel
                 options.SampleIDs=[]
                 options.TestSampleIDs=[]
                 options.ValidationSampleIDs=[]
@@ -101,6 +105,8 @@ classdef InfluenceExplorer < handle
                 options.ColorMode=[]
                 options.ColorbarLabel {mustBeTextScalar}="Value"
             end
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.plotting.InfluenceExplorer", []);
+            options = patworks.internal.deprecatedOption(options, "XAxisLabel", "AxisLabel", "patworks.plotting.InfluenceExplorer", "Input feature coordinate");
             if options.Convention~="native"
                 error('patworks:plotting:NativeOnly', ...
                     'External contribution conventions are retired. Use Convention="native".');
@@ -108,7 +114,7 @@ classdef InfluenceExplorer < handle
             obj.Convention=string(options.Convention);
             obj.ContributionMode=string(options.ContributionMode);
             obj.Thresholds=validatedThresholds(options.Thresholds,obj.Convention);
-            obj.XAxisLabel=string(options.XAxisLabel);
+            obj.AxisLabel=string(options.AxisLabel);
             obj.ColorbarLabel=string(options.ColorbarLabel);
             [estimator,prefix]=patworks.outliers.internal.extractModel(model);
             Xcal=patworks.internal.matrix(Xcal);
@@ -135,8 +141,8 @@ classdef InfluenceExplorer < handle
                     error('patworks:estimator:FeatureMismatch','All cohorts need the same input feature width.');
                 end
                 cohort=makeCohort(estimator,prefix,X,lower(names(index)), ...
-                    metadata{index},options.XAxis,ids{index},originals{index}, ...
-                    included{index},colors{index},obj.Convention,obj.XAxisLabel);
+                    metadata{index},options.Axis,ids{index},originals{index}, ...
+                    included{index},colors{index},obj.Convention,obj.AxisLabel);
                 if index>1
                     calibration=obj.Cohorts.Calibration;
                     if ~isequal(cohort.RawXAxis,calibration.RawXAxis) || ...
@@ -429,7 +435,7 @@ classdef InfluenceExplorer < handle
             clear cleanup
             S=patworks.plotting.Style;
             calibration=obj.Cohorts.Calibration;
-            xlabels=["Q residual ("+obj.Convention+")",obj.XAxisLabel, ...
+            xlabels=["Q residual ("+obj.Convention+")",obj.AxisLabel, ...
                 calibration.ContributionXAxisLabel,calibration.ContributionXAxisLabel];
             ylabels=["Hotelling T² ("+obj.Convention+")","Input intensity",obj.contributionLabels()];
             titles=["Diagnostic distance","Selected input spectra", ...

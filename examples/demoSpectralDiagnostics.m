@@ -40,7 +40,7 @@ function result=demoSpectralDiagnostics(options)
     outputMetadata=storedPrefix.transformMetadata(metadata);
     % @end
     inspector=patworks.inspector.PLSInspector(model,processed,cal.Y, ...
-        XTest=future,YTest=test.Y,XAxis=resampledAxis);
+        XTest=future,YTest=test.Y,Axis=resampledAxis);
     % @demo 2
     detector=patworks.outliers.QResiduals(model,Method='percentile').fit(processed);
     q=detector.predictResiduals(future);

@@ -82,7 +82,7 @@ function result = demoPipelineScreening(options)
         Units=cal.ResponseUnits(1), Visible=options.Visible);
 
     inspector = patworks.inspector.ScreeningInspector( ...
-        screening, cal.X, cal.Y, XTest=test.X, YTest=test.Y, XAxis=cal.Axis);
+        screening, cal.X, cal.Y, XTest=test.X, YTest=test.Y, Axis=cal.Axis);
     inspectorFig = inspector.inspect(Visible=options.Visible);
     inspector.selectModel(chosenModelID);
     % @end

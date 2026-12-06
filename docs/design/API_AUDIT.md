@@ -348,3 +348,74 @@ Not recommended: renaming `NumFeaturesIn`/`FeatureScores` (entrenched),
 `Coefficients` (64 test refs for the majority name), `RobustPCA Alpha`
 (literature term), `plot.permutation Alpha` (significance level is the
 natural parameter of a test).
+
+---------------------------------------------------------------------------
+
+## Status: 0.20 axis-naming pass and 0.19 leftovers
+
+> **Status:** done for 0.20 (see CHANGELOG `[Unreleased]`). Inventory taken
+> with `grep` over the `arguments` blocks (`options.`/`opts.` lines),
+> `properties` blocks and help of every public file, then over `tests/`,
+> `examples/`, `docs/`, `skills/`, `tools/` and the fixtures.
+
+### (b)2 `Axis` as a dimension — removed
+
+The 0.19 aliases `SavGol`/`ModifiedSincFilter`/`PoissonScaler` `Axis`
+(option and property, = `Dimension`) are deleted; no call site in the
+repository used them. `Axis` now only means axis values.
+
+### (b)7 / 1.8 / 1.9 spectral-axis names — inventory and decision
+
+User-facing name → `Axis` / `AxisUnits` / `AxisLabel`; the old name is a
+deprecated alias (options through `deprecatedOption`, properties as Hidden
+Dependent aliases).
+
+| File | Old name (kind) | New name | Done |
+|---|---|---|---|
+| `preprocessing.RangeSelector`, `IndexSelector`, `PeakNormalizer`, `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline` | `XAxis` (option + property) | `Axis` | alias |
+| `inspector.PLSInspector`, `PCAInspector` (property on `internal.ModelInspector`) | `XAxis` (option + property) | `Axis` | alias |
+| `inspector.PreprocessingInspector`, `ScreeningInspector` | `XAxis` (option + property) | `Axis` | alias |
+| `ModelInspector.createInfluenceExplorer` | `XAxisLabel` (option) | `AxisLabel` | alias |
+| `inspector.summarizeWorkflow` | `XAxis`, `XAxisUnits` (options) | `Axis`, `AxisUnits` | alias |
+| `inspector.modelContributions` | `XAxis` (option) | `Axis` (result gains `Axis`) | alias |
+| `monitoring.BatchMonitor` | `XAxis` (property; report field) | `Axis` (report gains `Axis`) | alias |
+| `validation.propagateSpectralUncertainty` | `XAxis` (option) | `Axis` | alias |
+| `plotting.plotBootstrapCI` | `XAxis` (option) | `Axis` | alias |
+| `plotting.InfluenceExplorer` | `XAxis`, `XAxisLabel` (options) | `Axis`, `AxisLabel` | alias |
+| `plotting.DetectionPerformancePlot` | `Wavelengths` (option) | `Axis` | alias |
+| `explain.plotImportance` | `XAxis` (option; data field) | `Axis` (data gains `Axis`) | alias |
+| `detection.iterativeTargetDetection`, `applyTargetDetection`, `scoreTargetTiles` | `XAxis`, `XAxisUnits` (options) | `Axis`, `AxisUnits` | alias |
+
+Kept, with the reason:
+- `Metadata.XAxis`, `XAxisUnits`, `XAxisFromData`: the metadata struct
+  passed between steps (used in ~90 files); plumbing, documented in
+  `docs/DATA.md`.
+- Result and stored-model fields that already carried the name
+  (`bootstrapPLS/PCA` `XAxis`/`XAxisLabel`, `selectionStability`, `screenPLS`
+  `ElitePool`, `PreprocessingInspector.getStepData`, detector
+  `Model.XAxis`/`XAxisUnits`, reader `Metadata`, `datasets.loadStudy`,
+  `FeatureSchema.Schema`): renaming them would break saved results and
+  models; the functions that echo a renamed option add `Axis` next to the
+  old field instead.
+- `plot.landscape` `XAxis`/`YAxis`: the two coordinates of a 2-D map, not a
+  spectral axis; `Axis`/`YAxis` would lose the pairing.
+- `adaptation.XAxisInterpolator` `CommonXAxis`: not in this audit; the class
+  name itself carries `XAxis`, so rename both together if ever.
+- `FittedAxis` (preprocessing): the axis resolved at fit (option or data),
+  a different quantity from the `Axis` option; keeps its name.
+- `getPreprocessedXAxis` (inspector methods), `YResidualsPlot` `XValues`,
+  `replayReferenceRun` `ScanAxis`/`LibraryAxis`: methods or other axes.
+
+### Other 0.19 leftovers
+
+| Item | Decision |
+|---|---|
+| 2.22 `Response` by name: `plot.coefficients`, `plot.pipeline` | done (`mustBeResponse`/`responseIndex`) |
+| 2.22 `plot.designSpace` | skipped: a `ResponseSurfaceModel` has no response names |
+| 1.13 `UMAP MaxEpochs` | → `MaxIterations` (alias); `TransformEpochs` and `PairedBarlowRegressor Epochs` not in scope |
+| 1.19 `iterativeTargetDetection QConfidence` | → `Confidence` (alias, default 0.999) |
+| 1.29 `ShowMetricsBox` (`plotMCCVOutliers`, `plotDesignSpace`), `AddStats` (`ResidualDistributionPlot`), `ShowStatistics` (`InnerRelationsPlot.show/render`) | → `ShowMetrics` (alias) |
+| 1.12 `CovSelSelector ScaleResponses` | skipped: the audit recommends `Scale` for X scaling of models only; this scales Y, so `Scale` would mislead |
+| 1.12 `DModX MeanCentered` | skipped: states whether the model was centred, not a scaling switch; not recommended |
+| 2.10 `RelativeScoreTolerance` | skipped: optional in the audit and a new behaviour, not a rename |
+| 1.12 `TSNE/UMAP Standardize`, `SpectralSpaceTransform WithStd` | still open (not part of this pass) |

@@ -105,7 +105,7 @@ def append_cases(add, x_train, x_test, grid):
         },
         {
             "Reference": reference, "ScaleReference": True,
-            "Start": 1108, "End": 1522, "XAxis": x_axis,
+            "Start": 1108, "End": 1522, "Axis": x_axis,
         },
     )
     zero_axis = np.arange(grid.size, dtype=np.float64) - 5
@@ -114,7 +114,7 @@ def append_cases(add, x_train, x_test, grid):
         {"reference": reference, "scale_reference": True, "x_axis": zero_axis},
         # Upstream reads its default start=0 as a coordinate; an omitted Start
         # is the first variable in PATworks, so pass the coordinate explicitly.
-        {"Reference": reference, "ScaleReference": True, "Start": 0, "XAxis": zero_axis},
+        {"Reference": reference, "ScaleReference": True, "Start": 0, "Axis": zero_axis},
     )
     add(
         "subtract_reference_axis_default_end", SubtractReference, subtract_class,
@@ -124,6 +124,6 @@ def append_cases(add, x_train, x_test, grid):
         },
         {
             "Reference": reference, "ScaleReference": True,
-            "Start": 1373, "XAxis": x_axis,
+            "Start": 1373, "Axis": x_axis,
         },
     )

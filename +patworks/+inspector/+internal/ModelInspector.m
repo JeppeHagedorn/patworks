@@ -15,7 +15,7 @@ classdef ModelInspector < handle
         NumFeatures = 0
         NumComponents = 0
         FeatureNames = []
-        XAxis = []
+        Axis = []
         Confidence = 0.95
         Metadata = struct()
         StepNames = strings(1,0)
@@ -54,18 +54,18 @@ classdef ModelInspector < handle
             obj.NumFeatures = size(X,2);
             obj.Confidence = double(options.Confidence);
             obj.Metadata = options.Metadata;
-            obj.FeatureNames = options.XAxis;
-            if ~isempty(options.XAxis) && ...
-                    (~isvector(options.XAxis) || numel(options.XAxis) ~= size(X,2))
+            obj.FeatureNames = options.Axis;
+            if ~isempty(options.Axis) && ...
+                    (~isvector(options.Axis) || numel(options.Axis) ~= size(X,2))
                 error('patworks:inspector:InvalidAxis', ...
-                    'XAxis must contain one coordinate per original variable.');
+                    'Axis must contain one coordinate per original variable.');
             end
-            if isempty(options.XAxis)
-                obj.XAxis = 1:size(X,2);
+            if isempty(options.Axis)
+                obj.Axis = 1:size(X,2);
             else
-                obj.XAxis = reshape(options.XAxis,1,[]);
-                if isnumeric(obj.XAxis) && ~isfield(obj.Metadata,'XAxis')
-                    obj.Metadata.XAxis = obj.XAxis;
+                obj.Axis = reshape(options.Axis,1,[]);
+                if isnumeric(obj.Axis) && ~isfield(obj.Metadata,'XAxis')
+                    obj.Metadata.XAxis = obj.Axis;
                 end
             end
             obj.Datasets.train = obj.buildDataset(X,y,kind == "pls",'train');
@@ -295,10 +295,12 @@ classdef ModelInspector < handle
                 options.ColorBy=[]
                 options.ColorMode=[]
                 options.ColorbarLabel {mustBeTextScalar}="Value"
-                options.XAxisLabel {mustBeTextScalar}="Input feature coordinate"
+                options.AxisLabel {mustBeTextScalar}="Input feature coordinate"
+                options.XAxisLabel {mustBeTextScalar}   % deprecated alias of AxisLabel
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=[12 8]
             end
+            options = patworks.internal.deprecatedOption(options, "XAxisLabel", "AxisLabel", string(class(obj)) + ".createInfluenceExplorer", "Input feature coordinate");
             options.Visible = patworks.internal.onOff(options.Visible);
             if options.Convention~="native"
                 error('patworks:inspector:NativeOnly', ...
@@ -309,10 +311,10 @@ classdef ModelInspector < handle
             count=1+double(useTest)+double(useValidation);
             ids=options.SampleIDs;
             if isempty(ids), ids=obj.Datasets.train.Labels; end
-            axis=obj.XAxis;
+            axis=obj.Axis;
             if ~isnumeric(axis), axis=1:size(obj.Datasets.train.X,2); end
-            settings=struct('Metadata',obj.Metadata,'XAxis',axis, ...
-                'XAxisLabel',options.XAxisLabel, ...
+            settings=struct('Metadata',obj.Metadata,'Axis',axis, ...
+                'AxisLabel',options.AxisLabel, ...
                 'OriginalRows',options.OriginalRows,'IncludedRows',options.IncludedRows, ...
                 'Convention',options.Convention,'ContributionMode',options.ContributionMode, ...
                 'Thresholds',options.Thresholds,'ColorMode',options.ColorMode, ...
@@ -860,7 +862,7 @@ classdef ModelInspector < handle
             for index = 1:numel(names)
                 data = obj.getDataset(names(index));
                 X = data.X;
-                axisValues = obj.XAxis;
+                axisValues = obj.Axis;
                 if preprocessed
                     X = obj.getPreprocessedData(names(index));
                     axisValues = obj.getPreprocessedXAxis();
@@ -919,6 +921,21 @@ classdef ModelInspector < handle
             for index = 1:numel(names)
                 information.(names{index}) = addition.(names{index});
             end
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

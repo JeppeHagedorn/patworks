@@ -12,7 +12,7 @@ classdef BaselineTest < matlab.unittest.TestCase
 
         function resolvesDescendingSpectralCoordinates(testCase)
             step = patworks.preprocessing.ConstantBaseline( ...
-                Start=4000, End=3000, XAxis=[4000 3000 2000]);
+                Start=4000, End=3000, Axis=[4000 3000 2000]);
             testCase.verifyEqual(step.fitTransform([1 3 8]), [-1 1 6], AbsTol=1e-13);
         end
 

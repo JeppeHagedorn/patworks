@@ -27,7 +27,7 @@ classdef BatchMonitor
     %       PseudoCount        - added to every histogram bin, in calibration
     %                            samples, so empty bins do not inflate PSI (0.5)
     %   Options of fit and compare:
-    %       Metadata           - XAxis or FeatureNames, recorded at fit and
+    %       Metadata           - XAxis (the axis) or FeatureNames, recorded at fit and
     %                            checked at compare (struct())
     %
     %   REPORT (struct):
@@ -37,7 +37,7 @@ classdef BatchMonitor
     %       PSI, StandardizedMeanShift - one value per (preprocessed) variable
     %       PSIFlag, MeanShiftFlag - batch-level flags
     %       QLimit, T2Limit (also as QThreshold, T2Threshold), Samples,
-    %       ReferenceSamples, DefinedT2, BatchBinCounts, XAxis,
+    %       ReferenceSamples, DefinedT2, BatchBinCounts, Axis (also as XAxis),
     %       ThresholdMethod, DistanceUnits, Interpretation, Metadata
     %
     %   Notes:
@@ -46,6 +46,8 @@ classdef BatchMonitor
     %       guaranteed false-alarm rate. PSI depends on the batch size. Nothing
     %       is corrected or updated. Guide: docs/MONITORING.md.
     %       QThreshold and T2Threshold (properties) are deprecated aliases of QLimit and T2Limit.
+    %       XAxis (property) is a deprecated alias of Axis, the axis of the
+    %       preprocessed variables.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -78,7 +80,7 @@ classdef BatchMonitor
         T2Limit = NaN
         DefinedT2 = false
         ThresholdMethod = "empirical-calibration"
-        XAxis = []
+        Axis = []
         ModelMetadata = struct()
         Schema = []
     end
@@ -133,12 +135,12 @@ classdef BatchMonitor
                 error('patworks:monitoring:Prefix','Preprocessing must retain finite calibration rows.');
             end
             p=size(X,2); obj.NumModelFeatures=p; obj.ModelMetadata=metadata;
-            obj.XAxis=1:p;
+            obj.Axis=1:p;
             if isfield(metadata,'XAxis') && ~isempty(metadata.XAxis)
                 if ~isvector(metadata.XAxis) || numel(metadata.XAxis)~=p
                     error('patworks:monitoring:Axis','Transformed axis must match processed features.');
                 end
-                obj.XAxis=reshape(metadata.XAxis,1,[]);
+                obj.Axis=reshape(metadata.XAxis,1,[]);
             end
             obj.ReferenceMean=mean(X,1); obj.ReferenceScale=std(X,0,1);
             obj.ReferenceScale(obj.ReferenceScale==0)=1;
@@ -205,7 +207,7 @@ classdef BatchMonitor
                 'ThresholdMethod',obj.ThresholdMethod, ...
                 'PSI',psi,'BatchBinCounts',{counts},'PSIFlag',any(psi>obj.PSIThreshold), ...
                 'StandardizedMeanShift',shift,'MeanShiftFlag',any(abs(shift)>obj.MeanShiftThreshold), ...
-                'XAxis',obj.XAxis,'Metadata',obj.ModelMetadata, ...
+                'Axis',obj.Axis,'XAxis',obj.Axis,'Metadata',obj.ModelMetadata, ...
                 'DistanceUnits',"standardized calibration-prefix outputs", ...
                 'Interpretation',"Descriptive calibration-based applicability and shift diagnostics; no p-value or future false-alarm guarantee.");
         end
@@ -238,6 +240,21 @@ classdef BatchMonitor
         function obj = set.T2Threshold(obj, value)
             % Lets objects saved before the rename load their value.
             obj.T2Limit = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function obj = set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

@@ -53,12 +53,12 @@ def append_cases(add, x_train, x_test, grid):
     add(
         "band_mean_nonuniform_axis", BandScaler, band_class,
         {"start": 1050, "end": 1300, "x_axis": axis},
-        {"Start": 1050, "End": 1300, "XAxis": axis},
+        {"Start": 1050, "End": 1300, "Axis": axis},
     )
     add(
         "band_area_nonuniform_axis", BandScaler, band_class,
         {"start": 1010, "end": 1400, "x_axis": axis, "aggregation": "area"},
-        {"Start": 1010, "End": 1400, "XAxis": axis, "Aggregation": "area"},
+        {"Start": 1010, "End": 1400, "Axis": axis, "Aggregation": "area"},
     )
     add(
         "band_area_with_baseline", BandScaler, band_class,
@@ -67,7 +67,7 @@ def append_cases(add, x_train, x_test, grid):
             "aggregation": "area", "baseline_correction": True,
         },
         {
-            "Start": 1010, "End": 1400, "XAxis": axis,
+            "Start": 1010, "End": 1400, "Axis": axis,
             "Aggregation": "area", "BaselineCorrection": True,
         },
     )

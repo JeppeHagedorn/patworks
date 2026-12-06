@@ -31,7 +31,7 @@ classdef InfluenceInspectorTest < matlab.unittest.TestCase
         end
         function explicitOriginalRowsAndExclusionsRemainInspectable(testCase)
             [X,y]=data(); model=fit(patworks.regression.PLS(NumComponents=2),X,y);
-            inspector=patworks.inspector.PLSInspector(model,X,y,XAxis=100:100:600);
+            inspector=patworks.inspector.PLSInspector(model,X,y,Axis=100:100:600);
             [~,~,viewer]=inspector.createInfluenceExplorer(Visible='off', ...
                 OriginalRows=(101:132).',IncludedRows=[4 2],SampleIDs="sample"+(1:32));
             testCase.addTeardown(@() delete(viewer));

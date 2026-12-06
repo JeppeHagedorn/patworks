@@ -13,7 +13,7 @@ function result = applyTargetDetection(calibration,X,options)
     %               the same bands as the fit
     %
     %   Options:
-    %       XAxis, XAxisUnits - band coordinates and units; must equal those
+    %       Axis, AxisUnits   - band coordinates and units; must equal those
     %                           given at fit (omit both if none were given)
     %       Mask              - logical pixel mask; excluded pixels keep their
     %                           rows, are labelled "excluded" and carry NaN
@@ -26,6 +26,8 @@ function result = applyTargetDetection(calibration,X,options)
     %       A changed, shifted or reversed axis or different units are an
     %       error. Without a recorded axis only the band count is checked.
     %       Guide: docs/TARGET_DETECTION.md.
+    %       XAxis= and XAxisUnits= are deprecated aliases of Axis= and
+    %       AxisUnits= (warn once per session).
     %
     %   Example:
     %       rng(0); x = linspace(0, 1, 60);
@@ -33,9 +35,9 @@ function result = applyTargetDetection(calibration,X,options)
     %       scene = @() reshape(1 + 0.3*x, 1, 1, []) .* (0.8 + 0.4*rand(20, 20)) + 0.002*randn(20, 20, 60);
     %       cube = scene();
     %       cube(5:8, 5:8, :) = cube(5:8, 5:8, :) + 0.3*reshape(target, 1, 1, []);
-    %       fitted = patworks.detection.iterativeTargetDetection(cube, target, XAxis=1000 + 10*(0:59), XAxisUnits="nm");
+    %       fitted = patworks.detection.iterativeTargetDetection(cube, target, Axis=1000 + 10*(0:59), AxisUnits="nm");
     %       newCube = scene();
-    %       r = patworks.detection.applyTargetDetection(fitted.Model, newCube, XAxis=1000 + 10*(0:59), XAxisUnits="nm");
+    %       r = patworks.detection.applyTargetDetection(fitted.Model, newCube, Axis=1000 + 10*(0:59), AxisUnits="nm");
     %       disp(groupcounts(r.PixelClass))
     %
     %   See also patworks.detection.iterativeTargetDetection,
@@ -44,17 +46,21 @@ function result = applyTargetDetection(calibration,X,options)
         calibration (1,1) struct
         X {mustBeNumeric,mustBeNonempty,mustBeReal}
         options.Mask = []
-        options.XAxis = []
-        options.XAxisUnits (1,1) string = ""
+        options.Axis = []
+        options.XAxis   % deprecated alias of Axis
+        options.AxisUnits (1,1) string = ""
+        options.XAxisUnits (1,1) string   % deprecated alias of AxisUnits
     end
+    options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.detection.applyTargetDetection", []);
+    options = patworks.internal.deprecatedOption(options, "XAxisUnits", "AxisUnits", "patworks.detection.applyTargetDetection", "");
     model = readModel(calibration);
     [spectra,roi,imageSize] = patworks.detection.internal.itdSpectra(X,options.Mask);
     if size(spectra,2)~=size(model.Targets,2)
         error('patworks:detection:BandMismatch','X must have the same number of bands as the fitted library.');
     end
-    [axis,units] = patworks.detection.internal.itdAxis(options.XAxis,options.XAxisUnits,size(spectra,2));
+    [axis,units] = patworks.detection.internal.itdAxis(options.Axis,options.AxisUnits,size(spectra,2));
     if ~isequal(model.XAxis,axis) || ~isequal(model.XAxisUnits,units)
-        error('patworks:detection:SpectralAxisMismatch','Supply the same ordered XAxis and XAxisUnits used for fitting.');
+        error('patworks:detection:SpectralAxisMismatch','Supply the same ordered Axis and AxisUnits used for fitting.');
     end
     if any(roi)
         [C,residual] = patworks.detection.internal.itdContributions(spectra,model.Targets, ...

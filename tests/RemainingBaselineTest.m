@@ -166,7 +166,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
 
         function plainSubtractionIgnoresScalingInterval(testCase)
             template = patworks.preprocessing.ReferenceBaseline( ...
-                Reference=[1 2 3], Start=3, End=1, XAxis=[100 200]);
+                Reference=[1 2 3], Start=3, End=1, Axis=[100 200]);
 
             Y = template.fitTransform([3 5 7]);
 
@@ -201,7 +201,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
             % Axis values select every variable in [17, 32]: 20 and 30.
             template = patworks.preprocessing.ReferenceBaseline( ...
                 Reference=ones(1, 4), ScaleReference=true, ...
-                Start=17, End=32, XAxis=[10 20 30 40]);
+                Start=17, End=32, Axis=[10 20 30 40]);
 
             [Y, fitted] = template.fitTransform([9 2 8 7]);
 
@@ -212,7 +212,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
 
         function explicitZeroStartIsACoordinate(testCase)
             template = patworks.preprocessing.ReferenceBaseline( ...
-                Reference=ones(1, 4), ScaleReference=true, Start=0, XAxis=[-2 -1 0 1]);
+                Reference=ones(1, 4), ScaleReference=true, Start=0, Axis=[-2 -1 0 1]);
 
             [Y, fitted] = template.fitTransform([9 9 2 2]);
 
@@ -224,7 +224,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
         function defaultStartIsTheFirstVariableOnAnAxis(testCase)
             % An omitted Start is the first variable, never the axis value 0.
             template = patworks.preprocessing.ReferenceBaseline( ...
-                Reference=ones(1, 4), ScaleReference=true, XAxis=[-2 -1 0 1]);
+                Reference=ones(1, 4), ScaleReference=true, Axis=[-2 -1 0 1]);
 
             [Y, fitted] = template.fitTransform([9 9 2 2]);
 
@@ -236,7 +236,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
         function scalingSupportsDescendingAxis(testCase)
             template = patworks.preprocessing.ReferenceBaseline( ...
                 Reference=ones(1, 4), ScaleReference=true, ...
-                Start=30, End=20, XAxis=[40 30 20 10]);
+                Start=30, End=20, Axis=[40 30 20 10]);
 
             [Y, fitted] = template.fitTransform([9 2 2 7]);
 

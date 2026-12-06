@@ -16,14 +16,14 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
     %   Options:
     %       NoiseSD           - additive noise SD per variable, scalar or 1-by-p
     %                           (default 0)
-    %       ShiftSD           - SD of a horizontal axis shift, in XAxis units
+    %       ShiftSD           - SD of a horizontal axis shift, in Axis units
     %                           (default 0)
     %       BaselineOffsetSD  - SD of a constant added baseline (default 0)
     %       BaselineSlopeSD   - SD of a linear baseline tilt over the axis scaled to
     %                           [-1, 1] (default 0)
     %       MultiplicativeSD  - relative SD of a multiplicative gain, e.g. path
     %                           length (default 0)
-    %       XAxis             - axis values, 1-by-p (default Metadata.XAxis or 1:p)
+    %       Axis              - axis values, 1-by-p (default Metadata.XAxis or 1:p)
     %       NumSimulations    - perturbed copies per spectrum (default 500, at least 20)
     %       Confidence        - level of the equal-tailed interval (default 0.95)
     %       DecomposeVariance - also simulate each perturbation alone (up to 250
@@ -48,12 +48,13 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
     %       applied with a second-order Taylor expansion along the axis, which
     %       assumes shifts small relative to band widths. The result describes
     %       instrument effects only, not reference or calibration error.
+    %       XAxis= is a deprecated alias of Axis= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration"); test = d.role("test");
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
-    %       r = patworks.validation.propagateSpectralUncertainty(model, test.X, XAxis=cal.Axis, ...
+    %       r = patworks.validation.propagateSpectralUncertainty(model, test.X, Axis=cal.Axis, ...
     %           NoiseSD=0.001, ShiftSD=0.5, NumSimulations=100);
     %       disp(r.SummaryTable)
     %
@@ -63,7 +64,8 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
     arguments
         fittedModel
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-        options.XAxis double {mustBeReal,mustBeFinite} = []
+        options.Axis double {mustBeReal,mustBeFinite} = []
+        options.XAxis double {mustBeReal,mustBeFinite}   % deprecated alias of Axis
         options.NoiseSD double {mustBeReal,mustBeFinite,mustBeNonnegative} = 0
         options.ShiftSD (1,1) double {mustBeReal,mustBeFinite,mustBeNonnegative} = 0
         options.BaselineOffsetSD (1,1) double {mustBeReal,mustBeFinite,mustBeNonnegative} = 0
@@ -76,6 +78,7 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
         options.MaxBatchRows (1,1) double {mustBeInteger,mustBeGreaterThanOrEqual(options.MaxBatchRows,32)} = 4096
         options.Seed (1,1) double {mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
     end
+    options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.validation.propagateSpectralUncertainty", []);
 
     if ~isobject(fittedModel) || ~isscalar(fittedModel) || ...
             (isprop(fittedModel, 'IsFitted') && ~fittedModel.IsFitted) || ...
@@ -87,17 +90,17 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
     X = patworks.internal.matrix(X);
     [N, P] = size(X);
 
-    if isempty(options.XAxis)
+    if isempty(options.Axis)
         if isfield(options.Metadata, 'XAxis') && numel(options.Metadata.XAxis) == P
             xAxis = reshape(double(options.Metadata.XAxis), 1, P);
         else
             xAxis = 1:P;
         end
     else
-        if numel(options.XAxis) ~= P
-            error('patworks:validation:AxisMismatch', 'XAxis length (%d) must match spectral width (%d).', numel(options.XAxis), P);
+        if numel(options.Axis) ~= P
+            error('patworks:validation:AxisMismatch', 'Axis length (%d) must match spectral width (%d).', numel(options.Axis), P);
         end
-        xAxis = reshape(double(options.XAxis), 1, P);
+        xAxis = reshape(double(options.Axis), 1, P);
     end
 
     noiseSD = double(options.NoiseSD);

@@ -15,19 +15,20 @@ classdef ConstantBaseline < patworks.Transformer
     %                    values when an axis is available, else 1-based
     %                    variable indices; "index" indices; "axis" axis values
     %                    (error when there is no axis)
-    %       XAxis      - axis values, one per variable (default none: the axis
+    %       Axis       - axis values, one per variable (default none: the axis
     %                    of the data at fit, from SpectralData or a Pipeline's
     %                    metadata)
     %
     %   Properties:
     %       Indices    - variables of the fitted region
-    %       FittedAxis - axis used at fit: XAxis, else the data's axis when the
+    %       FittedAxis - axis used at fit: Axis, else the data's axis when the
     %                    limits were axis values; empty otherwise
     %
     %   Notes:
     %       On SpectralData, Start and End are axis values; pass PositionUnits="index"
     %       to give variable indices. An axis value more than half a step
     %       outside the axis raises patworks:preprocessing:OutsideAxis.
+    %       XAxis (option and property) is a deprecated alias of Axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -41,7 +42,7 @@ classdef ConstantBaseline < patworks.Transformer
         Start double = []
         End double = []
         PositionUnits (1,1) string = "auto"
-        XAxis double = []
+        Axis double = []
         Indices double = []
         FittedAxis double = []
     end
@@ -52,10 +53,12 @@ classdef ConstantBaseline < patworks.Transformer
                 options.Start {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.End {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
-                options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite}   % deprecated alias of Axis
             end
-            if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:preprocessing:InvalidAxis', 'XAxis must be a vector.');
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.preprocessing.ConstantBaseline", []);
+            if ~isempty(options.Axis) && ~isvector(options.Axis)
+                error('patworks:preprocessing:InvalidAxis', 'Axis must be a vector.');
             end
             if (~isempty(options.Start) && ~isscalar(options.Start)) || ...
                     (~isempty(options.End) && ~isscalar(options.End))
@@ -64,7 +67,7 @@ classdef ConstantBaseline < patworks.Transformer
             obj.Start = double(options.Start);
             obj.End = double(options.End);
             obj.PositionUnits = string(options.PositionUnits);
-            obj.XAxis = reshape(double(options.XAxis), 1, []);
+            obj.Axis = reshape(double(options.Axis), 1, []);
         end
     end
 
@@ -72,7 +75,7 @@ classdef ConstantBaseline < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:preprocessing:InvalidAxis", ...
+                obj.PositionUnits, obj.Axis, metadata, nFeatures, "patworks:preprocessing:InvalidAxis", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if useAxis
@@ -101,6 +104,21 @@ classdef ConstantBaseline < patworks.Transformer
 
         function Y = transformCore(obj, X)
             Y = X - mean(X(:, obj.Indices), 2);
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function obj = set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

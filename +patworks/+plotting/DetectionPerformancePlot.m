@@ -9,10 +9,13 @@ classdef DetectionPerformancePlot < handle
     %   decision to see its spectrum; Shift-click adds or removes.
     %
     %   Options:
-    %       Wavelengths - axis of the spectra (default variable index)
+    %       Axis        - axis of the spectra (default variable index)
     %       Unit        - "row" (default) or "specimen" curves; rows stay
     %                     selectable either way
     %       show takes Visible ("on" or "off")
+    %
+    %   Notes:
+    %       Wavelengths= is a deprecated alias of Axis= (warns once per session).
     %
     %   Methods:
     %       selectSamples(V, COHORT, ROWS), exportSelected, closeFigures;
@@ -50,9 +53,11 @@ classdef DetectionPerformancePlot < handle
             arguments
                 report (1,1) struct
                 X
-                options.Wavelengths = []
+                options.Axis = []
+                options.Wavelengths   % deprecated alias of Axis
                 options.Unit (1,1) string {mustBeMember(options.Unit,["row","specimen"])} = "row"
             end
+            options = patworks.internal.deprecatedOption(options, "Wavelengths", "Axis", "patworks.plotting.DetectionPerformancePlot", []);
             if ~all(isfield(report,{'Rows','Summary','Curves','Threshold'})) || ...
                     ~all(ismember({'Cohort','OriginalRow','Outcome'},report.Rows.Properties.VariableNames))
                 error('patworks:plotting:DetectionReport','Supply a detectionPerformance result.');
@@ -66,9 +71,9 @@ classdef DetectionPerformancePlot < handle
             end
             obj.AxisValues = 1:size(X,2);
             obj.AxisLabel = "Spectral variable";
-            if ~isempty(options.Wavelengths)
-                validateattributes(options.Wavelengths,{'numeric'},{'vector','real','finite','numel',size(X,2)});
-                obj.AxisValues = reshape(double(options.Wavelengths),1,[]);
+            if ~isempty(options.Axis)
+                validateattributes(options.Axis,{'numeric'},{'vector','real','finite','numel',size(X,2)});
+                obj.AxisValues = reshape(double(options.Axis),1,[]);
                 obj.AxisLabel = "Wavelength";
             end
             obj.Report = report;

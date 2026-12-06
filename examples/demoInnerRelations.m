@@ -34,7 +34,7 @@ function result = demoInnerRelations(options)
         patworks.regression.PLS(NumComponents=4,Scale=false)});
     model = template.fit(d.Cal.Noisy,ycal);
     inspector = patworks.inspector.PLSInspector(model, ...
-        d.Cal.Noisy,ycal,XTest=d.Test.Noisy,YTest=ytest,XAxis=d.Axis);
+        d.Cal.Noisy,ycal,XTest=d.Test.Noisy,YTest=ytest,Axis=d.Axis);
     % @end
     %% Compare corresponding components using observed-response scores in calibration coordinates
     % @demo 2

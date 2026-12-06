@@ -80,12 +80,12 @@ function options = chemotoolsPositions(className, options)
     if ~any(string(className) == steps)
         return
     end
-    if ~isfield(options, 'XAxis')
+    if ~isfield(options, 'Axis')
         % chemotools index positions, clipped at the end (index rules).
         options.PositionUnits = "index";
         return
     end
-    coordinates = reshape(double(options.XAxis), 1, []);
+    coordinates = reshape(double(options.Axis), 1, []);
     for field = ["Start", "End", "Point"]
         if isfield(options, field) && ~isempty(options.(field))
             [~, nearest] = min(abs(coordinates - options.(field)));

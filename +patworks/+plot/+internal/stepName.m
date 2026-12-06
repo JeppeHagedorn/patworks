@@ -133,7 +133,7 @@ function name = selectorName(step, short, axisValues, units)
             mask = false(1, total);
             mask(features(features >= 1)) = true;
         end
-    elseif short == "RangeSelector" && isempty(step.XAxis) && ~isempty(axisValues)
+    elseif short == "RangeSelector" && isempty(step.Axis) && ~isempty(axisValues)
         total = numel(axisValues);
         last = step.End;
         if last < 0
@@ -142,13 +142,13 @@ function name = selectorName(step, short, axisValues, units)
         mask = false(1, total);
         mask(max(step.Start, 1):min(last - 1, total)) = true;
     end
-    if short == "RangeSelector" && ~isempty(step.XAxis) && (isempty(mask) || ...
+    if short == "RangeSelector" && ~isempty(step.Axis) && (isempty(mask) || ...
             numel(axisValues) ~= numel(mask))
         if isempty(mask)
             name = "Range " + axisText(step.Start) + char(8211) + axisText(step.End) + unitText(units);
             return
         end
-        axisValues = step.XAxis;
+        axisValues = step.Axis;
     end
     if isempty(mask)
         if short == "RangeSelector"

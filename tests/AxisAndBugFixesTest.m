@@ -11,9 +11,9 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             ascending = 1000:10:1190;
             descending = fliplr(ascending);
             X = reshape(1:60, 3, 20);
-            up = fit(patworks.preprocessing.RangeSelector(Start=1050, End=1120, XAxis=ascending), X);
-            down = fit(patworks.preprocessing.RangeSelector(Start=1050, End=1120, XAxis=descending), X);
-            swapped = fit(patworks.preprocessing.RangeSelector(Start=1120, End=1050, XAxis=descending), X);
+            up = fit(patworks.preprocessing.RangeSelector(Start=1050, End=1120, Axis=ascending), X);
+            down = fit(patworks.preprocessing.RangeSelector(Start=1050, End=1120, Axis=descending), X);
+            swapped = fit(patworks.preprocessing.RangeSelector(Start=1120, End=1050, Axis=descending), X);
             testCase.verifyEqual(getSupport(up, Indices=true), 6:13);
             % 1120 is variable 8 and 1050 variable 15 on the descending axis.
             testCase.verifyEqual(getSupport(down, Indices=true), 8:15);
@@ -26,7 +26,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             axisDown = 1190:-10:1000;
             X = 1 + rand(RandStream("twister", Seed=1), 4, 20);
             step = patworks.preprocessing.BandNormalizer(Start=1040, End=1100, ...
-                XAxis=axisDown, Aggregation="area");
+                Axis=axisDown, Aggregation="area");
             [Y, fitted] = fitTransform(step, X);
             idx = fitted.Indices;
             testCase.verifyEqual(idx, 10:16);
@@ -38,15 +38,15 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
         function baselinesAcceptEitherOrderOnADescendingAxis(testCase)
             axisDown = [40 30 20 10];
             constant = fit(patworks.preprocessing.ConstantBaseline(Start=10, End=20, ...
-                XAxis=axisDown), [1 2 3 4]);
+                Axis=axisDown), [1 2 3 4]);
             testCase.verifyEqual(constant.Indices, [3 4]);
             reference = fit(patworks.preprocessing.ReferenceBaseline(Reference=ones(1, 4), ...
-                ScaleReference=true, Start=10, End=30, XAxis=axisDown), [1 2 3 4]);
+                ScaleReference=true, Start=10, End=30, Axis=axisDown), [1 2 3 4]);
             testCase.verifyEqual(reference.ScalingIndices, 2:4);
         end
 
         function emptyAxisIntervalErrors(testCase)
-            step = patworks.preprocessing.RangeSelector(Start=1001, End=1009, XAxis=1000:10:1050);
+            step = patworks.preprocessing.RangeSelector(Start=1001, End=1009, Axis=1000:10:1050);
             testCase.verifyError(@() fit(step, ones(2, 6)), 'patworks:preprocessing:InvalidRange');
         end
 
@@ -54,16 +54,16 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
         function positionsOutsideTheAxisError(testCase)
             ax = 400:2:500;
             X = 1 + rand(RandStream("twister", Seed=2), 3, numel(ax));
-            testCase.verifyError(@() fit(patworks.preprocessing.PeakNormalizer(Point=300, XAxis=ax), X), ...
+            testCase.verifyError(@() fit(patworks.preprocessing.PeakNormalizer(Point=300, Axis=ax), X), ...
                 'patworks:preprocessing:OutsideAxis');
-            testCase.verifyError(@() fit(patworks.preprocessing.RangeSelector(Start=300, End=450, XAxis=ax), X), ...
+            testCase.verifyError(@() fit(patworks.preprocessing.RangeSelector(Start=300, End=450, Axis=ax), X), ...
                 'patworks:preprocessing:OutsideAxis');
-            testCase.verifyError(@() fit(patworks.preprocessing.BandNormalizer(Start=450, End=600, XAxis=ax), X), ...
+            testCase.verifyError(@() fit(patworks.preprocessing.BandNormalizer(Start=450, End=600, Axis=ax), X), ...
                 'patworks:preprocessing:OutsideAxis');
-            testCase.verifyError(@() fit(patworks.preprocessing.ConstantBaseline(Start=390, End=410, XAxis=ax), X), ...
+            testCase.verifyError(@() fit(patworks.preprocessing.ConstantBaseline(Start=390, End=410, Axis=ax), X), ...
                 'patworks:preprocessing:OutsideAxis');
             testCase.verifyError(@() fit(patworks.preprocessing.ReferenceBaseline(Reference=ones(1, numel(ax)), ...
-                ScaleReference=true, Start=410, End=-1, XAxis=ax), X), ...
+                ScaleReference=true, Start=410, End=-1, Axis=ax), X), ...
                 'patworks:preprocessing:OutsideAxis');
             d = patworks.SpectralData(X, Axis=ax);
             testCase.verifyError(@() fit(patworks.preprocessing.PeakNormalizer(Point=30), d), ...
@@ -73,11 +73,11 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
         function positionsWithinHalfAStepOfTheEndsAreAccepted(testCase)
             ax = 400:2:500;
             X = 1 + rand(RandStream("twister", Seed=3), 3, numel(ax));
-            peak = fit(patworks.preprocessing.PeakNormalizer(Point=399, XAxis=ax), X);
+            peak = fit(patworks.preprocessing.PeakNormalizer(Point=399, Axis=ax), X);
             testCase.verifyEqual(peak.PointIndex, 1);
-            selector = fit(patworks.preprocessing.RangeSelector(Start=480, End=501, XAxis=ax), X);
+            selector = fit(patworks.preprocessing.RangeSelector(Start=480, End=501, Axis=ax), X);
             testCase.verifyEqual(getSupport(selector, Indices=true), 41:51);
-            testCase.verifyError(@() fit(patworks.preprocessing.PeakNormalizer(Point=398.5, XAxis=ax), X), ...
+            testCase.verifyError(@() fit(patworks.preprocessing.PeakNormalizer(Point=398.5, Axis=ax), X), ...
                 'patworks:preprocessing:OutsideAxis');
         end
 
@@ -198,7 +198,11 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
         function carsDefaultReturnsTheLowestRMSECVRound(testCase)
             stream = RandStream('mt19937ar', 'Seed', 113);
             X = randn(stream, 60, 12);
-            y = 5*X(:, 4) + 2*X(:, 9) + 0.05*randn(stream, 60, 1);
+            % Both signal wavelengths carry comparable weight (5 and 4): the
+            % reweighted sampling then drops the weaker one with probability
+            % about (5/9)^12 < 0.001 per round. With weights 5 and 2 it was
+            % about 2 % per round, so the old test could lose wavelength 9.
+            y = 5*X(:, 4) + 4*X(:, 9) + 0.05*randn(stream, 60, 1);
             fitted = fit(patworks.featureSelection.CARSSelector(NumIterations=10), X, y);
             testCase.verifyEqual(height(fitted.Path), 10);
             [lowest, best] = min(fitted.Path.RMSECV);
@@ -219,9 +223,8 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             end
             errors(errors == 0) = Inf;
             testCase.verifyEqual(lowest, min(errors), RelTol=1e-10);
-            % The dominant wavelength survives and fewer than 12 are kept. (The
-            % weaker one, 9, can be lost by the random reweighted sampling.)
-            testCase.verifyTrue(ismember(4, keep));
+            % Both signal wavelengths survive and fewer than 12 are kept.
+            testCase.verifyTrue(all(ismember([4 9], keep)));
             testCase.verifyLessThan(numel(keep), 12);
             % StopIteration keeps the old meaning (no internal CV).
             staged = fit(patworks.featureSelection.CARSSelector(NumIterations=10, StopIteration=3), X, y);

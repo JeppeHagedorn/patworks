@@ -5683,7 +5683,7 @@
       "matlabClass": "patworks.preprocessing.PeakNormalizer",
       "options": {
         "Point": 1473,
-        "XAxis": [
+        "Axis": [
           1000.0,
           1050.0,
           1100.0,
@@ -15379,7 +15379,7 @@
       "options": {
         "Start": 1108,
         "End": 1322,
-        "XAxis": [
+        "Axis": [
           1000.0,
           1050.0,
           1100.0,
@@ -25184,7 +25184,7 @@
         "ScaleReference": true,
         "Start": 1108,
         "End": 1522,
-        "XAxis": [
+        "Axis": [
           1000.0,
           1050.0,
           1100.0,
@@ -25552,7 +25552,7 @@
         ],
         "ScaleReference": true,
         "Start": 0,
-        "XAxis": [
+        "Axis": [
           -5.0,
           -4.0,
           -3.0,
@@ -25918,7 +25918,7 @@
         ],
         "ScaleReference": true,
         "Start": 1373,
-        "XAxis": [
+        "Axis": [
           1000.0,
           1050.0,
           1100.0,
@@ -47246,7 +47246,7 @@
       "options": {
         "Start": 1050,
         "End": 1300,
-        "XAxis": [
+        "Axis": [
           1000.0,
           1001.5625,
           1006.25,
@@ -47575,7 +47575,7 @@
       "options": {
         "Start": 1010,
         "End": 1400,
-        "XAxis": [
+        "Axis": [
           1000.0,
           1001.5625,
           1006.25,
@@ -47906,7 +47906,7 @@
       "options": {
         "Start": 1010,
         "End": 1400,
-        "XAxis": [
+        "Axis": [
           1000.0,
           1001.5625,
           1006.25,
@@ -58422,7 +58422,7 @@
           902,
           1088
         ],
-        "XAxis": [
+        "Axis": [
           900.0,
           912.5,
           925.0,
@@ -59641,7 +59641,7 @@
       "options": {
         "Start": 930,
         "End": 1082,
-        "XAxis": [
+        "Axis": [
           900.0,
           912.5,
           925.0,

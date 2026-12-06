@@ -106,9 +106,9 @@ function shown = namedSettings(short, hasCount, names)
         case "StandardScaler"
             shown = ["WithMean", "WithStd"];
         case "RangeSelector"
-            shown = ["Start", "End", "XAxis"];
+            shown = ["Start", "End", "Axis"];
         case "IndexSelector"
-            shown = ["Features", "XAxis"];
+            shown = ["Features", "Axis"];
         case {"VIPSelector", "SRSelector"}
             shown = "Threshold";
         case "FoldPLSSelector"

@@ -43,7 +43,7 @@ classdef PreprocessingInspectorReferenceTest < matlab.unittest.TestCase
             Ytrain = PreprocessingInspectorReferenceTest.unpack(train.Y);
             pipeline = pipeline.fit(Xtrain,Ytrain);
             options = struct('StepNames',names, ...
-                'XAxis',PreprocessingInspectorReferenceTest.unpack(entry.XAxis));
+                'Axis',PreprocessingInspectorReferenceTest.unpack(entry.XAxis));
             for index = 2:numel(entry.datasets)
                 dataset = entry.datasets(index);
                 if strcmp(dataset.name,'test')
@@ -57,16 +57,16 @@ classdef PreprocessingInspectorReferenceTest < matlab.unittest.TestCase
             optionArguments = namedargs2cell(options);
             inspector = patworks.inspector.PreprocessingInspector( ...
                 pipeline,Xtrain,Ytrain,optionArguments{:});
-            implicitAxis = isempty(options.XAxis);
+            implicitAxis = isempty(options.Axis);
             if implicitAxis
-                testCase.verifyEqual(double(inspector.XAxis(:)), ...
+                testCase.verifyEqual(double(inspector.Axis(:)), ...
                     PreprocessingInspectorReferenceTest.unpack(entry.displayXAxis)+1, ...
                     AbsTol=2e-10,RelTol=2e-9);
                 testCase.verifyEqual(double(inspector.getPreprocessedXAxis().'), ...
                     PreprocessingInspectorReferenceTest.unpack(entry.preprocessedXAxis)+1, ...
                     AbsTol=2e-10,RelTol=2e-9);
             else
-                testCase.compare(inspector.XAxis(:),entry.displayXAxis);
+                testCase.compare(inspector.Axis(:),entry.displayXAxis);
                 testCase.compare(inspector.getPreprocessedXAxis().',entry.preprocessedXAxis);
             end
             testCase.verifySummary(inspector.summary(),jsondecode(entry.summaryJson));

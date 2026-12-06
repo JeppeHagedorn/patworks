@@ -18,7 +18,7 @@ classdef SelectionTest < matlab.unittest.TestCase
         end
         function coordinateSelectionUsesNearestAndOriginalOrder(testCase)
             step = patworks.preprocessing.IndexSelector( ...
-                Features=[1240 905],XAxis=[900 1000 1100 1200]);
+                Features=[1240 905],Axis=[900 1000 1100 1200]);
             [Y,step] = step.fitTransform([1 2 3 4]);
             testCase.verifyEqual(Y,[1 4],AbsTol=eps);
             metadata = step.transformMetadata(struct());
@@ -45,7 +45,7 @@ classdef SelectionTest < matlab.unittest.TestCase
         function coordinateRangeIsAnInclusiveValueInterval(testCase)
             % Axis values keep every variable in [1050, 1240]: 1100 and 1200.
             step = patworks.preprocessing.RangeSelector( ...
-                Start=1050,End=1240,XAxis=[900 1000 1100 1200 1300]);
+                Start=1050,End=1240,Axis=[900 1000 1100 1200 1300]);
             testCase.verifyEqual(step.fitTransform([1 2 3 4 5]),[3 4],AbsTol=eps);
         end
         function metadataTracksSelectionAcrossAPipeline(testCase)

@@ -211,7 +211,7 @@ ALE requires twice the number of reference rows.
 ## Displays, work limits and provenance
 
 `plotImportance` uses named group categories with tab10 colors. A supplied
-physical `XAxis` is allowed only when every displayed group is a single
+physical `Axis` is allowed only when every displayed group is a single
 original column; it is never averaged into a fictitious band wavelength.
 Continuous colors use Viridis. A permutation plot shows mean degradation
 and repeat deviations. Global Shapley displays show mean absolute values

@@ -18,7 +18,7 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %   Options:
     %       XTest, YTest - test spectra and their colour values
     %       XValidation, YValidation - validation spectra and their colour values
-    %       XAxis        - one coordinate per raw variable, e.g. wavelengths
+    %       Axis         - one coordinate per raw variable, e.g. wavelengths
     %       Confidence   - confidence of the T² and Q limits (0.95)
     %       Metadata     - metadata for the fitted preprocessing (struct())
     %       StepNames    - names of the preprocessing steps in summaries
@@ -32,7 +32,7 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %       Visible            - "on" (default) or "off"
     %
     %   Properties: HotellingT2Limit, QResidualsLimit, Model, Estimator,
-    %   Datasets, NumComponents, NumSamples, XAxis.
+    %   Datasets, NumComponents, NumSamples, Axis.
     %
     %   Methods (dataset names are "train", "test", "val"):
     %       inspect, inspectSpectra, closeFigures - standard figure sets
@@ -47,12 +47,16 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %       it opened. Guide: docs/DIAGNOSTICS.md.
     %       XVal= is a deprecated alias of XValidation= (warns once per session).
     %       YVal= is a deprecated alias of YValidation= (warns once per session).
+    %       XAxis= is a deprecated alias of Axis= (warns once per session);
+    %       the XAxis property reads Axis.
+    %       XAxisLabel= (createInfluenceExplorer) is a deprecated alias of
+    %       AxisLabel=, the label of the spectral axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration"); test = d.role("test");
     %       model = fit(patworks.decomposition.PCA(NumComponents=3), cal);
-    %       inspector = patworks.inspector.PCAInspector(model, cal.X, cal.Y, XTest=test.X, XAxis=d.Axis);
+    %       inspector = patworks.inspector.PCAInspector(model, cal.X, cal.Y, XTest=test.X, Axis=d.Axis);
     %       info = summary(inspector);
     %       fprintf("3 PCs explain %.1f%% of the variance\n", info.TotalVariance);
     %       figures = inspect(inspector, ["train" "test"], Visible="off");
@@ -73,7 +77,8 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
                 options.XVal   % deprecated alias of XValidation
                 options.YValidation = []
                 options.YVal   % deprecated alias of YValidation
-                options.XAxis = []
+                options.Axis = []
+                options.XAxis   % deprecated alias of Axis
                 options.Confidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
                     mustBeGreaterThan(options.Confidence,0), ...
                     mustBeLessThan(options.Confidence,1)} = 0.95
@@ -82,6 +87,7 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
             end
             options = patworks.internal.deprecatedOption(options, "YVal", "YValidation", "patworks.inspector.PCAInspector", []);
             options = patworks.internal.deprecatedOption(options, "XVal", "XValidation", "patworks.inspector.PCAInspector", []);
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.PCAInspector", []);
             obj@patworks.inspector.internal.ModelInspector( ...
                 model,XTrain,YTrain,options,"pca");
         end

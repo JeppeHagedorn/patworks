@@ -2,7 +2,7 @@ function [axis,units] = itdAxis(axis,units,bands)
     %itdAxis - Validate optional ordered spectral coordinates and units
     units = strtrim(units);
     if ismissing(units) || xor(isempty(axis),units=="")
-        error('patworks:detection:SpectralAxis','Supply XAxis and XAxisUnits together.');
+        error('patworks:detection:SpectralAxis','Supply Axis and AxisUnits together.');
     end
     if isempty(axis)
         axis = [];
@@ -10,10 +10,10 @@ function [axis,units] = itdAxis(axis,units,bands)
     end
     if ~isnumeric(axis) || ~isreal(axis) || ~isvector(axis) || numel(axis)~=bands || ...
             issparse(axis) || any(~isfinite(axis))
-        error('patworks:detection:SpectralAxis','XAxis must contain one finite coordinate per band.');
+        error('patworks:detection:SpectralAxis','Axis must contain one finite coordinate per band.');
     end
     axis = reshape(double(axis),1,[]);
     if ~(all(diff(axis)>0) || all(diff(axis)<0))
-        error('patworks:detection:SpectralAxis','XAxis must be strictly increasing or decreasing.');
+        error('patworks:detection:SpectralAxis','Axis must be strictly increasing or decreasing.');
     end
 end

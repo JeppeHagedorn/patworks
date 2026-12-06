@@ -21,7 +21,7 @@ function result = iterativeTargetDetection(X,targets,options)
     %                           components can absorb target signal
     %       LowThreshold, HighThreshold - one-sided score limits in clutter
     %                           SDs for "possible" (2.5) and "detected" (5)
-    %       QConfidence       - quantile of the residual (Q) limit (0.999)
+    %       Confidence        - quantile of the residual (Q) limit (0.999)
     %       Method            - "els-gls" (default; weight bands by the
     %                           residual clutter covariance) or "els"
     %       MaxCondition      - largest condition number of that covariance
@@ -29,8 +29,9 @@ function result = iterativeTargetDetection(X,targets,options)
     %       MaxIterations     - maximum clutter-removal passes (10)
     %       Mask              - logical pixel mask; only these pixels are fitted
     %                           and scored ([] = all)
-    %       XAxis, XAxisUnits - band coordinates and units, recorded in the
-    %                           model and checked by applyTargetDetection
+    %       Axis, AxisUnits   - band coordinates and units, recorded in the
+    %                           model (Model.XAxis, Model.XAxisUnits) and
+    %                           checked by applyTargetDetection
     %
     %   Result (struct; one row per pixel in MATLAB linear order):
     %       Classifications - pixels-by-targets labels
@@ -49,6 +50,11 @@ function result = iterativeTargetDetection(X,targets,options)
     %       labelled "excluded" with NaN diagnostics.
     %       Gallagher and Watson; Forland, Gallagher and Johnson (2025), J.
     %       Appl. Remote Sens. Guide: docs/TARGET_DETECTION.md.
+    %       The Confidence default 0.999 is higher than the usual 0.95: the
+    %       Q limit screens every pixel of an image.
+    %       QConfidence=, XAxis= and XAxisUnits= are deprecated aliases of
+    %       Confidence=, Axis= and AxisUnits= (warn once per session);
+    %       R.Settings keeps QConfidence next to Confidence.
     %
     %   Example:
     %       rng(0); x = linspace(0, 1, 60);
@@ -68,16 +74,22 @@ function result = iterativeTargetDetection(X,targets,options)
         targets
         options.Mask = []
         options.TargetNames string = strings(1,0)
-        options.XAxis = []
-        options.XAxisUnits (1,1) string = ""
+        options.Axis = []
+        options.XAxis   % deprecated alias of Axis
+        options.AxisUnits (1,1) string = ""
+        options.XAxisUnits (1,1) string   % deprecated alias of AxisUnits
         options.ClutterComponents (1,1) double {mustBeInteger,mustBePositive,mustBeFinite} = 1
         options.Method (1,1) string {mustBeMember(options.Method,["els","els-gls"])} = "els-gls"
         options.MaxCondition (1,1) double {mustBeFinite,mustBeGreaterThanOrEqual(options.MaxCondition,1)} = 10
         options.LowThreshold (1,1) double {mustBeFinite,mustBePositive} = 2.5
         options.HighThreshold (1,1) double {mustBeFinite,mustBePositive} = 5
-        options.QConfidence (1,1) double {mustBeGreaterThan(options.QConfidence,0.5),mustBeLessThan(options.QConfidence,1)} = 0.999
+        options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence,0.5),mustBeLessThan(options.Confidence,1)} = 0.999
+        options.QConfidence (1,1) double {mustBeGreaterThan(options.QConfidence,0.5),mustBeLessThan(options.QConfidence,1)}   % deprecated alias of Confidence
         options.MaxIterations (1,1) double {mustBeInteger,mustBeFinite,mustBePositive} = 10
     end
+    options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.detection.iterativeTargetDetection", []);
+    options = patworks.internal.deprecatedOption(options, "XAxisUnits", "AxisUnits", "patworks.detection.iterativeTargetDetection", "");
+    options = patworks.internal.deprecatedOption(options, "QConfidence", "Confidence", "patworks.detection.iterativeTargetDetection", 0.999);
     if options.HighThreshold <= options.LowThreshold
         error('patworks:detection:InvalidThresholds','HighThreshold must exceed LowThreshold.');
     end
@@ -99,7 +111,7 @@ function result = iterativeTargetDetection(X,targets,options)
         error('patworks:detection:InsufficientData', ...
             'Provide at least K+2 included pixels and more than K+targets spectral bands.');
     end
-    [axis,units] = patworks.detection.internal.itdAxis(options.XAxis,options.XAxisUnits,bands);
+    [axis,units] = patworks.detection.internal.itdAxis(options.Axis,options.AxisUnits,bands);
     targets = patworks.detection.internal.itdSpectra(targets,[]);
     fitMask = true(size(spectra,1),1);
     potential = false(size(spectra,1),nTargets);
@@ -145,7 +157,8 @@ function result = iterativeTargetDetection(X,targets,options)
     result.StopReason = reason;
     result.TerminationReason = reason;
     result.FinalRefit = finalRefit;
-    result.Settings = rmfield(options,{'Mask','TargetNames','XAxis','XAxisUnits'});
+    result.Settings = rmfield(options,{'Mask','TargetNames','Axis','AxisUnits'});
+    result.Settings.QConfidence = options.Confidence;
 end
 
 function fit = fitScene(X,targets,mask,o)
@@ -177,7 +190,7 @@ function fit = fitScene(X,targets,mask,o)
     roundoff = 64*max(size(targets))*eps(max(vecnorm(X,2,2)));
     resolution = roundoff/sv(end);
     scale = max(sigma,resolution);
-    qLimit = max(residualLimit(residual(mask,:),o.QConfidence),roundoff^2);
+    qLimit = max(residualLimit(residual(mask,:),o.Confidence),roundoff^2);
     model = struct('Targets',targets,'ClutterBasis',P,'WhiteningDirections',directions, ...
         'WhiteningFactors',factors,'ClutterMeanContribution',mu,'ClutterSD',sigma, ...
         'ScoreScale',scale,'CoefficientResolution',resolution, ...
