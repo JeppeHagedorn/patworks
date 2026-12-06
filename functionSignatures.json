@@ -609,6 +609,35 @@
       {"name": "Verbose", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
+  "patworks.decomposition.ConvAutoencoder": {
+    "inputs": [
+      {"name": "LatentDimension", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "ConvFilters", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "KernelSizes", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "PoolSizes", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "Pooling", "kind": "namevalue", "type": [["choices={'average','max'}"]]},
+      {"name": "Upsampling", "kind": "namevalue", "type": [["choices={'linear','nearest'}"]]},
+      {"name": "DenseSizes", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "Denoising", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "Activation", "kind": "namevalue", "type": [["choices={'tanh','relu','leakyrelu','elu','sigmoid','linear'}"]]},
+      {"name": "Dropout", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "BatchNorm", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Optimizer", "kind": "namevalue", "type": [["choices={'adam','adamw','sgdm'}"]]},
+      {"name": "LearningRate", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "LearningRateSchedule", "kind": "namevalue", "type": [["choices={'constant','step','cosine'}"]]},
+      {"name": "LearningRateDropFactor", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "LearningRateDropPeriod", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MaxEpochs", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MiniBatchSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "WeightDecay", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "ValidationFraction", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "Patience", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Backend", "kind": "namevalue", "type": [["choices={'auto','native','dlt'}"]]},
+      {"name": "Verbose", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
   "patworks.outliers.OneClassSVM": {
     "inputs": [
       {"name": "Nu", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},

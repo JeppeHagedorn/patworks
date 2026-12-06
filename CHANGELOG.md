@@ -50,6 +50,28 @@ All notable changes to **PATworks** are documented in this file.
   reach every fold whole. Verified against an independent NumPy port. See
   [`docs/CALIBRATION_TRANSFER.md`](docs/CALIBRATION_TRANSFER.md#standardise-to-a-reference-temperature-lss)
   and [`docs/PREPROCESSING.md`](docs/PREPROCESSING.md#matrix-and-path-length-effects).
+- `decomposition.ConvAutoencoder`: a 1-D convolutional autoencoder for
+  spectra (a Transformer; Masci et al. 2011). The encoder is the convolution
+  part of `CNN1D` (`ConvFilters`, `KernelSizes`, `PoolSizes`, `Pooling`,
+  optional `DenseSizes`) ending in `LatentDimension` linear codes; the
+  decoder mirrors it with a resize of the axis (`Upsampling="linear"` or
+  `"nearest"`) followed by a stride-1 convolution at every stage
+  (resize-convolution, Odena et al. 2016, instead of transposed
+  convolutions). Same interface as `decomposition.Autoencoder`: `transform`
+  (codes `latent1..`), `reconstruct`, `reconstructionError`,
+  `CalibrationError`, `Denoising`, the shared training options, `Seed` and
+  `Backend`; in addition `inverseTransform(model, codes)` decodes codes and
+  `AxisLengths` reports the axis length after each block. Any number of
+  variables p ≥ `prod(PoolSizes)` is reconstructed with p variables (each
+  decoder stage resizes to the exact length of its encoder block); fewer
+  raise `patworks:decomposition:Architecture`. Inputs are centred and
+  divided by one pooled SD. New core layers in `+patworks/+internal/+nn`:
+  `"upsample1d"` (`upsample1dGeometry`, `upsample1dForward`,
+  `upsample1dBackward`) and `"unflatten"`, usable on `dlarray` like the other
+  layers; existing networks are unchanged. Guide:
+  [`docs/MODELS.md`](docs/MODELS.md#neural-networks) (when it is worth it
+  compared with PCA Q residuals and the dense autoencoder); tests
+  `ConvAutoencoderTest`.
 - Batched PLS1 resampling engines: loops that refit one PLS1 model many
   times now solve all models in one Lanczos (Krylov) run with exact
   per-resample centring and scaling, agreeing with the refits to round-off.

@@ -556,6 +556,10 @@
    "construct": "patworks.decomposition.Autoencoder(EncoderSizes=4, LatentDimension=2, MaxEpochs=3, ValidationFraction=0, Backend=\"native\")"
   },
   {
+   "class": "patworks.decomposition.ConvAutoencoder",
+   "construct": "patworks.decomposition.ConvAutoencoder(ConvFilters=2, KernelSizes=3, PoolSizes=2, LatentDimension=2, MaxEpochs=3, ValidationFraction=0, Backend=\"native\")"
+  },
+  {
    "class": "patworks.regression.PACLS",
    "manyComponents": "none"
   },

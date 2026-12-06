@@ -19,7 +19,7 @@
 %   patworks.augmentation           - Add random variation to training spectra: AddNoise, BaselineShift, SpectrumScale, ScatterShift, GaussianBroadening, IndexShift, FractionalShift; seedGlobalRandomState
 %
 % Decomposition, Modeling & Feature Selection
-%   patworks.decomposition          - Summarise and explore spectra: PCA, RobustPCA, SparsePCA, RotatedPCA/orthomax, MCR-ALS pure spectra, UMAP and TSNE maps, KernelPCA, neural Autoencoder (latent codes, reconstruction error)
+%   patworks.decomposition          - Summarise and explore spectra: PCA, RobustPCA, SparsePCA, RotatedPCA/orthomax, MCR-ALS pure spectra, UMAP and TSNE maps, KernelPCA, neural Autoencoder and convolutional ConvAutoencoder (latent codes, reconstruction error)
 %   patworks.multiway               - Three-way data (EEM, batches): PARAFAC, Tucker, unfolded MultiwayPCA, NPLS regression; uncertainty-weighted MLPCA
 %   patworks.regression             - Predict responses from spectra: PLS, PCR, MLR; robust HuberPLS, RobustPLS; mixtures CLS, PACLS, bayesianCLS, SBC; SPORT, MultiBlockRegressor; DomainInvariantPLS, correctBias; PredictionEnsemble, SplitConformalRegressor intervals; nonlinear LocallyWeightedPLS, KernelPLS, RandomForest, GradientBoosting, KNN; kernel models SVR, GaussianProcess (with predictive SD), LSSVM; neural networks MLP, CNN1D (native, optional Deep Learning Toolbox backend)
 %   patworks.classification         - Assign classes: PLSDA (nearest class), SIMCA (accept or reject each class), SVMDA (C- and nu-support vector machines, Platt probabilities); RandomForest, GradientBoosting, KNN, DiscriminantAnalysis (LDA, QDA, RDA); neural networks MLP, CNN1D

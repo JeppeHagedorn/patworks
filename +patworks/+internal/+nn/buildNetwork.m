@@ -9,6 +9,10 @@ function [net, problem] = buildNetwork(specs, inputShape, stream)
     %       "maxpool1d", "avgpool1d"  PoolSize, Stride (PoolSize)
     %       "globalavgpool1d" mean over the axis
     %       "flatten"         axis-by-channel maps to one feature row
+    %       "unflatten"       Shape [L C]: feature rows to L positions of C
+    %                         channels (the inverse of "flatten")
+    %       "upsample1d"      OutputLength, Method ("linear" or "nearest"):
+    %                         resize the axis (upsample1dGeometry)
     %       "batchnorm"       Epsilon (1e-5), Momentum (0.1)
     %       "activation"      Function, Alpha (0.01 leakyrelu, 1 elu)
     %       "dropout"         Rate
@@ -89,6 +93,22 @@ function [net, problem] = buildNetwork(specs, inputShape, stream)
                 shape = shape(2);
             case "flatten"
                 shape = prod(shape);
+            case "unflatten"
+                if sequence || prod(layer.Shape) ~= shape
+                    problem = sprintf('An unflatten layer to %d positions of %d channels needs %d features.', ...
+                        layer.Shape(1), layer.Shape(2), prod(layer.Shape));
+                    return
+                end
+                shape = reshape(layer.Shape, 1, 2);
+            case "upsample1d"
+                if ~sequence
+                    problem = "An upsampling layer needs an input with an axis.";
+                    return
+                end
+                layer = withDefault(layer, 'Method', "linear");
+                [layer.Index, layer.Weight] = patworks.internal.nn.upsample1dGeometry( ...
+                    shape(1), layer.OutputLength, layer.Method);
+                shape = [layer.OutputLength, shape(2)];
             case "batchnorm"
                 layer = withDefault(layer, 'Epsilon', 1e-5);
                 layer = withDefault(layer, 'Momentum', 0.1);

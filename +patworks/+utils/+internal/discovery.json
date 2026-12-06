@@ -582,6 +582,15 @@
       "discoveryScope": "native-companion"
     },
     {
+      "name": "ConvAutoencoder",
+      "matlab": "patworks.decomposition.ConvAutoencoder",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
       "name": "CovSelSelector",
       "matlab": "patworks.featureSelection.CovSelSelector",
       "types": [

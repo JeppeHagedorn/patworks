@@ -72,8 +72,9 @@ classdef Autoencoder < patworks.Transformer & patworks.internal.nn.NetworkModel
     %       and flag new spectra with reconstructionError above it.
     %       A denoising autoencoder (Vincent et al. 2008) learns to undo the
     %       input noise, which regularises the codes.
-    %       Only dense autoencoders are included; a convolutional one is
-    %       not.
+    %       This autoencoder is dense (every variable has its own
+    %       weights); patworks.decomposition.ConvAutoencoder shares filters
+    %       along the spectral axis.
     %       The same Seed and options give the same model; the global random
     %       state is not touched. Backend="dlt" gives the same model up to
     %       rounding.
@@ -91,8 +92,8 @@ classdef Autoencoder < patworks.Transformer & patworks.internal.nn.NetworkModel
     %       fprintf("Test error %.3f vs calibration %.3f\n", mean(errors), mean(ae.CalibrationError));
     %       scatter(codes(:, 1), codes(:, 2), 24, test.Y, "filled");
     %
-    %   See also patworks.decomposition.PCA, patworks.decomposition.KernelPCA,
-    %   patworks.regression.MLP, patworks.outliers.DModX
+    %   See also patworks.decomposition.ConvAutoencoder, patworks.decomposition.PCA,
+    %   patworks.decomposition.KernelPCA, patworks.regression.MLP, patworks.outliers.DModX
 
     properties (SetAccess = private)
         LatentDimension = 2 % Latent units

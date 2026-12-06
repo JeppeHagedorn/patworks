@@ -19,7 +19,9 @@ function [Y, stats, caches] = forwardPass(net, X, training, masks, params, useDl
     %   evaluates exactly the same network function.
     %
     %   Layouts: feature layers work on N-by-F matrices, axis layers on
-    %   L-by-C-by-N arrays (positions, channels, samples).
+    %   L-by-C-by-N arrays (positions, channels, samples). "flatten" and
+    %   "unflatten" convert between the two; a network that ends in an axis
+    %   layer returns the L-by-C-by-N array.
     if nargin < 3
         training = false;
     end
@@ -73,6 +75,10 @@ function [Y, stats, caches] = forwardPass(net, X, training, masks, params, useDl
                 if numel(layer.InputShape) == 2
                     X = permute(reshape(X, prod(layer.InputShape), N), [2 1]);
                 end
+            case "unflatten"
+                X = reshape(permute(X, [2 1]), layer.Shape(1), layer.Shape(2), N);
+            case "upsample1d"
+                X = patworks.internal.nn.upsample1dForward(X, layer.Index, layer.Weight);
             case "batchnorm"
                 sequence = numel(layer.InputShape) == 2;
                 if sequence

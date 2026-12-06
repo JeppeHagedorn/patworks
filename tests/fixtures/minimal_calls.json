@@ -1264,6 +1264,12 @@
       "dummy": false
     },
     {
+      "name": "patworks.decomposition.ConvAutoencoder",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.outliers.OneClassSVM",
       "args": [],
       "extra": [],
