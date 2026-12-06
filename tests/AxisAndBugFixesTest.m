@@ -47,7 +47,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
 
         function emptyAxisIntervalErrors(testCase)
             step = patworks.preprocessing.RangeSelector(Start=1001, End=1009, XAxis=1000:10:1050);
-            testCase.verifyError(@() fit(step, ones(2, 6)), 'patworks:selection:InvalidRange');
+            testCase.verifyError(@() fit(step, ones(2, 6)), 'patworks:preprocessing:InvalidRange');
         end
 
         % --------------------------------------------- outside the axis (M6)
@@ -97,7 +97,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             X = [1 0 3; 2 4 6];
             step = patworks.preprocessing.PeakNormalizer(Point=2);
             fitted = fit(step, X);
-            Y = testCase.verifyWarning(@() transform(fitted, X), 'patworks:scale:ZeroPeakFactor');
+            Y = testCase.verifyWarning(@() transform(fitted, X), 'patworks:preprocessing:ZeroPeakFactor');
             testCase.verifyEqual(Y, [1 0 3; 0.5 1 1.5], AbsTol=1e-14);
             testCase.verifyTrue(all(isfinite(Y), 'all'));
         end

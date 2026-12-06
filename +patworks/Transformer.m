@@ -183,7 +183,7 @@ classdef (Abstract) Transformer
     methods (Hidden)
         function [Y,details] = normalizeRows(~,~) %#ok<STOUT>
             %normalizeRows - Optional row-normalization reporting hook
-            error('patworks:scale:NormalizationMethod', ...
+            error('patworks:preprocessing:NormalizationMethod', ...
                 'Select a transformer that divides each spectrum by a scalar.');
         end
     end

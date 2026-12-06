@@ -40,7 +40,7 @@ classdef HampelFilter < patworks.Transformer
                 options.MinDeviation (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 0
             end
             if mod(options.Window, 2) == 0
-                error('patworks:smooth:HampelWindow', 'Window must be odd.');
+                error('patworks:preprocessing:HampelWindow', 'Window must be odd.');
             end
             obj.Window = options.Window;
             obj.Threshold = options.Threshold;
@@ -57,7 +57,7 @@ classdef HampelFilter < patworks.Transformer
     methods (Access = protected)
         function obj = fitCore(obj, X)
             if size(X, 2) < obj.Window
-                error('patworks:smooth:HampelWindow', ...
+                error('patworks:preprocessing:HampelWindow', ...
                     'Window exceeds the number of channels.');
             end
         end

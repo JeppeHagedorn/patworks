@@ -153,7 +153,7 @@ function factor = createFactor(name, systemMatrix, main, first, second)
         case "sparse_cholesky"
             [lowerFactor, status] = chol(systemMatrix, 'lower');
             if status ~= 0
-                error('patworks:SingularSystem', ...
+                error('patworks:preprocessing:SingularSystem', ...
                     'The Whittaker benchmark system is not positive definite.');
             end
             factor = struct('lower', lowerFactor, 'upper', lowerFactor.');
@@ -206,13 +206,13 @@ function factor = factorPentadiagonal(main, first, second)
     lowerSecond = zeros(count, 1);
     pivots(1) = main(1);
     if ~(pivots(1) > 0 && isfinite(pivots(1)))
-        error('patworks:SingularSystem', 'Nonpositive LDL pivot.');
+        error('patworks:preprocessing:SingularSystem', 'Nonpositive LDL pivot.');
     end
     if count >= 2
         lowerFirst(2) = first(1) / pivots(1);
         pivots(2) = main(2) - lowerFirst(2)^2 * pivots(1);
         if ~(pivots(2) > 0 && isfinite(pivots(2)))
-            error('patworks:SingularSystem', 'Nonpositive LDL pivot.');
+            error('patworks:preprocessing:SingularSystem', 'Nonpositive LDL pivot.');
         end
     end
     for featureIndex = 3:count
@@ -225,7 +225,7 @@ function factor = factorPentadiagonal(main, first, second)
             lowerFirst(featureIndex)^2 * pivots(featureIndex - 1) - ...
             lowerSecond(featureIndex)^2 * pivots(featureIndex - 2);
         if ~(pivots(featureIndex) > 0 && isfinite(pivots(featureIndex)))
-            error('patworks:SingularSystem', 'Nonpositive LDL pivot.');
+            error('patworks:preprocessing:SingularSystem', 'Nonpositive LDL pivot.');
         end
     end
     factor = struct('pivots', pivots, ...

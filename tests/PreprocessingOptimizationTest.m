@@ -33,7 +33,7 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
             testCase.verifyError(@() entryPoint(fitted,invalid.X),invalid.ID);
         end
         function fittingRejectsNonfiniteIntermediateSpectra(testCase)
-            old=warning('off','patworks:scatter:FlatSpectrum');
+            old=warning('off','patworks:preprocessing:FlatSpectrum');
             testCase.addTeardown(@() warning(old));
             pipeline=patworks.Pipeline({patworks.preprocessing.SNV(), ...
                 patworks.preprocessing.StandardScaler()});
@@ -41,7 +41,7 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
                 'MATLAB:validators:mustBeFinite');
         end
         function transformingRejectsNonfiniteIntermediateSpectra(testCase)
-            old=warning('off','patworks:scatter:FlatSpectrum');
+            old=warning('off','patworks:preprocessing:FlatSpectrum');
             testCase.addTeardown(@() warning(old));
             template=patworks.Pipeline({patworks.preprocessing.SNV(), ...
                 patworks.preprocessing.StandardScaler()});
@@ -50,7 +50,7 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
                 'MATLAB:validators:mustBeFinite');
         end
         function predictingRejectsNonfiniteIntermediateSpectra(testCase)
-            old=warning('off','patworks:scatter:FlatSpectrum');
+            old=warning('off','patworks:preprocessing:FlatSpectrum');
             testCase.addTeardown(@() warning(old));
             template=patworks.Pipeline({patworks.preprocessing.SNV(), ...
                 patworks.regression.PLS(NumComponents=1)});
@@ -59,7 +59,7 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
                 'MATLAB:validators:mustBeFinite');
         end
         function snvRetainsPopulationNormalizationAndFlatConvention(testCase)
-            old=warning('off','patworks:scatter:FlatSpectrum');
+            old=warning('off','patworks:preprocessing:FlatSpectrum');
             testCase.addTeardown(@() warning(old));
             step=patworks.preprocessing.SNV();
             [actual,fitted]=step.fitTransform([1 2 3;4 4 4]);

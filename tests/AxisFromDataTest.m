@@ -110,9 +110,9 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
         function suppliedAxisOfTheWrongLengthErrors(testCase)
             d = example();
             rangeStep = patworks.preprocessing.RangeSelector(Start=1050, XAxis=1000:10:1050);
-            testCase.verifyError(@() fit(rangeStep, d), 'patworks:selection:InvalidAxis');
+            testCase.verifyError(@() fit(rangeStep, d), 'patworks:preprocessing:InvalidAxis');
             peak = patworks.preprocessing.PeakNormalizer(Point=1050, XAxis=1000:10:1050);
-            testCase.verifyError(@() fit(peak, d), 'patworks:scale:AxisSize');
+            testCase.verifyError(@() fit(peak, d), 'patworks:preprocessing:AxisSize');
         end
 
         % ----------------------------------------------------- PeakNormalizer

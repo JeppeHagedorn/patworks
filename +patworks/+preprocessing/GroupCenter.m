@@ -57,7 +57,7 @@ classdef GroupCenter < patworks.Transformer
                 options.UnseenGroup (1,1) string {mustBeMember(options.UnseenGroup, ["error", "centroid"])} = "error"
             end
             if ismissing(options.MetadataField) || ~isvarname(options.MetadataField)
-                error('patworks:scale:InvalidMetadataField', ...
+                error('patworks:preprocessing:InvalidMetadataField', ...
                     'MetadataField must name a valid structure field.');
             end
             obj.Mode = options.Mode;
@@ -92,7 +92,7 @@ classdef GroupCenter < patworks.Transformer
             if obj.PooledScale
                 degrees = size(X, 1) - nGroups;
                 if degrees < 1
-                    error('patworks:scale:InsufficientRows', ...
+                    error('patworks:preprocessing:InsufficientRows', ...
                         'Pooled dispersion requires within-group replication.');
                 end
                 residual = X - obj.GroupMeans(codes, :);
@@ -102,7 +102,7 @@ classdef GroupCenter < patworks.Transformer
                 obj.Scale = ones(1, size(X, 2));
             end
             if any(~isfinite(obj.GroupMeans), 'all') || any(~isfinite(obj.Scale))
-                error('patworks:scale:NumericalRange', ...
+                error('patworks:preprocessing:NumericalRange', ...
                     'Group statistics exceed floating-point range.');
             end
         end
@@ -119,7 +119,7 @@ classdef GroupCenter < patworks.Transformer
     methods (Access = private)
         function [groups, codes, labels] = readLabels(obj, metadata, count)
             if ~isfield(metadata, obj.MetadataField)
-                error('patworks:scale:MissingGroupLabels', ...
+                error('patworks:preprocessing:MissingGroupLabels', ...
                     'Provide one known group ID per row in Metadata.%s.', obj.MetadataField);
             end
             supplied = metadata.(obj.MetadataField);
@@ -137,12 +137,12 @@ classdef GroupCenter < patworks.Transformer
             end
             [~, ~, labels] = obj.readLabels(metadata, count);
             if isstring(labels) ~= isstring(obj.GroupNames)
-                error('patworks:scale:GroupLabelType', ...
+                error('patworks:preprocessing:GroupLabelType', ...
                     'Use the fitted numeric or text group ID type.');
             end
             [known, locations] = ismember(labels, obj.GroupNames);
             if ~all(known) && obj.UnseenGroup == "error"
-                error('patworks:scale:UnseenGroup', ...
+                error('patworks:preprocessing:UnseenGroup', ...
                     'A sample belongs to a group absent from calibration.');
             end
             offset = repmat(obj.Centroid, count, 1);

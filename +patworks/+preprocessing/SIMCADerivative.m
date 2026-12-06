@@ -99,7 +99,7 @@ classdef SIMCADerivative < patworks.Transformer
         function obj = fitCore(obj, X)
             width = obj.ActualWindow;
             if size(X, 2) < width
-                error('patworks:derivative:WindowTooWide', ...
+                error('patworks:preprocessing:WindowTooWide', ...
                     'The derivative window exceeds the spectral width.');
             end
             half = (width - 1) / 2;

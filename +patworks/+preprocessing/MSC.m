@@ -64,7 +64,7 @@ classdef MSC < patworks.Transformer
             design = [obj.ReferenceSpectrum(:), ones(nFeatures, 1)];
             weightedDesign = design .* obj.FittedWeights(:);
             if rank(weightedDesign) < 2
-                error('patworks:scatter:SingularReference', ...
+                error('patworks:preprocessing:SingularReference', ...
                     'Weighted MSC reference must be nonconstant and have rank two.');
             end
             % Thin QR avoids squaring the condition number of a nearly constant reference.

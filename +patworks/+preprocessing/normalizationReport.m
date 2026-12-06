@@ -55,7 +55,7 @@ function [report, Y] = normalizationReport(fitted, X, options)
 
     limits = options.AbsDivisorLimits;
     if ~isfinite(limits(1)) || isnan(limits(2)) || limits(1) > limits(2)
-        error('patworks:scale:NormalizationLimits', ...
+        error('patworks:preprocessing:NormalizationLimits', ...
             'Use increasing absolute divisor limits [low high].');
     end
 
@@ -107,7 +107,7 @@ end
 function [fitted, X, meta] = resolveNormalizerStep(fitted, X, step, meta)
     if isa(fitted, 'patworks.Pipeline')
         if step < 1 || step > numel(fitted.Steps)
-            error('patworks:scale:NormalizationStep', ...
+            error('patworks:preprocessing:NormalizationStep', ...
                 'Select a normalization step by its one-based pipeline position.');
         end
         if step > 1
@@ -117,11 +117,11 @@ function [fitted, X, meta] = resolveNormalizerStep(fitted, X, step, meta)
         end
         fitted = fitted.Steps{step};
     elseif step ~= 0
-        error('patworks:scale:NormalizationStep', ...
+        error('patworks:preprocessing:NormalizationStep', ...
             'Step is only used with a fitted pipeline.');
     end
     if ~isscalar(fitted) || ~isa(fitted, 'patworks.Transformer')
-        error('patworks:scale:NormalizationMethod', ...
+        error('patworks:preprocessing:NormalizationMethod', ...
             'Select a transformer that divides each spectrum by a scalar.');
     end
     if ~fitted.IsFitted
@@ -136,7 +136,7 @@ function ids = resolveScanIds(ids, defaultRow)
         ids = string(ids);
     end
     if ~isvector(ids) || numel(ids) ~= numel(defaultRow)
-        error('patworks:scale:NormalizationIDs', ...
+        error('patworks:preprocessing:NormalizationIDs', ...
             'Provide one scan identifier per input row.');
     end
 end
@@ -193,7 +193,7 @@ function [axis, names, units] = bandMetadata(meta, fitted, width)
     end
     if ~isempty(fittedAxis)
         if ~isempty(axis) && ~isequal(axis, fittedAxis)
-            error('patworks:scale:NormalizationAxis', ...
+            error('patworks:preprocessing:NormalizationAxis', ...
                 'The supplied axis differs from the fitted axis.');
         end
         axis = fittedAxis;
@@ -201,7 +201,7 @@ function [axis, names, units] = bandMetadata(meta, fitted, width)
     if isfield(meta, 'FeatureNames') && ~isempty(meta.FeatureNames)
         names = reshape(string(meta.FeatureNames), 1, []);
         if numel(names) ~= width
-            error('patworks:scale:NormalizationAxis', ...
+            error('patworks:preprocessing:NormalizationAxis', ...
                 'Provide one feature name per input band.');
         end
     end

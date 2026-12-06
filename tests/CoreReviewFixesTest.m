@@ -115,7 +115,7 @@ classdef CoreReviewFixesTest < matlab.unittest.TestCase
 
             singleton = struct('XExternal', external, 'ExternalSampleIDs', (1:6).');
             fitted = testCase.verifyWarning(@() fit(patworks.preprocessing.EPO(), X, ...
-                [], Metadata=singleton), 'patworks:projection:SingletonGroups');
+                [], Metadata=singleton), 'patworks:preprocessing:SingletonGroups');
             testCase.verifySize(fitted.VExternal, [size(X, 2) 0]);
         end
 

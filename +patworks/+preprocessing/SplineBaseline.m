@@ -32,7 +32,7 @@ classdef SplineBaseline < patworks.Transformer
                 options.Indices {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = []
             end
             if ~isempty(options.Indices) && ~isvector(options.Indices)
-                error('patworks:baseline:InvalidIndices', ...
+                error('patworks:preprocessing:InvalidIndices', ...
                     'Indices must be a vector or empty.');
             end
             obj.SuppliedIndices = double(options.Indices(:).');
@@ -49,7 +49,7 @@ classdef SplineBaseline < patworks.Transformer
             end
             if numel(indices) < 2 || any(diff(indices) <= 0) || ...
                     indices(end) > size(X, 2)
-                error('patworks:baseline:InvalidIndices', ...
+                error('patworks:preprocessing:InvalidIndices', ...
                     'Need at least two increasing anchor indices within the spectrum.');
             end
             obj.Indices = indices;

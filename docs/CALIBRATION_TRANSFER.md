@@ -160,7 +160,7 @@ yHat = predict(epoModel, test2);
 - **EPO** centres the nuisance spectra (or, with `Metadata.ExternalSampleIDs`,
   one label per `XExternal` row, takes deviations from each group's mean,
   ignoring groups of one; when every group has one row it warns
-  `patworks:projection:SingletonGroups` and removes nothing) and removes their
+  `patworks:preprocessing:SingletonGroups` and removes nothing) and removes their
   first `NumComponents` directions (default 2) around the calibration mean.
   A constant offset between instruments is therefore not removed. Without
   `XExternal` it is the identity.
@@ -359,9 +359,9 @@ they assume column *j* is the same wavelength on both. Use
   learned subspace. DOP decomposes the uncentred differences between the new
   spectra and their virtual standards: their mean, a systematic offset
   between the conditions, is part of the removed subspace.
-- EPO and GLSW raise `patworks:projection:ExternalWidth` when the nuisance
+- EPO and GLSW raise `patworks:preprocessing:ExternalWidth` when the nuisance
   spectra have a different width from `X`. GLSW paired mode without
-  `XReference` raises `patworks:projection:PairedReferenceRequired`.
+  `XReference` raises `patworks:preprocessing:PairedReferenceRequired`.
 - di-PLS needs at least two spectra per domain and the same number of
   variables in both (`patworks:regression:TransferData`), and a separate
   target matrix as the third `fit` input (`patworks:regression:TransferTarget`).

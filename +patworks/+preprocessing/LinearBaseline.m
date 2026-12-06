@@ -18,7 +18,7 @@ classdef LinearBaseline < patworks.Transformer
     methods (Access = protected)
         function obj = fitCore(obj, X)
             if size(X, 2) < 2
-                error('patworks:baseline:TooFewFeatures', ...
+                error('patworks:preprocessing:TooFewFeatures', ...
                     'Endpoint correction requires at least two variables.');
             end
         end

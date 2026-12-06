@@ -288,8 +288,7 @@ def apply(hits, mapping, ambiguous, namespaces):
     selected = {}
     for old, new in mapping.items():
         areas = set(owners[old])
-        if namespaces is None or areas & namespaces or any(
-                h.ident == old and h.kind == "raise" and h.namespace in namespaces for h in hits):
+        if namespaces is None or areas & namespaces:
             selected[old] = new
     amb_selected = {}
     for old, news in ambiguous.items():

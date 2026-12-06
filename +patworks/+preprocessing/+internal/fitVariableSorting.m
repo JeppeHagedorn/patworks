@@ -33,7 +33,7 @@ function model = fitVariableSorting(X, settings)
     %   Variable sorting for normalization. J. Chemom. 34(2), e3164.
     [n, p] = size(X);
     if n < 2
-        error('patworks:scatter:VSNTooFewSamples', ...
+        error('patworks:preprocessing:VSNTooFewSamples', ...
             'VSN needs at least two calibration spectra to form couples.');
     end
     if isAuto(settings.NumParameters)
@@ -42,7 +42,7 @@ function model = fitVariableSorting(X, settings)
         orders = settings.NumParameters;
     end
     if p < max(2, max(orders))
-        error('patworks:scatter:VSNTooFewVariables', ...
+        error('patworks:preprocessing:VSNTooFewVariables', ...
             'VSN needs at least max(2,NumParameters) variables; received %d.', p);
     end
     if isAuto(settings.Tolerance)
@@ -87,7 +87,7 @@ function model = fitVariableSorting(X, settings)
     scores = [records.Score];
     [bestScore, selected] = max(scores);
     if ~(bestScore > -Inf)
-        error('patworks:scatter:VSNNoConsensus', ...
+        error('patworks:preprocessing:VSNNoConsensus', ...
             ['No spectrum couple produced a usable consensus. Check that the ' ...
              'spectra are not identical or rank deficient, or change Tolerance.']);
     end
@@ -199,7 +199,7 @@ function [design, projection] = weightedBaseline(weights, order)
 end
 
 function baselineSupportError(terms)
-    error('patworks:scatter:VSNBaselineSupport', ...
+    error('patworks:preprocessing:VSNBaselineSupport', ...
         'The learned weights do not support a %d-term polynomial baseline.', terms);
 end
 
@@ -254,7 +254,7 @@ function checkWorkspace(settings, jobs, automaticJobs, numCouples, numIterations
     planned = pairBytes + coupleBytes + candidateBytes + blockBytes + baselineBytes;
     limit = double(settings.MaxMemoryMB) * 2^20;
     if planned > limit
-        error('patworks:scatter:VSNMemoryLimit', ...
+        error('patworks:preprocessing:VSNMemoryLimit', ...
             ['The planned VSN workspace (%.3g MB) exceeds MaxMemoryMB (%.3g MB). ' ...
              'Reduce NumCouples, NumIterations or BatchSize, or raise MaxMemoryMB.'], ...
             planned / 2^20, double(settings.MaxMemoryMB));

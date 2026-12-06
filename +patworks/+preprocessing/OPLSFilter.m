@@ -63,7 +63,7 @@ classdef OPLSFilter < patworks.Transformer
             Y = patworks.decomposition.internal.response(X, Y);
             [nSamples, nFeatures] = size(X);
             if obj.NumComponents > min(nSamples - 1, nFeatures)
-                error('patworks:projection:TooManyComponents', ...
+                error('patworks:preprocessing:TooManyComponents', ...
                     'NumComponents cannot exceed min(number of samples minus one, variables).');
             end
             obj.MeanX = mean(X, 1);
@@ -72,7 +72,7 @@ classdef OPLSFilter < patworks.Transformer
             Yc = Y - obj.MeanY;
             total = sum(Xk.^2, 'all');
             if total == 0
-                error('patworks:projection:ZeroVariance', ...
+                error('patworks:preprocessing:ZeroVariance', ...
                     'X has zero variance after mean centering.');
             end
             obj.XWeights = zeros(nFeatures, obj.NumComponents);

@@ -51,7 +51,7 @@ classdef WhittakerFilter < patworks.Transformer
             end
             options = patworks.internal.deprecatedOption(options, "SolverType", "Solver", "patworks.preprocessing.WhittakerFilter", "banded");
             if ~isempty(options.Weights) && ~isvector(options.Weights)
-                error('patworks:InvalidWeights', 'Weights must be a vector.');
+                error('patworks:preprocessing:InvalidWeights', 'Weights must be a vector.');
             end
             obj.Lambda = double(options.Lambda);
             obj.SuppliedWeights = double(options.Weights(:).');
@@ -67,7 +67,7 @@ classdef WhittakerFilter < patworks.Transformer
             if isempty(obj.SuppliedWeights)
                 obj.Weights = ones(1, nFeatures);
             elseif numel(obj.SuppliedWeights) ~= nFeatures
-                error('patworks:InvalidWeights', ...
+                error('patworks:preprocessing:InvalidWeights', ...
                     'Weights must contain one value per feature.');
             else
                 obj.Weights = obj.SuppliedWeights;

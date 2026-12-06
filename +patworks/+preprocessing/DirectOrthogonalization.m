@@ -62,14 +62,14 @@ classdef DirectOrthogonalization < patworks.Transformer
             Yc = Y - obj.MeanY;
             total = sum(Xc.^2, 'all');
             if total == 0
-                error('patworks:projection:ZeroVariance', ...
+                error('patworks:preprocessing:ZeroVariance', ...
                     'X has zero variance after mean centering.');
             end
             coefficients = patworks.decomposition.internal.leastSquares(Yc, Xc);
             residual = Xc - Yc*coefficients;
             [~, ~, directions] = patworks.decomposition.internal.svdParts(residual);
             if obj.NumComponents > size(directions, 2)
-                error('patworks:projection:TooManyComponents', ...
+                error('patworks:preprocessing:TooManyComponents', ...
                     'NumComponents cannot exceed min(number of samples, variables).');
             end
             obj.XLoadingsOrth = directions(:, 1:obj.NumComponents);

@@ -95,7 +95,7 @@ classdef FeatureModeScaler < patworks.Transformer
                 shape = size(X, 2);
             end
             if prod(shape) ~= size(X, 2) || obj.Mode > numel(shape)
-                error('patworks:scale:InvalidFeatureShape', ...
+                error('patworks:preprocessing:InvalidFeatureShape', ...
                     'FeatureShape and Mode must agree with the spectral width.');
             end
             obj.FittedShape = shape;
@@ -108,7 +108,7 @@ classdef FeatureModeScaler < patworks.Transformer
                     obj.Scale = peak .* sqrt(mean((fibers ./ safePeak).^2, 2));
                 case "sample-std"
                     if size(fibers, 2) < 2
-                        error('patworks:scale:InsufficientRows', ...
+                        error('patworks:preprocessing:InsufficientRows', ...
                             'Each feature level needs at least two calibration entries.');
                     end
                     obj.Scale = std(fibers, 0, 2);
@@ -118,7 +118,7 @@ classdef FeatureModeScaler < patworks.Transformer
                     obj.Scale = ones(size(fibers, 1), 1);
             end
             if any(~isfinite(obj.Scale))
-                error('patworks:scale:NumericalRange', ...
+                error('patworks:preprocessing:NumericalRange', ...
                     'Feature mode scales exceed floating-point range.');
             end
             obj.Scale(obj.Scale == 0) = 1;

@@ -56,11 +56,11 @@ classdef ModifiedSincFilter < patworks.Transformer
             end
             options = patworks.internal.deprecatedOption(options, "Axis", "Dimension", "patworks.preprocessing.ModifiedSincFilter", 2);
             if mod(options.Window, 2) == 0
-                error('patworks:InvalidWindowLength', ...
+                error('patworks:preprocessing:InvalidWindowLength', ...
                     'Window must be odd for ModifiedSincFilter.');
             end
             if mod(options.N, 2) ~= 0
-                error('patworks:InvalidSincOrder', 'N must be an even integer.');
+                error('patworks:preprocessing:InvalidSincOrder', 'N must be an even integer.');
             end
             obj.Window = double(options.Window);
             obj.N = double(options.N);
@@ -103,7 +103,7 @@ classdef ModifiedSincFilter < patworks.Transformer
             kernel = 0.5 * (kernel + fliplr(kernel));
             normalization = sum(kernel);
             if ~isfinite(normalization) || abs(normalization) < 1e-15
-                error('patworks:KernelNormalization', ...
+                error('patworks:preprocessing:KernelNormalization', ...
                     'Kernel normalization failed; try different parameters.');
             end
             obj.Kernel = kernel / normalization;

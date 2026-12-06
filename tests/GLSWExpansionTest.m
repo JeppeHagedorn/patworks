@@ -89,12 +89,12 @@ classdef GLSWExpansionTest < matlab.unittest.TestCase
             step = patworks.preprocessing.GLSW(Mode="paired");
             testCase.verifyError(@() step.fit(ones(4,2), ...
                 Metadata=struct('XReference',ones(3,2))), ...
-                'patworks:projection:PairedReferenceSize');
+                'patworks:preprocessing:PairedReferenceSize');
         end
         function groupedModeRequiresIdentifiers(testCase)
             step = patworks.preprocessing.GLSW(Mode="grouped");
             testCase.verifyError(@() step.fit(ones(4,2)), ...
-                'patworks:projection:GroupIDsRequired');
+                'patworks:preprocessing:GroupIDsRequired');
         end
         function transformRejectsTheWrongSpectralWidth(testCase)
             fitted = fit(patworks.preprocessing.GLSW(), ...

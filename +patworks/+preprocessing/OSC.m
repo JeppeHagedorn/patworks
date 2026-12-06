@@ -145,7 +145,7 @@ classdef OSC < patworks.Transformer
                     current = candidate;
                 end
                 if ~converged
-                    warning('patworks:projection:Convergence', ...
+                    warning('patworks:preprocessing:Convergence', ...
                         '%s method did not converge after %d iterations.', ...
                         label, obj.MaxIterations);
                 end
@@ -184,14 +184,14 @@ classdef OSC < patworks.Transformer
             weights = directions(:, 1:count);
             weightNorms = sqrt(sum(weights.^2, 1));
             if any(abs(weightNorms) <= 1e-8)
-                error('patworks:projection:ZeroNorm', ...
+                error('patworks:preprocessing:ZeroNorm', ...
                     'Fearn method encountered a zero-norm weight vector.');
             end
             weights = weights ./ weightNorms;
             scores = X * weights;
             scoreGram = scores.' * scores;
             if any(abs(diag(scoreGram)) <= 1e-8)
-                error('patworks:projection:ZeroNorm', ...
+                error('patworks:preprocessing:ZeroNorm', ...
                     'Fearn method encountered a zero-norm score vector.');
             end
             loadings = X.' * scores * patworks.decomposition.internal.pseudoInverse(scoreGram);
@@ -244,7 +244,7 @@ end
 
 function requireNonzero(value, label)
     if abs(value) <= 1e-8
-        error('patworks:projection:ZeroNorm', ...
+        error('patworks:preprocessing:ZeroNorm', ...
             '%s has zero or near-zero norm.', label);
     end
 end

@@ -55,7 +55,7 @@ classdef CenteredVectorNormalizer < patworks.Transformer
             amplitude = max(abs(centered(:, obj.Indices)), [], 2);
             flat = (amplitude == 0);
             if nargout < 2 && any(flat) && obj.ZeroScale == "error"
-                error('patworks:scatter:ZeroNormalizationScale', ...
+                error('patworks:preprocessing:ZeroNormalizationScale', ...
                     'Selected spectral variables have zero centered energy.');
             end
             unit = amplitude;

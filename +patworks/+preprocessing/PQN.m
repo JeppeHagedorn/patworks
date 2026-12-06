@@ -93,7 +93,7 @@ classdef PQN < patworks.Transformer
             if obj.InitialNormalization == "l1"
                 norms = sum(abs(calibration(:, indices)), 2);
                 if any(~isfinite(norms) | norms <= 0)
-                    error('patworks:scale:InvalidPQNCalibration', ...
+                    error('patworks:preprocessing:InvalidPQNCalibration', ...
                         'Reference construction requires finite, positive L1 sums on the selected bands.');
                 end
                 calibration = calibration ./ norms;
@@ -102,7 +102,7 @@ classdef PQN < patworks.Transformer
             magnitude = abs(obj.Reference(indices));
             obj.UsableVariables = indices(magnitude > obj.RelativeTolerance * max(magnitude));
             if isempty(obj.UsableVariables)
-                error('patworks:scale:EmptyPQNReference', ...
+                error('patworks:preprocessing:EmptyPQNReference', ...
                     'No selected reference band exceeds the relative threshold.');
             end
         end
@@ -132,7 +132,7 @@ classdef PQN < patworks.Transformer
             k = obj.UsableVariables;
             factors = median(X(:, k) ./ obj.Reference(k), 2);
             if strict && any(~isfinite(factors) | factors <= 0)
-                error('patworks:scale:InvalidDilution', ...
+                error('patworks:preprocessing:InvalidDilution', ...
                     'Each spectrum needs a finite, positive median quotient on the selected reference bands.');
             end
         end

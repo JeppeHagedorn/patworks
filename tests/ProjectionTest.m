@@ -70,7 +70,7 @@ classdef ProjectionTest < matlab.unittest.TestCase
             template = makeProjection(varianceCase);
 
             testCase.verifyError(@() template.fit(ones(4, 3), (1:4).'), ...
-                'patworks:projection:ZeroVariance');
+                'patworks:preprocessing:ZeroVariance');
         end
 
         function directProjectionSupportsConstantResponse(testCase)
@@ -108,7 +108,7 @@ classdef ProjectionTest < matlab.unittest.TestCase
             template = patworks.preprocessing.DirectOrthogonalization(NumComponents=3);
 
             testCase.verifyError(@() template.fit([1 2 4; 3 4 9], [1; 2]), ...
-                'patworks:projection:TooManyComponents');
+                'patworks:preprocessing:TooManyComponents');
         end
 
         function oplsMatchesPublishedRetainedVariance(testCase)
@@ -128,7 +128,7 @@ classdef ProjectionTest < matlab.unittest.TestCase
             template = patworks.preprocessing.OPLSFilter(NumComponents=3);
 
             testCase.verifyError(@() template.fit([1 2; 3 4; 5 6], [1; 2; 3]), ...
-                'patworks:projection:TooManyComponents');
+                'patworks:preprocessing:TooManyComponents');
         end
 
         function oscRejectsZeroNormScores(testCase, oscMethod)
@@ -136,7 +136,7 @@ classdef ProjectionTest < matlab.unittest.TestCase
                 NumComponents=1, Method=oscMethod);
 
             testCase.verifyError(@() template.fit(zeros(6, 4), (1:6).'), ...
-                'patworks:projection:ZeroNorm');
+                'patworks:preprocessing:ZeroNorm');
         end
 
         function iterativeOscWarnsWhenIterationCapIsReached(testCase, iterativeMethod)
@@ -146,7 +146,7 @@ classdef ProjectionTest < matlab.unittest.TestCase
                 MaxIterations=1, Tolerance=0);
 
             testCase.verifyWarning(@() template.fit(X, Y(:, 1)), ...
-                'patworks:projection:Convergence');
+                'patworks:preprocessing:Convergence');
         end
 
         function fearnRecordsOneStepForEachComponent(testCase)
@@ -241,7 +241,7 @@ classdef ProjectionTest < matlab.unittest.TestCase
             template = patworks.preprocessing.EPO();
 
             testCase.verifyError(@() template.fit([1 2 3], Metadata=metadata), ...
-                'patworks:projection:SampleIDsSize');
+                'patworks:preprocessing:SampleIDsSize');
         end
 
         function epoRejectsIncompatibleExternalWidth(testCase)
@@ -249,7 +249,7 @@ classdef ProjectionTest < matlab.unittest.TestCase
             template = patworks.preprocessing.EPO();
 
             testCase.verifyError(@() template.fit([1 2 3], Metadata=metadata), ...
-                'patworks:projection:ExternalWidth');
+                'patworks:preprocessing:ExternalWidth');
         end
 
         function pipelineForwardsCalibrationResponses(testCase)

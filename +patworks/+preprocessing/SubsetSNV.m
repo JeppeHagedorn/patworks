@@ -47,7 +47,7 @@ classdef SubsetSNV < patworks.Transformer
             obj.Indices = patworks.preprocessing.internal.normalizationVariables( ...
                 obj.Variables, size(X, 2));
             if numel(obj.Indices) < 2
-                error('patworks:scatter:NormalizationVariables', ...
+                error('patworks:preprocessing:NormalizationVariables', ...
                     'Sample deviation requires at least two selected variables.');
             end
         end
@@ -62,7 +62,7 @@ classdef SubsetSNV < patworks.Transformer
             [spread, location] = std(X(:, obj.Indices), 0, 2);
             flat = spread == 0;
             if nargout < 2 && any(flat) && obj.ZeroScale == "error"
-                error('patworks:scatter:ZeroNormalizationScale', ...
+                error('patworks:preprocessing:ZeroNormalizationScale', ...
                     'Selected spectral variables have zero spread.');
             end
             divisor = spread;

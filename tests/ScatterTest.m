@@ -17,7 +17,7 @@ classdef ScatterTest < matlab.unittest.TestCase
             model = model.fit([1 2 3]);
 
             testCase.verifyWarning(@() model.transform([4 4 4]), ...
-                'patworks:scatter:FlatSpectrum');
+                'patworks:preprocessing:FlatSpectrum');
         end
 
         function mscReusesTrainingReference(testCase)
@@ -59,7 +59,7 @@ classdef ScatterTest < matlab.unittest.TestCase
                 Reference=[1 2]);
 
             testCase.verifyError(@() model.fit([1 2 3]), ...
-                'patworks:scatter:ReferenceSize');
+                'patworks:preprocessing:ReferenceSize');
         end
 
         function mscRejectsWrongWeightWidth(testCase)
@@ -67,7 +67,7 @@ classdef ScatterTest < matlab.unittest.TestCase
                 Weights=[1 2]);
 
             testCase.verifyError(@() model.fit([1 2 3]), ...
-                'patworks:scatter:WeightsSize');
+                'patworks:preprocessing:WeightsSize');
         end
 
         function mscRejectsSingularReference(testCase)
@@ -75,7 +75,7 @@ classdef ScatterTest < matlab.unittest.TestCase
                 Reference=[1 1 1]);
 
             testCase.verifyError(@() model.fit([1 2 3]), ...
-                'patworks:scatter:SingularReference');
+                'patworks:preprocessing:SingularReference');
         end
 
         function mscResolvesSmallFeaturesOnALargeBackground(testCase)
@@ -131,7 +131,7 @@ classdef ScatterTest < matlab.unittest.TestCase
                 Interferences=[1 2]);
 
             testCase.verifyError(@() model.fit([1 2 3]), ...
-                'patworks:scatter:InterferenceSize');
+                'patworks:preprocessing:InterferenceSize');
         end
 
         function fittedValuesDoNotMutateOriginal(testCase)

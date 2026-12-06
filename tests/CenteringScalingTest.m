@@ -63,7 +63,7 @@ classdef CenteringScalingTest < matlab.unittest.TestCase
 
         function oneCalibrationRowRespectsStatisticRequirements(t)
             t.verifyError(@() patworks.preprocessing.VastScaler(Scaling="sample-std").fit([2 4]), ...
-                'patworks:scale:InsufficientRows');
+                'patworks:preprocessing:InsufficientRows');
             model = patworks.preprocessing.VastScaler(Scaling="rms").fit([2 4]);
             t.verifyEqual(model.transform([4 8]),[1 1]);
         end
@@ -123,8 +123,8 @@ classdef CenteringScalingTest < matlab.unittest.TestCase
             Y = f.transform([7 13;4 1],Metadata=testMetadata);
             t.verifyEqual(Y,[1 1;2 -1]);
             t.verifyEqual(f.inverseTransform(Y,Metadata=testMetadata),[7 13;4 1]);
-            t.verifyError(@() f.transform([8 8],Metadata=struct('Batch',2)),'patworks:scale:UnseenGroup');
-            t.verifyError(@() f.transform([8 8]),'patworks:scale:MissingGroupLabels');
+            t.verifyError(@() f.transform([8 8],Metadata=struct('Batch',2)),'patworks:preprocessing:UnseenGroup');
+            t.verifyError(@() f.transform([8 8]),'patworks:preprocessing:MissingGroupLabels');
         end
 
         function unseenGroupCanUseAnExplicitCalibrationCentroid(t)
@@ -152,14 +152,14 @@ classdef CenteringScalingTest < matlab.unittest.TestCase
             X = [14 -10 6 8 18 90];
             t.verifyEqual(f.dilutionFactors(X),2);
             t.verifyEqual(f.transform(X),X/2);
-            t.verifyError(@() f.transform(-X),'patworks:scale:InvalidDilution');
+            t.verifyError(@() f.transform(-X),'patworks:preprocessing:InvalidDilution');
         end
 
         function pqnPreventsUndefinedCalibration(t)
             t.verifyError(@() patworks.preprocessing.PQN().fit([0 0;1 2]), ...
-                'patworks:scale:InvalidPQNCalibration');
+                'patworks:preprocessing:InvalidPQNCalibration');
             t.verifyError(@() patworks.preprocessing.PQN(InitialNormalization="none").fit(zeros(2)), ...
-                'patworks:scale:EmptyPQNReference');
+                'patworks:preprocessing:EmptyPQNReference');
         end
 
         function crossValidationFitsPqnOnlyOnTheTrainingFold(t)
@@ -208,7 +208,7 @@ classdef CenteringScalingTest < matlab.unittest.TestCase
             t.verifyEqual(model.fiberCenters(X(1,:)),2);
             t.verifyEqual(model.inverseTransform(model.transform(X),[2;5]),X);
             t.verifyError(@() patworks.preprocessing.FeatureModeScaler(FeatureShape=[2 2]).fit(X), ...
-                'patworks:scale:InvalidFeatureShape');
+                'patworks:preprocessing:InvalidFeatureShape');
         end
     end
 end

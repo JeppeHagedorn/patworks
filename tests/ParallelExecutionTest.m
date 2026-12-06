@@ -65,7 +65,7 @@ classdef ParallelExecutionTest < matlab.unittest.TestCase
             transformer = fit(patworks.preprocessing.RNV(NJobs=6),ones(8,20));
 
             testCase.verifyWarning(@() transformer.transform(ones(8,20)), ...
-                'patworks:scatter:ZeroRobustSpread');
+                'patworks:preprocessing:ZeroRobustSpread');
         end
     end
 

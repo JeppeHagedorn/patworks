@@ -34,7 +34,7 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
             model = patworks.preprocessing.RNV(Percentile=0);
 
             testCase.verifyWarning(@() model.fitTransform([1 2 3]), ...
-                'patworks:scatter:ZeroRobustSpread');
+                'patworks:preprocessing:ZeroRobustSpread');
         end
 
         function robustStatisticsComeFromEachTransformedRow(testCase)
@@ -130,21 +130,21 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
             model = patworks.preprocessing.BandNormalizer(End=-1);
 
             testCase.verifyWarning(@() model.fitTransform([0 0 10]), ...
-                'patworks:scale:ZeroBandFactor');
+                'patworks:preprocessing:ZeroBandFactor');
         end
 
         function areaRequiresAnAxis(testCase)
             model = patworks.preprocessing.BandNormalizer(Aggregation="area");
 
             testCase.verifyError(@() model.fit([1 2 3]), ...
-                'patworks:scale:AreaRequiresAxis');
+                'patworks:preprocessing:AreaRequiresAxis');
         end
 
         function rejectsAReversedExclusiveInterval(testCase)
             model = patworks.preprocessing.BandNormalizer(Start=3,End=2);
 
             testCase.verifyError(@() model.fit([1 2 3]), ...
-                'patworks:scale:InvalidBand');
+                'patworks:preprocessing:InvalidBand');
         end
 
         function bandFactorsAreRecalculatedForFutureRows(testCase)

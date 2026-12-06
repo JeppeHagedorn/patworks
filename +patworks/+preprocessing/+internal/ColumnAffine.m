@@ -29,7 +29,7 @@ classdef (Abstract) ColumnAffine < patworks.Transformer
                 unitMask = (scale == 0);
             end
             if any(~isfinite(center)) || any(~isfinite(scale))
-                error('patworks:scale:NumericalRange', ...
+                error('patworks:preprocessing:NumericalRange', ...
                     'Fitted column statistics exceed floating-point range. Rescale the input units.');
             end
             obj.CenterValues = center;

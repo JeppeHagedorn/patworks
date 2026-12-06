@@ -36,7 +36,7 @@ classdef ReferenceBaseline < patworks.Transformer
     %       the axis raises patworks:preprocessing:OutsideAxis (End=-1 is an
     %       axis value there, not "the last variable"). A reference that is
     %       zero up to round-off over the region raises
-    %       patworks:baseline:ZeroReferenceNorm.
+    %       patworks:preprocessing:ZeroReferenceNorm.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -72,16 +72,16 @@ classdef ReferenceBaseline < patworks.Transformer
                 options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
             end
             if ~isempty(options.Reference) && ~isvector(options.Reference)
-                error('patworks:baseline:InvalidReference', ...
+                error('patworks:preprocessing:InvalidReference', ...
                     'Reference must be a vector or empty.');
             end
             if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:baseline:InvalidAxis', ...
+                error('patworks:preprocessing:InvalidAxis', ...
                     'XAxis must be a vector or empty.');
             end
             if (~isempty(options.Start) && ~isscalar(options.Start)) || ...
                     (~isempty(options.End) && ~isscalar(options.End))
-                error('patworks:baseline:InvalidInterval', ...
+                error('patworks:preprocessing:InvalidInterval', ...
                     'Start and End must be scalar indices or coordinates.');
             end
             obj.Reference = double(options.Reference(:).');
@@ -97,7 +97,7 @@ classdef ReferenceBaseline < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             if ~isempty(obj.Reference) && numel(obj.Reference) ~= nFeatures
-                error('patworks:baseline:ReferenceSize', ...
+                error('patworks:preprocessing:ReferenceSize', ...
                     'Reference must contain one value per spectral variable.');
             end
             obj.StartIndex = [];
@@ -108,13 +108,13 @@ classdef ReferenceBaseline < patworks.Transformer
 
             if obj.ScaleReference
                 [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                    obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
+                    obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:preprocessing:InvalidAxis", ...
                     [obj.Start(:); obj.End(:)]);
                 obj.FittedAxis = coordinates;
                 if useAxis
                     % Inclusive value interval, either order, either axis direction.
                     obj.ScalingIndices = patworks.preprocessing.internal.axisInterval( ...
-                        coordinates, obj.Start, obj.End, "patworks:baseline:InvalidInterval");
+                        coordinates, obj.Start, obj.End, "patworks:preprocessing:InvalidInterval");
                     obj.StartIndex = obj.ScalingIndices(1);
                     obj.EndIndex = obj.ScalingIndices(end) + 1;
                 else
@@ -142,7 +142,7 @@ classdef ReferenceBaseline < patworks.Transformer
             denominator = referenceCut * referenceCut.';
             % Zero up to round-off relative to the reference's own scale.
             if sqrt(denominator) <= numel(referenceCut) * eps(max(abs(obj.Reference)))
-                error('patworks:baseline:ZeroReferenceNorm', ...
+                error('patworks:preprocessing:ZeroReferenceNorm', ...
                     'Reference has zero or near-zero norm in the scaling interval.');
             end
             factors = (X(:, obj.ScalingIndices) * referenceCut.') / denominator;
@@ -158,7 +158,7 @@ function [first, last] = resolveScalingInterval(startVal, endVal, nFeatures)
         first = 1;
     else
         if startVal < 1 || fix(startVal) ~= startVal
-            error('patworks:baseline:InvalidInterval', ...
+            error('patworks:preprocessing:InvalidInterval', ...
                 'Start must be a positive integer index.');
         end
         first = startVal;
@@ -167,13 +167,13 @@ function [first, last] = resolveScalingInterval(startVal, endVal, nFeatures)
         last = nFeatures + 1;
     else
         if fix(endVal) ~= endVal
-            error('patworks:baseline:InvalidInterval', ...
+            error('patworks:preprocessing:InvalidInterval', ...
                 'End must be an integer index.');
         end
         last = endVal;
     end
     if first >= last
-        error('patworks:baseline:InvalidInterval', ...
+        error('patworks:preprocessing:InvalidInterval', ...
             'The scaling start must precede the exclusive end.');
     end
 end

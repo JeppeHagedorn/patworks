@@ -54,7 +54,7 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
         function obj = fitCore(obj, X)
             [n, p] = size(X);
             if n < 2
-                error('patworks:scale:InsufficientRows', ...
+                error('patworks:preprocessing:InsufficientRows', ...
                     'Block scaling needs at least two calibration rows.');
             end
             codes = ones(p, 1);

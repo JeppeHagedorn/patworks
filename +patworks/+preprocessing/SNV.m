@@ -31,7 +31,7 @@ classdef SNV < patworks.Transformer
         function [Y, d] = normalizeRows(~, X)
             [rowSpread, rowMean] = std(X, 1, 2);
             if nargout < 2 && any(rowSpread == 0)
-                warning('patworks:scatter:FlatSpectrum', ...
+                warning('patworks:preprocessing:FlatSpectrum', ...
                     'Standard deviation is zero in SNV; flat spectra yield NaNs.');
             end
             Y = (X - rowMean) ./ rowSpread;

@@ -24,8 +24,8 @@ classdef SpectralPreprocessing013Test < matlab.unittest.TestCase
             t.verifyEqual(Z,[0 0 0 .25 0 0 0]);
             t.verifyEqual(find(d.Replaced),[1 7]);
             t.verifyEqual(f.transform(zeros(1,7)),zeros(1,7));
-            t.verifyError(@()patworks.preprocessing.HampelFilter(Window=4),'patworks:smooth:HampelWindow');
-            t.verifyError(@()fit(patworks.preprocessing.HampelFilter(Window=9),X),'patworks:smooth:HampelWindow');
+            t.verifyError(@()patworks.preprocessing.HampelFilter(Window=4),'patworks:preprocessing:HampelWindow');
+            t.verifyError(@()fit(patworks.preprocessing.HampelFilter(Window=9),X),'patworks:preprocessing:HampelWindow');
         end
 
         function medianAbsoluteDeviationUsesEachWindowMedian(t)

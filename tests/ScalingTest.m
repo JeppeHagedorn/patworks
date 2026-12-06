@@ -60,7 +60,7 @@ classdef ScalingTest < matlab.unittest.TestCase
             model = patworks.preprocessing.ParetoScaler();
 
             testCase.verifyWarning(@() model.fit([1 2; 1 4]), ...
-                'patworks:scale:ConstantFeatures');
+                'patworks:preprocessing:ConstantFeatures');
         end
 
         function paretoInverseRequiresFit(testCase)
@@ -133,14 +133,14 @@ classdef ScalingTest < matlab.unittest.TestCase
             model = patworks.preprocessing.PeakNormalizer(Point=4);
 
             testCase.verifyError(@() model.fit([1 2 3]), ...
-                'patworks:scale:PointOutOfRange');
+                'patworks:preprocessing:PointOutOfRange');
         end
 
         function pointRejectsWrongAxisWidth(testCase)
             model = patworks.preprocessing.PeakNormalizer(XAxis=[100 110]);
 
             testCase.verifyError(@() model.fit([1 2 3]), ...
-                'patworks:scale:AxisSize');
+                'patworks:preprocessing:AxisSize');
         end
     end
 end

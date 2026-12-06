@@ -61,13 +61,13 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
                 options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite} = []
             end
             if ~isempty(options.Start) && ~isscalar(options.Start)
-                error('patworks:selection:InvalidRange','Start must be scalar.');
+                error('patworks:preprocessing:InvalidRange','Start must be scalar.');
             end
             if ~isempty(options.End) && ~isscalar(options.End)
-                error('patworks:selection:InvalidRange','End must be scalar.');
+                error('patworks:preprocessing:InvalidRange','End must be scalar.');
             end
             if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:selection:InvalidAxis','XAxis must be a vector.');
+                error('patworks:preprocessing:InvalidAxis','XAxis must be a vector.');
             end
             obj.Start = double(options.Start);
             obj.End = double(options.End);
@@ -91,12 +91,12 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
         function obj = fitWithContextCore(obj,X,~,metadata)
             count = size(X,2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.PositionUnits, obj.XAxis, metadata, count, "patworks:selection:InvalidAxis", ...
+                obj.PositionUnits, obj.XAxis, metadata, count, "patworks:preprocessing:InvalidAxis", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if useAxis
                 kept = patworks.preprocessing.internal.axisInterval( ...
-                    coordinates, obj.Start, obj.End, "patworks:selection:InvalidRange");
+                    coordinates, obj.Start, obj.End, "patworks:preprocessing:InvalidRange");
                 mask = false(1,count);
                 mask(kept) = true;
                 obj = obj.setMask(mask);
@@ -106,7 +106,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
                 first = 1;
             else
                 if obj.Start < 1 || fix(obj.Start) ~= obj.Start
-                    error('patworks:selection:InvalidRange', ...
+                    error('patworks:preprocessing:InvalidRange', ...
                         'Start must be a positive integer index.');
                 end
                 first = obj.Start;
@@ -115,7 +115,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
                 last = count+1;
             else
                 if fix(obj.End) ~= obj.End
-                    error('patworks:selection:InvalidRange', ...
+                    error('patworks:preprocessing:InvalidRange', ...
                         'End must be an integer index.');
                 end
                 last = obj.End;

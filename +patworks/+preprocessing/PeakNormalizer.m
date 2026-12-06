@@ -28,7 +28,7 @@ classdef PeakNormalizer < patworks.Transformer
     %       Point=300 on a 400-2250 nm axis is caught, not clamped).
     %       A value at Point that is zero up to round-off relative to the
     %       spectrum (|x_P| <= p*eps(max|x|)) leaves that spectrum unscaled,
-    %       with warning patworks:scale:ZeroPeakFactor, instead of Inf/NaN.
+    %       with warning patworks:preprocessing:ZeroPeakFactor, instead of Inf/NaN.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -54,10 +54,10 @@ classdef PeakNormalizer < patworks.Transformer
                 options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
             end
             if ~isempty(options.Point) && ~isscalar(options.Point)
-                error('patworks:scale:PointOutOfRange', 'Point must be scalar.');
+                error('patworks:preprocessing:PointOutOfRange', 'Point must be scalar.');
             end
             if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:scale:AxisSize', ...
+                error('patworks:preprocessing:AxisSize', ...
                     'XAxis must be a vector or empty.');
             end
             obj.Point = double(options.Point);
@@ -70,7 +70,7 @@ classdef PeakNormalizer < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize", obj.Point);
+                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:preprocessing:AxisSize", obj.Point);
             obj.FittedAxis = coordinates;
             if isempty(obj.Point)
                 obj.PointIndex = 1;
@@ -79,7 +79,7 @@ classdef PeakNormalizer < patworks.Transformer
                     coordinates, obj.Point, "Point");
             else
                 if obj.Point < 1 || fix(obj.Point) ~= obj.Point || obj.Point > nFeatures
-                    error('patworks:scale:PointOutOfRange', ...
+                    error('patworks:preprocessing:PointOutOfRange', ...
                         'Point must be a one-based index within the spectral width.');
                 end
                 obj.PointIndex = obj.Point;
@@ -97,7 +97,7 @@ classdef PeakNormalizer < patworks.Transformer
             factor = raw;
             zero = patworks.preprocessing.internal.nearZeroFactor(factor, X);
             if any(zero) && nargout < 2
-                warning('patworks:scale:ZeroPeakFactor', ...
+                warning('patworks:preprocessing:ZeroPeakFactor', ...
                     'The value at Point is zero for %d spectra; no scaling.', nnz(zero));
             end
             factor(zero) = 1;

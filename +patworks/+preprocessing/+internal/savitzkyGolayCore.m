@@ -4,7 +4,7 @@ function Y = savitzkyGolayCore(X, windowLength, polyorder, deriv, mode, shortInt
     halfWindow = floor(windowLength / 2);
     if mode == "interp" && nFeatures < windowLength
         if ~shortInterp
-            error('patworks:WindowTooLong', ...
+            error('patworks:preprocessing:WindowTooLong', ...
                 'Window cannot exceed the feature count in interp mode.');
         end
         mode = "nearest";

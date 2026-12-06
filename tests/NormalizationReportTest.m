@@ -74,7 +74,7 @@ classdef NormalizationReportTest < matlab.unittest.TestCase
             t.verifyEqual(r.Scans.Divisor,[3;NaN]);
             t.verifyEqual(Y(1,:),X(1,:)/3);
             t.verifyTrue(all(isnan(Y(2,:))));
-            t.verifyError(@()f.transform(X),'patworks:scale:InvalidDilution');
+            t.verifyError(@()f.transform(X),'patworks:preprocessing:InvalidDilution');
         end
         function flatPolicyAndPoissonFallbackRemainDistinct(t)
             X = [0 0 0;1 2 4];
@@ -121,13 +121,13 @@ classdef NormalizationReportTest < matlab.unittest.TestCase
         function rejectsAmbiguousLabelsAndMethods(t)
             X = [1 2 3]; f = fit(patworks.preprocessing.PeakNormalizer(XAxis=[10 20 30],Point=20),X);
             t.verifyError(@()patworks.preprocessing.normalizationReport(f,X, ...
-                Metadata=struct('XAxis',[11 20 30])),'patworks:scale:NormalizationAxis');
+                Metadata=struct('XAxis',[11 20 30])),'patworks:preprocessing:NormalizationAxis');
             t.verifyError(@()patworks.preprocessing.normalizationReport(f,X,ScanIDs=[1 2]), ...
-                'patworks:scale:NormalizationIDs');
+                'patworks:preprocessing:NormalizationIDs');
             t.verifyError(@()patworks.preprocessing.normalizationReport(f,X,AbsDivisorLimits=[2 1]), ...
-                'patworks:scale:NormalizationLimits');
+                'patworks:preprocessing:NormalizationLimits');
             t.verifyError(@()patworks.preprocessing.normalizationReport(fit(patworks.preprocessing.StandardScaler(),X),X), ...
-                'patworks:scale:NormalizationMethod');
+                'patworks:preprocessing:NormalizationMethod');
         end
     end
 end

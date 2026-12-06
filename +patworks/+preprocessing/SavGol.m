@@ -54,11 +54,11 @@ classdef SavGol < patworks.Transformer
             end
             options = patworks.internal.deprecatedOption(options, "Axis", "Dimension", "patworks.preprocessing.SavGol", 2);
             if options.Derivative == 0 && mod(options.Window, 2) == 0
-                error('patworks:InvalidWindowLength', ...
+                error('patworks:preprocessing:InvalidWindowLength', ...
                     'Window must be odd when Derivative is 0.');
             end
             if options.PolyOrder >= options.Window
-                error('patworks:InvalidPolynomialOrder', ...
+                error('patworks:preprocessing:InvalidPolynomialOrder', ...
                     'PolyOrder must be less than Window.');
             end
             obj.Window = double(options.Window);
