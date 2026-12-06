@@ -790,6 +790,18 @@ function [flagged, sentence] = excessOutside(k, n, confidence)
         tail = betainc(p, k, n - k + 1);   % P(X >= k), base MATLAB
     end
     flagged = tail < 0.01;
+    if n == 1
+        % One sample: say where it is, not "0 of 1 test samples".
+        limits = percentText(confidence) + " T² and Q limits set on the calibration data";
+        if k == 0
+            sentence = "The one test sample is inside the " + limits + ".";
+        else
+            sentence = "The one test sample is outside one of the " + limits + ...
+                "; a single sample does so by chance with probability " + ...
+                string(sprintf('%.2g', p)) + ". It is listed under Diagnostics.";
+        end
+        return
+    end
     sentence = k + " of " + n + " test samples " + isAre(k) + " outside the " + ...
         percentText(confidence) + " T² or Q limits set on the calibration data; about " + ...
         string(sprintf('%.3g', 100 * p)) + " % (" + string(sprintf('%.2g', n * p)) + ...
