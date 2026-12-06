@@ -5,7 +5,7 @@ function steps = stepGrid(constructor, varargin)
     %   values and returns the unfitted steps in a 1-by-M cell. Use it to fill
     %   a stage of screenPLS, e.g. all Savitzky-Golay windows and derivative
     %   orders; add [] to the stage to also try "no step":
-    %       [{[]}, stepGrid(@patworks.preprocessing.SavGol, Window=5:2:25, Derivative=[1 2])]
+    %       [{[]}, stepGrid(@patworks.preprocessing.SavGol, Window=5:2:25, PolyOrder=2, Derivative=[1 2])]
     %   For gridSearch settings structs use parameterGrid instead.
     %
     %   Inputs:
