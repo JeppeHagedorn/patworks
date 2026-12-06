@@ -59,7 +59,7 @@ classdef PACLS
     %       Each added shape must be distinguishable from the pure spectra; an
     %       interferent shaped like an analyte raises IllConditionedSpectra.
     %       Fit residual shapes inside each calibration fold.
-    %       Guide: docs/MIXTURE_SELECTIVITY.md.
+    %       Guide: docs/MODELS.md (calibration-free and minimal-calibration methods).
     %
     %   Reference:
     %       Haaland, D. M. and Melgaard, D. K. (2000). New prediction-augmented

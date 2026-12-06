@@ -54,7 +54,7 @@ classdef CLS
     %       library; inspect QResiduals. A pseudo-component (a premix of fixed
     %       composition measured as one spectrum) is entered as one row.
     %       NNLS uses a native Lawson-Hanson (1974) / Bro-De Jong (1997) solver.
-    %       Guide: docs/MIXTURE_SELECTIVITY.md.
+    %       Guide: docs/MODELS.md (calibration-free and minimal-calibration methods).
     %
     %   References:
     %       Muteki, K. et al. (2013). Mixture component prediction using
