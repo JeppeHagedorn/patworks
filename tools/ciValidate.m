@@ -182,6 +182,11 @@ function output = incompleteDetails(results,availability,suite)
         'Diagnostic',""),1,numel(indices));
     for index=1:numel(indices)
         result = results(indices(index)); name = string(result.Name);
+        diagnostic = "";
+        if isfield(result.Details,'DiagnosticRecord')
+            records = result.Details.DiagnosticRecord;
+            diagnostic = strjoin(string({records.Report}),newline);
+        end
         reason = "";
         if ~result.Failed
             if ~ispc && ismember(name,windowsNames)
@@ -192,17 +197,13 @@ function output = incompleteDetails(results,availability,suite)
                     "ParallelNestedValidationTest/","ParallelImputedCrossValidationTest/", ...
                     "ParallelResamplingTest/","ParallelCVSafetyTest/"])) && ~availability.PCT
                 reason = "Parallel Computing Toolbox is not callable/licensed.";
-            elseif startsWith(name,["MatlabEstimatorTest/","ExplainSVMTest/", ...
+            elseif ~availability.Statistics && (startsWith(name,["MatlabEstimatorTest/","ExplainSVMTest/", ...
                     "ExplainMathWorksTest/","DOEDesignTest/","DOEBudgetBoundaryTest/", ...
-                    "ParallelSVMSearchTest/"]) && ~availability.Statistics
+                    "ParallelSVMSearchTest/"]) || ...
+                    contains(diagnostic,"Statistics and Machine Learning Toolbox"))
+                % Any test that skipped by assumption because Statistics is missing.
                 reason = "Statistics and Machine Learning Toolbox is not callable/licensed.";
-
             end
-        end
-        diagnostic = "";
-        if isfield(result.Details,'DiagnosticRecord')
-            records = result.Details.DiagnosticRecord;
-            diagnostic = strjoin(string({records.Report}),newline);
         end
         output(index) = struct('Name',name,'ExpectedOptional',reason~="", ...
             'Reason',reason,'Diagnostic',diagnostic);
