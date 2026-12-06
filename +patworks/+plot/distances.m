@@ -26,7 +26,7 @@ function h = distances(model, data, options)
     %       QLimitMethod - "jackson-mudholkar" (default), "chi-square" or "percentile"
     %       ColorBy     - response name, Samples column, "role" or vector
     %       NumLabels   - label this many samples above the limit (default 5)
-    %       Response    - response for Cook's distance (default 1)
+    %       Response    - response for Cook's distance, by column or name (default 1)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per bar (SampleID, RowNumber, Value, OutsideLimit,
@@ -55,7 +55,7 @@ function h = distances(model, data, options)
             ["jackson-mudholkar","chi-square","percentile"])} = "jackson-mudholkar"
         options.ColorBy = []
         options.NumLabels (1,1) double {mustBeInteger, mustBeNonnegative} = 5
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
@@ -70,7 +70,7 @@ function h = distances(model, data, options)
     switch options.Statistic
         case "cooks"
             [d, rows] = calibrationRows(d, options.Calibration);
-            r = options.Response;
+            r = patworks.plot.internal.responseIndex(options.Response, d);
             if d.NumResponses < r || any(~isfinite(d.Y(:, r)))
                 error('patworks:plot:NoReference', ...
                     'Cook''s distance needs the calibration reference values of response %d.', r);

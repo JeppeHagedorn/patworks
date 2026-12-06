@@ -21,7 +21,7 @@ function h = residuals(model, data, options)
     %                    (bias = mean residual, SD about the bias), with a
     %                    grey line at the bias (default false)
     %       ColorBy    - response name, Samples column, "role" or vector
-    %       Response   - which response (default 1)
+    %       Response   - which response, by column or name (default 1)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample (SampleID, RowNumber, X, Reference,
@@ -53,7 +53,7 @@ function h = residuals(model, data, options)
         options.TimeColumn (1,1) string = missing
         options.Limits (1,1) logical = false
         options.ColorBy = []
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.Title (1,1) string = "Residuals"
         options.Subtitle (1,1) string = missing
         options.Parent = []
@@ -61,7 +61,7 @@ function h = residuals(model, data, options)
     end
     options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data);
-    r = options.Response;
+    r = patworks.plot.internal.responseIndex(options.Response, d);
     if d.NumResponses < r
         error('patworks:plot:NoReference', 'The data have no reference values for response %d.', r);
     end

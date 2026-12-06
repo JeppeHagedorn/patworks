@@ -15,7 +15,7 @@ function h = blandAltman(model, data, options)
     %
     %   Options:
     %       ColorBy  - response name, Samples column, "role" or vector
-    %       Response - which response (default 1)
+    %       Response - which response, by column or name (default 1)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample (SampleID, Reference, Predicted, Mean,
@@ -37,7 +37,7 @@ function h = blandAltman(model, data, options)
         model
         data
         options.ColorBy = []
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.Title (1,1) string = "Bland-Altman agreement"
         options.Subtitle (1,1) string = missing
         options.Parent = []
@@ -45,7 +45,7 @@ function h = blandAltman(model, data, options)
     end
     options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data);
-    r = options.Response;
+    r = patworks.plot.internal.responseIndex(options.Response, d);
     if d.NumResponses < r
         error('patworks:plot:NoReference', 'The data have no reference values for response %d.', r);
     end

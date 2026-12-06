@@ -14,7 +14,7 @@ function h = innerRelation(model, data, options)
     %       Component - which LV (default 1)
     %       Response  - for a single-response model (PLS1) and data with
     %                   several responses: which response the model predicts
-    %                   (default 1). A multi-response model uses all of D's
+    %                   (default 1; a column or a name). A multi-response model uses all of D's
     %                   responses, which must match its count.
     %       ColorBy   - response name, Samples column, "role" or vector
     %       Title, Subtitle, Parent, Visible
@@ -35,7 +35,7 @@ function h = innerRelation(model, data, options)
         model
         data
         options.Component (1,1) double {mustBeInteger, mustBePositive} = 1
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.ColorBy = []
         options.Title (1,1) string = "Inner relation"
         options.Subtitle (1,1) string = missing
@@ -45,6 +45,7 @@ function h = innerRelation(model, data, options)
     options.Visible = patworks.internal.onOff(options.Visible);
     [modelText, estimator] = patworks.plot.internal.describeModel(model);
     d = patworks.plot.internal.asData(data);
+    options.Response = patworks.plot.internal.responseIndex(options.Response, d);
     if d.NumResponses == 0
         error('patworks:plot:NoReference', 'The data need reference values (Y) for Y scores.');
     end
