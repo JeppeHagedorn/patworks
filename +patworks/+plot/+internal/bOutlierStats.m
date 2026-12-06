@@ -3,7 +3,10 @@ function stats = bOutlierStats(model, d, reference, confidence, qMethod)
     %   Uses patworks.outliers.HotellingT2 (F-based limit) and
     %   patworks.outliers.QResiduals (Jackson-Mudholkar by default), both
     %   calibrated on REFERENCE without refitting MODEL. MODEL is a fitted
-    %   PCA, PLS or pipeline ending in one.
+    %   PCA, PLS or pipeline ending in one. T2Limit is the HotellingT2
+    %   PredictionLimit (exact for samples not used to fit the model);
+    %   T2CalibrationLimit the CalibrationLimit (exact for the calibration
+    %   samples themselves).
     arguments
         model
         d (1,1) patworks.SpectralData
@@ -24,12 +27,13 @@ function stats = bOutlierStats(model, d, reference, confidence, qMethod)
     stats = struct();
     stats.T2 = t2.predictResiduals(d.X, [], Metadata=d.metadata());
     stats.Q = q.predictResiduals(d.X, [], Metadata=d.metadata());
-    stats.T2Limit = t2.CriticalValue;
+    stats.T2Limit = t2.PredictionLimit;
+    stats.T2CalibrationLimit = t2.CalibrationLimit;
     stats.QLimit = q.CriticalValue;
     stats.NumComponents = t2.NumComponents;
     stats.Confidence = confidence;
     stats.QMethod = qMethod;
-    stats.T2Method = "F distribution";
+    stats.T2Method = "F distribution, new-sample form A(n²-1)/(n(n-A))·F";
     if kind == "pca"
         stats.ComponentWord = "PC";
     else

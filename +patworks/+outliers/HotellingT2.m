@@ -19,8 +19,16 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
     %       Confidence - confidence level of the limit, in (0,1) (0.95)
     %
     %   Properties (after fit):
-    %       CriticalValue - the T² limit, A*(N-1)/(N-A)*F(Confidence; A, N-A)
-    %                       for A components and N calibration samples
+    %       CriticalValue    - the conventional limit A*(N-1)/(N-A)*F(Confidence;
+    %                          A, N-A), used by predict (unchanged for
+    %                          compatibility with reference implementations)
+    %       PredictionLimit  - exact limit for a new sample, independent of the
+    %                          calibration: A*(N^2-1)/(N*(N-A))*F(Confidence;
+    %                          A, N-A) (Jackson 1991; Nomikos & MacGregor 1995)
+    %       CalibrationLimit - exact limit for a calibration sample (one of the
+    %                          N that set the scores): (N-1)^2/N *
+    %                          Beta(Confidence; A/2, (N-A-1)/2) (Tracy, Young &
+    %                          Mason 1992)
     %       NumComponents, NumSamples, Estimator, Preprocessing, IsFitted
     %
     %   Methods: predict (1 / -1 labels), predictResiduals and scoreSamples
@@ -28,10 +36,14 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
     %   a matrix; Metadata=M passes pipeline metadata.
     %
     %   Notes:
-    %       The limit depends only on A and N; fit does not change the model.
+    %       The limits depend only on A and N; fit does not change the model.
     %       PCA divides by score variances with an N-1 divisor, PLS by the
     %       calibration score variances with an N divisor; models with
     %       correlated scores (ScoreWhitening) use their whitening matrix.
+    %       PredictionLimit and CalibrationLimit are scaled by the same
+    %       divisor (N/(N-1) for PLS), so about 1 - Confidence of the samples
+    %       from the calibration population exceed them; CriticalValue is
+    %       not scaled.
     %       Guide: docs/DIAGNOSTICS.md.
     %
     %   Example:
@@ -45,6 +57,11 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
     %
     %   See also patworks.outliers.QResiduals, patworks.outliers.DModX,
     %   patworks.plot.outlierMap, patworks.plot.distances
+
+    properties (SetAccess = protected)
+        PredictionLimit = NaN % Exact T² limit for a new sample
+        CalibrationLimit = NaN % Exact T² limit for a calibration sample
+    end
 
     methods
         function obj = HotellingT2(model, options)
@@ -65,6 +82,29 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
                 obj.Confidence, obj.NumComponents, dofResidual);
             obj.CriticalValue = quantile * obj.NumComponents * ...
                 (obj.NumSamples - 1) / dofResidual;
+            n = obj.NumSamples;
+            A = obj.NumComponents;
+            scale = obj.divisorScale();
+            obj.PredictionLimit = scale * quantile * A * (n^2 - 1) / (n * dofResidual);
+            obj.CalibrationLimit = NaN;
+            if n - A - 1 > 0
+                obj.CalibrationLimit = scale * (n - 1)^2 / n * ...
+                    betaincinv(obj.Confidence, A / 2, (n - A - 1) / 2);
+            end
+        end
+
+        function scale = divisorScale(obj)
+            % T² here = scale * T² with N-1 score variances (the limits' convention).
+            estimator = obj.Estimator;
+            n = obj.NumSamples;
+            if isprop(estimator, 'ScoreWhitening') && ~isempty(estimator.ScoreWhitening)
+                used = diag(estimator.ScoreCovariance).';
+                scale = mean(var(double(estimator.XScores), 0, 1) ./ used);
+            elseif patworks.outliers.internal.modelKind(estimator) == "pca"
+                scale = 1;
+            else
+                scale = n / (n - 1);   % var(XScores, 1): N divisor
+            end
         end
 
         function values = computeResidualsCore(obj, X, ~)

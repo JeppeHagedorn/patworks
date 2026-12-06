@@ -14,7 +14,9 @@ function h = outlierMap(model, data, options)
     %       bad leverage        - both above: extreme and badly modelled
     %
     %   Both statistics are plotted on their own (squared) scale. T² uses
-    %   patworks.outliers.HotellingT2 (F-distribution limit) and Q uses
+    %   patworks.outliers.HotellingT2 with its limit for new samples,
+    %   A(n²-1)/(n(n-A))·F (PredictionLimit; calibration samples have the
+    %   slightly lower exact limit in H.Info.T2CalibrationLimit), and Q uses
     %   patworks.outliers.QResiduals (Jackson-Mudholkar limit by default),
     %   in the units of the model input (after preprocessing). The limits
     %   are set on the Calibration data; by default the rows of D with
@@ -29,9 +31,11 @@ function h = outlierMap(model, data, options)
     %       NumLabels   - label this many samples beyond a limit (default 5)
     %       Title, Subtitle, Parent, Visible
     %
-    %   H.Data has one row per sample (SampleID, T2, Q, Quadrant). H.Info
-    %   holds T2Limit, QLimit, Confidence, NumComponents, LimitReference
-    %   and Quadrants (count per quadrant).
+    %   H.Data has one row per sample (SampleID, T2, Q, Quadrant, and
+    %   Color, ColorMissing with ColorBy; samples without a ColorBy value
+    %   are drawn in grey). H.Info holds T2Limit, T2CalibrationLimit,
+    %   QLimit, Confidence, NumComponents, LimitReference and Quadrants
+    %   (count per quadrant).
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -108,10 +112,9 @@ function h = outlierMap(model, data, options)
 
     data = table(string(d.SampleID), t2, q, quadrant, ...
         'VariableNames', {'SampleID', 'T2', 'Q', 'Quadrant'});
-    if spec.Kind ~= "none"
-        data.Color = spec.Values;
-    end
-    info = struct('T2Limit', stats.T2Limit, 'QLimit', stats.QLimit, ...
+    data = patworks.plot.internal.addColorColumns(data, spec);
+    info = struct('T2Limit', stats.T2Limit, 'T2CalibrationLimit', stats.T2CalibrationLimit, ...
+        'QLimit', stats.QLimit, ...
         'Confidence', options.Confidence, 'T2Method', stats.T2Method, 'QMethod', options.QMethod, ...
         'NumComponents', k, 'LimitReference', referenceText, ...
         'Quadrants', table(names, counts, 'VariableNames', {'Quadrant', 'N'}));
