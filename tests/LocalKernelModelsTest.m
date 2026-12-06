@@ -87,14 +87,14 @@ classdef LocalKernelModelsTest < matlab.unittest.TestCase
 
         function kernelPCAWithLinearKernelIsPCA(testCase)
             [X, ~, Xnew] = linearData();
-            pca = fit(patworks.decomposition.PCA(NumComponents=3), X);
+            pcaModel = fit(patworks.decomposition.PCA(NumComponents=3), X);
             kpca = fit(patworks.decomposition.KernelPCA(NumComponents=3, Kernel="linear"), X);
-            expected = pca.transform(Xnew);
+            expected = pcaModel.transform(Xnew);
             actual = kpca.transform(Xnew);
             signs = sign(sum(expected .* actual, 1));
             testCase.verifyEqual(actual .* signs, expected, AbsTol=1e-8);
-            testCase.verifyEqual(abs(kpca.XScores), abs(pca.XScores), AbsTol=1e-8);
-            testCase.verifyEqual(kpca.Eigenvalues / (size(X, 1) - 1), pca.ExplainedVariance, RelTol=1e-10);
+            testCase.verifyEqual(abs(kpca.XScores), abs(pcaModel.XScores), AbsTol=1e-8);
+            testCase.verifyEqual(kpca.Eigenvalues / (size(X, 1) - 1), pcaModel.ExplainedVariance, RelTol=1e-10);
         end
 
         function kernelPCATransformOfCalibrationGivesScores(testCase)

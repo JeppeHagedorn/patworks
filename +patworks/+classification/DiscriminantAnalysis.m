@@ -193,11 +193,13 @@ classdef DiscriminantAnalysis < patworks.classification.internal.NativeClassifie
             scores = obj.discriminants(obj.predictorMatrix(X));
         end
 
-        function data = diagnostics(obj, X, options)
+        function data = diagnostics(obj, X, y, options)
             %DIAGNOSTICS - Posteriors, labels and squared Mahalanobis distances
+            %   Labels Y are accepted (as from a Pipeline) and ignored.
             arguments
                 obj
                 X {patworks.internal.mustBeDataInput}
+                y = [] %#ok<INUSA>
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
             X = obj.predictorMatrix(X);
