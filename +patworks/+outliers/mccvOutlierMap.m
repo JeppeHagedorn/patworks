@@ -1,15 +1,60 @@
 function result = mccvOutlierMap(template, X, y, options)
-    %mccvOutlierMap - Monte Carlo cross-validation Mean-SD chemometric outlier map
-    %   R = patworks.outliers.mccvOutlierMap(TEMPLATE, X, Y) repeatedly
-    %   splits calibration samples (or whole Groups) into random training
-    %   and validation subsets, refits TEMPLATE, and classifies each sample
-    %   from its out-of-sample MeanAbsError and ErrorSD ("inlier",
-    %   "y-error-suspect", "leverage-sensitive", or "joint-outlier").
+    %mccvOutlierMap - Find samples that predict badly whichever samples train the model
+    %   R = patworks.outliers.mccvOutlierMap(TEMPLATE, X, Y) repeatedly splits
+    %   the calibration samples (or whole Groups) at random into training and
+    %   validation subsets (Monte Carlo CV), refits TEMPLATE on each training
+    %   subset and records every sample's prediction errors when it is left
+    %   out. Samples with a large mean absolute error, or with errors that vary
+    %   a lot between splits, are flagged. Use it to find suspect reference
+    %   values and samples whose prediction depends on the training set; use
+    %   CooksDistance for the influence of a sample on one fitted model.
     %
-    %   TEMPLATE may be a positive integer NumComponents (fast IKPLS1), an
-    %   unfitted PLS, or an unfitted Pipeline ending in a regressor.
+    %   Inputs:
+    %       TEMPLATE - a number of LVs (PLS with Scale=false), an unfitted PLS,
+    %                  or an unfitted Pipeline ending in a regressor
+    %       X, Y     - numeric calibration spectra and a single response column
     %
-    %   See also patworks.plotting.plotMCCVOutliers, patworks.outliers.CooksDistance
+    %   Options:
+    %       NumIterations - number of random splits, at least 20 (250)
+    %       TrainFraction - share of samples (or groups) used for training,
+    %                       0.5 to 0.95 (0.80)
+    %       Groups        - one label per sample; samples of a group stay
+    %                       together (at least 4 groups) ([] = single samples)
+    %       ThresholdZ    - cut-off in robust SDs above the median, for both the
+    %                       mean error and the error SD (3)
+    %       SampleIDs     - names for the result table ([] = "Sample 1", ...)
+    %       Seed          - random seed; results do not depend on NJobs (2300)
+    %       NJobs         - parallel workers ("auto"; 1 = serial)
+    %       Metadata      - pipeline metadata passed to fit and predict (struct())
+    %
+    %   Result (struct):
+    %       SampleTable    - one row per sample: SampleIndex, SampleID,
+    %                        TestCount, MeanAbsError, MeanSignedError, ErrorSD,
+    %                        SampleRMSE, Category
+    %       Category       - "inlier", "y-error-suspect" (high mean error),
+    %                        "leverage-sensitive" (high error SD) or
+    %                        "joint-outlier" (both)
+    %       FlaggedIndices - rows that are not "inlier"
+    %       MeanCutoff, SDCutoff - the two cut-offs (median + ThresholdZ*MAD)
+    %       PooledRMSE     - RMSE over all out-of-sample predictions
+    %       MeanAbsError, MeanSignedError, ErrorSD, TestCount, NumIterations,
+    %       TrainFraction, ThresholdZ, Seed, Execution
+    %
+    %   Notes:
+    %       A split whose fit fails is skipped without a warning; samples left
+    %       out fewer than twice are never flagged (check TestCount).
+    %       Guide: docs/DIAGNOSTICS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       R = patworks.outliers.mccvOutlierMap(4, cal.X, cal.Y, NumIterations=50, SampleIDs=cal.Samples.SampleID, NJobs=1);
+    %       disp(R.SampleTable(R.FlaggedIndices, ["SampleID" "MeanAbsError" "ErrorSD" "Category"]))
+    %       fig = patworks.plotting.plotMCCVOutliers(R, Visible="off");
+    %       close(fig);
+    %
+    %   See also patworks.plotting.plotMCCVOutliers, patworks.outliers.CooksDistance,
+    %   patworks.outliers.StudentizedResiduals, patworks.modelSelection.makeSplits
 
     arguments
         template

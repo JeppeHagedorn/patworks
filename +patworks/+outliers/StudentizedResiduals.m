@@ -1,10 +1,50 @@
 classdef StudentizedResiduals < patworks.outliers.internal.ModelResiduals
-    %StudentizedResiduals - Calculate signed batch-local prediction residuals
-    %   OBJ = StudentizedResiduals(MODEL, Confidence=0.95) calibrates an
-    %   empirical percentile threshold on signed internally studentized
-    %   residuals around a fitted PLS regression or numeric-label PLSDA.
+    %StudentizedResiduals - Flag samples with large prediction errors in a PLS model
+    %   OBJ = patworks.outliers.StudentizedResiduals(MODEL) wraps a fitted PLS
+    %   regression (or a Pipeline ending in one); FITTED = fit(OBJ,XCAL,YCAL)
+    %   sets the limit at a percentile of the calibration values and
+    %   predict(FITTED,X,Y) returns 1 or -1. Each residual y - yhat is divided
+    %   by the residual SD of the batch and by sqrt(1 - leverage), so samples
+    %   with high leverage are not hidden. Use it to find suspect reference
+    %   values; use QResiduals for spectral outliers and CooksDistance for
+    %   samples that pull the regression.
     %
-    %   See also Leverage, QResiduals
+    %   Inputs:
+    %       MODEL      - fitted PLS (continuous responses) or a Pipeline ending
+    %                    in one; it is not refitted
+    %       XCAL, YCAL - calibration spectra and numeric responses, or
+    %                    SpectralData holding both
+    %
+    %   Options:
+    %       Confidence - percentile of the calibration values used as the
+    %                    limit, in (0,1) (0.95)
+    %
+    %   Properties (after fit):
+    %       CriticalValue - the empirical limit on the signed residual
+    %       NumComponents, NumSamples, Estimator, Preprocessing, IsFitted
+    %
+    %   Methods: predict (1 / -1 labels), predictResiduals and scoreSamples
+    %   (studentized residuals), fit, fitPredictResiduals.
+    %
+    %   Notes:
+    %       The values are signed and the limit is one-sided: only large
+    %       positive residuals (y above the prediction) are flagged; use
+    %       abs(predictResiduals(...)) for both sides. The SD and leverage come
+    %       from the batch you pass, not from the calibration set. With several
+    %       responses the values are ordered sample by sample.
+    %       fitPredict(OBJ,X,Y) drops Y; pass SpectralData that holds Y.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       detector = fit(patworks.outliers.StudentizedResiduals(model), cal);
+    %       r = predictResiduals(detector, cal);
+    %       [~, worst] = max(abs(r));
+    %       fprintf("Largest |studentized residual| %.2f at sample %d\n", abs(r(worst)), worst);
+    %
+    %   See also patworks.outliers.Leverage, patworks.outliers.QResiduals,
+    %   patworks.outliers.CooksDistance, patworks.plot.predicted
 
     methods
         function obj = StudentizedResiduals(model, options)

@@ -1,44 +1,58 @@
 function data=regressionInfluence(model,X,Y,options)
-    %regressionInfluence - Evaluate calibration-case regression influence
-    %   D = regressionInfluence(MODEL,XCAL,YCAL) computes per-response
-    %   Cook distances on the supplied original calibration cohort. Native
-    %   MLR uses ordinary fixed-design OLS. PCR and continuous PLS condition
-    %   on their fitted score basis; their latent factors are not refitted.
-    %   A fitted native Pipeline applies its fitted row-preserving prefix.
+    %regressionInfluence - Cook's distance and leverage of each calibration sample
+    %   D = patworks.inspector.regressionInfluence(MODEL,XCAL,YCAL) returns,
+    %   for every calibration sample and response, Cook's distance (how much
+    %   the fitted predictions move when the sample is left out), its leverage
+    %   and residual, for every fitted LV count. Use it when you want the
+    %   numbers behind patworks.plot.distances(...,Statistic="cooks"); use
+    %   patworks.outliers.CooksDistance to flag samples with predict.
     %
-    %   D = regressionInfluence(...,Components=A) selects cumulative latent
-    %   counts in the supplied order. Empty A returns all fitted counts for
-    %   PCR/PLS and one full-design path for MLR. CooksDistance, Residuals and
-    %   Predictions have samples-by-responses-by-path dimensions; Leverage
-    %   is samples-by-path. ComponentCounts identifies each path. MLR uses
-    %   ComponentCounts=1 as the full-design sentinel, not a latent count.
+    %   Inputs:
+    %       MODEL      - fitted MLR, PCR, continuous PLS, or a fitted Pipeline
+    %                    ending in one (deterministic, row-preserving prefix)
+    %       XCAL, YCAL - the original calibration spectra and responses, all
+    %                    samples in their original order (checked against the
+    %                    stored scores, means and fitted predictions)
     %
-    %   D = regressionInfluence(...,Metadata=M,SampleMetadata=S) forwards
-    %   fitted-prefix metadata. S fields must have one leading row per
-    %   calibration sample. Rows, fitted scores, predictor/response moments
-    %   and least-squares prediction consistency are checked where stored.
-    %   The caller must supply the original calibration data: those checks
-    %   cannot establish identity of data a model does not retain.
+    %   Options:
+    %       Method         - "conditional" (default): classical formula with the
+    %                        fitted LVs and preprocessing fixed (exact for MLR);
+    %                        "refit": refit model and prefix without each sample
+    %       Components     - LV counts to evaluate ([] = 1..A for PCR/PLS; MLR
+    %                        has one full-design path, Components=1)
+    %       NJobs          - parallel workers for Method="refit" ("auto")
+    %       Metadata       - pipeline metadata for the prefix (struct())
+    %       SampleMetadata - row-aligned metadata, one row per calibration
+    %                        sample, removed with the sample in "refit" (struct())
     %
-    %   D = regressionInfluence(...,Method="refit",NJobs=J) measures actual
-    %   leave-one-out prediction changes with fixed model settings and a
-    %   refitted prefix. PCR/PLS use a Cook-style fixed-design-rank/full-MSE
-    %   normalizer, not an estimate of their adaptive effective degrees of
-    %   freedom. Failed deleted fits return NaN plus explicit row status.
+    %   Result (struct):
+    %       CooksDistance   - N-by-responses-by-counts; NaN where undefined
+    %       Leverage        - N-by-counts leverage (including the intercept)
+    %       Residuals, Predictions - N-by-responses-by-counts
+    %       ComponentCounts - the LV count of each page (1 for MLR)
+    %       Threshold       - 4/N screening line (not a confidence limit)
+    %       Defined, HighLeverage, PerfectFit - masks explaining NaN values
+    %       DesignRank, ResidualDF, ErrorVariance, Definition, Method,
+    %       RefitStatus ("refit": per-sample status of the deleted fits)
     %
-    %   Threshold=4/N is a screening heuristic, not a confidence limit.
-    %   Perfect-fit responses, nonpositive residual degrees of freedom and
-    %   unit-leverage deletions are undefined and reported with NaN/masks.
-    %   Robust/weighted fits, classifiers, PCA, mixtures and tensor models
-    %   are unsupported. No future-cohort Cook statistic is manufactured.
-    %   Base MATLAB is sufficient; no model state or caller RNG is changed.
+    %   Notes:
+    %       "conditional" does not measure the change from relearning the LVs
+    %       without the sample; "refit" does, with a Cook-style normalizer
+    %       (design rank times full-calibration MSE). Robust, weighted,
+    %       classification, PCA, mixture and tensor models are not supported.
+    %       Reference: Cook (1977), Technometrics 19(1), 15-18.
+    %       Guide: docs/DIAGNOSTICS.md.
     %
-    %   Definition: Cook (1977), Technometrics 19(1), 15-18,
-    %   DOI 10.1080/00401706.1977.10489493. See also the MathWorks
-    %   Cook's Distance and LinearModel observation-diagnostics definitions.
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       D = patworks.inspector.regressionInfluence(model, cal.X, cal.Y);
+    %       cook = D.CooksDistance(:, 1, end);
+    %       fprintf("%d samples above 4/N with %d LVs\n", sum(cook > D.Threshold), D.ComponentCounts(end));
     %
-    %   See also patworks.outliers.CooksDistance, patworks.regression.MLR,
-    %       patworks.regression.PCR, patworks.regression.PLS
+    %   See also patworks.outliers.CooksDistance, patworks.plot.distances,
+    %   patworks.inspector.PLSInspector
     arguments
         model
         X

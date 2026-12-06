@@ -1,10 +1,50 @@
 classdef QResiduals < patworks.outliers.internal.ModelResiduals
-    %QResiduals - Calculate squared original-unit reconstruction errors
-    %   OBJ = QResiduals(MODEL, Confidence=0.95, Method="jackson-mudholkar")
-    %   calibrates an upper Q-residual limit using "jackson-mudholkar",
-    %   "chi-square", or empirical "percentile" thresholds.
+    %QResiduals - Flag samples the PCA or PLS model does not describe (Q residuals)
+    %   OBJ = patworks.outliers.QResiduals(MODEL) wraps a fitted model;
+    %   FITTED = fit(OBJ,XCAL) sets the Q limit from the calibration residuals
+    %   and predict(FITTED,X) returns 1 (inside) or -1 (above the limit). Q is
+    %   the sum of squared differences between a spectrum and its
+    %   reconstruction from the model scores: a large Q means the sample holds
+    %   variation the model lacks (a new interferent, a fault). Use it to decide
+    %   whether to trust a prediction; use HotellingT2 for extreme samples
+    %   inside the model and DModX for the same residual as a normalised SD.
     %
-    %   See also DModX, HotellingT2
+    %   Inputs:
+    %       MODEL - fitted PCA, RotatedPCA, SparsePCA, PLS, RotatedPredictor,
+    %               or a fitted Pipeline ending in one; it is not refitted
+    %       XCAL  - calibration spectra (matrix or SpectralData) in raw units;
+    %               a pipeline prefix is applied before the residual
+    %
+    %   Options:
+    %       Confidence - confidence level of the limit, in (0,1) (0.95)
+    %       Method     - how the limit is set: "jackson-mudholkar" (default),
+    %                    "chi-square" (Box scaled chi-square) or "percentile"
+    %                    (empirical percentile of the calibration Q values)
+    %
+    %   Properties (after fit):
+    %       CriticalValue - the Q limit, in squared model-input units
+    %       Method, NumComponents, NumSamples, Estimator, Preprocessing
+    %
+    %   Methods: predict (1 / -1 labels), predictResiduals and scoreSamples
+    %   (Q values), fitPredict, fitPredictResiduals. All take SpectralData or
+    %   a matrix; Metadata=M passes pipeline metadata.
+    %
+    %   Notes:
+    %       Q is in the units left by the pipeline prefix (after SNV or a
+    %       derivative, not absorbance). The parametric limits use the
+    %       eigenvalues of the residuals of the XCAL passed to fit.
+    %       Guide: docs/DIAGNOSTICS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       detector = fit(patworks.outliers.QResiduals(model), cal);
+    %       q = predictResiduals(detector, d.role("test"));
+    %       fprintf("%d test samples above the Q limit %.3g\n", sum(q > detector.CriticalValue), detector.CriticalValue);
+    %
+    %   See also patworks.outliers.HotellingT2, patworks.outliers.DModX,
+    %   patworks.plot.outlierMap, patworks.plot.contributions
 
     properties (SetAccess = private)
         Method = "jackson-mudholkar"

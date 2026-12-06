@@ -1,10 +1,46 @@
 classdef DModX < patworks.outliers.internal.ModelResiduals
-    %DModX - Calculate distance to a fitted PCA or PLS model in original units
-    %   OBJ = DModX(MODEL, Confidence=0.95, MeanCentered=true) calibrates an
-    %   F-distribution threshold around pooled reconstruction residual
-    %   variance in original predictor units.
+    %DModX - Flag samples far from a PCA or PLS model (normalised residual SD)
+    %   OBJ = patworks.outliers.DModX(MODEL) wraps a fitted model;
+    %   FITTED = fit(OBJ,XCAL) sets an F-based limit and predict(FITTED,X)
+    %   returns 1 (inside) or -1 (above the limit). DModX is the residual
+    %   standard deviation of a sample divided by the pooled residual SD of the
+    %   calibration set, so about 1 is a typical calibration sample. Use it when
+    %   you want a residual on a fixed scale with an F limit; use QResiduals
+    %   for the plain sum of squared residuals.
     %
-    %   See also QResiduals, HotellingT2
+    %   Inputs:
+    %       MODEL - fitted PCA, RotatedPCA, SparsePCA, PLS, RotatedPredictor,
+    %               or a fitted Pipeline ending in one; it is not refitted
+    %       XCAL  - calibration spectra (matrix or SpectralData) in raw units
+    %
+    %   Options:
+    %       Confidence   - confidence level of the limit, in (0,1) (0.95)
+    %       MeanCentered - the model was mean centred, so one more degree of
+    %                      freedom is used up (true)
+    %
+    %   Properties (after fit):
+    %       CriticalValue - limit, sqrt(F(Confidence; P-A, (N-A-A0)*(P-A)))
+    %                       for P variables, A components, A0 = MeanCentered
+    %       TrainSSE      - calibration sum of squared residuals
+    %       A0, MeanCentered, NumComponents, NumSamples, Estimator
+    %
+    %   Methods: predict (1 / -1 labels), predictResiduals and scoreSamples
+    %   (DModX values), fitPredict, fitPredictResiduals.
+    %
+    %   Notes:
+    %       P is the number of raw variables passed to fit, also when the
+    %       pipeline prefix keeps fewer. Guide: docs/DIAGNOSTICS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.decomposition.PCA(NumComponents=3), cal);
+    %       detector = fit(patworks.outliers.DModX(model), cal);
+    %       distance = predictResiduals(detector, d.role("test"));
+    %       disp([max(distance) detector.CriticalValue])
+    %
+    %   See also patworks.outliers.QResiduals, patworks.outliers.HotellingT2,
+    %   patworks.plot.outlierMap
 
     properties (SetAccess = private)
         MeanCentered = true

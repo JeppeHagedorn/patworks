@@ -1,16 +1,60 @@
 classdef CooksDistance
-    %CooksDistance - Screen calibration-case regression influence
-    %   OBJ = CooksDistance(MODEL, Components=A, Threshold=T, Method=M)
-    %   wraps a fitted native MLR, PCR, continuous PLS, or Pipeline and
-    %   retains calibration influence statistics (default Method="conditional",
-    %   or "refit" for deleted-case refits; default Threshold=4/N).
+    %CooksDistance - Flag calibration samples that pull the regression (Cook's distance)
+    %   OBJ = patworks.outliers.CooksDistance(MODEL) wraps a fitted regression;
+    %   FITTED = fit(OBJ,XCAL,YCAL) computes Cook's distance for every
+    %   calibration sample, and predict(FITTED,XCAL,YCAL) returns -1 above the
+    %   line, 1 below and NaN where it is undefined. Cook's distance combines a
+    %   sample's residual and leverage: how much the fitted predictions move
+    %   when the sample is left out. Use it to find influential calibration
+    %   samples before you trust a model; use QResiduals or HotellingT2 to
+    %   screen new samples (Cook's distance exists for the calibration set only).
     %
-    %   predictResiduals and scoreSamples return Cook's D only for the
-    %   original calibration cohort and responses; predict returns -1 above
-    %   CriticalValue, 1 otherwise, and NaN where influence is undefined.
+    %   Inputs:
+    %       MODEL      - fitted MLR, PCR, continuous PLS, or a fitted Pipeline
+    %                    ending in one (deterministic, row-preserving prefix)
+    %       XCAL, YCAL - the original calibration spectra and responses, in
+    %                    their original order, or SpectralData holding both
     %
-    %   See also patworks.inspector.regressionInfluence, Leverage,
-    %       StudentizedResiduals
+    %   Options:
+    %       Method     - "conditional" (default): classical formula with the
+    %                    fitted LVs and preprocessing fixed (exact for MLR);
+    %                    "refit": refit without each sample and compare
+    %                    predictions over the calibration rows
+    %       Threshold  - screening line ([] = 4/N for N calibration samples)
+    %       Components - LV counts to evaluate ([] = the fitted count only;
+    %                    a vector keeps one result page per count)
+    %       NJobs      - parallel workers for Method="refit" ("auto"; 1 = serial)
+    %   Options of fit:
+    %       Metadata       - pipeline metadata passed to the prefix (struct())
+    %       SampleMetadata - row-aligned metadata, one row per calibration
+    %                        sample, removed with the sample in "refit" (struct())
+    %
+    %   Properties (after fit):
+    %       CriticalValue   - the line used by predict (4/N or Threshold)
+    %       Statistics      - struct from patworks.inspector.regressionInfluence:
+    %                         CooksDistance (N-by-responses[-by-counts]),
+    %                         Leverage, Residuals, Predictions, Defined, ...
+    %       ComponentCounts, Definition, NumSamples, NumFeaturesIn, IsFitted
+    %
+    %   Methods: predict (-1 / 1 / NaN labels), predictResiduals and
+    %   scoreSamples (Cook's distances), fitPredict, fitPredictResiduals. They
+    %   accept only the calibration data passed to fit; other data is an error.
+    %
+    %   Notes:
+    %       4/N is a screening heuristic, not a confidence limit or a removal
+    %       rule. Zero residual variance, unit leverage or too few residual
+    %       degrees of freedom give NaN. Guide: docs/DIAGNOSTICS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       detector = fit(patworks.outliers.CooksDistance(model), cal);
+    %       flags = predict(detector, cal);
+    %       fprintf("%d of %d calibration samples above 4/N\n", sum(flags == -1), numel(flags));
+    %
+    %   See also patworks.inspector.regressionInfluence, patworks.plot.distances,
+    %   patworks.outliers.StudentizedResiduals, patworks.outliers.Leverage
 
     properties (SetAccess = private)
         Model
