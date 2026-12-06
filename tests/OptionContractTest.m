@@ -23,18 +23,6 @@ classdef OptionContractTest < matlab.unittest.TestCase
         Entry = OptionContractTest.callableEntries()
     end
 
-    properties (Constant, Access = private)
-        CrashIdentifiers = ["MATLAB:badsubscript", "MATLAB:nonExistentField", ...
-            "MATLAB:noSuchMethodOrField", "MATLAB:UndefinedFunction", "MATLAB:dimagree", ...
-            "MATLAB:sizeDimensionsMustMatch", "MATLAB:subsassigndimmismatch", ...
-            "MATLAB:cellRefFromNonCell", "MATLAB:structRefFromNonStruct", "MATLAB:minrhs", ...
-            "MATLAB:TooManyInputs", "MATLAB:maxrhs", "MATLAB:needMoreRhsOutputs", ...
-            "MATLAB:unassignedOutputs", "MATLAB:emptyObjectDotAssignment", ...
-            "MATLAB:heterogeneousStrucAssignment", "MATLAB:matrix:singleSubscriptNumelMismatch"]
-        CrashPrefixes = ["MATLAB:index:", "MATLAB:catenate:", "MATLAB:mtimes:", ...
-            "MATLAB:innerdim", "MATLAB:table:"]
-    end
-
     properties (SetAccess = private)
         Context
         Calls
@@ -212,31 +200,26 @@ classdef OptionContractTest < matlab.unittest.TestCase
         end
 
         function [ok, reason] = isValidationIdentifier(identifier, dummyInputs)
+            % The clean/crash rule is shared with ConformanceTest
+            % (testSupport.isCleanError). With stub inputs only argument
+            % validation may reject the option.
             reason = "";
-            validation = startsWith(identifier, ["MATLAB:validators:", "MATLAB:validation:", ...
-                "MATLAB:InputParser:", "MATLAB:type:", "patworks:arguments:"]) || ...
-                any(identifier == ["MATLAB:invalidType", "MATLAB:expectedScalar", ...
-                "MATLAB:nologicalnan", "patworks:parallel:InvalidNJobs", "patworks:plot:Response"]) || ...
-                ~isempty(regexp(identifier, '^MATLAB:(\w+:)?(expected\w+|unrecognizedStringChoice)$', 'once'));
-            if validation
+            [~, kind] = testSupport.isCleanError(identifier);
+            if kind == "validation" || any(identifier == ["patworks:parallel:InvalidNJobs", ...
+                    "patworks:plot:Response"])
                 ok = true;
                 return
             end
-            if any(identifier == OptionContractTest.CrashIdentifiers) || ...
-                    any(startsWith(identifier, OptionContractTest.CrashPrefixes))
-                ok = false;
-                reason = "reached internal code unchecked (crash identifier)";
+            ok = kind == "patworks" && ~dummyInputs;
+            if ok
                 return
             end
-            if startsWith(identifier, "patworks:") && ~dummyInputs
-                ok = true;
-                return
-            end
-            ok = false;
-            if dummyInputs && startsWith(identifier, "patworks:")
-                reason = "was not rejected by argument validation (the minimal call uses stub inputs)";
-            elseif strlength(identifier) == 0
+            if strlength(identifier) == 0
                 reason = "errored without an identifier";
+            elseif kind == "crash"
+                reason = "reached internal code unchecked (crash identifier)";
+            elseif kind == "patworks"
+                reason = "was not rejected by argument validation (the minimal call uses stub inputs)";
             else
                 reason = "errored with a non-validation identifier";
             end
