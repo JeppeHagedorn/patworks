@@ -11,6 +11,42 @@ All notable changes to **PATworks** are documented in this file.
 - `io.readMRSpectra` is back (removed in 0.19.0): MRSpectra Raman binaries
   with their JSON sidecar, and `.mrspectra` files in `importSpectra`
   (`Method="mrspectra"`).
+- Native local, kernel and tree models (base MATLAB only; no Statistics
+  Toolbox). See [`docs/MODELS.md`](docs/MODELS.md#local-and-kernel-models).
+  - `regression.LocallyWeightedPLS` (LW-PLS; Kim et al. 2011/2013, Naes et
+    al. 1990): a weighted PLS model per new sample, weights
+    `exp(-d/(std(d)*Localization))` on distances in global PLS scores
+    (`DistanceSpace="scores"`, default) or spectra (`"x"`), Euclidean or
+    Mahalanobis (`Distance`); `NumNeighbors`, `NumGlobalComponents`, `NJobs`
+    over blocks of new samples; `[Y,DETAILS] = predict(...)` returns
+    neighbours, weights and effective neighbour counts.
+  - `regression.KernelPLS` (kernel NIPALS PLS, Rosipal & Trejo 2001) and
+    `decomposition.KernelPCA` (Scholkopf, Smola & Muller 1998) with
+    `Kernel="rbf"|"polynomial"|"linear"`, `KernelScale="auto"` (median
+    heuristic as in `SVMDA`), `Degree`, `Offset`, `Scale`; feature-space
+    centring of new samples. A linear kernel reproduces PLS predictions and
+    PCA scores.
+  - Trees: a native CART core (`+patworks/+internal/+trees`, squared error,
+    Gini or entropy; split search vectorised over the sampled variables on
+    quantile-binned predictors, `NumBins=256`, `Inf` = exact) behind
+    `regression.RandomForest` and `classification.RandomForest` (Breiman
+    2001: bootstrap, `NumPredictorsToSample`, out-of-bag predictions and
+    error, impurity and OOB permutation importance; tree t uses substream t
+    of `Seed`, so results do not depend on `NJobs`) and
+    `regression.GradientBoosting` (least-squares boosting with
+    `LearningRate`, `Subsample` for stochastic boosting, early stopping on
+    `ValidationFraction`, `predictStages`). Tree models fit one response;
+    boosting for classification is not included.
+  - `classification.KNN` and `regression.KNN` (Euclidean, cosine or shrunk
+    Mahalanobis distances, `DistanceWeight`, documented tie rule).
+  - `classification.DiscriminantAnalysis`: LDA (`Type="linear"`), QDA
+    (`"quadratic"`) and Friedman's regularised DA (`Pooling` = lambda,
+    `Regularization` = gamma), `Priors`, `predictProba`; singular
+    covariances are shrunk automatically (`AppliedRegularization`).
+  - Shared helpers `internal.kernelMatrix`, `kernelScale`, `centerKernel`,
+    `shrinkCovariance`, `neighborSearch`, `neighborSpace`. Tests:
+    `tests/LocalKernelModelsTest.m`, `tests/TreeModelsTest.m`,
+    `tests/KNNAndDiscriminantTest.m`.
 
 ### Changed
 - `tests/AxisAndBugFixesTest` CARS case: the two signal wavelengths carry

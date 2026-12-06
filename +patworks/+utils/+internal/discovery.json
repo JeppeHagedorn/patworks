@@ -565,6 +565,15 @@
       "discoveryScope": "native-companion"
     },
     {
+      "name": "DiscriminantAnalysis",
+      "matlab": "patworks.classification.DiscriminantAnalysis",
+      "types": [
+        "classifier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
       "name": "DomainInvariantPLS",
       "matlab": "patworks.regression.DomainInvariantPLS",
       "types": [
@@ -629,6 +638,15 @@
       "discoveryScope": "native-companion"
     },
     {
+      "name": "GradientBoosting",
+      "matlab": "patworks.regression.GradientBoosting",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
       "name": "GroupCenter",
       "matlab": "patworks.preprocessing.GroupCenter",
       "types": [
@@ -652,6 +670,51 @@
       "types": [
         "regressor",
         "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "KNN",
+      "matlab": "patworks.classification.KNN",
+      "types": [
+        "classifier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "KNN",
+      "matlab": "patworks.regression.KNN",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "KernelPCA",
+      "matlab": "patworks.decomposition.KernelPCA",
+      "types": [
+        "transformer"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "KernelPLS",
+      "matlab": "patworks.regression.KernelPLS",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "LocallyWeightedPLS",
+      "matlab": "patworks.regression.LocallyWeightedPLS",
+      "types": [
+        "regressor"
       ],
       "requiredProducts": [],
       "discoveryScope": "native-companion"
@@ -839,6 +902,24 @@
       "matlab": "patworks.regression.PredictorEnvelope",
       "types": [
         "transformer",
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "RandomForest",
+      "matlab": "patworks.classification.RandomForest",
+      "types": [
+        "classifier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "RandomForest",
+      "matlab": "patworks.regression.RandomForest",
+      "types": [
         "regressor"
       ],
       "requiredProducts": [],

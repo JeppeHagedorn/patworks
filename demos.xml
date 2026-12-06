@@ -165,5 +165,11 @@
          <source>examples/demoMethodPerformance</source>
          <file>examples/demoMethodPerformance.m</file>
       </demoitem>
+      <demoitem>
+         <label>Nonlinear Models: LW-PLS, Random Forest &amp; Gradient Boosting</label>
+         <type>M-file</type>
+         <source>examples/demoNonlinearModels</source>
+         <file>examples/demoNonlinearModels.m</file>
+      </demoitem>
    </demosection>
 </demos>
