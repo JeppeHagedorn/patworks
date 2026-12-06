@@ -44,6 +44,8 @@ in that choice.
 | Nonlinear regression with an uncertainty per prediction | Gaussian process regression | `regression.GaussianProcess()` on PCA/PLS scores |
 | Fast kernel regression with exact leave-one-out error | LS-SVM | `regression.LSSVM(Gamma=10)` |
 | Flag samples unlike the calibration set, with no model | One-class SVM | `outliers.OneClassSVM(Nu=0.05)` |
+| Large spectral sets (hundreds+) with a nonlinear relation | 1-D CNN, MLP (neural networks) | `regression.CNN1D()`, `regression.MLP(HiddenLayerSizes=16)`, `classification.CNN1D()` |
+| Nonlinear compression or a learned novelty score | Autoencoder | `decomposition.Autoencoder(LatentDimension=3)` |
 | Explore or visualize | PCA, UMAP, t-SNE | `decomposition.PCA`, `decomposition.UMAP`, `decomposition.TSNE` |
 | Use MATLAB's SVM or tree ensembles | MatlabEstimator (Statistics Toolbox) | `compose.MatlabEstimator(Task="regression", Method="svm")` |
 
@@ -624,6 +626,7 @@ and compare the candidates on the same folds.
 | Random forest / gradient boosting | thresholds and interactions of tens of variables (process data, bands, scores); OOB error and importances | full spectra with a linear response (PLS wins); boosting must be tuned | `regression.RandomForest`, `regression.GradientBoosting`, `classification.RandomForest` |
 | k-NN | library-style matching, several clusters per class, a quick baseline | distances over hundreds of noisy variables; use scores | `classification.KNN`, `regression.KNN` |
 | LDA / QDA / RDA | classes as Gaussian clouds on a few variables or scores | p > n needs shrinkage or PCA first | `classification.DiscriminantAnalysis` |
+| Neural networks (MLP, 1-D CNN, autoencoder) | hundreds to thousands of samples; nonlinear, heterogeneous relations; learned band features | tens of samples (PLS wins); training choices and seeds; validate on the same folds as PLS | `regression.MLP`, `regression.CNN1D`, `classification.MLP`, `classification.CNN1D`, `decomposition.Autoencoder` ([Neural networks](#neural-networks)) |
 
 <!-- Rows for other families are added in their own sections; keep one row per family. -->
 
@@ -740,6 +743,168 @@ spectra = patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.decomposition.PCA(NumComponents=5), ...
     patworks.classification.DiscriminantAnalysis()});   % LDA on PCA scores
 ```
+
+## Neural networks
+
+PATworks has small, regularised neural networks for spectra, written in base
+MATLAB (forward and backward passes, optimisers and training loop), so they
+run everywhere the rest of the toolbox runs:
+
+| Class | What it is | Use it for |
+| --- | --- | --- |
+| `regression.MLP`, `classification.MLP` | fully connected network (multilayer perceptron) | smooth nonlinear relations of a few inputs: PCA/PLS scores, selected bands, process variables |
+| `regression.CNN1D`, `classification.CNN1D` | 1-D convolutional network along the spectral axis (Cui and Fearn 2018; Acquarelli et al. 2017) | large spectral sets with nonlinear or heterogeneous relations, local band shapes |
+| `decomposition.Autoencoder` | dense encoder–decoder; `transform` gives latent codes, `reconstructionError` a novelty score | nonlinear compression, learned anomaly detection |
+
+**Be honest about the data first.** A network has thousands of weights; a PLS
+model with four latent variables has four directions. With tens of spectra
+PLS (or PLS-DA) is nearly always as accurate, far more stable and much easier
+to diagnose; with a few hundred, SVR, LS-SVM, kernel PLS or a Gaussian
+process on PCA/PLS scores are usually the better nonlinear choice. Reported
+NIR CNNs that beat PLS were trained on hundreds to thousands of spectra (Cui
+and Fearn 2018; Zhang et al. 2019). Use a network when you have that much
+data and cross-validation shows that PLS leaves structure in the residuals,
+and always compare on the same folds:
+
+```matlab
+d = patworks.datasets.load("tablets");
+cal = d.role("calibration");
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=1);
+pls = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=4), ...
+    cal.X, cal.Y, Splits=splits, Scoring="rmse");
+cnn = patworks.modelSelection.crossValidate(patworks.regression.CNN1D(MaxEpochs=100), ...
+    cal.X, cal.Y, Splits=splits, Scoring="rmse");
+fprintf("RMSECV PLS %.2f, CNN %.2f\n", pls.MeanScore, cnn.MeanScore);
+```
+
+Everything a network learns (input scaling, response scaling, weights, the
+early-stopping split) is fitted inside each training fold, so
+`crossValidate`, `gridSearch` and `Pipeline` give leak-free estimates as for
+any other model. Spectral augmentation (`patworks.augmentation`: noise,
+baseline and scatter shifts, small axis shifts) applied to the training
+spectra of each fold can make up for part of the missing data; never augment
+test spectra.
+
+### How the networks are built
+
+- **MLP**: `HiddenLayerSizes` dense layers (default one layer of 32 units),
+  each optionally followed by batch normalisation (`BatchNorm`) and always by
+  `Activation` (`"relu"`, `"leakyrelu"`, `"elu"`, `"tanh"`, `"sigmoid"`,
+  `"linear"`) and dropout (`Dropout`); a linear output per response
+  (regression) or a softmax over the classes (classification).
+  `HiddenLayerSizes=[]` gives linear or multinomial logistic regression.
+- **CNN1D**: `numel(ConvFilters)` blocks of convolution (`KernelSizes`,
+  stride 1, `"same"` zero padding) → batch normalisation → activation →
+  `Pooling` (`"max"` or `"average"`, size and stride `PoolSizes`; 1 skips
+  it), then flatten (or global average pooling with `GlobalPooling=true`:
+  fewer weights but band positions are lost), dense layers `DenseSizes` with
+  dropout, and the output layer. The documented default for 50–1000 spectra
+  is two blocks of 8 and 16 filters of length 15 with pooling by 4, a
+  32-unit dense layer and dropout 0.2. Too many blocks or too large pools for
+  the number of variables raise `patworks:<namespace>:Architecture`.
+- **Autoencoder**: `EncoderSizes` (default 32) → `LatentDimension` linear
+  units → `DecoderSizes` (default the encoder reversed) → a linear layer
+  back to the variables, trained to reproduce the scaled spectra (mean
+  squared error). `Denoising=s` adds Gaussian noise of SD `s` (scaled
+  units) to the training inputs only (denoising autoencoder; Vincent et al.
+  2008). Only dense autoencoders are included.
+
+Inputs are centred and scaled (`Scale=true`): autoscaled for MLP and the
+autoencoder; for CNN1D every variable is centred and all are divided by one
+pooled SD, so the relative size of the bands that the filters see is kept.
+Regression responses are always standardised internally (losses in
+`TrainingHistory` are on that scale) and predictions are returned in
+response units. Weights start from He initialisation before relu-type
+activations and Glorot initialisation otherwise; biases at zero.
+
+### Training
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `Optimizer` | `"adam"` | Adam (Kingma and Ba 2015), `"adamw"` (decoupled weight decay; Loshchilov and Hutter 2019) or `"sgdm"` (momentum 0.9) |
+| `LearningRate`, `LearningRateSchedule` | `1e-3`, `"constant"` | `"step"` multiplies by `LearningRateDropFactor` (0.5) every `LearningRateDropPeriod` (50) epochs; `"cosine"` decays to zero over `MaxEpochs` |
+| `MaxEpochs`, `MiniBatchSize` | 200, 32 | passes over the training rows; rows per update (a last batch of one row joins the previous one) |
+| `WeightDecay` | `1e-4` | L2 penalty on the weights (not biases or batch-normalisation parameters) |
+| `ValidationFraction`, `Patience` | 0.1, 20 | rows held out of the calibration set (stratified by class for classifiers); training stops after `Patience` epochs without a lower validation loss and the weights of the best epoch are returned. `ValidationFraction=0` trains `MaxEpochs` epochs and keeps the last weights |
+| `Loss` (regression) | `"mse"` | `"huber"`: Huber loss with δ = 1 response SD, less pulled by wrong reference values |
+| `ClassWeights` (classification) | `[]` | `"balanced"` (n/(K·n_k)) or one weight per class, multiplying each sample's loss |
+
+After `fit`, `TrainingHistory` (Epoch, TrainingLoss, ValidationLoss,
+LearningRate), `NumEpochsTrained`, `BestEpoch`, `TerminationReason`
+(`"max-epochs"`, `"early-stopping"`, `"diverged"`) and `ValidationRows`
+show what happened. Plot `TrainingHistory.TrainingLoss` and `ValidationLoss`
+against `Epoch`: a validation loss that rises while the training loss falls
+is overfitting (more dropout or weight decay, fewer units, more data).
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+model = fit(patworks.regression.MLP(HiddenLayerSizes=8, MaxEpochs=300), ...
+    transform(fit(patworks.decomposition.PCA(NumComponents=5), cal), cal), cal.Y);
+h = model.TrainingHistory;
+plot(h.Epoch, h.TrainingLoss, h.Epoch, h.ValidationLoss);
+legend("training", "validation"); xline(model.BestEpoch);
+```
+
+### Reproducibility and the Deep Learning Toolbox backend
+
+`Seed` fixes everything random: initial weights, the validation split,
+the shuffling of every epoch, dropout masks and denoising noise come from
+separate substreams of one `mrg32k3a` stream, and the global random state is
+not touched. The same `Seed` and options give the same model.
+
+`Backend="auto"` (default) trains with Deep Learning Toolbox when it is
+installed and licensed (feature-tested at fit: `dlarray`, `dlfeval`,
+`dlgradient`, `dlconv` on the path and a licence), and natively otherwise;
+`"native"` and `"dlt"` force one (`"dlt"` without the toolbox raises
+`patworks:<namespace>:BackendUnavailable`). The two backends train the same
+model:
+
+- the network function is the same code: the forward pass and the losses
+  use only operations that run on numeric arrays and on `dlarray`;
+  convolutions use `dlconv` with the native padding;
+- `dlgradient` replaces the hand-written backward pass; the gradients are
+  copied back to double and the **native optimiser** applies the update.
+  PATworks deliberately does not use `adamupdate`, so the update formula,
+  the weight-decay convention (coupled for Adam, decoupled for AdamW) and
+  the order of operations are identical;
+- initial weights, mini-batches, dropout masks and noise are drawn natively
+  from the same streams before each step.
+
+What can differ is rounding: `dlconv` and the native im2col product sum in a
+different order, so the weights agree to rounding after one step and the
+differences grow slowly with training (the tests compare predictions after a
+few epochs to 1e-6). On a GPU (`canUseGPU()` true; `BackendUsed` is then
+`"dlt-gpu"`) reductions are not bit-reproducible from run to run. The
+trained network is always stored as plain MATLAB structs and arrays, so
+`predict`, `transform`, saving and loading never need the toolbox. For the
+small networks above the native backend is usually as fast as the toolbox on
+a CPU; the toolbox pays off on a GPU and for large CNNs.
+
+### Anomaly detection with the autoencoder
+
+`reconstructionError(model, X)` is the mean squared difference between each
+scaled spectrum and its reconstruction. Set the limit from spectra the model
+was not trained on: errors of calibration spectra (`CalibrationError`) are
+optimistic.
+
+```matlab
+d = patworks.datasets.load("tablets");
+cal = d.role("calibration");
+inner = cal.rows(1:150);  check = cal.rows(151:195);
+ae = fit(patworks.decomposition.Autoencoder(LatentDimension=3, MaxEpochs=150), inner);
+limit = quantile(reconstructionError(ae, check), 0.99);
+flagged = reconstructionError(ae, d.role("test")) > limit;
+```
+
+With more spectra, use the out-of-fold errors of a cross-validation for the
+limit. Compare with PCA Q residuals (`outliers.QResiduals`), which have an
+analytical limit and contributions per variable.
+
+Not included: recurrent or attention networks, free-form layer graphs,
+convolutional autoencoders, and saliency maps. `patworks.explain`
+(permutation importance, Shapley values, PDP/ALE) works on the fitted
+networks like on any other model.
 
 ## Use MATLAB's SVM and tree ensembles
 
@@ -1383,6 +1548,45 @@ this is a convention, not a unique causal attribution. See
   soft-sensor using locally weighted PLS with adaptive similarity measure.
   *Chemometrics and Intelligent Laboratory Systems*, 124, 43–49.
 
+- Huber, P. J. (1964). Robust estimation of a location parameter. *Annals of
+  Mathematical Statistics*, 35(1), 73–101.
+- Hinton, G. E. and Salakhutdinov, R. R. (2006). Reducing the dimensionality
+  of data with neural networks. *Science*, 313(5786), 504–507.
+- Vincent, P., Larochelle, H., Bengio, Y. and Manzagol, P.-A. (2008).
+  Extracting and composing robust features with denoising autoencoders.
+  *Proceedings of the 25th International Conference on Machine Learning*,
+  1096–1103.
+- Glorot, X. and Bengio, Y. (2010). Understanding the difficulty of training
+  deep feedforward neural networks. *Proceedings of AISTATS*, PMLR 9,
+  249–256.
+- Srivastava, N., Hinton, G., Krizhevsky, A., Sutskever, I. and
+  Salakhutdinov, R. (2014). Dropout: a simple way to prevent neural networks
+  from overfitting. *Journal of Machine Learning Research*, 15, 1929–1958.
+- He, K., Zhang, X., Ren, S. and Sun, J. (2015). Delving deep into
+  rectifiers: surpassing human-level performance on ImageNet classification.
+  *Proceedings of ICCV*, 1026–1034.
+- Ioffe, S. and Szegedy, C. (2015). Batch normalization: accelerating deep
+  network training by reducing internal covariate shift. *Proceedings of
+  ICML*, PMLR 37, 448–456.
+- Kingma, D. P. and Ba, J. (2015). Adam: a method for stochastic
+  optimization. *International Conference on Learning Representations*
+  (arXiv:1412.6980).
+- Clevert, D.-A., Unterthiner, T. and Hochreiter, S. (2016). Fast and
+  accurate deep network learning by exponential linear units (ELUs).
+  *International Conference on Learning Representations*.
+- Acquarelli, J., van Laarhoven, T., Gerretzen, J., Tran, T. N., Buydens,
+  L. M. C. and Marchiori, E. (2017). Convolutional neural networks for
+  vibrational spectroscopic data analysis. *Analytica Chimica Acta*, 954,
+  22–31.
+- Cui, C. and Fearn, T. (2018). Modern practical convolutional neural
+  networks for multivariate regression: applications to NIR calibration.
+  *Chemometrics and Intelligent Laboratory Systems*, 182, 9–20.
+- Loshchilov, I. and Hutter, F. (2019). Decoupled weight decay
+  regularization. *International Conference on Learning Representations*.
+- Zhang, X., Lin, T., Xu, J., Luo, X. and Ying, Y. (2019). DeepSpectra: an
+  end-to-end deep learning approach for quantitative spectral analysis.
+  *Analytica Chimica Acta*, 1058, 48–57.
+
 ## See also
 
 - [Model selection](MODEL_SELECTION.md): number of components, preprocessing
@@ -1399,4 +1603,5 @@ this is a convention, not a unique causal attribution. See
   MCR, SIMCA), `demoMultiwayModels`, `demoBeerSPORT`, `demoMixtureSelectivity`,
   `demoCoffeePLSDA`, `demoEcosystem`, `demoMatlabModels`, `demoNonlinearModels`
   (PLS, LW-PLS, random forest, gradient boosting), `demoKernelMethods` (SVR,
-  LS-SVM, GPR, SVM-DA probabilities, one-class SVM).
+  LS-SVM, GPR, SVM-DA probabilities, one-class SVM), `demoNeuralNetworks`
+  (MLP and 1-D CNN against PLS, autoencoder novelty).

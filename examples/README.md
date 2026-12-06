@@ -180,6 +180,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoKernelMethods](demoKernelMethods.m) | Native SVR, LS-SVM and Gaussian process regression on PCA scores, SVM-DA probabilities, one-class SVM. |
 | [demoCalibrationFree](demoCalibrationFree.m) | Blend fractions from pure-component spectra on simulated blends: IOT with and without `EstimateScale` under pathlength variation, PACLS with a supplied water shape against CLS, and indirect IOT against PLS from six calibration blends. |
 | [demoNonlinearModels](demoNonlinearModels.m) | Beer extract from full spectra: global PLS against locally weighted PLS, a random forest (out-of-bag error, permutation importance) and gradient boosting on the test beers. |
+| [demoNeuralNetworks](demoNeuralNetworks.m) | Beer extract: PLS against an MLP on PCA scores and a 1-D CNN (training history, early stopping), and autoencoder reconstruction error as a novelty score. |
 
 ## Run and inspect results
 
