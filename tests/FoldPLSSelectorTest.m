@@ -13,6 +13,19 @@ classdef FoldPLSSelectorTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function selectivityRatioCentresRawSpectra(testCase)
+            % Centring is a no-op on centred data and changes raw-spectrum ratios.
+            stream = RandStream('mt19937ar','Seed',41);
+            X = 5 + rand(stream,30,12); y = X(:,3) - X(:,7) + 0.01*randn(stream,30,1);
+            Xc = X - mean(X,1);
+            model = patworks.regression.PLS(NumComponents=2).fit(Xc,y);
+            centred = fit(patworks.featureSelection.SRSelector(model),Xc);
+            raw = fit(patworks.featureSelection.SRSelector(model),X);
+            testCase.verifyEqual(raw.FeatureScores,centred.FeatureScores,RelTol=1e-10);
+            uncentred = fit(patworks.featureSelection.SRSelector(model,Center=false),X);
+            testCase.verifyGreaterThan(nnz(uncentred.FeatureScores>1),nnz(centred.FeatureScores>1));
+        end
+
         function matchesManualTrainingOnlySelection(testCase,method)
             [X,y] = regressionData();
             template = foldSelector(method);

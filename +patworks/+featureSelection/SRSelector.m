@@ -11,6 +11,9 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
     %
     %   Options:
     %       Threshold - keep variables with a ratio strictly above it (default 1)
+    %       Center    - centre X by its own column means before computing the
+    %                   ratio (default true, as in Rajalahti et al. 2009);
+    %                   false uses X as given (upstream chemotools behaviour)
     %
     %   Properties:
     %       FeatureScores - 1-by-p selectivity ratio of each variable
@@ -19,9 +22,9 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
     %
     %   Notes:
     %       Pass as X the data the final PLS saw (after the pipeline's
-    %       preprocessing), normally the calibration data. X is used as given,
-    %       without centring: on raw spectra the mean spectrum dominates and
-    %       almost every variable passes, so pass mean-centred X as below.
+    %       preprocessing), normally the calibration data. Without centring
+    %       (Center=false) the mean spectrum dominates the ratio on raw spectra
+    %       and almost every variable passes.
     %       MODEL was fitted on all its data, so CV of a pipeline containing
     %       this selector leaks; searches reject it.
     %       Rajalahti et al. (2009), Chemom. Intell. Lab. Syst. 95, 35-48.
@@ -30,8 +33,7 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
     %       model = fit(patworks.regression.PLS(NumComponents=3), cal);
-    %       centred = cal.withX(cal.X - mean(cal.X, 1));
-    %       sr = fit(patworks.featureSelection.SRSelector(model, Threshold=2), centred);
+    %       sr = fit(patworks.featureSelection.SRSelector(model, Threshold=2), cal);
     %       patworks.plot.regions(sr, cal);
     %
     %   See also VIPSelector, FoldPLSSelector, patworks.plot.importance
@@ -40,6 +42,7 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
         Model
         Estimator
         Threshold = 1
+        Center = true
         FeatureScores = []
     end
 
@@ -48,6 +51,7 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
             arguments
                 model
                 options.Threshold (1,1) {mustBeNumeric,mustBeReal,mustBeNonnegative} = 1
+                options.Center (1,1) logical = true
             end
             if isnan(options.Threshold)
                 error('patworks:selection:InvalidThreshold','Threshold must be nonnegative.');
@@ -55,6 +59,7 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
             obj.Estimator = patworks.featureSelection.internal.fittedPLS(model);
             obj.Model = model;
             obj.Threshold = double(options.Threshold);
+            obj.Center = options.Center;
         end
     end
 
@@ -62,6 +67,11 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
         function obj = fitCore(obj,X)
             if size(X,2)~=obj.Estimator.NumFeaturesIn
                 error('patworks:FeatureMismatch','X must have the final PLS model predictor width.');
+            end
+            if obj.Center
+                % Selectivity ratio is defined on centred data (Rajalahti et al.
+                % 2009); on raw spectra the mean spectrum dominates every ratio.
+                X = X - mean(X, 1);
             end
             coefficients = double(obj.Estimator.Coef);
             directions = coefficients.'/norm(coefficients,'fro');

@@ -51,7 +51,12 @@ classdef ModelSelectionReferenceTest < matlab.unittest.TestCase
             Xtest = ModelSelectionReferenceTest.unpack(entry.Xtest);
             model = model.fit(Xtrain,Ytrain);
             constructor = str2func("patworks.featureSelection."+entry.selector);
-            template = constructor(model,Threshold=entry.threshold);
+            if entry.selector == "SRSelector"
+                % The upstream reference computes the ratio on X as given.
+                template = constructor(model,Threshold=entry.threshold,Center=false);
+            else
+                template = constructor(model,Threshold=entry.threshold);
+            end
             [selectedTrain,fitted] = template.fitTransform(Xselector);
             selectedTest = fitted.transform(Xtest);
             expectedScores = ModelSelectionReferenceTest.unpack(entry.featureScores).';

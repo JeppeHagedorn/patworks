@@ -97,7 +97,7 @@ yHat = predict(primaryModel, test2.withX(pds.transform(test2.X)));
   standards; it needs standards that span the calibration variation.
 - **PDS** fits one local PLS map per primary variable from a window of
   `2*WindowLength+1` secondary variables (default `WindowLength=25`, 51
-  variables; `NumComponents=2`; `Scale=true` scales the local data).
+  variables; `NumComponents=2`; `Scale=false` by default, like PLS; `Scale=true` autoscales each local window).
   `Storage="band"` stores the coefficients as a band matrix for wide spectra.
   `SecondWindowLength` and `BackgroundCorrection` are described below.
 - **SST** concatenates the centred standards of both instruments, keeps

@@ -27,8 +27,8 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
     %
     %   Notes:
     %       Threshold=1 is the usual rule for VIP; for "sr" and "coefficient" set
-    %       TopK or a threshold that suits those scores. "sr" uses the data as
-    %       given, without centring (see SRSelector). An empty selection makes
+    %       TopK or a threshold that suits those scores. "sr" centres the data
+    %       first (see SRSelector). An empty selection makes
     %       transform warn (patworks:NoFeaturesSelected) and the next step fail.
     %       Guide: docs/MODEL_SELECTION.md.
     %
