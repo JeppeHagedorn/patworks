@@ -1,16 +1,54 @@
 classdef PCA < patworks.Transformer
-    %PCA - Fit a centered principal component model
-    %   OBJ = PCA(NumComponents=A, Whiten=false, Solver="full") creates an
-    %   unfitted centered PCA model. Empty A retains min(samples, features)
-    %   components; A in (0, 1) retains an explained-variance fraction with
-    %   Solver="full" or "covariance_eigh". Solver="randomized" uses a
-    %   local seeded range finder (RandomState, Oversamples, PowerIterations).
+    %PCA - Principal component analysis: summarise spectra by a few scores
+    %   OBJ = patworks.decomposition.PCA(NumComponents=A) creates an unfitted
+    %   model; FITTED = fit(OBJ,X) (or fit(OBJ,D) for SpectralData D) centres
+    %   the calibration spectra and finds the A directions of largest
+    %   variance; transform(FITTED,XNEW) returns the scores of new samples.
+    %   Use it to explore data, spot groups, trends and outliers, and as a
+    %   step before a classifier or limit (T², Q). Use RobustPCA when
+    %   outliers would pull the components, SparsePCA for loadings with few
+    %   nonzero variables, and UMAP/TSNE for nonlinear maps.
     %
-    %   XScores and transformLatent always return raw component units;
-    %   transform applies whitening when Whiten=true, and inverseTransform
-    %   reconstructs predictors in original feature units.
+    %   Options:
+    %       NumComponents   - a count, a fraction in (0,1) (keep the fewest
+    %                         components explaining more than that share of
+    %                         variance), or [] for all (default)
+    %       Whiten          - transform returns scores with unit variance (false)
+    %       Solver          - "full" (default; SVD), "covariance_eigh"
+    %                         (eigendecomposition of X'X; fast for few
+    %                         variables) or "randomized" (approximate, for
+    %                         large data; needs an integer count)
+    %       RandomState     - seed of the randomized solver (0)
+    %       Oversamples     - extra random directions, randomized solver (10)
+    %       PowerIterations - power iterations, randomized solver (2)
     %
-    %   See also patworks.regression.PLS, patworks.Pipeline
+    %   Properties (after fit):
+    %       XScores                - n-by-A calibration scores (never whitened)
+    %       XLoadings              - p-by-A loadings (Components is A-by-p)
+    %       ExplainedVarianceRatio - 1-by-A share of total variance
+    %       ExplainedVariance      - 1-by-A score variances (n-1 divisor)
+    %       SingularValues, Mean, NoiseVariance (mean discarded variance),
+    %       NumComponentsFitted, SolverFitted
+    %
+    %   Methods: transform (scores; whitened when Whiten=true),
+    %   transformLatent (raw scores), inverseTransform (rebuild spectra from
+    %   scores), fitTransform. All take SpectralData or a matrix.
+    %
+    %   Notes:
+    %       PCA centres internally but does not scale; put a StandardScaler
+    %       first (in a Pipeline) when variables have different units.
+    %       Each component's sign is fixed so that its largest loading is
+    %       positive.
+    %       Guide: docs/MODELS.md (explore).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.decomposition.PCA(NumComponents=4), cal);
+    %       patworks.plot.scores(model, cal, ColorBy="API");
+    %
+    %   See also patworks.decomposition.RobustPCA, patworks.decomposition.SparsePCA,
+    %   patworks.regression.PCR, patworks.plot.scores, patworks.plot.scree
 
     properties (SetAccess = private)
         NumComponents = []

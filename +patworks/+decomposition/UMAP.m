@@ -1,16 +1,52 @@
 classdef UMAP < patworks.Transformer
-    %UMAP - Fit a native fuzzy-neighbor graph and stochastic UMAP layout
-    %   OBJ = UMAP(NumNeighbors=15, MinDist=0.1, Spread=1) builds exact
-    %   blocked Euclidean neighbors, calibrates local rho/sigma membership
-    %   scales, forms the symmetric fuzzy union graph, and optimizes its
-    %   layout via scheduled negative-sampling SGD (McInnes et al., 2020,
-    %   arXiv:1802.03426v3).
+    %UMAP - Two-dimensional map of the samples that can also place new samples
+    %   OBJ = patworks.decomposition.UMAP(NumNeighbors=K) creates an unfitted
+    %   map; FITTED = fit(OBJ,X) (or fit(OBJ,D)) builds a graph of each
+    %   sample's K nearest neighbours and lays it out in two dimensions
+    %   (uniform manifold approximation and projection, McInnes et al.
+    %   2018); transform(FITTED,XNEW) places new samples on the fixed map.
+    %   Use it to look for groups and to see where new samples fall
+    %   relative to the calibration set; use TSNE for a training-only map,
+    %   and PCA when distances and directions should mean something.
     %
-    %   transform(FITTED, NEWX) embeds new rows against fixed training
-    %   coordinates using row-deterministic seeds so prediction rows do not
-    %   depend on batch ordering.
+    %   Options:
+    %       NumNeighbors       - neighbours per sample (15); small values
+    %                            show local detail, large ones global shape
+    %       MinDist            - how tightly points may pack, <= Spread (0.1)
+    %       Spread             - scale of the embedded points (1)
+    %       NumComponents      - map dimensions (2)
+    %       Standardize        - autoscale variables first (false: centre only)
+    %       Initialization     - "spectral" (default) or "random" start
+    %       RandomState        - seed (0); the same seed gives the same map
+    %       MaxEpochs          - optimisation epochs for the training map (300)
+    %       TransformEpochs    - epochs to place new samples (100)
+    %       LearningRate       - step size (1)
+    %       NegativeSampleRate - non-neighbours sampled per neighbour (5)
+    %       RepulsionStrength  - weight of the repulsion from them (1)
+    %       LocalConnectivity  - neighbours assumed fully connected (1)
+    %       NJobs              - parallel workers ("auto")
+    %       BlockSize          - rows per block when searching neighbours (128)
+    %       MaxMemoryMB        - memory budget for distance blocks (512)
     %
-    %   See also patworks.decomposition.TSNE, patworks.decomposition.PCA
+    %   Properties (after fit):
+    %       Embedding          - n-by-2 training map coordinates
+    %       NeighborIndices, NeighborDistances - the K-neighbour graph
+    %       Graph              - fuzzy neighbour graph (membership weights)
+    %       ConvergenceStatus, Diagnostics, Execution
+    %
+    %   Notes:
+    %       Cluster sizes and distances between clusters have no meaning;
+    %       another RandomState can move clusters while keeping members
+    %       together. Fit inside each training fold if used in a Pipeline.
+    %       Guide: docs/MODELS.md (explore).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("iris");
+    %       model = fit(patworks.decomposition.UMAP(NumNeighbors=10), d);
+    %       patworks.plot.embedding(model, d, ColorBy="Class");
+    %
+    %   See also patworks.decomposition.TSNE, patworks.decomposition.PCA,
+    %   patworks.plot.embedding
 
     properties (SetAccess = private)
         NumComponents = 2

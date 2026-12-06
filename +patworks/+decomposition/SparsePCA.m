@@ -1,14 +1,56 @@
 classdef SparsePCA < patworks.Transformer
-    %SparsePCA - Fit L1-bounded sparse latent factors without vendor engines
-    %   FITTED = FIT(SparsePCA(NumComponents=K, L1Bound=C), X) fits unit-L2
-    %   loading columns with L1 norm at most C (scalar or K-vector in
-    %   [1, sqrt(P)]; default max(1, sqrt(P)/2)). Algorithm="deflation" or
-    %   "als" supports Nonnegative, OrthogonalScores, Center, Scale, and
-    %   InitialLoadings. Public scores always use the unique least-squares
-    %   projection onto the fitted sparse dictionary, with full-covariance
-    %   Mahalanobis T2 retained in ScoreCovariance and ScoreWhitening.
+    %SparsePCA - PCA whose loadings are zero outside a few variables
+    %   OBJ = patworks.decomposition.SparsePCA(NumComponents=A,L1Bound=C)
+    %   creates an unfitted model; FITTED = fit(OBJ,X) (or fit(OBJ,D)) finds
+    %   A loading vectors of unit length whose sum of absolute values is at
+    %   most C, which forces many loadings to exactly zero, while explaining
+    %   as much variance as possible. Use it when you want each component to
+    %   point at a few wavelengths or process variables; use PCA for the
+    %   most variance per component, and RotatedPCA for simpler but not
+    %   sparse loadings.
     %
-    %   See also PCA, RotatedPCA, patworks.inspector.PCAInspector
+    %   Options:
+    %       NumComponents    - number of components (2); fewer than samples
+    %       L1Bound          - sparsity bound per component, scalar or 1-by-A,
+    %                          between 1 (one variable) and sqrt(p) (no
+    %                          sparsity); [] = max(1, sqrt(p)/2)
+    %       Algorithm        - "deflation" (default; one component at a
+    %                          time) or "als" (all components together)
+    %       Nonnegative      - force loadings >= 0 (false)
+    %       OrthogonalScores - keep the algorithm's scores orthogonal (false)
+    %       Center           - subtract the column means (true)
+    %       Scale            - divide by column standard deviations (false)
+    %       InitialLoadings  - p-by-A start ([] = leading PCA loadings)
+    %       Tolerance        - convergence tolerance (1e-8)
+    %       MaxIterations    - iterations per component (1000)
+    %       NJobs            - parallel workers for projecting many rows ("auto")
+    %
+    %   Properties (after fit):
+    %       XLoadings              - p-by-A sparse loadings
+    %       NonzeroLoadings        - 1-by-A count of nonzero loadings
+    %       XScores                - least-squares scores on the loadings
+    %       ExplainedVarianceRatio - A-by-1 extra variance explained by each
+    %                                component after the earlier ones
+    %       ScoreCovariance, ScoreWhitening - for T² of correlated scores
+    %       Converged, ConvergenceStatus, Iterations, ObjectiveHistory,
+    %       L1BoundFitted, Mean, XScale, AlgorithmScores
+    %
+    %   Methods: transform (scores), inverseTransform, diagnostics(X)
+    %   (QResiduals, HotellingT2).
+    %
+    %   Notes:
+    %       Sparse loadings are not orthogonal and the scores correlate; T²
+    %       uses their full covariance.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.decomposition.SparsePCA(NumComponents=2, L1Bound=3), cal);
+    %       disp(model.NonzeroLoadings)
+    %       patworks.plot.loadings(model, cal);
+    %
+    %   See also patworks.decomposition.PCA, patworks.decomposition.RotatedPCA,
+    %   patworks.featureSelection.VIPSelector
 
     properties (SetAccess = private)
         NumComponents = 2

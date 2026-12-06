@@ -1,15 +1,58 @@
 classdef MCR
-    %MCR - Resolve mixtures with native constrained alternating least squares
-    %   OBJ = MCR(NumComponents=K) models X = C*S + E without centering
-    %   following Tauler (1995). FIT(OBJ,X) resolves constrained factors;
-    %   PREDICT solves for new concentrations holding S fixed; RECONSTRUCT
-    %   returns C*S in input units.
+    %MCR - Resolve pure spectra and concentrations from mixture spectra (MCR-ALS)
+    %   OBJ = patworks.decomposition.MCR(NumComponents=K) creates an unfitted
+    %   model; FITTED = fit(OBJ,X) factors the mixture spectra as X = C*S + E
+    %   by alternating least squares with constraints (Tauler 1995): K pure
+    %   spectra S (FITTED.Spectra) and their concentrations C
+    %   (FITTED.CalibrationConcentrations). predict(FITTED,XNEW) estimates
+    %   concentrations of new spectra with S fixed. Use it when the pure
+    %   spectra are unknown (reaction monitoring, impurities); use CLS when
+    %   you know them, and PCA when you only need an abstract summary.
     %
-    %   OBJ = MCR(InitialSpectra=S,KnownSpectra=F,Closure=true,NumStarts=R)
-    %   configures initialization, fixed spectral entries (NaN free), row
-    %   closure sum(C,2)=ClosureTotal, and multi-start seeded optimization.
+    %   Options:
+    %       NumComponents            - number of species K (2), fewer than
+    %                                  samples and variables
+    %       ConcentrationNonnegative - C >= 0 (true); scalar or K-vector
+    %       SpectrumNonnegative      - S >= 0 (true); scalar or K-vector
+    %       Closure                  - each row of C sums to ClosureTotal (false)
+    %       ClosureTotal             - the row sum under Closure (1)
+    %       KnownSpectra             - up to K rows of known spectra; NaN
+    %                                  entries are free, others held fixed ([])
+    %       InitialSpectra           - K-by-p starting spectra ([] = random)
+    %       NumStarts                - random starts; the best fit is kept (1)
+    %       RandomState              - seed of the random starts (0)
+    %       MaxIterations            - ALS iterations (200)
+    %       Tolerance                - relative change of the fit to stop (1e-8)
+    %       NJobs                    - parallel workers over starts ("auto")
     %
-    %   See also patworks.regression.CLS, patworks.multiway.PARAFAC
+    %   Properties (after fit):
+    %       Spectra                   - K-by-p resolved pure spectra
+    %       CalibrationConcentrations - n-by-K concentrations of the fit data
+    %       Converged, ConvergenceStatus, NumIterations, ObjectiveHistory
+    %       StartObjectives, SelectedStart - fit of each start and the winner
+    %
+    %   Methods: [C,D] = predict(FITTED,X) (D: Reconstruction, Residuals,
+    %   QResiduals); diagnostics(X); reconstruct(X) (C*S);
+    %   score(X,C,SampleWeights=W) (R² against known concentrations).
+    %   fit takes no responses and accepts Metadata=M, which it ignores.
+    %
+    %   Notes:
+    %       The solution is not unique: each component's scale can move
+    %       between C and S, and other C and S may fit equally well
+    %       (rotational ambiguity); constraints, KnownSpectra and Closure
+    %       narrow it. Component order follows the start, not the data.
+    %       No centring: X is modelled as measured.
+    %       Guide: docs/MODELS.md (mixtures).
+    %
+    %   Example:
+    %       x = linspace(1000, 1600, 301);
+    %       S = [exp(-((x-1200)/60).^2); exp(-((x-1400)/80).^2)];
+    %       X = rand(20, 2)*S + 0.001*randn(20, 301);
+    %       model = fit(patworks.decomposition.MCR(NumComponents=2, NumStarts=3), X);
+    %       fprintf("Lack of fit %.2g %%\n", 100*norm(X - reconstruct(model, X), "fro")/norm(X, "fro"));
+    %
+    %   See also patworks.regression.CLS, patworks.regression.PACLS,
+    %   patworks.multiway.PARAFAC, patworks.decomposition.PCA
 
     properties (SetAccess = private)
         NumComponents = 2

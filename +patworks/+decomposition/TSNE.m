@@ -1,15 +1,52 @@
 classdef TSNE < patworks.Transformer
-    %TSNE - Fit an exact transductive Student-t neighbor embedding
-    %   OBJ = TSNE(Perplexity=30) fits Gaussian conditional similarities by
-    %   entropy search and minimizes symmetric Student-t KL divergence via
-    %   adaptive-gain momentum gradient descent (van der Maaten & Hinton,
-    %   2008, JMLR 9:2579-2605).
+    %TSNE - Two-dimensional map of the samples that keeps neighbours together (t-SNE)
+    %   OBJ = patworks.decomposition.TSNE(Perplexity=P) creates an unfitted
+    %   map; [Y,FITTED] = fitTransform(OBJ,X) (or fit, then FITTED.Embedding)
+    %   places each sample in two dimensions so that samples with similar
+    %   spectra end up close together (exact t-SNE, van der Maaten and
+    %   Hinton 2008). Use it to look for groups in a data set you have; use
+    %   UMAP when new samples must be placed on the same map, and PCA when
+    %   distances and directions should mean something.
     %
-    %   TSNE is transductive (O(N^2) time and workspace bounded by
-    %   MaxMemoryMB): transform accepts only the unchanged training matrix.
-    %   Use UMAP for out-of-sample projection.
+    %   Options:
+    %       Perplexity      - effective number of neighbours, < n (30)
+    %       NumComponents   - map dimensions (2)
+    %       Standardize     - autoscale variables first (false: centre only)
+    %       Initialization  - "pca" (default) or "random" start
+    %       RandomState     - seed (0); the same seed gives the same map
+    %       MaxIterations   - gradient steps (1000)
+    %       LearningRate    - step size (200)
+    %       EarlyExaggeration, ExaggerationIterations - attraction boost in
+    %                         the first steps (12, 250)
+    %       MinGradientNorm - stop when the gradient is smaller (1e-7)
+    %       NJobs           - parallel workers for the similarities ("auto")
+    %       BlockSize       - rows per block when computing distances (128)
+    %       MaxMemoryMB     - memory budget for the n-by-n matrices (512)
     %
-    %   See also patworks.decomposition.UMAP, patworks.decomposition.PCA
+    %   Properties (after fit):
+    %       Embedding       - n-by-2 map coordinates
+    %       KLDivergence    - final Kullback-Leibler divergence (lower = the
+    %                         map keeps neighbourhoods better)
+    %       CostHistory, Iterations, ConvergenceStatus, Bandwidths,
+    %       Diagnostics, Execution
+    %
+    %   Methods: transform(FITTED,X) returns Embedding for the training
+    %   matrix only; objective(FITTED,Y) evaluates the cost of coordinates Y.
+    %
+    %   Notes:
+    %       t-SNE cannot place new samples: transform errors for anything but
+    %       the training rows, so do not use it inside a predictive Pipeline.
+    %       Cluster sizes and distances between clusters have no meaning.
+    %       Time and memory grow with n²; for thousands of samples use UMAP.
+    %       Guide: docs/MODELS.md (explore).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("iris");
+    %       model = fit(patworks.decomposition.TSNE(Perplexity=20), d);
+    %       patworks.plot.embedding(model, d, ColorBy="Class");
+    %
+    %   See also patworks.decomposition.UMAP, patworks.decomposition.PCA,
+    %   patworks.plot.embedding
 
     properties (SetAccess = private)
         NumComponents = 2

@@ -1,18 +1,52 @@
 classdef RobustPCA < patworks.Transformer
-    %RobustPCA - Fit the ROBPCA robust principal component model
-    %   OBJ = RobustPCA(NumComponents=A, Alpha=0.75, Cutoff=0.975) estimates
-    %   a robust center and orthonormal loadings via projection pursuit,
-    %   orthogonal-distance reweighting and FAST-MCD covariance (Hubert,
-    %   Rousseeuw and Vanden Branden, 2005, DOI 10.1198/004017004000000563;
-    %   Rousseeuw and Van Driessen, 1999). Native implementation written
-    %   from the published papers. Alpha=1 gives classical PCA.
+    %RobustPCA - PCA that is not pulled by outlying samples (ROBPCA)
+    %   OBJ = patworks.decomposition.RobustPCA(NumComponents=A) creates an
+    %   unfitted model; FITTED = fit(OBJ,X) (or fit(OBJ,D)) estimates centre
+    %   and components from the most consistent Alpha share of the samples
+    %   (ROBPCA, Hubert, Rousseeuw and Vanden Branden 2005), and flags samples
+    %   far from them in score or orthogonal distance. Use it to find
+    %   outliers that would distort a classical PCA, or as a robust
+    %   subspace; use PCA when the data are clean (it is faster and exact).
     %
-    %   UseMCD=true uses direct FAST-MCD when the centered rank is at most
-    %   20 and below samples/5; UseMCD=false forces projection pursuit.
-    %   NumTrials (pair directions and FAST-MCD starts) and RandomState
-    %   configure a private RandStream; the global stream is not touched.
+    %   Options:
+    %       NumComponents - number of components (2)
+    %       Alpha         - share of samples assumed clean, 0.5..1 (0.75);
+    %                       1 gives classical PCA
+    %       Cutoff        - chi-square level of the distance limits (0.975)
+    %       NumTrials     - random directions and FAST-MCD starts (250)
+    %       RandomState   - seed of the private random stream (0); global
+    %                       rng is untouched
+    %       UseMCD        - use FAST-MCD directly when the data rank is at
+    %                       most 20 and below n/5 (true); false always uses
+    %                       projection pursuit
     %
-    %   See also patworks.decomposition.PCA, patworks.regression.RobustPLS
+    %   Properties (after fit):
+    %       XScores, XLoadings - n-by-A scores and p-by-A loadings
+    %                            (Components is A-by-p)
+    %       Mean               - robust centre
+    %       ExplainedVariance  - robust variance per component
+    %       InlierMask         - n-by-1 true for calibration samples within
+    %                            both limits
+    %       ScoreCutoff, OrthogonalCutoff - the distance limits
+    %       Rank, RobustSubsetSize, HSubsets, Metadata, Execution
+    %
+    %   Methods: transform (scores), inverseTransform, reconstruct(X,
+    %   Metadata=M) (rebuild spectra), diagnostics(X) (ScoreDistance,
+    %   OrthogonalDistance and InlierMask of new samples).
+    %
+    %   Notes:
+    %       Centring is robust and internal; there is no scaling.
+    %       Guide: docs/MODELS.md (robust models).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.decomposition.RobustPCA(NumComponents=3), cal);
+    %       check = diagnostics(model, cal);
+    %       fprintf("%d of %d samples outside the robust limits\n", nnz(~check.InlierMask), cal.NumSamples);
+    %
+    %   See also patworks.decomposition.PCA, patworks.regression.RobustPLS,
+    %   patworks.plot.outlierMap
 
     properties (SetAccess = private)
         NumComponents = 2

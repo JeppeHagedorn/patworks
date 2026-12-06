@@ -1,13 +1,52 @@
 classdef RotatedPCA < patworks.Transformer
-    %RotatedPCA - Rotate a native PCA subspace with full score covariance
-    %   FITTED = FIT(RotatedPCA(NumComponents=K), X) fits centered PCA then
-    %   an orthomax rotation (Method, Gamma, Normalize, Tolerance,
-    %   MaxIterations). Reconstruction Q and Mahalanobis T2 are invariant to
-    %   the orthogonal basis change via ScoreCovariance and ScoreWhitening.
-    %   RotatedPCA.fromPCA(BASE, R) rotates an unwhitened fitted PCA model
-    %   without refitting calibration data.
+    %RotatedPCA - PCA with components rotated (varimax) to be easier to read
+    %   OBJ = patworks.decomposition.RotatedPCA(NumComponents=A) creates an
+    %   unfitted model; FITTED = fit(OBJ,X) (or fit(OBJ,D)) fits a centred
+    %   PCA and rotates its A loadings with an orthomax criterion (varimax by
+    %   default) so that each component loads strongly on fewer variables.
+    %   The rotated model spans the same subspace: reconstruction, Q residual
+    %   and T² are unchanged. Use it when you want to interpret components
+    %   (bands, process variables); use PCA when the ordering by explained
+    %   variance matters, and SparsePCA when loadings should be exactly zero
+    %   outside a few variables.
     %
-    %   See also orthomax, SparsePCA, patworks.inspector.PCAInspector
+    %   Options:
+    %       NumComponents - number of components to rotate (2)
+    %       Method        - "varimax" (default), "quartimax", "equamax" or
+    %                       "parsimax"
+    %       Gamma         - orthomax weight; overrides Method ([])
+    %       Normalize     - Kaiser normalization of loading rows (false)
+    %       Tolerance     - convergence tolerance of the rotation (1e-6)
+    %       MaxIterations - rotation sweeps (1000)
+    %       NJobs         - parallel workers for projecting many rows ("auto")
+    %   RotatedPCA.fromPCA(FITTEDPCA,R,RotationInfo=S,NJobs=J) rotates an
+    %   already fitted, unwhitened PCA by the orthogonal matrix R.
+    %
+    %   Properties (after fit):
+    %       XScores, XLoadings     - rotated n-by-A scores, p-by-A loadings
+    %       ExplainedVarianceRatio - share of total variance per rotated
+    %                                component (not decreasing)
+    %       ScoreCovariance        - A-by-A covariance of the rotated scores
+    %                                (not diagonal: rotated scores correlate)
+    %       RotationMatrix, RotationInfo (Converged, Iterations, StopReason)
+    %       Mean, ScoreMean, ScoreWhitening, ExplainedVariance
+    %
+    %   Methods: transform (scores), inverseTransform, diagnostics(X)
+    %   (QResiduals and HotellingT2 using the full score covariance).
+    %
+    %   Notes:
+    %       Centres internally, no scaling. Rotated components are ordered by
+    %       their sum of squared loadings, and the sign is chosen so that
+    %       the large loadings are positive.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.decomposition.RotatedPCA(NumComponents=3), cal);
+    %       patworks.plot.loadings(model, cal);
+    %
+    %   See also patworks.decomposition.orthomax, patworks.decomposition.PCA,
+    %   patworks.decomposition.SparsePCA, patworks.decomposition.RotatedPredictor
 
     properties (SetAccess = private)
         NumComponents = 2

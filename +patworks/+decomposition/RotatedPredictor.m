@@ -1,13 +1,41 @@
 classdef RotatedPredictor
-    %RotatedPredictor - Rotate fitted latent geometry and retain prediction
-    %   MODEL = RotatedPredictor(BASE, R) wraps a fitted native PCR, PLS, or
-    %   PLSDA model. Predictions, coefficients, intercepts, and class labels
-    %   delegate unchanged to BASE, while transform/inverseTransform operate
-    %   in the rotated latent basis with full ScoreCovariance/ScoreWhitening
-    %   Mahalanobis T2. Variance fractions allocate original component
-    %   ratios by R.^2 rather than refitting leading-component paths.
+    %RotatedPredictor - Rotate the latent variables of a fitted PLS, PCR or PLS-DA model
+    %   OBJ = patworks.decomposition.RotatedPredictor(BASE,R) wraps a fitted
+    %   PLS, PLSDA or PCR model and rotates its scores and loadings by the
+    %   orthogonal A-by-A matrix R. Predictions, coefficients and class
+    %   labels are those of BASE, unchanged; only the latent coordinates
+    %   change. Usually created by patworks.decomposition.orthomax(BASE),
+    %   which finds a varimax R. Use it to read the LVs of a calibration as
+    %   simpler, more interpretable directions; use RotatedPCA for an
+    %   unsupervised PCA.
     %
-    %   See also orthomax, RotatedPCA, patworks.inspector.modelContributions
+    %   Options:
+    %       RotationInfo - struct stored with the model, e.g. the fourth
+    %                      output of orthomax (struct())
+    %
+    %   Properties:
+    %       BaseModel        - the unrotated fitted model
+    %       XScores, XLoadings, XWeights, XRotations, YLoadings - rotated
+    %       ExplainedXVarianceRatio, ExplainedYVarianceRatio - per rotated LV,
+    %                          shared out from the original LVs by R.^2
+    %       ScoreCovariance, ScoreWhitening - for T² of correlated scores
+    %       Coef, Intercept, Classes - copied from BaseModel
+    %       RotationMatrix, RotationInfo, BaseKind ("pls", "plsda", "pcr")
+    %
+    %   Methods: predict (BaseModel predictions; Metadata=M passed on),
+    %   score(X,Y,SampleWeights=W), transform (rotated scores), inverseTransform,
+    %   diagnostics(X) (QResiduals, HotellingT2). fit errors: refit BASE and
+    %   rotate again.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       pls = fit(patworks.regression.PLS(NumComponents=4, Scale=false), d.role("calibration"));
+    %       rotated = patworks.decomposition.orthomax(pls);   % a RotatedPredictor
+    %       test = d.role("test");
+    %       disp(max(abs(predict(rotated, test) - predict(pls, test))))   % 0: same predictions
+    %
+    %   See also patworks.decomposition.orthomax, patworks.decomposition.RotatedPCA,
+    %   patworks.regression.PLS
 
     properties (SetAccess = private)
         BaseModel

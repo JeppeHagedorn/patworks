@@ -1,17 +1,36 @@
 function [rotated, R, history, information] = orthomax(input, options)
-    %ORTHOMAX - Rotate native loadings with an orthogonal quartic criterion
-    %   [A, R, H, INFO] = ORTHOMAX(LOADINGS) maximizes the orthomax quartic
-    %   criterion via Clarkson-Jennrich (1988) planar rotations (A = LOADINGS*R,
-    %   R'*R = I). Method selects "varimax" (gamma=1), "quartimax" (0),
-    %   "equamax" (K/2), or "parsimax"; Gamma overrides explicitly, and
-    %   Normalize=true applies Kaiser row scaling during optimization.
+    %orthomax - Rotate loadings (varimax and related) so components are easier to read
+    %   [A,R,H,INFO] = patworks.decomposition.orthomax(LOADINGS) rotates the
+    %   p-by-K LOADINGS by an orthogonal K-by-K matrix R (A = LOADINGS*R) that
+    %   maximises the orthomax criterion, so each column loads strongly on
+    %   fewer rows (Clarkson-Jennrich 1988 planar rotations). H is the
+    %   criterion per sweep and INFO holds Converged, Iterations and
+    %   StopReason. Given a fitted PCA or RotatedPCA, it returns a RotatedPCA;
+    %   given a fitted PLS, PLSDA or PCR, a RotatedPredictor; given a fitted
+    %   Pipeline, the pipeline with its last step rotated. Use it to
+    %   interpret components; the rotated set spans the same subspace.
     %
-    %   Fitted PCA/RotatedPCA, PCR/PLS/PLSDA, or Pipeline objects return
-    %   corresponding RotatedPCA, RotatedPredictor, or Pipeline values
-    %   without refitting calibration data.
+    %   Options:
+    %       Method        - "varimax" (default; gamma 1), "quartimax" (0),
+    %                       "equamax" (K/2) or "parsimax"
+    %       Gamma         - orthomax weight, overrides Method ([])
+    %       Normalize     - Kaiser normalization of rows during the
+    %                       optimisation (false)
+    %       Tolerance     - relative change of the criterion to stop (1e-6)
+    %       MaxIterations - sweeps over all column pairs (1000)
     %
-    %   See also RotatedPCA, RotatedPredictor, SparsePCA
-
+    %   Notes:
+    %       Rotated columns are ordered by sum of squared loadings, with the
+    %       sign that makes the large loadings positive.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       pca = fit(patworks.decomposition.PCA(NumComponents=3), d.role("calibration"));
+    %       [A, R, ~, info] = patworks.decomposition.orthomax(pca.XLoadings);
+    %       disp(R), disp(info.StopReason)
+    %
+    %   See also patworks.decomposition.RotatedPCA,
+    %   patworks.decomposition.RotatedPredictor, patworks.decomposition.SparsePCA
     arguments
         input
         options.Method {mustBeTextScalar, mustBeMember(options.Method, ["varimax", "quartimax", "equamax", "parsimax"])} = "varimax"
