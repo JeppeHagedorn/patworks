@@ -34,6 +34,7 @@ runnable example on bundled data, then gives the details and references.
 | [Calibration transfer](CALIBRATION_TRANSFER.md) | Move a model to another instrument (DS, PDS, SST, domain-invariant PLS) and test for a changed population |
 | [Monitoring](MONITORING.md) | Watch predictions and residuals over time (EWMA, CUSUM), replay reference runs, choose the next sample to assay |
 | [PAT development workflow](PAT_DEVELOPMENT_WORKFLOW.md) | Follow one calibration from reportable units to handoff |
+| [Reports](REPORTS.md) | Hand over a calibration or classifier as one HTML file (or HTML, JSON, CSV, Markdown, PDF) in one call, or build your own report |
 | [Validation reports](VALIDATION_REPORTS.md) | Write HTML/JSON/CSV reports of completed validation runs |
 | [Detection performance](DETECTION_PERFORMANCE.md) | Choose and check a detection threshold for a binary decision |
 | [Target detection](TARGET_DETECTION.md) | Search a spectral image for a known material |

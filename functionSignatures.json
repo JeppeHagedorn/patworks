@@ -443,5 +443,48 @@
       {"name": "Parent", "kind": "namevalue"},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"]]}
     ]
+  },
+  "patworks.report.calibration": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "cal", "kind": "required", "type": ["patworks.SpectralData"]},
+      {"name": "test", "kind": "ordered"},
+      {"name": "CrossValidation", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Template", "kind": "namevalue"},
+      {"name": "Search", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Bootstrap", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Response", "kind": "namevalue"},
+      {"name": "Units", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Author", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Notes", "kind": "namevalue", "type": ["string"]},
+      {"name": "Sections", "kind": "namevalue", "type": ["string"]},
+      {"name": "OutputFile", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "OutputFolder", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Format", "kind": "namevalue", "type": [["choices={'html','pdf','json','md'}"]]},
+      {"name": "Overwrite", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Resolution", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "KeepFigures", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.report.classification": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "cal", "kind": "required", "type": ["patworks.SpectralData"]},
+      {"name": "test", "kind": "ordered"},
+      {"name": "CrossValidation", "kind": "namevalue", "type": ["struct"]},
+      {"name": "ClassColumn", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Author", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Notes", "kind": "namevalue", "type": ["string"]},
+      {"name": "Sections", "kind": "namevalue", "type": ["string"]},
+      {"name": "OutputFile", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "OutputFolder", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Format", "kind": "namevalue", "type": [["choices={'html','pdf','json','md'}"]]},
+      {"name": "Overwrite", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Resolution", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "KeepFigures", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
   }
 }

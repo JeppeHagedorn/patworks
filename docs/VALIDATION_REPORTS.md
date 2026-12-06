@@ -8,12 +8,17 @@ predictions that were made on held-out rows (cross-validation, nested
 validation or an external test set), with the sample and group identities
 that make each number traceable.
 
+To report a fitted model as a whole (data, errors, diagnostics, interpretation) in
+one self-contained HTML file, use `patworks.report.calibration` or
+`patworks.report.classification` ([Reports](REPORTS.md)). The writers here
+export the fold-level evidence behind a validation run.
+
 ## Which one do I use?
 
 | Evidence | Call |
 | --- | --- |
 | A completed cross-validation, nested validation or search | `validation.writeValidationReport(cv, OutputFolder=...)` |
-| A fitted PLS model with calibration and external test predictions (optionally its CV) | `validation.writeModelReport(model, X, y, XTest=..., YTest=...)` |
+| A fitted PLS model with calibration and external test predictions (optionally its CV) | `validation.writeModelReport(model, X, y, XTest=..., YTest=...)`: the older PLS-only writer; prefer `report.calibration` ([Reports](REPORTS.md)) |
 | Two models compared on the same samples | `metrics.pairedModelComparison` then `validation.writePairedModelReport` ([Paired comparison](PAIRED_MODEL_COMPARISON.md)) |
 
 ## Worked example

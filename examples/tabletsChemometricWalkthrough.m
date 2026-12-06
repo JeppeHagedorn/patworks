@@ -206,6 +206,13 @@ rmsep = [patworks.metrics.rmse(test1.Y, predict(primaryModel, test1)); ...
     patworks.metrics.rmse(test2.Y, predict(epoModel, test2))];
 table(scenarios, rmsep, 'VariableNames', ["Scenario", "RMSEP_mg"])
 %%
+%[text] ## 12. Report
+%[text] One call collects the chosen model, its cross-validation, the screening, the bootstrap and the instrument-1 test set into a single self-contained HTML report (summary card and flags, diagnostics, interpretation, provenance) without refitting the model.
+reportFile = fullfile(tempname, "tablets-calibration.html");
+[~, reportFiles] = patworks.report.calibration(model, cal, test1, CrossValidation=rebuiltCV, ...
+    Search=screen, Bootstrap=boot, Units="mg", OutputFile=reportFile);
+fprintf("Report written to %s\n", reportFiles.HTMLFile);
+%%
 %[text] ## Local functions
 function search = foldSelectorSearch(method, prepFactory, maxLVs, cal, splits)
     % CV search for a VIP or SR selector refitted inside every training fold.
