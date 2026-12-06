@@ -1108,4 +1108,5 @@ this is a convention, not a unique causal attribution. See
 - Demos: `demoNativeModels` (CLS, MCR, MLR, PCR, SIMCA, SVM-DA, UMAP, t-SNE),
   `demoModelExpansion` (GLSW, contributions, imputation, multiway PCA, CLS,
   MCR, SIMCA), `demoMultiwayModels`, `demoBeerSPORT`, `demoMixtureSelectivity`,
-  `demoCoffeePLSDA`, `demoEcosystem`, `demoMatlabModels`.
+  `demoCoffeePLSDA`, `demoEcosystem`, `demoMatlabModels`, `demoKernelMethods` (SVR,
+  LS-SVM, GPR, SVM-DA probabilities, one-class SVM).
