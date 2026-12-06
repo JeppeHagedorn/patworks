@@ -97,11 +97,11 @@ KEEP = {
 }
 
 # Raise sites whose identifier belongs to another namespace's contract
-# (path suffix, old id) -> area.
+# (path suffix, Reason) -> area.
 SITE_AREA = {
     # Transformer.normalizeRows is the default hook behind
     # preprocessing.normalizationReport.
-    ("Transformer.m", "patworks:scale:NormalizationMethod"): "preprocessing",
+    ("+patworks/Transformer.m", "NormalizationMethod"): "preprocessing",
 }
 
 # Files that only list identifiers raised elsewhere.
@@ -247,8 +247,8 @@ def target_area(hit: Hit) -> str | None:
         return "deprecated"
     if hit.ident in KEEP:
         return hit.area
-    for (suffix, ident), area in SITE_AREA.items():
-        if hit.file.endswith(suffix) and hit.ident == ident:
+    for (suffix, reason), area in SITE_AREA.items():
+        if hit.file.endswith(suffix) and hit.reason == reason:
             return area
     if hit.area == "" and hit.reason in CORE_REASONS:
         return "estimator"

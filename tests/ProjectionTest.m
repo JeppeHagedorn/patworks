@@ -49,21 +49,21 @@ classdef ProjectionTest < matlab.unittest.TestCase
             template = makeProjection(supervisedCase);
 
             testCase.verifyError(@() template.fit(X), ...
-                'patworks:projection:MissingResponse');
+                'patworks:preprocessing:MissingResponse');
         end
 
         function supervisedProjectionRejectsSingleSample(testCase, supervisedCase)
             template = makeProjection(supervisedCase);
 
             testCase.verifyError(@() template.fit([1 2 3], 1), ...
-                'patworks:projection:TooFewSamples');
+                'patworks:preprocessing:TooFewSamples');
         end
 
         function supervisedProjectionRejectsMisalignedResponses(testCase, supervisedCase)
             template = makeProjection(supervisedCase);
 
             testCase.verifyError(@() template.fit([1 2; 3 4; 5 6], [1; 2]), ...
-                'patworks:projection:ResponseSize');
+                'patworks:preprocessing:ResponseSize');
         end
 
         function zeroVarianceIsRejectedWhereSourceRequiresIt(testCase, varianceCase)
