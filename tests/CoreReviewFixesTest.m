@@ -37,7 +37,7 @@ classdef CoreReviewFixesTest < matlab.unittest.TestCase
                 reference.OutOfFoldPredictions, AbsTol=1e-12);
             model = fit(pipe, d);
             kept = getSupport(model.Steps{1}, Indices=true);
-            testCase.verifyEqual(kept, find(d.Axis >= 420 & d.Axis < 500));
+            testCase.verifyEqual(kept, find(d.Axis >= 420 & d.Axis <= 500));
             for fold = 1:numel(cv.FittedModels)
                 testCase.verifyEqual(getSupport(cv.FittedModels{fold}.Steps{1}, ...
                     Indices=true), kept);
@@ -54,7 +54,7 @@ classdef CoreReviewFixesTest < matlab.unittest.TestCase
                 patworks.regression.PLS(NumComponents=p.NumComponents)});
             grid = patworks.modelSelection.gridSearch(factory, ...
                 struct('NumComponents', {1, 2, 3}), d, Splits=splits, NJobs=1);
-            kept = find(d.Axis >= 420 & d.Axis < 500);
+            kept = find(d.Axis >= 420 & d.Axis <= 500);
             testCase.verifyEqual(getSupport(grid.BestEstimator.Steps{1}, Indices=true), kept);
             testCase.verifyEqual(getSupport(path.BestEstimator.Steps{1}, Indices=true), kept);
             testCase.verifyEqual(string(grid.Scoring), "rmse");

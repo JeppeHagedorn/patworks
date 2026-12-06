@@ -232,9 +232,10 @@ T = array2table(features, 'VariableNames', fitted.OutputNames);
   axis of the data at fit (a `SpectralData`, or `Metadata.XAxis` routed by a
   `Pipeline`). Without an axis they are 1-based variable indices. Set
   `Units="index"` to give indices on `SpectralData`, or `Units="axis"` to
-  require an axis (error `patworks:preprocessing:NoAxis`). Omitted positions
-  always mean the documented variables (e.g. the first one), never an axis
-  value.
+  require an axis (error `patworks:preprocessing:NoAxis`). With the default
+  `Units="auto"` and no axis, a position beyond p+1 looks like an axis value
+  and also raises `NoAxis`. Omitted positions always mean the documented
+  variables (e.g. the first one), never an axis value.
 - **The rule for `Start` and `End`.**
 
   | Units | Which variables | Notes |
