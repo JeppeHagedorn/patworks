@@ -5,6 +5,24 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Three loading views in `patworks.plot` (see the "Loadings: line, heatmap,
+  biplot or correlation loadings?" table in [`docs/PLOTTING.md`](docs/PLOTTING.md)):
+  - `plot.biplot(model, d)`: scores and X loadings of two components in one
+    view (Gabriel 1971); `Scaling="symmetric"` (α = 0.5), `"scores"`
+    (row-principal, keeps sample distances) or `"loadings"` (column-principal,
+    keeps variable SDs and correlations); `ColorBy`, `Labels`,
+    `VariableLabels`, `MaxVariables` (30 largest loadings, or `"all"`),
+    `ShowArrows`. Point · arrow reproduces the rank-2 approximation of the
+    centred X.
+  - `plot.correlationLoadings(model, d)`: correlation of every variable with
+    two component scores inside the unit circle, with the 50 % (sqrt(0.5)) and
+    100 % circles (Martens & Martens 2001); `Highlight`, `VariableLabels`,
+    `ColorBy="explained"|"none"`, `ShowResponses` (PLS responses, PLS-DA
+    class indicators).
+  - `plot.loadingsHeatmap(model, d)`: variables × components on a diverging
+    scale centred at zero with symmetric limits; `Kind`, `Components` (all,
+    up to 10), `Normalize="component"`.
+  All accept a fitted PCA, PLS, PLSDA or a pipeline ending in one.
 - Neural networks, native in base MATLAB with an optional Deep Learning
   Toolbox backend. See [`docs/MODELS.md`](docs/MODELS.md#neural-networks).
   - `regression.MLP` and `classification.MLP` (multilayer perceptrons;

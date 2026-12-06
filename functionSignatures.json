@@ -1024,6 +1024,23 @@
       {"name": "KeepFigures", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
+  "patworks.plot.biplot": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "data", "kind": "ordered"},
+      {"name": "Components", "kind": "namevalue", "type": ["numeric", "integer", "positive"]},
+      {"name": "Scaling", "kind": "namevalue", "type": [["choices={'symmetric','scores','loadings'}"]]},
+      {"name": "ColorBy", "kind": "namevalue"},
+      {"name": "Labels", "kind": "namevalue"},
+      {"name": "VariableLabels", "kind": "namevalue"},
+      {"name": "MaxVariables", "kind": "namevalue", "type": [["numeric", "scalar", "integer", "positive"], ["choices={'all'}"]]},
+      {"name": "ShowArrows", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Parent", "kind": "namevalue"},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
   "patworks.plot.blandAltman": {
     "inputs": [
       {"name": "model", "kind": "required"},
@@ -1139,6 +1156,21 @@
       {"name": "Y", "kind": "namevalue"},
       {"name": "Response", "kind": "namevalue"},
       {"name": "Exclude", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Parent", "kind": "namevalue"},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.plot.correlationLoadings": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "data", "kind": "required"},
+      {"name": "Components", "kind": "namevalue", "type": ["numeric", "integer", "positive"]},
+      {"name": "Highlight", "kind": "namevalue"},
+      {"name": "VariableLabels", "kind": "namevalue"},
+      {"name": "ColorBy", "kind": "namevalue", "type": [["choices={'explained','none'}"]]},
+      {"name": "ShowResponses", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Parent", "kind": "namevalue"},
@@ -1306,6 +1338,19 @@
       {"name": "Kind", "kind": "namevalue", "type": [["choices={'loadings','weights'}"]]},
       {"name": "Components", "kind": "namevalue", "type": ["numeric", "integer", "positive"]},
       {"name": "Exclude", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Parent", "kind": "namevalue"},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.plot.loadingsHeatmap": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "data", "kind": "ordered"},
+      {"name": "Kind", "kind": "namevalue", "type": [["choices={'loadings','weights'}"]]},
+      {"name": "Components", "kind": "namevalue", "type": ["numeric", "integer", "positive"]},
+      {"name": "Normalize", "kind": "namevalue", "type": [["choices={'none','component'}"]]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Parent", "kind": "namevalue"},

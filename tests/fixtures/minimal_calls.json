@@ -392,6 +392,17 @@
       "dummy": false
     },
     {
+      "name": "patworks.plot.biplot",
+      "args": [
+        "ctx.pca"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.plot.blandAltman",
       "args": [
         "ctx.pls",
@@ -489,6 +500,18 @@
       "name": "patworks.plot.correlation",
       "args": [
         "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.correlationLoadings",
+      "args": [
+        "ctx.pca",
+        "ctx.X"
       ],
       "extra": [
         "Visible",
@@ -618,6 +641,17 @@
     },
     {
       "name": "patworks.plot.loadings",
+      "args": [
+        "ctx.pca"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.plot.loadingsHeatmap",
       "args": [
         "ctx.pca"
       ],

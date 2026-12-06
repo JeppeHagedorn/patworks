@@ -43,7 +43,7 @@ function h = loadings(model, data, options)
     end
     options.Visible = patworks.internal.onOff(options.Visible);
     [modelText, estimator, prep] = patworks.plot.internal.describeModel(model);
-    P = loadingMatrix(estimator, options.Kind);
+    P = patworks.plot.internal.latentLoadings(estimator, options.Kind);
     A = size(P, 2);
     c = reshape(options.Components, 1, []);
     if isempty(c)
@@ -106,33 +106,6 @@ function h = loadings(model, data, options)
     info = struct('Kind', options.Kind, 'Components', c, 'Axis', axis, ...
         'ExplainedX', xPercent, 'ExplainedY', yPercent, 'Preprocessed', ~isempty(prep));
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
-end
-
-function P = loadingMatrix(estimator, kind)
-    if ~isprop(estimator, 'IsFitted') || ~estimator.IsFitted
-        error('patworks:plot:NotFitted', 'Fit the model first and keep the returned value.');
-    end
-    p = estimator.NumFeaturesIn;
-    if kind == "weights"
-        if ~isprop(estimator, 'XWeights') || isempty(estimator.XWeights)
-            error('patworks:plot:NoWeights', ...
-                'Weights exist for PLS-type models only; use Kind="loadings".');
-        end
-        P = double(estimator.XWeights);
-    elseif isprop(estimator, 'XLoadings')
-        P = double(estimator.XLoadings);
-    elseif isprop(estimator, 'Components')
-        P = double(estimator.Components).';
-    else
-        error('patworks:plot:NoLoadings', ...
-            'The model (or the last pipeline step) must be a fitted PCA or PLS-type model.');
-    end
-    if size(P, 1) ~= p && size(P, 2) == p
-        P = P.';
-    end
-    if size(P, 1) ~= p
-        error('patworks:plot:NoLoadings', 'The loadings do not match the %d model variables.', p);
-    end
 end
 
 function text = kindLabel(kind)
