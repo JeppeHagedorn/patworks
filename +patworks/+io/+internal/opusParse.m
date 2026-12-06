@@ -1,6 +1,6 @@
 function part=opusParse(bytes,requested,channel)
     %opusParse - Decode bounded OPUS directories, parameters and 1-D data
-    % Format references and independent implementation scope: SPECTRAL_READERS.
+    % Format references and independent implementation scope: docs/DATA.md.
     number=@(offset,count,type)patworks.io.internal.instrumentNumber(bytes,offset,count,type);
     if numel(bytes)<24,error('patworks:io:TruncatedFile','An OPUS header requires 24 bytes.');end
     if ~isequal(bytes(1:4)',uint8([10 10 254 254]))

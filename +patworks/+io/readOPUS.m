@@ -2,7 +2,7 @@ function result=readOPUS(files,options)
     %readOPUS - Read named Bruker OPUS one-dimensional data blocks natively
     %   R = readOPUS(FILES) reads one filename or a vector of filenames into
     %   R.X (files by variables). Automatic priority favors result spectra
-    %   over intermediate spectra; full priority is in SPECTRAL_READERS.md.
+    %   over intermediate spectra; full priority is in docs/DATA.md (Import from files).
     %   Within a type it selects the last named block: originals precede
     %   modified blocks, with directory order preserved in each group.
     %
