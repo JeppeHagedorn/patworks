@@ -44,6 +44,14 @@ classdef ReferenceTest < matlab.unittest.TestCase
             constructor = str2func(referenceCase.matlabClass);
             options = chemotoolsPositions(referenceCase.matlabClass, referenceCase.options);
             optionArguments = namedargs2cell(options);
+            departure = knownDeparture(referenceCase.name);
+            if ~isempty(departure)
+                % chemotools returns numbers here; PATworks rejects the
+                % options (see knownDeparture), so the pinned numbers are
+                % not compared.
+                testCase.verifyError(@() constructor(optionArguments{:}), departure);
+                return
+            end
             template = constructor(optionArguments{:});
             [actualTrain, fitted] = template.fitTransform(referenceCase.Xtrain, ...
                 referenceCase.trainResponse,Metadata=externalLabels(referenceCase.matlabMetadata));
@@ -56,6 +64,20 @@ classdef ReferenceTest < matlab.unittest.TestCase
                 AbsTol=referenceCase.tolerance, RelTol=1e-8);
             testCase.verifyFalse(template.IsFitted);
         end
+    end
+end
+
+function identifier = knownDeparture(name)
+    % Reference cases whose options PATworks rejects on purpose, with the
+    % error it raises. chemotools builds the second-derivative gap kernel as
+    % [1 ... -2 ... 1]/g with the -2 at position floor((g-1)/2)+1. For g = 1
+    % that is -2 times the smoothed spectrum, for g = 2 the weights do not
+    % sum to zero (an offset passes), and for an even g >= 4 they are not
+    % symmetric (a slope passes): none is a second derivative.
+    identifier = '';
+    rejected = "norris_width" + ["4_gap2", "3_gap1", "3_gap4"] + "_deriv2";
+    if any(string(name) == rejected)
+        identifier = 'patworks:preprocessing:InvalidGapSize';
     end
 end
 
