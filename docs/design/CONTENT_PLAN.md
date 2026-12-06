@@ -38,3 +38,14 @@ are registered in `examples/+demoSupport/registeredDemos.m`.
 3. Lessons 3, 6, 7 and `demoModelTuning` (one agent).
 4. Lessons 4–5 and `demoExplainAndEmbed` (one agent).
 5. README, curriculum catalog, manifest, registered demos, CHANGELOG.
+
+## Wave 2 (after pipeline visualisation, reports, IOT/PACLS)
+
+| # | Item | Question | Data | Showcases |
+| --- | --- | --- | --- | --- |
+| 8 | Learn `tabletsFromModelToReport` | How do I document a calibration so someone else can review it? | tablets | `summary(model)`, `plot.pipeline`, `plot.searchPath`, `report.calibration` (HTML), reading each report section and its checks |
+| 9 | Learn `blendCompositionWithoutCalibration` | How far do pure-component spectra get you, and when do you need calibration samples? | simulated blends (stated plainly), built from Gaussian-band pure spectra with pathlength variation and an unmodelled excipient | `CLS(Algorithm="iot")` direct and `EstimateScale`, indirect IOT, `PACLS` (supplied shape, residual shapes, known C), PLS with 5/10/20 calibration blends; RMSEP vs number of calibration samples |
+| 10 | Learn `cornRobustCalibration` | What do a few bad references or spectra do to PLS, and do robust models help? | corn with planted outliers (stated) | `outlierMap`, `distances` (Cook's), `RobustPLS`, `HuberPLS` vs `PLS`, `predicted` comparisons, honest cost of robustness on clean data |
+| D4 | `demoPipelineAnatomy` | — | synthetic | `summary`, `plot.pipeline` with thumbnails and selectors, `plot.searchPath` on a small screen |
+| D5 | `demoCalibrationReport` | — | synthetic | `report.Report` builder and `report.calibration` written to tempdir |
+| D6 | `demoCalibrationFree` | — | synthetic blends | IOT with/without `EstimateScale`, PACLS with an interferent |
