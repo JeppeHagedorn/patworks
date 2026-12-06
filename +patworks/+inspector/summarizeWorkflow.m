@@ -82,6 +82,10 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     options = patworks.internal.deprecatedOption(options, "CVResult", "CrossValidation", "patworks.inspector.summarizeWorkflow", []);
     options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.summarizeWorkflow", []);
     options = patworks.internal.deprecatedOption(options, "XAxisUnits", "AxisUnits", "patworks.inspector.summarizeWorkflow", "");
+    if ~isempty(options.CrossValidation) && ~isstruct(options.CrossValidation)
+        error('patworks:inspector:InvalidCrossValidation', ...
+            'CrossValidation must be a crossValidate result struct (or plsPathSearch BestCV).');
+    end
 
     if ~isobject(model) || ~isscalar(model) || (isprop(model, 'IsFitted') && ~model.IsFitted)
         error('patworks:inspector:NotFitted', ...

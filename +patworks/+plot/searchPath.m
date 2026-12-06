@@ -54,7 +54,7 @@ function h = searchPath(result, options)
     arguments
         result (1,1) struct
         options.TopK (1,1) double {mustBeInteger, mustBeNonnegative} = 10
-        options.Chosen double = []
+        options.Chosen double {mustBeScalarOrEmpty} = []
         options.MaxNodes (1,1) double {mustBeInteger, mustBeGreaterThanOrEqual(options.MaxNodes, 2)} = 12
         options.Units (1,1) string = ""
         options.Title (1,1) string = "How the recipe was chosen"

@@ -45,12 +45,12 @@ classdef ScreeningRatioPlot < patworks.plotting.BasePlot
                 screeningResult (1,1) struct
                 options.ColorBy (1,1) string {mustBeMember(options.ColorBy, ...
                     ["components", "variables", "r2", "family", "selection"])} = "components"
-                options.MaxRatio double = []
-                options.RMSECVLimit double = []
+                options.MaxRatio double {mustBeScalarOrEmpty, mustBePositive, mustBeFinite} = []
+                options.RMSECVLimit double {mustBeScalarOrEmpty, mustBePositive, mustBeFinite} = []
                 options.ShowPareto (1,1) logical = true
                 options.ShowThresholds (1,1) logical = true
                 options.ShowMetrics (1,1) logical = true
-                options.SelectedModelID double = []
+                options.SelectedModelID double {mustBeScalarOrEmpty, mustBeInteger, mustBePositive} = []
             end
             if ~isfield(screeningResult, 'Models') || ~istable(screeningResult.Models)
                 error('patworks:plotting:InvalidScreeningResult', ...

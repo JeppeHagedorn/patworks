@@ -83,7 +83,7 @@ function [results, model] = bootstrapPCA(template, X, options)
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
         options.ExtraComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 1
-        options.Quantities = ["loadings", "scores"]
+        options.Quantities {mustBeText, mustBeMember(options.Quantities, ["loadings", "scores"])} = ["loadings", "scores"]
     end
     options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.modelSelection.bootstrapPCA", 0);
     [X, ~, options.Metadata, options.SampleMetadata] = ...

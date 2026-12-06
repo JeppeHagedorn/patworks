@@ -84,13 +84,13 @@ classdef ScreeningInspector < handle
                 screeningResult (1,1) struct
                 XTrain {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
                 YTrain {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-                options.XTest = []
-                options.YTest = []
-                options.Axis = []
+                options.XTest {mustBeNumeric, mustBeReal} = []
+                options.YTest {mustBeNumeric, mustBeReal} = []
+                options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.XAxis   % deprecated alias of Axis
                 options.Metadata (1,1) struct = struct()
-                options.MaxRatio double = []
-                options.RMSECVTolerance double = []
+                options.MaxRatio double {mustBeScalarOrEmpty, mustBePositive, mustBeFinite} = []
+                options.RMSECVTolerance double {mustBeScalarOrEmpty, mustBeNonnegative, mustBeFinite} = []
             end
             options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.ScreeningInspector", []);
             if ~isfield(screeningResult, 'Models') || ~istable(screeningResult.Models)
@@ -100,6 +100,14 @@ classdef ScreeningInspector < handle
             obj.ScreeningResult = screeningResult;
             obj.XTrain = patworks.internal.matrix(XTrain);
             obj.YTrain = patworks.regression.internal.responseMatrix(YTrain, size(obj.XTrain, 1));
+            if ~isempty(options.XTest) && (~ismatrix(options.XTest) || size(options.XTest, 2) ~= size(obj.XTrain, 2))
+                error('patworks:inspector:InvalidTestData', ...
+                    'XTest must be a matrix with the %d columns of XTrain.', size(obj.XTrain, 2));
+            end
+            if ~isempty(options.Axis) && (~isvector(options.Axis) || numel(options.Axis) ~= size(obj.XTrain, 2))
+                error('patworks:inspector:AxisSize', ...
+                    'Axis must hold one value per variable (%d).', size(obj.XTrain, 2));
+            end
             obj.XTest = options.XTest;
             obj.YTest = options.YTest;
             obj.Metadata = options.Metadata;

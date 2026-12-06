@@ -26,6 +26,13 @@ All notable changes to **PATworks** are documented in this file.
   `assumeFail("Known bug: ...")` are reported without failing the gate.
 
 ### Changed
+- Stricter option checks found by the new generated option tests:
+  `ScreeningInspector` (`XTest`, `YTest`, `Axis` size, `MaxRatio`,
+  `RMSECVTolerance`), `ScreeningRatioPlot` (`MaxRatio`, `RMSECVLimit`,
+  `SelectedModelID`), `bootstrapPLS`/`bootstrapPCA` `Quantities`,
+  `summarizeWorkflow` `CrossValidation`, `screenPLS` `MaxPipelines` and
+  `plot.searchPath` `Chosen` reject invalid values with a validation error
+  instead of failing later (or silently using the first element).
 - `tests/AxisAndBugFixesTest` CARS case judges signal recovery over ten
   seeds (both wavelengths kept in at least eight). CARS's reweighted
   sampling draws p variables with replacement (Li et al. 2009; libPLS), so a
