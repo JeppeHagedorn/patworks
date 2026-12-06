@@ -498,6 +498,11 @@ classdef ModelInspector < handle
             if strlength(string(options.XLabel)) > 0
                 xlabel(axesHandle,options.XLabel);
             end
+            if patworks.outliers.internal.modelKind(obj.Estimator)=="pca"
+                title(axesHandle,'Loadings');
+            else
+                title(axesHandle,'X-Loadings');
+            end
             obj.sizeFigure(figureHandle,options.FigSize);
             obj.trackFigures(struct('loadings',figureHandle));
         end
@@ -507,8 +512,18 @@ classdef ModelInspector < handle
             %   FIGS = createLatentScoresFigures(OBJ,DATASET,I) accepts a
             %   one-based scalar, a pair, or a cell vector of such views.
             %   Multiple datasets share the same axes in each score view.
+            %   The dashed coral ellipse of a pair view is the Hotelling T²
+            %   limit of the two plotted components for a new sample,
+            %   2(n²-1)/(n(n-2))·F(Confidence; 2, n-2), around the mean and
+            %   covariance of the n calibration scores.
             %
-            %   See also createLatentDistanceFigure, inspect
+            %   ShowControls adds, to every pair view, a popup menu per axis
+            %   and Previous/Next buttons that change the plotted components
+            %   (through setScoreComponents). The default [] shows them when
+            %   Visible is "on" and leaves them out of hidden figures made
+            %   for export; true or false decides explicitly.
+            %
+            %   See also setScoreComponents, createLatentDistanceFigure, inspect
             arguments
                 obj
                 dataset = "train"
@@ -518,8 +533,10 @@ classdef ModelInspector < handle
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 6]
                 options.ColorMode = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
+                options.ShowControls = []
             end
             options.Visible = patworks.internal.onOff(options.Visible);
+            options.ShowControls = showControlsValue(options.ShowControls,options.Visible);
             names = obj.datasetNames(dataset);
             views = obj.componentViews(components);
             figures = struct();
@@ -529,6 +546,48 @@ classdef ModelInspector < handle
                 figures.(key) = obj.drawScoreView(names,spec,options);
             end
             obj.trackFigures(figures);
+        end
+
+        function axesHandle = setScoreComponents(obj, figureHandle, components)
+            %setScoreComponents - Show other components in an open scores figure
+            %   setScoreComponents(OBJ,FIG,[A B]) redraws the pair view FIG
+            %   (a scores_k figure of inspect or createLatentScoresFigures)
+            %   with component A on the x axis and B on the y axis: the
+            %   points of every dataset, the T² ellipse of the new pair,
+            %   the axis labels with their explained variance, the limits,
+            %   data tips, annotations and legend. Colours, datasets and
+            %   options of the figure are kept. A view of one component
+            %   against the sample index takes one component number.
+            %   Components are one-based. The popup menus and buttons of
+            %   ShowControls call this method.
+            %
+            %   AX = setScoreComponents(...) returns the new axes; the
+            %   previous axes of the figure are replaced.
+            %
+            %   See also createLatentScoresFigures, inspect
+            if ~isa(figureHandle,'matlab.ui.Figure') || ~isscalar(figureHandle) || ...
+                    ~isgraphics(figureHandle,'figure') || ...
+                    ~isappdata(figureHandle,'PATworksScoreView') || ...
+                    ~any(obj.TrackedFigures == figureHandle)
+                error('patworks:inspector:InvalidScoresFigure', ...
+                    'Supply an open scores figure created by this inspector.');
+            end
+            state = getappdata(figureHandle,'PATworksScoreView');
+            if isempty(components) || iscell(components)
+                error('patworks:inspector:InvalidComponent', ...
+                    'Supply the component numbers of one score view.');
+            end
+            views = obj.componentViews(components);
+            spec = double(reshape(views{1},1,[]));
+            if numel(spec) ~= numel(state.Components)
+                error('patworks:inspector:InvalidComponent', ...
+                    'This score view shows %d component(s); supply as many component numbers.', ...
+                    numel(state.Components));
+            end
+            state.Components = spec;
+            setappdata(figureHandle,'PATworksScoreView',state);
+            axesHandle = obj.fillScoreView(figureHandle);
+            obj.syncScoreControls(figureHandle);
         end
 
         function figureHandle = createLatentDistanceFigure(obj, dataset, options)
@@ -807,7 +866,39 @@ classdef ModelInspector < handle
                 'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
                 Visible=options.Visible);
             patworks.plotting.internal.lightFigure(figureHandle);
-            axesHandle = axes(figureHandle);
+            obj.sizeFigure(figureHandle,options.FigSize);
+            % The view is redrawn from this record when the components change.
+            state = struct();   % field by field: a cell value would expand struct()
+            state.Names = names;
+            state.Components = double(reshape(spec,1,[]));
+            state.Options = options;
+            state.HasControls = options.ShowControls && numel(spec) == 2;
+            setappdata(figureHandle,'PATworksScoreView',state);
+            if state.HasControls
+                obj.addScoreControls(figureHandle,state.Components);
+            end
+            obj.fillScoreView(figureHandle);
+        end
+
+        function axesHandle = fillScoreView(obj, figureHandle)
+            %fillScoreView - Draw the recorded score view on fresh axes
+            %   Replacing the axes (with their legend and colour bar) uses
+            %   one drawing path for the first view and for every change of
+            %   components, so points, ellipse, labels, limits and data tips
+            %   cannot get out of step.
+            state = getappdata(figureHandle,'PATworksScoreView');
+            names = state.Names;
+            spec = state.Components;
+            options = state.Options;
+            delete(findall(figureHandle,'Type','legend'));
+            delete(findall(figureHandle,'Type','colorbar'));
+            delete(findall(figureHandle,'Type','axes'));
+            if state.HasControls
+                % The bottom strip of the figure holds the controls.
+                axesHandle = axes(figureHandle,'OuterPosition',[0 0.09 1 0.91]);
+            else
+                axesHandle = axes(figureHandle);
+            end
             hold(axesHandle,'on');
             variance = obj.getLatentExplainedVariance();
             yVariance = obj.getLatentYExplainedVariance();
@@ -843,20 +934,109 @@ classdef ModelInspector < handle
                 end
             end
             if numel(spec) == 2
-                training = obj.getLatentScores('train');
-                patworks.plotting.addConfidenceEllipse(axesHandle, ...
-                    training(:,spec(1)),training(:,spec(2)), ...
-                    Confidence=obj.Confidence, ...
-                    EdgeColor=patworks.plotting.Style.ThresholdColor, ...
-                    LineWidth=1.3,LineStyle='--',Alpha=0.85, ...
-                    Label=sprintf('%.0f%% Cal Ellipse',100*obj.Confidence));
+                % A line, so that the legend shows the dashed curve that is
+                % drawn (a patch has a dashed box as its legend icon).
+                [curve,geometry] = obj.scoreEllipse(spec);
+                if all(isfinite(curve),'all')   % the limit needs three calibration samples
+                    plot(axesHandle,curve(1,:),curve(2,:),'--', ...
+                        'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
+                        'LineWidth',1.3,'DisplayName',obj.scoreEllipseLabel(), ...
+                        'UserData',geometry,'Tag','PATworksScoreEllipse', ...
+                        'HitTest','off','PickableParts','none');
+                end
                 patworks.plotting.internal.updateLegend(axesHandle);
             else
                 xlabel(axesHandle,'Sample Index / Color Value');
                 ylabel(axesHandle,obj.ComponentLabel+string(spec));
             end
             title(axesHandle,'Scores');
-            obj.sizeFigure(figureHandle,options.FigSize);
+        end
+
+        function [curve,geometry] = scoreEllipse(obj, pair)
+            %scoreEllipse - Hotelling T² limit curve of two score components
+            %   The limit for a new sample, 2(n²-1)/(n(n-2))·F(Confidence;
+            %   2, n-2), around the mean and covariance (n-1) of the n
+            %   calibration scores: the convention of patworks.plot.scores.
+            training = obj.getLatentScores('train');
+            training = double(training(:,pair));
+            count = size(training,1);
+            center = mean(training,1);
+            covariance = cov(training);
+            limit = 2*(count^2-1)/(count*(count-2))* ...
+                patworks.outliers.internal.fQuantile(obj.Confidence,2,count-2);
+            [vectors,variances] = eig((covariance+covariance.')/2,'vector');
+            angles = linspace(0,2*pi,241);
+            curve = center.'+vectors*(sqrt(limit*max(variances,0)).*[cos(angles);sin(angles)]);
+            geometry = struct('Components',pair,'Center',center,'Covariance',covariance, ...
+                'T2Limit',limit,'Confidence',obj.Confidence);
+        end
+
+        function label = scoreEllipseLabel(obj)
+            label = sprintf('%g%% Hotelling T%s ellipse',100*obj.Confidence,char(178));
+        end
+
+        function addScoreControls(obj, figureHandle, pair)
+            %addScoreControls - Popup menus and step buttons below a pair view
+            S = patworks.plotting.Style;
+            items = cellstr(obj.ComponentLabel+string(1:obj.NumComponents));
+            shared = {'Units','normalized','FontName',S.FontName,'FontSize',10};
+            uicontrol(figureHandle,'Style','text',shared{:}, ...
+                'Position',[0.02 0.018 0.10 0.045],'String','X axis', ...
+                'HorizontalAlignment','right','BackgroundColor','white', ...
+                'Tag','PATworksScoreControlLabel');
+            uicontrol(figureHandle,'Style','popupmenu',shared{:}, ...
+                'Position',[0.13 0.02 0.17 0.055],'String',items,'Value',pair(1), ...
+                'Tooltip','Component on the x axis','Tag','PATworksScoreXComponent', ...
+                'Callback',@(source,~) obj.scoreControlChanged(figureHandle,1,source.Value));
+            uicontrol(figureHandle,'Style','text',shared{:}, ...
+                'Position',[0.31 0.018 0.10 0.045],'String','Y axis', ...
+                'HorizontalAlignment','right','BackgroundColor','white', ...
+                'Tag','PATworksScoreControlLabel');
+            uicontrol(figureHandle,'Style','popupmenu',shared{:}, ...
+                'Position',[0.42 0.02 0.17 0.055],'String',items,'Value',pair(2), ...
+                'Tooltip','Component on the y axis','Tag','PATworksScoreYComponent', ...
+                'Callback',@(source,~) obj.scoreControlChanged(figureHandle,2,source.Value));
+            uicontrol(figureHandle,'Style','pushbutton',shared{:}, ...
+                'Position',[0.63 0.02 0.16 0.055],'String','< Previous', ...
+                'Tooltip','Both axes one component back','Tag','PATworksScorePrevious', ...
+                'Callback',@(~,~) obj.stepScoreComponents(figureHandle,-1));
+            uicontrol(figureHandle,'Style','pushbutton',shared{:}, ...
+                'Position',[0.80 0.02 0.16 0.055],'String','Next >', ...
+                'Tooltip','Both axes one component on','Tag','PATworksScoreNext', ...
+                'Callback',@(~,~) obj.stepScoreComponents(figureHandle,1));
+        end
+
+        function scoreControlChanged(obj, figureHandle, position, chosen)
+            %scoreControlChanged - A popup menu chose the component of one axis
+            %   Choosing the component of the other axis swaps the two axes,
+            %   so the pair always holds two different components.
+            state = getappdata(figureHandle,'PATworksScoreView');
+            pair = state.Components;
+            other = 3-position;
+            if chosen == pair(other)
+                pair(other) = pair(position);
+            end
+            pair(position) = chosen;
+            obj.setScoreComponents(figureHandle,pair);
+        end
+
+        function stepScoreComponents(obj, figureHandle, step)
+            %stepScoreComponents - Move both axes one component back or on
+            %   Nothing changes at the first and last component.
+            state = getappdata(figureHandle,'PATworksScoreView');
+            pair = state.Components+step;
+            if all(pair >= 1 & pair <= obj.NumComponents)
+                obj.setScoreComponents(figureHandle,pair);
+            end
+        end
+
+        function syncScoreControls(~, figureHandle)
+            state = getappdata(figureHandle,'PATworksScoreView');
+            if ~state.HasControls
+                return
+            end
+            set(findall(figureHandle,'Tag','PATworksScoreXComponent'),'Value',state.Components(1));
+            set(findall(figureHandle,'Tag','PATworksScoreYComponent'),'Value',state.Components(2));
         end
 
         function figureHandle = drawSpectra(obj, names, preprocessed, options)
@@ -954,6 +1134,19 @@ function [metadata,ids,rows]=diagnosticCohortMetadata(common,ids,rows,count,name
     metadata=common;
     metadata.SampleIDs=ids;
     metadata.OriginalRows=rows;
+end
+
+function show = showControlsValue(value, visible)
+    %showControlsValue - Resolve ShowControls: [] follows the figure visibility
+    if isempty(value)
+        show = string(visible) == "on";
+    elseif (islogical(value) || isnumeric(value)) && isscalar(value) && ...
+            isreal(value) && (value == 0 || value == 1)
+        show = logical(value);
+    else
+        error('patworks:inspector:InvalidShowControls', ...
+            'ShowControls must be true, false or [] (controls on visible figures only).');
+    end
 end
 
 function found = containsComposite(steps)

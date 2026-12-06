@@ -9,6 +9,9 @@ classdef LoadingsPlot < patworks.plotting.BasePlot
     %       Components        - columns to draw (default 1)
     %       FeatureNames      - axis values, or text tick labels (default 1..p)
     %       ComponentLabel    - "PC" (default) or "LV" in the legend
+    %       ValueLabel        - name of the plotted quantity, used for the y
+    %                           label and the data tips ("Loading"; e.g.
+    %                           "X weight" or "Regression coefficient")
     %       ExplainedVariance - fraction per component, added to the legend
     %                           as a percentage
     %       show/render also take LineWidth (1.5), Alpha (0.88), Color,
@@ -28,6 +31,7 @@ classdef LoadingsPlot < patworks.plotting.BasePlot
         Components
         ComponentLabel
         ExplainedVariance = []
+        ValueLabel = "Loading"
     end
     methods
         function obj = LoadingsPlot(loadings,options)
@@ -37,6 +41,7 @@ classdef LoadingsPlot < patworks.plotting.BasePlot
                 options.Components {mustBeNumeric,mustBeReal,mustBeInteger,mustBeNonnegative} = 1
                 options.ComponentLabel {mustBeTextScalar} = 'PC'
                 options.ExplainedVariance = []
+                options.ValueLabel {mustBeTextScalar} = 'Loading'
             end
             if ~ismatrix(loadings) || (~isempty(options.Components) && ~isvector(options.Components)) || ...
                     any(options.Components<1 | options.Components>size(loadings,2))
@@ -45,6 +50,9 @@ classdef LoadingsPlot < patworks.plotting.BasePlot
             obj.Loadings = double(loadings);
             obj.Components = double(options.Components(:).');
             obj.ComponentLabel = options.ComponentLabel;
+            if strlength(string(options.ValueLabel)) > 0
+                obj.ValueLabel = string(options.ValueLabel);
+            end
             if ~isempty(options.ExplainedVariance)
                 obj.ExplainedVariance = double(options.ExplainedVariance(:).');
             end
@@ -70,14 +78,23 @@ classdef LoadingsPlot < patworks.plotting.BasePlot
         end
         function labels = defaultLabels(obj)
             names = string(obj.ComponentLabel)+string(obj.Components);
-            if isempty(obj.Components)
+            if obj.ValueLabel ~= "Loading"
+                % Another quantity (weights, coefficients): name it as given.
+                titleText = obj.ValueLabel;
+                if isscalar(obj.Components)
+                    titleText = titleText+": "+obj.formatCompLabel(obj.Components(1));
+                elseif ~isempty(obj.Components)
+                    titleText = titleText+": "+join(names,", ");
+                end
+            elseif isempty(obj.Components)
                 titleText = "Loadings";
             elseif isscalar(obj.Components)
                 titleText = obj.formatCompLabel(obj.Components(1))+" Loadings";
             else
                 titleText = "Loadings: "+join(names,", ");
             end
-            labels = struct('XLabel','Spectral Variable','YLabel','Loading','Title',titleText);
+            labels = struct('XLabel','Spectral Variable', ...
+                'YLabel',char(obj.ValueLabel),'Title',titleText);
         end
         function renderCore(obj,ax,options)
             S = patworks.plotting.Style;
@@ -93,7 +110,7 @@ classdef LoadingsPlot < patworks.plotting.BasePlot
                 rowOptions.Label = compName;
                 rowOptions.DataTipRows = {'Component',compName};
                 rowOptions.XTipLabel = 'Variable';
-                rowOptions.YTipLabel = 'Loading';
+                rowOptions.YTipLabel = char(obj.ValueLabel);
                 patworks.plotting.internal.lineData(ax,x,obj.Loadings(:,component),rowOptions);
             end
             if ~isnumeric(obj.FeatureNames)
