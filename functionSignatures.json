@@ -157,6 +157,108 @@
       {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','tsr','pmp'}"]]}
     ]
   },
+  "patworks.regression.LocallyWeightedPLS": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumNeighbors", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Localization", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "DistanceSpace", "kind": "namevalue", "type": [["choices={'scores','x'}"]]},
+      {"name": "Distance", "kind": "namevalue", "type": [["choices={'euclidean','mahalanobis'}"]]},
+      {"name": "NumGlobalComponents", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.regression.KernelPLS": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Kernel", "kind": "namevalue", "type": [["choices={'rbf','polynomial','linear'}"]]},
+      {"name": "KernelScale", "kind": "namevalue", "type": [["numeric", "scalar", "positive"], ["choices={'auto'}"]]},
+      {"name": "Degree", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Offset", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.decomposition.KernelPCA": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Kernel", "kind": "namevalue", "type": [["choices={'rbf','polynomial','linear'}"]]},
+      {"name": "KernelScale", "kind": "namevalue", "type": [["numeric", "scalar", "positive"], ["choices={'auto'}"]]},
+      {"name": "Degree", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Offset", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.regression.RandomForest": {
+    "inputs": [
+      {"name": "NumTrees", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumPredictorsToSample", "kind": "namevalue", "type": [["numeric", "scalar", "integer", "positive"], ["choices={'auto','all'}"]]},
+      {"name": "MinLeafSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MaxDepth", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "MaxNumSplits", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "NumBins", "kind": "namevalue", "type": ["numeric", "scalar", ">=2"]},
+      {"name": "Bootstrap", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "PermutationImportance", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.regression.GradientBoosting": {
+    "inputs": [
+      {"name": "NumTrees", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "LearningRate", "kind": "namevalue", "type": ["numeric", "scalar", "positive", "<=1"]},
+      {"name": "MaxDepth", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MinLeafSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MaxNumSplits", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "NumPredictorsToSample", "kind": "namevalue", "type": [["numeric", "scalar", "integer", "positive"], ["choices={'all'}"]]},
+      {"name": "Subsample", "kind": "namevalue", "type": ["numeric", "scalar", "positive", "<=1"]},
+      {"name": "NumBins", "kind": "namevalue", "type": ["numeric", "scalar", ">=2"]},
+      {"name": "ValidationFraction", "kind": "namevalue", "type": ["numeric", "scalar", ">=0", "<1"]},
+      {"name": "NumIterationsNoChange", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
+  "patworks.regression.KNN": {
+    "inputs": [
+      {"name": "NumNeighbors", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Distance", "kind": "namevalue", "type": [["choices={'euclidean','cosine','mahalanobis'}"]]},
+      {"name": "DistanceWeight", "kind": "namevalue", "type": [["choices={'equal','inverse','squaredinverse'}"]]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Regularization", "kind": "namevalue", "type": ["numeric", "scalar", ">=0", "<=1"]}
+    ]
+  },
+  "patworks.classification.KNN": {
+    "inputs": [
+      {"name": "NumNeighbors", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Distance", "kind": "namevalue", "type": [["choices={'euclidean','cosine','mahalanobis'}"]]},
+      {"name": "DistanceWeight", "kind": "namevalue", "type": [["choices={'equal','inverse','squaredinverse'}"]]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Regularization", "kind": "namevalue", "type": ["numeric", "scalar", ">=0", "<=1"]}
+    ]
+  },
+  "patworks.classification.RandomForest": {
+    "inputs": [
+      {"name": "NumTrees", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumPredictorsToSample", "kind": "namevalue", "type": [["numeric", "scalar", "integer", "positive"], ["choices={'auto','all'}"]]},
+      {"name": "SplitCriterion", "kind": "namevalue", "type": [["choices={'gini','entropy'}"]]},
+      {"name": "MinLeafSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MaxDepth", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "MaxNumSplits", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "NumBins", "kind": "namevalue", "type": ["numeric", "scalar", ">=2"]},
+      {"name": "Bootstrap", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "PermutationImportance", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.classification.DiscriminantAnalysis": {
+    "inputs": [
+      {"name": "Type", "kind": "namevalue", "type": [["choices={'linear','quadratic'}"]]},
+      {"name": "Pooling", "kind": "namevalue", "type": ["numeric", "scalar", ">=0", "<=1"]},
+      {"name": "Regularization", "kind": "namevalue", "type": ["numeric", "scalar", ">=0", "<=1"]},
+      {"name": "Priors", "kind": "namevalue", "type": [["numeric", "vector", "positive"], ["choices={'empirical','uniform'}"]]}
+    ]
+  },
   "patworks.preprocessing.FittedImputer": {
     "inputs": [
       {"name": "Strategy", "kind": "namevalue", "type": [["choices={'mean','median','constant','interpolate'}"]]},

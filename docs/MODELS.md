@@ -33,6 +33,12 @@ in that choice.
 | Assign a class | PLS-DA | `classification.PLSDA(NumComponents=3)` |
 | Accept or reject membership of each class separately | SIMCA | `classification.SIMCA(NumComponents=2)` |
 | Nonlinear class boundaries | SVM-DA | `classification.SVMDA(Kernel="rbf")` |
+| Response curved over the range, several grades or regimes | Locally weighted PLS | `regression.LocallyWeightedPLS(NumComponents=3, NumNeighbors=30)` |
+| Smooth nonlinear response from spectra | Kernel PLS | `regression.KernelPLS(NumComponents=4, Kernel="rbf")` |
+| Thresholds and interactions of a few variables (process data, scores) | Random forest, gradient boosting | `regression.RandomForest`, `regression.GradientBoosting`, `classification.RandomForest` |
+| Classes as Gaussian clouds on a few variables or scores | LDA, QDA, regularised DA | `classification.DiscriminantAnalysis(Type="quadratic")` |
+| Closest library matches | k-nearest neighbours | `classification.KNN(NumNeighbors=5)`, `regression.KNN` |
+| Nonlinear structure in an exploratory map, or nonlinear features | Kernel PCA | `decomposition.KernelPCA(NumComponents=2)` |
 | Explore or visualize | PCA, UMAP, t-SNE | `decomposition.PCA`, `decomposition.UMAP`, `decomposition.TSNE` |
 | Use MATLAB's SVM or tree ensembles | MatlabEstimator (Statistics Toolbox) | `compose.MatlabEstimator(Task="regression", Method="svm")` |
 
@@ -441,6 +447,142 @@ newCoords = transform(umap, Xtest);              % training coordinates stay fix
 UMAP maps new samples onto the fixed training layout, so it can be a pipeline
 step if it is fitted inside each fold. t-SNE is transductive: it cannot map
 new samples, so never put it in front of a predictive model.
+
+## Linear or nonlinear? Choosing a model family
+
+Start with PLS (PLS-DA for classes): spectra are many correlated variables
+and few samples, the relation to a concentration is close to linear, and
+latent variables give loadings, limits and diagnostics. Move to a nonlinear
+family only when cross-validated residuals show structure PLS cannot follow
+(curvature against the reference, groups of samples with their own bias),
+and compare the candidates on the same folds.
+
+| Family | Use when | Watch out for | Classes |
+| --- | --- | --- | --- |
+| PLS / PLS-DA | the default for spectra; linear or nearly linear | curvature over a wide range | `regression.PLS`, `classification.PLSDA` |
+| SVM | nonlinear boundary or response, few samples, many variables | tune `BoxConstraint` and `KernelScale` together | `classification.SVMDA` (and the SVM regressors, see the kernel-methods section) |
+| Gaussian process | smooth response and a prediction uncertainty per sample | O(n³) fit; kernel width | see the kernel-methods section |
+| LW-PLS | one linear model does not fit the whole range; just-in-time models of a process | slow predict (one PLS per sample); needs a dense calibration set | `regression.LocallyWeightedPLS` |
+| Kernel PLS / kernel PCA | smooth nonlinearity with latent-variable structure | no spectral loadings; tune `KernelScale` | `regression.KernelPLS`, `decomposition.KernelPCA` |
+| Random forest / gradient boosting | thresholds and interactions of tens of variables (process data, bands, scores); OOB error and importances | full spectra with a linear response (PLS wins); boosting must be tuned | `regression.RandomForest`, `regression.GradientBoosting`, `classification.RandomForest` |
+| k-NN | library-style matching, several clusters per class, a quick baseline | distances over hundreds of noisy variables; use scores | `classification.KNN`, `regression.KNN` |
+| LDA / QDA / RDA | classes as Gaussian clouds on a few variables or scores | p > n needs shrinkage or PCA first | `classification.DiscriminantAnalysis` |
+
+<!-- Rows for other families are added in their own sections; keep one row per family. -->
+
+## Local and kernel models
+
+**Locally weighted PLS** (LW-PLS; Naes, Isaksson and Kowalski 1990; Kim et
+al. 2011, 2013) stores the calibration set and, for every new sample, fits a
+PLS model in which each calibration sample has the weight
+`w = exp(-d/(std(d)*Localization))`, `d` its distance to the new sample.
+Distances are measured in the scores of a global PLS model
+(`DistanceSpace="scores"`, default; `NumGlobalComponents`, default
+`NumComponents`) or on the centred spectra (`"x"`), Euclidean or Mahalanobis
+(`Distance="mahalanobis"`, covariance shrunk when singular).
+`NumNeighbors=k` keeps only the k nearest. `Localization=Inf` gives equal
+weights, so with all neighbours LW-PLS is the global PLS model; smaller values
+make the model more local. Each prediction is a weighted NIPALS PLS, so
+`predict` costs O(m·k·p·A); `NJobs` spreads blocks of new samples over
+workers. Tune `NumComponents`, `NumNeighbors` and `Localization` together.
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");  test = d.role("test");
+lw = fit(patworks.regression.LocallyWeightedPLS(NumComponents=3, NumNeighbors=25), cal);
+[yHat, details] = predict(lw, test);     % details.NeighborIndices, Weights, EffectiveNumNeighbors
+grid = patworks.modelSelection.parameterGrid(struct('k', [15 25 40], 'phi', [0.5 1 Inf]));
+search = patworks.modelSelection.gridSearch( ...
+    @(g) patworks.regression.LocallyWeightedPLS(NumComponents=3, NumNeighbors=g.k, ...
+    Localization=g.phi, NJobs=1), grid, cal.X, cal.Y, ...
+    Splits=patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5));
+```
+
+**Kernel PLS** (Rosipal and Trejo 2001) runs PLS on the kernel matrix of the
+calibration spectra: `Kernel="rbf"` (default, `exp(-|x-z|²/(2s²))`),
+`"polynomial"` (`(x'z/s² + Offset)^Degree`) or `"linear"`, with width
+`KernelScale` (`"auto"`: the median pairwise distance over √2 for rbf, as
+`SVMDA`; the RMS row norm for the polynomial kernel). The kernel is evaluated
+on the centred (with `Scale=true` autoscaled) spectra and centred in feature
+space; new samples are centred with the calibration means. With
+`Kernel="linear"` the predictions are those of PLS. `transform` returns the
+kernel PLS scores. **Kernel PCA** (Schölkopf, Smola and Müller 1998) takes the
+same kernels and returns the leading nonlinear components; with a linear
+kernel its scores equal the PCA scores up to sign. Neither has spectral
+loadings or Q residuals.
+
+## Tree ensembles
+
+All tree models share one native CART core (Breiman et al. 1984,
+`+patworks/+internal/+trees`): binary splits `x <= threshold` chosen by the
+largest decrease of the squared error (regression) or of Gini or entropy
+impurity (classification), with `MinLeafSize`, `MaxDepth`, `MaxNumSplits` and
+`NumPredictorsToSample` variables tried per split. Each variable is binned
+once at fit into at most `NumBins` (default 256) quantile bins; split search
+at a node is one histogram over all tried variables, so its cost is
+O(rows·mtry) and full spectra with 1000+ variables are practical. With
+`NumBins` at least the number of distinct values (or `Inf`) the trees are
+exact CART trees.
+
+| Model | Idea | Main options |
+| --- | --- | --- |
+| `regression.RandomForest`, `classification.RandomForest` | average of deep trees on bootstrap samples, random variables per split (Breiman 2001) | `NumTrees` (100), `NumPredictorsToSample` (p/3 regression, √p classification), `MinLeafSize` (5 / 1) |
+| `regression.GradientBoosting` | sum of shallow trees fitted to the residuals, shrunk (Friedman 2001, 2002) | `NumTrees` (100), `LearningRate` (0.1), `MaxDepth` (3), `Subsample` (1), `ValidationFraction` (early stopping) |
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+rf = fit(patworks.regression.RandomForest(NumTrees=200, PermutationImportance=true), cal);
+fprintf("OOB RMSE %.3f\n", rf.OOBError);
+plot(cal.Axis, rf.OOBPermutationImportance);              % which wavelengths matter
+gb = fit(patworks.regression.GradientBoosting(NumTrees=300, LearningRate=0.05, MaxDepth=2), cal);
+```
+
+A random forest gives out-of-bag (OOB) predictions for free: each sample is
+predicted by the trees whose bootstrap sample left it out (`OOBPredictions`,
+`OOBError`; `InBag` records the bags). Importances: `ImpurityImportance`
+(decrease of the split criterion per variable) and, with
+`PermutationImportance=true`, `OOBPermutationImportance` (increase of each
+tree's OOB error when the variable is permuted). Tree t draws its bootstrap
+sample, variables and permutations from substream t of an `mrg32k3a` stream
+seeded with `Seed`, so a forest is the same for any `NJobs`. Gradient boosting
+is sequential; `predictStages` returns the predictions after 1, 2, ... trees
+for choosing `NumTrees`, and `ValidationFraction` stops early on held-out
+rows. Tree models fit one response (fit one model per response) and cannot
+extrapolate beyond the calibration responses. Boosting for classification
+(deviance loss) is not included; use the classification forest or SVM-DA.
+For full NIR spectra and a linear response PLS is usually more accurate:
+trees suit process variables, selected bands or PCA/PLS scores.
+
+## k-NN and discriminant analysis
+
+`classification.KNN` assigns the weighted majority class of the
+`NumNeighbors` nearest calibration samples; `regression.KNN` averages their
+responses. `Distance` is `"euclidean"`, `"cosine"` (insensitive to overall
+intensity) or `"mahalanobis"`; `DistanceWeight` is `"equal"`, `"inverse"` or
+`"squaredinverse"`; `Scale=true` divides each variable by its SD first.
+Neighbours at equal distance are taken in calibration order and tied votes
+go to the class of the nearest neighbour among them.
+
+`classification.DiscriminantAnalysis` models each class as a normal
+distribution: `Type="linear"` (LDA, one pooled covariance; for two classes
+Fisher's discriminant) or `"quadratic"` (QDA, one covariance per class).
+Friedman's (1989) regularised DA sits between them: `Pooling` (λ) blends each
+class covariance with the pooled one and `Regularization` (γ) shrinks
+towards a multiple of the identity. `Priors` is `"empirical"`, `"uniform"` or
+one value per class; `predictProba` returns posterior probabilities. When a
+covariance is singular (more variables than samples, as with spectra) γ is
+raised automatically until it can be inverted (`AppliedRegularization`), but
+results are then dominated by the shrinkage: put PCA or PLS scores in front.
+
+```matlab
+d = patworks.datasets.load("iris");
+qda = fit(patworks.classification.DiscriminantAnalysis(Type="quadratic"), d);
+knn = fit(patworks.classification.KNN(NumNeighbors=5, Scale=true), d);
+spectra = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.decomposition.PCA(NumComponents=5), ...
+    patworks.classification.DiscriminantAnalysis()});   % LDA on PCA scores
+```
 
 ## Use MATLAB's SVM and tree ensembles
 
@@ -1003,6 +1145,42 @@ this is a convention, not a unique causal attribution. See
   (extended IOT, a follow-on when mixture residuals track a process
   condition). [doi:10.1002/aic.16417](https://doi.org/10.1002/aic.16417)
 
+- Breiman, L., Friedman, J. H., Olshen, R. A. and Stone, C. J. (1984).
+  *Classification and Regression Trees*. Wadsworth.
+- Breiman, L. (2001). Random forests. *Machine Learning*, 45, 5–32.
+  [doi:10.1023/A:1010933404324](https://doi.org/10.1023/A:1010933404324)
+- Friedman, J. H. (2001). Greedy function approximation: a gradient boosting
+  machine. *Annals of Statistics*, 29(5), 1189–1232.
+  [doi:10.1214/aos/1013203451](https://doi.org/10.1214/aos/1013203451)
+- Friedman, J. H. (2002). Stochastic gradient boosting. *Computational
+  Statistics & Data Analysis*, 38(4), 367–378.
+  [doi:10.1016/S0167-9473(01)00065-2](https://doi.org/10.1016/S0167-9473(01)00065-2)
+- Friedman, J. H. (1989). Regularized discriminant analysis. *Journal of the
+  American Statistical Association*, 84(405), 165–175.
+  [doi:10.1080/01621459.1989.10478752](https://doi.org/10.1080/01621459.1989.10478752)
+- Fisher, R. A. (1936). The use of multiple measurements in taxonomic
+  problems. *Annals of Eugenics*, 7, 179–188.
+- Cover, T. and Hart, P. (1967). Nearest neighbor pattern classification.
+  *IEEE Transactions on Information Theory*, 13(1), 21–27.
+- Rosipal, R. and Trejo, L. J. (2001). Kernel partial least squares
+  regression in reproducing kernel Hilbert space. *Journal of Machine
+  Learning Research*, 2, 97–123.
+- Schölkopf, B., Smola, A. and Müller, K.-R. (1998). Nonlinear component
+  analysis as a kernel eigenvalue problem. *Neural Computation*, 10(5),
+  1299–1319. [doi:10.1162/089976698300017467](https://doi.org/10.1162/089976698300017467)
+- Næs, T., Isaksson, T. and Kowalski, B. R. (1990). Locally weighted
+  regression and scatter correction for near-infrared reflectance data.
+  *Analytical Chemistry*, 62(7), 664–673.
+- Centner, V. and Massart, D. L. (1998). Optimization in locally weighted
+  regression. *Analytical Chemistry*, 70(19), 4206–4211.
+- Kim, S., Kano, M., Nakagawa, H. and Hasebe, S. (2011). Estimation of active
+  pharmaceutical ingredients content using locally weighted partial least
+  squares and statistical wavelength selection. *International Journal of
+  Pharmaceutics*, 421(2), 269–274.
+- Kim, S., Okajima, R., Kano, M. and Hasebe, S. (2013). Development of
+  soft-sensor using locally weighted PLS with adaptive similarity measure.
+  *Chemometrics and Intelligent Laboratory Systems*, 124, 43–49.
+
 ## See also
 
 - [Model selection](MODEL_SELECTION.md): number of components, preprocessing
@@ -1017,4 +1195,5 @@ this is a convention, not a unique causal attribution. See
 - Demos: `demoNativeModels` (CLS, MCR, MLR, PCR, SIMCA, SVM-DA, UMAP, t-SNE),
   `demoModelExpansion` (GLSW, contributions, imputation, multiway PCA, CLS,
   MCR, SIMCA), `demoMultiwayModels`, `demoBeerSPORT`, `demoMixtureSelectivity`,
-  `demoCoffeePLSDA`, `demoEcosystem`, `demoMatlabModels`.
+  `demoCoffeePLSDA`, `demoEcosystem`, `demoMatlabModels`, `demoNonlinearModels`
+  (PLS, LW-PLS, random forest, gradient boosting).

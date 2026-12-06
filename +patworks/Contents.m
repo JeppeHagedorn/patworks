@@ -19,10 +19,10 @@
 %   patworks.augmentation           - Add random variation to training spectra: AddNoise, BaselineShift, SpectrumScale, ScatterShift, GaussianBroadening, IndexShift, FractionalShift; seedGlobalRandomState
 %
 % Decomposition, Modeling & Feature Selection
-%   patworks.decomposition          - Summarise and explore spectra: PCA, RobustPCA, SparsePCA, RotatedPCA/orthomax, MCR-ALS pure spectra, UMAP and TSNE maps
+%   patworks.decomposition          - Summarise and explore spectra: PCA, RobustPCA, SparsePCA, RotatedPCA/orthomax, MCR-ALS pure spectra, UMAP and TSNE maps, KernelPCA
 %   patworks.multiway               - Three-way data (EEM, batches): PARAFAC, Tucker, unfolded MultiwayPCA, NPLS regression; uncertainty-weighted MLPCA
-%   patworks.regression             - Predict responses from spectra: PLS, PCR, MLR; robust HuberPLS, RobustPLS; mixtures CLS, PACLS, bayesianCLS, SBC; SPORT, MultiBlockRegressor; DomainInvariantPLS, correctBias; PredictionEnsemble, SplitConformalRegressor intervals
-%   patworks.classification         - Assign classes: PLSDA (nearest class), SIMCA (accept or reject each class), SVMDA (support vector machines)
+%   patworks.regression             - Predict responses from spectra: PLS, PCR, MLR; robust HuberPLS, RobustPLS; mixtures CLS, PACLS, bayesianCLS, SBC; SPORT, MultiBlockRegressor; DomainInvariantPLS, correctBias; PredictionEnsemble, SplitConformalRegressor intervals; nonlinear LocallyWeightedPLS, KernelPLS, RandomForest, GradientBoosting, KNN
+%   patworks.classification         - Assign classes: PLSDA (nearest class), SIMCA (accept or reject each class), SVMDA (support vector machines); RandomForest, KNN, DiscriminantAnalysis (LDA, QDA, RDA)
 %   patworks.featureSelection       - Select wavelengths: PLS importance refitted per fold (FoldPLSSelector) or from a fitted model (VIPSelector, SRSelector), CARSSelector, MCUVESelector, RecursivePLSSelector, CovSelSelector for several responses, SPASelector for low collinearity
 %
 % Model Selection, Metrics & Method Validation
