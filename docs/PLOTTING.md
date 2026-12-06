@@ -29,12 +29,31 @@ function also takes `Title`, `Subtitle`, `Parent` and `Visible`.
 | --- | --- | --- |
 | How do samples group along the components? | `scores(model, d)` | `Components`, `ColorBy`, `Ellipse`, `Confidence` (0.95) |
 | What does each component look like spectrally? | `loadings(model, d)` | `Kind="loadings"`/`"weights"`, `Components`, `Exclude` |
+| Where along the spectrum is each of many components active? | `loadingsHeatmap(model, d)` | `Kind`, `Components` (all, up to 10), `Normalize="component"` |
+| Which variables make these samples different? | `biplot(model, d)` | `Components`, `Scaling="symmetric"`/`"scores"`/`"loadings"`, `ColorBy`, `MaxVariables` (30), `ShowArrows` |
+| How much of each variable do two components explain? | `correlationLoadings(model, d)` | `Components`, `Highlight="outer"`, `ColorBy="explained"`, `ShowResponses` |
 | How much X (and Y) variance does each component explain? | `scree(model)` | — |
 | What is the regression vector along the axis? | `coefficients(model, d)` | `Response`, `Exclude` |
 | Which variables does the PLS model rely on? | `importance(model, d)` | `Method="vip"`/`"sr"`, `Threshold`, `Exclude` |
 | Is the X–Y relation along one LV linear and free of outliers? | `innerRelation(model, d)` | `Component`, `ColorBy`, `Response` (for a PLS1) |
 | Which samples are neighbours (UMAP, t-SNE)? | `embedding(model, d)` | `ColorBy`, `Reference`, `Neighbors`, `Components` |
 | What does each PARAFAC/Tucker component look like in one mode? | `multiwayLoadings(model, Mode=k)` | `Axis`, `AxisLabel`, `Components` |
+
+#### Loadings: line, heatmap, biplot or correlation loadings?
+
+| You want to see | Use | Reads |
+| --- | --- | --- |
+| The spectral shape of one to three components | `loadings` | Lines along the axis, in the preprocessed space; sizes depend on the variables' scale |
+| Many components at once, where each is active and with which sign | `loadingsHeatmap` | Variables × components on an orange–white–blue scale centred at zero; `Normalize="component"` makes weak components readable |
+| Samples and variables together: which variables push a sample group apart | `biplot` | Point · arrow ≈ the rank-2 approximation of the centred X; `Scaling="scores"` keeps sample distances, `"loadings"` keeps variable SDs and correlations (angles); for spectra only the `MaxVariables` largest loadings are drawn |
+| How much of each variable two components explain, independent of its scale | `correlationLoadings` | r with each score; r1²+r2² = explained fraction; points outside the dashed sqrt(0.5) circle are more than half explained; PLS responses as orange diamonds |
+
+`biplot` and `correlationLoadings` use equal aspect (both axes are coordinates
+of the same factorisation, or both are correlations); `biplot` draws its arrows
+multiplied by one factor (`Info.LoadingDisplayFactor`, shown in the subtitle) so
+they span the score cloud. PLS and PLS-DA models use their X scores and X
+loadings. `correlationLoadings` needs the calibration data, routed through a
+pipeline's preprocessing, because the model does not store X.
 
 ### Prediction
 

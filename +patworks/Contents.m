@@ -10,7 +10,7 @@
 %   patworks.Transformer            - Base class for preprocessing steps: fit once, then transform
 %   patworks.Pipeline               - Chain preprocessing steps and an optional final model
 %   patworks.SpectralData           - Spectra with their axis, responses and sample metadata
-%   patworks.plot                   - One-call plots with a standard look and output (spectra, scores, predicted, ...)
+%   patworks.plot                   - One-call plots with a standard look and output (spectra, scores, loadings, biplot, correlationLoadings, loadingsHeatmap, predicted, ...)
 %   patworks.compose                - Preprocess column blocks differently (ColumnTransformer), join preprocessings (FeatureUnion), use MATLAB SVM/trees (MatlabEstimator)
 %
 % Spectral Preprocessing, Transfer & Augmentation
