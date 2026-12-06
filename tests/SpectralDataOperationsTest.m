@@ -223,8 +223,8 @@ classdef SpectralDataOperationsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() rmdir(folder, 's'));
             file = fullfile(folder, "spectra.csv");
             d.export(file);
-            lines = readlines(file);
-            testCase.verifyEqual(lines(1), "SampleID,Role,Batch,API,1000,1100,1200,1300,1400");
+            csvLines = readlines(file);
+            testCase.verifyEqual(csvLines(1), "SampleID,Role,Batch,API,1000,1100,1200,1300,1400");
             back = readtable(file, ReadVariableNames=true, VariableNamingRule="preserve", TextType="string");
             testCase.verifyEqual(back.SampleID, d.SampleID);
             testCase.verifyEqual(back.Role, d.Samples.Role);
@@ -242,14 +242,13 @@ classdef SpectralDataOperationsTest < matlab.unittest.TestCase
         % ------------------------------------------------------------- display
         function displayIsCompact(testCase)
             d = example();
-            text = string(evalc('disp(d)'));
-            testCase.verifySubstring(text, "6 samples x 5 variables");
-            testCase.verifySubstring(text, "Wavelength 1000 to 1400 nm");
-            testCase.verifySubstring(text, "API (mg): 0.9 to 3.3");
-            testCase.verifySubstring(text, "calibration (4), test (2)");
-            testCase.verifySubstring(text, "1 (3), 2 (3)");
-            lines = splitlines(strip(text));
-            testCase.verifyLessThanOrEqual(numel(lines), 12);
+            printed = string(evalc('disp(d)'));
+            testCase.verifySubstring(printed, "6 samples x 5 variables");
+            testCase.verifySubstring(printed, "Wavelength 1000 to 1400 nm");
+            testCase.verifySubstring(printed, "API (mg): 0.9 to 3.3");
+            testCase.verifySubstring(printed, "calibration (4), test (2)");
+            testCase.verifySubstring(printed, "1 (3), 2 (3)");
+            testCase.verifyEqual(numel(splitlines(strip(printed))), 5);   % heading, axis, response, Role, Batch
             iris = patworks.datasets.load("iris");
             irisText = string(evalc('disp(iris)'));
             testCase.verifySubstring(irisText, "setosa (50)");
