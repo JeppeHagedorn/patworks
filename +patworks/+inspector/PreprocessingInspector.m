@@ -42,8 +42,6 @@ classdef PreprocessingInspector < handle
     %       than selecting them, the axis falls back to 0-based indices. The
     %       inspector is a handle object; closeFigures closes its figures.
     %       Guide: docs/PREPROCESSING.md.
-    %       XVal= is a deprecated alias of XValidation= (warns once per session).
-    %       YVal= is a deprecated alias of YValidation= (warns once per session).
     %       XAxis= is a deprecated alias of Axis= (warns once per session);
     %       the XAxis property reads Axis.
     %
@@ -93,16 +91,12 @@ classdef PreprocessingInspector < handle
                 options.XTest = []
                 options.YTest = []
                 options.XValidation = []
-                options.XVal   % deprecated alias of XValidation
                 options.YValidation = []
-                options.YVal   % deprecated alias of YValidation
                 options.Axis = []
                 options.XAxis   % deprecated alias of Axis
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.StepNames = []
             end
-            options = patworks.internal.deprecatedOption(options, "YVal", "YValidation", "patworks.inspector.PreprocessingInspector", []);
-            options = patworks.internal.deprecatedOption(options, "XVal", "XValidation", "patworks.inspector.PreprocessingInspector", []);
             options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.PreprocessingInspector", []);
             if ~pipeline.IsFitted
                 error('patworks:inspector:PipelineNotFitted', ...

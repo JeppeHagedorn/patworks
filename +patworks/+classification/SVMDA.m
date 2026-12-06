@@ -95,7 +95,8 @@ classdef SVMDA
     %       References: Platt (1998) MSR-TR-98-14; Schölkopf et al. (2000)
     %       Neural Computation 12:1207; Fan, Chen & Lin (2005) JMLR 6:1889;
     %       Chang & Lin (2011) ACM TIST 2:27. Guide: docs/MODELS.md.
-    %       Standardize (option and property) is a deprecated alias of Scale; SVMDA keeps its default Scale=true (other models default to false).
+    %       Scale defaults to true here (the latent-variable models default
+    %       to false).
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -155,7 +156,6 @@ classdef SVMDA
                 options.Coef0 (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 1
                 options.BoxConstraint (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1
                 options.Scale (1,1) {mustBeA(options.Scale,'logical')} = true
-                options.Standardize (1,1) {mustBeA(options.Standardize,'logical')}   % deprecated alias of Scale
                 options.Tolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1e-3
                 options.MaxIterations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 100000
                 options.CacheSizeMB (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 128
@@ -165,7 +165,6 @@ classdef SVMDA
                 options.Solver {mustBeTextScalar,mustBeMember(options.Solver,["auto","platt","wss2"])} = "auto"
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
-            options = patworks.internal.deprecatedOption(options, "Standardize", "Scale", "patworks.classification.SVMDA", true);
             weight = options.ClassWeights;
             isEmptyNumeric = isempty(weight) && isnumeric(weight);
             isPosVector = isnumeric(weight) && isreal(weight) && isvector(weight) && ...
@@ -467,21 +466,6 @@ classdef SVMDA
                 error('patworks:estimator:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.accuracy(y, obj.predict(X), SampleWeights=options.SampleWeights);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Standardize % deprecated: use Scale
-    end
-
-    methods
-        function value = get.Standardize(obj)
-            value = obj.Scale;
-        end
-
-        function obj = set.Standardize(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Scale = value;
         end
     end
 end

@@ -39,7 +39,6 @@ function result=writeModelReport(model,X,Y,options)
     %       subreport does contain responses, predictions and row identifiers.
     %       The caller's figures, current folder and random state are left
     %       unchanged.
-    %       ValidationResult= is a deprecated alias of CrossValidation= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -63,7 +62,6 @@ function result=writeModelReport(model,X,Y,options)
         options.Provenance (1,1) {mustBeA(options.Provenance,'struct')} = struct()
         options.FeatureSchema = []
         options.CrossValidation = []
-        options.ValidationResult   % deprecated alias of CrossValidation
         options.Groups = []
         options.SampleIDs = []
         options.ValidationSplits = []
@@ -75,7 +73,6 @@ function result=writeModelReport(model,X,Y,options)
         options.MaxPlotComponents (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
             mustBeInteger,mustBePositive} = 6
     end
-    options = patworks.internal.deprecatedOption(options, "ValidationResult", "CrossValidation", "patworks.validation.writeModelReport", []);
     if isempty(options.CrossValidation) && ...
             (~isempty(options.Groups) || ~isempty(options.SampleIDs) || ~isempty(options.ValidationSplits) || ...
              ~isempty(options.SpecimenIDs) || ~isempty(options.Conditions) || ~isempty(options.Batches) || ...

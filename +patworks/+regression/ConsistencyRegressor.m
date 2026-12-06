@@ -34,7 +34,6 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
     %   Notes:
     %       One response only; X is centred on the assayed rows, not scaled.
     %       Not a Pipeline step for fitting: call fitPaired, not fit.
-    %       Ridge (option and property) is a deprecated alias of Regularization.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -65,7 +64,6 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
         function obj = ConsistencyRegressor(opts)
             arguments
                 opts.Regularization (1,1) double {mustBePositive,mustBeFinite} = 1e-4
-                opts.Ridge (1,1) double {mustBePositive,mustBeFinite}   % deprecated alias of Regularization
                 opts.ConsistencyWeight (1,1) double {mustBeNonnegative,mustBeFinite} = 1
                 opts.Method (1,1) string {mustBeMember(opts.Method,["paired","teacher"])} = "paired"
                 opts.TeacherUpdates (1,1) double {mustBeInteger,mustBePositive} = 8
@@ -74,7 +72,6 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
                 opts.GANEpochs (1,1) double {mustBeInteger,mustBePositive} = 100
                 opts.Seed (1,1) double {mustBeInteger,mustBeNonnegative} = 271
             end
-            opts = patworks.internal.deprecatedOption(opts, "Ridge", "Regularization", "patworks.regression.ConsistencyRegressor", 1e-4);
             if opts.SyntheticCount > 0 && opts.Method ~= "teacher"
                 error('patworks:regression:Generator', ...
                     'Synthetic training pairs require the teacher method.');
@@ -156,21 +153,6 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
             end
             obj.Coefficients = coef;
             obj.Intercept = obj.Intercept + offset;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Ridge % deprecated: use Regularization
-    end
-
-    methods
-        function value = get.Ridge(obj)
-            value = obj.Regularization;
-        end
-
-        function obj = set.Ridge(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Regularization = value;
         end
     end
 end

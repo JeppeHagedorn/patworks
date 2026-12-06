@@ -18,9 +18,6 @@ classdef QQPlot < patworks.plotting.BasePlot
     %       TheoreticalQuantiles, SampleQuantiles, Slope, Intercept, RValue,
     %       and the options above
     %
-    %   Notes:
-    %       TargetIndex= (option and property) is a deprecated alias of Response.
-    %
     %   Example:
     %       r = 0.1*sin((1:40)') + 0.02*(1:40)'/40;
     %       v = patworks.plotting.QQPlot(r, AddConfidenceBand=0.95);
@@ -51,14 +48,12 @@ classdef QQPlot < patworks.plotting.BasePlot
             arguments
                 residuals {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger}   % deprecated alias of Response
                 options.Annotations = []
                 options.Label {mustBeTextScalar} = "Residuals"
                 options.Color = "#4E79A7"
                 options.AddReferenceLine (1,1) {mustBeA(options.AddReferenceLine,'logical')} = true
                 options.AddConfidenceBand = []
             end
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.QQPlot", 1);
             if numel(residuals)<3
                 error('patworks:plotting:TooFewSamples','Need at least three residuals.');
             end
@@ -179,21 +174,6 @@ classdef QQPlot < patworks.plotting.BasePlot
             else
                 patworks.plotting.internal.updateLegend(ax);
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        TargetIndex % deprecated: use Response
-    end
-
-    methods
-        function value = get.TargetIndex(obj)
-            value = obj.Response;
-        end
-
-        function obj = set.TargetIndex(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Response = value;
         end
     end
 end

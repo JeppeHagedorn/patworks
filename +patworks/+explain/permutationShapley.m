@@ -41,9 +41,6 @@ function result=permutationShapley(model,X,background,options)
     %       the model, not causes. Group correlated variables. Spectra with
     %       many variables must be grouped explicitly; nothing is subsampled.
     %       Guide: docs/EXPLAINABILITY.md.
-    %       TargetIndex= is a deprecated alias of Response= (warns once per session).
-    %       Groups= is a deprecated alias of VariableGroups= (warns once per session).
-    %       GroupNames= is a deprecated alias of VariableGroupNames= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -63,20 +60,14 @@ function result=permutationShapley(model,X,background,options)
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         background {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         options.VariableGroups = []
-        options.Groups   % deprecated alias of VariableGroups
         options.VariableGroupNames = []
-        options.GroupNames   % deprecated alias of VariableGroupNames
         options.NumPermutations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=64
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)}=2300
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
         options.Response = []
-        options.TargetIndex   % deprecated alias of Response
         options.ClassLabel=[]
         options.MaxEvaluations=200000
     end
-    options = patworks.internal.deprecatedOption(options, "GroupNames", "VariableGroupNames", "patworks.explain.permutationShapley", []);
-    options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.explain.permutationShapley", []);
-    options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.permutationShapley", []);
     X=patworks.internal.matrix(X); background=patworks.internal.matrix(background);
     if size(X,2)~=size(background,2)
         error('patworks:explain:FeatureWidth','Query and background raw widths must agree.');

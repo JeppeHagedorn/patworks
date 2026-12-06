@@ -23,7 +23,6 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
     %   Notes:
     %       One response, which must vary. More rounds usually keep fewer
     %       wavelengths; tune MaxIterations and Threshold inside CV.
-    %       Iterations (option and property) is a deprecated alias of MaxIterations.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -48,11 +47,9 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
             arguments
                 opts.NumComponents (1,1) double {mustBeInteger, mustBePositive} = 2
                 opts.MaxIterations (1,1) double {mustBeInteger, mustBePositive} = 8
-                opts.Iterations (1,1) double {mustBeInteger, mustBePositive}   % deprecated alias of MaxIterations
                 opts.Threshold (1,1) double {mustBeGreaterThan(opts.Threshold, 0), mustBeLessThanOrEqual(opts.Threshold, 1)} = 0.01
                 opts.Tolerance (1,1) double {mustBeNonnegative, mustBeFinite} = 1e-8
             end
-            opts = patworks.internal.deprecatedOption(opts, "Iterations", "MaxIterations", "patworks.featureSelection.RecursivePLSSelector", 8);
             obj.NumComponents = opts.NumComponents;
             obj.MaxIterations = opts.MaxIterations;
             obj.Threshold = opts.Threshold;
@@ -105,21 +102,6 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
             obj.WeightPath = path(1:k + 1, :);
             obj.ComponentsUsed = counts(1:k);
             obj = obj.setMask(weights >= obj.Threshold);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Iterations % deprecated: use MaxIterations
-    end
-
-    methods
-        function value = get.Iterations(obj)
-            value = obj.MaxIterations;
-        end
-
-        function obj = set.Iterations(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.MaxIterations = value;
         end
     end
 end

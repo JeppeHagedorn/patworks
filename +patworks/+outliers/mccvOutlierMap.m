@@ -47,8 +47,6 @@ function result = mccvOutlierMap(template, X, y, options)
     %       PLS (with row-wise stateless steps) solves all splits in one
     %       batched run (serial; docs/PERFORMANCE.md).
     %       Guide: docs/DIAGNOSTICS.md.
-    %       NumIterations= is a deprecated alias of NumResamples= (warns once per session).
-    %       TrainFraction= is a deprecated alias of SampleFraction= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -66,9 +64,7 @@ function result = mccvOutlierMap(template, X, y, options)
         X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
         y {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
         options.NumResamples (1,1) double {mustBeInteger, mustBeGreaterThanOrEqual(options.NumResamples, 20)} = 250
-        options.NumIterations (1,1) double {mustBeInteger, mustBeGreaterThanOrEqual(options.NumIterations, 20)}   % deprecated alias of NumResamples
         options.SampleFraction (1,1) double {mustBeGreaterThanOrEqual(options.SampleFraction, 0.5), mustBeLessThanOrEqual(options.SampleFraction, 0.95)} = 0.80
-        options.TrainFraction (1,1) double {mustBeGreaterThanOrEqual(options.TrainFraction, 0.5), mustBeLessThanOrEqual(options.TrainFraction, 0.95)}   % deprecated alias of SampleFraction
         options.Groups = []
         options.SampleIDs = []
         options.ThresholdZ (1,1) double {mustBePositive, mustBeFinite} = 3.0
@@ -76,8 +72,6 @@ function result = mccvOutlierMap(template, X, y, options)
         options.Seed (1,1) double {mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
     end
-    options = patworks.internal.deprecatedOption(options, "TrainFraction", "SampleFraction", "patworks.outliers.mccvOutlierMap", 0.80);
-    options = patworks.internal.deprecatedOption(options, "NumIterations", "NumResamples", "patworks.outliers.mccvOutlierMap", 250);
 
     X = patworks.internal.matrix(X);
     [N, P] = size(X);

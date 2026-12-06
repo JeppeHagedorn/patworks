@@ -42,7 +42,6 @@ classdef WhittakerFilter < patworks.Transformer
     %       always use the banded solver. Noisier spectra get larger lambdas.
     %       GCV tends to undersmooth spectra whose noise is correlated.
     %       Eilers PHC (2003), Anal. Chem. 75:3631-3636 (smoother, GCV, CV).
-    %       SolverType (option and property) is a deprecated alias of Solver.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -77,10 +76,8 @@ classdef WhittakerFilter < patworks.Transformer
                 options.LambdaScope {mustBeTextScalar, mustBeMember(options.LambdaScope, ["spectrum", "calibration"])} = "spectrum"
                 options.Weights {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = []
                 options.Solver {mustBeTextScalar, mustBeMember(options.Solver, ["banded", "sparse"])} = "banded"
-                options.SolverType {mustBeTextScalar, mustBeMember(options.SolverType, ["banded", "sparse"])}   % deprecated alias of Solver
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
-            options = patworks.internal.deprecatedOption(options, "SolverType", "Solver", "patworks.preprocessing.WhittakerFilter", "banded");
             if ~isempty(options.Weights) && ~isvector(options.Weights)
                 error('patworks:preprocessing:InvalidWeights', 'Weights must be a vector.');
             end
@@ -170,21 +167,6 @@ classdef WhittakerFilter < patworks.Transformer
             penalty = patworks.preprocessing.internal.whittakerPenalty(nFeatures, "banded");
             weights = obj.Weights;
             handle = @(lambda, X) whittakerAt(lambda, X, penalty, weights);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        SolverType % deprecated: use Solver
-    end
-
-    methods
-        function value = get.SolverType(obj)
-            value = obj.Solver;
-        end
-
-        function obj = set.SolverType(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Solver = value;
         end
     end
 end

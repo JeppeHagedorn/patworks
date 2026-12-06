@@ -39,9 +39,6 @@ classdef TSNE < patworks.Transformer
     %       Cluster sizes and distances between clusters have no meaning.
     %       Time and memory grow with n²; for thousands of samples use UMAP.
     %       Guide: docs/MODELS.md (explore).
-    %       RandomState= (option and property) is a deprecated alias of Seed.
-    %       Iterations (property) is a deprecated alias of NumIterations.
-    %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -93,14 +90,12 @@ classdef TSNE < patworks.Transformer
                 options.ExaggerationIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 250
                 options.MinGradientNorm (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = 1e-7
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.Initialization {mustBeTextScalar, mustBeMember(options.Initialization, ["pca", "random"])} = "pca"
                 options.Standardize (1,1) {mustBeA(options.Standardize, 'logical')} = false
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
                 options.BlockSize (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 128
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.TSNE", 0);
             obj.NumComponents = double(options.NumComponents);
             obj.Perplexity = double(options.Perplexity);
             obj.MaxIterations = double(options.MaxIterations);
@@ -270,51 +265,6 @@ classdef TSNE < patworks.Transformer
                     'Exact t-SNE is transductive: transform accepts only the unchanged training matrix. Use UMAP for new rows.');
             end
             Y = obj.Embedding;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        RandomState % deprecated: use Seed
-    end
-
-    methods
-        function value = get.RandomState(obj)
-            value = obj.Seed;
-        end
-
-        function obj = set.RandomState(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Seed = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Iterations % deprecated: use NumIterations
-    end
-
-    methods
-        function value = get.Iterations(obj)
-            value = obj.NumIterations;
-        end
-
-        function obj = set.Iterations(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumIterations = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        ConvergenceStatus % deprecated: use TerminationReason
-    end
-
-    methods
-        function value = get.ConvergenceStatus(obj)
-            value = obj.TerminationReason;
-        end
-
-        function obj = set.ConvergenceStatus(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.TerminationReason = value;
         end
     end
 end

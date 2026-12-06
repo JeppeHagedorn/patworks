@@ -33,7 +33,6 @@ classdef PredictionGateway
     %       PLSDA uses its signed binary margin or the negative distance to the
     %       class centroid (see ScoreDefinition). predict leaves the global
     %       random stream unchanged. Guide: docs/EXPLAINABILITY.md.
-    %       TargetIndex= (option and property) is a deprecated alias of Response.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -64,11 +63,9 @@ classdef PredictionGateway
                 model
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
                 options.Response = []
-                options.TargetIndex   % deprecated alias of Response
                 options.ClassLabel=[]
                 options.PredictionType {mustBeTextScalar,mustBeMember(options.PredictionType,["numeric","labels"])}="numeric"
             end
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.PredictionGateway", []);
             target=options.Response;
             if ~isempty(target) && ~(isnumeric(target) && isreal(target) && ...
                     isscalar(target) && isfinite(target) && target>=1 && fix(target)==target)
@@ -182,21 +179,6 @@ classdef PredictionGateway
                 error('patworks:explain:TargetIndex','Response exceeds the prediction width.');
             end
             prediction=double(output(:,target));
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        TargetIndex % deprecated: use Response
-    end
-
-    methods
-        function value = get.TargetIndex(obj)
-            value = obj.Response;
-        end
-
-        function obj = set.TargetIndex(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Response = value;
         end
     end
 end

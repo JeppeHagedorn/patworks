@@ -41,7 +41,6 @@ classdef SBC
     %       variation, or the regression vector cancels the analyte itself.
     %       Responses stored in a SpectralData passed to fit are ignored.
     %       Guide: docs/MODELS.md (calibration-free and minimal-calibration methods).
-    %       Ridge (option and property) is a deprecated alias of Regularization.
     %
     %   Example:
     %       x = linspace(0, 1, 100);
@@ -94,13 +93,11 @@ classdef SBC
                 options.AnalyteSpectrum {mustBeNumeric,mustBeReal,mustBeFinite} = []
                 options.NumNoiseComponents (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 0
                 options.Regularization (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
-                options.Ridge (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative}   % deprecated alias of Regularization
                 options.ConcentrationOffset (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0
                 options.Center (1,1) {mustBeA(options.Center,'logical')} = true
                 options.Scale (1,1) {mustBeA(options.Scale,'logical')} = false
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
-            options = patworks.internal.deprecatedOption(options, "Ridge", "Regularization", "patworks.regression.SBC", 0);
             obj.AnalyteSpectrum = options.AnalyteSpectrum;
             obj.NumNoiseComponents = double(options.NumNoiseComponents);
             obj.Regularization = double(options.Regularization);
@@ -294,21 +291,6 @@ classdef SBC
                     'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(y, obj.predict(X), SampleWeights=options.SampleWeights);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Ridge % deprecated: use Regularization
-    end
-
-    methods
-        function value = get.Ridge(obj)
-            value = obj.Regularization;
-        end
-
-        function obj = set.Ridge(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Regularization = value;
         end
     end
 end

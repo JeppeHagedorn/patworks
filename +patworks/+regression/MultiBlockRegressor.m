@@ -40,7 +40,6 @@ classdef MultiBlockRegressor
     %       BlockScaling takes effect; an Estimator with Scale=true autoscales
     %       every column and undoes it.
     %       Guide: docs/MODELS.md (combining blocks).
-    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("corn");
@@ -244,21 +243,6 @@ classdef MultiBlockRegressor
                     'Observed responses must identify every predicted sample.');
             end
             value = patworks.metrics.r2(y(rows, :), prediction, VectorAsSamples=false);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
         end
     end
 end

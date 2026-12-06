@@ -23,7 +23,6 @@ classdef AddNoise < patworks.augmentation.Augmenter
     %       it does not raise the baseline; up to 0.18 it was the raw positive
     %       draw (mean Scale). Each transform draws new noise, also with Scale=0 (the
     %       stream still advances). See Augmenter for use in pipelines.
-    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -44,9 +43,7 @@ classdef AddNoise < patworks.augmentation.Augmenter
                 options.Distribution {mustBeTextScalar,mustBeMember(options.Distribution,["gaussian","poisson","exponential"])} = "gaussian"
                 options.Scale (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
                 options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.AddNoise", []);
             obj.Distribution = string(options.Distribution);
             obj.Scale = double(options.Scale);
             obj.Seed = options.Seed;

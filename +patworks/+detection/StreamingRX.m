@@ -32,7 +32,6 @@ classdef StreamingRX
     %       MAP holds distances, not squared distances. The projection is fixed
     %       at the first call; a different band count later is an error. Create
     %       a new detector for a new acquisition.
-    %       Ridge (option and property) is a deprecated alias of Regularization.
     %
     %   Example:
     %       rng(2); lines = randn(30, 40, 20);
@@ -65,11 +64,9 @@ classdef StreamingRX
                 opts.Momentum (1,1) double {mustBePositive,mustBeLessThanOrEqual(opts.Momentum,1)}=.1
                 opts.WarmupLines (1,1) double {mustBePositive,mustBeInteger}=10
                 opts.Regularization (1,1) double {mustBePositive,mustBeFinite} = 1e-6
-                opts.Ridge (1,1) double {mustBePositive,mustBeFinite}   % deprecated alias of Regularization
                 opts.Seed (1,1) double {mustBeNonnegative,mustBeInteger}=380
                 opts.UpdateLimit (1,1) double {mustBePositive}=Inf
             end
-            opts = patworks.internal.deprecatedOption(opts, "Ridge", "Regularization", "patworks.detection.StreamingRX", 1e-6);
             obj.NumProjections=opts.NumProjections; obj.Momentum=opts.Momentum;
             obj.WarmupLines=opts.WarmupLines; obj.Regularization=opts.Regularization; obj.Seed=opts.Seed;
             obj.UpdateLimit=opts.UpdateLimit;
@@ -113,21 +110,6 @@ classdef StreamingRX
                 end
                 obj.LinesSeen=obj.LinesSeen+1;
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Ridge % deprecated: use Regularization
-    end
-
-    methods
-        function value = get.Ridge(obj)
-            value = obj.Regularization;
-        end
-
-        function obj = set.Ridge(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Regularization = value;
         end
     end
 end

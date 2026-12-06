@@ -43,7 +43,6 @@ classdef NPLS
     %       centring is wrong for regression. SampleMode defaults to 1 (samples
     %       first, as in dorrit); pass SampleMode=3 for the default up to 0.18.
     %       Guide: docs/MODELS.md (multiway).
-    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       s = patworks.datasets.loadStudy("dorrit");    % samples in mode 1
@@ -348,21 +347,6 @@ classdef NPLS
             end
             value = patworks.metrics.r2(Y, obj.predict(X), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
         end
     end
 end

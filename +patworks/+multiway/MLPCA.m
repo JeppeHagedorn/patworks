@@ -34,7 +34,6 @@ classdef MLPCA
     %       No centring: the model passes through zero. Subtracting a mean
     %       first changes the error structure; see the references.
     %       Guide: docs/MODELS.md (multiway).
-    %       NumTargets (property) is a deprecated alias of NumResponses.
     %       XLoadings is the same as Loadings (the name of the other two-way models).
     %
     %   Example:
@@ -223,21 +222,6 @@ classdef MLPCA
                 'WeightedResiduals', weighted, 'Converged', obj.Converged, ...
                 'ExitFlag', obj.ExitFlag, 'NumIterations', obj.NumIterations, ...
                 'TerminationReason', obj.TerminationReason, 'Projection', details);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
         end
     end
 

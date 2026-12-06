@@ -38,7 +38,6 @@ function result = kernelTwoSampleTest(reference,incoming,options)
     %       replicate scans with the specimen IDs rather than treating them as
     %       independent. Reference: Gretton et al. (2012), J. Mach. Learn. Res.
     %       13, 723-773. Guide: docs/CALIBRATION_TRANSFER.md.
-    %       Bandwidth= is a deprecated alias of KernelScale= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -53,12 +52,10 @@ function result = kernelTwoSampleTest(reference,incoming,options)
         options.ReferenceSpecimenIDs = []
         options.NewSpecimenIDs = []
         options.KernelScale double {mustBeReal,mustBeFinite,mustBePositive} = []
-        options.Bandwidth double {mustBeReal,mustBeFinite,mustBePositive}   % deprecated alias of KernelScale
         options.NumPermutations (1,1) double {mustBeFinite,mustBeNonnegative,mustBeInteger} = 0
         options.Seed (1,1) double {mustBeFinite,mustBeNonnegative,mustBeInteger,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
         options.MaxKernelBytes (1,1) double {mustBeFinite,mustBeInteger,mustBePositive} = 256*1024^2
     end
-    options = patworks.internal.deprecatedOption(options, "Bandwidth", "KernelScale", "patworks.monitoring.kernelTwoSampleTest", []);
     reference = patworks.internal.matrix(reference);
     incoming = patworks.internal.matrix(incoming);
     if size(reference,2)~=size(incoming,2)

@@ -33,8 +33,6 @@ classdef SPORT
     %       Each view is centred internally and fitted with PLS(Scale=false).
     %       One response only. Filters must run along wavelengths (Dimension=2).
     %       Guide: docs/MODELS.md (combining blocks).
-    %       Components (option and property) and ComponentsFitted are deprecated aliases of NumComponents and NumComponentsFitted.
-    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -67,9 +65,7 @@ classdef SPORT
             arguments
                 views cell {mustBeVector,mustBeNonempty} = {[]}
                 options.NumComponents {mustBeNumeric,mustBeReal,mustBeInteger,mustBeNonnegative,mustBeFinite} = []
-                options.Components {mustBeNumeric,mustBeReal,mustBeInteger,mustBeNonnegative,mustBeFinite}   % deprecated alias of NumComponents
             end
-            options = patworks.internal.deprecatedOption(options, "Components", "NumComponents", "patworks.regression.SPORT", []);
             obj.Views = reshape(views, 1, []);
             for k = 1:numel(views)
                 if ~isequal(views{k}, [])
@@ -252,51 +248,6 @@ classdef SPORT
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), 1);
             value = patworks.metrics.r2(y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Components % deprecated: use NumComponents
-    end
-
-    methods
-        function value = get.Components(obj)
-            value = obj.NumComponents;
-        end
-
-        function obj = set.Components(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumComponents = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        ComponentsFitted % deprecated: use NumComponentsFitted
-    end
-
-    methods
-        function value = get.ComponentsFitted(obj)
-            value = obj.NumComponentsFitted;
-        end
-
-        function obj = set.ComponentsFitted(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumComponentsFitted = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
         end
     end
 end

@@ -20,7 +20,6 @@ classdef ScatterShift < patworks.augmentation.Augmenter
     %
     %   Notes:
     %       With the default scales the step returns spectra unchanged.
-    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -44,9 +43,7 @@ classdef ScatterShift < patworks.augmentation.Augmenter
                 options.MultiplicativeScale (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
                 options.AdditiveScale (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
                 options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.ScatterShift", []);
             obj.Order = double(options.Order);
             obj.MultiplicativeScale = double(options.MultiplicativeScale);
             obj.AdditiveScale = double(options.AdditiveScale);

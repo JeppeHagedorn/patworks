@@ -33,8 +33,6 @@ function result=accumulatedLocalEffects(model,X,options)
     %       separately; their relative level is not estimated. The curve
     %       describes the fitted model, not a causal effect, and has no
     %       confidence interval. Guide: docs/EXPLAINABILITY.md.
-    %       TargetIndex= is a deprecated alias of Response= (warns once per session).
-    %       Groups= is a deprecated alias of VariableGroups= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -53,15 +51,11 @@ function result=accumulatedLocalEffects(model,X,options)
         options.Edges=[]
         options.NumBins (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=10
         options.VariableGroups = []
-        options.Groups   % deprecated alias of VariableGroups
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
         options.Response = []
-        options.TargetIndex   % deprecated alias of Response
         options.ClassLabel=[]
         options.MaxEvaluations=100000
     end
-    options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.explain.accumulatedLocalEffects", []);
-    options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.accumulatedLocalEffects", []);
     X=patworks.internal.matrix(X);
     binCount=double(options.NumBins);
     feature=patworks.explain.internal.singleFeature(options.Feature,size(X,2),options.VariableGroups);

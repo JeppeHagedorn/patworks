@@ -28,7 +28,6 @@ classdef (Abstract) Augmenter < patworks.Transformer
     %       Copies of a fitted augmenter share one stream. Parallel CV and
     %       searches require an integer Seed. MATLAB's global random
     %       stream (rng) is not changed.
-    %       RandomState (option and property) is a deprecated alias of Seed.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -66,21 +65,6 @@ classdef (Abstract) Augmenter < patworks.Transformer
     methods (Access = protected)
         function obj = fitCore(obj,~)
             obj.Stream = patworks.augmentation.internal.resolveRandomState(obj.Seed);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        RandomState % deprecated: use Seed
-    end
-
-    methods
-        function value = get.RandomState(obj)
-            value = obj.Seed;
-        end
-
-        function obj = set.RandomState(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Seed = value;
         end
     end
 end

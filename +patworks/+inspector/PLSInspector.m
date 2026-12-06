@@ -58,9 +58,6 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       RMSE pools all responses; R2 averages them. The inspector is a
     %       handle object; closeFigures closes the figures it opened.
     %       Guide: docs/DIAGNOSTICS.md.
-    %       TargetIndex= (in every method) is a deprecated alias of Response=.
-    %       XVal= is a deprecated alias of XValidation= (warns once per session).
-    %       YVal= is a deprecated alias of YValidation= (warns once per session).
     %       XAxis= is a deprecated alias of Axis= (warns once per session);
     %       the XAxis property reads Axis.
     %       XAxisLabel= (createInfluenceExplorer) is a deprecated alias of
@@ -113,9 +110,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.XTest = []
                 options.YTest = []
                 options.XValidation = []
-                options.XVal   % deprecated alias of XValidation
                 options.YValidation = []
-                options.YVal   % deprecated alias of YValidation
                 options.Axis = []
                 options.XAxis   % deprecated alias of Axis
                 options.Confidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
@@ -124,8 +119,6 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.StepNames = []
             end
-            options = patworks.internal.deprecatedOption(options, "YVal", "YValidation", "patworks.inspector.PLSInspector", []);
-            options = patworks.internal.deprecatedOption(options, "XVal", "XValidation", "patworks.inspector.PLSInspector", []);
             options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.PLSInspector", []);
             obj@patworks.inspector.internal.ModelInspector( ...
                 model,XTrain,YTrain,options,"pls");
@@ -284,7 +277,6 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.Colormap = []
                 options.AnnotateBy = []
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = []
                 options.Columns (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 0
@@ -293,7 +285,6 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.ValidationOriginalRows=[]
             end
             options.Visible = patworks.internal.onOff(options.Visible);
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             obj.targetIndex(options.Response,size(obj.Datasets.train.Y,2));
             calibration = obj.getInnerRelations('train',Components=options.Components, ...
                 YScoreMode=options.YScoreMode);
@@ -359,13 +350,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.ViewMode {mustBeTextScalar,mustBeMember(options.ViewMode,["2d","3d"])} = "2d"
                 options.IncludeTest (1,1) logical = true
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.AnnotateFlagged (1,1) logical = true
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.FigSize (1,2) double {mustBePositive,mustBeFinite} = [9.2 6.4]
             end
             options.Visible = patworks.internal.onOff(options.Visible);
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             obj.targetIndex(options.Response,size(obj.Datasets.train.Y,2));
             xTest = []; yTest = []; teIDs = [];
             if options.IncludeTest && isfield(obj.Datasets,'test')
@@ -416,7 +405,6 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.Components=[]
                 options.InitialComponent=[]
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Method {mustBeTextScalar,mustBeMember(options.Method,["conditional","refit"])}="conditional"
                 options.NJobs {patworks.internal.mustBeParallelJobs}="auto"
                 options.SampleIDs=[]
@@ -426,7 +414,6 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=[12 6]
             end
             options.Visible = patworks.internal.onOff(options.Visible);
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             ids=options.SampleIDs;if isempty(ids),ids=obj.Datasets.train.Labels;end
             viewer=patworks.plotting.RegressionInfluencePlot(obj.Model, ...
                 obj.Datasets.train.X,obj.Datasets.train.Y,Components=options.Components, ...
@@ -716,9 +703,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 obj
                 dataset {mustBeTextScalar} = "train"
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
             end
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             data = obj.getDataset(dataset);
             predictions = obj.getPredictions(dataset);
             index = obj.targetIndex(options.Response,size(data.Y,2));
@@ -749,11 +734,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [6 6]
                 options.ColorMode = []
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
             options.Visible = patworks.internal.onOff(options.Visible);
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             figureHandle = obj.drawRegressionFigure(dataset,'predicted',options);
         end
 
@@ -771,11 +754,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 4]
                 options.ColorMode = []
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
             options.Visible = patworks.internal.onOff(options.Visible);
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             figureHandle = obj.drawRegressionFigure(dataset,'residuals',options);
         end
 
@@ -789,11 +770,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 dataset = "train"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [6 6]
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
             options.Visible = patworks.internal.onOff(options.Visible);
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             options.ColorBy = [];
             options.AnnotateBy = [];
             options.ColorMode = 'continuous';
@@ -811,11 +790,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 dataset = "train"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 4]
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
             options.Visible = patworks.internal.onOff(options.Visible);
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             options.ColorBy = [];
             options.AnnotateBy = [];
             options.ColorMode = 'continuous';
@@ -862,12 +839,10 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.PlotConfig = patworks.inspector.InspectorPlotConfig()
                 options.ColorMode {mustBeTextScalar,mustBeMember(options.ColorMode,{'continuous','categorical'})} = 'continuous'
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.ShowControls = []
             end
             options.Visible = patworks.internal.onOff(options.Visible);
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
             names = obj.datasetNames(dataset);
             colorBy = options.ColorBy;
             if isempty(colorBy) && numel(names) == 1

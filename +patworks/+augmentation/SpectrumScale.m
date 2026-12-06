@@ -10,9 +10,6 @@ classdef SpectrumScale < patworks.augmentation.Augmenter
     %       Seed        - integer seed for a reproducible stream (default []: the
     %                     shared stream, see seedGlobalRandomState)
     %
-    %   Notes:
-    %       RandomState= is a deprecated alias of Seed= (warns once per session).
-    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
@@ -30,9 +27,7 @@ classdef SpectrumScale < patworks.augmentation.Augmenter
             arguments
                 options.Scale (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
                 options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.SpectrumScale", []);
             obj.Scale = double(options.Scale);
             obj.Seed = options.Seed;
         end

@@ -39,8 +39,6 @@ function result=mathworksExplain(model,X,background,options)
     %       Errors with patworks:explain:MissingMathWorks when the toolbox or
     %       the MathWorks provider is unavailable or shadowed; check first
     %       with mathworksAvailable. Guide: docs/EXPLAINABILITY.md.
-    %       TargetIndex= is a deprecated alias of Response= (warns once per session).
-    %       Groups= is a deprecated alias of VariableGroups= (warns once per session).
     %
     %   Example:
     %       % Requires: Statistics
@@ -57,19 +55,15 @@ function result=mathworksExplain(model,X,background,options)
         background {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         options.Method {mustBeTextScalar,mustBeMember(options.Method,["shapley","lime"])}="shapley"
         options.VariableGroups = []
-        options.Groups   % deprecated alias of VariableGroups
         options.MaxNumSubsets (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=128
         options.NumSyntheticData (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=500
         options.NumImportantPredictors=[]
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)}=2300
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
         options.Response = []
-        options.TargetIndex   % deprecated alias of Response
         options.ClassLabel=[]
         options.MaxEvaluations=100000
     end
-    options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.explain.mathworksExplain", []);
-    options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.mathworksExplain", []);
     if ~isempty(options.VariableGroups)
         error('patworks:explain:UnsupportedGroups','MathWorks bridges do not implement grouped games; use native permutationShapley.');
     end

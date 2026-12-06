@@ -37,8 +37,6 @@ classdef RobustPCA < patworks.Transformer
     %   Notes:
     %       Centring is robust and internal; there is no scaling.
     %       Guide: docs/MODELS.md (robust models).
-    %       RandomState= (option and property) is a deprecated alias of Seed.
-    %       Cutoff (option and property) is a deprecated alias of Confidence (the chi-square level of the limits, default 0.975).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -83,14 +81,10 @@ classdef RobustPCA < patworks.Transformer
                 options.NumComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 2
                 options.Alpha (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThanOrEqual(options.Alpha, 0.5), mustBeLessThanOrEqual(options.Alpha, 1)} = 0.75
                 options.Confidence (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThan(options.Confidence, 0.5), mustBeLessThan(options.Confidence, 1)} = 0.975
-                options.Cutoff (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThan(options.Cutoff, 0.5), mustBeLessThan(options.Cutoff, 1)}   % deprecated alias of Confidence
                 options.NumTrials (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 250
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.UseMCD (1,1) {mustBeA(options.UseMCD, 'logical')} = true
             end
-            options = patworks.internal.deprecatedOption(options, "Cutoff", "Confidence", "patworks.decomposition.RobustPCA", 0.975);
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.RobustPCA", 0);
             obj.NumComponents = double(options.NumComponents);
             obj.Alpha = double(options.Alpha);
             obj.Confidence = double(options.Confidence);
@@ -196,36 +190,6 @@ classdef RobustPCA < patworks.Transformer
 
         function T = transformCore(obj, X)
             T = (X - obj.Mean) * obj.XLoadings;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        RandomState % deprecated: use Seed
-    end
-
-    methods
-        function value = get.RandomState(obj)
-            value = obj.Seed;
-        end
-
-        function obj = set.RandomState(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Seed = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Cutoff % deprecated: use Confidence
-    end
-
-    methods
-        function value = get.Cutoff(obj)
-            value = obj.Confidence;
-        end
-
-        function obj = set.Cutoff(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Confidence = value;
         end
     end
 end

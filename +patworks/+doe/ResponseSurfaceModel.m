@@ -13,9 +13,9 @@ classdef ResponseSurfaceModel
     %       [YHAT, LOWER, UPPER, DETAILS] = predict(OBJ, RUNS, Confidence=C,
     %       Interval=I) predicts at a table of physical settings. Interval is
     %       "mean" (default; the fitted mean) or "prediction" (a new single
-    %       run); Confidence defaults to 0.95 (Alpha=1-C is a deprecated
-    %       alias). DETAILS holds Leverage, DFE, UncertaintyDefined,
-    %       Confidence, Alpha and CriticalValue.
+    %       run); Confidence defaults to 0.95. DETAILS holds Leverage, DFE,
+    %       UncertaintyDefined, Confidence, Alpha (= 1 - Confidence) and
+    %       CriticalValue.
     %
     %   Properties:
     %       Coefficients     - one column per response, rows follow TermNames
@@ -99,7 +99,7 @@ classdef ResponseSurfaceModel
             %
             %   [Y,LOWER,UPPER] = PREDICT(...,Confidence=C,Interval=I) also
             %   returns upper limits. I is mean or prediction and C defaults
-            %   to 0.95. Alpha=A (= 1 - C) is a deprecated alias of Confidence.
+            %   to 0.95.
             %   Intervals assume independent homoscedastic Gaussian errors;
             %   they are marginal by response, not simultaneous guarantees.
             %
@@ -112,22 +112,12 @@ classdef ResponseSurfaceModel
                 runs {mustBeA(runs,'table')}
                 options.Confidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
                     mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = .95
-                options.Alpha (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
-                    mustBePositive,mustBeLessThan(options.Alpha,1)}   % deprecated: 1 - Confidence
                 options.Interval {mustBeTextScalar,mustBeMember(options.Interval, ...
                     ["mean","prediction"])} = "mean"
             end
             alpha=.05;   % exactly the earlier default (1-.95 differs by one ulp)
             if options.Confidence~=.95
                 alpha=1-double(options.Confidence);
-            end
-            if isfield(options,'Alpha')
-                patworks.internal.deprecationWarning("patworks.doe.ResponseSurfaceModel.predict","Alpha","Confidence (= 1 - Alpha)");
-                if options.Confidence~=.95 && abs((1-options.Confidence)-options.Alpha)>eps
-                    error('patworks:arguments:AliasConflict', ...
-                        'predict: Confidence and its deprecated alias Alpha disagree; use Confidence only.');
-                end
-                alpha=double(options.Alpha);
             end
             matrix=patworks.doe.modelMatrix(obj.Schema,runs, ...
                 Model=obj.Model,Terms=obj.Terms);

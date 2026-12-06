@@ -21,7 +21,6 @@ classdef AirPLS < patworks.preprocessing.internal.ReweightedWhittaker
     %       Each spectrum gets its own baseline. Fit only stores starting
     %       weights from the first calibration spectrum to speed up transform.
     %       Lambda acts on variable position, not axis units.
-    %       SolverType and MaxIterAfterWarmstart (options and properties) are deprecated aliases of Solver and MaxIterationsAfterWarmStart.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -37,13 +36,9 @@ classdef AirPLS < patworks.preprocessing.internal.ReweightedWhittaker
                 options.Lambda (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = 1e4
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 100
                 options.MaxIterationsAfterWarmStart (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 20
-                options.MaxIterAfterWarmstart (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive}   % deprecated alias of MaxIterationsAfterWarmStart
                 options.Solver {mustBeTextScalar, mustBeMember(options.Solver, ["banded", "sparse"])} = "banded"
-                options.SolverType {mustBeTextScalar, mustBeMember(options.SolverType, ["banded", "sparse"])}   % deprecated alias of Solver
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
-            options = patworks.internal.deprecatedOption(options, "MaxIterAfterWarmstart", "MaxIterationsAfterWarmStart", "patworks.preprocessing.AirPLS", 20);
-            options = patworks.internal.deprecatedOption(options, "SolverType", "Solver", "patworks.preprocessing.AirPLS", "banded");
             obj.Lambda = double(options.Lambda);
             obj.MaxIterations = double(options.MaxIterations);
             obj.MaxIterationsAfterWarmStart = double(options.MaxIterationsAfterWarmStart);

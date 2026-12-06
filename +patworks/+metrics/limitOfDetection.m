@@ -52,9 +52,6 @@ function result=limitOfDetection(model,X,Y,options)
     %       the calibration fit and is optimistic; pass CVPredictions (e.g.
     %       crossValidate's OutOfFoldPredictions) for a realistic one. The model
     %       must be centered (have an intercept).
-    %       TestSpectra= is a deprecated alias of XTest= (warns once per session).
-    %       TestResponses= is a deprecated alias of YTest= (warns once per session).
-    %       YColumns= is a deprecated alias of Response= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -74,23 +71,17 @@ function result=limitOfDetection(model,X,Y,options)
         options.CVPredictions {mustBeNumeric,mustBeReal,mustBeFinite}=[]
         options.BlankSpectra {mustBeNumeric,mustBeReal,mustBeFinite}=[]
         options.XTest {mustBeNumeric,mustBeReal,mustBeFinite} = []
-        options.TestSpectra {mustBeNumeric,mustBeReal,mustBeFinite}   % deprecated alias of XTest
         options.YTest {mustBeNumeric,mustBeReal,mustBeFinite} = []
-        options.TestResponses {mustBeNumeric,mustBeReal,mustBeFinite}   % deprecated alias of YTest
         options.Multiplier {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=3.3
         options.Alpha (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Alpha,0),mustBeLessThan(options.Alpha,1)}=.05
         options.Beta (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Beta,0),mustBeLessThan(options.Beta,1)}=.05
         options.LOQFactor (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=10/3.3
         options.Response {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = []
-        options.YColumns {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
         options.Legacy (1,1) {mustBeA(options.Legacy,'logical')}=false
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
         options.BlankMetadata (1,1) {mustBeA(options.BlankMetadata,'struct')}=struct()
         options.TestMetadata (1,1) {mustBeA(options.TestMetadata,'struct')}=struct()
     end
-    options = patworks.internal.deprecatedOption(options, "YColumns", "Response", "patworks.metrics.limitOfDetection", []);
-    options = patworks.internal.deprecatedOption(options, "TestResponses", "YTest", "patworks.metrics.limitOfDetection", []);
-    options = patworks.internal.deprecatedOption(options, "TestSpectra", "XTest", "patworks.metrics.limitOfDetection", []);
     X=patworks.internal.matrix(X);Y=patworks.internal.matrix(Y);
     [estimator,Z]=terminal(model,X,options.Metadata);
     accepted=isa(estimator,'patworks.regression.PLS') && ~isa(estimator,'patworks.classification.PLSDA') || ...

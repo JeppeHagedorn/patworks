@@ -22,7 +22,6 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
     %       the options above
     %
     %   Notes:
-    %       TargetIndex= (option and property) is a deprecated alias of Response.
     %       AddStats= (option and property) is a deprecated alias of ShowMetrics.
     %
     %   Example:
@@ -59,7 +58,6 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
             arguments
                 residuals {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
                 options.Response (1,1) {mustBeNumeric,mustBeReal,  mustBeFinite,mustBeInteger} = 1
-                options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,  mustBeFinite,mustBeInteger}   % deprecated alias of Response
                 options.Bins = "auto"
                 options.Density (1,1) {mustBeA(options.Density,'logical')} = true
                 options.AddNormalCurve (1,1) {mustBeA(options.AddNormalCurve,'logical')} = true
@@ -70,7 +68,6 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
                     mustBeGreaterThanOrEqual(options.Alpha,0), ...
                     mustBeLessThanOrEqual(options.Alpha,1)} = 0.6
             end
-            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.plotting.ResidualDistributionPlot", 1);
             options = patworks.internal.deprecatedOption(options, "AddStats", "ShowMetrics", "patworks.plotting.ResidualDistributionPlot", true);
             if numel(residuals) < 3
                 error('patworks:plotting:TooFewSamples', ...
@@ -179,21 +176,6 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
                     numel(obj.Values),obj.Mean,obj.Std,obj.Skewness,obj.Kurtosis);
                 patworks.plotting.internal.metricsBox(ax,string(caption),Location="northeast");
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        TargetIndex % deprecated: use Response
-    end
-
-    methods
-        function value = get.TargetIndex(obj)
-            value = obj.Response;
-        end
-
-        function obj = set.TargetIndex(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Response = value;
         end
     end
 

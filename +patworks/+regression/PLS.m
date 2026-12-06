@@ -118,8 +118,6 @@ classdef PLS < patworks.Transformer
     %       MissingY="omit" drops rows only from the PLS fit; in a Pipeline
     %       the earlier steps still see every row.
     %       Guide: docs/MODELS.md (PLS, PCR and MLR; Missing values).
-    %       NumTargets (property) is a deprecated alias of NumResponses.
-    %       Copy= is deprecated (it never had an effect) and warns once per session.
     %       XScale is the same as XStd (the name HuberPLS and SVMDA use).
     %
     %   Example:
@@ -145,7 +143,6 @@ classdef PLS < patworks.Transformer
         NumComponents = 2 % Requested number of latent components
         Scale = false % Whether to scale both centered data blocks
         Algorithm = 1 % Solver: 1, 2, "simpls", or "dspls"
-        Copy = true % Stored compatibility option for value semantics
         DType = "double" % Arithmetic precision, double or single
         MissingY = "error" % Calibration rows with missing responses: "error" or "omit"
         StoreCovariance = false % Keep the calibration covariance factor for TSR
@@ -193,7 +190,6 @@ classdef PLS < patworks.Transformer
                     mustBeFinite,mustBeInteger,mustBePositive} = 2
                 options.Scale (1,1) {mustBeA(options.Scale,'logical')} = false
                 options.Algorithm = 1
-                options.Copy (1,1) {mustBeA(options.Copy,'logical')}   % deprecated: no effect
                 options.DType {mustBeTextScalar, ...
                     mustBeMember(options.DType,["double","single"])} = "double"
                 options.MissingY {mustBeTextScalar, ...
@@ -208,10 +204,6 @@ classdef PLS < patworks.Transformer
             obj.NumComponents = double(options.NumComponents);
             obj.Scale = options.Scale;
             obj.Algorithm = parsePLSAlgorithm(options.Algorithm);
-            if isfield(options, 'Copy')
-                patworks.internal.deprecationWarning("patworks.regression.PLS", "Copy", "no option (it has no effect)");
-                obj.Copy = options.Copy;
-            end
             obj.DType = string(options.DType);
             obj.MissingY = string(options.MissingY);
             obj.StoreCovariance = options.StoreCovariance;
@@ -690,21 +682,6 @@ classdef PLS < patworks.Transformer
                     'A score matrix cannot exceed the fitted component count.');
             end
             scores = cast(scores, obj.DType);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
         end
     end
 

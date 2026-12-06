@@ -35,7 +35,6 @@ classdef BiasCorrectedRegressor
     %       Fit the correction on samples not used to fit MODEL, and validate
     %       on yet other samples; CalibrationRMSEAfter is optimistic.
     %       A response whose references are all equal gets a bias only.
-    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -241,21 +240,6 @@ classdef BiasCorrectedRegressor
             Y = patworks.regression.internal.responseMatrix(Y, size(prediction, 1), size(prediction, 2));
             value = patworks.metrics.r2(Y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
         end
     end
 end

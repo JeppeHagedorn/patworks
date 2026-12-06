@@ -22,8 +22,6 @@ classdef AsLS < patworks.preprocessing.internal.ReweightedWhittaker
     %       Each spectrum gets its own baseline. Fit only stores starting
     %       weights from the first calibration spectrum to speed up transform.
     %       Lambda acts on variable position, not axis units.
-    %       SolverType and MaxIterAfterWarmstart (options and properties) are deprecated aliases of Solver and MaxIterationsAfterWarmStart.
-    %       Penalty (option and property) is a deprecated alias of Asymmetry: it is the asymmetry weight p, not a penalty.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -42,17 +40,11 @@ classdef AsLS < patworks.preprocessing.internal.ReweightedWhittaker
             arguments
                 options.Lambda (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = 1e4
                 options.Asymmetry (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative, mustBeLessThanOrEqual(options.Asymmetry, 1)} = 0.01
-                options.Penalty (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative, mustBeLessThanOrEqual(options.Penalty, 1)}   % deprecated alias of Asymmetry
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 100
                 options.MaxIterationsAfterWarmStart (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 20
-                options.MaxIterAfterWarmstart (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive}   % deprecated alias of MaxIterationsAfterWarmStart
                 options.Solver {mustBeTextScalar, mustBeMember(options.Solver, ["banded", "sparse"])} = "banded"
-                options.SolverType {mustBeTextScalar, mustBeMember(options.SolverType, ["banded", "sparse"])}   % deprecated alias of Solver
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
-            options = patworks.internal.deprecatedOption(options, "Penalty", "Asymmetry", "patworks.preprocessing.AsLS", 0.01);
-            options = patworks.internal.deprecatedOption(options, "MaxIterAfterWarmstart", "MaxIterationsAfterWarmStart", "patworks.preprocessing.AsLS", 20);
-            options = patworks.internal.deprecatedOption(options, "SolverType", "Solver", "patworks.preprocessing.AsLS", "banded");
             obj.Lambda = double(options.Lambda);
             obj.Asymmetry = double(options.Asymmetry);
             obj.MaxIterations = double(options.MaxIterations);
@@ -67,21 +59,6 @@ classdef AsLS < patworks.preprocessing.internal.ReweightedWhittaker
             penalty = obj.Asymmetry;
             updater = @(spectrum, baseline, weights, ~) ...
                 updateAsLS(spectrum, baseline, weights, penalty);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Penalty % deprecated: use Asymmetry
-    end
-
-    methods
-        function value = get.Penalty(obj)
-            value = obj.Asymmetry;
-        end
-
-        function obj = set.Penalty(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Asymmetry = value;
         end
     end
 end

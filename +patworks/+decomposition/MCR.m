@@ -43,8 +43,6 @@ classdef MCR
     %       narrow it. Component order follows the start, not the data.
     %       No centring: X is modelled as measured.
     %       Guide: docs/MODELS.md (mixtures).
-    %       RandomState= (option and property) is a deprecated alias of Seed.
-    %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
     %
     %   Example:
     %       x = linspace(1000, 1600, 301);
@@ -98,11 +96,9 @@ classdef MCR
                 options.MaxIterations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 200
                 options.Tolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1e-8
                 options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 0
-                options.RandomState (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.RandomState,4294967295)}   % deprecated alias of Seed
                 options.NumStarts (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
-            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.MCR", 0);
             obj.NumComponents = double(options.NumComponents);
             obj.InitialSpectra = options.InitialSpectra;
             obj.KnownSpectra = options.KnownSpectra;
@@ -240,36 +236,6 @@ classdef MCR
             end
             value = patworks.metrics.r2(C, obj.predict(X), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        RandomState % deprecated: use Seed
-    end
-
-    methods
-        function value = get.RandomState(obj)
-            value = obj.Seed;
-        end
-
-        function obj = set.RandomState(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Seed = value;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        ConvergenceStatus % deprecated: use TerminationReason
-    end
-
-    methods
-        function value = get.ConvergenceStatus(obj)
-            value = obj.TerminationReason;
-        end
-
-        function obj = set.ConvergenceStatus(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.TerminationReason = value;
         end
     end
 end

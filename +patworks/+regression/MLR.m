@@ -27,7 +27,6 @@ classdef MLR < patworks.regression.internal.LinearRegressor
     %       With more variables than samples (or collinear variables) the
     %       solution is the minimum-norm SVD solution (Golub and Reinsch 1970):
     %       it fits the calibration set exactly and predicts new samples badly.
-    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

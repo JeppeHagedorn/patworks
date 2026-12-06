@@ -27,9 +27,6 @@ classdef RotatedPredictor
     %   diagnostics(X) (QResiduals, HotellingT2). fit errors: refit BASE and
     %   rotate again.
     %
-    %   Notes:
-    %       NumTargets (property) is a deprecated alias of NumResponses.
-    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       pls = fit(patworks.regression.PLS(NumComponents=4, Scale=false), d.role("calibration"));
@@ -242,21 +239,6 @@ classdef RotatedPredictor
             %DIAGNOSTICS - Return unchanged Q and covariance-correct score T2
             X = patworks.internal.unwrapData(X);
             data = patworks.decomposition.internal.latentDiagnostics(obj, X);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
         end
     end
 end

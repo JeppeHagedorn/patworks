@@ -43,7 +43,6 @@ classdef SplitConformalRegressor
     %       Intervals have the same width for every sample.
     %       The default ESTIMATOR is PLS() with two LVs, mean-centred (Scale=false).
     %       Guide: docs/UNCERTAINTY.md.
-    %       NumTargets (property) is a deprecated alias of NumResponses.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -282,21 +281,6 @@ classdef SplitConformalRegressor
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumResponses);
             value = patworks.metrics.r2(y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        NumTargets % deprecated: use NumResponses
-    end
-
-    methods
-        function value = get.NumTargets(obj)
-            value = obj.NumResponses;
-        end
-
-        function obj = set.NumTargets(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.NumResponses = value;
         end
     end
 end

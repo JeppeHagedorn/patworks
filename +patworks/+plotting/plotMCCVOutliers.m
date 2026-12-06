@@ -19,7 +19,6 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
     %       H - struct of graphics handles
     %
     %   Notes:
-    %       Axes= is a deprecated alias of Parent= (warns once per session).
     %       ShowMetricsBox= is a deprecated alias of ShowMetrics= (warns once per session).
     %
     %   Example:
@@ -32,14 +31,12 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
     arguments
         mccv (1,1) struct
         options.Parent = []
-        options.Axes   % deprecated alias of Parent
         options.AnnotateFlagged (1,1) logical = true
         options.ShowMetrics (1,1) logical = true
         options.ShowMetricsBox (1,1) logical   % deprecated alias of ShowMetrics
         options.Title string = ""
         options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
-    options = patworks.internal.deprecatedOption(options, "Axes", "Parent", "patworks.plotting.plotMCCVOutliers", []);
     options = patworks.internal.deprecatedOption(options, "ShowMetricsBox", "ShowMetrics", "patworks.plotting.plotMCCVOutliers", true);
     options.Visible = patworks.internal.onOff(options.Visible);
 
