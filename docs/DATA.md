@@ -20,6 +20,9 @@ to predict**, and keep replicate scans of one specimen together.
 | Read text or any supported file | CSV/TSV/TXT tables, or one file of any supported format | `patworks.io.importSpectra(file)` |
 | Read MRSpectra Raman binaries | `.mrspectra` files with JSON sidecars | `patworks.io.readMRSpectra(files)` |
 | Pick rows | Calibration set, a batch, an instrument, a mask | `d.role("calibration")`, `d.where("Batch", 2)`, `d.rows(mask)`, `d(mask)` |
+| Read JCAMP-DX files | `.jdx`, `.dx`, `.jcamp` infrared, Raman, UV-Vis exports | `[r, d] = patworks.io.readJCAMP(files)` |
+| Read a spreadsheet of spectra and references | CSV/Excel, one row per sample, spectrum columns named by axis value | `d = patworks.io.readTable(file, ResponseColumns="Moisture")` |
+| Read text or any supported file | Plain numeric CSV/TSV/TXT tables, or one file of any supported format | `patworks.io.importSpectra(file)` |
 | Pick rows | Calibration set, a batch, an instrument, a mask | `d.role("calibration")`, `d.where("Batch", 2)`, `d.rows(mask)` |
 | Pick a spectral range | Drop a noisy or uninformative region | `d.window(1100, 1700)` |
 | Combine two datasets | Two files, runs or sessions on the same axis | `[d1; d2]` |
@@ -256,8 +259,28 @@ snv   = patworks.preprocessing.SNV().fitTransform(cal);              % still Spe
 
 ## Import spectra from files
 
-The readers return a struct; wrap it in `SpectralData` yourself so you decide
-the axis name and the sample table:
+### Which reader?
+
+| File | Reader | Returns | Notes |
+| --- | --- | --- | --- |
+| Galactic SPC (`.spc`, version 4B) | `readSPC(files)` | struct | subfiles become rows; `SortByTime` |
+| Bruker OPUS (`.0`, `.1`, ..., `.opus`) | `readOPUS(files, Block="a")` | struct | one named block per file |
+| JCAMP-DX 4.24/5.x (`.jdx`, `.dx`, `.jcamp`) | `[r, d] = readJCAMP(files)` | struct and `SpectralData` | AFFN and compressed (SQZ/DIF/DUP) tables, `XYPOINTS`, compound (LINK) files |
+| Tidy table (`.csv`, `.xlsx`, or a MATLAB table) | `d = readTable(file)` | `SpectralData` | spectrum columns named by their axis value, `SampleID`, responses and sample columns |
+| Plain numeric text matrix (`.csv`, `.tsv`, `.txt`) | `importSpectra(file)` | struct | every column numeric; names kept as `FeatureNames` |
+
+`importSpectra(file)` picks the reader from the extension and returns the
+struct; `[r, d] = importSpectra(file)` also returns the `SpectralData`.
+For `.csv`, `.tsv`, `.txt` and Excel files the rule is: if at least one
+column name is a number (an axis value such as `1100` or `1102.5`) the file
+is a tidy table and goes to `readTable`; otherwise every column must be
+numeric and the file is read as a plain matrix. `readtable` finds the header
+row; a header made only of numbers can be mistaken for data, so use
+`readTable` (or `Method="table"`), which always reads the first row as the
+header, for files without a `SampleID` or other text column.
+
+The binary readers return a struct; wrap it in `SpectralData` yourself so you
+decide the axis name and the sample table:
 
 ```matlab
 r = patworks.io.readSPC(["run1.spc", "run2.spc"], SortByTime=true);
@@ -277,12 +300,41 @@ available blocks), `SampleMetadata` (one row per spectrum: file, subfile,
 timestamps), `Rows`, `Columns`, `ExcludedVariables`, `Source` (engine, file,
 size and SHA-256) and `Format`.
 
-For text files, `importSpectra("spectra.csv")` reads every numeric column and
-keeps the column names in `Metadata.FeatureNames`; pass the physical axis with
-`Metadata=struct('XAxis', wl, 'XAxisUnits', "nm")`. `importSpectra` also
-dispatches `.spc` and `.0`/`.opus` files to the native readers
-(`Method="spc"` etc. for unusual extensions) and by default drops variables
-that are not finite (`MissingVariables="exclude"`; `"error"` or `"keep"`).
+A tidy table has one row per sample: a `SampleID` column, any sample
+columns (batch, day, instrument), the reference responses, and one column per
+spectral variable whose header is the axis value. This is the CSV layout
+SpectralData export writes. `readTable` puts the numeric-named columns in `X`
+and their names in `Axis`, uses `SampleID` for the row identities and every
+other column as sample metadata. Responses are not guessed: name them.
+
+```matlab
+d = patworks.io.readTable("calibration.xlsx", ResponseColumns=["Moisture" "Fat"], ...
+    AxisName="Wavelength", AxisUnits="nm", ResponseUnits=["%" "%"]);
+cal = d.where("Batch", "lot1");
+```
+
+Options: `SpectraColumns` (names; default every numeric-named column),
+`SampleIDColumn` (default `"SampleID"` when present; `""` for none),
+`ResponseColumns`, `MetadataColumns` (default every remaining column),
+`AxisName`, `AxisUnits`, `ResponseUnits`. A table already in MATLAB is read
+the same way: `readTable(T)`.
+
+JCAMP-DX files return the same struct as SPC and OPUS, and a ready
+`SpectralData` as the second output:
+
+```matlab
+[r, d] = patworks.io.readJCAMP(["sample1.jdx", "sample2.jdx"]);
+d.AxisName, d.AxisUnits                       % e.g. "Wavenumber", "cm^-1"
+r.SampleMetadata.Title                        % block titles, one per spectrum
+```
+
+For plain text matrices, `importSpectra("spectra.csv")` reads every numeric
+column and keeps the column names in `Metadata.FeatureNames`; pass the
+physical axis with `Metadata=struct('XAxis', wl, 'XAxisUnits', "nm")`.
+`Method="jcamp"`, `"spc"`, `"opus"`, `"table"` or `"text"` overrides the
+extension. For JCAMP-DX, SPC and OPUS, `importSpectra` by default drops
+variables that are not finite (`MissingVariables="exclude"`; `"error"` or
+`"keep"`).
 
 Then put a `FeatureSchema` first in the pipeline. It learns the axis and units
 on fit and stops prediction on spectra with a different axis, order or unit,
@@ -302,7 +354,7 @@ path. Files stack only when their coordinates **and coordinate units** match
 exactly: there is no interpolation, rounding, axis reversal or unit
 conversion. `Metadata.XAxis` follows the stored direction, including
 descending axes. Coordinates must be finite. Signal variables are neither
-removed nor imputed by `readSPC`/`readOPUS`; non-finite values are kept for
+removed nor imputed by `readSPC`/`readOPUS`/`readJCAMP`; non-finite values are kept for
 explicit handling. Every row keeps its absolute file name, row identity and a
 stable sample ID. `Metadata.XAxisUnits` is the unit field `FeatureSchema`
 reads (`AxisUnit` is the same value under its older name).
@@ -391,10 +443,42 @@ decoded.
   spectrum. With no supported data left the reader raises an error. This is
   not a complete implementation of every OPUS variant.
 
+### JCAMP-DX
+
+- Written from the IUPAC specification: McDonald & Wilks (1988) for
+  version 4.24 and Lampen et al. (1999) for 5.x. Versions below 4 or from 6
+  raise `JCAMPVersion`.
+- Labels are compared without case, spaces, dashes, slashes and underscores
+  (`##DATA TYPE=` equals `##DATATYPE=`); `$$` starts a comment.
+- `##XYDATA=(X++(Y..Y))` is decoded in AFFN (free-format numbers, `?` for a
+  missing value) and in the compressed ASDF forms: SQZ, DIF, DUP and PAC. In
+  DIF form the first value of each line repeats the last value of the line
+  before (the Y check); it is verified (`JCAMPYCheck`) and dropped. Y values
+  are multiplied by `##YFACTOR=`, line X values by `##XFACTOR=`.
+- The axis is `linspace(FIRSTX, LASTX, NPOINTS)`. The decoded count must equal
+  `##NPOINTS=` (`JCAMPNPoints`); the X value that starts each line must match
+  its point within one `XFACTOR` unit plus half a point spacing
+  (`JCAMPFirstX`, `JCAMPLastX`, `JCAMPXCheck`).
+- `##XYPOINTS=(XY..XY)` gives an explicit, possibly irregular axis; `NPOINTS`,
+  `FIRSTX` and `LASTX` are checked when present.
+- Compound (`##DATA TYPE=LINK`) files give one row per spectral block, in file
+  order; nested blocks inherit the `##JCAMP-DX=` version. All blocks and files
+  must share the axis and `##XUNITS=` (otherwise `AxisMismatch`: read them
+  separately and resample with `patworks.adaptation.XAxisInterpolator`).
+- `##PEAK TABLE=` and `##PEAK ASSIGNMENTS=` blocks are not spectra:
+  `PeakTables="error"` (default) raises `JCAMPPeakTable`, `"skip"` ignores
+  them. `NTUPLES` (NMR, MS) and other tables raise `JCAMPUnsupported`.
+- `##XUNITS=1/CM` becomes `cm^-1` (axis "Wavenumber", or "Raman shift" for a
+  Raman data type), `NANOMETERS` `nm`, `MICROMETERS` `um`; other units are
+  kept as written. `##LONG DATE=` gives `SampleMetadata.Timestamp`; 4.24
+  `##DATE=`/`##TIME=` are kept as text in `DateRaw`. Every label of each
+  block is kept in `Metadata.SourceMetadata`.
+
 ### Validation of the readers
 
 The readers were written from public format descriptions, without vendor
-parser code. Tests build synthetic byte layouts and check values, axes,
+parser code. Tests build synthetic byte layouts (and hand-written JCAMP-DX
+tables in every compression form) and check values, axes,
 scaling, repeated blocks, role selection, timestamps, fingerprints and
 malformed inputs; public OPUS and SPC example files were also decoded and
 compared with an independent reader. This does not establish agreement with
@@ -419,6 +503,13 @@ its software.
 - Spectral Cockpit. *opusreader2.*
   <https://spectral-cockpit.github.io/opusreader2/index.html> — block contents
   by instrument and header-directed extraction.
+- McDonald RS, Wilks PA (1988). JCAMP-DX: a standard form for exchange of
+  infrared spectra in computer readable form. *Applied Spectroscopy* 42,
+  151–162 — labels, `XYDATA`, AFFN/ASDF compression, Y checks.
+- Lampen P, Lambert J, Lancashire RJ, McDonald RS, McIntyre PS, Rutledge DN,
+  Fröhlich T, Davies AN (1999). An extension to the JCAMP-DX standard file
+  format, JCAMP-DX V.5.01. *Pure and Applied Chemistry* 71, 1549–1556 —
+  version 5 labels, `LONG DATE`, compound files.
 - Bundled study credits and terms:
   [PUBLIC_STUDIES_NOTICE](../third_party/PUBLIC_STUDIES_NOTICE.md).
 
@@ -427,6 +518,6 @@ its software.
 - [Getting started](GETTING_STARTED.md), [Preprocessing](PREPROCESSING.md),
   [Plotting](PLOTTING.md).
 - Learn lesson `exploreDatasets` ([examples/learn](../examples/learn/README.md)).
-- Demos: `demoSpectralReaders` (generated SPC and OPUS files),
+- Demos: `demoSpectralReaders` (generated JCAMP-DX, SPC and OPUS files),
   `demoHandoffExpansion` (feature schemas, import provenance),
   `demoResamplingMetadata` ([examples](../examples/README.md)).

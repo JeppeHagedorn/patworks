@@ -129,7 +129,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoNativeModels](demoNativeModels.m) | Native chemometric and embedding families on independent generated data. |
 | [demoSubspaceAndBootstrap](demoSubspaceAndBootstrap.m) | Rotation, sparse PCA, pointwise vs simultaneous `sup-t` bootstrap bands, `QueryX` JaB+, noise-based calibration, detection limits and output correction. |
 | [demoBootstrapWorkflows](demoBootstrapWorkflows.m) | Simultaneous `sup-t` VIP screening (`plotBootstrapCI`), moving-block inline PAT resampling, cluster-wild Mammen residual perturbations and `QueryX` Jackknife+-after-Bootstrap prediction bounds. |
-| [demoSpectralReaders](demoSpectralReaders.m) | Generated SPC/OPUS inputs, metadata and provenance. |
+| [demoSpectralReaders](demoSpectralReaders.m) | Generated JCAMP-DX/SPC/OPUS inputs, metadata and provenance. |
 | [demoIterativeTargetDetection](demoIterativeTargetDetection.m) | A reflectance image with two planted target signatures and an unknown interferent. Inspect score, decision and residual maps. |
 | [demoCrossValidationDesigns](demoCrossValidationDesigns.m) | Stratified venetian blinds, replicate locks, temporal gaps and pooled prediction error. |
 
