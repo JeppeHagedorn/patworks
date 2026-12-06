@@ -51,9 +51,24 @@ function [report, files] = calibration(model, cal, test, options)
     %                         figure the report opens is closed)
     %
     %   Flags use stated rules only: slope differs from 1, or bias from 0,
-    %   by more than 2 standard errors (test set, else cross-validation);
-    %   test samples outside the 95 % T² or Q limits set on calibration;
-    %   test reference values outside the calibration range.
+    %   by more than 2 standard errors (test set with at least 3 reference
+    %   values, else cross-validation; a skipped check says why); more test
+    %   samples outside the 95 % T² or Q limits set on calibration than
+    %   chance explains: with p = 1 - 0.95² of in-population samples
+    %   outside either limit, a flag when P(X >= k | n, p) < 0.01 for k of
+    %   n test samples outside (binomial; the samples are listed under
+    %   Diagnostics either way); test reference values outside the
+    %   calibration range.
+    %
+    %   Notes:
+    %       Test responses are matched to CAL's by name (by position only
+    %       when the test responses are unnamed); a test set without the
+    %       reported response gets no RMSEP and the summary says why.
+    %       The model must predict Response: a model with fewer response
+    %       columns errors (patworks:plot:ResponseMismatch).
+    %       A plot that does not apply to the model (e.g. VIP of MLR) is
+    %       replaced by a note with the reason; any other plot error stops
+    %       the report.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -106,6 +121,7 @@ function [report, files] = calibration(model, cal, test, options)
     checkModel(model, estimator);
     test = checkTest(test, cal);
     r = responseIndex(options.Response, cal);
+    [test, testNote] = patworks.report.internal.alignResponses(test, cal, r);
     if ~ismissing(options.Units)
         cal = patworks.report.internal.withResponseUnits(cal, r, options.Units);
         test = patworks.report.internal.withResponseUnits(test, r, options.Units);
@@ -129,16 +145,13 @@ function [report, files] = calibration(model, cal, test, options)
     % --- Predictions and metrics (the model is used as it is) ------------
     calReference = cal.Y(:, r);
     calPrediction = patworks.plot.internal.bPredict(model, cal, r);
-    [cvPrediction, cvNote] = crossValidatedPredictions(options, cal, r);
+    [cvPrediction, cvNote, cvAll] = crossValidatedPredictions(options, cal, r);
     hasCV = ~isempty(cvPrediction);
     testReference = zeros(0, 1);
     testPrediction = zeros(0, 1);
     if ~isempty(test)
         testPrediction = patworks.plot.internal.bPredict(model, test, r);
-        testReference = NaN(test.NumSamples, 1);
-        if test.NumResponses >= r
-            testReference = test.Y(:, r);
-        end
+        testReference = test.Y(:, r);   % aligned to CAL's responses by name
     end
     hasTestReference = any(isfinite(testReference));
 
@@ -181,7 +194,8 @@ function [report, files] = calibration(model, cal, test, options)
         report.addKeyValue(["Model", "Response", "Calibration data", "Test data", ...
             "SEP, bias, slope, Syx and R² from"], ...
             [modelText, responseText, describeSet(cal), describeSet(test), primary.Set]);
-        report.addText(checks(primary, outliers, outlierProblem, roles, calReference, testReference, units));
+        report.addText(checks(metrics, outliers, outlierProblem, roles, calReference, ...
+            testReference, units, testNote));
         if ~isempty(options.Notes)
             report.addText(["**Notes**"; ""; options.Notes(:)]);
         end
@@ -195,6 +209,10 @@ function [report, files] = calibration(model, cal, test, options)
         addPlot(report, keep, "Spectra coloured by " + responseText, 100, ...
             @() patworks.plot.spectra(combined, ColorBy=responseName, Visible="off"));
         report.addTable(dataTable(cal, test, r), Caption="Samples, response and axis range per set");
+        if strlength(testNote) > 0
+            report.addText("No test reference values for " + responseText + ": " + testNote + ...
+                ".", Style="note");
+        end
     end
 
     if include("pipeline")
@@ -203,10 +221,10 @@ function [report, files] = calibration(model, cal, test, options)
             "fitted on the calibration data only and is reused unchanged for prediction.", Style="note");
         if hasCV
             addPlot(report, keep, "How the model was built", 100, ...
-                @() patworks.plot.pipeline(model, cal, Predictions=cvPrediction, Visible="off"));
+                @() patworks.plot.pipeline(model, cal, Predictions=cvAll, Response=r, Visible="off"));
         else
             addPlot(report, keep, "How the model was built", 100, ...
-                @() patworks.plot.pipeline(model, cal, Visible="off"));
+                @() patworks.plot.pipeline(model, cal, Response=r, Visible="off"));
         end
         pipe = model;
         if ~isa(pipe, 'patworks.Pipeline')
@@ -244,9 +262,10 @@ function [report, files] = calibration(model, cal, test, options)
     if include("performance")
         report.addSection("Performance");
         report.addText("How to read: points should follow the 1:1 line with a slope near 1 and " + ...
-            "a bias near 0; residuals should scatter randomly around zero; in the Bland-Altman " + ...
-            "plot, check whether the limits of agreement are acceptable for the intended use.", ...
-            Style="note");
+            "a bias near 0; residuals should scatter randomly around zero. The residual limits " + ...
+            "are the bias ± 2 SD and the Bland-Altman limits of agreement the bias ± 1.96 SD of " + ...
+            "the same differences (prediction − reference); check whether they are acceptable " + ...
+            "for the intended use.", Style="note");
         report.addMetrics(metrics, Caption="Prediction metrics per set (predictionMetrics; errors" + ...
             unitsText + "; SlopeSE = Syx / sqrt(sum((y - mean(y))²)))");
         if hasTestReference
@@ -260,22 +279,22 @@ function [report, files] = calibration(model, cal, test, options)
         if hasCV
             addPlot(report, keep, "Predicted against reference: calibration and cross-validation", 60, ...
                 @() patworks.plot.predicted(model, cal, cal, Response=r, ...
-                Predictions={[], cvPrediction}, Names=["calibration", "cross-validation"], ...
+                Predictions={[], cvAll}, Names=["calibration", "cross-validation"], ...
                 Visible="off"));
         end
         if strlength(cvNote) > 0
             report.addText(cvNote, Style="note");
         end
         if hasTestReference
-            addPlot(report, keep, "Residuals of the test set", 80, ...
+            addPlot(report, keep, "Residuals of the test set (limits: bias ± 2 SD)", 80, ...
                 @() patworks.plot.residuals(model, test, Limits=true, Response=r, Visible="off"));
-            addPlot(report, keep, "Agreement with the reference method (test set)", 80, ...
+            addPlot(report, keep, "Agreement with the reference method (test set; bias ± 1.96 SD)", 80, ...
                 @() patworks.plot.blandAltman(model, test, Response=r, Visible="off"));
         elseif hasCV
-            addPlot(report, keep, "Residuals of the cross-validated predictions", 80, ...
-                @() patworks.plot.residuals(cvPrediction, cal, Limits=true, Response=r, Visible="off"));
+            addPlot(report, keep, "Residuals of the cross-validated predictions (limits: bias ± 2 SD)", 80, ...
+                @() patworks.plot.residuals(cvAll, cal, Limits=true, Response=r, Visible="off"));
         else
-            addPlot(report, keep, "Residuals of the calibration set", 80, ...
+            addPlot(report, keep, "Residuals of the calibration set (limits: bias ± 2 SD)", 80, ...
                 @() patworks.plot.residuals(model, cal, Limits=true, Response=r, Visible="off"));
         end
     end
@@ -283,9 +302,10 @@ function [report, files] = calibration(model, cal, test, options)
     if include("diagnostics")
         report.addSection("Diagnostics");
         report.addText("How to read: samples right of the T² limit are extreme within the model, " + ...
-            "samples above the Q limit contain structure the model lacks; both limits (95 %) are " + ...
-            "set on the calibration data. Cook's distance shows which calibration samples move " + ...
-            "the model most.", Style="note");
+            "samples above the Q limit contain structure the model lacks; both limits (95 %, the " + ...
+            "T² limit in its form for new samples) are set on the calibration data, so about 5 % " + ...
+            "of samples per limit fall outside by chance. Cook's distance shows which " + ...
+            "calibration samples move the model most.", Style="note");
         h = addPlot(report, keep, "Outlier map: Hotelling T² against Q", 60, ...
             @() patworks.plot.outlierMap(model, combined, Calibration=cal, ColorBy="role", ...
             Visible="off"));
@@ -389,10 +409,12 @@ function r = responseIndex(response, cal)
     end
 end
 
-function [prediction, note] = crossValidatedPredictions(options, cal, r)
+function [prediction, note, outOfFold] = crossValidatedPredictions(options, cal, r)
     % Out-of-fold predictions of a supplied result, or of crossValidate run
-    % on a fresh Template (never on the supplied fitted model).
+    % on a fresh Template (never on the supplied fitted model). PREDICTION is
+    % the column of response R; OUTOFFOLD all columns, for the plots.
     prediction = [];
+    outOfFold = [];
     note = "";
     cv = options.CrossValidation;
     if ~isempty(options.Splits)
@@ -409,7 +431,7 @@ function [prediction, note] = crossValidatedPredictions(options, cal, r)
         error('patworks:report:CrossValidation', ...
             'CrossValidation must be a crossValidate or nestedValidate result.');
     end
-    outOfFold = cv.OutOfFoldPredictions;
+    outOfFold = double(cv.OutOfFoldPredictions);
     if isempty(outOfFold)
         note = "The cross-validation result has no out-of-fold predictions (its splits do not " + ...
             "test every sample exactly once), so RMSECV is not reported.";
@@ -420,7 +442,8 @@ function [prediction, note] = crossValidatedPredictions(options, cal, r)
             'The cross-validation result has %d predictions for %d calibration samples.', ...
             size(outOfFold, 1), cal.NumSamples);
     end
-    prediction = double(outOfFold(:, min(r, size(outOfFold, 2))));
+    prediction = patworks.plot.internal.bResponseColumn(outOfFold, cal, r, strings(1, 0), ...
+        "The cross-validation result");
 end
 
 % ---------------------------------------------------------------------------
@@ -449,30 +472,60 @@ function [card, labels] = summaryCard(metrics, primary, cal, test, units)
     labels = [labels, "SEP" + suffix, "Bias" + suffix, "Slope", "Syx" + suffix, "R²"];
 end
 
-function bullets = checks(primary, outliers, outlierProblem, roles, calReference, testReference, units)
+function bullets = checks(metrics, outliers, outlierProblem, roles, calReference, ...
+        testReference, units, testNote)
     % One bullet per check; "Flag:" marks the ones that fail. The rules are
     % written into the sentence so that no threshold is hidden.
     fmt = @(v) string(sprintf('%.3g', v));
     withUnits = @(v) fmt(v) + unitSuffix(units);
     bullets = "**Checks**";
     bullets(end+1) = "";
-    setName = primary.Set;
-    if setName == "calibration"
-        bullets(end+1) = "- Slope and bias are not checked: they need a test set or cross-validation " + ...
-            "(calibration predictions are fitted to the reference).";
-    elseif primary.N >= 3
-        se = primary.SlopeSE;
-        sentence = "slope of the " + setName + " predictions (" + fmt(primary.Slope) + ...
-            ") differs from 1 by " + fmt(abs(primary.Slope - 1)) + ", ";
-        if abs(primary.Slope - 1) > 2 * se
+    if strlength(testNote) > 0
+        bullets(end+1) = "- RMSEP and the test-set checks are not reported: " + testNote + ".";
+    end
+
+    % Slope and bias: the test set when it has 3 or more reference values,
+    % else cross-validation; say which and why.
+    minimum = 3;
+    sets = metrics.Set;
+    checked = [];
+    if any(sets == "test")
+        row = metrics(sets == "test", :);
+        if row.N >= minimum
+            checked = row;
+        else
+            bullets(end+1) = "- Slope and bias are not checked on the test set: it has only " + ...
+                row.N + " samples with reference values (at least " + minimum + " are needed).";
+        end
+    end
+    if isempty(checked) && any(sets == "cross-validation")
+        row = metrics(sets == "cross-validation", :);
+        if row.N >= minimum
+            checked = row;
+        end
+    end
+    if isempty(checked)
+        if ~any(sets == "test") && ~any(sets == "cross-validation")
+            bullets(end+1) = "- Slope and bias are not checked: they need a test set or " + ...
+                "cross-validation (calibration predictions are fitted to the reference).";
+        elseif ~any(sets == "test")
+            bullets(end+1) = "- Slope and bias are not checked: the cross-validated predictions " + ...
+                "have fewer than " + minimum + " reference values.";
+        end
+    else
+        setName = checked.Set;
+        se = checked.SlopeSE;
+        sentence = "slope of the " + setName + " predictions (" + fmt(checked.Slope) + ...
+            ") differs from 1 by " + fmt(abs(checked.Slope - 1)) + ", ";
+        if abs(checked.Slope - 1) > 2 * se
             bullets(end+1) = "- **Flag:** the " + sentence + "more than 2 standard errors (SE " + fmt(se) + ...
                 "): predictions are compressed or stretched relative to the reference.";
         else
             bullets(end+1) = "- The " + sentence + "within 2 standard errors (SE " + fmt(se) + ").";
         end
-        seBias = primary.SEP / sqrt(primary.N);
-        sentence = "bias of the " + setName + " predictions (" + withUnits(primary.Bias) + ") is ";
-        if abs(primary.Bias) > 2 * seBias
+        seBias = checked.SEP / sqrt(checked.N);
+        sentence = "bias of the " + setName + " predictions (" + withUnits(checked.Bias) + ") is ";
+        if abs(checked.Bias) > 2 * seBias
             bullets(end+1) = "- **Flag:** the " + sentence + "more than 2 standard errors from 0 " + ...
                 "(SEP/√n = " + withUnits(seBias) + ").";
         else
@@ -484,19 +537,21 @@ function bullets = checks(primary, outliers, outlierProblem, roles, calReference
     if isempty(outliers)
         bullets(end+1) = "- T² and Q are not available for this model: " + outlierProblem;
     else
-        outside = outliers.T2 > outliers.T2Limit | outliers.Q > outliers.QLimit;
         isCal = roles == "calibration";
-        bullets(end+1) = "- " + nnz(outside & isCal) + " of " + nnz(isCal) + " calibration samples are " + ...
-            "outside the 95 % T² or Q limit (about 5 % per limit are expected by chance).";
+        calOutside = outliers.T2 > outliers.T2CalibrationLimit | outliers.Q > outliers.QLimit;
+        bullets(end+1) = "- " + nnz(calOutside & isCal) + " of " + nnz(isCal) + " calibration " + ...
+            "samples are outside the 95 % T² limit for calibration samples (" + ...
+            fmt(outliers.T2CalibrationLimit) + ") or the Q limit (about 5 % per limit are " + ...
+            "expected by chance).";
         isTest = roles == "test";
-        if any(isTest)
-            count = nnz(outside & isTest);
-            if count > 0
-                bullets(end+1) = "- **Flag:** " + count + " of " + nnz(isTest) + " test samples are " + ...
-                    "outside the 95 % T² or Q limits set on the calibration data (see Diagnostics).";
+        n = nnz(isTest);
+        if n > 0
+            outside = outliers.T2 > outliers.T2Limit | outliers.Q > outliers.QLimit;
+            [flagged, sentence] = excessOutside(nnz(outside & isTest), n, outliers.Confidence);
+            if flagged
+                bullets(end+1) = "- **Flag:** " + sentence;
             else
-                bullets(end+1) = "- All " + nnz(isTest) + " test samples are inside the 95 % T² and Q " + ...
-                    "limits set on the calibration data.";
+                bullets(end+1) = "- " + sentence;
             end
         end
     end
@@ -516,6 +571,24 @@ function bullets = checks(primary, outliers, outlierProblem, roles, calReference
     bullets = reshape(bullets, [], 1);
 end
 
+function [flagged, sentence] = excessOutside(k, n, confidence)
+    % Flag when more test samples are outside the T² or Q limit than chance
+    % explains: P(X >= k) < 0.01 for X ~ Binomial(n, 1 - confidence²), the
+    % share outside either of two independent limits.
+    p = 1 - confidence^2;
+    tail = 1;
+    if k > 0
+        tail = betainc(p, k, n - k + 1);   % P(X >= k), base MATLAB
+    end
+    flagged = tail < 0.01;
+    level = string(sprintf('%g', 100 * confidence));
+    sentence = k + " of " + n + " test samples are outside the " + level + " % T² or Q " + ...
+        "limits set on the calibration data; about " + string(sprintf('%.3g', 100 * p)) + ...
+        " % (" + string(sprintf('%.2g', n * p)) + " samples) are expected by chance, and " + ...
+        k + " or more has probability " + string(sprintf('%.2g', tail)) + ...
+        " (binomial; flag below 0.01). The samples are listed under Diagnostics.";
+end
+
 function [stats, problem] = outlierStatistics(model, combined, cal)
     % T² and Q of every sample with 95 % limits set on CAL, exactly as
     % patworks.plot.outlierMap computes them; empty when not available.
@@ -524,6 +597,9 @@ function [stats, problem] = outlierStatistics(model, combined, cal)
     try
         stats = patworks.plot.internal.bOutlierStats(model, combined, cal);
     catch failure
+        if ~patworks.report.internal.notApplicable(failure)
+            rethrow(failure);
+        end
         problem = string(failure.message);
     end
 end

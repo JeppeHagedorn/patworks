@@ -41,6 +41,11 @@ function [report, files] = classification(model, cal, test, options)
     %   patworks.metrics.confusionMatrix. Samples a strict SIMCA model
     %   assigns to no class count as "Not assigned" (a miss for their class).
     %
+    %   Notes:
+    %       Samples without a true class (missing or empty ClassColumn) are
+    %       left out of accuracy, the confusion matrices, the class metrics,
+    %       the misclassified list and the checks; the checks say how many.
+    %
     %   Example:
     %       d = patworks.datasets.load("iris");
     %       cal = d.rows(1:2:150);
@@ -121,12 +126,21 @@ function [report, files] = classification(model, cal, test, options)
     end
     classes = reshape(string(estimator.Classes), [], 1);
     perClass = table();
-    accuracy = zeros(numel(sets), 1);
+    accuracy = NaN(numel(sets), 1);
     for k = 1:numel(sets)
-        [counts, order] = confusionCounts(sets(k).Truth, sets(k).Predicted, classes);
+        % Unlabelled samples (no true class) cannot be right or wrong.
+        sets(k).Labelled = ~(ismissing(sets(k).Truth) | strlength(strip(sets(k).Truth)) == 0);
+        truth = sets(k).Truth(sets(k).Labelled);
+        predicted = sets(k).Predicted(sets(k).Labelled);
+        if isempty(truth)
+            order = classes;
+            counts = zeros(numel(order));
+        else
+            [counts, order] = confusionCounts(truth, predicted, classes);
+            accuracy(k) = patworks.metrics.accuracy(truth, predicted);
+        end
         sets(k).Counts = counts;
         sets(k).Order = order;
-        accuracy(k) = patworks.metrics.accuracy(sets(k).Truth, sets(k).Predicted);
         perClass = [perClass; classMetrics(sets(k).Name, counts, order, classes)]; %#ok<AGROW>
     end
 
@@ -182,14 +196,19 @@ function [report, files] = classification(model, cal, test, options)
         report.addText("How to read: rows are true classes and columns predicted classes; the " + ...
             "diagonal holds the correct assignments. Sensitivity is the share of a class that is " + ...
             "found, precision the share of a predicted class that is correct.", Style="note");
+        calLabelled = sets(1).Labelled;
         addPlot(report, keep, "Confusion matrix: calibration", 60, ...
-            @() patworks.plot.confusion(model, cal, Truth=calTruth, Visible="off"));
+            @() patworks.plot.confusion(model, cal.rows(calLabelled), ...
+            Truth=calTruth(calLabelled), Visible="off"));
         for k = 2:numel(sets)
+            labelled = sets(k).Labelled;
             if sets(k).Name == "test"
                 addPlot(report, keep, "Confusion matrix: test", 60, ...
-                    @() patworks.plot.confusion(model, test, Truth=sets(k).Truth, Visible="off"));
+                    @() patworks.plot.confusion(model, test.rows(labelled), ...
+                    Truth=sets(k).Truth(labelled), Visible="off"));
             else
-                report.addTable(confusionTable(sets(k).Counts, sets(k).Order, classes, sets(k).Truth), ...
+                report.addTable(confusionTable(sets(k).Counts, sets(k).Order, classes, ...
+                    sets(k).Truth(labelled)), ...
                     Caption="Confusion matrix: cross-validation (rows true, columns predicted)");
             end
         end
@@ -369,7 +388,7 @@ function wrong = misclassified(sets)
     truth = strings(0, 1);
     predicted = strings(0, 1);
     for k = 1:numel(sets)
-        bad = sets(k).Truth ~= sets(k).Predicted;
+        bad = sets(k).Labelled & sets(k).Truth ~= sets(k).Predicted;
         ids = [ids; string(sets(k).Data.SampleID(bad))]; %#ok<AGROW>
         setNames = [setNames; repmat(sets(k).Name, nnz(bad), 1)]; %#ok<AGROW>
         truth = [truth; sets(k).Truth(bad)]; %#ok<AGROW>
@@ -383,7 +402,17 @@ function bullets = classChecks(sets, classes)
     % Stated rules only: classes without test samples, classes never
     % predicted correctly, and the number of misclassified test samples.
     bullets = ["**Checks**"; ""];
+    for k = 1:numel(sets)
+        unlabelled = nnz(~sets(k).Labelled);
+        if unlabelled > 0 && sets(k).Name ~= "cross-validation"
+            bullets(end+1) = "- " + unlabelled + " of " + numel(sets(k).Labelled) + " " + ...
+                sets(k).Name + " samples have no true class and are left out of the accuracy, " + ...
+                "the confusion matrices and these checks."; %#ok<AGROW>
+        end
+    end
     final = sets(end);
+    final.Truth = final.Truth(final.Labelled);
+    final.Predicted = final.Predicted(final.Labelled);
     if final.Name == "calibration"
         bullets(end+1) = "- Accuracy is from the calibration set only; add a test set or " + ...
             "cross-validation for an honest estimate.";

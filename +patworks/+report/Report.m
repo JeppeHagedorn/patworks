@@ -38,7 +38,10 @@ classdef Report < handle
     %                                   is kept as CSV evidence) or a figure
     %                                   handle; Caption, Width (percent of
     %                                   the page, default 100), Close (close
-    %                                   the figure once captured, default false)
+    %                                   the figure once captured, default
+    %                                   false). The PNG is captured once, at
+    %                                   add time: later changes to the
+    %                                   figure never reach the report
     %       addMetrics(R,M)           - a compact card of metrics from a
     %                                   struct (one tile per field) or a
     %                                   table (one row per set); Caption,
@@ -58,9 +61,17 @@ classdef Report < handle
     %       Format     - subset of ["html","pdf","json","md"] (default: the
     %                    extension of TARGET, or ["html","json"] for a folder);
     %                    extra formats go next to TARGET with the same name
-    %       Resolution - dpi of figures still open at save (default 150)
+    %       Resolution - not used for figures any more: they are captured at
+    %                    addFigure, at the Resolution given to the
+    %                    constructor (default 150); kept for compatibility
     %       Overwrite  - replace existing files (default false: error
-    %                    patworks:report:Exists; a folder must be new or empty)
+    %                    patworks:report:Exists; a folder must be new or
+    %                    empty). A folder is replaced as a whole: the new
+    %                    report is written to a temporary folder next to it
+    %                    and swapped in, so no file of an older report
+    %                    (figures, evidence) is left behind. Files are
+    %                    written to a temporary name and then moved, so an
+    %                    error never leaves a truncated file.
     %       PDFMode    - "auto" (default): full PDF with MATLAB Report
     %                    Generator when it is installed and licensed, else a
     %                    figures-and-tables PDF that says so on its first
@@ -156,10 +167,11 @@ classdef Report < handle
 
         function addFigure(obj, source, options)
             %addFigure - Add a patworks.plot.Plot or a figure handle as a PNG image
-            %   The image is captured now at the report's Resolution. A Plot's
-            %   Data table is kept as CSV evidence. Close=true closes the
-            %   figure after capture (a Plot only closes a figure it created);
-            %   an open figure is captured again at save's Resolution.
+            %   The image is captured now at the report's Resolution and is
+            %   what save writes: editing or reusing the figure afterwards
+            %   does not change the report. A Plot's Data table is kept as
+            %   CSV evidence. Close=true closes the figure after capture (a
+            %   Plot only closes a figure it created).
             arguments
                 obj (1,1) patworks.report.Report
                 source
@@ -183,8 +195,8 @@ classdef Report < handle
             block.CaptureResolution = obj.Resolution;
             if options.Close
                 closeTarget(block.Target);
-                block.Target = [];
             end
+            block.Target = [];   % never re-exported: save uses the PNG above
             obj.appendBlock(block);
         end
 
@@ -300,9 +312,7 @@ classdef Report < handle
                     files = patworks.validation.internal.writeReportFolder(target, ...
                         @(stage, published) writeFolder(obj, stage, published, assets, settings));
                 else
-                    listing = dir(target);
-                    absolute = string(listing(1).folder);
-                    files = writeFolder(obj, absolute, absolute, assets, settings);
+                    files = replaceFolder(obj, target, assets, settings);
                 end
             else
                 files = writeFiles(obj, folder, baseName, extension, assets, settings, options.Overwrite);
@@ -359,15 +369,6 @@ function closeTarget(target)
     end
 end
 
-function tf = isLive(target)
-    % True while the captured figure is still open (it can be re-exported).
-    if isa(target, 'patworks.plot.Plot')
-        tf = isgraphics(target.Figure);
-    else
-        tf = ~isempty(target) && isgraphics(target);
-    end
-end
-
 function assets = prepareAssets(obj, resolution)
     % Number every figure and table and produce its PNG and CSV bytes once,
     % shared by all output formats. assets{s}{b} matches Sections(s).Blocks{b}.
@@ -385,12 +386,8 @@ function assets = prepareAssets(obj, resolution)
                 case "figure"
                     figureCount = figureCount + 1;
                     asset.Image = sprintf("figure-%02d.png", figureCount);
-                    if isLive(block.Target)
-                        asset.PNG = capturePNG(block.Target, resolution);
-                    else
-                        asset.PNG = block.PNG;
-                        asset.Resolution = block.CaptureResolution;
-                    end
+                    asset.PNG = block.PNG;   % captured at addFigure, never re-exported
+                    asset.Resolution = block.CaptureResolution;
                     if ~isempty(block.Data) && width(block.Data) > 0
                         asset.CSV = csvBytes(block.Data);
                         if ~isempty(asset.CSV)
@@ -463,6 +460,42 @@ function files = writeFolder(obj, stage, published, assets, settings)
     if any(settings.Formats == "pdf")
         files.PDFMode = writePDF(obj, fullfile(stage, "report.pdf"), assets, settings.PDFMode);
         files.PDFFile = fullfile(published, "report.pdf");
+    end
+end
+
+function files = replaceFolder(obj, target, assets, settings)
+    % Overwrite a non-empty folder: write the whole report into a stage
+    % folder next to it, move the old folder aside, move the stage in and
+    % delete the old folder. On failure the old folder is put back.
+    listing = dir(target);
+    absolute = string(listing(1).folder);
+    parent = fileparts(absolute);
+    stage = string(tempname(parent));
+    makeFolder(stage);
+    discard = onCleanup(@() removeFolderIfPresent(stage));
+    files = writeFolder(obj, stage, absolute, assets, settings);
+    backup = string(tempname(parent));
+    moveOrFail(absolute, backup);
+    try
+        moveOrFail(stage, absolute);
+    catch problem
+        moveOrFail(backup, absolute);
+        rethrow(problem);
+    end
+    removeFolderIfPresent(backup);
+    clear discard
+end
+
+function moveOrFail(source, destination)
+    [ok, message] = movefile(source, destination);
+    if ~ok
+        error('patworks:report:Write', 'Cannot move %s to %s: %s', source, destination, message);
+    end
+end
+
+function removeFolderIfPresent(folder)
+    if isfolder(folder)
+        rmdir(folder, 's');
     end
 end
 
@@ -860,14 +893,16 @@ end
 % Markdown
 
 function md = renderMarkdown(obj, links)
-    md = "# " + obj.Title;
+    % Text blocks are Markdown-light already; every other string (titles,
+    % captions, names, values, table cells) is escaped with mdEscape.
+    md = "# " + mdEscape(obj.Title);
     if strlength(obj.Subtitle) > 0
         md(end+1, 1) = "";
-        md(end+1, 1) = "*" + obj.Subtitle + "*";
+        md(end+1, 1) = "*" + mdEscape(obj.Subtitle) + "*";
     end
     meta = "Created " + createdText(obj);
     if strlength(obj.Author) > 0
-        meta = obj.Author + " · " + meta;
+        meta = mdEscape(obj.Author) + " · " + meta;
     end
     md = [md; ""; meta; ""; "## Contents"; ""];
     for s = 1:numel(obj.Sections)
@@ -875,11 +910,11 @@ function md = renderMarkdown(obj, links)
         if obj.Sections(s).Level == 2
             indent = "   ";
         end
-        md(end+1, 1) = indent + s + ". " + obj.Sections(s).Title; %#ok<AGROW>
+        md(end+1, 1) = indent + s + ". " + mdEscape(obj.Sections(s).Title); %#ok<AGROW>
     end
     for s = 1:numel(obj.Sections)
         section = obj.Sections(s);
-        md = [md; ""; string(repmat('#', 1, section.Level + 1)) + " " + section.Title]; %#ok<AGROW>
+        md = [md; ""; string(repmat('#', 1, section.Level + 1)) + " " + mdEscape(section.Title)]; %#ok<AGROW>
         for b = 1:numel(section.Blocks)
             block = section.Blocks{b};
             md(end+1, 1) = ""; %#ok<AGROW>
@@ -902,17 +937,17 @@ function md = renderMarkdown(obj, links)
                         for k = 1:numel(names)
                             values(k) = valueText(block.Values.(names(k)));
                         end
-                        md = [md; markdownCaption(block.Caption); "| " + strjoin(pipeSafe(block.Names.'), " | ") + " |"; ...
+                        md = [md; markdownCaption(block.Caption); "| " + strjoin(mdEscape(block.Names.'), " | ") + " |"; ...
                             "|" + strjoin(repmat("---", 1, numel(names)), "|") + "|"; ...
-                            "| " + strjoin(pipeSafe(values), " | ") + " |"]; %#ok<AGROW>
+                            "| " + strjoin(mdEscape(values), " | ") + " |"]; %#ok<AGROW>
                     end
                 case "keyvalue"
                     md = [md; markdownCaption(block.Caption); ...
-                        "- **" + block.Names + "**: " + block.ValueText]; %#ok<AGROW>
+                        "- **" + mdEscape(block.Names) + "**: " + mdEscape(block.ValueText)]; %#ok<AGROW>
                 case "figure"
-                    md(end+1, 1) = "![" + block.Caption + "](" + links{s}{b}.Image + ")"; %#ok<AGROW>
+                    md(end+1, 1) = "![" + mdEscape(block.Caption) + "](" + links{s}{b}.Image + ")"; %#ok<AGROW>
                     if strlength(block.Caption) > 0
-                        md = [md; ""; "*" + block.Caption + "*"]; %#ok<AGROW>
+                        md = [md; ""; "*" + mdEscape(block.Caption) + "*"]; %#ok<AGROW>
                     end
             end
         end
@@ -922,24 +957,31 @@ end
 function md = markdownCaption(caption)
     md = strings(0, 1);
     if strlength(caption) > 0
-        md = ["**" + caption + "**"; ""];
+        md = ["**" + mdEscape(caption) + "**"; ""];
     end
 end
 
 function md = markdownTable(tbl, maxRows)
-    names = pipeSafe(string(tbl.Properties.VariableNames));
+    names = mdEscape(string(tbl.Properties.VariableNames));
     md = ["| " + strjoin(names, " | ") + " |"; "|" + strjoin(repmat("---", 1, numel(names)), "|") + "|"];
     cells = tableCells(tbl, maxRows);
     for r = 1:size(cells, 1)
-        md(end+1, 1) = "| " + strjoin(pipeSafe(cells(r, :)), " | ") + " |"; %#ok<AGROW>
+        md(end+1, 1) = "| " + strjoin(mdEscape(cells(r, :)), " | ") + " |"; %#ok<AGROW>
     end
     if height(tbl) > maxRows
         md = [md; ""; "*Showing " + maxRows + " of " + height(tbl) + " rows.*"];
     end
 end
 
-function content = pipeSafe(content)
-    content = replace(content, "|", "\|");
+function content = mdEscape(content)
+    % Escape Markdown syntax and keep each value on one line (tables break
+    % on a newline): backslash first, then the characters Markdown reads.
+    content = string(content);
+    content = replace(content, [sprintf("\r\n"), sprintf("\r"), newline], " ");
+    content = replace(content, "\", "\\");
+    for symbol = ["`", "*", "_", "[", "]", "<", ">", "#", "|"]
+        content = replace(content, symbol, "\" + symbol);
+    end
 end
 
 % ---------------------------------------------------------------------------
@@ -1262,16 +1304,30 @@ function bytes = readBytes(file)
 end
 
 function writeBytes(file, bytes)
-    fid = fopen(file, 'w');
+    % Write to a temporary name next to FILE, then move it in place.
+    partial = string(file) + ".partial";
+    fid = fopen(partial, 'w');
     if fid < 0
         error('patworks:report:Write', 'Cannot write %s.', file);
     end
     closer = onCleanup(@() fclose(fid));
     fwrite(fid, bytes, 'uint8');
+    clear closer
+    publishFile(partial, file);
 end
 
 function writeText(file, content)
-    writelines(content, file, Encoding="UTF-8");
+    partial = string(file) + ".partial";
+    writelines(content, partial, Encoding="UTF-8");
+    publishFile(partial, file);
+end
+
+function publishFile(partial, file)
+    [ok, message] = movefile(partial, file, 'f');
+    if ~ok
+        deleteFile(partial);
+        error('patworks:report:Write', 'Cannot write %s: %s', file, message);
+    end
 end
 
 function makeFolder(folder)

@@ -1,0 +1,32 @@
+function [tf, identifiers] = notApplicable(problem)
+    %notApplicable - True for errors that mean "this plot does not apply to this model or data"
+    %   [TF,IDS] = notApplicable(ERR) is true when ERR.identifier is one of
+    %   IDS, the documented reasons a report section may skip a plot or a
+    %   statistic:
+    %       patworks:plot:UnsupportedModel     - T², Q or contributions of a model
+    %                                            without a PCA/PLS latent space
+    %       patworks:plot:NoScores, NoLoadings, NoWeights, NoCoefficients,
+    %       NoExplainedVariance                - the model does not hold them
+    %       patworks:plot:Components           - fewer components than the plot needs
+    %       patworks:plot:NoReference, TooFewSamples, NeedsData
+    %                                          - too few reference values or samples
+    %       patworks:plot:NoSimultaneous, patworks:plot:Axis
+    %                                          - bootstrap result without that band,
+    %                                            or on another axis (variable selection)
+    %       patworks:plot:Classifier, ClassScoresModel, Classes
+    %                                          - class distances of an unsupported
+    %                                            classifier or with one class
+    %       patworks:selection:InvalidModel    - VIP / selectivity ratio of a non-PLS model
+    %       patworks:inspector:InfluenceUnsupported, InfluenceComponents,
+    %       InfluenceCalibrationOnly           - Cook's distance not defined
+    %   Every other error, including a ResponseMismatch, is not "not applicable".
+    identifiers = ["patworks:plot:UnsupportedModel", "patworks:plot:NoScores", ...
+        "patworks:plot:NoLoadings", "patworks:plot:NoWeights", "patworks:plot:NoCoefficients", ...
+        "patworks:plot:NoExplainedVariance", "patworks:plot:Components", ...
+        "patworks:plot:NoReference", "patworks:plot:TooFewSamples", "patworks:plot:NeedsData", ...
+        "patworks:plot:NoSimultaneous", "patworks:plot:Axis", "patworks:plot:Classifier", ...
+        "patworks:plot:ClassScoresModel", "patworks:plot:Classes", ...
+        "patworks:selection:InvalidModel", "patworks:inspector:InfluenceUnsupported", ...
+        "patworks:inspector:InfluenceComponents", "patworks:inspector:InfluenceCalibrationOnly"];
+    tf = any(string(problem.identifier) == identifiers);
+end
