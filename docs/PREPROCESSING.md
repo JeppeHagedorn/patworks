@@ -301,6 +301,7 @@ peaks without noise).
 | Strong, wavelength-dependent scatter (single kernels, powders) | EISC | responses (or constituent spectra) | `EISC(Order=2)` |
 | Multiplicative path length that also changes band shapes relative to SNV | OPLEC | responses | `OPLEC(NumComponents=J)` |
 | Temperature or instrument as a measured nuisance | EPO, GLSW | nuisance spectra | `EPO(NumComponents=2)`, `GLSW(Alpha=0.02)` |
+| Temperature known for every spectrum, with band shifts or broadening | LSS | the same samples at several temperatures | `patworks.adaptation.LoadingSpaceStandardization(NumComponents=3)` |
 
 - **EMSC with learned interferents** (Martens, Nielsen and Engelsen 2003;
   Kohler et al. 2009). `InterferentSamples` are spectra that show only the
@@ -331,13 +332,69 @@ pipe = patworks.Pipeline({patworks.preprocessing.OPLEC(NumComponents=3), ...
 result = patworks.modelSelection.crossValidate(pipe, cal, Splits=splits);
 ```
 
-- **Loading-space standardisation** (LSS, Wülfert et al. 2000) is not
-  implemented. It models PCA loadings as polynomials in temperature from a
-  designed set of the same samples measured at several temperatures; that
-  needs the sample identities and temperatures together and does not reduce
-  to a transformer that reads one metadata column. Use EPO or GLSW with
-  spectra of one sample at several temperatures, or EMSC with
-  `InterferentSamples` set to their differences.
+- **Loading space standardisation** (LSS; Chen, Morris and Martin 2005) is
+  `patworks.adaptation.LoadingSpaceStandardization`. It converts a spectrum
+  measured at a known temperature into the spectrum the sample would give at
+  a reference temperature, so one calibration serves a range of temperatures.
+  It learns from a designed set, the same samples measured at several
+  temperature levels: the spectra averaged over the levels are decomposed
+  by an uncentred SVD, the loadings at each level are computed with those
+  scores, and every loading element is modelled as a polynomial in
+  temperature. A new spectrum gets its scores from the loadings at its own
+  temperature and is rebuilt with the loadings at the reference temperature;
+  the part outside the loadings is kept.
+
+```matlab
+% design: the same samples at several temperatures (no reference values needed)
+meta = struct('XExternal', design.X, 'ExternalSampleIDs', design.SampleID, ...
+    'ExternalTemperature', design.Samples.Temperature, ...
+    'Temperature', cal.Samples.Temperature);        % one value per calibration row
+pipe = patworks.Pipeline({ ...
+    patworks.adaptation.LoadingSpaceStandardization(NumComponents=3), ...
+    patworks.regression.PLS(NumComponents=3)});
+model = fit(pipe, cal, Metadata=meta);
+yHat = predict(model, new, Metadata=struct('Temperature', new.Samples.Temperature));
+cv = patworks.modelSelection.crossValidate(pipe, cal, Splits=splits, Metadata=meta);
+```
+
+  The designed set goes in `Metadata.XExternal` with one sample label and one
+  temperature per row (`ExternalSampleIDs`, `ExternalTemperature`), as the
+  nuisance spectra of EPO do; the temperature of the spectra being fitted or
+  predicted is `Metadata.Temperature` (cross-validation slices it per fold).
+  Put the step first, or give designed spectra that went through the same
+  earlier steps. Without `XExternal` the fitted spectra themselves are the
+  designed set (`SampleIDs` and `Temperature`), which suits a calibration
+  measured as a full sample-by-temperature design.
+  - **Design.** Every designed sample must be measured at every level
+    (`patworks:adaptation:IncompleteDesign` otherwise), with at least
+    `PolynomialOrder`+1 levels: three for the default second order (Chen and
+    Martin 2007) and at least `NumComponents` samples that differ in
+    composition. The levels should span the temperatures met in use;
+    temperatures outside them raise `patworks:adaptation:TemperatureOutOfRange`
+    unless `Extrapolation="warn"` or `"allow"`. Published designs range from
+    3 solutions at 10 temperatures with two factors (Chong et al. 2022) to
+    19 ternary mixtures at 5 temperatures (the data of Wülfert et al. used
+    by Chen and Martin 2007); there is no general rule for the number of
+    samples. `LevelTolerance` merges measured temperatures that scatter
+    around a set point.
+  - **Settings.** `NumComponents` counts the independent spectral
+    contributions (nothing is centred, so the mean spectrum takes one);
+    `ReferenceTemperature` defaults to the median level (a mid-range
+    reference is the usual advice, Wülfert et al. 2000b). Choose
+    `NumComponents` and `PolynomialOrder` by cross-validating the model that
+    follows.
+  - **Alternatives.** LSS needs the temperature of every future spectrum and
+    a designed set. Without a temperature reading, use EPO or GLSW with the
+    designed spectra as `XExternal` (they remove or shrink fixed directions,
+    which suits small, nearly linear effects), or EMSC with
+    `InterferentSamples` set to their differences. With a calibration set
+    that itself spans the temperatures, try a global model first (PLS on
+    all temperatures, optionally with temperature as a variable): in the
+    comparison of Chen and Martin (2007) it matched or beat LSS and CPDS,
+    and Wülfert et al. (2000a) found that explicit temperature models did
+    not beat such implicit inclusion. Standardisation is worth its
+    experimental effort when the calibration exists at one temperature, or
+    when isothermal-model accuracy is needed (Chong et al. 2022).
 
 ## Choosing a smoother
 
@@ -660,10 +717,24 @@ gives AU·nm, AU and nm; unknown input units stay unspecified).
 - Chen ZP, Morris J, Martin E (2006). Extracting chemical information from
   spectral data with multiplicative light scattering effects by optical path
   length estimation and correction. *Anal. Chem.* 78(22):7674.
-- Wülfert F, Kok WT, de Noord OE, Smilde AK (2000). Linear techniques to
+- Chen ZP, Morris J, Martin E (2005). Correction of temperature-induced
+  spectral variations by loading space standardization. *Anal. Chem.*
+  77(5):1376–1384. (LSS.)
+- Chen T, Martin E (2007). The impact of temperature variations on
+  spectroscopic calibration modelling: a comparative study. *J. Chemom.*
+  21:198–207. (Restates the LSS equations; compares LSS, CPDS and global
+  models.)
+- Wülfert F, Kok WT, de Noord OE, Smilde AK (2000a). Linear techniques to
   correct for temperature-induced spectral variation in multivariate
-  calibration (loading space standardization). *Chemom. Intell. Lab. Syst.*
-  51:189–200.
+  calibration. *Chemom. Intell. Lab. Syst.* 51:189–200. (Implicit and
+  explicit temperature models; not LSS.)
+- Wülfert F, Kok WT, de Noord OE, Smilde AK (2000b). Correction of
+  temperature-induced spectral variation by continuous piecewise direct
+  standardization. *Anal. Chem.* 72:1639–1644. (CPDS.)
+- Chong MWS, McGlone T, Chai CY, et al. (2022). Temperature correction of
+  spectra to improve solute concentration monitoring by in situ ultraviolet
+  and mid-infrared spectrometries toward isothermal local model performance.
+  *Org. Process Res. Dev.* 26:3096–3105.
 - Eigenvector Research. Poisson scaling (`poissonscale`) documentation.
   <https://www.software.eigenvector.com/docarchive/v79/poissonscale.html>
 

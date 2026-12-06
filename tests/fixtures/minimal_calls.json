@@ -1342,6 +1342,12 @@
       "dummy": false
     },
     {
+      "name": "patworks.adaptation.LoadingSpaceStandardization",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.classification.SVMDA.predictProba",
       "args": [
         "ctx.svmProba",
