@@ -1,21 +1,43 @@
 classdef (Abstract) Augmenter < patworks.Transformer
-    %Augmenter - Share advancing random-stream behavior across augmentations
-    %   Subclasses retain immutable parameters and a fitted random-stream
-    %   handle. Each transform advances that stream. Copies
-    %   of a fitted augmenter intentionally share the stream handle.
+    %Augmenter - Base class for steps that add random variation to spectra
+    %   Every class in patworks.augmentation (AddNoise, BaselineShift,
+    %   SpectrumScale, ScatterShift, GaussianBroadening, IndexShift,
+    %   FractionalShift) is an Augmenter: FITTED = fit(STEP,X) sets up its
+    %   random stream and every transform(FITTED,X) draws new random values and
+    %   returns a perturbed copy of X. Use augmenters to create extra, realistic
+    %   training spectra (noise, baseline, scatter, small shifts) so a model
+    %   learns to ignore those effects; derive from Augmenter only to write a
+    %   new augmentation (implement transformCore and draw from obj.Stream).
     %
-    %   Augmenter functions:
-    %       fit            - Initialize or reuse the configured stream
-    %       transform      - Draw and apply new augmentation values
-    %       fitTransform   - Fit and augment calibration spectra
-    %       getRandomState - Export the current numeric random-stream state
+    %   Options (of every subclass):
+    %       RandomState - integer seed 0..2^32-1 for a private, reproducible stream;
+    %                     [] (default) uses the shared stream reset by
+    %                     seedGlobalRandomState
     %
-    %   Augmenter properties:
-    %       RandomState   - Integer seed, shared native stream, or empty
-    %       IsFitted      - Whether fit has completed
-    %       NumFeaturesIn - Number of spectral variables during fitting
+    %   Methods:
+    %       fit(STEP,X)          - set up the stream (an integer seed restarts it)
+    %       transform(FITTED,X)  - draw new values and perturb X
+    %       fitTransform(STEP,X) - both in one call
+    %       getRandomState(FITTED) - the stream's current state (Generator, State)
     %
-    %   See also AddNoise, seedGlobalRandomState
+    %   Notes:
+    %       Every transform draws new values, also inside a Pipeline at
+    %       prediction time, so predictions would be perturbed too. To enlarge a
+    %       calibration set, augment copies of the calibration spectra and stack
+    %       them with the originals, keeping each copy with its own response.
+    %       Copies of a fitted augmenter share one stream. Parallel CV and
+    %       searches require an integer RandomState. MATLAB's global random
+    %       stream (rng) is not changed.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       noisy = fitTransform(patworks.augmentation.AddNoise(Scale=0.005, RandomState=1), cal);
+    %       X = [cal.X; noisy.X];
+    %       y = [cal.Y; cal.Y];
+    %       model = fit(patworks.regression.PLS(NumComponents=4), X, y);
+    %
+    %   See also AddNoise, ScatterShift, seedGlobalRandomState, patworks.Transformer
 
     properties (SetAccess = protected)
         RandomState = [] % Integer seed, shared native stream, or empty

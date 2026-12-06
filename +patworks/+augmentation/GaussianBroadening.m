@@ -1,34 +1,32 @@
 classdef GaussianBroadening < patworks.augmentation.Augmenter
-    %GaussianBroadening - Smooth each spectrum using a random Gaussian width
-    %   OBJ = GaussianBroadening() draws widths uniformly from [0,1) with
-    %   reflect boundaries and a kernel truncated at four standard deviations.
+    %GaussianBroadening - Blur each spectrum with a Gaussian of random width
+    %   OBJ = patworks.augmentation.GaussianBroadening(Sigma=S) smooths each
+    %   spectrum with a Gaussian kernel whose standard deviation is drawn
+    %   uniformly from [0,S) variables, a new width per spectrum and transform.
+    %   Use it to make a model tolerant of changes in resolution or band width;
+    %   use IndexShift or FractionalShift for band positions.
     %
-    %   OBJ = GaussianBroadening(Sigma=S,Mode=M,PadValue=V,Truncate=T)
-    %   specifies the maximum width, boundary rule, constant fill value, and
-    %   nonnegative truncation radius multiplier. M is "reflect", "constant",
-    %   "nearest", "mirror", or "wrap". Kernel radius is floor(T*sigma+0.5).
+    %   Options:
+    %       Sigma       - largest kernel SD, in variables (default 1)
+    %       Truncate    - kernel radius in SDs: radius floor(Truncate*sigma + 0.5)
+    %                     variables (default 4)
+    %       Mode        - how the ends are extended: "reflect" (default),
+    %                     "constant", "nearest", "mirror" or "wrap"
+    %       PadValue    - value used by Mode="constant" (default 0)
+    %       RandomState - integer seed for a reproducible stream (default []: the
+    %                     shared stream, see seedGlobalRandomState)
     %
-    %   OBJ = GaussianBroadening(...,RandomState=R) uses an integer seed,
-    %   native RandomState handle, or shared stream when empty. Each transform
-    %   advances the stream. A sampled width of zero raises an error as in the
-    %   source Gaussian filter; Sigma=0 therefore does not mean an identity.
+    %   Notes:
+    %       Sigma=0 does not mean "no change": a zero width raises
+    %       patworks:augmentation:ZeroGaussianWidth.
     %
-    %   GaussianBroadening functions:
-    %       fit            - Initialize or reuse the configured stream
-    %       transform      - Draw widths and broaden each spectrum
-    %       fitTransform   - Fit and augment calibration spectra
-    %       getRandomState - Export the advancing stream's numeric state
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       broad = fitTransform(patworks.augmentation.GaussianBroadening(Sigma=5, RandomState=1), cal);
+    %       patworks.plot.spectra(broad);
     %
-    %   GaussianBroadening properties:
-    %       Sigma         - Maximum nonnegative Gaussian standard deviation
-    %       Mode          - Boundary extension rule
-    %       PadValue      - Value used by constant extension
-    %       Truncate      - Kernel radius multiplier
-    %       RandomState   - Integer seed, shared stream, or empty
-    %       IsFitted      - Whether fit has completed
-    %       NumFeaturesIn - Number of spectral variables during fitting
-    %
-    %   See also AddNoise, IndexShift, seedGlobalRandomState
+    %   See also IndexShift, FractionalShift, AddNoise, Augmenter
 
     properties (SetAccess = private)
         Sigma = 1 % Maximum nonnegative Gaussian standard deviation

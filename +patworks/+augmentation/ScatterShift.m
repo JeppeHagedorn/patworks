@@ -1,32 +1,33 @@
 classdef ScatterShift < patworks.augmentation.Augmenter
-    %ScatterShift - Add random multiplicative scatter and polynomial baseline
-    %   OBJ = ScatterShift() creates an identity augmenter with Order=2.
+    %ScatterShift - Add random multiplicative scatter and a polynomial baseline
+    %   OBJ = patworks.augmentation.ScatterShift(MultiplicativeScale=M,AdditiveScale=A)
+    %   transforms each spectrum x into b*x + c0 + c1*t + ... + cN*t^N, where b
+    %   is drawn from [1-M,1+M), each coefficient c from [-A,A), and t runs from
+    %   -1 to 1 across the variables. New values are drawn at every transform.
+    %   Use it to simulate the scatter and baseline effects that MSC and EMSC
+    %   correct; use BaselineShift or SpectrumScale for one effect alone.
     %
-    %   OBJ = ScatterShift(Order=N,MultiplicativeScale=M,AdditiveScale=A)
-    %   draws one multiplier from [1-M,1+M) per row and N+1 polynomial
-    %   coefficients from [-A,A). Polynomial positions span [-1,1].
+    %   Options:
+    %       MultiplicativeScale - half-width of the multiplier range (default 0)
+    %       AdditiveScale       - half-width of each baseline coefficient, in
+    %                             spectrum units (default 0)
+    %       Order               - polynomial degree N of the baseline (default 2)
+    %       RandomState         - integer seed for a reproducible stream (default
+    %                             []: the shared stream, see seedGlobalRandomState)
     %
-    %   OBJ = ScatterShift(...,RandomState=R) uses an integer seed, a native
-    %   RandomState handle, or the shared stream when empty. All multipliers
-    %   are drawn before the row-major coefficient matrix on each transform.
+    %   Properties:
+    %       PolynomialBasis - p-by-(N+1) baseline terms t.^(0:N) built at fit
     %
-    %   ScatterShift functions:
-    %       fit            - Build the basis and initialize the stream
-    %       transform      - Draw and apply scatter and baseline terms
-    %       fitTransform   - Fit and augment calibration spectra
-    %       getRandomState - Export the advancing stream's numeric state
+    %   Notes:
+    %       With the default scales the step returns spectra unchanged.
     %
-    %   ScatterShift properties:
-    %       Order               - Nonnegative polynomial degree
-    %       MultiplicativeScale - Nonnegative multiplier half-width
-    %       AdditiveScale       - Nonnegative coefficient half-width
-    %       PolynomialBasis     - Fitted normalized polynomial design
-    %       RandomState         - Integer seed, shared stream, or empty
-    %       IsFitted            - Whether fit has completed
-    %       NumFeaturesIn       - Number of spectral variables during fitting
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       step = patworks.augmentation.ScatterShift(MultiplicativeScale=0.1, AdditiveScale=0.05, RandomState=1);
+    %       patworks.plot.spectra(fitTransform(step, cal));
     %
-    %   See also BaselineShift, SpectrumScale,
-    %   patworks.preprocessing.EMSC
+    %   See also BaselineShift, SpectrumScale, patworks.preprocessing.EMSC, Augmenter
 
     properties (SetAccess = private)
         Order = 2 % Nonnegative polynomial degree

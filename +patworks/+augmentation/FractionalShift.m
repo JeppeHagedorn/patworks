@@ -1,36 +1,35 @@
 classdef FractionalShift < patworks.augmentation.Augmenter
-    %FractionalShift - Shift spectra using random not-a-knot cubic splines
-    %   OBJ = FractionalShift() creates zero shifts with linear padding.
+    %FractionalShift - Shift each spectrum by a random fraction of variables
+    %   OBJ = patworks.augmentation.FractionalShift(Shift=S) resamples each
+    %   spectrum with a cubic spline at positions moved by a shift drawn
+    %   uniformly from [-S,S) variables, and fills the ends. New shifts are
+    %   drawn at every transform. A positive shift reads the spectrum further
+    %   along, so its bands move towards lower variable numbers. Use it to make
+    %   a model tolerant of small axis shifts; use IndexShift for whole-variable
+    %   shifts.
     %
-    %   OBJ = FractionalShift(Shift=S,MinShift=M,PaddingMode=P,PadValue=V)
-    %   draws shifts uniformly from [-S,S) when M is empty. Otherwise it
-    %   draws a magnitude from [M,S) followed by an independent random sign.
-    %   Positive shifts evaluate at increasing indices and move data left.
+    %   Options:
+    %       Shift       - largest shift, in variables (default 0)
+    %       MinShift    - smallest shift magnitude (default []: none); with it the
+    %                     magnitude is drawn from [MinShift,Shift) and the sign at random
+    %       PaddingMode - how the ends are filled: "linear" (default; line fitted to
+    %                     the last 5 values), "zeros", "constant", "extend" or "mirror"
+    %       PadValue    - value used by "constant" (default 0)
+    %       RandomState - integer seed for a reproducible stream (default []: the
+    %                     shared stream, see seedGlobalRandomState)
     %
-    %   P is "linear", "zeros", "constant", "extend", or "mirror".
-    %   The upstream endpoint mask includes the final original coordinate;
-    %   zero shifts can therefore replace the final sample. Linear padding
-    %   uses integer regression extrapolation, not fractional coordinates.
+    %   Notes:
+    %       The last variable always counts as an end, so it is replaced by the
+    %       padding even when the shift is zero.
+    %       The direction is the opposite of IndexShift.
     %
-    %   OBJ = FractionalShift(...,RandomState=R) uses an integer seed, native
-    %   RandomState handle, or shared stream when empty. Transforms advance it.
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       shifted = fitTransform(patworks.augmentation.FractionalShift(Shift=1.5, RandomState=1), cal);
+    %       patworks.plot.spectra(shifted);
     %
-    %   FractionalShift functions:
-    %       fit            - Initialize or reuse the configured stream
-    %       transform      - Draw shifts and apply spline and padding rules
-    %       fitTransform   - Fit and augment calibration spectra
-    %       getRandomState - Export the advancing stream's numeric state
-    %
-    %   FractionalShift properties:
-    %       Shift         - Maximum absolute random shift
-    %       MinShift      - Optional minimum absolute shift
-    %       PaddingMode   - Strategy for endpoint values
-    %       PadValue      - Value used by constant padding
-    %       RandomState   - Integer seed, shared stream, or empty
-    %       IsFitted      - Whether fit has completed
-    %       NumFeaturesIn - Number of spectral variables during fitting
-    %
-    %   See also IndexShift, GaussianBroadening, seedGlobalRandomState
+    %   See also IndexShift, GaussianBroadening, Augmenter
 
     properties (SetAccess = private)
         Shift = 0 % Maximum absolute random shift

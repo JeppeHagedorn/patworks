@@ -1,30 +1,33 @@
 classdef AddNoise < patworks.augmentation.Augmenter
-    %AddNoise - Add Gaussian, Poisson or exponential random noise to spectra
-    %   OBJ = AddNoise() creates Gaussian noise with zero scale.
+    %AddNoise - Add random noise to spectra
+    %   OBJ = patworks.augmentation.AddNoise(Scale=S) adds independent random
+    %   noise to every value of every spectrum each time it transforms. Use it
+    %   to create noisy copies of calibration spectra so the model tolerates
+    %   detector noise; use BaselineShift, SpectrumScale or ScatterShift for
+    %   offsets and scatter.
     %
-    %   OBJ = AddNoise(Distribution=D,Scale=S,RandomState=R) specifies
-    %   "gaussian", "poisson", or "exponential" noise and nonnegative scale.
-    %   Poisson noise uses each input intensity as its rate, then multiplies
-    %   the sampled counts by S. It therefore requires nonnegative inputs.
+    %   Options:
+    %       Scale        - noise size (default 0: nothing is added): SD for
+    %                      "gaussian", mean for "exponential", multiplier of the
+    %                      counts for "poisson"; in spectrum units
+    %       Distribution - "gaussian" (default), "poisson" (counts drawn with each
+    %                      value as rate, times Scale; needs nonnegative spectra)
+    %                      or "exponential"
+    %       RandomState  - integer seed for a reproducible stream (default []: the
+    %                      shared stream, see seedGlobalRandomState)
     %
-    %   R is an integer seed, a native RandomState handle, or empty for the
-    %   shared stream. Fitting an integer seed resets its stream; fitting a
-    %   handle reuses it. Transforms advance the stream, including at S=0.
+    %   Notes:
+    %       Exponential noise is positive (mean Scale), so it also raises the
+    %       baseline. Each transform draws new noise, also with Scale=0 (the
+    %       stream still advances). See Augmenter for use in pipelines.
     %
-    %   AddNoise functions:
-    %       fit            - Initialize or reuse the configured stream
-    %       transform      - Draw and add noise
-    %       fitTransform   - Fit and augment calibration spectra
-    %       getRandomState - Export the advancing stream's numeric state
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       noisy = fitTransform(patworks.augmentation.AddNoise(Scale=0.01, RandomState=1), cal);
+    %       patworks.plot.spectra(noisy);
     %
-    %   AddNoise properties:
-    %       Distribution  - Gaussian, Poisson, or exponential noise
-    %       Scale         - Nonnegative distribution scale
-    %       RandomState   - Integer seed, shared stream, or empty
-    %       IsFitted      - Whether fit has completed
-    %       NumFeaturesIn - Number of spectral variables during fitting
-    %
-    %   See also BaselineShift, SpectrumScale, seedGlobalRandomState
+    %   See also BaselineShift, SpectrumScale, Augmenter, seedGlobalRandomState
 
     properties (SetAccess = private)
         Distribution = "gaussian" % Gaussian, Poisson, or exponential noise

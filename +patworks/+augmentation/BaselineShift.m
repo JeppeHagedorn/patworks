@@ -1,24 +1,23 @@
 classdef BaselineShift < patworks.augmentation.Augmenter
-    %BaselineShift - Add one uniform baseline offset to each spectrum
-    %   OBJ = BaselineShift() creates a zero-scale baseline augmenter.
+    %BaselineShift - Add a random constant offset to each spectrum
+    %   OBJ = patworks.augmentation.BaselineShift(Scale=S) adds one offset,
+    %   drawn uniformly from [0,S), to all values of each spectrum, every time
+    %   it transforms. Use it to make a model tolerant of baseline offsets; use
+    %   ScatterShift for sloped or curved baselines and multiplicative scatter.
     %
-    %   OBJ = BaselineShift(Scale=S,RandomState=R) draws one offset from
-    %   [0,S) per row. R is an integer seed, native RandomState handle, or
-    %   empty for the shared stream. Each transform advances that stream.
+    %   Options:
+    %       Scale       - largest offset, in spectrum units (default 0: no change);
+    %                     offsets are never negative
+    %       RandomState - integer seed for a reproducible stream (default []: the
+    %                     shared stream, see seedGlobalRandomState)
     %
-    %   BaselineShift functions:
-    %       fit            - Initialize or reuse the configured stream
-    %       transform      - Draw and add rowwise offsets
-    %       fitTransform   - Fit and augment calibration spectra
-    %       getRandomState - Export the advancing stream's numeric state
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       shifted = fitTransform(patworks.augmentation.BaselineShift(Scale=0.2, RandomState=1), cal);
+    %       patworks.plot.spectra(shifted);
     %
-    %   BaselineShift properties:
-    %       Scale         - Nonnegative upper bound for the random offset
-    %       RandomState   - Integer seed, shared stream, or empty
-    %       IsFitted      - Whether fit has completed
-    %       NumFeaturesIn - Number of spectral variables during fitting
-    %
-    %   See also SpectrumScale, ScatterShift, seedGlobalRandomState
+    %   See also ScatterShift, SpectrumScale, AddNoise, Augmenter
 
     properties (SetAccess = private)
         Scale = 0 % Nonnegative upper bound for the random offset

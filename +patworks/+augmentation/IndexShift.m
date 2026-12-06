@@ -1,33 +1,35 @@
 classdef IndexShift < patworks.augmentation.Augmenter
-    %IndexShift - Shift spectra by random integer index offsets
-    %   OBJ = IndexShift() creates zero index shifts with linear padding.
+    %IndexShift - Shift each spectrum by a random whole number of variables
+    %   OBJ = patworks.augmentation.IndexShift(Shift=S) moves each spectrum by an
+    %   integer drawn from -S..S variables (positive moves the data towards
+    %   higher variable numbers) and fills the vacated end. New shifts are
+    %   drawn at every transform. Use it to make a model tolerant of small
+    %   axis shifts; use FractionalShift for shifts of a fraction of a variable.
     %
-    %   OBJ = IndexShift(Shift=S,PaddingMode=P,PadValue=V) draws one integer
-    %   per row from the inclusive interval [-S,S]. Positive shifts move data
-    %   right. P is "linear", "zeros", "constant", "wrap", "extend", or
-    %   "mirror". Constant mode replaces all values within 1e-10 of zero,
-    %   including original interior zeros, following the upstream behavior.
+    %   Options:
+    %       Shift       - largest shift, in variables (default 0)
+    %       PaddingMode - how the vacated end is filled: "linear" (default; line
+    %                     fitted to the end values), "zeros", "constant",
+    %                     "extend" (repeat the end value), "mirror" or "wrap"
+    %                     (circular)
+    %       PadValue    - value used by "constant" (default 0)
+    %       RandomState - integer seed for a reproducible stream (default []: the
+    %                     shared stream, see seedGlobalRandomState)
     %
-    %   OBJ = IndexShift(...,RandomState=R) uses an integer seed, native
-    %   RandomState handle, or shared stream when empty. Transforms advance it.
-    %   The source mirror rule fails for a sampled zero shift and for some
-    %   shifts as large as the spectrum; the same cases raise errors here.
+    %   Notes:
+    %       "constant" replaces every value within 1e-10 of zero, including zeros
+    %       inside the spectrum. "mirror" errors when a shift of zero is drawn
+    %       (patworks:augmentation:InvalidMirrorShift), which happens at
+    %       random with probability 1/(2S+1) per spectrum; prefer "extend".
+    %       The direction is the opposite of FractionalShift.
     %
-    %   IndexShift functions:
-    %       fit            - Initialize or reuse the configured stream
-    %       transform      - Draw shifts and apply endpoint padding
-    %       fitTransform   - Fit and augment calibration spectra
-    %       getRandomState - Export the advancing stream's numeric state
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       shifted = fitTransform(patworks.augmentation.IndexShift(Shift=3, RandomState=1), cal);
+    %       patworks.plot.spectra(shifted);
     %
-    %   IndexShift properties:
-    %       Shift         - Maximum absolute integer shift
-    %       PaddingMode   - Strategy for endpoint values
-    %       PadValue      - Value used by constant padding
-    %       RandomState   - Integer seed, shared stream, or empty
-    %       IsFitted      - Whether fit has completed
-    %       NumFeaturesIn - Number of spectral variables during fitting
-    %
-    %   See also FractionalShift, GaussianBroadening, seedGlobalRandomState
+    %   See also FractionalShift, GaussianBroadening, Augmenter
 
     properties (SetAccess = private)
         Shift = 0 % Maximum absolute integer shift

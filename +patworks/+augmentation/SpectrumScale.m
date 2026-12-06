@@ -1,24 +1,22 @@
 classdef SpectrumScale < patworks.augmentation.Augmenter
-    %SpectrumScale - Multiply each spectrum by a random uniform scale
-    %   OBJ = SpectrumScale() creates a zero-width scaling distribution.
+    %SpectrumScale - Multiply each spectrum by a random factor near one
+    %   OBJ = patworks.augmentation.SpectrumScale(Scale=S) multiplies every
+    %   spectrum by one factor drawn uniformly from [1-S,1+S), every time it
+    %   transforms. Use it to make a model tolerant of intensity or path-length
+    %   changes; use ScatterShift to add a baseline at the same time.
     %
-    %   OBJ = SpectrumScale(Scale=S,RandomState=R) draws one multiplier from
-    %   [1-S,1+S) per row. R is an integer seed, native RandomState handle,
-    %   or empty for the shared stream. Each transform advances the stream.
+    %   Options:
+    %       Scale       - half-width of the factor range (default 0: no change)
+    %       RandomState - integer seed for a reproducible stream (default []: the
+    %                     shared stream, see seedGlobalRandomState)
     %
-    %   SpectrumScale functions:
-    %       fit            - Initialize or reuse the configured stream
-    %       transform      - Draw and apply rowwise multipliers
-    %       fitTransform   - Fit and augment calibration spectra
-    %       getRandomState - Export the advancing stream's numeric state
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       scaled = fitTransform(patworks.augmentation.SpectrumScale(Scale=0.1, RandomState=1), cal);
+    %       patworks.plot.spectra(scaled);
     %
-    %   SpectrumScale properties:
-    %       Scale         - Nonnegative half-width around a multiplier of one
-    %       RandomState   - Integer seed, shared stream, or empty
-    %       IsFitted      - Whether fit has completed
-    %       NumFeaturesIn - Number of spectral variables during fitting
-    %
-    %   See also BaselineShift, ScatterShift, seedGlobalRandomState
+    %   See also ScatterShift, BaselineShift, AddNoise, Augmenter
 
     properties (SetAccess = private)
         Scale = 0 % Nonnegative half-width around a multiplier of one
