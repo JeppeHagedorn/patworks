@@ -60,6 +60,8 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
     %       WindowLength   - Half-width of each local spectral window
     %       NumComponents  - Local PLS component count
     %       Scale          - Whether local PLS uses sample-deviation scaling
+    %                        (default false, like PLS; true reproduces the
+    %                        upstream chemotools PDS)
     %       Storage        - Dense or packed-band coefficient storage
     %       SecondWindowLength   - Full width of the DW-PDS pooling window
     %       BackgroundCorrection - Whether local maps carry a background term
@@ -78,7 +80,7 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
     properties (SetAccess = private)
         WindowLength = 25 % Half-width of each local spectral window
         NumComponents = 2 % Local PLS component count
-        Scale = true % Whether local PLS uses sample-deviation scaling
+        Scale = false % Whether local PLS uses sample-deviation scaling
         Storage = "dense" % Dense or packed-band coefficient storage
         SecondWindowLength = 1 % Full width of the DW-PDS pooling window
         BackgroundCorrection = true % Whether local maps carry a background term
@@ -101,7 +103,7 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
                     mustBeFinite, mustBeInteger, mustBePositive} = 25
                 options.NumComponents (1,1) {mustBeNumeric, mustBeReal, ...
                     mustBeFinite, mustBeInteger, mustBePositive} = 2
-                options.Scale (1,1) {mustBeA(options.Scale, 'logical')} = true
+                options.Scale (1,1) {mustBeA(options.Scale, 'logical')} = false
                 options.Storage {mustBeTextScalar, ...
                     mustBeMember(options.Storage, ["dense", "band"])} = "dense"
                 options.SecondWindowLength (1,1) {mustBeNumeric, mustBeReal, ...
