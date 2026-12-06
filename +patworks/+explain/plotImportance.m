@@ -1,19 +1,42 @@
 function [fig,ax,data]=plotImportance(result,options)
-    %plotImportance - Display declared feature groups and explanation spread
-    %   [FIG,AX,DATA] = plotImportance(R) displays mean predictor-permutation
-    %   degradation with repeated-permutation standard deviations, or mean
-    %   absolute Shapley values with between-query standard deviations.
+    %plotImportance - Bar or line plot of permutation importance or Shapley values
+    %   [FIG, AX, DATA] = patworks.explain.plotImportance(R) plots the result
+    %   of permutationImportance (mean score change per group, with the SD over
+    %   repeats) or of permutationShapley (mean |Shapley value| per group, with
+    %   the SD over query rows). Use it to see which regions matter at a
+    %   glance; DATA holds the plotted numbers.
     %
-    %   plotImportance(R,SampleIndex=I) displays signed local Shapley values
-    %   and permutation-path deviations for query I. These bars describe
-    %   variability, not confidence intervals. DATA retains their meaning.
+    %   Inputs:
+    %       R - result of permutationImportance or permutationShapley
     %
-    %   plotImportance(...,XAxis=A) uses physical coordinates only when
-    %   every group is a singleton raw column. Otherwise group labels are
-    %   categorical. Continuous colors use Viridis; categories use tab10.
-    %   Axes can select existing axes and Visible controls new figures.
+    %   Options:
+    %       SampleIndex - Shapley only: plot the signed values of query row I,
+    %                     with the SD over permutation orders ([] = all rows)
+    %       XAxis       - one coordinate per original column (e.g. d.Axis);
+    %                     used only when every group is a single column, which
+    %                     then gives a line over the spectrum ([] = bars)
+    %       Title       - axes title ("" = describes the plotted quantity)
+    %       Axes        - existing axes to draw into ([] = new figure)
+    %       Visible     - "on" (default) or "off" for a new figure
     %
-    %   See also permutationImportance, permutationShapley
+    %   DATA (struct): Values, Variability, VariabilityKind, Mode ("global"
+    %   or "local"), XAxis, Groups, Labels, Provenance.
+    %
+    %   Notes:
+    %       Error bars show spread, not confidence intervals.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       edges = round(linspace(1, d.NumVariables + 1, 7));
+    %       bands = arrayfun(@(k) edges(k):edges(k+1)-1, 1:6, UniformOutput=false);
+    %       R = patworks.explain.permutationImportance(model, test.X, test.Y, Groups=bands, NumRepeats=5);
+    %       [fig, ax, data] = patworks.explain.plotImportance(R, Title="Beer: permutation importance", Visible="off");
+    %       disp(data.Values.'), close(fig);
+    %
+    %   See also patworks.explain.permutationImportance,
+    %   patworks.explain.permutationShapley, patworks.plot.importance
     arguments
         result (1,1) {mustBeA(result,'struct')}
         options.SampleIndex=[]

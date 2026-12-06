@@ -1,27 +1,65 @@
 function result=permutationImportance(model,X,y,options)
-    %permutationImportance - Measure prediction score degradation
-    %   R = permutationImportance(MODEL,X,Y) permutes each raw column of
-    %   held-out X, retaining the complete fitted preprocessing pipeline.
-    %   Positive importance means worse prediction after permutation.
+    %permutationImportance - How much a model's error grows when spectral regions are shuffled
+    %   R = patworks.explain.permutationImportance(MODEL, X, Y) shuffles each
+    %   variable (or each group of variables) of the held-out spectra X between
+    %   samples, predicts again with the complete fitted model and reports how
+    %   much the score worsens. A large positive value means the model relies
+    %   on that region; near zero means it does not. Use it on a test set to
+    %   see which regions a fitted model needs; use permutationShapley for why
+    %   one sample got its prediction, and patworks.plot.importance for the
+    %   fast PLS-specific VIP and selectivity ratio.
     %
-    %   R = permutationImportance(...,Groups=G,NumRepeats=B,Seed=S)
-    %   moves each cell's columns jointly, sharing row permutations across
-    %   groups. RowBlocks limits exchanges to rows within each block.
-    %   Groups can cover a subset; overlapping groups are rejected.
+    %   Inputs:
+    %       MODEL - fitted model or Pipeline, or a PredictionGateway
+    %       X, Y  - held-out raw spectra (numeric) and their responses (or
+    %               class labels with PredictionType="labels")
     %
-    %   Metric defaults to RMSE for numeric targets and accuracy for
-    %   PredictionType="labels", which retains original class labels.
-    %   Class scores need a compatible numeric target/loss, not accuracy.
-    %   Named metrics provide their direction;
-    %   callbacks require Direction="minimize" or "maximize". Callbacks
-    %   receive (truth,prediction), or a third SampleWeights argument.
-    %   StandardDeviation describes repeated permutations, not confidence.
-    %   MaxEvaluations budgets predicted rows and is checked before work.
+    %   Options:
+    %       Groups          - cell array of column-index vectors shuffled
+    %                         together, e.g. one per band; may cover part of
+    %                         the spectrum, no overlaps ([] = each column)
+    %       GroupNames      - one label per group ("group_1", ...)
+    %       NumRepeats      - shuffles per group (10)
+    %       Seed            - seed of the shuffles; the global stream is not
+    %                         changed (2300)
+    %       Metric          - "auto" (default: "rmse", or "accuracy" for
+    %                         labels), a patworks.metrics name, or @(y, yhat)
+    %       Direction       - "auto" (from the metric), "minimize" or
+    %                         "maximize"; required for a callback Metric
+    %       SampleWeights   - weights passed to the metric ([])
+    %       RowBlocks       - one block label per row; shuffles stay within a
+    %                         block, e.g. a batch ([] = one block)
+    %       PredictionType  - "numeric" (default) or "labels"
+    %       TargetIndex, ClassLabel, Metadata - choose the output and pass
+    %                         metadata, as in PredictionGateway
+    %       MaxEvaluations  - limit on predicted rows, checked before any work
+    %                         (100000)
     %
-    %   This perturbs predictors of a calibrated model. Response permutation
-    %   testing of a refitted workflow is a separate model-selection API.
+    %   Result (struct):
+    %       MeanImportance    - groups-by-1 mean score change (positive = worse)
+    %       StandardDeviation - spread over the repeats (not a confidence interval)
+    %       Importance        - groups-by-NumRepeats changes
+    %       BaselineScore, PermutedScores, Metric, Direction, Groups,
+    %       GroupNames, RowPermutations, Seed, Work, Provenance
     %
-    %   See also PredictionGateway, permutationShapley
+    %   Notes:
+    %       Correlated variables share importance: shuffling one wavelength
+    %       of a broad band changes little. Shuffle whole bands with Groups.
+    %       Guide: docs/EXPLAINABILITY.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       edges = round(linspace(1, d.NumVariables + 1, 9));
+    %       bands = arrayfun(@(k) edges(k):edges(k+1)-1, 1:8, UniformOutput=false);
+    %       R = patworks.explain.permutationImportance(model, test.X, test.Y, Groups=bands, NumRepeats=5);
+    %       disp(table(R.GroupNames, R.MeanImportance, R.StandardDeviation))
+    %       [fig, ~] = patworks.explain.plotImportance(R, Visible="off");
+    %       close(fig);
+    %
+    %   See also patworks.explain.plotImportance, patworks.explain.permutationShapley,
+    %   patworks.explain.PredictionGateway, patworks.plot.importance
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}

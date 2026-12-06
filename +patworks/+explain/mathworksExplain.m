@@ -1,28 +1,54 @@
 function result=mathworksExplain(model,X,background,options)
-    %mathworksExplain - Bridge predictResponse raw-pipeline predictions to MATLAB XAI
-    %   R = mathworksExplain(MODEL,X,BACKGROUND,Method="shapley") calls
-    %   the verified installed MathWorks SHAPLEY provider with a numeric
-    %   full-pipeline prediction function and explicit background/query data.
-    %   R.Explainer retains its public Shapley table, Intercept and method.
+    %mathworksExplain - Explain a prediction with MATLAB's shapley or lime explainers
+    %   R = patworks.explain.mathworksExplain(MODEL, X, BACKGROUND) calls the
+    %   MathWorks shapley explainer (Statistics and Machine Learning Toolbox)
+    %   with the complete fitted model as the prediction function, BACKGROUND
+    %   as reference data and X as query points. Method="lime" fits a local
+    %   linear surrogate for one query row instead. Use it to compare with
+    %   MATLAB's own SHAP or LIME; use permutationShapley for grouped spectra
+    %   and without the toolbox.
     %
-    %   R = mathworksExplain(...,Method="lime") explains one query row
-    %   with the verified MathWorks LIME provider. Its public SimpleModel
-    %   and observed SurrogateAbsoluteError remain explicit. Fitting an
-    %   explanatory surrogate never refits the predictive model.
+    %   Inputs:
+    %       MODEL      - fitted model or Pipeline, or a PredictionGateway
+    %       X          - query rows (at most 16; exactly 1 for "lime")
+    %       BACKGROUND - reference rows (at most 64); at most 32 columns
     %
-    %   These optional bridges require Statistics and Machine Learning
-    %   Toolbox. They preserve provider conventions and accept no Groups;
-    %   use permutationShapley for a native empirical grouped game.
-    %   TargetIndex/ClassLabel choose one numeric output, including model
-    %   class scores without assuming calibrated probabilities.
+    %   Options:
+    %       Method                 - "shapley" (default; interventional) or
+    %                                "lime" (linear surrogate)
+    %       MaxNumSubsets          - shapley: predictor subsets, at most 1024 (128)
+    %       NumSyntheticData       - lime: synthetic samples, at most 5000 (500)
+    %       NumImportantPredictors - lime: predictors in the surrogate
+    %                                ([] = min(10, columns))
+    %       Seed                   - seed of a temporary global stream, restored
+    %                                afterwards (2300)
+    %       TargetIndex, ClassLabel, Metadata - choose the output and pass
+    %                                metadata, as in PredictionGateway
+    %       MaxEvaluations         - limit on predicted rows; the provider may
+    %                                stop partway when reached (100000)
+    %       Groups                 - not supported; must be empty
     %
-    %   MaxEvaluations enforces a hard predicted-row budget at every
-    %   callback. Provider calls can exhaust it partway through execution.
-    %   Seed controls a temporary global stream restored on success/error.
-    %   Inputs are limited to 32 columns, 64 reference rows and 16 query
-    %   rows; LIME accepts one query. No pool, path or files are changed.
+    %   Result (struct):
+    %       Explainer              - the MathWorks shapley or lime object
+    %                                (ShapleyValues, SimpleModel, ...)
+    %       Prediction             - model prediction of the query rows
+    %       SurrogateAbsoluteError - lime: |surrogate - model| at the query
+    %       Backend, Method, Algorithm, Seed, Work, Provenance
     %
-    %   See also mathworksAvailable, PredictionGateway, permutationShapley
+    %   Notes:
+    %       Errors with patworks:explain:MissingMathWorks when the toolbox or
+    %       the MathWorks provider is unavailable or shadowed; check first
+    %       with mathworksAvailable. Guide: docs/EXPLAINABILITY.md.
+    %
+    %   Example:
+    %       % Requires: Statistics
+    %       rng(4); X = randn(60, 5); y = X*[1; 2; 0; 0; -1] + 0.1*randn(60, 1);
+    %       model = fit(patworks.regression.PLS(NumComponents=3), X, y);
+    %       R = patworks.explain.mathworksExplain(model, X(1:2, :), X(11:50, :));
+    %       disp(R.Explainer.ShapleyValues)
+    %
+    %   See also patworks.explain.mathworksAvailable,
+    %   patworks.explain.permutationShapley, patworks.explain.PredictionGateway
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}

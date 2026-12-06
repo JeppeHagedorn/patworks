@@ -1,31 +1,48 @@
 classdef PredictionGateway
-    %PredictionGateway - Select one numeric output of a fitted pipeline to explain
-    %   G = PredictionGateway(MODEL) retains a fitted value model or an
-    %   explicit function accepting raw sample rows. No fitting occurs.
-    %   G.predict(X) returns one finite, real numeric response per row.
+    %PredictionGateway - Choose the one model output (response or class score) to explain
+    %   G = patworks.explain.PredictionGateway(MODEL) wraps a fitted model or
+    %   pipeline (or a prediction function of raw spectra) so that
+    %   predict(G,X) returns one finite number per row: the response, or the
+    %   score of one class. Nothing is fitted. Pass G to permutationImportance,
+    %   permutationShapley, partialDependence, accumulatedLocalEffects or
+    %   mathworksExplain. Use it when the model has several responses or is a
+    %   classifier, or to fix Metadata once; for a single-response regression
+    %   you can pass the model to those functions directly.
     %
-    %   G = PredictionGateway(...,TargetIndex=K,Metadata=M) selects a
-    %   response and forwards static raw-space metadata through MODEL.
-    %   Multiple responses require an explicit TargetIndex. Metadata is
-    %   fixed context, not inferred or automatically sliced row metadata.
+    %   Inputs:
+    %       MODEL - fitted value model or full Pipeline (explain the complete
+    %               pipeline, not only its last step), or @(Xraw) function
+    %               returning one numeric column per row
     %
-    %   G = PredictionGateway(...,ClassLabel=C) selects an actual class
-    %   from the final estimator's Classes and second PREDICT output.
-    %   Fitted pipeline prefixes and their metadata are applied first.
-    %   Scores retain their model meaning; probabilities are not assumed.
-    %   An explicit function can instead supply a preselected numeric score.
-    %   Native PLSDA uses its signed binary margin or multiclass negative
-    %   centroid distance; ScoreDefinition records the exact convention.
+    %   Options:
+    %       TargetIndex    - response column to explain; required when the
+    %                        model predicts several responses ([])
+    %       ClassLabel     - class whose score to explain; required for a
+    %                        classifier unless PredictionType="labels" ([])
+    %       Metadata       - fixed metadata passed to the model, e.g. XAxis
+    %                        for axis-aware preprocessing (struct())
+    %       PredictionType - "numeric" (default) or "labels" (class labels,
+    %                        for permutationImportance with accuracy only)
     %
-    %   PredictionType="labels" retains original class labels for
-    %   classification permutation importance. Continuous explainers reject
-    %   this mode; class labels are never silently cast to response scores.
+    %   Properties: Model, TargetIndex, ClassLabel, PredictionType,
+    %   ScoreDefinition (what the explained number means), NumFeaturesIn,
+    %   Provenance, Metadata.
     %
-    %   Predictions preserve the caller's exact random stream and state.
-    %   The supplied prediction function must itself represent a fitted,
-    %   deterministic prediction procedure, without training side effects.
+    %   Notes:
+    %       Class scores keep the model's meaning and are not probabilities;
+    %       PLSDA uses its signed binary margin or the negative distance to the
+    %       class centroid (see ScoreDefinition). predict leaves the global
+    %       random stream unchanged. Guide: docs/EXPLAINABILITY.md.
     %
-    %   See also permutationImportance, permutationShapley
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       gateway = patworks.explain.PredictionGateway(model, Metadata=struct("XAxis", d.Axis, "XAxisUnits", d.AxisUnits));
+    %       yhat = predict(gateway, d.role("test").X);
+    %       disp(gateway.ScoreDefinition), disp(yhat(1:3).')
+    %
+    %   See also patworks.explain.permutationImportance,
+    %   patworks.explain.permutationShapley, patworks.explain.partialDependence
     properties (SetAccess=private)
         Model
         Metadata

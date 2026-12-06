@@ -1,22 +1,49 @@
 function result=accumulatedLocalEffects(model,X,options)
-    %accumulatedLocalEffects - Calculate one-dimensional binned local effects
-    %   R = accumulatedLocalEffects(MODEL,X,Feature=J) evaluates the fitted
-    %   model at each occupied bin's lower and upper raw-column coordinate.
-    %   Quantile edges use NumBins intervals with duplicate edges collapsed.
-    %   Effects are accumulated at bin midpoints and count-weight centered.
+    %accumulatedLocalEffects - Local effect of one variable on the prediction (ALE)
+    %   R = patworks.explain.accumulatedLocalEffects(MODEL, X, Feature=J) bins
+    %   variable J of the reference spectra X, measures within each bin how
+    %   much the prediction changes from the lower to the upper bin edge (for
+    %   the samples in that bin only), and accumulates these changes into a
+    %   curve centred on zero. Use it instead of partialDependence when
+    %   variables are correlated, as neighbouring wavelengths are: it only
+    %   evaluates spectra close to observed ones.
     %
-    %   R = accumulatedLocalEffects(...,Edges=E) supplies explicit edges
-    %   covering X. Empty bins have NaN Effects and Segment zero. Occupied
-    %   segments separated by empty bins are centered independently: their
-    %   relative levels across an unsupported gap are not estimated.
-    %   Constant features have a single zero effect and need no predictions.
+    %   Inputs:
+    %       MODEL - fitted model or Pipeline, or a PredictionGateway
+    %       X     - raw reference spectra (numeric)
     %
-    %   This is a discretized local-effect description of the fitted model,
-    %   not a causal effect or confidence interval. Singleton effects cannot
-    %   split a declared multichannel group. At most 128 bins are allowed.
-    %   MaxEvaluations budgets predicted rows before evaluation begins.
+    %   Options:
+    %       Feature        - column index J (1)
+    %       NumBins        - number of quantile bins, ties merged, at most 128 (10)
+    %       Edges          - increasing bin edges covering X(:,J) ([] = quantiles)
+    %       Groups         - declared multi-column groups; J may not lie in one
+    %       TargetIndex, ClassLabel, Metadata - choose the output and pass
+    %                        metadata, as in PredictionGateway
+    %       MaxEvaluations - limit on predicted rows (100000)
     %
-    %   See also partialDependence, PredictionGateway
+    %   Result (struct):
+    %       Effects          - centred accumulated effect at each bin centre
+    %                          (NaN for empty bins)
+    %       BinCenters, Edges, BinCounts, LocalDifferences
+    %       Segment, HasGaps - runs of occupied bins separated by empty ones
+    %       ConstantFeature, Feature, Method, Work, Provenance
+    %
+    %   Notes:
+    %       Runs of occupied bins separated by empty bins are centred
+    %       separately; their relative level is not estimated. The curve
+    %       describes the fitted model, not a causal effect, and has no
+    %       confidence interval. Guide: docs/EXPLAINABILITY.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       [~, j] = max(std(cal.X));
+    %       R = patworks.explain.accumulatedLocalEffects(model, cal.X, Feature=j, NumBins=8);
+    %       disp(table(R.BinCenters, R.BinCounts, R.Effects))
+    %
+    %   See also patworks.explain.partialDependence,
+    %   patworks.explain.PredictionGateway, patworks.explain.permutationImportance
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}

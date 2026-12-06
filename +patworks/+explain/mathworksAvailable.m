@@ -1,10 +1,17 @@
 function [available,reason]=mathworksAvailable(method)
-    %mathworksAvailable - Check an installed, unshadowed MATLAB XAI provider
-    %   [TF,REASON] = mathworksAvailable(METHOD) checks "shapley" or "lime"
-    %   in the active MATLAB release's Statistics responsible-AI folder.
-    %   No model is fitted, license acquired or search path changed.
+    %mathworksAvailable - Check whether MATLAB's shapley or lime explainer can be used
+    %   [TF, REASON] = patworks.explain.mathworksAvailable(METHOD) returns true
+    %   when Statistics and Machine Learning Toolbox is available and METHOD
+    %   ("shapley", the default, or "lime") resolves to the MathWorks file of
+    %   the running MATLAB, not to a function of the same name elsewhere on
+    %   the path. REASON explains a false result. Use it before
+    %   mathworksExplain; it fits nothing and changes nothing.
     %
-    %   See also mathworksExplain
+    %   Example:
+    %       [tf, reason] = patworks.explain.mathworksAvailable("shapley");
+    %       if tf, disp("shapley is available"), else, disp(reason), end
+    %
+    %   See also patworks.explain.mathworksExplain, patworks.explain.permutationShapley
     arguments
         method {mustBeTextScalar,mustBeMember(method,["shapley","lime"])}="shapley"
     end

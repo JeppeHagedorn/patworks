@@ -1,25 +1,60 @@
 function result=permutationShapley(model,X,background,options)
-    %permutationShapley - Estimate an empirical interventional group game
-    %   R = permutationShapley(MODEL,X,BACKGROUND) explains query rows X
-    %   relative to the mean prediction over explicit BACKGROUND.
-    %   Groups partition every raw feature; default groups are singletons.
-    %   Coalition replacements preserve columns within each declared group.
+    %permutationShapley - Shapley values: how each spectral region moves one prediction
+    %   R = patworks.explain.permutationShapley(MODEL, X, BACKGROUND) explains
+    %   each prediction for the rows of X as a sum of contributions of the
+    %   variable groups, relative to the mean prediction over the reference
+    %   spectra BACKGROUND: BaseValue + sum(Values, 2) equals Prediction. The
+    %   values are estimated by replacing groups in random orders. Use it to
+    %   see why one sample got its prediction; use permutationImportance for
+    %   what the model relies on over a whole test set.
     %
-    %   R = permutationShapley(...,Groups=G,NumPermutations=B,Seed=S)
-    %   averages marginal increments along B locally seeded group orders.
-    %   BaseValue+sum(Values,2) equals Prediction up to roundoff. Values
-    %   are signed, StandardDeviation describes sampled group orders.
+    %   Inputs:
+    %       MODEL      - fitted model or Pipeline, or a PredictionGateway
+    %       X          - raw spectra to explain (at most 32 rows)
+    %       BACKGROUND - reference spectra that define "absent" (at most 64
+    %                    rows); choose a relevant set, e.g. calibration samples
     %
-    %   This empirical interventional value function breaks dependence
-    %   between replaced and background groups. It is not conditional SHAP
-    %   and does not identify causal effects. Correlated spectra benefit
-    %   from scientifically justified groups and a relevant background.
+    %   Options:
+    %       Groups          - cell array of column-index vectors that together
+    %                         cover every column once, e.g. bands (at most 32;
+    %                         [] = each column, so only for few variables)
+    %       GroupNames      - one label per group ("group_1", ...)
+    %       NumPermutations - random group orders, at most 512 (64)
+    %       Seed            - seed of the orders; the global stream is not
+    %                         changed (2300)
+    %       TargetIndex, ClassLabel, Metadata - choose the output and pass
+    %                         metadata, as in PredictionGateway
+    %       MaxEvaluations  - limit on predicted rows (200000)
     %
-    %   Work is bounded to 32 groups, 64 background rows, 32 query rows
-    %   and 512 permutations. MaxEvaluations is a hard predicted-row budget.
-    %   Large spectra must be grouped explicitly; no silent subsampling.
+    %   Result (struct):
+    %       Values            - rows-by-groups signed contributions
+    %       BaseValue         - mean prediction over BACKGROUND
+    %       Prediction        - prediction of each row of X
+    %       StandardDeviation - spread over the random orders
+    %       MeanAbsoluteValue - groups-by-1 mean |Values|
+    %       Groups, GroupNames, GroupOrders, NumPermutations, Seed, Work,
+    %       Provenance
     %
-    %   See also PredictionGateway, permutationImportance
+    %   Notes:
+    %       Replaced groups take background values independently of the other
+    %       groups (interventional, not conditional SHAP), so values describe
+    %       the model, not causes. Group correlated variables. Spectra with
+    %       many variables must be grouped explicitly; nothing is subsampled.
+    %       Guide: docs/EXPLAINABILITY.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       edges = round(linspace(1, d.NumVariables + 1, 9));
+    %       bands = arrayfun(@(k) edges(k):edges(k+1)-1, 1:8, UniformOutput=false);
+    %       R = patworks.explain.permutationShapley(model, test.X(1:2, :), cal.X(1:20, :), Groups=bands, NumPermutations=8);
+    %       disp([R.BaseValue + sum(R.Values, 2), R.Prediction])
+    %       [fig, ~] = patworks.explain.plotImportance(R, SampleIndex=1, Visible="off");
+    %       close(fig);
+    %
+    %   See also patworks.explain.plotImportance, patworks.explain.permutationImportance,
+    %   patworks.explain.mathworksExplain, patworks.explain.PredictionGateway
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}

@@ -1,20 +1,50 @@
 function result=partialDependence(model,X,options)
-    %partialDependence - Evaluate raw-coordinate PDP and individual curves
-    %   R = partialDependence(MODEL,X,Feature=J) replaces raw column J
-    %   across reference rows X and evaluates the complete fitted pipeline.
-    %   R.ICE contains rows-by-grid predictions; PartialDependence averages
-    %   those rows. These are interventional, not causal effects.
+    %partialDependence - How the prediction changes as one variable is varied (PDP and ICE)
+    %   R = patworks.explain.partialDependence(MODEL, X, Feature=J) sets raw
+    %   variable J of every row of X to each value of a grid, predicts with
+    %   the complete fitted model and returns one curve per row (individual
+    %   conditional expectation, ICE) and their mean (partial dependence).
+    %   Use it to see the shape of the model's response to one variable; use
+    %   accumulatedLocalEffects when variables are strongly correlated, as
+    %   neighbouring wavelengths are, because the PDP then evaluates spectra
+    %   that never occur.
     %
-    %   R = partialDependence(...,Grid=V) supplies increasing distinct
-    %   coordinates. Otherwise NumGridPoints empirical quantiles are used,
-    %   collapsing ties. A constant feature gives one grid point. Declared
-    %   multichannel Groups cannot be split by a singleton intervention.
-    %   Up to 128 grid points and MaxEvaluations predicted rows are allowed.
+    %   Inputs:
+    %       MODEL - fitted model or Pipeline, or a PredictionGateway
+    %       X     - raw reference spectra (numeric)
     %
-    %   Metadata is static raw-space context. TargetIndex or ClassLabel
-    %   chooses a single output as described by PredictionGateway.
+    %   Options:
+    %       Feature        - column index J (1)
+    %       Grid           - increasing values of variable J, at most 128
+    %                        ([] = NumGridPoints quantiles of X(:,J))
+    %       NumGridPoints  - number of quantile grid points, ties merged (15)
+    %       Groups         - declared multi-column groups; J may not lie in one
+    %       TargetIndex, ClassLabel, Metadata - choose the output and pass
+    %                        metadata, as in PredictionGateway
+    %       MaxEvaluations - limit on predicted rows (100000)
     %
-    %   See also accumulatedLocalEffects, PredictionGateway
+    %   Result (struct):
+    %       Grid              - the values of variable J
+    %       PartialDependence - mean prediction at each grid value
+    %       ICE               - rows-by-grid predictions
+    %       Feature, ReferenceCount, Method, Work, Provenance
+    %
+    %   Notes:
+    %       The curves describe the fitted model under intervention, not causal
+    %       effects. Guide: docs/EXPLAINABILITY.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       [~, j] = max(std(cal.X));
+    %       R = patworks.explain.partialDependence(model, cal.X, Feature=j, NumGridPoints=10);
+    %       plot(R.Grid, R.ICE.', Color=[0.7 0.7 0.7]); hold on
+    %       plot(R.Grid, R.PartialDependence, LineWidth=2); hold off
+    %       close(gcf);
+    %
+    %   See also patworks.explain.accumulatedLocalEffects,
+    %   patworks.explain.PredictionGateway, patworks.explain.permutationImportance
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
