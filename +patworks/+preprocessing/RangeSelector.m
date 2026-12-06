@@ -1,17 +1,18 @@
 classdef RangeSelector < patworks.featureSelection.internal.Selector
     %RangeSelector - Keep one contiguous range of variables
     %   OBJ = patworks.preprocessing.RangeSelector(Start=A, End=B) keeps the
-    %   variables from A up to, but not including, B, and drops the rest.
-    %   RangeSelector() keeps the full spectrum. Use it inside a Pipeline to
-    %   cut the spectrum to the useful region; use IndexSelector for several
-    %   separate regions and SpectralData.window outside a pipeline.
+    %   variables between A and B and drops the rest. RangeSelector() keeps
+    %   the full spectrum. Use it inside a Pipeline to cut the spectrum to the
+    %   useful region; use IndexSelector for several separate regions and
+    %   SpectralData.window outside a pipeline.
     %
     %   Options:
     %       Start - first variable kept (default: the first variable)
-    %       End   - first variable not kept (default: keep through the last
-    %               variable). In index units a negative End counts from the
-    %               end (End=-1 stops before the last variable) and End = p+1
-    %               keeps the last one
+    %       End   - end of the range (default: keep through the last
+    %               variable). Axis values: End is kept (inclusive interval).
+    %               Indices: End is the first variable not kept; a negative
+    %               End counts from the end (End=-1 stops before the last
+    %               variable) and End = p+1 keeps the last one
     %       Units - how Start and End are read: "auto" (default) axis values
     %               when an axis is available, else variable indices; "index"
     %               1-based variable indices; "axis" axis values (error when
@@ -26,12 +27,15 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     %   A SpectralData input gives a SpectralData on the kept axis values.
     %
     %   Notes:
-    %       End is exclusive, as in Python slicing. Axis values map to the
-    %       nearest variables, so an End beyond the axis still drops the last
-    %       variable; leave End out to keep it. Code written for the old
-    %       default (End=-1, dropping the last variable) now keeps it.
-    %       On SpectralData, positions are axis values; pass Units="index"
-    %       to give variable indices.
+    %       Axis values select every variable whose axis value lies in
+    %       [min(A,B), max(A,B)], as SpectralData.window does; ascending and
+    %       descending (wavenumber) axes give the same variables. A value
+    %       more than half a step outside the axis raises
+    %       patworks:preprocessing:OutsideAxis.
+    %       Indices keep the exclusive End of Python slicing. Code written
+    %       for the old default (End=-1, dropping the last variable) now
+    %       keeps it. On SpectralData, positions are axis values; pass
+    %       Units="index" to give variable indices.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -90,10 +94,16 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
                 obj.Units, obj.XAxis, metadata, count, "patworks:selection:InvalidAxis", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
+            if useAxis
+                kept = patworks.preprocessing.internal.axisInterval( ...
+                    coordinates, obj.Start, obj.End, "patworks:selection:InvalidRange");
+                mask = false(1,count);
+                mask(kept) = true;
+                obj = obj.setMask(mask);
+                return
+            end
             if isempty(obj.Start)
                 first = 1;
-            elseif useAxis
-                [~,first] = min(abs(coordinates-obj.Start));
             else
                 if obj.Start < 1 || fix(obj.Start) ~= obj.Start
                     error('patworks:selection:InvalidRange', ...
@@ -103,8 +113,6 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
             end
             if isempty(obj.End)
                 last = count+1;
-            elseif useAxis
-                [~,last] = min(abs(coordinates-obj.End));
             else
                 if fix(obj.End) ~= obj.End
                     error('patworks:selection:InvalidRange', ...

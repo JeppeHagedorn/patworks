@@ -17,9 +17,10 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             expected = fitTransform(withAxis, d.X);
             testCase.verifyClass(out, 'patworks.SpectralData');
             testCase.verifyEqual(out.X, expected);
-            testCase.verifyEqual(out.X, d.X(:, 6:12));
-            testCase.verifyEqual(out.Axis, d.Axis(6:12));
-            testCase.verifyEqual(getSupport(fitted, Indices=true), 6:12);
+            % Axis values: inclusive interval [1050, 1120] nm.
+            testCase.verifyEqual(out.X, d.X(:, 6:13));
+            testCase.verifyEqual(out.Axis, d.Axis(6:13));
+            testCase.verifyEqual(getSupport(fitted, Indices=true), 6:13);
             testCase.verifyEqual(fitted.FittedAxis, d.Axis);
             testCase.verifyEmpty(fitted.XAxis);
         end
@@ -46,7 +47,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             startOnly = fit(patworks.preprocessing.RangeSelector(Start=1150), d);
             testCase.verifyEqual(getSupport(startOnly, Indices=true), 16:p);
             endOnly = fit(patworks.preprocessing.RangeSelector(End=1030), d);
-            testCase.verifyEqual(getSupport(endOnly, Indices=true), 1:3);
+            testCase.verifyEqual(getSupport(endOnly, Indices=true), 1:4);
         end
 
         function rangeRefitReadsTheNewAxis(testCase)
@@ -55,8 +56,8 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             fittedA = fit(template, d);
             shifted = patworks.SpectralData(d.X, Axis=d.Axis + 20);
             fittedB = fit(fittedA, shifted);
-            testCase.verifyEqual(getSupport(fittedA, Indices=true), 6:12);
-            testCase.verifyEqual(getSupport(fittedB, Indices=true), 4:10);
+            testCase.verifyEqual(getSupport(fittedA, Indices=true), 6:13);
+            testCase.verifyEqual(getSupport(fittedB, Indices=true), 4:11);
             testCase.verifyEqual(fittedB.FittedAxis, shifted.Axis);
             testCase.verifyFalse(template.IsFitted);
         end
@@ -66,9 +67,9 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             step = patworks.preprocessing.RangeSelector(Start=1050, End=1120);
             fitted = fit(step, d.X, [], Metadata=struct('XAxis', d.Axis));
             metadata = transformMetadata(fitted, struct());
-            testCase.verifyEqual(getSupport(fitted, Indices=true), 6:12);
-            testCase.verifyEqual(metadata.XAxis, d.Axis(6:12));
-            testCase.verifyEqual(transform(fitted, d.X), d.X(:, 6:12));
+            testCase.verifyEqual(getSupport(fitted, Indices=true), 6:13);
+            testCase.verifyEqual(metadata.XAxis, d.Axis(6:13));
+            testCase.verifyEqual(transform(fitted, d.X), d.X(:, 6:13));
         end
 
         function rangeInAPipelineReadsTheRoutedAxis(testCase)
@@ -76,8 +77,8 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             pipe = patworks.Pipeline({patworks.preprocessing.SNV(), ...
                 patworks.preprocessing.RangeSelector(Start=1050, End=1120)});
             out = fitTransform(pipe, d);
-            testCase.verifyEqual(out.Axis, d.Axis(6:12));
-            testCase.verifySize(out.X, [d.NumSamples 7]);
+            testCase.verifyEqual(out.Axis, d.Axis(6:13));
+            testCase.verifySize(out.X, [d.NumSamples 8]);
         end
 
         function rangeAutoFallsBackToIndicesWithoutAMatchingAxis(testCase)
@@ -145,9 +146,9 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             withAxis = patworks.preprocessing.BandNormalizer(Start=1040, End=1100, ...
                 XAxis=d.Axis, Aggregation="area");
             expected = fitTransform(withAxis, d.X);
-            testCase.verifyEqual(fitted.Indices, 5:10);
+            testCase.verifyEqual(fitted.Indices, 5:11);
             testCase.verifyEqual(out.X, expected, AbsTol=1e-14);
-            bandArea = trapz(d.Axis(5:10), d.X(:, 5:10), 2);
+            bandArea = trapz(d.Axis(5:11), d.X(:, 5:11), 2);
             testCase.verifyEqual(out.X, d.X ./ bandArea, AbsTol=1e-12);
         end
 
@@ -202,8 +203,8 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             withAxis = patworks.preprocessing.ReferenceBaseline(Reference=background, ...
                 ScaleReference=true, Start=1050, End=1150, XAxis=d.Axis);
             expected = fitTransform(withAxis, d.X);
-            testCase.verifyEqual(fitted.ScalingIndices, 6:15);
-            testCase.verifyEqual(fitted.ScalingAxis, d.Axis(6:15));
+            testCase.verifyEqual(fitted.ScalingIndices, 6:16);
+            testCase.verifyEqual(fitted.ScalingAxis, d.Axis(6:16));
             testCase.verifyEqual(out.X, expected, AbsTol=1e-13);
         end
 

@@ -28,17 +28,21 @@ classdef NormalizationReportTest < matlab.unittest.TestCase
             [r,Y] = patworks.preprocessing.normalizationReport(f,X, ...
                 ScanIDs=["A","B","C","D"],AbsDivisorLimits=[1e-8 Inf]);
             t.verifyEqual(r.Scans.ScanID,["A";"B";"C";"D"]);
-            t.verifyEqual(r.Scans.Divisor,[5;1e-12;0;NaN]);
+            % A zero peak gets a unit divisor (flagged), not Inf/NaN output.
+            t.verifyEqual(r.Scans.Divisor,[5;1e-12;1;NaN]);
+            t.verifyEqual(r.Scans.RawDivisor(1:3),[5;1e-12;0]);
             t.verifyEqual(r.Scans.NeedsReview,[false;true;true;true]);
             t.verifyEqual(r.Scans.BandSet,[1;1;1;0]);
             t.verifyEqual(r.BandSets.Indices{1},2);
-            t.verifyTrue(contains(r.Scans.Reason(3),"nonfinite normalized output"));
+            t.verifyEqual(r.Scans.Action(3),"use unit divisor");
+            t.verifyTrue(contains(r.Scans.Reason(3),"zero"));
+            t.verifyEqual(Y(3,:),X(3,:));
             t.verifyEqual(r.Scans.Action(4),"reject");
             t.verifyTrue(all(isnan(Y(4,:))));
         end
         function baselineCorrectedBandReportsMeasuredAndAppliedDivisors(t)
             axis = [10 12 16 24]; X = [1 5 1 9; 1 2 4 8];
-            f = fit(patworks.preprocessing.BandNormalizer(XAxis=axis,Start=10,End=24, ...
+            f = fit(patworks.preprocessing.BandNormalizer(XAxis=axis,Start=10,End=16, ...
                 Aggregation="area",BaselineCorrection=true),X);
             meta = struct('XAxis',axis,'XAxisUnits',"nm",'FeatureNames',["a","b","c","d"]);
             [r,Y] = patworks.preprocessing.normalizationReport(f,X,Metadata=meta);

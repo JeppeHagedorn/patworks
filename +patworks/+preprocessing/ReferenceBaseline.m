@@ -10,10 +10,11 @@ classdef ReferenceBaseline < patworks.Transformer
     %   Options:
     %       Reference      - 1-by-p reference spectrum (default none: no change)
     %       ScaleReference - fit a factor per spectrum (default false)
-    %       Start, End     - region for the factor; End is exclusive (defaults:
-    %                        the first variable through the last variable).
-    %                        End=-1 also means through the last variable; axis
-    %                        values map to the nearest variables
+    %       Start, End     - region for the factor (defaults: the first
+    %                        variable through the last variable). Axis values:
+    %                        every variable in [min(A,B), max(A,B)], End
+    %                        included. Indices: End is exclusive, End=-1 means
+    %                        through the last variable
     %       Units          - how Start and End are read: "auto" (default) axis
     %                        values when an axis is available, else 1-based
     %                        variable indices; "index" indices; "axis" axis
@@ -31,7 +32,11 @@ classdef ReferenceBaseline < patworks.Transformer
     %   Notes:
     %       On SpectralData, Start and End are axis values; pass Units="index"
     %       to give variable indices. The axis is read only with
-    %       ScaleReference=true.
+    %       ScaleReference=true. An axis value more than half a step outside
+    %       the axis raises patworks:preprocessing:OutsideAxis (End=-1 is an
+    %       axis value there, not "the last variable"). A reference that is
+    %       zero up to round-off over the region raises
+    %       patworks:baseline:ZeroReferenceNorm.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -106,11 +111,18 @@ classdef ReferenceBaseline < patworks.Transformer
                     obj.Units, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
                     [obj.Start(:); obj.End(:)]);
                 obj.FittedAxis = coordinates;
-                [first, last] = resolveScalingInterval(obj.Start, obj.End, ...
-                    coordinates, useAxis, nFeatures);
-                obj.StartIndex = first;
-                obj.EndIndex = last;
-                obj.ScalingIndices = first:min(last - 1, nFeatures);
+                if useAxis
+                    % Inclusive value interval, either order, either axis direction.
+                    obj.ScalingIndices = patworks.preprocessing.internal.axisInterval( ...
+                        coordinates, obj.Start, obj.End, "patworks:baseline:InvalidInterval");
+                    obj.StartIndex = obj.ScalingIndices(1);
+                    obj.EndIndex = obj.ScalingIndices(end) + 1;
+                else
+                    [first, last] = resolveScalingInterval(obj.Start, obj.End, nFeatures);
+                    obj.StartIndex = first;
+                    obj.EndIndex = last;
+                    obj.ScalingIndices = first:min(last - 1, nFeatures);
+                end
                 if ~isempty(coordinates)
                     obj.ScalingAxis = coordinates(obj.ScalingIndices);
                 end
@@ -128,7 +140,8 @@ classdef ReferenceBaseline < patworks.Transformer
             end
             referenceCut = obj.Reference(obj.ScalingIndices);
             denominator = referenceCut * referenceCut.';
-            if abs(denominator) <= 1e-8
+            % Zero up to round-off relative to the reference's own scale.
+            if sqrt(denominator) <= numel(referenceCut) * eps(max(abs(obj.Reference)))
                 error('patworks:baseline:ZeroReferenceNorm', ...
                     'Reference has zero or near-zero norm in the scaling interval.');
             end
@@ -138,13 +151,11 @@ classdef ReferenceBaseline < patworks.Transformer
     end
 end
 
-function [first, last] = resolveScalingInterval(startVal, endVal, coordinates, useAxis, nFeatures)
-    % Omitted limits mean the first variable and (exclusive) one past the
-    % last variable in any units; End=-1 keeps its "through the last" meaning.
+function [first, last] = resolveScalingInterval(startVal, endVal, nFeatures)
+    % Index units. Omitted limits mean the first variable and (exclusive)
+    % one past the last variable; End=-1 also means through the last.
     if isempty(startVal)
         first = 1;
-    elseif useAxis
-        [~, first] = min(abs(coordinates - startVal));
     else
         if startVal < 1 || fix(startVal) ~= startVal
             error('patworks:baseline:InvalidInterval', ...
@@ -154,8 +165,6 @@ function [first, last] = resolveScalingInterval(startVal, endVal, coordinates, u
     end
     if isempty(endVal) || endVal == -1
         last = nFeatures + 1;
-    elseif useAxis
-        [~, last] = min(abs(coordinates - endVal));
     else
         if fix(endVal) ~= endVal
             error('patworks:baseline:InvalidInterval', ...

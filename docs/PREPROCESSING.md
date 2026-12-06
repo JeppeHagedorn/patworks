@@ -226,10 +226,6 @@ T = array2table(features, 'VariableNames', fitted.OutputNames);
 - A zero divisor in the column scalers becomes one (the variable is left
   unscaled); `UnitScaleMask` records where. Fitted `CenterValues` and `Scale`
   are exposed, and `inverseTransform` restores column units.
-- `RangeSelector` keeps `[Start, End)`: the end is exclusive.
-  `SpectralData.window(low, high)` includes both ends. `RangeSelector()`
-  without `End` keeps the full spectrum (earlier versions dropped the last
-  variable; pass `End=-1` with index positions for the old result).
 - Steps that take spectral positions (`RangeSelector`, `PeakNormalizer`,
   `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline`) read them as
   **axis values** when an axis is available: their `XAxis` option, or the
@@ -238,7 +234,31 @@ T = array2table(features, 'VariableNames', fitted.OutputNames);
   `Units="index"` to give indices on `SpectralData`, or `Units="axis"` to
   require an axis (error `patworks:preprocessing:NoAxis`). Omitted positions
   always mean the documented variables (e.g. the first one), never an axis
-  value. Axis values map to the nearest variable.
+  value.
+- **The rule for `Start` and `End`.**
+
+  | Units | Which variables | Notes |
+  | --- | --- | --- |
+  | Axis values | every variable whose axis value lies in `[min(Start,End), max(Start,End)]` — both ends included | the same in every step and in `SpectralData.window(low, high)`; ascending and descending (wavenumber) axes select the same variables; the order of `Start` and `End` does not matter |
+  | Indices | as before: `RangeSelector`, `BandNormalizer` and `ReferenceBaseline` stop before `End` (Python slicing; `RangeSelector` counts a negative `End` from the end, `BandNormalizer` `End=-1` stops before the last variable, `ReferenceBaseline` `End=-1` runs through the last); `ConstantBaseline` includes `End` | kept unchanged so explicit index code gives the same result |
+
+  A position (`Start`, `End`, `Point`) in axis units must lie on the axis, at
+  most half an axis step beyond its first or last value; further out it raises
+  `patworks:preprocessing:OutsideAxis` instead of being moved to the nearest
+  end. This catches index-style code (`PeakNormalizer(Point=300)` on a
+  400–2250 nm axis). A `Point` maps to the nearest variable. An axis interval
+  that contains no variable is an error. `BandNormalizer(Aggregation="area")`
+  integrates over increasing axis values, so a descending axis gives a
+  positive area. `RangeSelector()` without `End` keeps the full spectrum
+  (earlier versions dropped the last variable; pass `End=-1` with index
+  positions for the old result).
+- `PeakNormalizer` and `BandNormalizer` leave a spectrum unscaled (with a
+  warning, `patworks:scale:ZeroPeakFactor` / `ZeroBandFactor`) only when its
+  divisor is zero up to round-off relative to that spectrum,
+  `|f| <= p*eps(max|x|)` (times the band width for areas). Data on any scale,
+  such as derivative spectra around 1e-5, are normalized as given.
+  `ReferenceBaseline(ScaleReference=true)` uses the same relative test on
+  the reference.
 
   ```matlab
   d = patworks.datasets.load("beer");

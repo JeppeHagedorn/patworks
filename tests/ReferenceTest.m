@@ -42,7 +42,8 @@ classdef ReferenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(referenceCase.sourceCommit, ...
                 'd6e26c5bd5e652722e74d242021f8b327de34599');
             constructor = str2func(referenceCase.matlabClass);
-            optionArguments = namedargs2cell(referenceCase.options);
+            options = chemotoolsPositions(referenceCase.matlabClass, referenceCase.options);
+            optionArguments = namedargs2cell(options);
             template = constructor(optionArguments{:});
             [actualTrain, fitted] = template.fitTransform(referenceCase.Xtrain, ...
                 referenceCase.trainResponse,Metadata=referenceCase.matlabMetadata);
@@ -56,4 +57,24 @@ classdef ReferenceTest < matlab.unittest.TestCase
             testCase.verifyFalse(template.IsFitted);
         end
     end
+end
+
+function options = chemotoolsPositions(className, options)
+    % chemotools maps axis positions to the nearest variable and then applies
+    % its index rules. PATworks reads axis positions as an inclusive value
+    % interval (and rejects positions off the axis), so the parity cases pass
+    % the nearest variables as indices; the fixture numbers are unchanged.
+    steps = "patworks.preprocessing." + ["RangeSelector", "BandNormalizer", ...
+        "PeakNormalizer", "ConstantBaseline", "ReferenceBaseline"];
+    if ~any(string(className) == steps) || ~isfield(options, 'XAxis')
+        return
+    end
+    coordinates = reshape(double(options.XAxis), 1, []);
+    for field = ["Start", "End", "Point"]
+        if isfield(options, field) && ~isempty(options.(field))
+            [~, nearest] = min(abs(coordinates - options.(field)));
+            options.(field) = nearest;
+        end
+    end
+    options.Units = "index";
 end

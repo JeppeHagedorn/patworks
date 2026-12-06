@@ -7,11 +7,12 @@ classdef BandNormalizer < patworks.Transformer
     %   point and VectorNormalizer or SNV when there is no such band.
     %
     %   Options:
-    %       Start, End         - band limits; End is exclusive. Defaults: the
-    %                            whole spectrum (first through last variable).
-    %                            In index units End=-1 stops before the last
-    %                            variable (as in RangeSelector); axis values
-    %                            map to the nearest variables
+    %       Start, End         - band limits. Defaults: the whole spectrum
+    %                            (first through last variable). Axis values:
+    %                            every variable in [min(A,B), max(A,B)], End
+    %                            included, either axis direction. Indices:
+    %                            End is exclusive and End=-1 stops before the
+    %                            last variable (as in RangeSelector)
     %       Units              - how Start and End are read: "auto" (default)
     %                            axis values when an axis is available, else
     %                            1-based variable indices; "index" indices;
@@ -32,8 +33,13 @@ classdef BandNormalizer < patworks.Transformer
     %   Notes:
     %       On SpectralData, Start and End are axis values; pass Units="index"
     %       to give variable indices.
-    %       A band factor of (almost) zero leaves that spectrum unscaled, with a
-    %       warning.
+    %       A band factor that is zero up to round-off relative to the
+    %       spectrum (|f| <= p*eps(max|x|), times the band width for areas)
+    %       leaves that spectrum unscaled, with a warning; small but genuine
+    %       factors (e.g. derivative spectra around 1e-5) are used as they are.
+    %       Areas are integrated over increasing axis values, so a descending
+    %       axis does not flip the sign. An axis value more than half a step
+    %       outside the axis raises patworks:preprocessing:OutsideAxis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -90,14 +96,22 @@ classdef BandNormalizer < patworks.Transformer
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
                 obj.Units, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize", ...
                 [obj.Start(:); obj.End(:)]);
-            [obj.StartIndex, obj.EndIndex] = resolveBandBounds( ...
-                obj.Start, obj.End, coordinates, useAxis, nFeatures);
             obj.FittedAxis = coordinates;
             if obj.Aggregation == "area" && isempty(coordinates)
                 error('patworks:scale:AreaRequiresAxis', ...
                     'Area aggregation needs an axis: give XAxis or fit on SpectralData.');
             end
-            obj.Indices = obj.StartIndex:min(nFeatures, obj.EndIndex - 1);
+            if useAxis
+                % Inclusive value interval, either order, either axis direction.
+                obj.Indices = patworks.preprocessing.internal.axisInterval( ...
+                    coordinates, obj.Start, obj.End, "patworks:scale:InvalidBand");
+                obj.StartIndex = obj.Indices(1);
+                obj.EndIndex = obj.Indices(end) + 1;
+            else
+                [obj.StartIndex, obj.EndIndex] = resolveBandBounds( ...
+                    obj.Start, obj.End, nFeatures);
+                obj.Indices = obj.StartIndex:min(nFeatures, obj.EndIndex - 1);
+            end
         end
 
         function Y = transformCore(obj, X)
@@ -134,13 +148,20 @@ classdef BandNormalizer < patworks.Transformer
                 band = band - (band(:, 1) + (band(:, end) - band(:, 1)) .* fraction);
             end
 
+            span = 1;
             if obj.Aggregation == "mean"
                 factor = mean(band, 2);
             else
                 factor = trapz(coordinates, band, 2);
+                if numel(coordinates) > 1
+                    % A descending (wavenumber) axis gives a negative trapz:
+                    % integrate over increasing axis values instead.
+                    span = coordinates(end) - coordinates(1);
+                    factor = factor * sign(span);
+                end
             end
 
-            zero = abs(factor) <= 1e-8;
+            zero = patworks.preprocessing.internal.nearZeroFactor(factor, X, span);
             raw = factor;
             if any(zero) && nargout < 2
                 warning('patworks:scale:ZeroBandFactor', ...
@@ -157,13 +178,11 @@ classdef BandNormalizer < patworks.Transformer
     end
 end
 
-function [startIdx, endIdx] = resolveBandBounds(startVal, endVal, coordinates, useAxis, nFeatures)
-    % Defaults (empty) mean the whole spectrum in any units, so a default
-    % is never read as an axis value. endIdx is exclusive.
+function [startIdx, endIdx] = resolveBandBounds(startVal, endVal, nFeatures)
+    % Index units. Defaults (empty) mean the whole spectrum. endIdx is
+    % exclusive; End=-1 stops before the last variable.
     if isempty(startVal)
         startIdx = 1;
-    elseif useAxis
-        [~, startIdx] = min(abs(coordinates - startVal));
     else
         if startVal < 1 || fix(startVal) ~= startVal
             error('patworks:scale:InvalidBand', ...
@@ -173,12 +192,6 @@ function [startIdx, endIdx] = resolveBandBounds(startVal, endVal, coordinates, u
     end
     if isempty(endVal)
         endIdx = nFeatures + 1;
-    elseif useAxis
-        [~, endIdx] = min(abs(coordinates - endVal));
-        if startIdx >= endIdx
-            error('patworks:scale:InvalidBand', ...
-                'The mapped start must precede the mapped end.');
-        end
     elseif endVal == -1
         endIdx = nFeatures;
     else

@@ -8,8 +8,9 @@ classdef ConstantBaseline < patworks.Transformer
     %
     %   Options:
     %       Start, End - region limits, both included (defaults: the first and
-    %                    the second variable); axis values map to the nearest
-    %                    variables. Give both when they are axis values
+    %                    the second variable). Axis values select every
+    %                    variable in [min(A,B), max(A,B)], either axis
+    %                    direction; give both when they are axis values
     %       Units      - how Start and End are read: "auto" (default) axis
     %                    values when an axis is available, else 1-based
     %                    variable indices; "index" indices; "axis" axis values
@@ -25,7 +26,8 @@ classdef ConstantBaseline < patworks.Transformer
     %
     %   Notes:
     %       On SpectralData, Start and End are axis values; pass Units="index"
-    %       to give variable indices.
+    %       to give variable indices. An axis value more than half a step
+    %       outside the axis raises patworks:preprocessing:OutsideAxis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -73,8 +75,23 @@ classdef ConstantBaseline < patworks.Transformer
                 obj.Units, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
-            first = resolveLimit(obj.Start, 1, coordinates, useAxis);
-            last = resolveLimit(obj.End, 2, coordinates, useAxis);
+            if useAxis
+                % Inclusive value interval, either order, either axis
+                % direction; an omitted limit is the first or second variable.
+                startValue = obj.Start;
+                if isempty(startValue)
+                    startValue = coordinates(1);
+                end
+                endValue = obj.End;
+                if isempty(endValue)
+                    endValue = coordinates(min(2, nFeatures));
+                end
+                obj.Indices = patworks.preprocessing.internal.axisInterval( ...
+                    coordinates, startValue, endValue, "patworks:baseline:InvalidInterval");
+                return
+            end
+            first = resolveLimit(obj.Start, 1);
+            last = resolveLimit(obj.End, 2);
             if first > last || last > nFeatures
                 error('patworks:baseline:InvalidInterval', ...
                     'The baseline interval must be ordered and within the spectrum.');
@@ -88,12 +105,10 @@ classdef ConstantBaseline < patworks.Transformer
     end
 end
 
-function index = resolveLimit(value, defaultIndex, coordinates, useAxis)
-    % An omitted limit is a variable index in any units, never an axis value.
+function index = resolveLimit(value, defaultIndex)
+    % Index units; an omitted limit is a variable index.
     if isempty(value)
         index = defaultIndex;
-    elseif useAxis
-        [~, index] = min(abs(coordinates - value));
     else
         if value < 1 || fix(value) ~= value
             error('patworks:baseline:InvalidInterval', ...

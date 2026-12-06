@@ -197,16 +197,17 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
             testCase.verifyEqual(Y, zeros(2, 4), AbsTol=1e-12);
         end
 
-        function scalingCoordinatesExcludeTheResolvedEnd(testCase)
+        function scalingAxisIntervalKeepsValuesInside(testCase)
+            % Axis values select every variable in [17, 32]: 20 and 30.
             template = patworks.preprocessing.ReferenceBaseline( ...
                 Reference=ones(1, 4), ScaleReference=true, ...
                 Start=17, End=32, XAxis=[10 20 30 40]);
 
             [Y, fitted] = template.fitTransform([9 2 8 7]);
 
-            testCase.verifyEqual(fitted.ScalingIndices, 2);
-            testCase.verifyEqual(fitted.ScalingAxis, 20);
-            testCase.verifyEqual(Y, [7 0 6 5], AbsTol=1e-12);
+            testCase.verifyEqual(fitted.ScalingIndices, [2 3]);
+            testCase.verifyEqual(fitted.ScalingAxis, [20 30]);
+            testCase.verifyEqual(Y, [4 -3 3 2], AbsTol=1e-12);
         end
 
         function explicitZeroStartIsACoordinate(testCase)
@@ -235,7 +236,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
         function scalingSupportsDescendingAxis(testCase)
             template = patworks.preprocessing.ReferenceBaseline( ...
                 Reference=ones(1, 4), ScaleReference=true, ...
-                Start=30, End=10, XAxis=[40 30 20 10]);
+                Start=30, End=20, XAxis=[40 30 20 10]);
 
             [Y, fitted] = template.fitTransform([9 2 2 7]);
 

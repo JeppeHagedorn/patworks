@@ -7,7 +7,8 @@ classdef PeakNormalizer < patworks.Transformer
     %
     %   Options:
     %       Point - the point (default: the first variable); an axis value
-    %               maps to the nearest variable
+    %               maps to the nearest variable and must lie on the axis
+    %               (within half a step of its ends)
     %       Units - how Point is read: "auto" (default) an axis value when an
     %               axis is available, else a 1-based variable index; "index"
     %               a variable index; "axis" an axis value (error when there
@@ -22,7 +23,12 @@ classdef PeakNormalizer < patworks.Transformer
     %
     %   Notes:
     %       On SpectralData, Point is an axis value; pass Units="index" to
-    %       give a variable index.
+    %       give a variable index. An axis value outside the axis raises
+    %       patworks:preprocessing:OutsideAxis (index-style code such as
+    %       Point=300 on a 400-2250 nm axis is caught, not clamped).
+    %       A value at Point that is zero up to round-off relative to the
+    %       spectrum (|x_P| <= p*eps(max|x|)) leaves that spectrum unscaled,
+    %       with warning patworks:scale:ZeroPeakFactor, instead of Inf/NaN.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -69,7 +75,8 @@ classdef PeakNormalizer < patworks.Transformer
             if isempty(obj.Point)
                 obj.PointIndex = 1;
             elseif useAxis
-                [~, obj.PointIndex] = min(abs(coordinates - obj.Point));
+                obj.PointIndex = patworks.preprocessing.internal.axisPoint( ...
+                    coordinates, obj.Point, "Point");
             else
                 if obj.Point < 1 || fix(obj.Point) ~= obj.Point || obj.Point > nFeatures
                     error('patworks:scale:PointOutOfRange', ...
@@ -86,10 +93,19 @@ classdef PeakNormalizer < patworks.Transformer
 
     methods (Hidden)
         function [Y, d] = normalizeRows(obj, X)
-            factor = X(:, obj.PointIndex);
+            raw = X(:, obj.PointIndex);
+            factor = raw;
+            zero = patworks.preprocessing.internal.nearZeroFactor(factor, X);
+            if any(zero) && nargout < 2
+                warning('patworks:scale:ZeroPeakFactor', ...
+                    'The value at Point is zero for %d spectra; no scaling.', nnz(zero));
+            end
+            factor(zero) = 1;
             Y = X ./ factor;
             if nargout > 1
-                d = patworks.preprocessing.internal.normalizationDetails(factor, factor, obj.PointIndex);
+                d = patworks.preprocessing.internal.normalizationDetails(raw, factor, obj.PointIndex);
+                d.Action(zero) = "use unit divisor";
+                d.Reason(zero) = "zero or near-zero peak value";
             end
         end
     end
