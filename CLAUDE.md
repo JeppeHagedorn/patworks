@@ -3,7 +3,7 @@
 Native MATLAB R2026b toolbox for chemometrics and process analytical
 technology (PAT): spectral preprocessing, PLS/PCA-family models, leak-free
 validation, method performance, monitoring and interactive diagnostics.
-Version 0.18.0. Public repository of the owner's personal project. Never commit internal,
+Version 0.19.0. Public repository of the owner's personal project. Never commit internal,
 employer or third-party restricted material (see CONTRIBUTING.md).
 
 ## Where things are

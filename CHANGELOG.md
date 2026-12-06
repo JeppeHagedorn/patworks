@@ -4,6 +4,50 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-06
+
+### Highlights
+- **`SpectralData` everywhere.** Spectra, axis, responses and a sample table
+  travel together through fitting, cross-validation, searches, plots and
+  reports; `patworks.datasets.load` returns every bundled study this way.
+- **One-call plots and reports.** `patworks.plot.*` reads axis, units,
+  responses and metadata from the data and the fitted model;
+  `plot.pipeline` shows how a model was built; `patworks.report.calibration`
+  and `classification` write a complete calibration report (HTML, Markdown,
+  JSON, PDF or a folder) from a fitted model without refitting it.
+- **New methods from the literature:** calibration transfer by TOP, DOP and
+  CCA, PDS with background correction, IOT in `CLS`, prediction-augmented
+  CLS (`PACLS`), missing-data projection (TSR, PMP) in PCA and PLS, an
+  interpolating imputer, and readers for JCAMP-DX and tidy tables.
+- **Defaults that follow common chemometric practice:** mean-centred PLS
+  and PLS-DA, pooled RMSECV, metric-aware scoring, axis-aware preprocessing.
+- **Help and docs.** Every public help block follows one contract (when to
+  use it, every option with its default, a runnable example); task guides
+  in `docs/`; a rewritten Learn curriculum of 25 plain-text Live Scripts.
+
+### Upgrading from 0.18
+Results change for code that relied on these defaults; pass the earlier
+value to reproduce 0.18 numbers. Details are in the sections below.
+- `PLS`, `PLSDA`, `MCUVESelector` and `PiecewiseDirectStandardization`:
+  `Scale=false` (was `true`). Searches build their PLS models the same way.
+- `crossValidate` and the searches: `Scoring="auto"` (RMSE or accuracy;
+  `crossValidate` used the model's own R²) and `Aggregation="pooled"`
+  (was the mean of the fold scores).
+- `SVMDA`: `KernelScale="auto"`; multiway models: `SampleMode=1`;
+  `PARAFAC`: `Center=false`.
+- `RangeSelector` and `BandNormalizer` keep the full spectrum by default;
+  positions are axis values whenever the data carry an axis
+  (`PositionUnits="index"` for indices).
+- `SRSelector` centres X; `FoldPLSSelector(Method="sr"|"coefficient")` needs
+  `Threshold` or `TopK`; `CARSSelector` returns its lowest-RMSECV round.
+- `PLS.Intercept` is the true intercept (`YMean - XMean*Coef.'`).
+- Error and warning identifiers use one area per namespace: code that
+  catches identifiers should check the old-to-new table in
+  [`docs/design/ERROR_IDS.md`](docs/design/ERROR_IDS.md).
+- About 60 options and properties have new names; the old names still work
+  and warn `patworks:deprecated:<Old>` once per session (see Deprecated).
+- Removed: `io.readMRSpectra`, the `wineregion` study and its examples.
+
 ### Added
 - Missing data in PCA and PLS. **New samples with missing variables:** `PCA.transform`/`transformLatent`/`diagnostics` and `PLS.predict`/`predictAllComponents`/`transform`/`diagnostics` (and `PLSDA.predict`/`predictProba`/`decisionFunction`/`transform`/`diagnostics`) take `MissingX="error"` (default, unchanged) | `"tsr"` (trimmed score regression; Arteaga & Ferrer 2002) | `"pmp"` (projection to the model plane; Nelson, Taylor & MacGregor 1996). Rows without `NaN` give bit-identical results; an all-missing row raises `patworks:missing:AllVariablesMissing`; an underdetermined row warns `patworks:missing:IllConditioned` and gets the minimum-norm scores. TSR needs the calibration covariance of the observed variables, so `PCA` and `PLS` gain `StoreCovariance` (default `false`), which keeps `CovarianceFactor` (p-by-r, `F*F'` = calibration covariance, r ≤ min(n-1,p)); without it TSR raises `patworks:missing:CovarianceNotStored`. Q residuals of incomplete rows sum the observed variables only. New `PCA.diagnostics` (Scores, Reconstruction, Residuals, QResiduals, HotellingT2). **Interpolation imputer:** `FittedImputer(Strategy="interpolate")` fills each gap by linear interpolation along the spectral axis within its own spectrum (`Metadata.XAxis`, the SpectralData axis, the axis seen at fit, or the index; nearest value at the ends); it learns nothing from calibration data; new `Axis` property and `patworks:preprocessing:AllMissingRow`. **Missing responses:** `PLS(MissingY="omit")` drops calibration rows with a `NaN` in any response and records `NumOmittedRows`; the default `MissingY="error"` keeps the earlier error (`MATLAB:validators:mustBeFinite`). `crossValidate` accepts `NaN` responses for such a model (or a Pipeline ending in one): the rows are predicted out of fold but left out of fitting and scoring. See [`docs/MODELS.md`](docs/MODELS.md#missing-values) and `tests/MissingDataTest.m`.
 - Consistent API names (docs/design/API_AUDIT.md). Searches and CV:

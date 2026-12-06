@@ -1,6 +1,6 @@
 # Installing PATworks
 
-PATworks 0.18.0 needs MATLAB R2026b and nothing else: every serial algorithm
+PATworks 0.19.0 needs MATLAB R2026b and nothing else: every serial algorithm
 runs in base MATLAB, and Parallel Computing Toolbox and Statistics and Machine
 Learning Toolbox are optional. You can install the packaged toolbox (an
 `.mltbx` archive) or work from a source checkout. The rule that matters most:
