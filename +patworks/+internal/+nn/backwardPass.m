@@ -9,9 +9,9 @@ function [dX, grads] = backwardPass(net, caches, dY)
     %   Batch normalisation in training mode backpropagates through the
     %   mini-batch mean and variance (Ioffe & Szegedy 2015); in inference
     %   mode the statistics are constants.
-    count = numel(net.Layers);
-    grads = repmat({struct()}, 1, count);
-    for k = count:-1:1
+    numLayers = numel(net.Layers);
+    grads = repmat({struct()}, 1, numLayers);
+    for k = numLayers:-1:1
         layer = net.Layers{k};
         P = layer.Params;
         switch layer.Type

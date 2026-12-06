@@ -80,9 +80,9 @@ classdef NeuralNetworkModelsTest < matlab.unittest.TestCase
             model = fit(patworks.regression.CNN1D(ConvFilters=4, KernelSizes=9, PoolSizes=4, ...
                 DenseSizes=16, Dropout=0, LearningRate=0.01, MaxEpochs=60, ValidationFraction=0, ...
                 Backend="native"), X(1:150, :), y(1:150));
-            test = 151:250;
-            rmse = sqrt(mean((predict(model, X(test, :)) - y(test)).^2));
-            testCase.verifyLessThan(rmse, 0.5 * std(y(test)));   % the mean predictor has rmse ~ std
+            heldOut = 151:250;
+            rmse = sqrt(mean((predict(model, X(heldOut, :)) - y(heldOut)).^2));
+            testCase.verifyLessThan(rmse, 0.5 * std(y(heldOut)));   % the mean predictor has rmse ~ std
             testCase.verifyEqual(model.Network.InputShape, [100 1]);
         end
 
@@ -255,7 +255,7 @@ classdef NeuralNetworkModelsTest < matlab.unittest.TestCase
                         otherwise
                             expected = 0.01 * 0.5 * (1 + cos(pi * (0:5).' / 6));
                     end
-                    testCase.verifyEqual(rates, expected, AbsTol=1e-15, optimizer + " " + schedule);
+                    testCase.verifyEqual(rates, expected, optimizer + " " + schedule, AbsTol=1e-15);
                     testCase.verifyTrue(all(isfinite(predict(model, X))));
                 end
             end

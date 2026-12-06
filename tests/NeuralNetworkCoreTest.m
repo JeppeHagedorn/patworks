@@ -88,17 +88,17 @@ classdef NeuralNetworkCoreTest < matlab.unittest.TestCase
                 end
                 for w = {[], weights}
                     [~, analytic] = patworks.internal.nn.lossValue(kind, Yhat, T, w{1}, 1);
-                    numeric = zeros(size(Yhat));
+                    finiteDifference = zeros(size(Yhat));
                     h = 1e-6;
                     for i = 1:numel(Yhat)
                         up = Yhat;
                         up(i) = up(i) + h;
                         down = Yhat;
                         down(i) = down(i) - h;
-                        numeric(i) = (patworks.internal.nn.lossValue(kind, up, T, w{1}, 1) - ...
+                        finiteDifference(i) = (patworks.internal.nn.lossValue(kind, up, T, w{1}, 1) - ...
                             patworks.internal.nn.lossValue(kind, down, T, w{1}, 1)) / (2 * h);
                     end
-                    testCase.verifyLessThan(relativeError(analytic, numeric), testCase.Tolerance, kind);
+                    testCase.verifyLessThan(relativeError(analytic, finiteDifference), testCase.Tolerance, kind);
                 end
             end
         end
@@ -145,7 +145,7 @@ classdef NeuralNetworkCoreTest < matlab.unittest.TestCase
                         end
                     end
                 end
-                testCase.verifyEqual(Y, expected, AbsTol=1e-12, sprintf('%s stride %d dilation %d', padding, stride, dilation));
+                testCase.verifyEqual(Y, expected, sprintf('%s stride %d dilation %d', padding, stride, dilation), AbsTol=1e-12);
             end
             % "same" keeps ceil(L/stride) positions, the odd padding zero on the right
             [outputLength, padLeft, padRight] = patworks.internal.nn.conv1dGeometry(10, 4, 1, 1, "same");
@@ -225,7 +225,7 @@ classdef NeuralNetworkCoreTest < matlab.unittest.TestCase
             X = randn(stream, 40, 3);
             T = sin(X(:, 1)) + X(:, 2);
             specs = [patworks.internal.nn.denseBlocks(8, "tanh", true, 0.2), {denseSpec(1)}];
-            settings = NeuralNetworkCoreTest.settings(9);
+            settings = NeuralNetworkCoreTest.trainingSettings(9);
             validation = false(40, 1);
             validation(1:6) = true;
             first = NeuralNetworkCoreTest.trainOnce(specs, X, T, validation, settings);
@@ -247,7 +247,7 @@ classdef NeuralNetworkCoreTest < matlab.unittest.TestCase
             T = X(:, 1).^2;
             specs = {denseSpec(5), struct('Type', "activation", 'Function', "tanh"), denseSpec(1)};
             [net, ~] = patworks.internal.nn.buildNetwork(specs, 2, RandStream('mrg32k3a', 'Seed', 1));
-            settings = NeuralNetworkCoreTest.settings(1);
+            settings = NeuralNetworkCoreTest.trainingSettings(1);
             settings.MiniBatchSize = 20;
             a = patworks.internal.nn.trainLoop(net, X, T, false(20, 1), settings);
             settings.Seed = 2;
@@ -261,7 +261,7 @@ classdef NeuralNetworkCoreTest < matlab.unittest.TestCase
             T = X(:, 1) + 0.5 * randn(stream, 40, 1);
             specs = [patworks.internal.nn.denseBlocks([64 64], "relu", false, 0), {denseSpec(1)}];
             [net, ~] = patworks.internal.nn.buildNetwork(specs, 5, RandStream('mrg32k3a', 'Seed', 1));
-            settings = NeuralNetworkCoreTest.settings(3);
+            settings = NeuralNetworkCoreTest.trainingSettings(3);
             settings.MaxEpochs = 300;
             settings.MiniBatchSize = 8;
             settings.LearningRate = 0.01;
@@ -317,16 +317,16 @@ classdef NeuralNetworkCoreTest < matlab.unittest.TestCase
                 candidate, inputs, training, masks) .* R, 'all');
             [dX, grads] = patworks.internal.nn.backwardPass(net, caches, R);
             h = 1e-6;
-            numeric = zeros(size(X));
+            finiteDifference = zeros(size(X));
             for i = 1:numel(X)
                 up = X;
                 up(i) = up(i) + h;
                 down = X;
                 down(i) = down(i) - h;
-                numeric(i) = (objective(net, up) - objective(net, down)) / (2 * h);
+                finiteDifference(i) = (objective(net, up) - objective(net, down)) / (2 * h);
             end
             analyticAll = dX(:);
-            numericAll = numeric(:);
+            numericAll = finiteDifference(:);
             for k = 1:numel(net.Layers)
                 names = string(fieldnames(net.Layers{k}.Params)).';
                 for name = names
@@ -346,7 +346,7 @@ classdef NeuralNetworkCoreTest < matlab.unittest.TestCase
             value = relativeError(analyticAll, numericAll);
         end
 
-        function settings = settings(seed)
+        function settings = trainingSettings(seed)
             settings = struct('Loss', "mse", 'Delta', 1, 'SampleWeights', [], 'Noise', 0, ...
                 'Optimizer', "adam", 'WeightDecay', 1e-4, 'LearningRate', 0.01, ...
                 'LearningRateSchedule', "constant", 'LearningRateDropFactor', 0.5, ...

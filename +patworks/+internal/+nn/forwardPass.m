@@ -33,14 +33,14 @@ function [Y, stats, caches] = forwardPass(net, X, training, masks, params, useDl
         useDlconv = false;
     end
     keep = nargout > 2;
-    count = numel(net.Layers);
-    stats = cell(1, count);
-    caches = cell(1, count);
+    numLayers = numel(net.Layers);
+    stats = cell(1, numLayers);
+    caches = cell(1, numLayers);
     N = size(X, 1);
     if numel(net.InputShape) == 2
         X = reshape(permute(X, [2 1]), net.InputShape(1), net.InputShape(2), N);
     end
-    for k = 1:count
+    for k = 1:numLayers
         layer = net.Layers{k};
         P = params{k};
         switch layer.Type

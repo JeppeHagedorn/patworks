@@ -5,8 +5,8 @@ function [available, reason] = dltAvailable()
     %   and the toolbox licensed. [TF,REASON] = dltAvailable() also explains
     %   why not. Nothing is assumed from the MATLAB release; CI keeps
     %   optional toolboxes off the path, so a licence alone is not enough.
-    functions = {'dlarray', 'dlfeval', 'dlgradient', 'dlconv', 'extractdata'};
-    found = all(cellfun(@(name) ~isempty(which(name)), functions));
+    required = {'dlarray', 'dlfeval', 'dlgradient', 'dlconv', 'extractdata'};
+    found = all(cellfun(@(name) ~isempty(which(name)), required));
     licensed = false;
     if found
         try
