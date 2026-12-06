@@ -15,15 +15,15 @@
 %
 % Spectral Preprocessing, Transfer & Augmentation
 %   patworks.preprocessing          - Unified baseline (AirPLS, ArPLS, AsLS, spline, rubberband), scatter (SNV, RNV, MSC, EMSC, VSN), SavGol/Whittaker/Hampel/ModifiedSinc smoothing & derivatives, scaling/normalization (MeanCenter, StandardScaler, Pareto, PQN), OSC/OPLSFilter/EPO/GLSW orthogonalization, intensity conversion, RangeSelector/IndexSelector, and imputation
-%   patworks.adaptation             - DirectStandardization, PiecewiseDirectStandardization (incl. double-window), SpectralSpaceTransform, CanonicalCorrelationTransfer, TransferOrthogonalProjection (TOP), DynamicOrthogonalProjection (DOP), spectral registration, XAxisInterpolator, and metadata functions (addOffset, subtractReference, divideByReference, scaleByFactor)
-%   patworks.augmentation           - Controlled noise, baseline, scatter, broadening, and shift simulation
+%   patworks.adaptation             - Move a model to another instrument: map spectra (DirectStandardization, PiecewiseDirectStandardization, SpectralSpaceTransform, CanonicalCorrelationTransfer), project out instrument effects (TransferOrthogonalProjection, DynamicOrthogonalProjection), align axes (SpectralRegistration, PiecewiseSpectralRegistration, XAxisInterpolator), per-call functions (MetadataFunctionTransformer, subtractReference, divideByReference, scaleByFactor, addOffset)
+%   patworks.augmentation           - Add random variation to training spectra: AddNoise, BaselineShift, SpectrumScale, ScatterShift, GaussianBroadening, IndexShift, FractionalShift; seedGlobalRandomState
 %
 % Decomposition, Modeling & Feature Selection
 %   patworks.decomposition          - Summarise and explore spectra: PCA, RobustPCA, SparsePCA, RotatedPCA/orthomax, MCR-ALS pure spectra, UMAP and TSNE maps
 %   patworks.multiway               - Three-way data (EEM, batches): PARAFAC, Tucker, unfolded MultiwayPCA, NPLS regression; uncertainty-weighted MLPCA
 %   patworks.regression             - Predict responses from spectra: PLS, PCR, MLR; robust HuberPLS, RobustPLS; mixtures CLS, PACLS, bayesianCLS, SBC; SPORT, MultiBlockRegressor; DomainInvariantPLS, correctBias; PredictionEnsemble, SplitConformalRegressor intervals
 %   patworks.classification         - Assign classes: PLSDA (nearest class), SIMCA (accept or reject each class), SVMDA (support vector machines)
-%   patworks.featureSelection       - VIPSelector, SRSelector, SPASelector, CARSSelector, CovSelSelector, RecursivePLSSelector, MCUVESelector, and FoldPLSSelector
+%   patworks.featureSelection       - Select wavelengths: PLS importance refitted per fold (FoldPLSSelector) or from a fitted model (VIPSelector, SRSelector), CARSSelector, MCUVESelector, RecursivePLSSelector, CovSelSelector for several responses, SPASelector for low collinearity
 %
 % Model Selection, Metrics & Method Validation
 %   patworks.modelSelection         - Make CV folds, cross-validate a model, choose preprocessing and LVs (plsPathSearch, screenPLS, gridSearch, interval searches), validate a search (nestedValidate), bootstrap and permutation tests, pick samples to assay
@@ -41,4 +41,4 @@
 %   patworks.doe                    - Factorial/response-surface/D-optimal design, fitResponseSurface, designSpaceMC QbD compliance, desirability, and asca
 %   patworks.io                     - Native OPUS, Galactic SPC, and MRSpectra readers, importSpectra, and FeatureSchema
 %   patworks.datasets               - Load a bundled study as SpectralData (load) or plain arrays (loadStudy): beer, corn, tablets, barley, straw, glucose, dorrit, iris; coffee, fermentation and local granule loaders
-%   patworks.utils                  - Deterministic catalog discovery (allEstimators, allDisplays, allFunctions)
+%   patworks.utils                  - List what has a chemotools counterpart (allEstimators, allFunctions, allDisplays)
