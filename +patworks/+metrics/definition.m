@@ -1,11 +1,25 @@
 function info = definition(metric)
-    %DEFINITION - Describe a supported scalar metric and ranking direction
-    %   INFO = DEFINITION(METRIC) returns Name, Task and Direction for a
-    %   built-in metric. Names are case insensitive. RMSE, MSE, MAE, SEP and
-    %   Syx are minimized; R2, accuracy and balancedAccuracy are maximized;
-    %   slope has direction "none" (diagnostic target is 1).
+    %definition - Look up a metric's task and whether lower or higher is better
+    %   INFO = patworks.metrics.definition(NAME) returns a struct with Name (the
+    %   canonical spelling), Task ("regression" or "classification") and
+    %   Direction ("minimize", "maximize" or "none") for a built-in metric. Use
+    %   it to check a Scoring name or to sort scores the right way; evaluate
+    %   computes the metric itself.
     %
-    %   See also evaluate, rmse, sep, syx, slope, balancedAccuracy
+    %   Inputs:
+    %       NAME - "rmse", "mse", "mae", "r2", "sep", "syx", "slope", "accuracy"
+    %              or "balancedAccuracy" (any case); other names are an error
+    %
+    %   Notes:
+    %       RMSE, MSE, MAE, SEP and Syx are minimized; R2, accuracy and balanced
+    %       accuracy are maximized; slope has Direction "none" (its target is 1),
+    %       so searches cannot use it with Direction="auto".
+    %
+    %   Example:
+    %       info = patworks.metrics.definition("RMSE");
+    %       fprintf("%s: %s task, %s\n", info.Name, info.Task, info.Direction);
+    %
+    %   See also evaluate, rmse, sep, slope
     arguments
         metric {mustBeTextScalar}
     end

@@ -1,24 +1,91 @@
 function assessment = assessMethodPerformance(study,options)
-    %assessMethodPerformance - Assess a quantitative analytical procedure
-    %   A = assessMethodPerformance(T) assesses a study table or filename
-    %   with a numeric Result and optional Reference. ReportID identifies
-    %   scans averaged into one result. Supply globally meaningful
-    %   Preparation, Day, Analyst, Instrument and Lab identifiers to
-    %   estimate precision for the observed experimental design.
+    %assessMethodPerformance - Assess accuracy, precision and range of an analytical method
+    %   A = patworks.validation.assessMethodPerformance(T) reads a study table
+    %   (or a CSV/XLSX file) with one row per measurement, a numeric Result and
+    %   usually a Reference value, and estimates trueness (bias per level,
+    %   slope, intercept, linearity), precision (variance components and SD
+    %   for scan, repeatability, intermediate and reproducibility scopes),
+    %   sensitivity and detection limits from blanks, and compares them with
+    %   the limits you supply. Use it for the method-validation evidence of a
+    %   finished PAT method (e.g. ICH Q2-style); use
+    %   patworks.metrics.regressionStatistics for plain prediction errors.
     %
-    %   A = assessMethodPerformance(T,IndependentUnit="Batch",Units="mg/mL")
-    %   declares the independent unit for agreement uncertainty.
-    %   ScansPerResult projects precision for a mean on one preparation.
-    %   ColumnMap maps canonical names to the supplied table headings.
+    %   Study table columns (rename with ColumnMap):
+    %       Result       - reported value (required)
+    %       Reference    - reference value; equal values form a level
+    %       ReportID     - scans with the same ReportID are averaged into one report
+    %       Preparation, Day, Analyst, Instrument, Lab - precision factors, with
+    %                      globally unique labels
+    %       Role         - "validation" (default), "blank", "low-level" or
+    %                      "system-check"
+    %       Signal, Condition, ScanID, Level - instrument signal, separate
+    %                      acquisition conditions, scan identity, level label
     %
-    %   A = assessMethodPerformance(T,ErrorLimit=E,BiasLimit=B)
-    %   evaluates absolute limits in result units at tested levels.
-    %   Supply Role to distinguish validation, blank, low-level and
-    %   system-check measurements. See the method performance guide for
-    %   evidence requirements, interval assumptions and worked examples.
+    %   Options:
+    %       Units               - result units for reports (default "result units")
+    %       IndependentUnit     - column whose values are independent units (e.g.
+    %                             "Batch", "ReportID"); needed for bias intervals,
+    %                             prediction intervals and blank SD (default none)
+    %       Scope               - precision used for projected errors and
+    %                             PrecisionLimit: "scan", "repeatability" (default),
+    %                             "intermediate" or "reproducibility"
+    %       ScansPerResult      - scans averaged per reported result; scales the
+    %                             scan variance (default 1)
+    %       BiasLimit           - limit on |mean bias| per level, result units
+    %       ErrorLimit          - limit on the error of one future report per level
+    %       ProjectedErrorLimit - limit on bias +/- coverage-scaled precision SD
+    %       PrecisionLimit      - limit on the SD at Scope
+    %       LinearityLimit      - limit on the largest level-mean departure from the
+    %                             fitted line
+    %       SlopeLimits, InterceptLimits - [low high] acceptance ranges
+    %       CheckLimit          - limit on |error| of each system-check row
+    %       Confidence          - level of the confidence intervals (default 0.95)
+    %       Coverage            - fraction of future results inside prediction and
+    %                             projected intervals (default 0.95)
+    %       PrecisionByLevel    - also estimate precision at each level (default false)
+    %       NumSimulations      - simulations for the precision SD intervals
+    %                             (default 200; 0 = point estimates only)
+    %       Seed                - seed of those simulations (default 150)
+    %       VarianceRatio       - error-variance ratio for a Deming fit (default
+    %                             none: no Deming fit)
+    %       SignalUnits         - units of the Signal column (default "signal units")
+    %       ColumnMap           - struct mapping canonical names to your headings,
+    %                             e.g. struct('Result', "PAT", 'Reference', "HPLC")
     %
-    %   See also patworks.validation.plotMethodPerformance,
-    %       patworks.validation.writeMethodPerformanceReport
+    %   Result:
+    %       Conclusion    - "within supplied criteria at tested levels", "outside
+    %                       criterion", "insufficient evidence" or "no criteria supplied"
+    %       Criteria      - one row per limit and level: EvidenceLower/Upper,
+    %                       LimitLower/Upper, Status, Basis
+    %       TestedLevels  - status per reference level and the limiting characteristics
+    %       Levels        - per level: Reports, Bias with BiasLower/Upper, RMSE, SD,
+    %                       RecoveryPercent, FutureLower/Upper, Departure
+    %       Agreement     - Slope, Intercept (with intervals), Bias, RMSE,
+    %                       MaxDeparture, lack-of-fit F and p, Deming fit
+    %       Precision     - SD with Lower/Upper per Scope; Components holds the
+    %                       variance components
+    %       Sensitivity, SignalResponse, LowLevels, SystemChecks,
+    %       SystemSuitability, Reports, Observations, Design (notes on
+    %       confounded factors), Options
+    %
+    %   Notes:
+    %       Errors are Result - Reference. Without IndependentUnit, intervals that
+    %       need independent replicates are NaN and the matching criteria report
+    %       "insufficient evidence". Limits are absolute, in result units. Only
+    %       Role "validation" rows enter agreement and precision. See
+    %       docs/UNCERTAINTY.md.
+    %
+    %   Example:
+    %       reference = repelem((10:5:30)', 4);
+    %       curvature = repelem([0.36; -0.18; -0.36; -0.18; 0.36], 4);
+    %       result = reference + curvature + repmat([-0.06; -0.02; 0.02; 0.06], 5, 1);
+    %       study = table(reference, result, (1:20)', VariableNames=["Reference" "Result" "ReportID"]);
+    %       a = patworks.validation.assessMethodPerformance(study, Units="mg/mL", IndependentUnit="ReportID", BiasLimit=0.4);
+    %       disp(a.TestedLevels)
+    %       patworks.validation.plotMethodPerformance(a);
+    %
+    %   See also plotMethodPerformance, writeMethodPerformanceReport,
+    %       methodPerformanceApp, patworks.metrics.regressionStatistics
     arguments
         study
         options.Units (1,1) string = "result units"

@@ -1,20 +1,34 @@
 function [value,details] = sep(yTrue,yPred,options)
-    %SEP - Average response-specific bias-corrected standard errors of prediction
-    %   VALUE = SEP(YTRUE,YPRED) calculates each response's bias-corrected
-    %   standard error of prediction (ddof = 1) and uniformly averages those
-    %   values. Fewer than two positive-weight samples returns NaN. Vectors
-    %   represent one response.
+    %sep - Standard error of prediction (SEP), the bias-corrected error SD
+    %   VALUE = patworks.metrics.sep(Y, YP) returns the standard deviation of
+    %   the prediction errors YP - Y, that is the error that remains after the
+    %   mean error (bias) is removed, in response units (rows = samples,
+    %   columns = responses; a vector is one response). Use it with the bias
+    %   to tell a constant offset from random error; RMSE² ≈ bias² + SEP².
     %
-    %   VALUE = SEP(...,SampleWeights=W) weights sample rows using
-    %   scale-invariant effective-sample Bessel correction. Weights must be
-    %   finite and nonnegative with a finite positive sum.
+    %   [VALUE, DETAILS] = sep(...) also returns DETAILS.PerOutput (SEP of each
+    %   response), SampleCount, PositiveWeightCount and TotalWeight.
     %
-    %   VALUE = SEP(...,VectorAsSamples=false) retains matrix orientation,
-    %   including a one-row batch with several responses.
+    %   Options:
+    %       SampleWeights   - one nonnegative weight per sample; the n - 1
+    %                         correction then uses the effective sample size
+    %                         (default: equal weights)
+    %       VectorAsSamples - true (default): a vector is one response; false keeps
+    %                         its shape, so a 1-by-q row is one sample of q responses
     %
-    %   [VALUE,DETAILS] = SEP(...) also returns per-response SEP values.
+    %   Notes:
+    %       Sample standard deviation (divides by n - 1), so RMSE² equals
+    %       bias² + SEP² only approximately. Lower is better. Fewer than two
+    %       samples give NaN. With several responses VALUE is the mean of the
+    %       per-response values.
     %
-    %   See also rmse, syx, slope, evaluate, regressionStatistics
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       test = d.role("test");
+    %       fprintf("SEP = %.3f\n", patworks.metrics.sep(test.Y, predict(model, test)));
+    %
+    %   See also rmse, syx, slope, regressionStatistics
     arguments
         yTrue
         yPred

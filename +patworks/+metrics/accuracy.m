@@ -1,17 +1,31 @@
 function [value,details] = accuracy(yTrue,yPred,options)
-    %ACCURACY - Calculate the fraction of correctly predicted class labels
-    %   VALUE = ACCURACY(YTRUE,YPRED) compares numeric/logical, string,
-    %   cell-string or categorical label vectors. Text families can be
-    %   mixed; numeric truth/predictions must share the same numeric class.
+    %accuracy - Fraction of samples assigned to the correct class
+    %   VALUE = patworks.metrics.accuracy(TRUE, PREDICTED) returns the share of
+    %   samples whose predicted class equals the true class (0 to 1). Labels
+    %   are vectors of numbers, logicals, strings, cell strings or categoricals;
+    %   text types may be mixed, numeric labels must have the same numeric
+    %   class. Use it when classes are about equally frequent; use
+    %   balancedAccuracy when they are not.
     %
-    %   VALUE = ACCURACY(...,SampleWeights=W,ClassOrder=C) weights samples
-    %   and validates an explicit unique class order containing all labels.
-    %   Weights must be nonnegative with a finite positive sum.
+    %   [VALUE, DETAILS] = accuracy(...) also returns DETAILS.ConfusionMatrix
+    %   (true classes in rows, predicted in columns), ClassOrder and
+    %   ClassRecall.
     %
-    %   [VALUE,DETAILS] = ACCURACY(...) also returns confusion counts and
-    %   class labels, with true classes in rows and predictions in columns.
+    %   Options:
+    %       SampleWeights - one nonnegative weight per sample (default: equal weights)
+    %       ClassOrder    - class labels in confusion-matrix order; must contain
+    %                       every observed label (default: sorted union of labels)
     %
-    %   See also balancedAccuracy, confusionMatrix, evaluate
+    %   Notes:
+    %       Higher is better. With a rare class, predicting the common class
+    %       everywhere still scores high; balancedAccuracy does not.
+    %
+    %   Example:
+    %       truth     = ["A" "A" "A" "A" "B" "B" "C" "C"];
+    %       predicted = ["A" "A" "A" "B" "B" "B" "C" "A"];
+    %       fprintf("Accuracy = %.2f\n", patworks.metrics.accuracy(truth, predicted));
+    %
+    %   See also balancedAccuracy, confusionMatrix, evaluate, patworks.plot.confusion
     arguments
         yTrue
         yPred

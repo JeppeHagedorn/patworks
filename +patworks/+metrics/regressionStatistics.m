@@ -1,33 +1,54 @@
 function result = regressionStatistics(observed,predicted,options)
-    %regressionStatistics - Summarize validation error by response and cohort
-    %   R = patworks.metrics.regressionStatistics(Y,YP) compares observed
-    %   and predicted matrices with observations in rows and responses in
-    %   columns. R.Summary reports RMSE, MAE, bias, bias-corrected SEP,
-    %   Syx (standard error of estimate around the fitted line), R2, and
-    %   the slope and intercept of predicted versus observed.
+    %regressionStatistics - Summarize prediction errors per response, cohort and batch
+    %   R = patworks.metrics.regressionStatistics(Y, YP) compares observed
+    %   values Y with predictions YP (rows = samples, columns = responses) and
+    %   returns a table with RMSE, MAE, bias, SEP, Syx, R², slope and intercept
+    %   per response. Use it for the full validation table of a test set or of
+    %   cross-validated predictions, optionally per cohort, batch or specimen;
+    %   use rmse, sep, ... for a single number.
     %
-    %   R = patworks.metrics.regressionStatistics(...,Cohorts=C,Batches=B)
-    %   returns a summary per cohort and response plus separate statistics
-    %   per cohort, batch and response in R.ByBatch. A NaN in either
-    %   member of a pair is counted in MissingPairs for that response.
+    %   Options:
+    %       Cohorts       - label per row (e.g. "calibration", "test"); one summary
+    %                       per cohort (default: all rows are one cohort, "all")
+    %       Batches       - batch label per row; adds R.ByBatch
+    %       NumBootstraps - resample whole batches within each cohort for
+    %                       percentile intervals in R.Intervals (default 0; needs
+    %                       Batches)
+    %       Confidence    - interval level (default 0.95)
+    %       Seed          - seed of the local bootstrap stream (default 2300)
+    %       SpecimenIDs   - physical specimen of each row (each row one scan); adds
+    %                       statistics of the specimen-mean predictions
+    %       ScanIDs       - scan identifier per row, checked for uniqueness per cohort
+    %       Conditions    - acquisition condition per row; splits the repeatability
+    %                       table (needs SpecimenIDs)
+    %       ResponseNames - one name per response (default "Response 1", ...)
     %
-    %   R = patworks.metrics.regressionStatistics(...,SpecimenIDs=S)
-    %   also scores each specimen's mean prediction with equal weight.
-    %   Each row must be a distinct physical scan. Optional ScanIDs are
-    %   checked for uniqueness within each cohort. Within a cohort and
-    %   specimen, all finite observed values for a response must agree.
-    %   SpecimenMeans records the usable scan counts for each response.
-    %   Conditions=C separates Repeatability by acquisition condition.
-    %   Its pooled SD uses within-specimen sums of squares and degrees
-    %   of freedom, keeping supplied batches separate within specimens.
+    %   Result:
+    %       Summary          - one row per cohort and response: Cohort, Response, N,
+    %                          MissingPairs, RMSE, MAE, Bias, SEP, Syx, R2, Slope,
+    %                          Intercept (NumBatches with Batches)
+    %       ByBatch          - the same per cohort, batch and response
+    %       Intervals        - bootstrap limits per metric (with NumBootstraps)
+    %       SpecimenSummary  - statistics of the equally weighted specimen means
+    %       SpecimenMeans    - one row per specimen and response
+    %       Repeatability    - pooled within-specimen SD (with SpecimenIDs)
+    %       Residuals        - YP - Y; also Observed, Predicted, Cohorts, Batches
     %
-    %   R = patworks.metrics.regressionStatistics(...,NumBootstraps=500)
-    %   samples whole batches with replacement within each cohort. Supply
-    %   Batches explicitly. R.Intervals gives percentile limits at the
-    %   requested Confidence, default 0.95. Seed controls a local stream.
+    %   Notes:
+    %       Bias and residuals are prediction minus reference. SEP divides by
+    %       n - 1 and Syx by n - 2; the slope is of predicted on observed. A pair
+    %       with NaN in either value is skipped and counted in MissingPairs.
+    %       All finite reference values of one specimen must agree.
     %
-    %   See also patworks.plotting.plotRegressionResiduals,
-    %       patworks.inspector.PLSInspector
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       model = fit(patworks.regression.PLS(NumComponents=5), d.role("calibration"));
+    %       test = d.role("test");
+    %       cohort = "Instrument " + test.Samples.Instrument;
+    %       r = patworks.metrics.regressionStatistics(test.Y, predict(model, test), Cohorts=cohort);
+    %       disp(r.Summary)
+    %
+    %   See also rmse, sep, syx, slope, pairedModelComparison, patworks.plot.predicted
     arguments
         observed {mustBeNumeric,mustBeReal,mustBeNonempty}
         predicted {mustBeNumeric,mustBeReal,mustBeNonempty}

@@ -1,29 +1,55 @@
 function result=writeModelReport(model,X,Y,options)
-    %writeModelReport - Export a fitted PLS validation handoff without a GUI
-    %   REPORT = writeModelReport(MODEL,X,Y,OutputFolder=FOLDER) writes an
-    %   HTML report, JSON summary, model description and PNG diagnostics.
-    %   X and observed Y are calibration data. No model is refitted.
-    %   FOLDER must be new or empty; existing contents are never replaced.
+    %writeModelReport - Export a fitted PLS model's diagnostics as an HTML report
+    %   R = patworks.validation.writeModelReport(MODEL, X, Y, OutputFolder=F)
+    %   writes a report for a fitted PLS model (or Pipeline ending in PLS) and
+    %   its calibration data X, Y: report.html, report.json with the error
+    %   statistics, model-description.json and PNG diagnostic plots. Nothing is
+    %   refitted. Use it to hand over a finished model; add an independent
+    %   test set and a completed cross-validation for the full evidence. Use
+    %   writeValidationReport for a validation run alone.
     %
-    %   REPORT = writeModelReport(...,XTest=XT,YTest=YT,Metadata=M)
-    %   adds independent held-out predictions using fitted state.
-    %   Title and Provenance describe the input source and split design.
-    %   FeatureSchema may contain a fitted schema retained in the summary.
-    %   ValidationResult=CV also includes a completed ordinary, nested or
-    %   selected-candidate validation report. Groups and SampleIDs describe
-    %   the calibration rows used by that result. ValidationSplits restores
-    %   exact split membership for older runs that did not retain it.
-    %   SpecimenIDs, Conditions, Batches, ResponseNames and
-    %   IncludeValidationPlots configure its regression diagnostics.
+    %   Inputs:
+    %       MODEL - fitted patworks.regression.PLS or Pipeline ending in PLS
+    %       X, Y  - calibration spectra and responses (numeric matrices)
     %
-    %   ModelDescriptionSHA256 fingerprints documented fitted factors and
-    %   preprocessing step types. Predictor spectra and fitted model
-    %   objects stay in memory. Optional validation evidence includes
-    %   observed responses, predictions and row identifiers. The caller's figures,
-    %   current folder and random-stream handle/state are preserved.
+    %   Options:
+    %       OutputFolder     - new or empty folder (required); never overwritten
+    %       XTest, YTest     - independent test set predicted with the fitted model
+    %       Title            - report title (default "PLS model validation")
+    %       Provenance       - struct describing the data source and split design
+    %       Metadata         - metadata passed to the model (default struct())
+    %       FeatureSchema    - fitted patworks.io.FeatureSchema to record
+    %       MaxPlotComponents - most components drawn in the plots (default 6)
+    %       ValidationResult - completed crossValidate, nestedValidate or search
+    %                          result; adds a validation/ subreport
+    %       With ValidationResult only (as in writeValidationReport):
+    %       Groups, SampleIDs - group and identifier of each calibration row
+    %       ValidationSplits - splits for older results that did not keep them
+    %       SpecimenIDs, Conditions, Batches - acquisition of each calibration row
+    %       ResponseNames    - response names for the diagnostics
+    %       IncludeValidationPlots - add the split map and residual plots (default false)
     %
-    %   See also patworks.io.FeatureSchema, patworks.io.importSpectra,
-    %       patworks.inspector.PLSInspector
+    %   Result:
+    %       HTMLFile, SummaryFile (report.json), ModelDescriptionFile,
+    %       FigureFiles, OutputFolder, ModelDescriptionSHA256 (fingerprint of the
+    %       documented model), ValidationReportFile (with ValidationResult)
+    %
+    %   Notes:
+    %       Spectra and the model object are not written; the validation
+    %       subreport does contain responses, predictions and row identifiers.
+    %       The caller's figures, current folder and random state are left
+    %       unchanged.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
+    %       report = patworks.validation.writeModelReport(model, cal.X, cal.Y, ...
+    %           XTest=test.X, YTest=test.Y, OutputFolder=tempname);
+    %       disp(report.HTMLFile)
+    %
+    %   See also writeValidationReport, writePairedModelReport,
+    %       patworks.inspector.PLSInspector, patworks.io.FeatureSchema
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}

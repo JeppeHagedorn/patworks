@@ -1,29 +1,67 @@
 function result=limitOfDetection(model,X,Y,options)
-    %limitOfDetection - Estimate multivariate detection-limit intervals
-    %   R = limitOfDetection(MODEL,X,Y) evaluates a fitted native PLS or
-    %   PCR model on its calibration spectra and reference responses.
-    %   A fitted Pipeline is unwrapped using its fitted preprocessing. Spectral
-    %   noise and sensitivity refer to the terminal estimator input domain.
+    %limitOfDetection - Estimate detection and quantitation limits of a PLS, PCR or MLR model
+    %   R = patworks.metrics.limitOfDetection(MODEL, X, Y) estimates the limit
+    %   of detection (LOD) and of quantitation (LOQ) of a fitted multivariate
+    %   calibration from its calibration spectra X and reference values Y,
+    %   following Allegrini and Olivieri (2014), Anal. Chem. Multivariate
+    %   limits depend on the sample background, so the result is an interval
+    %   (LODMin to LODMax) rather than one number. Use it to state the low end
+    %   of the working range; for a univariate signal with blanks use
+    %   patworks.validation.assessMethodPerformance (Role="blank").
     %
-    %   R = limitOfDetection(...,SpectralVariance=VX,ResponseVariance=VY)
-    %   supplies measurement variances explicitly. MLR requires VX because
-    %   a full-rank linear fit supplies no spectral noise reconstruction.
-    %   Otherwise VX uses latent-model spectral reconstruction residuals.
+    %   Inputs:
+    %       MODEL - fitted native PLS, PCR or MLR, or a fitted Pipeline ending in
+    %               one (the preprocessing is applied; limits refer to the
+    %               preprocessed spectra); PLSDA is not accepted
+    %       X, Y  - the calibration matrices the model was fitted on (numeric)
     %
-    %   R = limitOfDetection(...,CVPredictions=YCROSS) uses supplied OOF
-    %   prediction MSE for response variance. The default uses calibration
-    %   residual SSE divided by residual degrees of freedom. No CV is run.
+    %   Options:
+    %       Multiplier         - k in LOD = k * SD (default 3.3); [] derives k from
+    %                            Alpha and Beta
+    %       Alpha, Beta        - false-positive and false-negative probabilities when
+    %                            Multiplier=[] (default 0.05 each)
+    %       LOQFactor          - LOQ = LOQFactor * LOD (default 10/3.3)
+    %       SpectralVariance   - spectral noise variance (default: mean squared
+    %                            reconstruction residual of X; required for MLR)
+    %       BlankSpectra       - blank spectra to estimate the spectral variance from
+    %       ResponseVariance   - reference-error variance, scalar or one per response
+    %                            (default: calibration residual SSE / residual df)
+    %       CVPredictions      - cross-validated predictions of Y; their MSE is used
+    %                            as the response variance instead
+    %       TestSpectra, TestResponses - independent test set; adds
+    %                            TestPseudounivariateLOD
+    %       YColumns           - responses to report (default all)
+    %       Legacy             - true uses the older average-leverage and
+    %                            test-residual conventions; needs BlankSpectra and a
+    %                            test set (default false)
+    %       Metadata, BlankMetadata, TestMetadata - metadata passed to the Pipeline
+    %                            for X, BlankSpectra and TestSpectra
     %
-    %   R = limitOfDetection(...,Multiplier=[],Alpha=A,Beta=B) uses normal
-    %   quantiles for the false-positive and false-negative probabilities.
-    %   The default multiplier is 3.3; LOQFactor defaults to 10/3.3.
+    %   Result (one column per reported response):
+    %       LODMin, LODMax           - detection-limit interval (response units)
+    %       LOQMin, LOQMax           - quantitation-limit interval
+    %       PseudounivariateLOD/LOQ  - limit from the predicted-vs-reference line
+    %       Sensitivity              - 1 / norm of the regression vector
+    %       AnalyticalSensitivity    - Sensitivity / spectral noise SD
+    %       Defined, Reasons         - whether the limits exist, and why not
+    %       SpectralVariance, ResponseVariance and their ...Source fields,
+    %       Leverage, GeometryRank, Multiplier
     %
-    %   TestSpectra/TestResponses enable independent pseudounivariate test
-    %   limits. BlankSpectra selects spectral residual variance. Legacy=true
-    %   uses the historical average-leverage and test-residual conventions.
-    %   Undefined response limits remain NaN with explicit Reasons.
+    %   Notes:
+    %       No cross-validation is run: the default response variance comes from
+    %       the calibration fit and is optimistic; pass CVPredictions (e.g.
+    %       crossValidate's OutOfFoldPredictions) for a realistic one. The model
+    %       must be centered (have an intercept).
     %
-    %   See also patworks.regression.PLS, patworks.regression.PCR
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
+    %       r = patworks.metrics.limitOfDetection(model, cal.X, cal.Y);
+    %       fprintf("LOD between %.2f and %.2f\n", r.LODMin, r.LODMax);
+    %
+    %   See also detectionPerformance, patworks.regression.PLS,
+    %       patworks.validation.assessMethodPerformance
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}

@@ -1,10 +1,26 @@
 function fig = plotMethodPerformance(assessment,options)
-    %plotMethodPerformance - Display error by level and precision by scope
-    %   F = plotMethodPerformance(A) plots the first acquisition condition
-    %   of a completed assessment. Use Condition to select another.
-    %   N/E marks a scope with insufficient evidence.
+    %plotMethodPerformance - Plot error by level and precision by scope of a method assessment
+    %   F = patworks.validation.plotMethodPerformance(A) draws a completed
+    %   assessMethodPerformance result in one figure: the error at each
+    %   reference level with its intervals and limits on the left, the
+    %   precision SD of each scope on the right; the title gives the
+    %   conclusion. "N/E" marks a scope without enough evidence. Use it to
+    %   review an assessment; writeMethodPerformanceReport exports the same
+    %   plot with the tables.
     %
-    %   See also patworks.validation.assessMethodPerformance
+    %   Options:
+    %       Condition - acquisition condition to draw (default: the first one)
+    %       Visible   - "on" (default) or "off"
+    %
+    %   Example:
+    %       reference = repelem((10:5:30)', 4);
+    %       result = reference + repmat([-0.06; -0.02; 0.02; 0.06], 5, 1);
+    %       study = table(reference, result, (1:20)', VariableNames=["Reference" "Result" "ReportID"]);
+    %       a = patworks.validation.assessMethodPerformance(study, Units="mg/mL", IndependentUnit="ReportID");
+    %       patworks.validation.plotMethodPerformance(a);
+    %
+    %   See also assessMethodPerformance, writeMethodPerformanceReport,
+    %       methodPerformanceApp
     arguments
         assessment (1,1) struct
         options.Condition (1,1) string = ""

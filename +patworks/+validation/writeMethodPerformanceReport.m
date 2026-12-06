@@ -1,10 +1,30 @@
 function report = writeMethodPerformanceReport(assessment,folder,options)
-    %writeMethodPerformanceReport - Export a completed analytical assessment
-    %   R = writeMethodPerformanceReport(A,FOLDER) writes a readable HTML
-    %   summary, condition plots, CSV evidence and a MAT snapshot into a
-    %   new or empty directory. IncludePlots=false skips figure export.
+    %writeMethodPerformanceReport - Export a method assessment as an HTML report with CSV tables
+    %   R = patworks.validation.writeMethodPerformanceReport(A, FOLDER) writes a
+    %   completed assessMethodPerformance result to FOLDER: index.html with the
+    %   conclusion, criteria and tables, one PNG plot per condition, one CSV
+    %   per result table, settings.json and assessment.mat. Use it to hand the
+    %   validation evidence to someone without MATLAB.
     %
-    %   See also patworks.validation.assessMethodPerformance
+    %   Inputs:
+    %       A      - result of assessMethodPerformance
+    %       FOLDER - new or empty folder; existing files are never replaced
+    %
+    %   Options:
+    %       IncludePlots - export the plots (default true)
+    %
+    %   Result:
+    %       OutputFolder, HTMLFile (index.html), Figures (PNG file names)
+    %
+    %   Example:
+    %       reference = repelem((10:5:30)', 4);
+    %       result = reference + repmat([-0.06; -0.02; 0.02; 0.06], 5, 1);
+    %       study = table(reference, result, (1:20)', VariableNames=["Reference" "Result" "ReportID"]);
+    %       a = patworks.validation.assessMethodPerformance(study, Units="mg/mL", IndependentUnit="ReportID", BiasLimit=0.2);
+    %       report = patworks.validation.writeMethodPerformanceReport(a, tempname);
+    %       disp(report.HTMLFile)
+    %
+    %   See also assessMethodPerformance, plotMethodPerformance, methodPerformanceApp
     arguments
         assessment (1,1) struct
         folder (1,1) string

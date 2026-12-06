@@ -1,15 +1,28 @@
 function [value,details] = mse(yTrue,yPred,options)
-    %MSE - Calculate uniformly averaged mean squared prediction error
-    %   VALUE = MSE(YTRUE,YPRED) averages squared errors over samples and
-    %   then responses. Vector inputs represent one response.
+    %mse - Mean squared error of predictions
+    %   VALUE = patworks.metrics.mse(Y, YP) returns the mean of the squared
+    %   differences between the predictions YP and the reference values Y, in
+    %   squared response units (rows = samples, columns = responses; a vector
+    %   is one response). Use it when you need squared errors, for example to
+    %   add variances; report rmse otherwise, which is in response units.
     %
-    %   VALUE = MSE(...,SampleWeights=W) weights sample rows. Weights must
-    %   be finite and nonnegative with a finite positive sum.
+    %   [VALUE, DETAILS] = mse(...) also returns DETAILS.PerOutput (the MSE of
+    %   each response), SampleCount, PositiveWeightCount and TotalWeight.
     %
-    %   VALUE = MSE(...,VectorAsSamples=false) retains matrix orientation,
-    %   including a one-row batch with several responses.
+    %   Options:
+    %       SampleWeights   - one nonnegative weight per sample (default: equal weights)
+    %       VectorAsSamples - true (default): a vector is one response; false keeps
+    %                         its shape, so a 1-by-q row is one sample of q responses
     %
-    %   [VALUE,DETAILS] = MSE(...) also returns per-response errors.
+    %   Notes:
+    %       Divides by n. Lower is better. NaN or Inf is an error. With several
+    %       responses VALUE is the mean of the per-response values.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       test = d.role("test");
+    %       fprintf("MSEP = %.4f\n", patworks.metrics.mse(test.Y, predict(model, test)));
     %
     %   See also rmse, mae, evaluate
     arguments

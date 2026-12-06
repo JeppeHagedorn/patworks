@@ -1,20 +1,36 @@
 function [value,details] = balancedAccuracy(yTrue,yPred,options)
-    %balancedAccuracy - Average recalls of represented true classes
-    %   VALUE = balancedAccuracy(YTRUE,YPRED) uniformly averages per-class
-    %   recall across classes present in true labels. Numeric/logical,
-    %   string, cell-string and categorical label vectors are supported.
+    %balancedAccuracy - Mean of the per-class recall (fair to rare classes)
+    %   VALUE = patworks.metrics.balancedAccuracy(TRUE, PREDICTED) computes, for
+    %   every class present in TRUE, the fraction of its samples that were
+    %   predicted correctly (recall), and returns the plain mean over classes
+    %   (0 to 1). Labels are vectors of numbers, logicals, strings, cell
+    %   strings or categoricals. Use it when class sizes differ; accuracy
+    %   rewards always predicting the largest class.
     %
-    %   VALUE = balancedAccuracy(...,SampleWeights=W,ClassOrder=C) weights
-    %   samples within each class and sets the confusion-matrix order.
-    %   Classes without positive weighted true support are excluded from
-    %   the mean, including extra supplied classes and predicted-only ones.
-    %   Weights must be nonnegative with a finite positive sum. Every true
-    %   and predicted label must belong to a supplied ClassOrder.
+    %   [VALUE, DETAILS] = balancedAccuracy(...) also returns
+    %   DETAILS.ClassRecall (NaN for classes with no true samples),
+    %   ConfusionMatrix (true classes in rows) and ClassOrder.
     %
-    %   [VALUE,DETAILS] = balancedAccuracy(...) also returns class labels,
-    %   recalls and weighted confusion counts. Unsupported recalls are NaN.
+    %   Options:
+    %       SampleWeights - one nonnegative weight per sample; weights count within
+    %                       each class (default: equal weights)
+    %       ClassOrder    - class labels in confusion-matrix order; must contain
+    %                       every observed label (default: sorted union of labels)
     %
-    %   See also accuracy, confusionMatrix, evaluate
+    %   Notes:
+    %       Higher is better; chance level is 1 / number of classes. Classes
+    %       that never occur in TRUE (only predicted, or extra in ClassOrder) are
+    %       left out of the mean.
+    %
+    %   Example:
+    %       truth     = ["A" "A" "A" "A" "A" "A" "B" "B"];
+    %       predicted = ["A" "A" "A" "A" "A" "A" "A" "B"];
+    %       plain = patworks.metrics.accuracy(truth, predicted);
+    %       balanced = patworks.metrics.balancedAccuracy(truth, predicted);
+    %       fprintf("Accuracy %.2f, balanced accuracy %.2f\n", plain, balanced);
+    %
+    %   See also accuracy, confusionMatrix, evaluate,
+    %       patworks.modelSelection.plsdaPathSearch
     arguments
         yTrue
         yPred

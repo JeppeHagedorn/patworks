@@ -1,27 +1,48 @@
 function report = writeValidationReport(completed,options)
-%writeValidationReport - Export evidence from a completed validation run
-%   R = patworks.validation.writeValidationReport(CV,OutputFolder=F)
-%   writes HTML, JSON and CSV for a crossValidate or nestedValidate result.
-%   A completed search exports its winning candidate's BestCV and settings.
-%   No estimator, search function or scoring callback is executed.
-%
-%   Observed=Y adds all-row truth and supplies the labels for older
-%   results that did not retain PooledTruth. Groups=G and SampleIDs=IDS
-%   annotate original rows. Splits=S can restore exact older split data.
-%   For repeated validation, every test appearance gets its own output
-%   row. The sample index also includes observations that were never tested.
-%
-%   SpecimenIDs identifies physical specimens for regression diagnostics.
-%   Conditions and Batches describe the acquisition of each original scan.
-%   IncludePlots=true embeds the split map and regression residuals when
-%   applicable. ResponseNames can identify a custom numeric regression.
-%   Repeated test scans or specimens scored across different folds have
-%   separate per-fold diagnostic tables to preserve their identities.
-%
-%   The destination must be new or empty. See docs/VALIDATION_REPORTS.md.
-%
-%   See also patworks.validation.writeModelReport,
-%       patworks.modelSelection.crossValidate, patworks.modelSelection.nestedValidate
+    %writeValidationReport - Export a cross-validation run as an HTML report with CSV tables
+    %   R = patworks.validation.writeValidationReport(CV, OutputFolder=F) writes
+    %   a completed crossValidate or nestedValidate result to a new or empty
+    %   folder: validation.html and validation.json with the scores and
+    %   settings, samples.csv (every original row with its test count),
+    %   predictions.csv (one row per held-out prediction), fold-scores.csv and
+    %   membership.csv (which rows trained and tested in each fold). For a
+    %   search result (gridSearch, plsPathSearch, ...) it exports the winner's
+    %   BestCV and settings. Nothing is refitted. Use it to archive or hand
+    %   over validation evidence; see docs/VALIDATION_REPORTS.md.
+    %
+    %   Options:
+    %       OutputFolder  - new or empty folder (required); never overwritten
+    %       Title         - report title (default "Cross-validation evidence")
+    %       Observed      - responses of every original row; needed for older
+    %                       results without PooledTruth
+    %       SampleIDs     - identifier of each original row
+    %       Groups        - group of each original row
+    %       SpecimenIDs   - physical specimen of each row; adds specimen diagnostics
+    %       Conditions, Batches - acquisition condition and batch of each row
+    %       ResponseNames - response names for the regression diagnostics
+    %       IncludePlots  - add the split map and residual plots (default false)
+    %       Splits        - the splits, for older results that did not keep them
+    %
+    %   Result:
+    %       OutputFolder, HTMLFile, SummaryFile, SamplesFile, PredictionsFile,
+    %       FoldScoresFile, MembershipFile, InnerMembershipFile (nested only),
+    %       Diagnostics (file names of the regression diagnostics, when made)
+    %
+    %   Notes:
+    %       With repeated or nested designs every test appearance is its own
+    %       row; rows that were never tested are still listed in samples.csv.
+    %       Repeated specimens scored in different folds get per-fold tables.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+    %       pls = patworks.regression.PLS(NumComponents=4);
+    %       cv = patworks.modelSelection.crossValidate(pls, cal.X, cal.Y, Splits=s, Scoring="rmse", NJobs=1);
+    %       report = patworks.validation.writeValidationReport(cv, OutputFolder=tempname);
+    %       disp(report.HTMLFile)
+    %
+    %   See also writeModelReport, writePairedModelReport,
+    %       patworks.modelSelection.crossValidate, patworks.modelSelection.nestedValidate
     arguments
         completed (1,1) struct
         options.OutputFolder (1,1) string = ""

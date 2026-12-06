@@ -1,21 +1,34 @@
 function [value,details] = syx(yTrue,yPred,options)
-    %SYX - Average response-specific standard errors of estimate about the linear fit
-    %   VALUE = SYX(YTRUE,YPRED) calculates each response's residual standard
-    %   deviation about the OLS line YPRED = Intercept + Slope * YTRUE with
-    %   n - 2 degrees of freedom (ASTM E1655 Syx), then uniformly averages
-    %   those values. Fewer than three positive-weight samples or a constant
-    %   reference returns NaN. Vectors represent one response.
+    %syx - Residual standard deviation about the predicted-vs-reference line
+    %   VALUE = patworks.metrics.syx(Y, YP) fits the straight line
+    %   YP = a + b*Y by least squares and returns the standard deviation of the
+    %   points about that line (Syx, ASTM E1655), in response units (rows =
+    %   samples, columns = responses; a vector is one response). Use it to
+    %   separate random error from a slope or offset error; use sep for the
+    %   error about a slope of 1.
     %
-    %   VALUE = SYX(...,SampleWeights=W) weights sample rows using
-    %   scale-invariant effective-sample degrees of freedom. Weights must be
-    %   finite and nonnegative with a finite positive sum.
+    %   [VALUE, DETAILS] = syx(...) also returns DETAILS.PerOutput (Syx of each
+    %   response), SampleCount, PositiveWeightCount and TotalWeight.
     %
-    %   VALUE = SYX(...,VectorAsSamples=false) retains matrix orientation,
-    %   including a one-row batch with several responses.
+    %   Options:
+    %       SampleWeights   - one nonnegative weight per sample; the n - 2
+    %                         correction then uses the effective sample size
+    %                         (default: equal weights)
+    %       VectorAsSamples - true (default): a vector is one response; false keeps
+    %                         its shape, so a 1-by-q row is one sample of q responses
     %
-    %   [VALUE,DETAILS] = SYX(...) also returns per-response Syx values.
+    %   Notes:
+    %       Divides by n - 2 (two fitted line parameters). Lower is better.
+    %       Fewer than three samples or a constant Y give NaN. With several
+    %       responses VALUE is the mean of the per-response values.
     %
-    %   See also sep, slope, rmse, evaluate, regressionStatistics
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       test = d.role("test");
+    %       fprintf("Syx = %.3f\n", patworks.metrics.syx(test.Y, predict(model, test)));
+    %
+    %   See also sep, slope, rmse, regressionStatistics
     arguments
         yTrue
         yPred

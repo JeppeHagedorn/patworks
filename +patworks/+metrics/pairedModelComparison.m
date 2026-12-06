@@ -1,36 +1,63 @@
 function result = pairedModelComparison(a,b,options)
-    %pairedModelComparison - Compare paired regression predictions
-    %   R = patworks.metrics.pairedModelComparison(A,B) compares completed
-    %   crossValidate or nestedValidate runs on the same outer splits.
-    %   It pairs each prediction by split and original observation.
-    %   Every delta is candidate B minus baseline A. Negative DeltaRMSE
-    %   and DeltaMAE favour B. Signed bias is prediction minus reference.
+    %pairedModelComparison - Compare two models on the same held-out samples
+    %   R = patworks.metrics.pairedModelComparison(A, B) pairs the held-out
+    %   predictions of a baseline A and a candidate B sample by sample and
+    %   split by split, and reports both models' RMSE, MAE, bias, SEP, Syx and
+    %   slope with the differences B - A. Use it to decide whether a new model
+    %   (more LVs, other preprocessing) is really better than the current one;
+    %   comparing two separately computed RMSECVs ignores that both were
+    %   measured on the same samples.
     %
-    %   R = pairedModelComparison(A,B,SampleInfo=T) uses one row per
-    %   original scan. T has a unique SampleID and optional SpecimenID
-    %   and Batch columns. CandidateSampleInfo=U supplies B's row order.
-    %   Omitting both tables asserts identical original row order.
+    %   Inputs:
+    %       A, B - two completed crossValidate or nestedValidate results on the
+    %              same splits (same Splits/FoldIDs), or two tables with columns
+    %              SampleID, Observed and Predicted (optional SpecimenID, Batch,
+    %              Weight; row order may differ)
     %
-    %   A and B can also be external prediction tables. Each requires
-    %   SampleID, Observed and Predicted, with one row per scan. Observed
-    %   and Predicted may each have several response columns. Optional
-    %   columns are SpecimenID, Batch and Weight. Row order may differ.
-    %   Response columns follow the same order in both inputs.
+    %   Options:
+    %       ModelNames          - names of A and B (default ["Baseline" "Candidate"])
+    %       ResponseNames       - one name per response (default "Response 1", ...)
+    %       SampleInfo          - table with one row per original sample: unique
+    %                             SampleID, optional SpecimenID and Batch (default:
+    %                             identical row order assumed)
+    %       CandidateSampleInfo - the same for B when its rows are in another order
+    %       NumBootstraps       - cluster-bootstrap draws for intervals of the
+    %                             differences (default 0: none)
+    %       BootstrapUnit       - "specimen" or "batch": the independent unit that
+    %                             is resampled; required with NumBootstraps
+    %       Confidence          - interval level (default 0.95)
+    %       Seed                - seed of the local bootstrap stream (default 2300)
     %
-    %   Summary, ByBatch and BySpecimen report appearance-weighted RMSE,
-    %   MAE and bias on identical complete pairs for each response.
-    %   Stored evaluation weights are retained. Appearances records every
-    %   tested scan and response, including repeats and exclusions.
-    %   Coverage includes scans that were never held out.
+    %   Result:
+    %       Summary      - one row per response: Pairs, RMSE_A, RMSE_B, DeltaRMSE,
+    %                      MAE_A, MAE_B, DeltaMAE, Bias_A, Bias_B, DeltaBias, SEP_*,
+    %                      Syx_*, Slope_*, MissingPairs, ZeroWeightPairs
+    %       BySpecimen, ByBatch - the same per specimen / batch (when given)
+    %       Intervals    - percentile limits of DeltaRMSE, DeltaMAE, DeltaBias
+    %       Appearances  - every paired held-out prediction (Observed,
+    %                      PredictionA, PredictionB, Weight, Included)
+    %       Coverage     - every original sample with its number of test appearances
     %
-    %   NumBootstraps=B and BootstrapUnit="specimen" or "batch" sample
-    %   whole units with replacement. Intervals are percentile bounds
-    %   on paired differences, conditional on these model predictions.
-    %   Declare the independent unit from the experiment. Confidence
-    %   defaults to 0.95. Seed controls a local random stream.
+    %   Notes:
+    %       Negative DeltaRMSE and DeltaMAE favour B. Bias is prediction minus
+    %       reference. RMSE here pools all held-out predictions, so it can differ
+    %       from crossValidate's Score, which by default is the mean of the fold
+    %       RMSEs. Intervals are conditional on these two fitted models; resample
+    %       the unit that is really independent (specimen or batch).
+    %       See docs/PAIRED_MODEL_COMPARISON.md.
     %
-    %   See also patworks.metrics.regressionStatistics,
-    %       patworks.modelSelection.nestedValidate
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       folds = mod((0:cal.NumSamples-1).', 5) + 1;
+    %       pls3 = patworks.regression.PLS(NumComponents=3);
+    %       pls5 = patworks.regression.PLS(NumComponents=5);
+    %       a = patworks.modelSelection.crossValidate(pls3, cal.X, cal.Y, FoldIDs=folds, NJobs=1);
+    %       b = patworks.modelSelection.crossValidate(pls5, cal.X, cal.Y, FoldIDs=folds, NJobs=1);
+    %       r = patworks.metrics.pairedModelComparison(a, b, ModelNames=["3 LV" "5 LV"]);
+    %       patworks.plot.comparison(r);
+    %
+    %   See also regressionStatistics, patworks.plot.comparison,
+    %       patworks.modelSelection.crossValidate, patworks.validation.writePairedModelReport
     arguments
         a
         b

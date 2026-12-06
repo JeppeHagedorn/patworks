@@ -1,26 +1,64 @@
 function report = propagateSpectralUncertainty(fittedModel, X, options)
-    %propagateSpectralUncertainty - Monte Carlo instrument-perturbation propagation
-    %   R = patworks.validation.propagateSpectralUncertainty(MODEL, X)
-    %   propagates realistic spectrometer perturbations (detector noise,
-    %   wavelength registration jitter, additive baseline offset/tilt, and
-    %   multiplicative pathlength gain) through any fitted PATworks model or
-    %   Pipeline using batched BLAS prediction evaluations.
+    %propagateSpectralUncertainty - Simulate how instrument errors propagate into predictions
+    %   R = patworks.validation.propagateSpectralUncertainty(MODEL, X, Name=Value)
+    %   adds random instrument perturbations to each spectrum of X (detector
+    %   noise, wavelength shift, baseline offset and tilt, multiplicative
+    %   gain), predicts every perturbed copy with the fitted MODEL and reports
+    %   the spread of the predictions. Use it to see which instrument
+    %   imperfection limits a model and how large the resulting prediction
+    %   uncertainty is; use patworks.modelSelection.bootstrapPLS for the
+    %   uncertainty from the calibration samples.
+    %
+    %   Inputs:
+    %       MODEL - any fitted PATworks model or Pipeline with predict
+    %       X     - spectra to perturb (rows = samples)
     %
     %   Options:
-    %       XAxis             - Physical spectral coordinate vector (1-by-P; defaults to 1:P)
-    %       NoiseSD           - Additive channel noise SD (scalar or 1-by-P; default 0)
-    %       ShiftSD           - Horizontal axis shift SD in XAxis units (default 0)
-    %       BaselineOffsetSD  - Additive constant baseline offset SD (default 0)
-    %       BaselineSlopeSD   - Additive linear baseline tilt SD across [-1,1] (default 0)
-    %       MultiplicativeSD  - Multiplicative gain/pathlength relative SD (default 0)
-    %       NumSimulations    - Monte Carlo draws per query spectrum (default 500)
-    %       Confidence        - Equal-tailed prediction interval level (default 0.95)
-    %       DecomposeVariance - Estimate individual perturbation SD contributions (default true)
-    %       Metadata          - Static pipeline metadata struct (default struct())
-    %       MaxBatchRows      - Maximum stacked rows per predict() call (default 4096)
-    %       Seed              - Deterministic mrg32k3a seed (default 2300)
+    %       NoiseSD           - additive noise SD per variable, scalar or 1-by-p
+    %                           (default 0)
+    %       ShiftSD           - SD of a horizontal axis shift, in XAxis units
+    %                           (default 0)
+    %       BaselineOffsetSD  - SD of a constant added baseline (default 0)
+    %       BaselineSlopeSD   - SD of a linear baseline tilt over the axis scaled to
+    %                           [-1, 1] (default 0)
+    %       MultiplicativeSD  - relative SD of a multiplicative gain, e.g. path
+    %                           length (default 0)
+    %       XAxis             - axis values, 1-by-p (default Metadata.XAxis or 1:p)
+    %       NumSimulations    - perturbed copies per spectrum (default 500, at least 20)
+    %       Confidence        - level of the equal-tailed interval (default 0.95)
+    %       DecomposeVariance - also simulate each perturbation alone (up to 250
+    %                           copies each) for its contribution (default true)
+    %       Seed              - seed of the local random streams (default 2300)
+    %       Metadata          - metadata passed to predict (default struct())
+    %       MaxBatchRows      - largest number of rows per predict call (default 4096)
     %
-    %   See also patworks.validation.assessMethodPerformance, patworks.Pipeline
+    %   Result:
+    %       NominalPrediction           - prediction of the unperturbed X
+    %       MonteCarloMean, TotalAnalyticalSD - mean and SD of the perturbed
+    %                                     predictions (n-by-q)
+    %       IntervalLower, IntervalUpper - percentile interval at Confidence
+    %       PerturbationBias            - MonteCarloMean - NominalPrediction
+    %       Components                  - SD from each perturbation alone (NoiseSD,
+    %                                     ShiftSD, BaselineSD, MultiplicativeSD)
+    %       SummaryTable                - per response: TotalAnalyticalRMSD and the RMS
+    %                                     of each component over samples, MeanAbsBias
+    %
+    %   Notes:
+    %       All perturbations default to 0, so set at least one. Shifts are
+    %       applied with a second-order Taylor expansion along the axis, which
+    %       assumes shifts small relative to band widths. The result describes
+    %       instrument effects only, not reference or calibration error.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
+    %       r = patworks.validation.propagateSpectralUncertainty(model, test.X, XAxis=cal.Axis, ...
+    %           NoiseSD=0.001, ShiftSD=0.5, NumSimulations=100);
+    %       disp(r.SummaryTable)
+    %
+    %   See also assessMethodPerformance, patworks.modelSelection.bootstrapPLS,
+    %       patworks.augmentation.AddNoise
 
     arguments
         fittedModel

@@ -1,14 +1,35 @@
 function app = methodPerformanceApp(study,varargin)
-    %methodPerformanceApp - Explore a quantitative method performance study
-    %   APP = methodPerformanceApp(T) opens the assessment for a table or
-    %   file. Without T, select a study file. Choose a precision scope,
-    %   change the number of scans or criteria, then select Apply.
+    %methodPerformanceApp - Open an interactive app to explore a method performance study
+    %   APP = patworks.validation.methodPerformanceApp(T) assesses the study
+    %   table or file T with assessMethodPerformance and shows the result in
+    %   an app: choose the precision scope, scans per result and condition,
+    %   change criteria and select Apply; Export report writes the HTML report.
+    %   Without T a file dialog asks for a CSV, XLSX or TSV study. Use it to
+    %   explore an assessment interactively; call assessMethodPerformance in
+    %   scripts.
     %
-    %   APP = methodPerformanceApp(T,Name=Value) passes assessment options
-    %   to assessMethodPerformance. Visible="off" creates a hidden view.
-    %   APP.Figure.UserData.Assessment retains the last valid assessment.
+    %   APP = methodPerformanceApp(T, Name=Value) passes every option to
+    %   assessMethodPerformance (Units, IndependentUnit, BiasLimit, ...).
     %
-    %   See also patworks.validation.assessMethodPerformance
+    %   Options:
+    %       Visible - "on" (default) or "off" (create the app hidden)
+    %       ...     - any assessMethodPerformance option
+    %
+    %   Result:
+    %       APP.Figure - the app window; APP.Figure.UserData.Assessment holds the
+    %                    last valid assessment
+    %       APP.Scope, APP.Apply, APP.Settings - controls (for scripted use)
+    %
+    %   Example:
+    %       reference = repelem((10:5:30)', 4);
+    %       result = reference + repmat([-0.06; -0.02; 0.02; 0.06], 5, 1);
+    %       study = table(reference, result, (1:20)', VariableNames=["Reference" "Result" "ReportID"]);
+    %       app = patworks.validation.methodPerformanceApp(study, Units="mg/mL", Visible="off");
+    %       disp(app.Figure.UserData.Assessment.Conclusion)
+    %       delete(app.Figure)
+    %
+    %   See also assessMethodPerformance, plotMethodPerformance,
+    %       writeMethodPerformanceReport
     arguments
         study = []
     end

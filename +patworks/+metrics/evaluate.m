@@ -1,32 +1,44 @@
 function [value, details] = evaluate(yTrue,yPred,options)
-    %EVALUATE - Calculate an explicitly named scalar prediction metric
-    %   VALUE = EVALUATE(YTRUE,YPRED) calculates regression RMSE. Rows are
-    %   samples; vector inputs, including row vectors, are single responses.
-    %   Numeric regression matrices must have identical sizes.
+    %evaluate - Compute any built-in metric by name
+    %   VALUE = patworks.metrics.evaluate(Y, YP, Metric=NAME) computes the named
+    %   metric of predictions YP against the reference Y; without Metric it
+    %   returns the RMSE. Names (any case): "rmse", "mse", "mae", "r2", "sep",
+    %   "syx", "slope" for numeric responses (rows = samples, columns =
+    %   responses) and "accuracy", "balancedAccuracy" for class labels. Use it
+    %   when the metric is chosen at run time (it is what the Scoring option of
+    %   crossValidate and the searches calls); otherwise call rmse, sep, ...
+    %   directly.
     %
-    %   VALUE = EVALUATE(...,Metric=NAME) chooses mse, rmse, mae, r2,
-    %   accuracy or balancedAccuracy. Names are case insensitive. Regression
-    %   metrics average per-response values uniformly. RMSE takes each
-    %   response's square root before averaging, rather than pooling MSE.
-    %   R2 maps a constant target to 1 for perfect prediction and 0 otherwise;
-    %   fewer than two positive-weight samples returns NaN for R2.
+    %   [VALUE, DETAILS] = evaluate(...) also returns DETAILS with Metric,
+    %   Direction ("minimize", "maximize" or "none"), PerOutput (one value per
+    %   response), SampleCount, PositiveWeightCount and TotalWeight; for
+    %   classification also ConfusionMatrix (true classes in rows),
+    %   ClassOrder and ClassRecall.
     %
-    %   VALUE = EVALUATE(...,VectorAsSamples=false) keeps the supplied
-    %   matrix orientation, including a one-row multiple-response batch.
-    %   The default true interprets vectors as samples of one response.
-    %   Classification always interprets label vectors as sample labels.
+    %   Options:
+    %       Metric          - metric name (default "rmse")
+    %       SampleWeights   - one nonnegative weight per sample (default: equal weights)
+    %       ClassOrder      - class labels in the order of the confusion matrix;
+    %                         classification only, must contain every label
+    %                         (default: sorted union of the labels)
+    %       VectorAsSamples - true (default): a numeric vector is one response; false
+    %                         keeps its shape, so a 1-by-q row is one sample of q
+    %                         responses (class labels are always one per sample)
     %
-    %   VALUE = EVALUATE(...,SampleWeights=W,ClassOrder=C) supplies finite
-    %   nonnegative row weights with a finite positive sum. ClassOrder is
-    %   for classification only and must include all true/predicted labels.
-    %   Balanced accuracy averages recalls of positive-weight true classes;
-    %   supplied classes without such support do not change that average.
+    %   Notes:
+    %       Regression metrics are computed per response and then averaged with
+    %       equal weight (RMSE is not the square root of a pooled MSE). Numeric
+    %       inputs must be finite and of equal size. definition(NAME) gives the
+    %       direction without computing anything.
     %
-    %   [VALUE,DETAILS] = EVALUATE(...) also returns metric/direction,
-    %   PerOutput values and weight counts. Classification details include
-    %   weighted ConfusionMatrix and ClassOrder, with true classes in rows.
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       test = d.role("test");
+    %       [value, details] = patworks.metrics.evaluate(test.Y, predict(model, test), Metric="sep");
+    %       fprintf("%s = %.3f (%s)\n", details.Metric, value, details.Direction);
     %
-    %   See also definition, rmse, r2, confusionMatrix
+    %   See also definition, rmse, accuracy, confusionMatrix
     arguments
         yTrue
         yPred

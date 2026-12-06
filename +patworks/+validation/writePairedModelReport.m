@@ -1,11 +1,35 @@
 function report = writePairedModelReport(comparison,options)
-    %writePairedModelReport - Export a completed paired regression comparison
-    %   R = writePairedModelReport(C,OutputFolder=F) publishes an HTML
-    %   report, per-response plots and CSV evidence in a new or empty
-    %   folder. C is the result of metrics.pairedModelComparison.
-    %   IncludePlots=false exports the same numerical tables alone.
+    %writePairedModelReport - Export a paired model comparison as an HTML report with CSV tables
+    %   R = patworks.validation.writePairedModelReport(C, OutputFolder=F) writes
+    %   the result C of patworks.metrics.pairedModelComparison to a new or
+    %   empty folder: comparison.html with the per-response table (RMSE, MAE,
+    %   bias, SEP, Syx and slope of both models and their differences), the
+    %   bootstrap intervals when present, one PNG plot per response and the
+    %   evidence tables as CSV. Use it to document why a candidate model
+    %   replaces a baseline.
     %
-    %   See also patworks.metrics.pairedModelComparison, writeValidationReport
+    %   Options:
+    %       OutputFolder - new or empty folder (required); never overwritten
+    %       Title        - report title (default "Paired model comparison")
+    %       IncludePlots - export one plot per response (default true)
+    %
+    %   Result:
+    %       OutputFolder, HTMLFile (comparison.html), Tables (CSV file names),
+    %       Figures (PNG file names)
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       folds = mod((0:cal.NumSamples-1).', 5) + 1;
+    %       pls3 = patworks.regression.PLS(NumComponents=3);
+    %       pls5 = patworks.regression.PLS(NumComponents=5);
+    %       a = patworks.modelSelection.crossValidate(pls3, cal.X, cal.Y, FoldIDs=folds, NJobs=1);
+    %       b = patworks.modelSelection.crossValidate(pls5, cal.X, cal.Y, FoldIDs=folds, NJobs=1);
+    %       c = patworks.metrics.pairedModelComparison(a, b, ModelNames=["3 LV" "5 LV"]);
+    %       report = patworks.validation.writePairedModelReport(c, OutputFolder=tempname);
+    %       disp(report.HTMLFile)
+    %
+    %   See also patworks.metrics.pairedModelComparison, writeValidationReport,
+    %       patworks.plot.comparison
     arguments
         comparison (1,1) struct
         options.OutputFolder (1,1) string = ""

@@ -1,27 +1,66 @@
 function result = detectionPerformance(isPositive,scores,options)
-%detectionPerformance - Evaluate binary scores at a fixed threshold
-%   R = patworks.metrics.detectionPerformance(ISPOSITIVE,SCORES) selects
-%   a threshold on the supplied calibration rows by maximizing Youden's J.
-%   Truth is logical or 0/1. Larger scores favor a positive call.
-%
-%   R = patworks.metrics.detectionPerformance(...,Cohort=C) chooses the
-%   threshold using only CalibrationCohort (default "calibration"). All
-%   cohorts are then evaluated at that threshold. Use Threshold=T to
-%   evaluate an independently fixed threshold, including +Inf.
-%
-%   MaxFalsePositiveRate=F maximizes sensitivity subject to a calibration
-%   false-positive rate at most F. Ties favor the highest threshold.
-%   SpecimenIDs=G adds specimen-level curves using the maximum callable
-%   score and any-positive truth within each specimen. CalibrationUnit
-%   is "row" by default or "specimen". Keep each specimen in one cohort.
-%
-%   NoCall=MASK records indeterminate rows separately. Every other score
-%   must be finite. Use OriginalRows=I to retain source identities.
-%   R.Curves stores tied-score ROC and precision-recall counts, ROC area
-%   and average precision. R.Summary includes unconditional denominators.
-%
-%   See also patworks.plotting.DetectionPerformancePlot,
-%       patworks.metrics.confusionMatrix
+    %detectionPerformance - Choose a detection threshold and report sensitivity and specificity
+    %   R = patworks.metrics.detectionPerformance(ISPOSITIVE, SCORES) takes
+    %   one continuous score per observation (larger = more likely positive)
+    %   and the true status (logical or 0/1), chooses the threshold that
+    %   maximizes Youden's J (sensitivity + specificity - 1) and reports the
+    %   outcome at that threshold with ROC and precision-recall curves. Use it
+    %   for presence/absence decisions from a detector score (target
+    %   detection, spectral similarity, a classifier's probability); use
+    %   confusionMatrix for class labels.
+    %
+    %   R = detectionPerformance(..., Cohort=C) labels every row
+    %   (e.g. "calibration" / "test"); the threshold is chosen on the
+    %   CalibrationCohort only and then applied unchanged to every cohort.
+    %
+    %   Options:
+    %       Cohort               - cohort of each row, or one name for all rows
+    %                              (default "calibration")
+    %       CalibrationCohort    - cohort used to choose the threshold
+    %                              (default "calibration")
+    %       Threshold            - fixed threshold instead of choosing one (default
+    %                              none; +Inf calls nothing positive)
+    %       MaxFalsePositiveRate - choose the threshold with the highest
+    %                              sensitivity whose calibration false-positive
+    %                              rate is at most this (default none: Youden's J)
+    %       SpecimenIDs          - specimen of each row; adds specimen-level results
+    %                              (max callable score, positive if any row is)
+    %       CalibrationUnit      - "row" (default) or "specimen": the unit the
+    %                              threshold is chosen on (needs SpecimenIDs)
+    %       NoCall               - logical mask of indeterminate rows (score may be
+    %                              NaN); reported separately (default none)
+    %       OriginalRows         - row identifiers kept in R.Rows (default 1:n)
+    %
+    %   Result:
+    %       Threshold       - the threshold used; score >= Threshold is positive
+    %       SelectionMethod - "youden", "max-sensitivity-at-fpr" or "fixed"
+    %       Summary         - one row per cohort and unit: TP, FP, TN, FN,
+    %                         Sensitivity, Specificity, Precision, Coverage,
+    %                         DetectedPerPositive, FalseAlarmsPerBlank, ROCArea,
+    %                         AveragePrecision
+    %       Rows            - one row per observation with its Outcome
+    %                         ("TP", "FP", "TN", "FN" or "no-call")
+    %       Specimens       - the same per specimen (with SpecimenIDs)
+    %       Curves          - per cohort and unit: Points (threshold, counts,
+    %                         Recall, FalsePositiveRate, Precision), ROCArea,
+    %                         AveragePrecision
+    %
+    %   Notes:
+    %       The calibration cohort needs both positives and negatives unless
+    %       Threshold is given. Ties go to the highest threshold. Sensitivity
+    %       and Specificity leave no-calls out; DetectedPerPositive and
+    %       FalseAlarmsPerBlank divide by all positives / negatives. Keep all
+    %       rows of a specimen in one cohort. See docs/DETECTION_PERFORMANCE.md.
+    %
+    %   Example:
+    %       truth = [false(20, 1); true(20, 1)];
+    %       scores = [linspace(0, 1, 20)'; linspace(0.6, 1.6, 20)'];
+    %       cohort = repmat(["calibration"; "test"], 20, 1);
+    %       r = patworks.metrics.detectionPerformance(truth, scores, Cohort=cohort);
+    %       disp(r.Summary(:, ["Cohort" "Sensitivity" "Specificity" "ROCArea"]))
+    %
+    %   See also confusionMatrix, limitOfDetection,
+    %       patworks.plotting.DetectionPerformancePlot
     arguments
         isPositive
         scores {mustBeNumeric,mustBeReal,mustBeNonempty}

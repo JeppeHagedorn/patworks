@@ -1,20 +1,31 @@
 function [counts, classes] = confusionMatrix(yTrue,yPred,options)
     %confusionMatrix - Count predicted classes against true classes
-    %   COUNTS = confusionMatrix(YTRUE,YPRED) counts samples with true
-    %   classes in rows and predicted classes in columns. Inputs are label
-    %   vectors: numeric/logical, strings, cell strings or categorical.
-    %   Numeric truth and predictions must have the same numeric class.
-    %   Text families can be mixed and are compared as exact strings.
+    %   COUNTS = patworks.metrics.confusionMatrix(TRUE, PREDICTED) returns a
+    %   square matrix: COUNTS(i,j) is the number of samples of true class i
+    %   predicted as class j, so correct assignments are on the diagonal.
+    %   Labels are vectors of numbers, logicals, strings, cell strings or
+    %   categoricals; text types are compared as exact strings, numeric labels
+    %   must have the same numeric class. Use it to see which classes are
+    %   confused; patworks.plot.confusion draws it for a fitted classifier.
     %
-    %   [COUNTS,CLASSES] = confusionMatrix(...) also returns sorted labels
-    %   from the union of true/predicted labels. Text labels return strings.
+    %   [COUNTS, CLASSES] = confusionMatrix(...) also returns the class labels
+    %   of the rows and columns (sorted union of all labels; text as string).
     %
-    %   [...] = confusionMatrix(...,SampleWeights=W,ClassOrder=C) sums
-    %   nonnegative row weights in the supplied unique class order. Weights
-    %   must have a finite positive sum. Every observed label must occur
-    %   in C; extra classes are allowed and receive zero counts as needed.
+    %   Options:
+    %       SampleWeights - one nonnegative weight per sample; COUNTS then holds
+    %                       summed weights (default: counts)
+    %       ClassOrder    - class labels in the order wanted; must contain every
+    %                       observed label, extra classes get zero rows and columns
+    %                       (default: sorted union of labels)
     %
-    %   See also accuracy, balancedAccuracy, evaluate
+    %   Example:
+    %       truth     = ["A" "A" "A" "A" "B" "B" "C" "C"];
+    %       predicted = ["A" "A" "A" "B" "B" "B" "C" "A"];
+    %       [counts, classes] = patworks.metrics.confusionMatrix(truth, predicted);
+    %       names = cellstr(classes);
+    %       disp(array2table(counts, RowNames=names, VariableNames=names))
+    %
+    %   See also accuracy, balancedAccuracy, evaluate, patworks.plot.confusion
     arguments
         yTrue
         yPred

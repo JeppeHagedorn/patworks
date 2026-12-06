@@ -1,17 +1,30 @@
 function [value,details] = mae(yTrue,yPred,options)
-    %MAE - Calculate uniformly averaged mean absolute prediction error
-    %   VALUE = MAE(YTRUE,YPRED) averages absolute errors over samples and
-    %   then responses. Vector inputs represent one response.
+    %mae - Mean absolute error of predictions
+    %   VALUE = patworks.metrics.mae(Y, YP) returns the mean absolute
+    %   difference between the predictions YP and the reference values Y, in
+    %   response units (rows = samples, columns = responses; a vector is one
+    %   response). Use it when a few large errors should not dominate; use
+    %   rmse for the usual chemometric error.
     %
-    %   VALUE = MAE(...,SampleWeights=W) weights sample rows. Weights must
-    %   be finite and nonnegative with a finite positive sum.
+    %   [VALUE, DETAILS] = mae(...) also returns DETAILS.PerOutput (the MAE of
+    %   each response), SampleCount, PositiveWeightCount and TotalWeight.
     %
-    %   VALUE = MAE(...,VectorAsSamples=false) retains matrix orientation,
-    %   including a one-row batch with several responses.
+    %   Options:
+    %       SampleWeights   - one nonnegative weight per sample (default: equal weights)
+    %       VectorAsSamples - true (default): a vector is one response; false keeps
+    %                         its shape, so a 1-by-q row is one sample of q responses
     %
-    %   [VALUE,DETAILS] = MAE(...) also returns per-response errors.
+    %   Notes:
+    %       Lower is better. NaN or Inf is an error. With several responses
+    %       VALUE is the mean of the per-response values.
     %
-    %   See also mse, rmse, evaluate
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       test = d.role("test");
+    %       fprintf("MAE = %.3f\n", patworks.metrics.mae(test.Y, predict(model, test)));
+    %
+    %   See also rmse, mse, evaluate
     arguments
         yTrue
         yPred

@@ -1,23 +1,43 @@
 function [distances,details] = spectralDistance(X,Y,options)
-    %spectralDistance - Compute pairwise distances between spectra
-    %   D = spectralDistance(X,Y) returns Euclidean distances. D(i,j)
-    %   compares row i of X with row j of Y on the same spectral bands.
+    %spectralDistance - Distances between every pair of spectra in two sets
+    %   D = patworks.metrics.spectralDistance(X, Y) returns the n-by-m matrix of
+    %   Euclidean distances between the rows of X and the rows of Y; D(i,j)
+    %   compares spectrum i of X with spectrum j of Y. Both must have the same
+    %   variables in the same order. Use it to find the nearest calibration
+    %   spectrum of a new sample, to compare instruments, or as the distance
+    %   for sample selection; use patworks.detection.spectralSimilarity for
+    %   library matching scores.
     %
-    %   D = spectralDistance(...,Method=M) selects "euclidean",
-    %   "manhattan", "cosine", "correlation", "spectral-angle" (radians)
-    %   or "mahalanobis". A zero directional norm or constant spectrum
-    %   in correlation distance gives NaN for affected pairs.
+    %   [D, DETAILS] = spectralDistance(...) also returns DETAILS with
+    %   UndefinedSamples, UndefinedReferences (rows that gave NaN) and, for
+    %   Mahalanobis, CalibrationRows and CalibrationRank.
     %
-    %   D = spectralDistance(...,Method="mahalanobis",Calibration=C)
-    %   uses the sample covariance of C. Choose independent calibration
-    %   rows. Regularization=R adds R times the largest covariance
-    %   eigenvalue to each eigenvalue. The default R=0 requires full
-    %   rank. A completely constant calibration has no covariance scale.
+    %   Options:
+    %       Method         - "euclidean" (default), "manhattan", "cosine"
+    %                        (1 - cosine similarity), "correlation" (1 - Pearson r
+    %                        across variables), "spectral-angle" (radians) or
+    %                        "mahalanobis"
+    %       Calibration    - spectra whose sample covariance defines the
+    %                        Mahalanobis metric (required for it, not used otherwise)
+    %       Regularization - Mahalanobis only: add R times the largest covariance
+    %                        eigenvalue to every eigenvalue (default 0)
     %
-    %   [D,DETAILS] = spectralDistance(...) identifies undefined rows
-    %   of X and Y and records the numerical calibration rank.
+    %   Notes:
+    %       Cosine, correlation and spectral angle ignore intensity (scale);
+    %       correlation also ignores an offset. An all-zero or (for correlation)
+    %       flat spectrum gives NaN in its row or column. Mahalanobis with
+    %       Regularization=0 needs a full-rank covariance (more calibration
+    %       spectra than variables); with typical spectra give a small positive
+    %       Regularization. Use calibration rows independent of X and Y.
     %
-    %   See also patworks.detection.spectralSimilarity
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       D = patworks.metrics.spectralDistance(test.X, cal.X, Method="spectral-angle");
+    %       fprintf("Largest nearest-neighbour angle: %.4f rad\n", max(min(D, [], 2)));
+    %
+    %   See also patworks.detection.spectralSimilarity,
+    %       patworks.modelSelection.selectSamples, patworks.modelSelection.nextReferenceSample
     arguments
         X
         Y
