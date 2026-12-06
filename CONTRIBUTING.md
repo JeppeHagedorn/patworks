@@ -35,7 +35,7 @@ before it is merged.
   (including `+<ns>/+internal`) uses `<ns>` as the area; `Pipeline` uses
   `pipeline` and `SpectralData` `data`. Only the cross-cutting areas
   `estimator` (`NotFitted`, `FeatureMismatch`, `MissingResponses`), `data`,
-  `arguments`, `parallel`, `robust` and `deprecated` may be raised from any
+  `arguments`, `parallel`, `robust`, `missing` and `deprecated` may be raised from any
   namespace. No two-part `patworks:<Reason>` IDs. Run
   `python tools/auditErrorIds.py --check` after adding identifiers; the rule,
   its exceptions and the 0.19 rename table are in

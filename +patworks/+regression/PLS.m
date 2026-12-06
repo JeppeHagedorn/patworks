@@ -472,7 +472,7 @@ classdef PLS < patworks.Transformer
             X = patworks.preprocessing.internal.missingMatrix(X);
             obj.requireFitted();
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', ...
+                error('patworks:estimator:FeatureMismatch', ...
                     'Expected %d variables, received %d.', obj.NumFeaturesIn, size(X, 2));
             end
             X = obj.scaledPredictorsCore(X);

@@ -29,6 +29,7 @@ working. Messages and behaviour are unchanged.
    | `arguments` | generic argument validators and option aliases | `AliasConflict`, `OnOff`, `InvalidMatrix` |
    | `parallel` | `NJobs` validation and pool planning | `InvalidNJobs`, `InvalidPoolKind`, `ParallelUnavailable`, `ParallelPoolUnavailable` |
    | `robust` | the clean-room robust kernels in `+patworks/+internal/+robust` shared by `RobustPCA` and `RobustPLS` | e.g. `TooFewSamples`, `DegenerateSubset` |
+   | `missing` | projection of rows with missing X (`MissingX="tsr"`/`"pmp"`) in PCA, PLS and PLSDA, shared solver `+patworks/+internal/missingScores` | `AllVariablesMissing`, `CovarianceNotStored`, `IllConditioned` |
    | `deprecated` | deprecation warnings, `patworks:deprecated:<OldName>` | never renamed |
 
    A namespace may still raise its own variant (`patworks:inspector:NotFitted`)
