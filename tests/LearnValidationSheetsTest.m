@@ -15,7 +15,7 @@ classdef LearnValidationSheetsTest < matlab.unittest.TestCase
     end
     methods (Test)
         function sheetIsAPlainTextLiveScript(testCase, sheet)
-            source = fileread(sourceFile(sheet));
+            source = strrep(fileread(sourceFile(sheet)), sprintf("\r\n"), newline);   % Windows checkouts use CRLF
             testCase.verifyTrue(startsWith(source, '%[text] # '));
             testCase.verifyGreaterThanOrEqual(numel(regexp(source, '(?m)^%\[text\] ## ', 'match')), 6);
             testCase.verifyNotEmpty(regexp(source, '(?m)^%\[text\] ## Try this', 'once'));
