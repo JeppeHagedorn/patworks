@@ -29,9 +29,17 @@ before it is merged.
   (`fitted = template.fit(X,y)`); nothing is mutated in place.
 - **Inputs.** Validate public inputs in `arguments` blocks. Use name-value
   options (`NumComponents=3`), and end every function with `end`.
-- **Errors.** Raise errors with namespaced identifiers,
+- **Errors.** Raise errors and warnings with three-part identifiers,
   `patworks:<area>:<Reason>` (for example `patworks:io:FileNames`), so tests
-  can assert on them.
+  can assert on them. One area per namespace: a file in `+patworks/+<ns>/`
+  (including `+<ns>/+internal`) uses `<ns>` as the area; `Pipeline` uses
+  `pipeline` and `SpectralData` `data`. Only the cross-cutting areas
+  `estimator` (`NotFitted`, `FeatureMismatch`, `MissingResponses`), `data`,
+  `arguments`, `parallel`, `robust` and `deprecated` may be raised from any
+  namespace. No two-part `patworks:<Reason>` IDs. Run
+  `python tools/auditErrorIds.py --check` after adding identifiers; the rule,
+  its exceptions and the 0.19 rename table are in
+  [`docs/design/ERROR_IDS.md`](docs/design/ERROR_IDS.md).
 - **Help text.** Start each public file with an H1 line (`%name - summary`),
   a short usage section and a `See also` line.
 - **No vendor runtimes.** Do not call PLS_Toolbox, `DataSet`, Python or other

@@ -52,6 +52,27 @@ All notable changes to **PATworks** are documented in this file.
 - Calibration-free and minimal-calibration mixture methods: `patworks.regression.PACLS` (prediction-augmented CLS; Haaland & Melgaard 2000) adds interferent/drift shapes to the CLS library at prediction — supplied (`Augmentation`, `NumAugmentationComponents`), from calibration residuals (`NumResidualComponents`) or per call (`predict(...,Augmentation=Q)`); with no shapes it equals `CLS(Algorithm="ls")`. `CLS(Algorithm="iot")` (IOT; Muteki et al. 2013) gains `EstimateScale` (one fitted pathlength/intensity factor per spectrum, returned as `Scale`; closure alone does not remove it) and `ConditionTolerance` (near-dependent libraries raise `patworks:regression:IndistinguishableMixtures`; ratio in `ConditionRatio`). CLS diagnostics gain a `Scale` field. Existing IOT results are unchanged. See [`docs/MODELS.md`](docs/MODELS.md#calibration-free-and-minimal-calibration-methods) and `tests/MixtureCalibrationFreeTest.m`.
 
 ### Changed
+- **Error and warning identifiers: one area per namespace (breaking).** Every
+  identifier is `patworks:<area>:<Reason>` with the namespace as the area:
+  preprocessing `scale`/`scatter`/`baseline`/`projection`/`selection`/
+  `smooth`/`physics`/`derivative` → `preprocessing`; `selection`/`rpls` →
+  `featureSelection`; `projection` → `decomposition` or `multiway`;
+  `integration` → `io`, `compose` or `validation`; `bootstrap`/`assay` →
+  `modelSelection`; `semi`/`envelope`/`compose` (MultiBlockRegressor) →
+  `regression`; `image` → `detection`; `granules` → `datasets`; `audit` →
+  `inspector`; `outliers` and `inspector` swapped back in
+  `regressionInfluence`/`CooksDistance`. The two-part IDs gain an area:
+  `patworks:NotFitted`, `FeatureMismatch` and `MissingResponses` →
+  `patworks:estimator:*`; the `Pipeline` IDs → `patworks:pipeline:*`;
+  `NJobs`/pool IDs → `patworks:parallel:*`; `InvalidMatrix` →
+  `patworks:arguments:InvalidMatrix`; `NativeOnly` and the filter IDs
+  (`InvalidWindowLength`, …) take their namespace. The `<Reason>` part,
+  messages and behaviour are unchanged, and `patworks:deprecated:*` stays.
+  MATLAB cannot alias identifiers: code that catches or silences an old
+  identifier must use the new one. The complete old → new table, the rule
+  and its exceptions are in
+  [`docs/design/ERROR_IDS.md`](docs/design/ERROR_IDS.md);
+  `tools/auditErrorIds.py --check` enforces the rule.
 - **Options renamed before their first release** (added in this cycle, no
   alias): preprocessing `Units` → `PositionUnits` (`RangeSelector`,
   `PeakNormalizer`, `BandNormalizer`, `ConstantBaseline`,
@@ -196,7 +217,7 @@ hidden read-only aliases (no warning).
 - `featureSelection.CARSSelector` runs all `NumIterations` rounds and returns the subset with the lowest internal RMSECV by default (Li et al. 2009; new `NumFolds`, `BestIteration`, `Path.RMSECV`), instead of round 1, which kept most wavelengths. `StopIteration=K` keeps the round-K behaviour.
 - `featureSelection.FoldPLSSelector(Method="sr")` and `"coefficient"` require `Threshold` or `TopK` (`patworks:featureSelection:ThresholdRequired`) instead of silently using the VIP cut-off 1.
 - `outliers.StudentizedResiduals.fitPredict(X, Y)` (and every `ModelResiduals` detector) passes `Y` to `fit` and `predict`; it always errored with matrix input. `outliers.DModX` sets its F limit with the model-input variable count, so a pipeline prefix that selects variables no longer gives a wrong limit.
-- `inspector.summarizeWorkflow` warns (`patworks:inspector:TriageFailed`), records `OutlierTriage.Error` and adds a `patworks:inspector:TriageFailed` entry when the outlier triage fails, instead of hiding it; `ToolboxVersion` is read from `Contents.m`.
+- `inspector.summarizeWorkflow` warns (`patworks:inspector:TriageFailed`), records `OutlierTriage.Error` and adds a `Warnings` entry with the same code when the outlier triage fails, instead of hiding it; `ToolboxVersion` is read from `Contents.m`.
 - `doe.designSpaceMC` closes mixture groups: mixture factors that are neither plotted nor fixed share the remainder of the unit sum in proportion to the middle of their bounds; grid points outside the mixture region get probability 0 and `Feasible=false` (new field). Parameter uncertainty uses the fitted model's stored QR factor instead of a leverage reconstruction that fell back to `0.1*eye`.
 - `plotting.QQPlot` and `YResidualsPlot`: `AddConfidenceBand=false` hides the band (it drew it).
 - Documentation: GLSW attenuation form (`1/sqrt(1 + d/Alpha^2)`, PLS_Toolbox form; formulations with `alpha` not squared use `alpha = Alpha^2`), DOP's uncentred differences, and why `Tucker` and `NPLS` centre by default while `PARAFAC` does not.

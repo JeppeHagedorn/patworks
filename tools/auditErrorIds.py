@@ -215,7 +215,7 @@ def shared_helpers() -> dict[str, set[str]]:
         if home == "internal":
             continue
         others = {u for u in users if u != home and u != "internal"}
-        if others:
+        if others and len(users - {"internal"}) > 1:
             out[key] = users
     return out
 
@@ -425,12 +425,47 @@ def mapping_markdown(hits, mapping, ambiguous):
                       "| --- | --- | --- |"] + rows)
 
 
+def exceptions_markdown(hits):
+    """Raise sites whose area is not their file's namespace."""
+    lines = ["| Identifier | Raised in (`+patworks/...`) | Why |", "| --- | --- | --- |"]
+    seen = defaultdict(set)
+    for hit in hits:
+        if hit.kind != "raise" or hit.area in CROSS_CUTTING - {"robust"}:
+            continue
+        home = home_namespace(ROOT / hit.file)
+        if home.startswith("root:"):
+            home = ROOT_AREA.get(home[5:], "estimator")
+        if hit.area == home:
+            continue
+        why = ""
+        for (suffix, reason), (area, text) in SITE_AREA.items():
+            if hit.file.endswith(suffix) and hit.reason == reason:
+                why = text
+        if not why and hit.namespace != home_namespace(ROOT / hit.file):
+            why = f"helper used only by {hit.namespace}"
+        if not why and home == "internal":
+            why = "+patworks/+internal helper: area of its concern (FILE_AREA)"
+        seen[(hit.ident, why)].add(hit.file.replace("+patworks/", ""))
+    for (ident, why), files in sorted(seen.items()):
+        lines.append(f"| `{ident}` | {', '.join(sorted(files))} | {why} |")
+    lines += ["", "Shared `+<ns>/+internal` helpers (raise their home area for every caller):", ""]
+    raising = {h.file for h in hits if h.kind == "raise"}
+    for key, users in sorted(shared_helpers().items()):
+        if any(f == key + ".m" or f.startswith(key + "/") for f in raising):
+            name = key.replace("+patworks/", "")
+            lines.append(f"- `{name}` (home `{key.split('/')[1].lstrip('+')}`), "
+                         f"reached from {', '.join(sorted(users))}")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--summary", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--mapping", action="store_true")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--exceptions", action="store_true",
+                        help="list raise sites outside their namespace's area")
     parser.add_argument("--namespaces", default=None,
                         help="comma-separated target areas to rename with --apply")
     args = parser.parse_args(argv)
@@ -448,6 +483,9 @@ def main(argv=None):
         clash = collisions(hits, mapping, ambiguous)
         for new, olds in sorted(clash.items()):
             print(f"<!-- collision: {new} <- {sorted(olds)} -->")
+        return 0
+    if args.exceptions:
+        print(exceptions_markdown(hits))
         return 0
     if args.check:
         bad = violations(hits)
