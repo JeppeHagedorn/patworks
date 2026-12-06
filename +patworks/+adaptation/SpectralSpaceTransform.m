@@ -1,39 +1,51 @@
 classdef SpectralSpaceTransform < patworks.Transformer
-    %SpectralSpaceTransform - Align paired source and target spectral spaces
-    %   OBJ = SpectralSpaceTransform() uses two joint singular components,
-    %   domain-specific centering, and no standard-deviation scaling.
+    %SpectralSpaceTransform - Map secondary spectra onto the primary through joint components (SST)
+    %   OBJ = patworks.adaptation.SpectralSpaceTransform(NumComponents=K)
+    %   creates a spectral space transformation (SST) step. FITTED =
+    %   fit(OBJ,STD2,Metadata=struct('XSource',STD1)) joins the centred transfer
+    %   standards of both instruments side by side ([STD1, STD2]), keeps their
+    %   first K singular components, and learns from them how the secondary
+    %   instrument differs from the primary; STD1 holds the primary spectra of
+    %   the same samples, row for row. transform(FITTED,X2) maps new secondary
+    %   spectra into the primary space, so the primary model predicts them
+    %   unchanged. Use it when you have few standards and the difference lives
+    %   in a few joint components; use PiecewiseDirectStandardization for local
+    %   differences with more standards.
     %
-    %   OBJ = SpectralSpaceTransform(NumComponents=K,WithMean=M,WithStd=S)
-    %   specifies the shared latent dimension and preprocessing settings.
-    %   Fit with Metadata.XSource containing paired source standards.
-    %   Population deviations are used; zero deviations become one.
-    %   An absent source gives a warning and an identity transformation.
+    %   Options:
+    %       NumComponents - joint singular components kept (default 2; at most the
+    %                       number of standards)
+    %       WithMean      - centre each instrument on its own mean (default true)
+    %       WithStd       - also divide each instrument by its population SD per
+    %                       variable (default false; a zero SD becomes 1, with a warning)
     %
-    %   SpectralSpaceTransform functions:
-    %       fit          - Learn joint source/target singular projections
-    %       transform    - Apply the factored transfer and domain statistics
-    %       fitTransform - Fit and transfer calibration spectra
+    %   Properties:
+    %       P1, P2         - K-by-p loadings of the primary and secondary blocks
+    %       A              - p-by-K pseudoinverse of P2
+    %       T              - p-by-p map I + A*(P1 - P2), computed when requested
+    %       SourceMean, TargetMean - primary and secondary standard means
+    %       SourceStd, TargetStd   - their SDs (ones when WithStd=false)
+    %       Scale, Bias    - combined scaling and offset applied by transform
+    %       SourceProvided - false when fit had no Metadata.XSource (identity)
     %
-    %   SpectralSpaceTransform properties:
-    %       NumComponents  - Joint latent-space component count
-    %       WithMean       - Whether to center each domain independently
-    %       WithStd        - Whether to scale each domain independently
-    %       TargetMean     - Target-domain calibration means
-    %       SourceMean     - Source-domain calibration means
-    %       TargetStd      - Target-domain population deviations or ones
-    %       SourceStd      - Source-domain population deviations or ones
-    %       P1             - Source spectral loadings
-    %       P2             - Target spectral loadings
-    %       A              - Pseudoinverse of the target loadings
-    %       Scale          - Combined source-to-target scaling
-    %       Bias           - Combined centering and scaling bias
-    %       T              - Unscaled spectral-space map computed on demand
-    %       SourceProvided - Whether paired source standards were fitted
-    %       IsFitted       - Whether calibration has completed
-    %       NumFeaturesIn  - Number of input spectral variables
-    %       NumFeaturesOut - Number of output spectral variables
+    %   Notes:
+    %       "Source" is the primary instrument (XSource) and "target" the
+    %       secondary (the fitted X).
+    %       Without Metadata.XSource, fit warns (patworks:adaptation:MissingSource)
+    %       and the step returns spectra unchanged; XSource must have the size of X.
+    %       Guide: docs/CALIBRATION_TRANSFER.md.
     %
-    %   See also DirectStandardization, PiecewiseDirectStandardization
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       tr = d.role("transfer");               % 40 tablets on both instruments
+    %       std1 = tr.where("Instrument", 1);
+    %       std2 = tr.where("Instrument", 2);
+    %       sst = patworks.adaptation.SpectralSpaceTransform(NumComponents=4);
+    %       sst = fit(sst, std2, Metadata=struct('XSource', std1.X));
+    %       patworks.plot.transfer(std1, std2, transform(sst, std2), Names=["instrument 1" "instrument 2"]);
+    %
+    %   See also PiecewiseDirectStandardization, DirectStandardization,
+    %   CanonicalCorrelationTransfer, patworks.plot.transfer
 
     properties (SetAccess = private)
         NumComponents = 2 % Joint latent-space component count

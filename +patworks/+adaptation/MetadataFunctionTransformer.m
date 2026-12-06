@@ -1,39 +1,44 @@
 classdef MetadataFunctionTransformer < patworks.Transformer
-    %MetadataFunctionTransformer - Apply a function with selected metadata
-    %   OBJ = MetadataFunctionTransformer(Func=F) wraps a MATLAB function
-    %   handle F. Custom functions accept F(X,metadataStruct); a one-argument
-    %   F(X) is also accepted when no metadata fields are requested.
+    %MetadataFunctionTransformer - Apply your own function to spectra, with values passed per call
+    %   OBJ = patworks.adaptation.MetadataFunctionTransformer(Func=F,Metadata=NAMES)
+    %   wraps a function as a pipeline step. transform(FITTED,X,Metadata=M)
+    %   calls F(X,S), where S holds only the fields NAMES of M, and returns its
+    %   result. Use it for corrections that need values known only for the
+    %   spectra at hand (a reference or blank spectrum, a dilution factor, a
+    %   path length); use a patworks.preprocessing step when the correction is
+    %   learned from calibration data.
     %
-    %   OBJ = MetadataFunctionTransformer(...,Metadata=NAMES) forwards only
-    %   the named fields supplied in each call's Metadata structure. Names
-    %   are raw and case-sensitive. X and y are reserved. The function's
-    %   input signature is checked during FIT without executing it.
+    %   Options:
+    %       Func     - function handle @(X,S) (or @(X) when NAMES is empty), or one
+    %                  of the helper names "subtractReference" or
+    %                  "divideByReference" (NAMES = "reference"), "scaleByFactor"
+    %                  ("factor") or "addOffset" ("offset")
+    %       Metadata - names of the fields of the call's Metadata to pass to F
+    %                  (default none; case-sensitive; X and y are reserved)
+    %       Validate - check the input matrix and its width against fit (default
+    %                  true); false passes X to F unchanged and skips the checks
     %
-    %   OBJ = MetadataFunctionTransformer(Func=NAME,Metadata=KEY) also wraps
-    %   "subtractReference" or "divideByReference" with KEY="reference",
-    %   "scaleByFactor" with KEY="factor", or "addOffset" with
-    %   KEY="offset". These helpers accept scalar and array metadata.
+    %   Properties:
+    %       Func, Metadata, Validate - the settings
     %
-    %   OBJ = MetadataFunctionTransformer(...,Validate=false) bypasses input
-    %   matrix and feature-count checks and passes raw X to F unchanged.
-    %   FIT remains required. With either validation mode, the function is
-    %   responsible for its output type, dimensions, and finite values.
-    %   MATLAB metadata structures replace Python keyword-argument routing.
+    %   Notes:
+    %       Nothing is learned: fit only checks the function's input signature,
+    %       without calling it. F is responsible for its output size and values;
+    %       test it once with checkMetadataFunction. A requested field missing
+    %       from a call is left out of S; the helper names raise
+    %       patworks:adaptation:MissingMetadata instead. Per-sample values (one
+    %       row per spectrum) must match the rows of that call.
     %
-    %   MetadataFunctionTransformer functions:
-    %       fit          - Validate the callable signature without execution
-    %       transform    - Invoke the callable with selected metadata
-    %       fitTransform - Fit and invoke the callable once
+    %   Example:
+    %       X = [1 2 3; 4 5 6];
+    %       step = patworks.adaptation.MetadataFunctionTransformer(Func="subtractReference", Metadata="reference");
+    %       fitted = fit(step, X);
+    %       Y = transform(fitted, X, Metadata=struct('reference', [1; 4]))
+    %       dilute = patworks.adaptation.MetadataFunctionTransformer(Func=@(X, s) X .* s.dilution, Metadata="dilution");
+    %       Y2 = transform(fit(dilute, X), X, Metadata=struct('dilution', [2; 10]))
     %
-    %   MetadataFunctionTransformer properties:
-    %       Func           - MATLAB callable or predefined helper name
-    %       Metadata       - Raw metadata names to forward
-    %       Validate       - Whether to validate input matrices and width
-    %       IsFitted       - Whether calibration has completed
-    %       NumFeaturesIn  - Input width, or zero with validation disabled
-    %       NumFeaturesOut - Expected width, or zero with validation disabled
-    %
-    %   See also XAxisInterpolator, patworks.adaptation.addOffset
+    %   See also checkMetadataFunction, subtractReference, divideByReference,
+    %   patworks.Pipeline
 
     properties (SetAccess = private)
         Func = [] % MATLAB callable or predefined helper name

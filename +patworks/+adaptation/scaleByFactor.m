@@ -1,9 +1,15 @@
 function Y = scaleByFactor(X, factor)
-    %scaleByFactor - Multiply by scalar or array-valued factor metadata
-    %   Y = scaleByFactor(X,FACTOR) multiplies by a scalar, shared row,
-    %   per-sample column, or full matrix using array expansion.
+    %scaleByFactor - Multiply spectra by a factor
+    %   Y = patworks.adaptation.scaleByFactor(X,FACTOR) returns X .* FACTOR.
+    %   FACTOR is a scalar, a row (one value per variable), a column (one value
+    %   per spectrum) or a matrix the size of X. Use it, for example, for a
+    %   dilution or path-length factor known for each spectrum, as
+    %   MetadataFunctionTransformer(Func="scaleByFactor",Metadata="factor").
     %
-    %   See also divideByReference, addOffset
+    %   Example:
+    %       Y = patworks.adaptation.scaleByFactor([1 2 3; 4 5 6], [2; 0.5])
+    %
+    %   See also divideByReference, addOffset, MetadataFunctionTransformer
     arguments
         X {mustBeNumeric, mustBeReal}
         factor

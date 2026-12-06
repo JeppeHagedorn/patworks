@@ -1,21 +1,49 @@
 classdef SpectralRegistration < patworks.Transformer
-    %SpectralRegistration - Align constant physical shifts to a fixed reference
-    %   OBJ = SpectralRegistration(MaxShift=S) learns the mean calibration
-    %   spectrum as its reference. Metadata.XAxis and XAxisUnits are
-    %   required. Increasing, decreasing and nonuniform axes are supported.
-    %   Each prediction row is aligned within +/-S physical axis units.
+    %SpectralRegistration - Correct a constant axis shift of each spectrum against a reference
+    %   OBJ = patworks.adaptation.SpectralRegistration(MaxShift=S) creates a
+    %   registration step. FITTED = fit(OBJ,X,Metadata=M) takes the mean
+    %   calibration spectrum as the reference; transform(FITTED,X,Metadata=M)
+    %   finds, for each spectrum, the shift within +/-S axis units that best
+    %   matches the reference and resamples the spectrum at the shifted axis.
+    %   M must hold XAxis and XAxisUnits (a SpectralData with axis units
+    %   supplies them). Use it when whole spectra are shifted along the axis
+    %   (wavelength calibration drift); use PiecewiseSpectralRegistration when
+    %   the shift varies along the axis, and XAxisInterpolator to put two
+    %   instruments on a common grid.
     %
-    %   OBJ = SpectralRegistration(...,Reference=R) uses explicit R instead
-    %   of the calibration mean. SearchPoints=21 brackets a bounded scalar
-    %   refinement with ShiftTolerance=1e-5. Centered, normalized profiles
-    %   determine shifts; the returned intensities retain their input units.
+    %   Options:
+    %       MaxShift       - largest shift searched, in axis units (default 1)
+    %       Reference      - reference spectrum, one value per variable (default
+    %                        []: the mean calibration spectrum)
+    %       SearchPoints   - coarse grid of shifts tried before refinement (default 21)
+    %       ShiftTolerance - tolerance of the refined shift, axis units (default 1e-5)
     %
-    %   [Z,D] = register(FITTED,X,Metadata=M) also returns Shifts, Objective
-    %   and AtBoundary. Positive shift samples X at OutputAxis+shift. Output
-    %   edge channels outside guaranteed support are cropped, never filled
-    %   or extrapolated. Constant spectra cannot define a registration.
+    %   Properties:
+    %       ReferenceSpectrum - reference used
+    %       InputAxis, OutputAxis, AxisUnits - fitted axis, cropped output axis, units
     %
-    %   See also XAxisInterpolator, patworks.io.FeatureSchema
+    %   [Z,D] = register(FITTED,X,Metadata=M) also returns, per spectrum,
+    %   D.Shifts (axis units), D.Objective (profile mismatch) and D.AtBoundary
+    %   (shift at +/-MaxShift: widen the search), plus D.OutputAxis.
+    %
+    %   Notes:
+    %       The output drops MaxShift axis units at each end, so it has fewer
+    %       variables; nothing is extrapolated. A positive shift means the
+    %       spectrum is read at axis + shift (its features sat at higher values).
+    %       Shifts are found on mean-centred, unit-length profiles; intensities
+    %       keep their units. Prediction must use the fitted axis and units.
+    %       A constant spectrum raises patworks:adaptation:NoSpectralStructure.
+    %
+    %   Example:
+    %       x = 1000:2:1200;
+    %       X = exp(-(x - [1100; 1103; 1097]).^2/200);   % one band, shifted 0, +3, -3 nm
+    %       m = struct('XAxis', x, 'XAxisUnits', "nm");
+    %       reg = fit(patworks.adaptation.SpectralRegistration(MaxShift=5), X, Metadata=m);
+    %       [Z, D] = register(reg, X, Metadata=m);
+    %       D.Shifts
+    %
+    %   See also PiecewiseSpectralRegistration, XAxisInterpolator,
+    %   patworks.io.FeatureSchema
     properties (SetAccess=private)
         MaxShift = 1
         Reference = []

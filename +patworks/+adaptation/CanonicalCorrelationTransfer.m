@@ -1,74 +1,53 @@
 classdef CanonicalCorrelationTransfer < patworks.Transformer
-    %CanonicalCorrelationTransfer - Map secondary spectra through canonical correlation (CCA transfer)
-    %   OBJ = CanonicalCorrelationTransfer() reduces each instrument's
-    %   transfer standards to three principal components and keeps every
-    %   canonical pair.
+    %CanonicalCorrelationTransfer - Map secondary spectra onto the primary by canonical correlation
+    %   OBJ = patworks.adaptation.CanonicalCorrelationTransfer(NumComponents=A)
+    %   creates a CCA transfer step. FITTED = fit(OBJ,STD2,Metadata=struct('XSource',STD1))
+    %   reduces the centred transfer standards of each instrument to A principal
+    %   components, correlates the two score sets and learns a map from them;
+    %   STD2 holds the standards on the secondary instrument and STD1 the same
+    %   samples, row for row, on the primary. transform(FITTED,X2) maps new
+    %   secondary spectra into the primary space, so the primary model predicts
+    %   them unchanged. Use it, like SpectralSpaceTransform, when you have few
+    %   standards; use PiecewiseDirectStandardization for local differences.
     %
-    %   OBJ = CanonicalCorrelationTransfer(NumComponents=A,NumCanonical=C)
-    %   uses A principal components per instrument (A <= n-1 for n
-    %   standards) and at most C canonical pairs (default Inf, all pairs).
+    %   Options:
+    %       NumComponents - principal components per instrument (default 3; at most
+    %                       the number of standards minus one)
+    %       NumCanonical  - canonical pairs kept (default Inf: all of them)
     %
-    %   Fit with FITTED = FIT(OBJ,XSECONDARY,Metadata=struct('XSource',XPRIMARY))
-    %   using paired transfer standards of equal size, exactly as for
-    %   DirectStandardization. TRANSFORM maps secondary-instrument spectra
-    %   into the primary space, so a primary calibration model can be used
-    %   unchanged. An absent source gives a warning and identity.
+    %   Properties:
+    %       CanonicalCorrelations - retained canonical correlations
+    %       Weights        - p-by-C map from centred secondary spectra to the
+    %                        predicted primary canonical variates
+    %       Loadings       - C-by-p reconstruction of primary spectra; a secondary
+    %                        spectrum x maps to SourceMean + (x - TargetMean)*Weights*Loadings
+    %       SourceMean, TargetMean - primary and secondary standard means
+    %       SourceProvided - false when fit had no Metadata.XSource (identity)
     %
-    %   Method. Spectra are far wider than the number of standards, so CCA
-    %   is computed in a reduced principal-component space, as the paper
-    %   requires. With column means mS, mP and thin SVDs of the centered
-    %   standards
-    %       XS - mS = US*SS*VS',   XP - mP = UP*SP*VP'
-    %   truncated to A components, the columns of US and UP are the whitened
-    %   PCA scores. The SVD  US'*UP = L*R*M'  gives the canonical
-    %   correlations r = diag(R), secondary canonical variates US*L and
-    %   primary canonical variates UP*M. The primary variates are predicted
-    %   from the secondary ones by their least-squares relation (scaling by
-    %   r, because the variates are orthonormal and US*L and UP*M have
-    %   cross-products R), and the primary spectra are reconstructed from
-    %   the primary variates by least squares, Q = M'*SP*VP'. For a new
-    %   secondary spectrum x,
-    %       xP = mP + (x - mS)*VS*inv(SS)*L*diag(r)*Q
-    %   using the C leading canonical pairs. Mapped spectra therefore lie
-    %   in the primary standards' A-component PCA subspace (plus mP). With
-    %   all pairs kept this equals least-squares regression of the primary
-    %   PCA scores on the secondary PCA scores.
-    %
-    %   Conditioning: no Gram matrix is inverted. Whitening uses the SVD,
-    %   and principal components whose singular value does not exceed the
-    %   larger of the rank tolerance and 1e-12 times the largest are
-    %   dropped (warning patworks:adaptation:RankDeficientStandards).
-    %
-    %   Reference:
-    %       Fan, W., Liang, Y., Yuan, D. and Wang, J. (2008). Calibration
-    %       model transfer for near-infrared spectra based on canonical
-    %       correlation analysis. Analytica Chimica Acta, 623(1), 22-29.
+    %   Notes:
+    %       Mapped spectra lie in the A-component PCA subspace of the primary
+    %       standards (plus their mean): choose A large enough to describe the
+    %       calibration variation. With all pairs kept this equals least-squares
+    %       regression of the primary PCA scores on the secondary ones.
+    %       Numerically null components are dropped with the warning
+    %       patworks:adaptation:RankDeficientStandards.
+    %       Without Metadata.XSource, fit warns and the step returns spectra unchanged.
+    %       Fan, Liang, Yuan and Wang (2008), Anal. Chim. Acta 623, 22-29.
+    %       Guide: docs/CALIBRATION_TRANSFER.md.
     %
     %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       tr = d.role("transfer");               % 40 tablets on both instruments
+    %       std1 = tr.where("Instrument", 1);
+    %       std2 = tr.where("Instrument", 2);
     %       cca = patworks.adaptation.CanonicalCorrelationTransfer(NumComponents=5);
-    %       cca = cca.fit(XsecondaryStd, Metadata=struct('XSource', XprimaryStd));
-    %       yHat = primaryModel.predict(cca.transform(Xsecondary));
+    %       cca = fit(cca, std2, Metadata=struct('XSource', std1.X));
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       test2 = d.role("test").where("Instrument", 2);
+    %       patworks.plot.predicted(model, test2, transform(cca, test2), Names=["instrument 2" "instrument 2 + CCA"]);
     %
-    %   CanonicalCorrelationTransfer functions:
-    %       fit          - Learn the canonical secondary-to-primary map
-    %       transform    - Map secondary spectra into the primary space
-    %       fitTransform - Fit and transfer the fitted standards
-    %
-    %   CanonicalCorrelationTransfer properties:
-    %       NumComponents          - Principal components per instrument
-    %       NumCanonical           - Maximum number of canonical pairs
-    %       TargetMean             - Secondary-standard column means
-    %       SourceMean             - Primary-standard column means
-    %       CanonicalCorrelations  - Retained canonical correlations
-    %       Weights                - p-by-C map to predicted primary variates
-    %       Loadings               - C-by-p primary reconstruction loadings
-    %       SourceProvided         - Whether paired source standards were fitted
-    %       IsFitted               - Whether calibration has completed
-    %       NumFeaturesIn          - Number of input spectral variables
-    %       NumFeaturesOut         - Number of output spectral variables
-    %
-    %   See also DirectStandardization, SpectralSpaceTransform,
-    %   PiecewiseDirectStandardization
+    %   See also SpectralSpaceTransform, PiecewiseDirectStandardization,
+    %   DirectStandardization, patworks.plot.transfer
 
     properties (SetAccess = private)
         NumComponents = 3 % Principal components per instrument

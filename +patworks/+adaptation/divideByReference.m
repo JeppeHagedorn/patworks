@@ -1,9 +1,17 @@
 function Y = divideByReference(X, reference)
-    %divideByReference - Divide by nonzero scalar or reference metadata
-    %   Y = divideByReference(X,REFERENCE) divides by a scalar, shared row,
-    %   per-sample column, or full matrix. Reference values must be nonzero.
+    %divideByReference - Divide spectra by a reference spectrum or value
+    %   Y = patworks.adaptation.divideByReference(X,REFERENCE) returns
+    %   X ./ REFERENCE. REFERENCE is a scalar, a row (one reference spectrum), a
+    %   column (one value per spectrum) or a matrix the size of X, with no
+    %   zeros (patworks:adaptation:ZeroReference). Use it, for example, to turn
+    %   single-beam intensities into transmittance with a measured reference, as
+    %   MetadataFunctionTransformer(Func="divideByReference",Metadata="reference").
     %
-    %   See also subtractReference, scaleByFactor
+    %   Example:
+    %       X = [2 4 6; 3 6 9];
+    %       T = patworks.adaptation.divideByReference(X, [2 4 6])
+    %
+    %   See also subtractReference, scaleByFactor, MetadataFunctionTransformer
     arguments
         X {mustBeNumeric, mustBeReal}
         reference

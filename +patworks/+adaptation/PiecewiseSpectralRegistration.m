@@ -1,22 +1,57 @@
 classdef PiecewiseSpectralRegistration < patworks.Transformer
-    %PiecewiseSpectralRegistration - Align local peaks on a physical axis
-    %   OBJ = PiecewiseSpectralRegistration(AnchorWindows=W,MaxShift=S)
-    %   uses one peak in each of two or more ordered, disjoint windows.
-    %   Each row of W holds the lower and upper physical coordinates.
-    %   FIT learns reference peak positions on the mean calibration
-    %   spectrum or on an explicit Reference. Supply Metadata.XAxis and
-    %   Metadata.XAxisUnits at fit and prediction.
+    %PiecewiseSpectralRegistration - Align spectra on peaks whose shift varies along the axis
+    %   OBJ = patworks.adaptation.PiecewiseSpectralRegistration(AnchorWindows=W,MaxShift=S)
+    %   creates a registration step anchored on one peak in each window. FITTED
+    %   = fit(OBJ,X,Metadata=M) locates the anchor peaks of the mean calibration
+    %   spectrum; transform(FITTED,X,Metadata=M) finds the same peaks in each
+    %   spectrum (each within +/-S axis units of its reference position),
+    %   interpolates the displacement linearly between anchors and resamples the
+    %   spectrum so its peaks sit at the reference positions. M must hold XAxis
+    %   and XAxisUnits (a SpectralData with axis units supplies them). Use it
+    %   when the shift differs across the spectrum; use SpectralRegistration
+    %   for one constant shift per spectrum.
     %
-    %   AnchorNames labels the windows. Polarity accepts "max" or "min"
-    %   for each window. MinProminence is in spectral intensity units.
-    %   Scalar settings apply to every anchor.
+    %   Options:
+    %       AnchorWindows - N-by-2 [low high] axis ranges, N >= 2, disjoint and in
+    %                       increasing order, each with one anchor peak (required)
+    %       MaxShift      - largest peak displacement, axis units (default 1); the
+    %                       output also drops MaxShift at each end of the axis
+    %       Polarity      - "max" (default) for peaks or "min" for dips; scalar or
+    %                       one per window
+    %       MinProminence - smallest peak prominence, intensity units (default 0);
+    %                       scalar or one per window
+    %       AnchorNames   - window names (default "Anchor 1", "Anchor 2", ...)
+    %       Reference     - reference spectrum, one value per variable (default
+    %                       []: the mean calibration spectrum)
     %
-    %   [Z,D] = REGISTER(FITTED,X,Metadata=M) returns the aligned spectra,
-    %   matched positions, physical displacements and per-anchor status.
-    %   A failed row is NaN and D.ValidRows identifies successful rows.
-    %   TRANSFORM raises an error if any anchor cannot be identified.
+    %   Properties:
+    %       ReferencePositions - anchor positions on the reference (axis units)
+    %       ReferenceSpectrum  - reference used
+    %       InputAxis, OutputAxis, AxisUnits - fitted axis, cropped output axis, units
     %
-    %   See also SpectralRegistration, patworks.plotting.plotSpectralRegistration
+    %   [Z,D] = register(FITTED,X,Metadata=M) returns NaN rows instead of an
+    %   error for spectra whose anchors are not found, and D with
+    %   ObservedPositions, Displacements, AnchorStatus ("matched", "missing",
+    %   "outside-bound" or "ambiguous"), CandidatePositions, ValidRows,
+    %   ReferencePositions, AnchorNames, OutputAxis and XAxisUnits.
+    %
+    %   Notes:
+    %       transform raises patworks:adaptation:UnresolvedAnchor when any anchor
+    %       is missing or ambiguous in any row; use register to find those rows.
+    %       Beyond the outer anchors the displacement stays constant.
+    %
+    %   Example:
+    %       x = 1000:1200;
+    %       band = @(c) exp(-(x - c).^2/50);
+    %       X = [band(1050) + band(1150); band(1052) + band(1153); band(1048) + band(1149)];
+    %       m = struct('XAxis', x, 'XAxisUnits', "nm");
+    %       reg = patworks.adaptation.PiecewiseSpectralRegistration(AnchorWindows=[1030 1070; 1130 1170], MaxShift=5);
+    %       reg = fit(reg, X, Metadata=m);
+    %       [Z, D] = register(reg, X, Metadata=m);
+    %       D.Displacements
+    %
+    %   See also SpectralRegistration, XAxisInterpolator,
+    %   patworks.plotting.plotSpectralRegistration
 
     properties (SetAccess = private)
         AnchorWindows = []

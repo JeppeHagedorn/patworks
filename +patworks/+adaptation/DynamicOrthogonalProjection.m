@@ -1,75 +1,56 @@
 classdef DynamicOrthogonalProjection < patworks.Transformer
-    %DynamicOrthogonalProjection - Project out variation estimated from virtual standards (DOP)
-    %   OBJ = DynamicOrthogonalProjection() projects out two directions and
-    %   chooses the kernel width from the calibration responses.
+    %DynamicOrthogonalProjection - Remove instrument effects estimated without paired standards (DOP)
+    %   OBJ = patworks.adaptation.DynamicOrthogonalProjection(NumComponents=K)
+    %   creates a dynamic orthogonal projection (DOP) step. FITTED =
+    %   fit(OBJ,XNEW,YNEW,Metadata=struct('XSource',XCAL,'YSource',YCAL)) takes a
+    %   few samples measured under the new conditions (secondary instrument)
+    %   with reference values, XNEW and YNEW, and the original calibration
+    %   spectra and responses, XCAL and YCAL. For each new sample it estimates
+    %   the spectrum it would have given on the primary instrument (a virtual
+    %   standard, by kernel regression of XCAL on YCAL) and learns the K main
+    %   directions of the new-minus-virtual differences. transform(FITTED,X)
+    %   removes those directions from any spectrum: refit the model on the
+    %   transformed calibration spectra and transform every spectrum you
+    %   predict. Use it when no sample was measured on both instruments; use
+    %   TransferOrthogonalProjection when you have paired standards.
     %
-    %   OBJ = DynamicOrthogonalProjection(NumComponents=K,KernelWidth=H)
-    %   keeps at most K directions and uses the Gaussian kernel width H, in
-    %   response units. KernelWidth=[] (default) uses Silverman's rule
-    %   H = 1.06*std(YSource)*m^(-1/5) for m calibration samples (H = 1
-    %   when the calibration responses are constant).
+    %   Options:
+    %       NumComponents - directions removed (default 2; at most the number of
+    %                       new samples)
+    %       KernelWidth   - Gaussian kernel width in response units (default []:
+    %                       Silverman's rule 1.06*std(YCAL)*m^(-1/5) for m
+    %                       calibration samples; 1 when YCAL is constant)
     %
-    %   DOP needs no sample measured on both instruments. Fit with
-    %       FITTED = FIT(OBJ,XNEW,YNEW,Metadata=struct( ...
-    %           'XSource',XCAL,'YSource',YCAL))
-    %   where XNEW/YNEW are a few spectra measured under the new conditions
-    %   (secondary instrument) with their reference values, and XCAL/YCAL
-    %   are the original (primary) calibration spectra and responses. The
-    %   two sets need not have the same number of rows. A patworks.SpectralData
-    %   XNEW supplies YNEW. The fitted projection is applied, like EPO, to
-    %   every spectrum before the calibration model is refitted and before
-    %   every prediction. An absent XSource gives a warning and identity.
+    %   Properties:
+    %       EffectiveKernelWidth - kernel width used
+    %       VirtualStandards     - estimated primary-instrument spectra of the new samples
+    %       Loadings             - p-by-K orthonormal removed directions P;
+    %                              transform returns X*(I - P*P')
+    %       SingularValues       - singular values of the difference matrix
+    %       SourceProvided       - false when fit had no Metadata.XSource (identity)
     %
-    %   Method (one pass). For new sample i with reference y_i, a virtual
-    %   standard, i.e. the spectrum the sample would have given under the
-    %   calibration conditions, is estimated by Nadaraya-Watson kernel
-    %   regression of the calibration spectra on the calibration responses:
-    %       w_ij  = exp(-(y_i - yc_j)^2/(2*H^2))
-    %       xv_i  = sum_j w_ij*xc_j / sum_j w_ij
-    %   The weights are evaluated relative to each row's largest weight, so
-    %   the nearest calibration sample always keeps weight one and no row
-    %   underflows. The uncentered differences D = XNEW - XV span the
-    %   estimated effect of the new conditions; its first K right singular
-    %   vectors P are removed from every spectrum x by
-    %       x_DOP = x*(I - P*P')
-    %   which is idempotent and orthogonal to the estimated subspace.
-    %   The published method is designed to be updated on line as new
-    %   reference values arrive ("dynamic"); refit with the enlarged set of
-    %   new samples to do so. Only a single response column is supported.
-    %
-    %   Reference:
-    %       Zeaiter, M., Roger, J.-M. and Bellon-Maurel, V. (2006). Dynamic
-    %       orthogonal projection. A new method to maintain the on-line
-    %       robustness of multivariate calibrations. Application to
-    %       NIR-based monitoring of wine fermentations. Chemometrics and
-    %       Intelligent Laboratory Systems, 80(2), 227-235.
+    %   Notes:
+    %       One response only. A wide kernel blurs the response into the
+    %       differences, and DOP then removes analyte signal; keep KernelWidth
+    %       small relative to the response range. Refit as new reference values
+    %       arrive. A SpectralData XNEW supplies YNEW; XNEW and XCAL may have
+    %       different numbers of rows. Without Metadata.XSource, fit warns
+    %       and the step returns spectra unchanged; without YSource it errors.
+    %       Zeaiter, Roger and Bellon-Maurel (2006), Chemom. Intell. Lab. Syst.
+    %       80, 227-235. Guide: docs/CALIBRATION_TRANSFER.md.
     %
     %   Example:
-    %       dop = patworks.adaptation.DynamicOrthogonalProjection(NumComponents=4);
-    %       dop = dop.fit(Xnew, yNew, Metadata=struct( ...
-    %           'XSource', Xcalibration, 'YSource', yCalibration));
-    %       model = patworks.regression.PLS(NumComponents=5);
-    %       model = model.fit(dop.transform(Xcalibration), yCalibration);
-    %       yHat = model.predict(dop.transform(Xsecondary));
+    %       d = patworks.datasets.load("tablets");
+    %       cal = d.role("calibration");                       % instrument 1
+    %       new = d.role("transfer").where("Instrument", 2);   % 40 assayed tablets
+    %       dop = patworks.adaptation.DynamicOrthogonalProjection(NumComponents=2);
+    %       dop = fit(dop, new, Metadata=struct('XSource', cal.X, 'YSource', cal.Y));
+    %       model = fit(patworks.regression.PLS(NumComponents=4), transform(dop, cal));
+    %       test2 = d.role("test").where("Instrument", 2);
+    %       rmsep = patworks.metrics.rmse(test2.Y, predict(model, transform(dop, test2)))
     %
-    %   DynamicOrthogonalProjection functions:
-    %       fit          - Build virtual standards and the difference subspace
-    %       transform    - Remove the subspace from any spectra
-    %       fitTransform - Fit and project the fitted spectra
-    %
-    %   DynamicOrthogonalProjection properties:
-    %       NumComponents        - Maximum number of projected directions
-    %       KernelWidth          - Requested kernel width, empty for automatic
-    %       EffectiveKernelWidth - Kernel width used in the fit
-    %       VirtualStandards     - Estimated calibration-condition spectra
-    %       Loadings             - Orthonormal p-by-K projected directions
-    %       SingularValues       - Singular values of the difference matrix
-    %       SourceProvided       - Whether calibration spectra were supplied
-    %       IsFitted             - Whether calibration has completed
-    %       NumFeaturesIn        - Number of input spectral variables
-    %       NumFeaturesOut       - Number of output spectral variables
-    %
-    %   See also TransferOrthogonalProjection, patworks.preprocessing.EPO
+    %   See also TransferOrthogonalProjection, patworks.preprocessing.EPO,
+    %   patworks.regression.DomainInvariantPLS
 
     properties (SetAccess = private)
         NumComponents = 2 % Maximum number of projected directions

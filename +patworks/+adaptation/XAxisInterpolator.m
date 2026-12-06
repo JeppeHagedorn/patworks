@@ -1,40 +1,44 @@
 classdef XAxisInterpolator < patworks.Transformer
-    %XAxisInterpolator - Resample spectra onto an increasing common grid
-    %   OBJ = XAxisInterpolator(CommonXAxis=GRID) selects a common output
-    %   grid and not-a-knot cubic interpolation. GRID needs at least two
-    %   strictly increasing, finite coordinates.
+    %XAxisInterpolator - Resample spectra onto a common axis grid
+    %   OBJ = patworks.adaptation.XAxisInterpolator(CommonXAxis=GRID) creates a
+    %   step that resamples every spectrum onto GRID. transform(FITTED,X,Metadata=M)
+    %   reads the current axis from M.XAxis (or from a SpectralData X), either
+    %   one axis for all rows or one row of axis values per spectrum. Use it to
+    %   put spectra from two instruments, or with irregular axes, on the same
+    %   variables before transfer or modelling; use SpectralRegistration to
+    %   correct a shift, and patworks.preprocessing.RangeSelector to cut a range.
     %
-    %   OBJ = XAxisInterpolator(...,Method=METHOD,Left=L,Right=R) selects
-    %   "linear", "cubic" (default), or "pchip" interpolation. Outside-grid
-    %   fills default to NaN. An empty L or R uses that row's endpoint value.
+    %   Options:
+    %       CommonXAxis - output axis, at least two strictly increasing values (required)
+    %       Method      - "cubic" (default; not-a-knot spline), "pchip" (no
+    %                     overshoot near sharp bands) or "linear"
+    %       Left, Right - value outside the input axis on each side (default NaN;
+    %                     [] repeats the spectrum's first or last value)
+    %       NJobs       - "auto" (default: parallel row chunks when Parallel
+    %                     Computing Toolbox is available), 1 or [] for serial, or
+    %                     a worker count (negative counts back from the CPU count)
     %
-    %   Y = TRANSFORM(FITTED,X,Metadata=struct('XAxis',AXIS)) interpolates
-    %   using a shared axis vector or one increasing axis per sample row.
-    %   FIT does not consume the input axis. FITTRANSFORM forwards it to
-    %   prediction. NJobs=1 or [] is serial. Other nonzero integer requests
-    %   use parallel row chunks; negative values count back from CPU count.
+    %   Properties:
+    %       CommonXAxis, Method, Left, Right, NJobs - the settings
+    %       NumFeaturesOut - number of grid points
     %
-    %   XAxisInterpolator functions:
-    %       fit               - Validate and retain the output grid
-    %       transform         - Resample with prediction axis metadata
-    %       fitTransform      - Fit and resample calibration spectra
-    %       transformMetadata - Update output coordinates and feature names
-    %       getFeatureNamesOut - Return x_COORDINATE feature names
+    %   Notes:
+    %       fit learns nothing from the spectra. The input axis must be strictly
+    %       increasing; flip descending (wavenumber) axes first.
+    %       NJobs="auto" starts a thread pool on first use when Parallel
+    %       Computing Toolbox is installed, even for a few spectra; pass NJobs=1
+    %       for small data.
+    %       A SpectralData input returns SpectralData on GRID; output variables
+    %       are named x_<value>.
     %
-    %   XAxisInterpolator properties:
-    %       CommonXAxis    - Output coordinate vector
-    %       Method         - Interpolation method
-    %       Left           - Left fill, or empty for the first intensity
-    %       Right          - Right fill, or empty for the last intensity
-    %       NJobs          - Automatic, worker count, or serial request
-    %       IsFitted       - Whether calibration has completed
-    %       NumFeaturesIn  - Number of input spectral variables
-    %       NumFeaturesOut - Number of common output coordinates
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       step = patworks.adaptation.XAxisInterpolator(CommonXAxis=500:5:2200, Method="pchip", NJobs=1);
+    %       patworks.plot.spectra(fitTransform(step, cal));
     %
-    %   NJobs="auto" starts or reuses a pool for independent rows when
-    %   Parallel Computing Toolbox is available. NJobs=1 or [] is serial.
-    %
-    %   See also DirectStandardization, MetadataFunctionTransformer
+    %   See also SpectralRegistration, PiecewiseSpectralRegistration,
+    %   patworks.preprocessing.RangeSelector
 
     properties (SetAccess = private)
         CommonXAxis = [] % Output coordinate vector

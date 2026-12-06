@@ -1,17 +1,30 @@
 function Y = checkMetadataFunction(func, X, options)
-    %checkMetadataFunction - Execute and validate a metadata callable once
-    %   Y = checkMetadataFunction(FUNC,X) invokes a native MATLAB callable
-    %   on finite matrix X and validates its output type and dimensions.
+    %checkMetadataFunction - Run a metadata function once and check its output
+    %   Y = patworks.adaptation.checkMetadataFunction(F,X,Metadata=M) calls F the
+    %   way MetadataFunctionTransformer would (every field of M is passed) and
+    %   checks that the result is a finite real matrix with the rows and
+    %   columns of X. Use it to test a function before you put it in a
+    %   MetadataFunctionTransformer step.
     %
-    %   Y = checkMetadataFunction(...,Metadata=M) forwards the fields of M
-    %   using MetadataFunctionTransformer's native callable conventions.
+    %   Inputs:
+    %       F - function handle @(X,S) or @(X), or a helper name such as
+    %           "subtractReference" (see MetadataFunctionTransformer)
+    %       X - spectra, rows = samples
     %
-    %   Y = checkMetadataFunction(...,PreserveFeatures=false) permits a change
-    %   in spectral width. Sample count must always remain unchanged.
-    %   The callable executes once; its exceptions and side effects propagate.
+    %   Options:
+    %       Metadata         - struct of values passed to F (default struct())
+    %       PreserveFeatures - require the same number of columns as X (default
+    %                          true); false allows F to change the width
     %
-    %   See also patworks.adaptation.MetadataFunctionTransformer,
-    %   patworks.adaptation.subtractReference
+    %   Notes:
+    %       F really runs once, so its errors and side effects happen.
+    %       A wrong output raises patworks:adaptation:OutputContract.
+    %
+    %   Example:
+    %       X = magic(3);
+    %       Y = patworks.adaptation.checkMetadataFunction(@(X, s) X - s.offset, X, Metadata=struct('offset', 0.5))
+    %
+    %   See also MetadataFunctionTransformer, subtractReference, addOffset
     arguments
         func
         X

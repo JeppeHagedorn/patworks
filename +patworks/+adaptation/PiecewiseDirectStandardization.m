@@ -1,81 +1,63 @@
 classdef PiecewiseDirectStandardization < patworks.Transformer
-    %PiecewiseDirectStandardization - Transfer spectra with local PLS maps
-    %   OBJ = PiecewiseDirectStandardization() uses a half-window length of
-    %   25, two IKPLS components, and scaled local predictor/response data.
-    %   The full interior window therefore contains 51 spectral variables.
+    %PiecewiseDirectStandardization - Map secondary spectra onto the primary with local windows (PDS)
+    %   OBJ = patworks.adaptation.PiecewiseDirectStandardization(WindowLength=W)
+    %   creates a piecewise direct standardization (PDS) step. FITTED =
+    %   fit(OBJ,STD2,Metadata=struct('XSource',STD1)) learns, for every primary
+    %   variable i, a small PLS map from the secondary variables i-W..i+W of
+    %   the transfer standards: STD2 holds them as measured on the secondary
+    %   instrument and STD1 the same samples, row for row, on the primary.
+    %   transform(FITTED,X2) maps new secondary spectra into the primary space,
+    %   so the primary model predicts them unchanged. Use it as the usual first
+    %   choice when the instruments differ locally along the axis (band shifts,
+    %   broadening); use DirectStandardization for one global map, and
+    %   SpectralSpaceTransform with very few standards.
     %
-    %   OBJ = PiecewiseDirectStandardization(WindowLength=W,NumComponents=K,Scale=S)
-    %   specifies the half-window, local component count, and scaling flag.
+    %   Options:
+    %       WindowLength         - half-width W of each window in variables
+    %                              (default 25, i.e. 51 variables; truncated at the ends)
+    %       NumComponents        - LVs of each local PLS map (default 2; at most the
+    %                              number of standards and W+1)
+    %       Scale                - autoscale each local window (default false, like
+    %                              PLS; true reproduces the upstream chemotools PDS)
+    %       SecondWindowLength   - odd full width M of double-window PDS (default 1,
+    %                              ordinary PDS): the map of variable i is fitted on
+    %                              the standards pooled over the M neighbouring
+    %                              variables, which stabilizes it with few standards
+    %       BackgroundCorrection - true (default): each local map carries the additive
+    %                              background term of Wang et al. (1991), stored in
+    %                              Bias; false: maps through the origin, Bias is zero
+    %       Storage              - "dense" (default): p-by-p map in T; "band": packed
+    %                              coefficients in CoefBand, lighter for wide spectra
     %
-    %   OBJ = PiecewiseDirectStandardization(...,Storage=STORAGE) uses
-    %   "dense" (default) or "band" storage. Band coefficients are packed
-    %   as in Chemotools and applied with a cached sparse transfer matrix.
-    %   Fit with Metadata.XSource containing paired source standards.
-    %   Missing source standards give a warned identity transformation.
+    %   Properties:
+    %       T              - p-by-p transfer map (dense storage), X2*T + Bias
+    %       CoefBand       - p-by-(2W+1) local coefficients (band storage)
+    %       Bias           - 1-by-p additive term per primary variable
+    %       InteriorStart, InteriorEnd - first and one-past-last variable with a
+    %                        full window (band storage)
+    %       SourceProvided - false when fit had no Metadata.XSource (identity)
     %
-    %   OBJ = PiecewiseDirectStandardization(...,SecondWindowLength=M) fits
-    %   double-window PDS (DW-PDS). M is the full, odd width of the second
-    %   window (default 1, which is ordinary PDS). The local regression for
-    %   output variable i is fitted on the transfer standards pooled over
-    %   the neighbouring output variables j = i-(M-1)/2 ... i+(M-1)/2: the
-    %   rows of the stacked problem are the secondary windows
-    %   X(:,j+lo:j+hi) (the same relative offsets lo:hi as the first window
-    %   of variable i) with responses XSource(:,j). Neighbours whose shifted
-    %   window would leave the spectrum are skipped. The coefficients are
-    %   then placed in the first window of i as in ordinary PDS. Pooling
-    %   multiplies the number of regression rows by up to M, which
-    %   stabilizes the local maps when there are few transfer standards and
-    %   assumes the transfer relation varies slowly across M variables.
-    %
-    %   OBJ = PiecewiseDirectStandardization(...,BackgroundCorrection=B)
-    %   chooses whether each local map carries the additive background term
-    %   of Wang, Veltkamp and Kowalski (1991): S1 = S2*F + 1*b', fitted from
-    %   transfer spectra centered on their means, with
-    %   b = mean(S1) - mean(S2)*F. B = true (default) is the behaviour of
-    %   earlier releases, whose local PLS centering already produced this
-    %   term in Bias. B = false fits each local map through the origin
-    %   (uncentered NIPALS PLS1; with Scale=true the predictors are scaled
-    %   by their root mean square) and Bias is zero.
-    %
-    %   References:
-    %       Wang, Y., Veltkamp, D. J. and Kowalski, B. R. (1991).
-    %       Multivariate instrument standardization. Analytical Chemistry,
-    %       63(23), 2750-2756.
-    %       The double-window variant is our own formulation of the
-    %       double-window idea for PDS described by Wise and co-workers
-    %       (Eigenvector Research); no implementation was consulted.
+    %   Notes:
+    %       Without Metadata.XSource, fit warns (patworks:adaptation:MissingSource)
+    %       and the step returns spectra unchanged; XSource must have the size of X.
+    %       SecondWindowLength > 1 assumes the transfer relation changes slowly
+    %       over M variables. Wang, Veltkamp and Kowalski (1991), Anal. Chem. 63,
+    %       2750; double-window PDS is a PATworks formulation of the idea of Wise
+    %       and co-workers. Guide: docs/CALIBRATION_TRANSFER.md.
     %
     %   Example:
-    %       pds = patworks.adaptation.PiecewiseDirectStandardization( ...
-    %           WindowLength=5, NumComponents=2, SecondWindowLength=3);
-    %       pds = pds.fit(XsecondaryStd, Metadata=struct('XSource', XprimaryStd));
-    %       yHat = primaryModel.predict(pds.transform(Xsecondary));
+    %       d = patworks.datasets.load("tablets");
+    %       tr = d.role("transfer");               % 40 tablets on both instruments
+    %       std1 = tr.where("Instrument", 1);
+    %       std2 = tr.where("Instrument", 2);
+    %       pds = patworks.adaptation.PiecewiseDirectStandardization(WindowLength=5);
+    %       pds = fit(pds, std2, Metadata=struct('XSource', std1.X));
+    %       model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+    %       test2 = d.role("test").where("Instrument", 2);
+    %       patworks.plot.predicted(model, test2, transform(pds, test2), Names=["instrument 2" "instrument 2 + PDS"]);
     %
-    %   PiecewiseDirectStandardization functions:
-    %       fit          - Fit one source-variable PLS map per local window
-    %       transform    - Apply the local maps and centering biases
-    %       fitTransform - Fit and transfer calibration spectra
-    %
-    %   PiecewiseDirectStandardization properties:
-    %       WindowLength   - Half-width of each local spectral window
-    %       NumComponents  - Local PLS component count
-    %       Scale          - Whether local PLS uses sample-deviation scaling
-    %                        (default false, like PLS; true reproduces the
-    %                        upstream chemotools PDS)
-    %       Storage        - Dense or packed-band coefficient storage
-    %       SecondWindowLength   - Full width of the DW-PDS pooling window
-    %       BackgroundCorrection - Whether local maps carry a background term
-    %       T              - Dense transfer map, empty for band or identity
-    %       CoefBand       - Packed coefficients, empty for dense or identity
-    %       Bias           - Per-variable bias including local centering
-    %       InteriorStart  - First interior variable, one-based
-    %       InteriorEnd    - Exclusive interior end boundary, one-based
-    %       SourceProvided - Whether paired source standards were fitted
-    %       IsFitted       - Whether calibration has completed
-    %       NumFeaturesIn  - Number of input spectral variables
-    %       NumFeaturesOut - Number of output spectral variables
-    %
-    %   See also DirectStandardization, SpectralSpaceTransform
+    %   See also DirectStandardization, SpectralSpaceTransform,
+    %   CanonicalCorrelationTransfer, patworks.plot.transfer
 
     properties (SetAccess = private)
         WindowLength = 25 % Half-width of each local spectral window
