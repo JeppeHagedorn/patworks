@@ -43,9 +43,9 @@ classdef LSSVMTest < matlab.unittest.TestCase
                     refit = template.fit(X(keep, :), Y(keep, :));
                     explicit(i, :) = Y(i, :) - refit.predict(X(i, :));
                 end
-                testCase.verifyEqual(model.LOOResiduals, explicit, AbsTol=1e-9, kernel);
-                testCase.verifyEqual(model.LOOPredictions, Y - explicit, AbsTol=1e-9, kernel);
-                testCase.verifyEqual(model.RMSELOO, sqrt(mean(explicit.^2, 1)), AbsTol=1e-9, kernel);
+                testCase.verifyEqual(model.LOOResiduals, explicit, AbsTol=1e-9);
+                testCase.verifyEqual(model.LOOPredictions, Y - explicit, AbsTol=1e-9);
+                testCase.verifyEqual(model.RMSELOO, sqrt(mean(explicit.^2, 1)), AbsTol=1e-9);
             end
         end
 

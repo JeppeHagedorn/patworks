@@ -20,14 +20,14 @@ classdef GaussianProcessTest < matlab.unittest.TestCase
                 model = patworks.regression.GaussianProcess(Kernel=kernel, Optimize=false, ...
                     Scale=false, LengthScale=0.3, SignalSD=1, NoiseSD=1e-5).fit(x, y);
                 [yp, sd] = model.predict(x);
-                testCase.verifyEqual(yp, y, AbsTol=1e-3, kernel);
+                testCase.verifyEqual(yp, y, AbsTol=1e-3);
                 testCase.verifyLessThan(sd, 1e-2 * std(y), kernel);
                 % SD grows between the samples and returns to the prior far away.
                 [~, sdMid] = model.predict((x(1:end-1) + x(2:end)) / 2);
                 testCase.verifyGreaterThan(sdMid, max(sd), kernel);
                 [ypFar, sdFar] = model.predict(50);
-                testCase.verifyEqual(sdFar, std(y) * sqrt(1 + 1e-10), RelTol=1e-6, kernel);
-                testCase.verifyEqual(ypFar, mean(y), AbsTol=1e-6, kernel);
+                testCase.verifyEqual(sdFar, std(y) * sqrt(1 + 1e-10), RelTol=1e-6);
+                testCase.verifyEqual(ypFar, mean(y), AbsTol=1e-6);
                 [~, sdLatent] = model.predict(x, IncludeNoise=false);
                 testCase.verifyLessThanOrEqual(sdLatent, sd + 1e-15);
             end
@@ -75,8 +75,7 @@ classdef GaussianProcessTest < matlab.unittest.TestCase
                         numeric(k) = (patworks.regression.internal.gpLogLikelihood(theta + step, x, z, kernel, isARD) - ...
                             patworks.regression.internal.gpLogLikelihood(theta - step, x, z, kernel, isARD)) / (2 * h);
                     end
-                    testCase.verifyEqual(analytic, numeric, AbsTol=1e-6 * max(1, norm(numeric, Inf)), ...
-                        sprintf('%s ARD=%d', kernel, isARD));
+                    testCase.verifyEqual(analytic, numeric, AbsTol=1e-6 * max(1, norm(numeric, Inf)));
                 end
             end
         end
