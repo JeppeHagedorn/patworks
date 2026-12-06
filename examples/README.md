@@ -21,7 +21,7 @@ r = demoSNV;
 `PauseBetweenSteps="echo"` displays code and observations without waiting.
 `PauseBetweenSteps=false` skips the prompts. The preprocessing pipeline, PLS
 validation, CV design and method performance walkthroughs also accept
-`CreateFigures=false`. The 20 Live Editor lessons use **Run Section**.
+`CreateFigures=false`. The Live Editor lessons use **Run Section**.
 [Demo and lesson review (history)](../docs/history/DEMO_PLAN.md)
 
 For the study-specific comparison run `demoBjerringGranules(folder)` on the
@@ -121,6 +121,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoHandoffExpansion](demoHandoffExpansion.m) | Spectral registration, feature schemas, import provenance and reports. |
 | [demoInfluenceExplorer](demoInfluenceExplorer.m) | Linked sample IDs, raw spectra and wavelength contributions. |
 | [demoSpectralExplainability](demoSpectralExplainability.m) | Fitted-input importance, grouped Shapley values and prediction effects; optional MATLAB SVM. |
+| [demoExplainAndEmbed](demoExplainAndEmbed.m) | Simulated spectra with one active band: do group Shapley values and ALE point at it? Then a UMAP map of three classes scored by neighbourhood purity. |
 | [demoExperimentalDesign](demoExperimentalDesign.m) | Physical bounds, randomized run sheets and response surfaces. |
 | [demoFutureBatchMonitoring](demoFutureBatchMonitoring.m) | Fitted calibration references applied to future batches. |
 | [demoSelectionStability](demoSelectionStability.m) | Grouped resamples, interval selection and an independent test set. |
@@ -172,6 +173,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoPlotGallery](demoPlotGallery.m) | Native plots rendered into supplied MATLAB axes. |
 | [demoPipelineTuning](demoPipelineTuning.m) | Grouped CV error by candidate, a held-out preprocessing trace, three performance panels and calibration Cook's distance. |
 | [demoBeerTuning](demoBeerTuning.m) | Native beer calibration search and the supplied holdout. |
+| [demoModelTuning](demoModelTuning.m) | SVM-DA tuned over kernel scale and box constraint and PLS-DA over preprocessing and latent variables on three synthetic classes; nested CV of the tuned SVM, then one look at the test set. |
 | [demoFoldSelection](demoFoldSelection.m) | Supporting VIP/SR fits inside calibration folds. |
 | [demoSpectralDiagnostics](demoSpectralDiagnostics.m) | Metadata-aware spectral resampling and native inspection. |
 | [demoSearchExecution](demoSearchExecution.m) | Class paths, independent fits and reproducible parameter candidates. |

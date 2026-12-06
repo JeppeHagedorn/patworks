@@ -14,7 +14,7 @@ Start with the portable [PATworks MATLAB skill](skills/patworks-matlab/SKILL.md)
 | **Monte Carlo, MCMC, QbD Design Space & Uncertainty** | `bayesianCLS`, `designSpaceMC`, `plotDesignSpace`, `propagateSpectralUncertainty`, `bootstrapPLS` (`wild`/`moving-block`/`QueryX` JaB+/`sup-t`), `SplitConformalRegressor` · [Uncertainty](docs/UNCERTAINTY.md) · [DoE](docs/DOE.md) |
 | **Mixture IOT, Net Analyte Signal, ITD & Streaming RX** | `CLS(Algorithm="iot")`, `bayesianCLS`, `fitNetAnalyteSignal`, `iterativeTargetDetection`, `StreamingRX` · [Mixture & selectivity](docs/MODELS.md#mixtures-cls-iot-mcr-and-net-analyte-signal) · [Target detection](docs/TARGET_DETECTION.md) |
 | **Process monitoring, drift & reference-run replay** | `BatchMonitor`, `ResidualControlChart`, `kernelTwoSampleTest`, `movingBlockSD`, `variogram`, `replayReferenceRun`, `traceRunPrediction` · [Monitoring](docs/MONITORING.md) |
-| **Guided Live Editor studies (20 sheets)** | `beerPLSCalibration`, `beerPipelineScreening`, `cornCalibrationTransfer`, `beerInnerRelations` · [Curriculum catalog](docs/LEARN_CURRICULUM.json) · [Learn opening guide](examples/learn/README.md) |
+| **Guided Live Editor lessons** | `beerPLSCalibration`, `beerPipelineScreening`, `cornCalibrationTransfer`, `beerInnerRelations` · [Curriculum catalog](docs/LEARN_CURRICULUM.json) · [Learn opening guide](examples/learn/README.md) |
 
 ## Portable Skill & Contributor Agent Skills
 
