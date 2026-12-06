@@ -1,11 +1,67 @@
 function result = nestedValidate(searchFcn, X, y, options)
-    %nestedValidate - Evaluate a complete search on independent outer folds
-    %   RESULT = nestedValidate(SEARCH, X, Y, OuterSplits=S) calls
-    %   SEARCH(XTRAIN, YTRAIN, INNERSPLITS, CONTEXT) independently on each
-    %   outer training fold, evaluating BestEstimator strictly on held-out
-    %   outer test samples without leakage.
+    %nestedValidate - Validate a complete model search on outer folds (nested cross-validation)
+    %   RESULT = patworks.modelSelection.nestedValidate(SEARCH, X, Y, OuterSplits=S)
+    %   runs your whole model search (preprocessing choice, LVs, windows, ...)
+    %   again inside every outer training set, with its own inner folds, and
+    %   predicts the outer test rows with the model that search chose. Rows of
+    %   an outer test set never influence the choice made for them, so Score
+    %   is an honest estimate of how the complete procedure performs on new
+    %   samples. Use it to report the error of a tuned model when no
+    %   independent test set exists; the BestScore of a search is optimistic.
     %
-    %   See also gridSearch, plsPathSearch, intervalPLSSearch, makeSplits
+    %   Inputs:
+    %       SEARCH - @(XTRAIN, YTRAIN, INNERSPLITS, CONTEXT) that runs a search
+    %                (plsPathSearch, gridSearch, ...) with Splits=INNERSPLITS and
+    %                returns a struct whose BestEstimator is fitted. CONTEXT holds
+    %                Metadata, SampleMetadata (training rows), SampleWeights,
+    %                Groups, TrainIndices, Seed and FoldIndex
+    %       X, Y   - spectra (numeric, rows = samples) and responses or labels
+    %
+    %   Options:
+    %       OuterSplits    - the outer design, e.g. makeSplits output (required)
+    %       NumInnerFolds  - inner folds made with makeSplits (default 3)
+    %       InnerDesign    - struct of makeSplits options for the inner folds, e.g.
+    %                        struct('Method', "venetian"); Labels or FoldIDs given
+    %                        for all original rows (not Groups or Seed)
+    %       InnerSplitsFcn - @(XTRAIN, YTRAIN, CONTEXT) returning the inner splits
+    %                        instead of InnerDesign
+    %       Groups         - group per row; kept together at both levels (error if
+    %                        an outer split divides a group)
+    %       Seed           - seed for outer fold k is Seed+k-1 (inner splits and
+    %                        the search's random stream; default 2300)
+    %       Scoring        - outer metric name (default "rmse") or f(Y, YP)
+    %       Aggregation    - "mean-fold" (default) or "pooled": which score is Score
+    %       SampleWeights  - one nonnegative weight per row (scoring and CONTEXT)
+    %       Metadata       - struct given to SEARCH (CONTEXT.Metadata) and predict
+    %       SampleMetadata - per-row fields, sliced to the outer training or test rows
+    %       NJobs          - "auto" (default: outer folds in parallel when
+    %                        possible), 1 for serial, or a worker count
+    %
+    %   Result:
+    %       Score                - the outer score (MeanScore or PooledScore)
+    %       MeanScore, FoldScores - mean of the outer fold scores, and each
+    %       PooledScore          - score of all outer predictions together
+    %       OutOfFoldPredictions - one prediction per row (when every row is
+    %                            tested exactly once)
+    %       Searches             - each outer fold's search result (what was chosen)
+    %       OuterSplits, InnerSplitsLocal (rows of the training set),
+    %       InnerSplitsOriginal (original rows), SplitPredictions,
+    %       PooledPredictions, PooledTruth, PooledSampleIndices, Execution
+    %
+    %   Notes:
+    %       The choices in Searches can differ between outer folds; that spread
+    %       is part of what is validated. For the final model, run the search
+    %       once on all data. See docs/VALIDATION.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=4);
+    %       search = @(X, y, inner, ~) patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:6, X, y, Splits=inner, NJobs=1);
+    %       result = patworks.modelSelection.nestedValidate(search, cal.X, cal.Y, OuterSplits=outer, NJobs=1);
+    %       fprintf("Nested RMSECV = %.3f\n", result.Score);
+    %
+    %   See also makeSplits, plsPathSearch, gridSearch, crossValidate,
+    %       patworks.metrics.pairedModelComparison
 
     arguments
         searchFcn (1,1) {mustBeA(searchFcn, 'function_handle')}

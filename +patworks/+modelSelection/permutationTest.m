@@ -1,10 +1,61 @@
 function result = permutationTest(workflow, X, y, options)
-    %permutationTest - Test a complete workflow by response randomization
-    %   RESULT = permutationTest(WORKFLOW, X, Y, NumPermutations=N, Direction=D)
-    %   evaluates WORKFLOW(X, Y) against N response permutations (default 199),
-    %   respecting optional ExchangeabilityBlocks and whole-unit Groups.
+    %permutationTest - Test whether a model beats chance by shuffling the responses
+    %   RESULT = patworks.modelSelection.permutationTest(WORKFLOW, X, Y, Direction=D)
+    %   computes the statistic WORKFLOW(X, Y) once on the real responses and
+    %   NumPermutations times with the rows of Y shuffled, and returns the
+    %   permutation p-value: how often a model built on meaningless responses
+    %   scores at least as well. Use it to show that a model (especially one
+    %   with few samples, many variables or a large search) has learned a real
+    %   relation; it does not tell how good the model is.
     %
-    %   See also nestedValidate, crossValidate
+    %   Inputs:
+    %       WORKFLOW - @(X, Y) returning one finite number, typically a
+    %                  cross-validated score; everything that learns from data,
+    %                  including the CV and any search, must happen inside it
+    %       X, Y     - spectra (numeric, rows = samples) and responses or labels
+    %
+    %   Options:
+    %       Direction             - "maximize" (default: larger statistic is better,
+    %                               e.g. R², accuracy) or "minimize" (RMSE)
+    %       NumPermutations       - number of shuffles (default 199)
+    %       Seed                  - seed of the shuffles (default 2300); every
+    %                               WORKFLOW call starts from the same global
+    %                               random state (Seed + 1)
+    %       ExchangeabilityBlocks - block label per row; Y is shuffled only within
+    %                               blocks (e.g. within a day or batch)
+    %       Groups                - group label per row; whole groups move together
+    %                               (groups in a block need equal row counts)
+    %       Permutations          - n-by-N matrix of row orders to use instead of
+    %                               random shuffles
+    %       ReturnPermutations    - keep the row orders used (default false)
+    %       NJobs                 - "auto" (default), 1 for serial, or a worker count
+    %
+    %   Result:
+    %       PValue            - (1 + ExtremeCount) / (1 + NumPermutations)
+    %       ObservedStatistic - WORKFLOW on the real Y
+    %       NullStatistics    - WORKFLOW on each shuffled Y
+    %       ExtremeCount      - shuffles at least as good as the observed statistic
+    %       Permutations      - row orders (with ReturnPermutations)
+    %       Direction, NumPermutations, NumEvaluations, NumPermutationUnits,
+    %       NumExchangeabilityBlocks, Seed, Execution
+    %
+    %   Notes:
+    %       The default Direction is "maximize": set "minimize" for errors such
+    %       as RMSE, or every p-value is near 1. The smallest p-value possible
+    %       is 1 / (1 + NumPermutations) (0.01 with 99). Replicates of one
+    %       specimen must share a Groups label.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       folds = mod((0:cal.NumSamples-1).', 5) + 1;
+    %       pls = patworks.regression.PLS(NumComponents=3);
+    %       cv = @(X, y) patworks.modelSelection.crossValidate(pls, X, y, FoldIDs=folds, Scoring="rmse", NJobs=1);
+    %       workflow = @(X, y) getfield(cv(X, y), 'Score');
+    %       result = patworks.modelSelection.permutationTest(workflow, cal.X, cal.Y, ...
+    %           Direction="minimize", NumPermutations=99, NJobs=1);
+    %       patworks.plot.permutation(result, StatisticLabel="RMSECV");
+    %
+    %   See also crossValidate, nestedValidate, patworks.plot.permutation
 
     arguments
         workflow (1,1) {mustBeA(workflow, 'function_handle')}

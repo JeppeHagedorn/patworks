@@ -1,12 +1,74 @@
 function splits = makeSplits(sampleCount, options)
-    %makeSplits - Create deterministic training and validation row splits
-    %   SPLITS = makeSplits(N, Method=M, NumFolds=K, Seed=S, Repeats=R)
-    %   partitions N rows using Method in {"kfold", "random", "group",
-    %   "stratified", "contiguous", "venetian", "loo", "predefined",
-    %   "holdout", "time", "group-time"}. Returns a struct vector with
-    %   TrainIndices and TestIndices while preserving caller RNG state.
+    %makeSplits - Create cross-validation folds or a test split of the sample rows
+    %   SPLITS = patworks.modelSelection.makeSplits(N, Method=M, NumFolds=K)
+    %   divides the rows 1..N into training and test sets and returns a struct
+    %   array with one element per fold: TrainIndices and TestIndices (column
+    %   vectors of row numbers). Pass it as Splits=SPLITS to crossValidate,
+    %   plsPathSearch, gridSearch and the other searches, so that every model
+    %   is judged on the same folds. The design is reproducible (Seed) and the
+    %   global random state is not touched. Use patworks.plot.splits to check
+    %   a design and patworks.plot.cvSchemes to compare several.
     %
-    %   See also crossValidate, nestedValidate, patworks.metrics.evaluate
+    %   Methods (M):
+    %       "kfold"      - shuffled folds of nearly equal size (default); "random"
+    %                      is the same algorithm
+    %       "venetian"   - row i goes to fold mod(i-1, K)+1 (blocks of BlockSize
+    %                      rows); deterministic, for rows sorted by time or response
+    %       "contiguous" - K consecutive blocks in row order
+    %       "group"      - whole groups per fold (requires Groups), e.g. batches
+    %                      or replicate scans of one specimen
+    %       "stratified" - every class spread over all folds (requires Labels)
+    %       "loo"        - leave one row (or one group, with Groups) out
+    %       "predefined" - fold given by FoldIDs, one per row
+    %       "holdout"    - one random test set of TestFraction (Repeats > 1 for
+    %                      several)
+    %       "time"       - forward chaining for rows in time order: train on the
+    %                      rows before each test block, never after it
+    %       "group-time" - the same with whole batches (Groups in time order)
+    %
+    %   Options:
+    %       Method           - see above (default "kfold")
+    %       NumFolds         - number of folds K (default 5)
+    %       Seed             - seed of the shuffle (default 2300)
+    %       Groups           - group label per row; rows of a group stay together
+    %                        (all methods but "time"; for "group-time" the batch,
+    %                        in time order)
+    %       Labels           - class per row; balances classes over the folds with
+    %                        "stratified", "random", "holdout", "contiguous" or
+    %                        "venetian"
+    %       Repeats          - repeat a shuffled design with new shuffles (default 1)
+    %       FoldIDs          - "predefined": fold of each row; other shuffled
+    %                        methods: 0 = free, k = lock the row in fold k
+    %       BlockSize        - "venetian": rows per blind (default 1)
+    %       TestFraction     - "holdout": share of rows or groups in the test set
+    %                        (default 0.2)
+    %       InitialTrainSize - "time": rows (batches) in the first training set
+    %                        (default floor(N / (K + 1)))
+    %       TestSize         - "time": rows (batches) per test block (default:
+    %                        the rest divided by K)
+    %       Gap              - "time": rows (batches) left out between training
+    %                        and test (default 0)
+    %
+    %   Result:
+    %       SPLITS(k).TrainIndices, SPLITS(k).TestIndices - row numbers of fold k
+    %       SPLITS(k).Repeat, SPLITS(k).Fold - with Repeats > 1
+    %       SPLITS(k).GapIndices - "group-time": rows left out by Gap
+    %
+    %   Notes:
+    %       Replicate scans of one specimen, or samples of one batch, must share
+    %       a Groups label; otherwise the same material is in training and test
+    %       and the CV error is too optimistic. "time" designs and holdout do
+    %       not test every row, so crossValidate returns no OutOfFoldPredictions
+    %       for them. See docs/VALIDATION.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("glucose");
+    %       batch = d.Samples.Batch;
+    %       s = patworks.modelSelection.makeSplits(d.NumSamples, Method="group", Groups=batch, NumFolds=5);
+    %       patworks.plot.splits(s, d, GroupBy="Batch");
+    %
+    %   See also crossValidate, nestedValidate, patworks.plot.splits,
+    %       patworks.plot.cvSchemes
 
     arguments
         sampleCount (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeGreaterThanOrEqual(sampleCount, 2)}

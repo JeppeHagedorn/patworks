@@ -1,10 +1,35 @@
 function candidates = sampleParameters(distributions, options)
-    %sampleParameters - Draw reproducible parameter settings from distributions
-    %   CANDIDATES = sampleParameters(DISTRIBUTIONS, NumCandidates=N, Seed=S)
-    %   draws N parameter structs from "uniform", "loguniform", "integer",
-    %   or "categorical" descriptors without mutating global RNG state.
+    %sampleParameters - Draw random settings from ranges or lists of values
+    %   CANDIDATES = patworks.modelSelection.sampleParameters(DISTRIBUTIONS, NumCandidates=N)
+    %   draws N settings structs; each field of DISTRIBUTIONS describes how to
+    %   draw that setting. Use it to build CANDIDATES for gridSearch when
+    %   settings are continuous (a regularization strength over decades) and a
+    %   full grid would be too coarse or too large; randomSearch instead draws
+    %   from a fixed list.
     %
-    %   See also gridSearch, randomSearch, parameterGrid
+    %   Inputs:
+    %       DISTRIBUTIONS - scalar struct; every field is a struct with Type and:
+    %           "uniform"     - Lower, Upper: real values evenly in [Lower, Upper]
+    %           "loguniform"  - Lower, Upper > 0: evenly on a log scale
+    %           "integer"     - Lower, Upper: integers in Lower..Upper, inclusive
+    %           "categorical" - Values: vector or cell vector to pick from
+    %
+    %   Options:
+    %       NumCandidates - number of settings to draw (default 10)
+    %       Seed          - seed of the local stream (default 2300); the global
+    %                       random state is not changed
+    %
+    %   Notes:
+    %       Draws are independent, so the same setting can appear twice.
+    %
+    %   Example:
+    %       window = struct('Type', "categorical", 'Values', [7 11 15 21]);
+    %       lambda = struct('Type', "loguniform", 'Lower', 1e2, 'Upper', 1e6);
+    %       distributions = struct('Window', window, 'Lambda', lambda);
+    %       candidates = patworks.modelSelection.sampleParameters(distributions, NumCandidates=5);
+    %       disp(struct2table(candidates(:)))
+    %
+    %   See also randomSearch, gridSearch, parameterGrid
 
     arguments
         distributions (1,1) {mustBeA(distributions, 'struct')}

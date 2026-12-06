@@ -1,15 +1,75 @@
 function result = intervalPLSSearch(X, y, options)
-    %intervalPLSSearch - Select a spectral interval with fold-local PLS paths
-    %   RESULT = intervalPLSSearch(X, Y, Width=W, FoldIDs=F) compares channel
-    %   windows (default W=50, Step=W) or closed PhysicalIntervals=[low high; ...]
-    %   across PLS component paths (default 1:5). MandatoryFeatures are always
-    %   included and ExcludedFeatures are removed.
+    %intervalPLSSearch - Find the best single spectral window for PLS (interval PLS)
+    %   RESULT = patworks.modelSelection.intervalPLSSearch(X, Y, Width=W, FoldIDs=F)
+    %   cuts the spectrum into windows of W variables (or the axis ranges in
+    %   PhysicalIntervals), cross-validates a PLS model on each window with
+    %   every LV count in Components, and returns the best window and LV
+    %   count, refitted on all rows (iPLS, Norgaard et al. 2000, Appl.
+    %   Spectrosc.). Use it to find the most informative region; use
+    %   multiIntervalPLSSearch to combine several windows, and
+    %   patworks.featureSelection selectors for scattered variables.
     %
-    %   PreprocessingFactory(C(k)) fits full-spectrum preprocessing inside
-    %   each fold prior to cutting each interval. All fitting remains
-    %   strictly local to each candidate/fold.
+    %   Inputs:
+    %       X, Y - calibration spectra (numeric, rows = samples) and responses
     %
-    %   See also multiIntervalPLSSearch, plsPathSearch, nestedValidate
+    %   Options:
+    %       Width             - window width in variables (default 50)
+    %       Step              - start-to-start distance (default Width: windows do
+    %                           not overlap); the last window can be shorter
+    %       PhysicalIntervals - [low high; ...] axis ranges (inclusive) instead of
+    %                           Width/Step; needs Metadata with XAxis and
+    %                           XAxisUnits (Metadata=D.metadata())
+    %       Components        - LV counts to try (default 1:5)
+    %       Splits / FoldIDs  - the CV design; exactly one is required
+    %       MandatoryFeatures - variables added to every window (indices or mask)
+    %       ExcludedFeatures  - variables removed from every window
+    %       PreprocessingFactory - @(c) returning a step fitted on the FULL
+    %                           spectrum inside each fold before the window is cut
+    %                           (default @(~) []: none)
+    %       PreprocessingCandidates - struct array passed to the factory, one
+    %                           element per recipe (default struct(): one)
+    %       Scoring           - regression metric name (default "rmse") or f(Y, YP)
+    %       Direction         - "auto" (default), "minimize" or "maximize"
+    %       Aggregation       - "mean-fold" (default) or "pooled"
+    %       ModelOptions      - struct of PLS options (not NumComponents)
+    %       Refit             - refit the chosen model on all rows (default true)
+    %       ErrorAction       - "record" (default) or "error"
+    %       Groups            - group per row; error if a fold splits a group
+    %       SampleWeights     - one nonnegative weight per row, used in scoring
+    %       Metadata          - struct passed to the steps; XAxis and XAxisUnits
+    %                           for PhysicalIntervals
+    %       SampleMetadata    - per-row fields sliced to each fold
+    %       NJobs             - "auto" (default), 1 for serial, or a worker count
+    %
+    %   Result:
+    %       BestEstimator     - Pipeline (preprocessing, window selection, PLS)
+    %                           fitted on all rows
+    %       BestIntervalIndex - chosen window; SelectedIndices its variables and
+    %                           SupportMask the same as a 1-by-p mask
+    %       BestNumComponents, BestScore, BestCV - as in plsPathSearch
+    %       BestPreprocessingIndex - chosen element of PreprocessingCandidates
+    %       Intervals         - the variables of every window; WindowStarts
+    %       Results           - one row per window, recipe and LV count;
+    %                           Results.PreprocessingCandidate numbers the
+    %                           window-recipe pairs (Parameters.Preprocessing
+    %                           holds IntervalIndex and PreprocessingIndex)
+    %       Width, Step, PhysicalIntervals, Direction, Execution, ...
+    %
+    %   Notes:
+    %       Preprocessing is fitted on the full spectrum, then the window is
+    %       cut, so derivatives see the neighbouring variables. BestScore is
+    %       optimistic after choosing among many windows; use nestedValidate for
+    %       an honest error.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       folds = mod((0:cal.NumSamples-1).', 5) + 1;
+    %       result = patworks.modelSelection.intervalPLSSearch(cal.X, cal.Y, Width=50, ...
+    %           Components=1:5, FoldIDs=folds, Metadata=cal.metadata(), NJobs=1);
+    %       patworks.plot.regions(result, cal);
+    %
+    %   See also multiIntervalPLSSearch, intervalSteps, plsPathSearch,
+    %       patworks.plot.regions
 
     arguments
         X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}

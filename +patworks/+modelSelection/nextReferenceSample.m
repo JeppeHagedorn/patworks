@@ -1,26 +1,51 @@
 function [rows,details] = nextReferenceSample(Xcal,ycal,Xpool,predictedPool,options)
-    %nextReferenceSample - Choose the next calibration specimen to assay
-    %   ROWS = nextReferenceSample(XCAL,YCAL,XPOOL,PREDICTEDPOOL) applies
-    %   improved greedy sampling (iGS) for one response. XCAL and XPOOL
-    %   hold predictors or scores in the same fitted coordinate system.
-    %   YCAL holds measured references. PREDICTEDPOOL holds the current
-    %   calibration model's predictions for the unassayed candidates.
+    %nextReferenceSample - Choose the next sample to send for reference analysis
+    %   ROWS = patworks.modelSelection.nextReferenceSample(XCAL, YCAL, XPOOL, YPOOL)
+    %   ranks the unassayed candidates XPOOL by how much they would add to the
+    %   current calibration (XCAL with references YCAL) and returns the rows of
+    %   the best one. The default improved greedy sampling (iGS; Wu, Lin and
+    %   Huang 2019, Inf. Sci.) prefers candidates that are far from every
+    %   calibration sample both in X and in predicted response. Use it to build
+    %   a calibration one assay at a time; use selectSamples to choose a whole
+    %   set at once from spectra alone, and selectAssayBatch for a batch.
     %
-    %   ROWS = nextReferenceSample(...,Method="gsy") maximizes the nearest
-    %   response distance. Method="gsx" uses the nearest predictor distance.
-    %   The default "igs" maximizes the smallest product of distances to
-    %   the same calibration specimen. Ties follow the original pool order.
+    %   Inputs:
+    %       XCAL, XPOOL - calibration and candidate predictors in the same
+    %                     coordinates, e.g. PLS scores transform(MODEL, X)
+    %       YCAL        - measured reference value of each calibration row
+    %       YPOOL       - the current model's prediction for each candidate row
     %
-    %   ROWS = nextReferenceSample(...,CalibrationGroups=A,PoolGroups=B)
-    %   compares specimen centroids and mean predictions. Each specimen
-    %   must have one reference value across its calibration scans.
-    %   ROWS contains every original pool row for the chosen specimen.
+    %   Options:
+    %       Method            - "igs" (default: product of X and Y distances to the
+    %                           same calibration sample), "gsx" (X distance only)
+    %                           or "gsy" (predicted-response distance only)
+    %       CalibrationGroups - specimen ID of each calibration row; replicate scans
+    %                           are averaged (they must share one reference value)
+    %       PoolGroups        - specimen ID of each candidate row; ROWS then holds
+    %                           every scan of the chosen specimen
     %
-    %   [ROWS,DETAILS] = nextReferenceSample(...) returns the ranking and
-    %   the calibration specimen limiting each score. Obtain the measured
-    %   reference and update the model before querying the next specimen.
+    %   Result:
+    %       ROWS    - rows of XPOOL to assay next
+    %       DETAILS - Ranking (table of every candidate: SpecimenID, Predicted,
+    %                 Score, LimitingCalibrationID, PredictorDistance,
+    %                 ResponseDistance), SelectedID, TopTieCount, Method, Grouped
     %
-    %   See also selectSamples, patworks.metrics.spectralDistance
+    %   Notes:
+    %       Measure the chosen sample, refit the model and call again; the
+    %       ranking depends on the current model. Distances are Euclidean, so
+    %       use scores or comparably scaled variables. Ties go to the first pool
+    %       row.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("barley");
+    %       cal = d.role("calibration"); pool = d.role("unassayed");
+    %       model = fit(patworks.regression.PLS(NumComponents=5), cal);
+    %       scoresCal = transform(model, cal.X);
+    %       scoresPool = transform(model, pool.X);
+    %       rows = patworks.modelSelection.nextReferenceSample(scoresCal, cal.Y, scoresPool, predict(model, pool));
+    %       fprintf("Assay %s next\n", pool.SampleID(rows));
+    %
+    %   See also selectSamples, selectAssayBatch, patworks.metrics.spectralDistance
     arguments
         Xcal
         ycal

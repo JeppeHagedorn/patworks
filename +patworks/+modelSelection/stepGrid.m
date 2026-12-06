@@ -1,16 +1,34 @@
 function steps = stepGrid(constructor, varargin)
-    %stepGrid - Expand a constructor parameter grid into valid PATworks steps
+    %stepGrid - Create one preprocessing step for every combination of settings
     %   STEPS = patworks.modelSelection.stepGrid(CONSTRUCTOR, Name=Values, ...)
-    %   expands the Cartesian product of supplied parameter vectors or cell
-    %   arrays and constructs fresh unfitted step instances via CONSTRUCTOR,
-    %   automatically pruning parameter tuples rejected by CONSTRUCTOR or
-    %   degenerate polynomial derivatives (Derivative > PolyOrder).
+    %   calls CONSTRUCTOR(Name=value, ...) for every combination of the given
+    %   values and returns the unfitted steps in a 1-by-M cell. Use it to fill
+    %   a stage of screenPLS, e.g. all Savitzky-Golay windows and derivative
+    %   orders; add [] to the stage to also try "no step":
+    %       [{[]}, stepGrid(@patworks.preprocessing.SavGol, Window=5:2:25, Derivative=[1 2])]
+    %   For gridSearch settings structs use parameterGrid instead.
     %
-    %   Supply Filter=@(params) TF to enforce custom cross-parameter rules.
-    %   Include [] alongside STEPS inside a stage cell array for +/- bypass:
-    %       [{[]}, stepGrid(@patworks.preprocessing.SavGol, Window=5:2:25, ...)]
+    %   Inputs:
+    %       CONSTRUCTOR - handle to a step class or factory, e.g.
+    %                     @patworks.preprocessing.SavGol
+    %       Name=Values - option name and a vector or cell vector of values; a
+    %                     scalar is used as is
     %
-    %   See also intervalSteps, screenPLS, parameterGrid
+    %   Options:
+    %       Filter - @(p) returning true to keep a combination, where p is a struct
+    %                of its settings (default: keep all)
+    %
+    %   Notes:
+    %       Combinations that the constructor rejects are dropped silently, as
+    %       are combinations with Derivative > PolyOrder; check numel(STEPS). The
+    %       first option varies fastest.
+    %
+    %   Example:
+    %       sg = @patworks.preprocessing.SavGol;
+    %       steps = patworks.modelSelection.stepGrid(sg, Window=[7 11 15], PolyOrder=2, Derivative=[1 2 3]);
+    %       fprintf("%d Savitzky-Golay steps (Derivative 3 > PolyOrder 2 dropped)\n", numel(steps));
+    %
+    %   See also screenPLS, intervalSteps, parameterGrid
 
     if nargin < 1 || ~isa(constructor, 'function_handle') || ~isscalar(constructor)
         error('patworks:modelSelection:InvalidStepConstructor', ...

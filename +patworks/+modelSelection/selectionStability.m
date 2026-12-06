@@ -1,11 +1,65 @@
 function result = selectionStability(selector, X, y, options)
-    %selectionStability - Summarize selection across training subsamples
-    %   RESULT = selectionStability(F, X, Y) calls F(XSUB, YSUB, CONTEXT) on
-    %   seeded subsamples without replacement (default 50 draws at 75%),
-    %   reporting SelectionFrequency, PairwiseJaccard, and Nogueira
-    %   ChanceAdjustedStability (plus optional BandGroups region stability).
+    %selectionStability - Measure how stable a variable selection is across subsamples
+    %   RESULT = patworks.modelSelection.selectionStability(SELECTOR, X, Y)
+    %   runs your variable selection on NumResamples random subsets of the
+    %   samples (75 % each, without replacement) and reports how often each
+    %   variable is selected and how similar the selections are. Use it before
+    %   trusting a selected wavelength set: a selection that changes with a
+    %   few samples is fitting noise. It does not measure prediction error;
+    %   use nestedValidate for that.
     %
-    %   See also nestedValidate, intervalPLSSearch
+    %   Inputs:
+    %       SELECTOR - @(XSUB, YSUB, CONTEXT) returning the selection as a 1-by-p
+    %                  logical mask, variable indices, or a struct with SupportMask
+    %                  or SelectedIndices (e.g. an intervalPLSSearch result).
+    %                  CONTEXT holds TrainIndices, Metadata, SampleMetadata,
+    %                  SampleWeights, Groups, ResampleIndex and Seed
+    %       X, Y     - spectra (numeric, rows = samples) and responses or labels
+    %
+    %   Options:
+    %       NumResamples   - number of subsets (default 50)
+    %       SampleFraction - share of samples (or groups) per subset (default 0.75)
+    %       Resamples      - cell of row-index vectors to use instead of random
+    %                        subsets
+    %       Groups         - group per row; subsets keep whole groups
+    %       Threshold      - selection frequency for StableIndices (default 0.8)
+    %       BandGroups     - one label per variable (e.g. a band name); adds
+    %                        stability per band in Bands
+    %       Seed           - subset k uses Seed+k-1 for SELECTOR's random state
+    %                        (default 2300)
+    %       ErrorAction    - "error" (default) or "record" (skip failed subsets)
+    %       Metadata       - struct passed in CONTEXT; its XAxis is kept as
+    %                        RESULT.XAxis for plotting
+    %       SampleMetadata - per-row fields sliced to each subset
+    %       SampleWeights  - one weight per row, sliced into CONTEXT
+    %       NJobs          - "auto" (default), 1 for serial, or a worker count
+    %
+    %   Result:
+    %       SelectionFrequency       - 1-by-p share of subsets selecting each variable
+    %       StableIndices            - variables with frequency >= Threshold
+    %       ChanceAdjustedStability  - Nogueira, Sechidis & Brown (2018), JMLR: 1 =
+    %                                  identical selections, about 0 = chance
+    %       MeanPairwiseJaccard      - mean overlap of two selections (0 to 1)
+    %       PairwiseJaccard          - subset-by-subset overlap matrix
+    %       Supports                 - subsets-by-p selected masks
+    %       SelectedCounts, ValidResamples, SuccessfulResamples,
+    %       FailedResamples, Failures, Bands, BandChanceAdjustedStability,
+    %       TrainIndices, XAxis, Seed, Execution
+    %
+    %   Notes:
+    %       Subsampling is without replacement, so frequencies are not p-values.
+    %       ErrorAction defaults to "error" here (the searches default to "record").
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       covariance = @(X, y) abs((X - mean(X)).' * (y - mean(y)));
+    %       selector = @(X, y, ~) covariance(X, y) >= max(covariance(X, y)) / 2;
+    %       result = patworks.modelSelection.selectionStability(selector, cal.X, cal.Y, ...
+    %           NumResamples=30, Metadata=cal.metadata(), NJobs=1);
+    %       patworks.plot.stability(result, cal);
+    %
+    %   See also intervalPLSSearch, nestedValidate, patworks.plot.stability,
+    %       patworks.featureSelection.VIPSelector
 
     arguments
         selector (1,1) {mustBeA(selector, 'function_handle')}

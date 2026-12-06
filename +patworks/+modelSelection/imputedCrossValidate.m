@@ -1,10 +1,54 @@
 function result = imputedCrossValidate(template, X, y, options)
-    %imputedCrossValidate - Fit missing-value replacements inside each fold
-    %   RESULT = imputedCrossValidate(TEMPLATE, X, Y, Splits=S, Imputer=I)
-    %   learns NaN replacements strictly inside each training subset before
-    %   fitting TEMPLATE, preventing cross-fold imputation leakage.
+    %imputedCrossValidate - Cross-validate a model on data with missing values
+    %   RESULT = patworks.modelSelection.imputedCrossValidate(TEMPLATE, X, Y, Splits=S)
+    %   works like crossValidate but X may contain NaN: in every fold the
+    %   Imputer learns its fill values from the training rows only, fills
+    %   both training and test rows, and then TEMPLATE is fitted and scored.
+    %   Use it when spectra or variables have gaps; filling NaN once on all
+    %   rows before crossValidate leaks test information into training. If
+    %   the imputer is a step of your Pipeline, plain crossValidate does the
+    %   same.
     %
-    %   See also crossValidate, patworks.preprocessing.FittedImputer
+    %   Inputs:
+    %       TEMPLATE - unfitted estimator or Pipeline, or a function @() returning one
+    %       X        - spectra with NaN for missing values (rows = samples)
+    %       Y        - responses or class labels (complete)
+    %
+    %   Options:
+    %       Imputer          - unfitted patworks.preprocessing.FittedImputer
+    %                        (default FittedImputer(): column means)
+    %       Splits / FoldIDs - the CV design (makeSplits output or a fold per row);
+    %                        give exactly one
+    %       Scoring          - metric name (default "rmse"), "model" or f(Y, YP)
+    %       Aggregation      - "mean-fold" (default) or "pooled"
+    %       Groups           - group per row; error if a group is split across
+    %                        training and test
+    %       SampleWeights    - one nonnegative weight per row, used in scoring
+    %       Metadata, SampleMetadata - as in crossValidate
+    %       ReturnModels     - keep fitted models and FittedImputers (default false)
+    %       ReturnIndices    - keep TrainIndices and TestIndices (default true)
+    %       Seed             - per-fold random seed (default 2300)
+    %       NJobs            - "auto" (default), 1 for serial, or a worker count
+    %
+    %   Result:
+    %       The crossValidate fields (Score, MeanScore, PooledScore, FoldScores,
+    %       OutOfFoldPredictions, ...) plus FittedImputers with ReturnModels.
+    %
+    %   Notes:
+    %       Unlike crossValidate the default Scoring is "rmse" and ReturnIndices
+    %       is true. A variable that is entirely NaN in a training fold is an
+    %       error with the default imputer.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       X = cal.X;
+    %       X(3:7:end, 100:120) = NaN;
+    %       s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+    %       pls = patworks.regression.PLS(NumComponents=4);
+    %       cv = patworks.modelSelection.imputedCrossValidate(pls, X, cal.Y, Splits=s, NJobs=1);
+    %       fprintf("RMSECV with fold-wise imputation: %.3f\n", cv.Score);
+    %
+    %   See also crossValidate, patworks.preprocessing.FittedImputer, makeSplits
 
     arguments
         template

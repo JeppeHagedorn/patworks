@@ -1,11 +1,26 @@
 function pipeline = reconstructScreenedPipeline(screeningResult, modelID)
-    %reconstructScreenedPipeline - Materialize an unfitted Pipeline for any screened model
-    %   PIPE = patworks.modelSelection.reconstructScreenedPipeline(RESULT, MODELID)
-    %   reconstructs the exact unfitted patworks.Pipeline corresponding to
-    %   MODELID from a screenPLS RESULT struct without storing 100,000 pipeline
-    %   objects during screening.
+    %reconstructScreenedPipeline - Rebuild the pipeline of any model in a screenPLS result
+    %   PIPE = patworks.modelSelection.reconstructScreenedPipeline(RESULT, ID)
+    %   returns the unfitted Pipeline (its preprocessing steps and PLS with the
+    %   model's LV count) of row ID of RESULT.Models, where RESULT is a
+    %   screenPLS result. screenPLS keeps only the recipes, not thousands of
+    %   pipeline objects. Use it to fit a model other than BestEstimator, for
+    %   example MinRMSECVModelID or a simpler model from the sweet spot.
     %
-    %   See also screenPLS, patworks.Pipeline
+    %   Inputs:
+    %       RESULT - screenPLS result
+    %       ID     - a ModelID (row of RESULT.Models)
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       sg = patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1);
+    %       stages = {{[], patworks.preprocessing.SNV()}, {[], sg}};
+    %       result = patworks.modelSelection.screenPLS(stages, 1:6, cal.X, cal.Y, Refit=false, NJobs=1);
+    %       pipe = patworks.modelSelection.reconstructScreenedPipeline(result, result.MinRMSECVModelID);
+    %       model = fit(pipe, cal);
+    %       patworks.plot.predicted(model, cal, d.role("test"));
+    %
+    %   See also screenPLS, patworks.Pipeline, patworks.plot.screening
 
     arguments
         screeningResult (1,1) struct

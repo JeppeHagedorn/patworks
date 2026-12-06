@@ -1,20 +1,85 @@
 function result = screenPLS(stages, components, X, y, options)
-    %screenPLS - High-throughput combinatorial preprocessing & variable-selection PLS screening
-    %   RESULT = patworks.modelSelection.screenPLS(STAGES, COMPONENTS, X, Y, Splits=S)
-    %   evaluates arbitrary combinations of PATworks preprocessors, selectors,
-    %   interval windows, and +/- bypasses ([]) across requested PLS latent-variable
-    %   counts COMPONENTS, reporting calibration RMSEC, cross-validated RMSECV,
-    %   the Barry Wise / Diviner overfit ratio (RMSECV / RMSEC), Pareto frontier
-    %   membership, and elite sweet-spot consensus models.
+    %screenPLS - Screen many preprocessing combinations for PLS and rank them
+    %   RESULT = patworks.modelSelection.screenPLS(STAGES, COMPONENTS, X, Y)
+    %   builds every pipeline that takes one choice from each stage (for
+    %   example baseline, then scatter correction, then derivative, then
+    %   variable selection), adds PLS with each LV count in COMPONENTS,
+    %   cross-validates them all and ranks them by RMSECV and overfit ratio
+    %   (RMSECV / RMSEC). Use it to explore hundreds to thousands of
+    %   preprocessing combinations at once; use plsPathSearch to compare a few
+    %   chosen recipes, and gridSearch for other models.
     %
-    %   Row-stateless prefixes (SavGol, SNV, AsLS, WhittakerFilter, RangeSelector,
-    %   IndexSelector, etc.) are hoisted once across CV splits with zero data
-    %   leakage, shared downstream fold subtrees are fitted once per fold, and
-    %   all COMPONENTS are scored simultaneously via vectorized PLS paths across
-    %   all available parallel workers.
+    %   Inputs:
+    %       STAGES     - cell row, one cell per stage; each holds candidate
+    %                    unfitted steps, [] meaning "skip this stage", e.g.
+    %                    {{[], SNV(), MSC()}, [{[]}, stepGrid(@SavGol, ...)]}
+    %       COMPONENTS - LV counts to try, e.g. 1:10
+    %       X, Y       - calibration spectra (numeric, rows = samples) and responses
+    %
+    %   Options:
+    %       Splits / FoldIDs - the CV design (default: 5 venetian folds, on Groups
+    %                        when given)
+    %       RMSECVTolerance  - a model is in the sweet spot when its RMSECV is at
+    %                        most (1 + T) times the lowest RMSECV: T is a FRACTION
+    %                        (default 0.05 = within 5 %), not an absolute value
+    %       MaxRatio         - sweet spot also needs RMSECV / RMSEC <= this
+    %                        (default 1.25)
+    %       TopK             - number of top-ranked models kept with out-of-fold
+    %                        predictions in ElitePool, plus the Pareto models
+    %                        (default 25)
+    %       Mode             - "grid" (default: every combination) or "random"
+    %                        (a seeded sample of MaxPipelines combinations)
+    %       MaxPipelines     - "grid": error above this many pipelines (default
+    %                        250000); "random": pipelines to draw (default 500)
+    %       Seed             - seed of the "random" draw (default 2300)
+    %       ModelOptions     - struct of PLS options (default Scale=false; not
+    %                        NumComponents)
+    %       Refit            - fit the top-ranked pipeline on all rows (default true)
+    %       ErrorAction      - "record" (default: failed pipelines are marked) or
+    %                        "error"
+    %       Groups           - group per row; kept together in the default folds,
+    %                        error if given folds split a group
+    %       SampleWeights    - one nonnegative weight per row, used in the errors
+    %       Metadata         - struct passed to the steps (e.g. XAxis); its XAxis
+    %                        also labels ElitePool.XAxis
+    %       SampleMetadata   - per-row fields sliced to each fold
+    %       NJobs            - "auto" (default), 1 for serial, or a worker count
+    %
+    %   Result:
+    %       Models           - one row per pipeline and LV count: ModelID,
+    %                          PipelineID, Recipe, NumComponents, NumVariables,
+    %                          RMSEC, RMSECV, Ratio, R2Cal, R2CV, BiasCV, SEPCV,
+    %                          SyxCV, SlopeCV, IsPareto, InSweetSpot, Rank, Status
+    %       BestModelID      - rank 1: sweet spot first, then lowest RMSECV, lowest
+    %                          ratio, fewest LVs
+    %       MinRMSECVModelID - the model with the lowest RMSECV
+    %       BestEstimator    - fitted Pipeline of BestModelID ([] if Refit=false)
+    %       ElitePool        - ModelID, SupportMasks, OutOfFoldPredictions and
+    %                          ConsensusFrequency (how often each variable is kept)
+    %       Thresholds       - MaxRatio, RMSECVTolerance, MinRMSECV, RMSECVLimit
+    %       NumModels, NumPipelines, Splits, StageCells, ChoiceMatrix, Execution
+    %
+    %   Notes:
+    %       RMSECV here pools all held-out predictions (classical RMSECV), unlike
+    %       plsPathSearch's default mean of fold RMSEs; plsPathSearch's
+    %       ScoreTolerance is absolute, RMSECVTolerance here is a fraction. PLS
+    %       does not scale the variables by default here (Scale=false), so put
+    %       any scaling in a stage. Steps that learn from data are fitted inside
+    %       each training fold; steps that work on each spectrum alone (SNV,
+    %       SavGol, selectors) are applied once. If no model meets MaxRatio, the
+    %       Pareto models within the RMSECV limit form the sweet spot. Use
+    %       reconstructScreenedPipeline to rebuild any other model.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       sg = @patworks.preprocessing.SavGol;
+    %       derivatives = patworks.modelSelection.stepGrid(sg, Window=[7 11 15], PolyOrder=2, Derivative=[1 2]);
+    %       stages = {{[], patworks.preprocessing.SNV()}, [{[]}, derivatives]};
+    %       result = patworks.modelSelection.screenPLS(stages, 1:6, cal.X, cal.Y, NJobs=1);
+    %       patworks.plot.screening(result, ColorBy="components");
     %
     %   See also stepGrid, intervalSteps, reconstructScreenedPipeline,
-    %       patworks.plotting.ScreeningRatioPlot, patworks.inspector.ScreeningInspector
+    %       plsPathSearch, patworks.plot.screening
 
     arguments
         stages (1,:) cell {mustBeNonempty}

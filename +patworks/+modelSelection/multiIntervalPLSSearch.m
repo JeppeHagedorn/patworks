@@ -1,14 +1,86 @@
 function result = multiIntervalPLSSearch(X, y, options)
-    %multiIntervalPLSSearch - Search bounded combinations of spectral windows
-    %   RESULT = multiIntervalPLSSearch(X, Y, Width=W, FoldIDs=F) searches
-    %   spectral interval combinations using Strategy="forward" (default),
-    %   "backward", "exhaustive", or seeded "genetic" population search.
+    %multiIntervalPLSSearch - Find the best combination of spectral windows for PLS
+    %   RESULT = patworks.modelSelection.multiIntervalPLSSearch(X, Y, Width=W, FoldIDs=F)
+    %   cuts the spectrum into windows like intervalPLSSearch and searches
+    %   combinations of MinIntervals to MaxIntervals windows, cross-validating
+    %   a PLS model with every LV count in Components on each combination.
+    %   The default forward search starts from the best single window and adds
+    %   one window at a time while the score improves (forward iPLS). Use it
+    %   when one region is not enough; use intervalPLSSearch for one window.
     %
-    %   MaxCandidates bounds unique interval subsets. MandatoryFeatures and
-    %   ExcludedFeatures follow intervalPLSSearch. Full-spectrum preprocessing
-    %   stages are fitted strictly inside each training fold.
+    %   Inputs:
+    %       X, Y - calibration spectra (numeric, rows = samples) and responses
     %
-    %   See also intervalPLSSearch, plsPathSearch, nestedValidate
+    %   Options:
+    %       Width, Step, PhysicalIntervals - the windows, as in intervalPLSSearch
+    %                           (default Width 50, Step = Width)
+    %       Strategy          - "forward" (default), "backward" (start from all
+    %                           windows, remove one at a time), "exhaustive" (every
+    %                           combination) or "genetic"
+    %       MinIntervals      - fewest windows in a combination (default 1)
+    %       MaxIntervals      - most windows (default min(3, number of windows))
+    %       MaxCandidates     - most distinct combinations evaluated (default 200);
+    %                           an error if the first step alone needs more
+    %       StopOnNoImprovement - forward: stop when adding a window does not
+    %                           improve the score (default true)
+    %       ImprovementTolerance - smallest change that counts as an improvement,
+    %                           in score units (default 1e-12); within it the
+    %                           combination with fewer windows wins
+    %       PopulationSize    - genetic: combinations per generation (default 12)
+    %       NumGenerations    - genetic: generations (default 8)
+    %       MutationProbability - genetic: chance to flip each window (default
+    %                           1 / number of windows)
+    %       Seed              - seed of the genetic search (default 2300)
+    %       Components        - LV counts to try (default 1:5)
+    %       Splits / FoldIDs  - the CV design; exactly one is required
+    %       MandatoryFeatures - variables added to every combination
+    %       ExcludedFeatures  - variables removed from every window
+    %       PreprocessingFactory, PreprocessingCandidates - full-spectrum
+    %                           preprocessing fitted in each fold, as in
+    %                           intervalPLSSearch (default none)
+    %       Scoring           - regression metric name (default "rmse") or f(Y, YP)
+    %       Direction         - "auto" (default), "minimize" or "maximize"
+    %       Aggregation       - "mean-fold" (default) or "pooled"
+    %       ModelOptions      - struct of PLS options (not NumComponents)
+    %       Refit             - refit the chosen model on all rows (default true)
+    %       ErrorAction       - "record" (default) or "error"
+    %       Groups            - group per row; error if a fold splits a group
+    %       SampleWeights     - one nonnegative weight per row, used in scoring
+    %       Metadata          - struct passed to the steps; XAxis and XAxisUnits
+    %                           for PhysicalIntervals
+    %       SampleMetadata    - per-row fields sliced to each fold
+    %       NJobs             - "auto" (default), 1 for serial, or a worker count
+    %
+    %   Result:
+    %       BestEstimator     - Pipeline fitted on the chosen windows ([] if
+    %                           Refit=false)
+    %       SelectedIntervalIndices - chosen windows; SelectedIndices their
+    %                           variables and SupportMask the 1-by-p mask
+    %       BestNumComponents, BestScore, BestPreprocessingIndex
+    %       BestCV            - CV result of the chosen model (only with Refit=true)
+    %       SubsetResults     - one element per evaluated combination
+    %                           (IntervalIndices, BestScore, BestNumComponents,
+    %                           Status)
+    %       Results           - all rows of all path searches (SubsetIndex,
+    %                           SettingsIndex, Stage, NumComponents, scores)
+    %       EvaluatedCandidates, SearchTruncated (budget reached), Intervals,
+    %       WindowStarts, Strategy, Work, Execution, Interpretation
+    %
+    %   Notes:
+    %       Forward and backward searches are greedy and can miss the best
+    %       combination; "exhaustive" grows fast with the number of windows.
+    %       BestScore is a training-CV result of a large search and therefore
+    %       optimistic: validate the whole search with nestedValidate.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       folds = mod((0:cal.NumSamples-1).', 5) + 1;
+    %       result = patworks.modelSelection.multiIntervalPLSSearch(cal.X, cal.Y, Width=100, ...
+    %           MaxIntervals=2, FoldIDs=folds, NJobs=1);
+    %       patworks.plot.regions(result, cal);
+    %
+    %   See also intervalPLSSearch, intervalSteps, nestedValidate,
+    %       patworks.plot.regions
 
     arguments
         X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}

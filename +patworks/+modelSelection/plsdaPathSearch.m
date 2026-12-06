@@ -1,11 +1,58 @@
 function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, options)
-    %plsdaPathSearch - Tune native PLSDA component paths within each fold
-    %   RESULT = plsdaPathSearch(FACTORY, CANDIDATES, COMPONENTS, X, Y, Splits=S)
-    %   compares preprocessing settings and positive component counts using
-    %   shared fold-local PLSDA class paths (default Scoring="balancedAccuracy").
-    %   ScoreTolerance=T chooses the fewest components within T of the optimum.
+    %plsdaPathSearch - Choose preprocessing and the number of PLS-DA components by cross-validation
+    %   RESULT = patworks.modelSelection.plsdaPathSearch(FACTORY, CANDIDATES, COMPONENTS, X, Y, Splits=S)
+    %   is plsPathSearch for classification: it cross-validates every
+    %   preprocessing candidate with each number of latent variables in
+    %   COMPONENTS using PLS-DA, ranks them by balanced accuracy and refits the
+    %   best combination on all rows. Use it to set up a PLS-DA classifier; use
+    %   gridSearch for SIMCA or SVM-DA settings.
     %
-    %   See also plsPathSearch, gridSearch, crossValidate
+    %   Inputs:
+    %       FACTORY    - @(c) returning an unfitted preprocessing step or Pipeline
+    %                    for candidate c, or [] for no preprocessing
+    %       CANDIDATES - struct array, one element per recipe; struct() for one
+    %       COMPONENTS - LV counts to try, e.g. 1:6
+    %       X          - spectra (numeric, rows = samples)
+    %       Y          - one class label per sample (numbers, strings, categorical)
+    %
+    %   Options:
+    %       Splits / FoldIDs - the CV design (e.g. makeSplits(Method="stratified",
+    %                        Labels=Y)); exactly one is required
+    %       Scoring          - "balancedAccuracy" (default), "accuracy" or f(Y, YP)
+    %       ScoreTolerance   - choose the fewest LVs whose score is within T of the
+    %                        best, as an absolute difference (0.02 = two
+    %                        percentage points of balanced accuracy); default none
+    %       Direction        - "auto" (default: maximize), "minimize" or "maximize";
+    %                        required for a scoring function
+    %       Aggregation      - "mean-fold" (default) or "pooled"
+    %       ModelOptions     - struct of PLSDA options (not NumComponents)
+    %       Refit            - refit the chosen model on all rows (default true)
+    %       ErrorAction      - "record" (default) or "error"
+    %       Groups           - group per row; error if a fold splits a group
+    %       SampleWeights    - one nonnegative weight per row, used in scoring
+    %       Metadata, SampleMetadata - passed to fit and predict
+    %       NJobs            - "auto" (default), 1 for serial, or a worker count
+    %
+    %   Result:
+    %       The plsPathSearch fields: BestEstimator (fitted PLSDA or
+    %       Pipeline({prefix, PLSDA})), BestNumComponents, BestScore, BestCV,
+    %       Results (one row per recipe and LV count), OptimalNumComponents,
+    %       AtUpperComponentLimit, ...
+    %
+    %   Notes:
+    %       Only classification metrics are accepted. Use stratified folds so
+    %       every class is in every training set. BestScore is optimistic; use
+    %       nestedValidate for an honest estimate.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("iris");
+    %       labels = string(d.Samples.Class);
+    %       s = patworks.modelSelection.makeSplits(d.NumSamples, Method="stratified", Labels=labels, NumFolds=5);
+    %       result = patworks.modelSelection.plsdaPathSearch(@(~) [], struct(), 1:3, d.X, labels, Splits=s, NJobs=1);
+    %       patworks.plot.cvCurve(result);
+    %
+    %   See also plsPathSearch, gridSearch, patworks.classification.PLSDA,
+    %       patworks.metrics.balancedAccuracy, patworks.plot.cvCurve
 
     arguments
         prefixFactory (1,1) {mustBeA(prefixFactory, 'function_handle')}

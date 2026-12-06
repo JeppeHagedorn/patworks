@@ -1,7 +1,43 @@
 function [selected, ranking] = selectAssayBatch(X, y, pool, ids, opts)
-    %selectAssayBatch - Select distinct specimens for a batch of reference assays.
-    %   Aggregates candidate scans by specimen before running Gaussian-process
-    %   predictive variance and silhouette-weighted farthest-first selection.
+    %selectAssayBatch - Choose a batch of distinct specimens to send for reference analysis
+    %   IDS = patworks.modelSelection.selectAssayBatch(X, Y, POOL, POOLIDS, BatchSize=K)
+    %   picks K specimens from the unassayed candidate spectra POOL that are
+    %   both uncertain for the current calibration (X, Y) and different from
+    %   each other. Scans of one specimen (same POOLIDS) are averaged first.
+    %   A Gaussian-process predictive variance measures uncertainty; the pool
+    %   is split into K clusters around far-apart seeds and the most uncertain,
+    %   most typical specimen of each cluster is chosen. Use it when assays are
+    %   sent in batches; use nextReferenceSample for one specimen at a time and
+    %   selectSamples when no references exist yet.
+    %
+    %   Inputs:
+    %       X, Y    - assayed calibration spectra and their reference values
+    %       POOL    - candidate spectra (rows = scans), same variables as X
+    %       POOLIDS - specimen ID of each POOL row
+    %
+    %   Options:
+    %       BatchSize - number of specimens to choose (default 4)
+    %       Noise     - noise term added to the kernel, relative to its unit
+    %                   diagonal (default 0.01)
+    %
+    %   Result:
+    %       IDS     - chosen specimen IDs (string)
+    %       RANKING - second output: table with one row per specimen: ID, Cluster,
+    %                 PredictiveVariance, Silhouette, Selected
+    %
+    %   Notes:
+    %       Works on the spectra as given (centered on X, Gaussian kernel with
+    %       the median squared distance as length scale); preprocess them first
+    %       if raw differences are not meaningful.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("barley");
+    %       cal = d.role("calibration"); pool = d.role("unassayed");
+    %       poolIDs = pool.SampleID;
+    %       [ids, ranking] = patworks.modelSelection.selectAssayBatch(cal.X, cal.Y, pool.X, poolIDs, BatchSize=4);
+    %       disp(ranking(ranking.Selected, :))
+    %
+    %   See also nextReferenceSample, selectSamples
 
     arguments
         X

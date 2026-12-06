@@ -1,12 +1,38 @@
 function steps = intervalSteps(numFeatures, options)
-    %intervalSteps - Generate contiguous IndexSelector windows for screening
-    %   STEPS = patworks.modelSelection.intervalSteps(P, Width=[25 50])
-    %   generates a 1-by-M cell array of unfitted patworks.preprocessing.IndexSelector
-    %   transformers spanning channel windows across P variables (or closed
-    %   PhysicalIntervals=[low high; ...] using Metadata.XAxis). Include {[]}
-    %   alongside STEPS in a stage to compare full-spectrum vs. iPLS windows.
+    %intervalSteps - Create variable-window selector steps for screenPLS
+    %   STEPS = patworks.modelSelection.intervalSteps(P, Width=W) cuts the P
+    %   variables into consecutive windows of W variables and returns one
+    %   unfitted patworks.preprocessing.IndexSelector per window in a 1-by-M
+    %   cell. Put them (with [] for the full spectrum) in a screenPLS stage to
+    %   compare interval PLS models with full-spectrum models alongside other
+    %   preprocessing. Use intervalPLSSearch to search windows on their own.
     %
-    %   See also stepGrid, screenPLS, intervalPLSSearch
+    %   Inputs:
+    %       P - number of variables
+    %
+    %   Options:
+    %       Width             - window width(s) in variables; a vector gives
+    %                           windows of each width (default 50)
+    %       Step              - start-to-start distance; scalar or one per Width
+    %                           (default: Width, i.e. non-overlapping windows)
+    %       PhysicalIntervals - [low high; ...] axis ranges (inclusive) instead of
+    %                           Width; needs Metadata with XAxis and XAxisUnits
+    %       Metadata          - struct with XAxis and XAxisUnits, e.g. D.metadata()
+    %       MandatoryFeatures - variables added to every window (indices or mask)
+    %       ExcludedFeatures  - variables removed from every window
+    %
+    %   Notes:
+    %       The last window of each width can be shorter. Windows that end up
+    %       empty or duplicate another window are dropped.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       windows = patworks.modelSelection.intervalSteps(cal.NumVariables, Width=100);
+    %       result = patworks.modelSelection.screenPLS({[{[]}, windows]}, 1:5, cal.X, cal.Y, NJobs=1);
+    %       patworks.plot.screening(result);
+    %
+    %   See also screenPLS, intervalPLSSearch, stepGrid,
+    %       patworks.preprocessing.IndexSelector
 
     arguments
         numFeatures (1,1) double {mustBeInteger, mustBePositive, mustBeFinite}

@@ -1,10 +1,50 @@
 function [indices, details] = selectSamples(X, count, options)
-    %selectSamples - Design a representative calibration sample subset
-    %   [I, DETAILS] = selectSamples(X, K, Method=M) selects K calibration
-    %   units via deterministic Kennard-Stone ("kennard-stone", default) or
-    %   "duplex" maximin coverage, supporting indivisible Groups and IncludedRows.
+    %selectSamples - Pick a representative subset of samples (Kennard-Stone or DUPLEX)
+    %   [I, DETAILS] = patworks.modelSelection.selectSamples(X, K) picks K rows
+    %   of X that cover the spectral space evenly: Kennard-Stone starts with
+    %   the two most distant spectra and repeatedly adds the spectrum farthest
+    %   from those already chosen (Kennard and Stone 1969, Technometrics). I
+    %   holds the chosen rows in ascending order. Use it to choose which
+    %   samples to send for reference analysis, or to split a data set into
+    %   calibration and test sets that span the same range; use makeSplits for
+    %   cross-validation folds and nextReferenceSample to add samples one at a
+    %   time to an existing model.
     %
-    %   See also makeSplits, nextReferenceSample, intervalPLSSearch
+    %   Inputs:
+    %       X - spectra or scores (rows = samples); distances are Euclidean
+    %       K - number of rows (or groups) to select
+    %
+    %   Options:
+    %       Method       - "kennard-stone" (default) or "duplex" (Snee 1977:
+    %                      alternately picks calibration and test samples, so both
+    %                      sets cover the space; DETAILS.TestIndices is the test set)
+    %       Groups       - group per row; whole groups are selected, using the mean
+    %                      spectrum of each group (K then counts groups)
+    %       IncludedRows - candidate rows (indices or mask; default all); must
+    %                      include or exclude whole groups
+    %       Scale        - divide each variable by its standard deviation before
+    %                      computing distances (default false: centered only)
+    %
+    %   Result (DETAILS):
+    %       TrainIndices    - the selected rows (same as I)
+    %       TestIndices     - eligible rows not selected
+    %       SelectionOrder  - selected rows in the order they were picked
+    %       Mask, ExcludedIndices, IncludedIndices, UnitSelectionOrder,
+    %       NumEligibleUnits, NumSelectedUnits, Center, ColumnScale
+    %
+    %   Notes:
+    %       Kennard-Stone picks extreme spectra first, so the selected set holds
+    %       the outliers and the remaining (test) samples are interior: a test
+    %       error from such a split is optimistic. Preprocess or project X first
+    %       if raw spectral distance is not what matters (e.g. use PCA scores).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       idx = patworks.modelSelection.selectSamples(cal.X, 15);
+    %       patworks.plot.spectra(cal.rows(idx));
+    %
+    %   See also nextReferenceSample, selectAssayBatch, makeSplits,
+    %       patworks.metrics.spectralDistance
 
     arguments
         X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}

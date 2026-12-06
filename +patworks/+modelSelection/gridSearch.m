@@ -1,11 +1,64 @@
 function result = gridSearch(factory, candidates, X, y, options)
-    %gridSearch - Evaluate fresh pipeline candidates and refit the winner
-    %   RESULT = gridSearch(FACTORY, CANDIDATES, X, Y, Splits=S) evaluates a
-    %   struct vector of candidate settings on identical validation splits
-    %   (or FoldIDs=F), ranking candidates by Scoring (default "rmse") and
-    %   optionally refitting the winning candidate on all calibration rows.
+    %gridSearch - Tune model settings by cross-validating every candidate
+    %   RESULT = patworks.modelSelection.gridSearch(FACTORY, CANDIDATES, X, Y, Splits=S)
+    %   builds a fresh model with FACTORY(CANDIDATES(k)) for every candidate,
+    %   cross-validates each on the same folds (crossValidate), ranks them by
+    %   Scoring and refits the best one on all rows. Use it for any setting
+    %   (SVM C and kernel scale, preprocessing window, a selector's threshold);
+    %   for the number of PLS components with a few preprocessing recipes,
+    %   plsPathSearch is much faster; for many preprocessing combinations use
+    %   screenPLS; for a random subset of a large grid use randomSearch.
     %
-    %   See also parameterGrid, randomSearch, crossValidate
+    %   Inputs:
+    %       FACTORY    - @(p) returning an unfitted estimator or Pipeline for the
+    %                    settings struct p
+    %       CANDIDATES - struct array of settings, e.g. from parameterGrid
+    %       X, Y       - spectra (numeric, rows = samples) and responses or labels
+    %
+    %   Options:
+    %       Splits / FoldIDs - the CV design (makeSplits output or a fold per row);
+    %                        exactly one is required
+    %       Scoring          - metric name (default "rmse"), "model" or a function
+    %                        f(Y, YP); see patworks.metrics.evaluate
+    %       Direction        - "auto" (default: from the metric), "minimize" or
+    %                        "maximize"; required for "model" and functions
+    %       Aggregation      - "mean-fold" (default) or "pooled" (one score over all
+    %                        held-out predictions)
+    %       Refit            - refit the best candidate on all rows (default true)
+    %       ErrorAction      - "record" (default: a failing candidate is marked
+    %                        failed and skipped) or "error" (stop)
+    %       Groups           - group per row; error if a fold splits a group
+    %       SampleWeights    - one nonnegative weight per row, used in scoring
+    %       Metadata, SampleMetadata - passed to fit and predict as in crossValidate
+    %       NJobs            - "auto" (default: parallel candidates when Parallel
+    %                        Computing Toolbox is available), 1 for serial, or a
+    %                        worker count
+    %
+    %   Result:
+    %       BestEstimator  - the best candidate refitted on all rows ([] if Refit=false)
+    %       BestParameters - its settings struct; BestIndex its row in Results
+    %       BestScore      - its selection score
+    %       BestCV         - its crossValidate result (OutOfFoldPredictions, ...)
+    %       Results        - one row per candidate: Candidate, Parameters, MeanScore,
+    %                        PooledScore, SelectionScore, Rank, Status, Seconds,
+    %                        ErrorIdentifier, ErrorMessage
+    %       Direction, Scoring, Aggregation, RefitSeconds, Execution
+    %
+    %   Notes:
+    %       BestScore is optimistic because it was used to choose; validate the
+    %       whole search with nestedValidate. Ties keep the earlier candidate.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       grid = patworks.modelSelection.parameterGrid(struct('Window', [7 11 15], 'NumComponents', [2 3 4 5]));
+    %       sg = @(w) patworks.preprocessing.SavGol(Window=w, PolyOrder=2, Derivative=1);
+    %       factory = @(p) patworks.Pipeline({sg(p.Window), patworks.regression.PLS(NumComponents=p.NumComponents)});
+    %       s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+    %       result = patworks.modelSelection.gridSearch(factory, grid, cal.X, cal.Y, Splits=s, NJobs=1);
+    %       patworks.plot.tuning(result, cal);
+    %
+    %   See also parameterGrid, randomSearch, plsPathSearch, crossValidate,
+    %       patworks.plot.tuning
 
     arguments
         factory (1,1) {mustBeA(factory, 'function_handle')}

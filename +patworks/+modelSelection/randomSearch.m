@@ -1,10 +1,49 @@
 function result = randomSearch(factory, candidates, X, y, options)
-    %randomSearch - Search a seeded subset of explicit finite candidates
-    %   RESULT = randomSearch(FACTORY, CANDIDATES, X, Y, NumCandidates=K, Seed=S)
-    %   samples K candidates without replacement using a local seeded stream
-    %   and delegates evaluation and optional refitting to gridSearch.
+    %randomSearch - Tune model settings on a random subset of the candidates
+    %   RESULT = patworks.modelSelection.randomSearch(FACTORY, CANDIDATES, X, Y, Splits=S)
+    %   draws NumCandidates settings at random (without replacement, seeded)
+    %   from the struct array CANDIDATES and evaluates them exactly as
+    %   gridSearch does. Use it when the full grid is too large to
+    %   cross-validate; use gridSearch for small grids, and sampleParameters to
+    %   draw candidates from continuous ranges instead of a fixed list.
     %
-    %   See also gridSearch, sampleParameters
+    %   Inputs:
+    %       FACTORY    - @(p) returning an unfitted estimator or Pipeline
+    %       CANDIDATES - struct array of settings to draw from (e.g. parameterGrid)
+    %       X, Y       - spectra (numeric, rows = samples) and responses or labels
+    %
+    %   Options:
+    %       NumCandidates    - number of candidates to evaluate (default
+    %                        min(10, numel(CANDIDATES)))
+    %       Seed             - seed of the draw (default 2300)
+    %       Splits / FoldIDs - the CV design; exactly one is required
+    %       Scoring          - metric name (default "rmse"), "model" or f(Y, YP)
+    %       Direction        - "auto" (default), "minimize" or "maximize"
+    %       Aggregation      - "mean-fold" (default) or "pooled"
+    %       Refit            - refit the best candidate on all rows (default true)
+    %       ErrorAction      - "record" (default) or "error"
+    %       Groups           - group per row; error if a fold splits a group
+    %       SampleWeights    - one nonnegative weight per row, used in scoring
+    %       Metadata, SampleMetadata - passed to fit and predict
+    %       NJobs            - "auto" (default), 1 for serial, or a worker count
+    %
+    %   Result:
+    %       The gridSearch fields (BestEstimator, BestParameters, BestScore,
+    %       BestCV, Results, ...) for the drawn candidates, plus
+    %       CandidateIndices  - which elements of CANDIDATES were drawn
+    %       BestOriginalIndex - index of the winner in CANDIDATES (BestIndex
+    %                           counts within the drawn subset)
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       grid = patworks.modelSelection.parameterGrid(struct('Window', 5:4:25, 'NumComponents', 1:8));
+    %       sg = @(w) patworks.preprocessing.SavGol(Window=w, PolyOrder=2, Derivative=1);
+    %       factory = @(p) patworks.Pipeline({sg(p.Window), patworks.regression.PLS(NumComponents=p.NumComponents)});
+    %       s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+    %       result = patworks.modelSelection.randomSearch(factory, grid, cal.X, cal.Y, Splits=s, NumCandidates=12, NJobs=1);
+    %       patworks.plot.tuning(result, cal);
+    %
+    %   See also gridSearch, sampleParameters, parameterGrid, patworks.plot.tuning
 
     arguments
         factory (1,1) {mustBeA(factory, 'function_handle')}

@@ -1,15 +1,26 @@
 function candidates = parameterGrid(grid)
-    %parameterGrid - Enumerate an explicit finite parameter grid
-    %   CANDIDATES = parameterGrid(GRID) returns a struct array containing
-    %   every combination of the scalar structure's fields. Each field is
-    %   a vector of values or a cell vector of arbitrary parameter values.
-    %   An empty struct produces one candidate with no parameters.
+    %parameterGrid - List every combination of the given setting values
+    %   CANDIDATES = patworks.modelSelection.parameterGrid(GRID) takes a scalar
+    %   struct whose fields hold the values to try and returns a struct array
+    %   with one element per combination (the Cartesian product). Use it to
+    %   build the CANDIDATES of gridSearch or randomSearch; use stepGrid to
+    %   build preprocessing step objects for screenPLS.
+    %
+    %   Inputs:
+    %       GRID - scalar struct; each field is a vector of values or a cell
+    %              vector of arbitrary values (strings, structs, objects). An
+    %              empty struct gives one candidate without fields.
+    %
+    %   Notes:
+    %       The first field varies fastest. struct('a', {{...}}) needs double
+    %       braces for cell values, because struct() expands a plain cell.
     %
     %   Example:
-    %       grid = struct('Components',[2 4],'Window',[7 11]);
+    %       grid = struct('Window', [7 11 15], 'NumComponents', [2 4]);
     %       candidates = patworks.modelSelection.parameterGrid(grid);
+    %       disp(struct2table(candidates(:)))
     %
-    %   See also patworks.modelSelection.gridSearch
+    %   See also gridSearch, randomSearch, sampleParameters, stepGrid
     arguments
         grid (1,1) {mustBeA(grid,'struct')}
     end
