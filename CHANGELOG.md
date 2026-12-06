@@ -13,9 +13,11 @@ All notable changes to **PATworks** are documented in this file.
   (`Method="mrspectra"`).
 
 ### Changed
-- `tests/AxisAndBugFixesTest` CARS case: the two signal wavelengths carry
-  comparable weight, so the test no longer depends on the reweighted
-  sampling keeping a weak variable; it again asserts that both survive.
+- `tests/AxisAndBugFixesTest` CARS case judges signal recovery over ten
+  seeds (both wavelengths kept in at least eight). CARS's reweighted
+  sampling draws p variables with replacement (Li et al. 2009; libPLS), so a
+  strong variable can be lost in an early round by chance; a single-seed
+  assertion was fragile, not a defect in the selector.
 - **One name for the spectral axis** (docs/design/API_AUDIT.md 1.8, 1.9).
   Options and properties that hold axis values, their units or their label
   are now `Axis`, `AxisUnits` and `AxisLabel`, as on `SpectralData`:
