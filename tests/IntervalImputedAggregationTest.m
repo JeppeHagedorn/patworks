@@ -68,8 +68,10 @@ classdef IntervalImputedAggregationTest < matlab.unittest.TestCase
                 expected = sqrt(mean((y(ids~=1)-result.OutOfFoldPredictions(ids~=1)).^2));
                 testCase.verifyEqual(result.Score,expected,AbsTol=1e-12);
                 testCase.verifyTrue(isnan(result.FoldScores(1)));
+                % Mean-fold scoring still rejects a fold with zero total weight
+                % (pooled, the default, scores over the weighted rows instead).
                 testCase.verifyError(@() evaluator(model,X,y,FoldIDs=ids,Scoring="rmse", ...
-                    SampleWeights=weights,NJobs=1),'patworks:modelSelection:InvalidWeights');
+                    SampleWeights=weights,Aggregation="mean-fold",NJobs=1),'patworks:modelSelection:InvalidWeights');
             end
         end
 

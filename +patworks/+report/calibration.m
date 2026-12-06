@@ -101,6 +101,7 @@ function [report, files] = calibration(model, cal, test, options)
     end
 
     % --- Check the inputs -------------------------------------------------
+    checkModel(model, []);   % fitted model first: describing an unfitted pipeline fails
     [modelText, estimator] = patworks.plot.internal.describeModel(model);
     checkModel(model, estimator);
     test = checkTest(test, cal);
@@ -349,7 +350,7 @@ function checkModel(model, estimator)
     if isprop(model, 'IsFitted') && ~model.IsFitted
         error('patworks:report:NotFitted', 'Fit the model first and pass the fitted copy.');
     end
-    if isprop(estimator, 'Classes')
+    if ~isempty(estimator) && isprop(estimator, 'Classes')
         error('patworks:report:NotRegression', ...
             'The model is a classifier; use patworks.report.classification.');
     end

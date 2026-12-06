@@ -77,12 +77,15 @@ classdef Tucker
     methods
         function obj = Tucker(options)
             arguments
-                options.Ranks {mustBeNumeric, mustBeReal, mustBeFinite, mustBeVector, mustBeInteger, mustBePositive} = []
+                options.Ranks {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = []
                 options.SampleMode (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1
                 options.Center (1,1) {mustBeA(options.Center, 'logical')} = true
                 options.Algorithm {mustBeTextScalar, mustBeMember(options.Algorithm, ["hosvd", "hooi"])} = "hosvd"
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 100
                 options.Tolerance (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1e-8
+            end
+            if ~isempty(options.Ranks) && ~isvector(options.Ranks)
+                error('patworks:multiway:Ranks', 'Ranks must be a vector with one rank per mode.');
             end
             obj.Ranks = double(options.Ranks(:).');
             obj.SampleMode = double(options.SampleMode);
