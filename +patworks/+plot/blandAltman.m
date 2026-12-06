@@ -111,8 +111,9 @@ function h = blandAltman(model, data, options)
 end
 
 function text = withUnits(value, units)
+    % A value that is not defined reads "n/a" and takes no unit.
     text = patworks.plot.internal.formatValue(value);
-    if strlength(units) > 0
+    if isfinite(value) && strlength(units) > 0
         text = text + " " + units;
     end
 end

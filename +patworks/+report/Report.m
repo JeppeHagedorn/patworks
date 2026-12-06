@@ -16,7 +16,11 @@ classdef Report < handle
     %   Options (constructor):
     %       Subtitle   - muted line under the title (default "")
     %       Author     - author shown in the header (default "", not shown)
-    %       Resolution - dpi at which addFigure captures figures (default 150)
+    %       Resolution - dpi at which addFigure captures figures (default
+    %                    150). In the HTML a figure is shown at the width
+    %                    it has at 150 dpi whatever this value (never wider
+    %                    than the page or its Width): a lower value gives a
+    %                    smaller file and a softer image of the same size
     %
     %   Properties:
     %       Title, Subtitle, Author - header texts (settable)
@@ -38,7 +42,8 @@ classdef Report < handle
     %                                   evidence always holds all rows)
     %       addFigure(R,H)            - a patworks.plot.Plot (its Data table
     %                                   is kept as CSV evidence) or a figure
-    %                                   handle; Caption, Width (percent of
+    %                                   handle; Caption, Width (the most
+    %                                   the figure may take, in percent of
     %                                   the page, default 100), Close (close
     %                                   the figure once captured, default
     %                                   false). The PNG is captured once, at
@@ -713,7 +718,7 @@ function html = blockHTML(block, imageSource, dataLink, dataName)
                 alt = "Figure";
             end
             html = "<figure style=""max-width:" + block.Width + "%""><img src=""" + imageSource + ...
-                """ alt=""" + esc(alt) + """>";
+                """ alt=""" + esc(alt) + """" + displayWidth(block) + ">";
             caption = esc(block.Caption);
             if strlength(dataLink) > 0
                 caption = caption + " <a class=""pw-data"" href=""" + dataLink + """ download=""" + ...
@@ -739,6 +744,25 @@ function html = blockHTML(block, imageSource, dataLink, dataName)
             rows = "<tr><th>" + esc(block.Names) + "</th><td>" + esc(block.ValueText) + "</td></tr>";
             html = [captionHTML(block.Caption); "<table class=""pw-kv""><tbody>"; rows; "</tbody></table>"];
     end
+end
+
+function attribute = displayWidth(block)
+    % The width attribute of a figure's image: the width it has at 150 dpi
+    % (the default capture resolution), in CSS pixels. A figure then takes
+    % the same place on the page whatever resolution it was captured at: a
+    % low-resolution capture is not shown as a small image in a wide frame,
+    % and a high-resolution one stays sharp instead of growing. The style
+    % sheet keeps the image within its frame (max-width:100%; height:auto).
+    attribute = "";
+    png = reshape(block.PNG, 1, []);
+    resolution = block.CaptureResolution;
+    if numel(png) < 24 || ~isequal(png(13:16), uint8('IHDR')) || isempty(resolution) || ...
+            ~isfinite(resolution) || resolution <= 0
+        return
+    end
+    % The PNG header holds the width in pixels as a big-endian integer.
+    pixels = double(png(17:20)) * [16777216; 65536; 256; 1];
+    attribute = " width=""" + max(1, round(pixels * 150 / resolution)) + """";
 end
 
 function html = captionHTML(caption)
@@ -906,7 +930,7 @@ function css = extraStyle()
         "table.pw-kv{width:auto}table.pw-kv th{text-align:left;font-weight:600;padding:.35rem .8rem;border-bottom:1px solid #e6edf3;background:none}", ...
         "table.pw-kv td{text-align:left}", ...
         "table.pw-metrics{width:auto}", ...
-        "figure{margin-left:0}", ...
+        "figure{margin-left:0;width:fit-content}figcaption{width:0;min-width:100%}", ...
         "footer{margin-top:2.5rem;border-top:1px solid var(--pw-border);padding-top:.6rem}", ...
         "</style>"], newline);
 end

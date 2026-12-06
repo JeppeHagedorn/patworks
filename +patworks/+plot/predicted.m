@@ -19,7 +19,10 @@ function h = predicted(model, data, more, options)
     %           Predictions={[], cv.OutOfFoldPredictions}, ...
     %           Names=["calibration" "cross-validation"]);   % RMSEC and RMSECV
     %
-    %   Rows without a reference value (NaN) are left out.
+    %   Rows without a reference value (NaN) are left out. A statistic that
+    %   is not defined for a set reads "n/a" on the card (and is NaN in
+    %   H.Info.Metrics): SEP, R², slope and Syx of one sample, Syx of two,
+    %   slope and Syx of a constant reference.
     %
     %   The prediction column for Response is matched to the data by name
     %   when the predictions carry response names (a table of predictions),
@@ -32,7 +35,9 @@ function h = predicted(model, data, more, options)
     %       Metrics  - "full" (default; two lines per set), "compact" (RMSE,
     %                  R², bias on one line) or "none". The card is
     %                  transparent and placed in the emptiest corner; all
-    %                  numbers are also in H.Info.Metrics.
+    %                  numbers are also in H.Info.Metrics. A bias below
+    %                  1e-12 times the largest absolute reference value is
+    %                  rounding error and reads 0 on the card.
     %       Names    - names for the sets (default: role, or "Set 1", "Set 2");
     %                  "cross-validation" or "cv" labels the error RMSECV
     %       Predictions - cell with precomputed predictions per set ([] =
@@ -119,7 +124,12 @@ function h = predicted(model, data, more, options)
     responseText = first.responseLabel(r);
 
     limits = [min([data.Reference; data.Predicted]), max([data.Reference; data.Predicted])];
-    pad = 0.05 * max(diff(limits), eps);
+    spread = diff(limits);
+    if spread <= 0
+        % One sample predicted exactly: any window around the point will do.
+        spread = max(abs(limits(1)), 1);
+    end
+    pad = 0.05 * spread;
     limits = limits + [-pad pad];
     graphics = struct();
     graphics.Identity = plot(ax, limits, limits, ':', 'Color', S.ReferenceColor, ...
@@ -136,7 +146,7 @@ function h = predicted(model, data, more, options)
             graphics.Points, cellstr(legendLabels), 'Location', 'northwest');
     end
     graphics.Metrics = gobjects(0);
-    card = metricsCard(metrics, units, options.Metrics);
+    card = metricsCard(metrics, units, options.Metrics, max(abs(data.Reference)));
     if ~isempty(card)
         graphics.Metrics = patworks.plot.internal.card(ax, card);
     end
@@ -151,14 +161,19 @@ function h = predicted(model, data, more, options)
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
 end
 
-function card = metricsCard(metrics, units, style)
+function card = metricsCard(metrics, units, style, responseScale)
     % Full: two lines per set (two sets stay within four lines). Compact: one.
     card = strings(0, 1);
     if style == "none"
         return
     end
+    % A bias that is zero up to rounding error (calibration set of a model
+    % with an intercept) reads 0 on the card; H.Info.Metrics keeps the value.
+    metrics.Bias(abs(metrics.Bias) < 1e-12 * responseScale) = 0;
+    % A statistic that is not defined for the set (slope and Syx of one
+    % sample, slope of a constant reference) reads "n/a" without a unit.
     fmt = @(v) patworks.plot.internal.formatValue(v);
-    withUnits = @(v) fmt(v) + unitSuffix(units);
+    withUnits = @(v) fmt(v) + unitSuffix(units, v);
     for k = 1:height(metrics)
         if style == "compact"
             card(end+1, 1) = sprintf("%s %s  ·  R² %s  ·  Bias %s", metrics.Metric(k), ...
@@ -172,9 +187,9 @@ function card = metricsCard(metrics, units, style)
     end
 end
 
-function text = unitSuffix(units)
+function text = unitSuffix(units, value)
     text = "";
-    if strlength(units) > 0
+    if isfinite(value) && strlength(units) > 0
         text = " " + units;
     end
 end

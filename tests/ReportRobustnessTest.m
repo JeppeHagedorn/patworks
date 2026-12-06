@@ -16,6 +16,12 @@ classdef ReportRobustnessTest < matlab.unittest.TestCase
     %   (at most 14) are also copied to
     %   artifacts/ci/<profile>/reports/<case>.html for visual review;
     %   otherwise everything stays in a temporary folder.
+    %
+    %   The exported cases have every section and, when they are exported,
+    %   capture their figures at the default resolution, as a user gets
+    %   them. Every other report is captured at 50 dpi, and the cases that
+    %   are not exported ask only for the sections their checks are about,
+    %   to keep the run short.
 
     properties (TestParameter)
         RegressionCase = {'barePLS', 'plsFull', 'pcr', 'mlrThreeVariables', 'svr', 'randomForest', ...
@@ -25,7 +31,7 @@ classdef ReportRobustnessTest < matlab.unittest.TestCase
             'ramanDescendingAxis', 'nirProcess', 'nirProcessSplitReplicates', 'batchesHeldOut', ...
             'textHazards', 'selectorPipeline', 'scalerOnly'}
         ClassificationCase = {'plsdaTwoClass', 'plsdaThreeClassImbalanced', 'simcaTwoClass', ...
-            'simcaThreeClass', 'svmda', 'knnNumericLabels', 'randomForestClasses', ...
+            'simcaThreeClass', 'simcaOverlappingClasses', 'svmda', 'knnNumericLabels', 'randomForestClasses', ...
             'discriminantFourVariables', 'testWithoutClasses', 'unseenTestClass', ...
             'classAbsentFromTest', 'barePLSDA', 'pipelinePLSDA', 'plsdaBatches'}
     end
@@ -50,7 +56,7 @@ classdef ReportRobustnessTest < matlab.unittest.TestCase
             c = regressionCase(RegressionCase);
             folder = temporaryFolder(testCase);
             target = fullfile(folder, string(RegressionCase) + ".html");
-            extra = [c.Options, {'Sections', c.Sections, 'OutputFile', target, 'Resolution', 50}];
+            extra = [c.Options, {'Sections', c.Sections, 'OutputFile', target}, captureOptions(c)];
             state = globalState();
             [r, files] = patworks.report.calibration(c.Model, c.Cal, c.Test, extra{:});
             verifyStateUnchanged(testCase, state);
@@ -75,12 +81,28 @@ classdef ReportRobustnessTest < matlab.unittest.TestCase
             testCase.verifyEqual(card.RMSEC, rmse, RelTol=1e-9);
             testCase.verifyEqual(cardCopy.RMSEC, card.RMSEC);
             testCase.verifyTrue(contains(html, tile(card.RMSEC)), 'RMSEC is not in the HTML card.');
+            % A bias is a number or exactly 0, never rounding error (3.3e-16).
+            noise = 1e-12 * max(abs(c.Cal.Y(:, c.Response)));
+            testCase.verifyTrue(card.Bias == 0 || abs(card.Bias) >= noise, ...
+                sprintf('The card shows a bias of %g.', card.Bias));
             if ~isempty(perSet)
                 row = perSet(perSet.Set == "calibration", :);
                 testCase.verifyEqual(row.RMSE, rmse, RelTol=1e-9);
                 testCase.verifyEqual(row.Bias, bias, AbsTol=1e-9);
                 testCase.verifyEqual(row.R2, r2, AbsTol=1e-9);
+                testCase.verifyTrue(all(perSet.Bias == 0 | abs(perSet.Bias) >= noise), ...
+                    'The metrics table shows a bias that is rounding error.');
             end
+            if string(RegressionCase) == "barePLS"
+                % A centred model: the calibration bias is zero by construction.
+                testCase.verifyEqual(card.Bias, 0);
+                testCase.verifyEqual(perSet.Bias(perSet.Set == "calibration"), 0);
+                testCase.verifyLessThan(abs(bias), noise);
+            end
+            if string(RegressionCase) == "plsFull"
+                verifyLimitsAgree(testCase, r, c);
+            end
+            verifySettings(testCase, r, c, "NumComponents");
             hasTestReference = ~isempty(c.Test) && c.Test.NumResponses >= c.Response && ...
                 any(isfinite(c.Test.Y(:, c.Response)));
             testCase.verifyEqual(isfield(card, 'RMSEP'), hasTestReference);
@@ -117,7 +139,7 @@ classdef ReportRobustnessTest < matlab.unittest.TestCase
             c = classificationCase(ClassificationCase);
             folder = temporaryFolder(testCase);
             target = fullfile(folder, string(ClassificationCase) + ".html");
-            extra = [c.Options, {'Sections', c.Sections, 'OutputFile', target, 'Resolution', 50}];
+            extra = [c.Options, {'Sections', c.Sections, 'OutputFile', target}, captureOptions(c)];
             state = globalState();
             [r, files] = patworks.report.classification(c.Model, c.Cal, c.Test, extra{:});
             verifyStateUnchanged(testCase, state);
@@ -137,6 +159,11 @@ classdef ReportRobustnessTest < matlab.unittest.TestCase
             testCase.verifyEqual(card.Accuracy_calibration, accuracy, AbsTol=1e-12);
             testCase.verifyEqual(cardCopy.Accuracy_calibration, card.Accuracy_calibration);
             testCase.verifyTrue(contains(html, tile(card.Accuracy_calibration)));
+            if isfinite(c.MinAccuracy)
+                testCase.verifyGreaterThanOrEqual(card.Accuracy_calibration, c.MinAccuracy, ...
+                    'This case is meant to show well separated classes.');
+            end
+            verifySettings(testCase, r, c, "NumComponents");
             accuracy = NaN;
             if ~isempty(c.Test)
                 accuracy = accuracyOf(c, c.Test);
@@ -206,6 +233,48 @@ classdef ReportRobustnessTest < matlab.unittest.TestCase
             clean.addSection("One");
             clean.addNotShown("Scores", "The model has no scores.");
             testCase.verifyWarningFree(@() patworks.report.internal.warnIfFailed(clean));
+        end
+
+        function aNoteNeverShowsThePlaceholderOfAMissingValue(testCase)
+            % MATLAB writes <missing> and <undefined> in its own messages.
+            r = patworks.report.Report("Placeholders");
+            r.addSection("One");
+            patworks.report.internal.addPlot(r, false, "A card", 100, ...
+                @() raise('MATLAB:string:MissingNotSupported', '<missing> string element not supported.'));
+            patworks.report.internal.addPlot(r, false, "Classes", 100, ...
+                @() raise('patworks:plot:Classes', 'The class of row 3 is <undefined>.'));
+            notShown = r.NotShown;
+            testCase.verifyEqual(notShown.Expected, [false; true]);
+            testCase.verifyFalse(any(contains(notShown.Reason, ["<missing>", "<undefined>"])));
+            testCase.verifyTrue(contains(notShown.Reason(1), "MATLAB:string:MissingNotSupported"));
+            testCase.verifyTrue(contains(notShown.Reason(1), "missing string element not supported."));
+            testCase.verifyEqual(notShown.Reason(2), "The class of row 3 is undefined.");
+            files = r.save(fullfile(temporaryFolder(testCase), "placeholders.html"));
+            html = readText(files.HTMLFile);
+            testCase.verifyFalse(contains(html, ["&lt;missing&gt;", "&lt;undefined&gt;", "<missing>"]));
+        end
+
+        function figuresTakeTheSamePlaceAtEveryResolution(testCase)
+            % The image carries the width it has at 150 dpi, so a capture at
+            % 50 dpi is not a small picture in a wide frame.
+            widths = zeros(1, 2);
+            resolutions = [50, 150];
+            for k = 1:2
+                r = patworks.report.Report("Width", Resolution=resolutions(k));
+                r.addSection("One");
+                fig = figure(Visible="off", Units="inches", Position=[1 1 6 4]);
+                plot(axes(fig), 1:3, [1 3 2]);
+                r.addFigure(fig, Caption="A line", Close=true);
+                files = r.save(fullfile(temporaryFolder(testCase), "width.html"));
+                html = readText(files.HTMLFile);
+                token = regexp(html, '<img src="[^"]*" alt="A line" width="(\d+)">', 'tokens', 'once');
+                testCase.verifyNotEmpty(token);
+                widths(k) = str2double(token);
+            end
+            testCase.verifyGreaterThan(widths(2), 300);
+            testCase.verifyEqual(widths(1), widths(2), AbsTol=0.04 * widths(2), ...
+                'The same figure takes a different place at 50 dpi and at 150 dpi.');
+            testCase.verifyTrue(contains(html, "figure{margin-left:0;width:fit-content}"));
         end
 
         % ------------------------------------------------- output and options
@@ -311,8 +380,23 @@ end
 function c = emptyCase()
     c = struct('Model', [], 'Cal', [], 'Test', [], 'Options', {{}}, 'Response', 1, 'UseMatrix', true, ...
         'Phrases', strings(1, 0), 'Absent', strings(1, 0), 'Missing', strings(1, 0), ...
-        'Shown', strings(1, 0), 'NothingMissing', false, 'Export', false, ...
+        'Shown', strings(1, 0), 'NothingMissing', false, 'Export', false, 'MinAccuracy', NaN, ...
         'Sections', ["summary", "diagnostics", "interpretation"]);
+end
+
+function extra = captureOptions(c)
+    % A report that is exported for review is captured as a user gets it
+    % (the default resolution); every other report at 50 dpi, which is
+    % faster. Nothing is exported without PATWORKS_CI_PROFILE.
+    extra = {};
+    if ~(c.Export && strlength(reviewProfile()) > 0)
+        extra = {'Resolution', 50};
+    end
+end
+
+function ciProfile = reviewProfile()
+    % The CI profile that asks for the review copies; "" outside CI.
+    ciProfile = string(getenv('PATWORKS_CI_PROFILE'));
 end
 
 function c = regressionCase(name)
@@ -336,8 +420,13 @@ function c = regressionCase(name)
             c.NothingMissing = true;
             c.Phrases = ["Calibration report: Response 1", "axis: Variable index, the 1-based column number", ...
                 "Samples are treated as independent", "they need a test set or cross-validation", ...
-                "Not included: Model selection", "not recorded"];
-            c.Absent = ["g/100 g", "Wavelength", "It needs the result of the search"];
+                "Not included: Model selection", "not recorded", "Scores of the calibration samples", ...
+                "RMSEC is optimistic because", "the axis range of the calibration set", ...
+                "the options of its constructor"];
+            % No test set: no caption or hint names one.
+            c.Absent = ["g/100 g", "Wavelength", "It needs the result of the search", ...
+                "RMSEP on the test set", "test range", "calibration and test samples", ...
+                "Bland-Altman", "short public properties"];
         case "plsFull"
             template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
                 patworks.regression.PLS(NumComponents=3)});
@@ -351,7 +440,12 @@ function c = regressionCase(name)
             c.Sections = everything;
             c.NothingMissing = true;
             c.Phrases = ["Calibration report: Protein", "g/100 g", "QC lab", "Synthetic example.", ...
-                "RMSECV", "axis: Wavelength (nm)", "Not included: Model selection"];
+                "RMSECV", "axis: Wavelength (nm)", "Not included: Model selection", ...
+                "RMSEP on the test set estimates", "Scores of calibration and test samples", ...
+                "the test range lies inside the calibration range", ...
+                "limit for new samples, applied here to every sample", ...
+                "T² limit that is exact for them", ...
+                "The map under Diagnostics draws the T² limit for new samples"];
         case "pcr"
             c.Cal = cal;
             c.Test = test;
@@ -413,21 +507,29 @@ function c = regressionCase(name)
             c.Cal = cal;
             c.Test = test;
             c.Model = patworks.regression.correctBias(base, cal.X, cal.Y);
-            c.Sections = ["summary", "pipeline", "performance", "interpretation"];
+            c.Sections = ["summary", "pipeline", "interpretation"];
             c.Shown = "Steps of the fitted model";
         case "testOfOne"
             c.Cal = cal;
             c.Test = namedData(X, y, wavelengths, 25, "One sample");
             c.Model = fit(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y);
             c.Sections = dataSections;
-            c.Phrases = ["it has only 1 samples with reference values", ...
-                "cannot be computed from its 1 reference values", "– = not available"];
+            c.Phrases = ["it has only 1 sample with a reference value", ...
+                "cannot be computed from its 1 reference value (", "– = not available"];
+            % The plot is drawn with "n/a" on its card; limits of agreement
+            % need two samples.
+            c.Shown = "Predicted against reference: calibration and test";
+            c.Missing = "Agreement with the reference method (test set; bias ± 1.96 SD)";
         case "testOfTwo"
             c.Cal = cal;
             c.Test = namedData(X, y, wavelengths, 25:26, "Two samples");
             c.Model = fit(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y);
             c.Sections = dataSections;
-            c.Phrases = ["it has only 2 samples with reference values", "– = not available"];
+            c.Phrases = ["it has only 2 samples with reference values", "– = not available", ...
+                "Syx of the test set cannot be computed from its 2 reference values (too few, " + ...
+                "or all equal) and is shown as –"];
+            c.Shown = ["Predicted against reference: calibration and test", ...
+                "Agreement with the reference method (test set; bias ± 1.96 SD)"];
         case "testWithoutReference"
             c.Cal = cal;
             c.Test = patworks.SpectralData(X(testPick, :), Axis=wavelengths, AxisName="Wavelength", ...
@@ -435,13 +537,19 @@ function c = regressionCase(name)
             c.Model = fit(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y);
             c.Sections = everything;
             c.Phrases = ["RMSEP and the test-set checks are not reported", "No test reference values", ...
-                "the test set has no reference values"];
+                "the test set has no reference values", "Scores of calibration and test samples", ...
+                "RMSEC is optimistic because"];
+            % The test set has spectra only: nothing reads as if it were scored.
+            c.Absent = ["RMSEP on the test set estimates", "Bland-Altman limits of agreement", ...
+                "test range lies inside"];
         case "constantTestReference"
             c.Cal = cal;
             c.Test = namedData(X, 10 * ones(size(y)), wavelengths, testPick, "Constant reference");
             c.Model = fit(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y);
             c.Sections = dataSections;
             c.Phrases = ["Slope is not checked on the test predictions", "– = not available"];
+            c.Shown = ["Predicted against reference: calibration and test", ...
+                "Agreement with the reference method (test set; bias ± 1.96 SD)"];
         case "twoResponses"
             c.Cal = patworks.SpectralData(X(calPick, :), Axis=wavelengths, Y=Y(calPick, :), ...
                 ResponseNames=["Protein", "Moisture"], ResponseUnits=["g/100 g", "%"]);
@@ -467,7 +575,7 @@ function c = regressionCase(name)
             c.Cal = namedData(Xw, Yw(:, 1), wide, 1:12, "Few samples");
             c.Test = namedData(Xw, Yw(:, 1), wide, 13:16, "Four samples");
             c.Model = fit(patworks.regression.PLS(NumComponents=2), c.Cal.X, c.Cal.Y);
-            c.Sections = ["summary", "performance", "diagnostics"];
+            c.Sections = ["summary", "diagnostics"];
         case "ramanDescendingAxis"
             % A descending, unevenly spaced wavenumber axis; baseline-heavy
             % spectra; baseline correction and normalisation before PLS.
@@ -503,7 +611,7 @@ function c = regressionCase(name)
                     "Residuals of the test set against time"];
             else
                 splits = patworks.modelSelection.makeSplits(c.Cal.NumSamples, Method="venetian", NumFolds=4);
-                c.Sections = ["summary", "performance"];
+                c.Sections = "summary";   % the checks are about the bullets of the summary
                 c.Phrases = ["repeated sample IDs", "cross-validation split", ...
                     "is optimistic for a new sample ID"];
             end
@@ -627,13 +735,37 @@ function c = classificationCase(name)
             c.Model = fit(patworks.classification.SIMCA(NumComponents=2, NJobs=1, ...
                 PredictionRule="strict"), c.Cal.X, labels(calPick));
             c.Sections = everything;
-            c.Phrases = ["classes the model was not trained on (Class C)", "Assignments per set", ...
-                "assigned to no single class"];
+            c.MinAccuracy = 0.7;   % two well separated classes
+            c.Phrases = ["5 test samples belong to a class the model was not trained on (Gamma)", ...
+                "Assignments per set", "assigned to no single class", ...
+                "a SIMCA model has one principal component model per class", ...
+                "see Class distances for the distance of each sample to the class models"];
+            c.Absent = "must be a fitted latent-variable model";
             c.Shown = "Class distances (Coomans plot)";
+            c.Missing = "Scores coloured by class";
         case "simcaThreeClass"
-            % Three classes: the first two have the same band (the spectra
-            % cannot tell them apart, so a strict model accepts their samples
-            % in both), the third has five calibration samples.
+            % Three well separated classes of unequal size: what a SIMCA
+            % report normally looks like.
+            [X, labels, wavelengths] = simulateClasses(215, [20 18 12], 60, 1);
+            d = classData(X, labels, wavelengths);
+            calPick = [1:14, 21:32, 39:46];
+            testPick = [15:20, 33:38, 47:50];
+            c.Cal = d.rows(calPick);
+            c.Test = d.rows(testPick);
+            c.Model = fit(patworks.classification.SIMCA(NumComponents=2, NJobs=1, ...
+                PredictionRule="strict"), c.Cal.X, labels(calPick));
+            c.Sections = everything;
+            c.MinAccuracy = 0.7;
+            c.Phrases = ["a SIMCA model has one principal component model per class", ...
+                "see Class distances for the distance of each sample to the class models"];
+            c.Absent = "must be a fitted latent-variable model";
+            c.Shown = "Class distances (Coomans plot)";
+            c.Missing = "Scores coloured by class";
+        case "simcaOverlappingClasses"
+            % A hard case: the first two classes have the same band (the
+            % spectra cannot tell them apart, so a strict model accepts their
+            % samples in both and assigns them to neither); the third has
+            % five calibration samples.
             [X, labels, wavelengths] = simulateClasses(204, [20 18 8], 60, 0);
             d = classData(X, labels, wavelengths);
             calPick = [1:14, 21:32, 39:43];
@@ -642,13 +774,14 @@ function c = classificationCase(name)
             c.Test = d.rows(testPick);
             c.Model = fit(patworks.classification.SIMCA(NumComponents=2, NJobs=1, ...
                 PredictionRule="strict"), c.Cal.X, labels(calPick));
-            c.Sections = everything;
-            c.Phrases = "Assignments per set";
-            c.Shown = "Class distances (Coomans plot)";
+            c.Sections = ["summary", "performance", "scores"];
+            c.Phrases = ["Assignments per set", "assigned to no single class", ...
+                "shows the distance of each sample to the class models"];
+            c.Missing = "Scores coloured by class";
         case "svmda"
             [c, labels] = threeClassSets(c, 205);
             c.Model = fit(patworks.classification.SVMDA(NJobs=1), c.Cal.X, labels);
-            c.Sections = ["summary", "performance", "distances", "scores"];
+            c.Sections = ["summary", "distances", "scores"];
             c.Missing = latentPlots;
             c.Phrases = ["class distances are drawn for SIMCA and PLS-DA models", ...
                 "scores are drawn for models with latent variables"];
@@ -665,7 +798,7 @@ function c = classificationCase(name)
         case "randomForestClasses"
             [c, labels] = threeClassSets(c, 207);
             c.Model = fit(patworks.classification.RandomForest(NumTrees=10, NJobs=1), c.Cal.X, labels);
-            c.Sections = ["summary", "performance", "distances"];
+            c.Sections = ["summary", "distances"];
             c.Missing = "Class distances (Coomans plot)";
         case "discriminantFourVariables"
             % Four unnamed variables, not spectra.
@@ -677,7 +810,7 @@ function c = classificationCase(name)
             c.Cal = d.rows(1:2:40);
             c.Test = d.rows(2:2:40);
             c.Model = fit(patworks.classification.DiscriminantAnalysis(), c.Cal.X, labels(1:2:40));
-            c.Sections = ["summary", "data", "performance", "misclassified"];
+            c.Sections = ["summary", "data", "misclassified"];
             c.Phrases = "variable profiles are coloured by their true class";
         case "testWithoutClasses"
             [c, labels] = threeClassSets(c, 209);
@@ -694,14 +827,14 @@ function c = classificationCase(name)
             c.Cal = d.rows([1:14, 21:34]);
             c.Test = d.rows([15:20, 35:40, 41:46]);
             c.Model = fit(patworks.classification.PLSDA(NumComponents=2), c.Cal.X, labels([1:14, 21:34]));
-            c.Phrases = "6 test samples belong to classes the model was not trained on (Class C)";
+            c.Phrases = "6 test samples belong to a class the model was not trained on (Gamma)";
         case "classAbsentFromTest"
             [X, labels, wavelengths] = simulateClasses(211, [20 20], 60, 1);
             d = classData(X, labels, wavelengths);
             c.Cal = d.rows([1:14, 21:34]);
             c.Test = d.rows(15:20);
             c.Model = fit(patworks.classification.PLSDA(NumComponents=2), c.Cal.X, labels([1:14, 21:34]));
-            c.Phrases = "the test set has no samples of Class B";
+            c.Phrases = "the test set has no samples of Beta, so its sensitivity is not tested";
         case "barePLSDA"
             % Only spectra and a class column: no axis, names, IDs or test set.
             [X, labels] = simulateClasses(212, [15 15], 60, 1);
@@ -709,7 +842,9 @@ function c = classificationCase(name)
             c.Model = fit(patworks.classification.PLSDA(NumComponents=2), X, labels);
             c.Sections = everything;
             c.NothingMissing = true;
-            c.Phrases = ["Accuracy is from the calibration set only", "Samples are treated as independent"];
+            c.Phrases = ["Accuracy is from the calibration set only", "Samples are treated as independent", ...
+                "calibration accuracy is optimistic because"];
+            c.Absent = ["accuracy on the test set", "test samples should fall"];
         case "pipelinePLSDA"
             [c, labels] = threeClassSets(c, 213);
             template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
@@ -733,7 +868,7 @@ function c = classificationCase(name)
                 Groups=string(c.Cal.Samples.Batch), NumFolds=3);
             cv = patworks.modelSelection.crossValidate(template, c.Cal.X, calLabels, Splits=splits, NJobs=1);
             c.Options = {'CrossValidation', cv};
-            c.Sections = ["summary", "data", "performance"];
+            c.Sections = ["summary", "data"];
             c.Phrases = ["The calibration samples form 3 groups by Samples.Batch", ...
                 "The test set holds 1 whole group that is not in the calibration set (B4)", ...
                 "Cross-validation kept every group in one fold"];
@@ -814,7 +949,8 @@ end
 function [X, labels, wavelengths] = simulateClasses(seed, sizes, p, separation)
     % One band per class, 300 nm apart; SEPARATION scales the distance
     % between the first two (0: the same band, classes that cannot be told
-    % apart).
+    % apart). The classes are named Alpha, Beta, Gamma and Delta.
+    classNames = ["Alpha", "Beta", "Gamma", "Delta"];
     stream = RandStream('mt19937ar', 'Seed', seed);
     wavelengths = linspace(1100, 2300, p);
     centres = 1400 + 300 * (0:numel(sizes) - 1);
@@ -825,7 +961,7 @@ function [X, labels, wavelengths] = simulateClasses(seed, sizes, p, separation)
         band = exp(-((wavelengths - centres(k)) / 90) .^ 2);
         bandHeight = 1 + 0.08 * randn(stream, sizes(k), 1);
         X = [X; 0.3 + bandHeight * band + 0.01 * randn(stream, sizes(k), p)]; %#ok<AGROW>
-        labels = [labels; repmat("Class " + string(char(64 + k)), sizes(k), 1)]; %#ok<AGROW>
+        labels = [labels; repmat(classNames(k), sizes(k), 1)]; %#ok<AGROW>
     end
 end
 
@@ -848,13 +984,20 @@ end
 function verifyClean(testCase, r, html)
     % Nothing shown is an artefact, and every section has content.
     shown = visibleText(html);
+    % ... and a count agrees with its noun ("1 test sample has"), no
+    % probability is given for "0 or more", and a class is not "class Class A".
     patterns = ["\<NaN\>", "\<NaT\>", "&lt;missing&gt;", "&lt;undefined&gt;", "\<undefined\>", ...
-        "\(\s*\)", "a\.u\.", "Error using", "MException"];
+        "\(\s*\)", "a\.u\.", "Error using", "MException", ...
+        "(?<![\d.])1 (test |calibration )?samples (have|are|belong)\>", "(?<![\d.])1 samples\>", ...
+        "(?<![\d.])0 or more has probability", "\<[Cc]lass Class\>"];
     for forbidden = patterns
         found = regexp(char(shown), char(forbidden), 'match', 'once');
         testCase.verifyTrue(isempty(found), "The report shows """ + string(found) + """.");
     end
     testCase.verifyFalse(contains(html, "<missing>"));
+    % Every image states its display width (see Report: the width at 150 dpi).
+    testCase.verifyEqual(numel(regexp(html, '<img src="[^"]*" alt="[^"]*" width="\d+">')), ...
+        count(html, "<img src="), 'An image has no width.');
     testCase.verifyEqual(count(html, "<section id="), numel(r.Sections));
     testCase.verifyGreaterThan(numel(r.Sections), 0);
     for k = 1:numel(r.Sections)
@@ -892,6 +1035,43 @@ function verifyExpectations(testCase, r, html, c)
         testCase.verifyEqual(height(notShown), 0, "Not shown: " + strjoin(reshape(notShown.Item, 1, []), ", "));
         testCase.verifyFalse(contains(shown, "Not shown"));
     end
+end
+
+function verifySettings(testCase, r, c, wanted)
+    % The settings table of Provenance lists constructor options only:
+    % nothing a fit produces, and the option WANTED when the model has it.
+    if ~any(c.Sections == "provenance")
+        return
+    end
+    block = findBlock(r, "Provenance", "table");
+    if isempty(block)
+        return   % a model without name-value options: one sentence instead
+    end
+    listed = block.Table.Setting;
+    fitted = ["IsFitted", "NumFeaturesIn", "NumFeaturesOut", "Intercept", "Coef", "Coefficients", ...
+        "XMean", "YMean", "XScores", "XLoadings", "YLoadings", "YWeights", "YRotations", ...
+        "ExplainedXVarianceRatio", "NumIterations", "TerminationReason", "Classes", "ClassModels"];
+    testCase.verifyEmpty(intersect(listed, fitted), 'The settings table lists fitted values.');
+    testCase.verifyFalse(any(ismissing(block.Table.Value) | strlength(block.Table.Value) == 0));
+    [~, estimator] = patworks.plot.internal.describeModel(c.Model);
+    if isprop(estimator, wanted)
+        testCase.verifyTrue(any(listed == wanted), "The settings table does not list " + wanted + ".");
+    end
+end
+
+function verifyLimitsAgree(testCase, r, c)
+    % The two T² limits are the same numbers in the Summary check and in
+    % the caption of the Diagnostics table, each with the samples it applies to.
+    stats = patworks.plot.internal.bOutlierStats(c.Model, c.Cal, c.Cal);
+    forNew = string(sprintf('%.4g', stats.T2Limit));
+    forCalibration = string(sprintf('%.4g', stats.T2CalibrationLimit));
+    testCase.verifyNotEqual(forNew, forCalibration);
+    check = sectionText(r, "Summary");
+    testCase.verifyTrue(contains(check, "T² limit for calibration samples (" + forCalibration + ")"));
+    testCase.verifyTrue(contains(check, "T² limit for new samples (" + forNew + ")"));
+    block = findBlock(r, "Diagnostics", "table");
+    testCase.verifyTrue(contains(block.Caption, "T² limit of the map (" + forNew + ": "));
+    testCase.verifyTrue(contains(block.Caption, "exact for them (" + forCalibration + ")"));
 end
 
 function verifyOnlyFile(testCase, folder, expected)
@@ -994,7 +1174,7 @@ end
 
 function exportForReview(wanted, htmlFile, name)
     % Copy the self-contained report for visual review when CI asks for it.
-    ciProfile = string(getenv('PATWORKS_CI_PROFILE'));
+    ciProfile = reviewProfile();
     if ~wanted || strlength(ciProfile) == 0
         return
     end

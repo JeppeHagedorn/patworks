@@ -95,7 +95,7 @@ plain sentence when it is not. The report never invents a name or a unit.
 | `Samples.Time` (numeric, datetime or duration) | Residuals against time under Performance | Nothing is added |
 | Dataset `Name`, `Provenance`, `Author=`, `Notes=` | Subtitle, provenance rows, header, notes | Left out; data provenance reads "not recorded" |
 | A model with T² and Q (PLS- and PCA-type) | Outlier map, flagged samples, the T²/Q check | The reason in one line, and the samples with the largest prediction errors instead |
-| A model with a regression vector, VIP, loadings or scores | Those plots | One line per missing plot with the reason; without a regression vector and VIP, permutation importance of up to 12 regions (`patworks.explain.permutationImportance`, 5 shuffles, Seed 2300, on the test set when it has 5 reference values, else on the calibration set and marked optimistic) |
+| A model with a regression vector, VIP, loadings or scores | Those plots | One line per missing plot with the reason; without a regression vector and VIP, permutation importance of up to 12 regions (`patworks.explain.permutationImportance`, 5 shuffles, Seed 2300, on the test set when it has 5 reference values, else on the calibration set and marked optimistic). A SIMCA model has one PCA per class and no common score plot: the line points to the class distances |
 | Enough reference values | SEP, slope, Syx, R² | "–" with the line "– = not available", and a check that says how many values there were |
 
 Every sentence that replaces content starts with "Not shown (item):" and is
@@ -121,7 +121,7 @@ defect to report; `r.NotShown(~r.NotShown.Expected, :)` shows what failed.
 | Diagnostics | T²/Q outlier map of calibration and test (limits from calibration), the samples outside either limit, Cook's distance | Test samples beyond the limits: their predictions are extrapolations |
 | Interpretation | Regression vector, VIP, loadings, scores | Whether the important regions are chemically plausible |
 | Uncertainty | Bootstrap bands of VIP or coefficients | Regions whose band excludes zero (or stays above VIP 1) |
-| Provenance | PATworks and MATLAB versions, data names and provenance, model class, every step's settings, recorded random seeds | What is needed to reproduce the report |
+| Provenance | PATworks and MATLAB versions, data names and provenance, model class, the constructor options of every step with their values (nothing a fit produces), recorded random seeds | What is needed to reproduce the report |
 
 The checks use these rules and no others:
 
@@ -136,7 +136,11 @@ The checks use these rules and no others:
   limit, so k of n test samples outside raises the flag only when
   P(X ≥ k | n, p) < 0.01 (binomial); the samples are listed under
   Diagnostics either way. The calibration count (against the exact T²
-  limit for calibration samples) is reported but not flagged.
+  limit for calibration samples) is reported but not flagged. Two T²
+  limits therefore appear, and each place says which it uses: the map and
+  the table under Diagnostics apply the limit for new samples to every
+  sample, the Summary counts the calibration samples against the slightly
+  lower limit that is exact for them, and both sentences give both values.
 - **Range**: test reference values outside the calibration range.
 
 Slope and bias are checked on the test set when it has at least 3 reference
@@ -222,12 +226,22 @@ files = r.save(fullfile(tempdir, "extract-model.html"));
 
 A number that is not finite is written as "–" with the line
 "– = not available" under its table or card; the CSV evidence and the JSON
-summary keep the value.
+summary keep the value. On a plot, a statistic that is not defined (the
+slope of one sample or of a constant reference) reads "n/a". An error that
+is zero up to rounding (the calibration bias of a model with an intercept:
+magnitude below 1e-12 times the largest reference value) is written as 0.
+Captions, reading hints and checks name only the sets the report has: a
+report without a test set does not mention one.
 
 Figures are captured as PNG when added (at the `Resolution` given to the
 constructor, default 150 dpi), so you can close them straight away with
 `Close=true`. `save` writes that PNG and never exports the figure again, so
 changing or reusing a figure after `addFigure` does not change the report.
+In the HTML a figure is shown at the width it has at 150 dpi, whatever the
+capture resolution, and never wider than the page or than `Width` percent of
+it; its frame is as wide as the image and starts at the left margin. A
+lower `Resolution` gives a smaller file and a softer image of the same size
+on the page, a higher one a sharper image.
 To extend a generated report, add sections to the object that `calibration`
 returns and save it again.
 

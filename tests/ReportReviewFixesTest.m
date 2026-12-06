@@ -82,10 +82,12 @@ classdef ReportReviewFixesTest < matlab.unittest.TestCase
                 tail = sum(arrayfun(@(j) nchoosek(n, j) * p^j * (1 - p)^(n - j), k:n));
             end
             lines = splitlines(sectionText(r, "Summary"));
-            bullet = lines(contains(lines, "test samples are outside"));
+            bullet = lines(contains(lines, "test samples") & contains(lines, "T² or Q limits"));
             testCase.verifyNumElements(bullet, 1);
+            testCase.verifyTrue(startsWith(erase(bullet, "**Flag:** "), "- " + k + " of " + n + " test samples"));
             testCase.verifyEqual(startsWith(bullet, "- **Flag:**"), tail < 0.01);
-            testCase.verifyTrue(contains(bullet, "binomial"));
+            % The probability of "k or more" is given only when k > 0.
+            testCase.verifyEqual(contains(bullet, "binomial"), k > 0);
             testCase.verifyTrue(contains(bullet, "9.75 %"));
         end
 
@@ -198,7 +200,7 @@ classdef ReportReviewFixesTest < matlab.unittest.TestCase
             testCase.verifyEqual(card.Values.Accuracy_test, mean(predicted(2:end) == truth(2:end)), ...
                 AbsTol=1e-12);
             testCase.verifyTrue(contains(sectionText(r, "Summary"), ...
-                "1 of 75 test samples have no true class"));
+                "1 of 75 test samples has no true class and is left out"));
             wrong = findBlock(r, "Misclassified samples", "table");
             testCase.verifyFalse(any(wrong.Table.SampleID == string(test.SampleID(1)) & ...
                 wrong.Table.Set == "test"));

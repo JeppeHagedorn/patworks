@@ -128,7 +128,11 @@ function h = residuals(model, data, options)
     end
 
     units = d.ResponseUnits(r);
-    card = "RMSE " + withUnits(rmse, units) + "  ·  Bias " + withUnits(bias, units) + ...
+    shownBias = bias;
+    if abs(bias) < 1e-12 * max(abs(reference))
+        shownBias = 0;   % zero up to rounding error: the card reads 0
+    end
+    card = "RMSE " + withUnits(rmse, units) + "  ·  Bias " + withUnits(shownBias, units) + ...
         "  ·  n = " + n;
     graphics.Metrics = patworks.plot.internal.card(ax, card);
     graphics.Legend = [];
@@ -148,8 +152,9 @@ function h = residuals(model, data, options)
 end
 
 function text = withUnits(value, units)
+    % A value that is not defined reads "n/a" and takes no unit.
     text = patworks.plot.internal.formatValue(value);
-    if strlength(units) > 0
+    if isfinite(value) && strlength(units) > 0
         text = text + " " + units;
     end
 end

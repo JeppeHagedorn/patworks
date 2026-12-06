@@ -426,6 +426,39 @@ hidden read-only aliases (no warning).
   MATLAB's unknown-argument error.
 
 ### Fixed
+- `plot.predicted` failed with `MATLAB:string:MissingNotSupported` when a
+  statistic of a set was not defined: one or two samples (no SEP, R², slope
+  or Syx) or a constant reference (no slope). Cards and labels now read
+  "n/a" for such a value, without a unit (`plot.internal.formatValue` never
+  returns a missing string; infinite values read "∞"), and a single sample
+  predicted exactly still gets axis limits. A bias that is zero up to
+  rounding reads 0 on the cards of `plot.predicted` and `plot.residuals`.
+- Reports (`report.calibration`, `report.classification`):
+  - captions, reading hints and checks name only the sets the report has
+    (no "calibration and test samples" or "RMSEP on the test set" without
+    a test set; no Bland-Altman sentence without test reference values);
+  - counts agree with their nouns and verbs ("1 test sample has", "1 of 75
+    test samples has no true class"), and when no test sample is outside
+    the T² or Q limits the sentence no longer gives a probability for
+    "0 or more";
+  - errors that are zero up to rounding (the calibration bias of a centred
+    model, printed as `3.331e-16`) are 0 on the card, in the metrics table
+    and in the checks: magnitude below 1e-12 times the largest reference
+    value;
+  - the two T² limits are linked: the Summary check and the caption of the
+    table under Diagnostics each give both values and say which samples
+    each limit is applied to;
+  - Provenance lists the constructor options of every step with their
+    values and nothing a fit produces (it listed every short public
+    property, including `YMean`, `IsFitted` and `NumIterations`);
+  - a SIMCA model, which has one PCA per class, gets a line that says so
+    and points to the class distances instead of "must be a fitted
+    latent-variable model with XScores";
+  - a note that replaces a failed item never shows MATLAB's `<missing>` or
+    `<undefined>` placeholder;
+  - in the HTML a figure is shown at the width it has at 150 dpi whatever
+    its capture resolution, in a frame as wide as the image, so a
+    low-resolution capture is no longer a small picture in a wide frame.
 - `Pipeline.summary` and `plot.pipeline` no longer error for a final step
   that records no `NumFeaturesOut` (`BiasCorrectedRegressor`,
   `SplitConformalRegressor`); the width is left empty.

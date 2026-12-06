@@ -20,7 +20,8 @@ function [report, files] = classification(model, cal, test, options)
     %                       classes (SIMCA and PLSDA)
     %       scores        - latent-variable scores coloured by class
     %       misclassified - every sample whose predicted class is wrong
-    %       provenance    - versions, data, model settings, seeds
+    %       provenance    - versions, data, the constructor options of
+    %                       every step and their values, seeds
     %
     %   Options:
     %       CrossValidation - crossValidate result of the classifier; its
@@ -163,6 +164,7 @@ function [report, files] = classification(model, cal, test, options)
     test = patworks.report.internal.defaultLabels(test);
     keep = options.KeepFigures;
     include = @(name) any(options.Sections == name);
+    distancesDrawn = false;   % set by the Class distances section
 
     % --- Predictions, confusion and class metrics ---------------------------
     sets = struct('Name', "calibration", 'Data', cal, 'Truth', calTruth, ...
@@ -216,8 +218,7 @@ function [report, files] = classification(model, cal, test, options)
 
     if include("summary")
         report.addSection("Summary");
-        report.addText("How to read: accuracy on the test set (or in cross-validation) estimates " + ...
-            "performance on future samples; calibration accuracy is optimistic. Check per-class " + ...
+        report.addText("How to read: " + accuracyGuide(sets, scored) + " Check per-class " + ...
             "sensitivity in Performance: a high overall accuracy can hide a class that is missed.", ...
             Style="note");
         card = struct('NumCalibration', cal.NumSamples);
@@ -303,6 +304,7 @@ function [report, files] = classification(model, cal, test, options)
         caption = "Class distances (Coomans plot)";
         [h, problem, identifier, expected] = patworks.report.internal.tryPlot( ...
             @() patworks.plot.classScores(model, combined, Truth=colourTruth, Visible="off"));
+        distancesDrawn = ~isempty(h);
         if isempty(h)
             report.addText("How to read: class distances are drawn for SIMCA and PLS-DA models " + ...
                 "with at least two classes; this report has none, for the reason below.", Style="note");
@@ -320,14 +322,34 @@ function [report, files] = classification(model, cal, test, options)
         caption = "Scores coloured by class";
         [h, problem, identifier, expected] = patworks.report.internal.tryPlot( ...
             @() patworks.plot.scores(model, combined, ColorBy=colourTruth, Visible="off"));
-        if isempty(h)
+        if isempty(h) && expected && isa(estimator, 'patworks.classification.SIMCA')
+            % One PCA per class: there is no score plot of all samples, and
+            % the class distances are the plot that takes its place.
+            reason = "a SIMCA model has one principal component model per class, so there is no " + ...
+                "common score space to draw all samples in";
+            if distancesDrawn
+                reason = reason + "; see Class distances for the distance of each sample to the class models.";
+            else
+                reason = reason + "; the section ""distances"" shows the distance of each sample " + ...
+                    "to the class models.";
+            end
+            report.addText("How to read: scores are drawn for models with one set of latent " + ...
+                "variables or principal components for all classes; a SIMCA model has one set per " + ...
+                "class, so this report shows the distances to the class models instead.", Style="note");
+            report.addNotShown(caption, reason, Identifier=identifier, Expected=true);
+        elseif isempty(h)
             report.addText("How to read: scores are drawn for models with latent variables or " + ...
                 "principal components; this report has none, for the reason below.", Style="note");
             report.addNotShown(caption, problem, Identifier=identifier, Expected=expected);
         else
-            report.addText("How to read: samples of one class should form a group separated from the " + ...
-                "others; test samples should fall among the calibration samples of their class.", ...
-                Style="note");
+            scoresHint = "How to read: samples of one class should form a group separated from the others";
+            if isempty(test)
+                scoresHint = scoresHint + ".";
+            else
+                scoresHint = scoresHint + "; test samples should fall among the calibration " + ...
+                    "samples of their class.";
+            end
+            report.addText(scoresHint, Style="note");
             patworks.report.internal.addFigures(report, keep, caption, 60, h);
         end
     end
@@ -359,8 +381,7 @@ function [report, files] = classification(model, cal, test, options)
             describeSet(test); "Samples." + column; string(class(model)); string(class(estimator)); ...
             "no: predictions use the supplied fitted model"; seedText], Caption="Software, data and model");
         patworks.report.internal.guarded(report, "Settings of every step", ...
-            @() report.addTable(patworks.report.internal.modelSettings(model), ...
-            Caption="Settings of every step (short public properties)", MaxRows=80));
+            @() patworks.report.internal.addSettings(report, model));
     end
     report.Provenance = struct('PATworksVersion', patworks.report.internal.toolboxVersion(), ...
         'MATLABVersion', string(version), 'ModelClass', string(class(model)), ...
@@ -594,9 +615,12 @@ function bullets = classChecks(sets, classes, testNote, detail)
     for k = 1:numel(sets)
         unlabelled = nnz(~sets(k).Labelled);
         if unlabelled > 0 && unlabelled < numel(sets(k).Labelled) && sets(k).Name ~= "cross-validation"
+            leftOut = " samples have no true class and are left out";
+            if unlabelled == 1
+                leftOut = " samples has no true class and is left out";
+            end
             bullets(end+1) = "- " + unlabelled + " of " + numel(sets(k).Labelled) + " " + ...
-                sets(k).Name + " samples have no true class and are left out of the accuracy, " + ...
-                "the confusion matrices and these checks."; %#ok<AGROW>
+                sets(k).Name + leftOut + " of the accuracy, the confusion matrices and these checks."; %#ok<AGROW>
         end
     end
     % The most honest set that can be scored: test, else cross-validation,
@@ -612,7 +636,7 @@ function bullets = classChecks(sets, classes, testNote, detail)
     wrongCount = nnz(final.Truth ~= final.Predicted);
     if wrongCount > 0
         bullets(end+1) = "- **Flag:** " + wrongCount + " of " + numel(final.Truth) + " " + final.Name + ...
-            " samples are misclassified (listed under Misclassified samples).";
+            " samples " + isAre(wrongCount) + " misclassified (listed under Misclassified samples).";
     else
         bullets(end+1) = "- Every " + final.Name + " sample is classified correctly.";
     end
@@ -620,6 +644,10 @@ function bullets = classChecks(sets, classes, testNote, detail)
     if unassigned > 0
         sentence = "- " + unassigned + " of " + numel(final.Truth) + " " + final.Name + ...
             " samples are assigned to no single class and count as misclassified";
+        if unassigned == 1
+            sentence = "- 1 of " + numel(final.Truth) + " " + final.Name + ...
+                " samples is assigned to no single class and counts as misclassified";
+        end
         if ~isempty(detail)
             row = detail(detail.Set == final.Name, :);
             if height(row) == 1 && isfinite(row.NoClass) && isfinite(row.SeveralClasses)
@@ -631,14 +659,29 @@ function bullets = classChecks(sets, classes, testNote, detail)
     end
     unknown = setdiff(unique(final.Truth, 'stable'), classes, 'stable');
     if ~isempty(unknown)
-        bullets(end+1) = "- **Flag:** " + nnz(ismember(final.Truth, unknown)) + " " + final.Name + ...
-            " samples belong to classes the model was not trained on (" + ...
-            strjoin(reshape(unknown, 1, []), ", ") + "): they cannot be classified correctly.";
+        numUnknown = nnz(ismember(final.Truth, unknown));
+        whichClasses = "classes the model was not trained on (";
+        if isscalar(unknown)
+            whichClasses = "a class the model was not trained on (";
+        end
+        if numUnknown == 1
+            bullets(end+1) = "- **Flag:** 1 " + final.Name + " sample belongs to " + whichClasses + ...
+                strjoin(reshape(unknown, 1, []), ", ") + "): it cannot be classified correctly.";
+        else
+            bullets(end+1) = "- **Flag:** " + numUnknown + " " + final.Name + " samples belong to " + ...
+                whichClasses + strjoin(reshape(unknown, 1, []), ", ") + ...
+                "): they cannot be classified correctly.";
+        end
     end
     missingClasses = classes(~ismember(classes, final.Truth));
     if ~isempty(missingClasses) && final.Name ~= "calibration"
+        whose = "their";
+        if isscalar(missingClasses)
+            whose = "its";
+        end
         bullets(end+1) = "- **Flag:** the " + final.Name + " set has no samples of " + ...
-            strjoin(reshape(missingClasses, 1, []), ", ") + ", so their sensitivity is not tested.";
+            strjoin(reshape(missingClasses, 1, []), ", ") + ", so " + whose + ...
+            " sensitivity is not tested.";
     end
     for k = 1:numel(classes)
         isClass = final.Truth == classes(k);
@@ -646,6 +689,30 @@ function bullets = classChecks(sets, classes, testNote, detail)
             bullets(end+1) = "- **Flag:** no " + final.Name + " sample of class " + classes(k) + ...
                 " is assigned to it (sensitivity 0)."; %#ok<AGROW>
         end
+    end
+end
+
+function verb = isAre(n)
+    verb = "are";
+    if n == 1
+        verb = "is";
+    end
+end
+
+function guide = accuracyGuide(sets, scored)
+    % Which accuracy estimates performance on future samples, naming only
+    % the sets that are scored in this report.
+    names = [sets(reshape(scored, 1, [])).Name];
+    if any(names == "test")
+        guide = "accuracy on the test set estimates performance on future samples; " + ...
+            "calibration accuracy is optimistic.";
+    elseif any(names == "cross-validation")
+        guide = "cross-validated accuracy estimates performance on future samples of the kind " + ...
+            "in the calibration set (it is not an independent test); calibration accuracy is optimistic.";
+    else
+        guide = "calibration accuracy is optimistic because the model was fitted to these " + ...
+            "samples, and this report has no scored test set or cross-validation to estimate " + ...
+            "performance on future samples.";
     end
 end
 

@@ -199,5 +199,92 @@ classdef PlotApiTest < matlab.unittest.TestCase
             testCase.verifyEqual(patworks.plot.internal.formatValue(1834.2), "1834");
             testCase.verifyEqual(patworks.plot.internal.formatValue(-0.0312), char(8722) + "0.0312");
         end
+
+        function formatValueNeverReturnsAMissingString(testCase)
+            % string(NaN) is <missing>, which cannot be joined or drawn.
+            notDefined = patworks.plot.internal.formatValue(NaN);
+            testCase.verifyEqual(notDefined, "n/a");
+            testCase.verifyFalse(ismissing(notDefined));
+            testCase.verifyEqual(patworks.plot.internal.formatValue(Inf), string(char(8734)));
+            testCase.verifyEqual(patworks.plot.internal.formatValue(-Inf), ...
+                string([char(8722), char(8734)]));
+            testCase.verifyEqual(sprintf("Slope %s", notDefined), "Slope n/a");
+        end
+
+        function predictedSaysNotAvailableForUndefinedStatistics(testCase)
+            % One sample has no SEP, R2, slope or Syx, two have no Syx and a
+            % constant reference has no slope or Syx: the card says "n/a"
+            % for those and keeps the numbers that exist.
+            d = testCase.Data;
+            cal = d.role("calibration"); test = d.role("test");
+            constant = patworks.SpectralData(test.X, Axis=test.Axis, ...
+                Y=5 * ones(test.NumSamples, 1), ResponseNames="API", ResponseUnits="mg", ...
+                Samples=test.Samples);
+            sets = {test.rows(1), test.rows(1:2), constant};
+            absent = {["SEP", "R2", "Slope", "Syx"], "Syx", ["Slope", "Syx"]};
+            present = {["RMSE", "Bias"], ["RMSE", "Bias", "SEP", "R2", "Slope"], ...
+                ["RMSE", "Bias", "SEP", "R2"]};
+            for k = 1:numel(sets)
+                h = patworks.plot.predicted(testCase.Model, cal, sets{k}, Visible="off");
+                testCase.verifyClass(h, 'patworks.plot.Plot');
+                testCase.verifyEqual(height(h.Data), cal.NumSamples + sets{k}.NumSamples);
+                testCase.verifyEqual(h.Info.Metrics.N(2), sets{k}.NumSamples);
+                for name = absent{k}
+                    testCase.verifyTrue(isnan(h.Info.Metrics.(name)(2)), ...
+                        "Set " + k + ": " + name + " should not be defined.");
+                end
+                for name = present{k}
+                    testCase.verifyTrue(isfinite(h.Info.Metrics.(name)(2)), ...
+                        "Set " + k + ": " + name + " should be a number.");
+                end
+                card = strjoin(reshape(strtrim(string(h.Graphics.Metrics.String)), 1, []), " ");
+                testCase.verifySubstring(card, "Syx n/a");
+                testCase.verifySubstring(card, "RMSEP");
+                testCase.verifyFalse(contains(card, ["missing", "NaN", "n/a mg"]), ...
+                    "Set " + k + ": the card reads """ + card + """.");
+                % The calibration line is unchanged by the second set.
+                testCase.verifyTrue(all(isfinite(h.Info.Metrics{1, ["RMSE", "SEP", "R2", "Slope", "Syx"]})));
+            end
+            alone = patworks.plot.predicted(testCase.Model, test.rows(1), Visible="off");
+            card = strjoin(reshape(strtrim(string(alone.Graphics.Metrics.String)), 1, []), " ");
+            testCase.verifySubstring(card, "SEP n/a");
+            testCase.verifySubstring(card, "Slope n/a");
+            testCase.verifyLessThan(alone.Axes.XLim(1), alone.Axes.XLim(2));
+            compact = patworks.plot.predicted(testCase.Model, test.rows(1), Metrics="compact", ...
+                Visible="off");
+            card = strjoin(reshape(strtrim(string(compact.Graphics.Metrics.String)), 1, []), " ");
+            testCase.verifySubstring(card, "n/a");
+            testCase.verifyFalse(contains(card, "missing"));
+        end
+
+        function residualPlotsOfVeryFewSamples(testCase)
+            % One sample: residuals are drawn (SD 0), limits of agreement
+            % are refused with the reason. Two samples and a constant
+            % reference give both plots.
+            test = testCase.Data.role("test");
+            constant = patworks.SpectralData(test.X, Axis=test.Axis, ...
+                Y=5 * ones(test.NumSamples, 1), ResponseNames="API", ResponseUnits="mg", ...
+                Samples=test.Samples);
+            one = patworks.plot.residuals(testCase.Model, test.rows(1), Visible="off");
+            testCase.verifyEqual(one.Info.N, 1);
+            testCase.verifyEqual(one.Info.SD, 0);
+            testCase.verifyEqual(one.Info.NumOutside, 0);
+            testCase.verifyError(@() patworks.plot.blandAltman(testCase.Model, test.rows(1), ...
+                Visible="off"), 'patworks:plot:NoReference');
+            sets = {test.rows(1:2), constant};
+            for k = 1:numel(sets)
+                for versus = ["predicted", "reference", "order"]
+                    r = patworks.plot.residuals(testCase.Model, sets{k}, Versus=versus, Visible="off");
+                    testCase.verifyEqual(r.Info.N, sets{k}.NumSamples);
+                    card = strjoin(reshape(strtrim(string(r.Graphics.Metrics.String)), 1, []), " ");
+                    testCase.verifyFalse(contains(card, ["missing", "NaN", "n/a"]));
+                end
+                b = patworks.plot.blandAltman(testCase.Model, sets{k}, Visible="off");
+                testCase.verifyEqual(b.Info.N, sets{k}.NumSamples);
+                testCase.verifyTrue(all(isfinite(b.Info.Limits)));
+                card = strjoin(reshape(strtrim(string(b.Graphics.Metrics.String)), 1, []), " ");
+                testCase.verifyFalse(contains(card, ["missing", "NaN", "n/a"]));
+            end
+        end
     end
 end

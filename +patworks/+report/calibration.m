@@ -26,7 +26,8 @@ function [report, files] = calibration(model, cal, test, options)
     %       interpretation - regression vector, VIP, loadings, scores; for a
     %                        model without them, permutation importance
     %       uncertainty    - bootstrap bands (with Bootstrap)
-    %       provenance     - versions, data, model settings, seeds
+    %       provenance     - versions, data, the constructor options of
+    %                        every step and their values, seeds
     %
     %   Options:
     %       CrossValidation - crossValidate or nestedValidate result; its
@@ -239,8 +240,8 @@ function [report, files] = calibration(model, cal, test, options)
     if include("summary")
         report.addSection("Summary");
         report.addText("How to read: the errors are in the response units" + unitsText + ...
-            "; RMSEP on the test set estimates the error on future samples, RMSEC is optimistic, " + ...
-            "and every flag below states the rule that raised it.", Style="note");
+            "; " + errorGuide(hasTestReference, hasCV) + ", and every flag below states the " + ...
+            "rule that raised it.", Style="note");
         [card, labels] = summaryCard(metrics, primary, cal, test, units);
         report.addMetrics(card, Caption="Model performance", Labels=labels);
         report.addKeyValue(["Model", "Response", "Calibration data", "Test data", ...
@@ -258,9 +259,16 @@ function [report, files] = calibration(model, cal, test, options)
 
     if include("data")
         report.addSection("Data");
+        if isempty(test)
+            rangeHint = "; the table gives the response range and the axis range of the calibration set.";
+        elseif hasTestReference
+            rangeHint = ", and check in the table that the test range lies inside the calibration range.";
+        else
+            rangeHint = "; the table gives the response range of the calibration set and the " + ...
+                "axis range of both sets.";
+        end
         report.addText("How to read: each " + words.One + " is coloured by its reference value; look for " + ...
-            words.Many + " that stand apart, and check in the table that the test range lies inside " + ...
-            "the calibration range.", Style="note");
+            words.Many + " that stand apart" + rangeHint, Style="note");
         addPlot(report, keep, words.Title + " coloured by " + responseText, 100, ...
             @() patworks.plot.spectra(combined, ColorBy=responseName, Visible="off"));
         patworks.report.internal.guarded(report, "Samples, response and axis range per set", ...
@@ -327,11 +335,16 @@ function [report, files] = calibration(model, cal, test, options)
 
     if include("performance")
         report.addSection("Performance");
+        if hasTestReference
+            limitsHint = "The residual limits are the bias ± 2 SD and the Bland-Altman limits of " + ...
+                "agreement the bias ± 1.96 SD of the same differences (prediction − reference); " + ...
+                "check whether they are acceptable for the intended use.";
+        else
+            limitsHint = "The residual limits are the bias ± 2 SD of the differences " + ...
+                "(prediction − reference); check whether they are acceptable for the intended use.";
+        end
         report.addText("How to read: points should follow the 1:1 line with a slope near 1 and " + ...
-            "a bias near 0; residuals should scatter randomly around zero. The residual limits " + ...
-            "are the bias ± 2 SD and the Bland-Altman limits of agreement the bias ± 1.96 SD of " + ...
-            "the same differences (prediction − reference); check whether they are acceptable " + ...
-            "for the intended use.", Style="note");
+            "a bias near 0; residuals should scatter randomly around zero. " + limitsHint, Style="note");
         report.addMetrics(metrics, Caption="Prediction metrics per set (predictionMetrics; errors" + ...
             unitsText + "; SlopeSE = Syx / sqrt(sum((y - mean(y))²)))");
         if hasTestReference
@@ -396,9 +409,12 @@ function [report, files] = calibration(model, cal, test, options)
                 "for a shared cause (a batch, a date, an extreme reference value).";
         else
             hint(end+1) = "samples right of the T² limit are extreme within the model, " + ...
-                "samples above the Q limit contain structure the model lacks; both limits (95 %, the " + ...
-                "T² limit in its form for new samples) are set on the calibration data, so about 5 % " + ...
-                "of samples per limit fall outside by chance.";
+                "samples above the Q limit contain structure the model lacks; both limits (" + ...
+                percentText(outliers.Confidence) + ") are set on the calibration data, so about " + ...
+                percentText(1 - outliers.Confidence) + " of samples per limit fall outside by chance. " + ...
+                "The map and the table use the T² limit in its form for new samples for every " + ...
+                "sample; the Summary counts the calibration samples against the slightly lower " + ...
+                "form that is exact for them.";
         end
         if ~isempty(cooks)
             hint(end+1) = "Cook's distance shows which calibration samples move the model most.";
@@ -411,9 +427,7 @@ function [report, files] = calibration(model, cal, test, options)
                 Visible="off"));
             if ~isempty(h)
                 patworks.report.internal.guarded(report, "Samples outside the T² or Q limit", ...
-                    @() report.addTable(flaggedSamples(h.Data, roles), Caption=sprintf( ...
-                    "Samples outside the T² limit (%.4g) or the Q limit (%.4g)", ...
-                    h.Info.T2Limit, h.Info.QLimit)));
+                    @() report.addTable(flaggedSamples(h.Data, roles), Caption=flaggedCaption(h.Info)));
             end
         else
             patworks.report.internal.guarded(report, "Largest prediction errors", ...
@@ -446,9 +460,13 @@ function [report, files] = calibration(model, cal, test, options)
     if include("interpretation")
         report.addSection("Interpretation");
         % Draw first: the reading hint describes only what the model supports.
+        scoresCaption = "Scores of the calibration samples";
+        if ~isempty(test)
+            scoresCaption = "Scores of calibration and test samples";
+        end
         plan = struct( ...
             'Caption', {"Regression vector", "Variable importance (VIP)", ...
-            "Loadings of the first components", "Scores of calibration and test samples"}, ...
+            "Loadings of the first components", scoresCaption}, ...
             'Width', {100, 100, 100, 60}, ...
             'Draw', {@() patworks.plot.coefficients(model, cal, Response=r, Visible="off"), ...
             @() patworks.plot.importance(model, cal, Visible="off"), ...
@@ -511,8 +529,7 @@ function [report, files] = calibration(model, cal, test, options)
         patworks.report.internal.guarded(report, "Software, data and model", ...
             @() addProvenance(report, model, estimator, cal, test, options, cvNote));
         patworks.report.internal.guarded(report, "Settings of every step", ...
-            @() report.addTable(patworks.report.internal.modelSettings(model), ...
-            Caption="Settings of every step (short public properties)", MaxRows=80));
+            @() patworks.report.internal.addSettings(report, model));
     end
     report.Provenance = provenanceStruct(model, estimator, cal, test, options, cvNote);
 
@@ -664,7 +681,8 @@ function bullets = checks(metrics, primary, outliers, outlierProblem, roles, cal
             checked = row;
         else
             bullets(end+1) = "- Slope and bias are not checked on the test set: it has only " + ...
-                row.N + " samples with reference values (at least " + minimum + " are needed).";
+                countOf(row.N, "sample with a reference value", "samples with reference values") + ...
+                " (at least " + minimum + " are needed).";
         end
     end
     if isempty(checked) && any(sets == "cross-validation")
@@ -689,7 +707,7 @@ function bullets = checks(metrics, primary, outliers, outlierProblem, roles, cal
         if ~isfinite(checked.Slope) || ~isfinite(se)
             bullets(end+1) = "- Slope is not checked on the " + setName + " predictions: it needs " + ...
                 "reference values that differ, and the " + checked.N + " values are all equal.";
-        elseif abs(checked.Slope - 1) > 2 * se
+        elseif abs(checked.Slope - 1) > 2 * se + 1e-12
             bullets(end+1) = "- **Flag:** the " + sentence + "more than 2 standard errors (SE " + fmt(se) + ...
                 "): predictions are compressed or stretched relative to the reference.";
         else
@@ -709,9 +727,13 @@ function bullets = checks(metrics, primary, outliers, outlierProblem, roles, cal
     statistics = [primary.SEP, primary.Slope, primary.Syx, primary.R2];
     if any(~isfinite(statistics))
         labels = ["SEP", "slope", "Syx", "R²"];
+        shownAs = "are shown as –.";
+        if nnz(~isfinite(statistics)) == 1
+            shownAs = "is shown as –.";
+        end
         bullets(end+1) = "- " + strjoin(labels(~isfinite(statistics)), ", ") + " of the " + primary.Set + ...
-            " set cannot be computed from its " + primary.N + " reference values (too few, or all " + ...
-            "equal) and are shown as –.";
+            " set cannot be computed from its " + countOf(primary.N, "reference value", ...
+            "reference values") + " (too few, or all equal) and " + shownAs;
     end
 
     if isempty(outliers)
@@ -719,10 +741,14 @@ function bullets = checks(metrics, primary, outliers, outlierProblem, roles, cal
     else
         isCal = roles == "calibration";
         calOutside = outliers.T2 > outliers.T2CalibrationLimit | outliers.Q > outliers.QLimit;
+        limitText = @(v) string(sprintf('%.4g', v));   % as in the caption under Diagnostics
         bullets(end+1) = "- " + nnz(calOutside & isCal) + " of " + nnz(isCal) + " calibration " + ...
-            "samples are outside the 95 % T² limit for calibration samples (" + ...
-            fmt(outliers.T2CalibrationLimit) + ") or the Q limit (about 5 % per limit are " + ...
-            "expected by chance).";
+            "samples " + isAre(nnz(calOutside & isCal)) + " outside the " + ...
+            percentText(outliers.Confidence) + " T² limit for calibration samples (" + ...
+            limitText(outliers.T2CalibrationLimit) + ") or the Q limit (" + limitText(outliers.QLimit) + ...
+            "); about " + percentText(1 - outliers.Confidence) + " per limit are expected by chance. " + ...
+            "The map under Diagnostics draws the T² limit for new samples (" + ...
+            limitText(outliers.T2Limit) + ").";
         isTest = roles == "test";
         n = nnz(isTest);
         if n > 0
@@ -741,7 +767,10 @@ function bullets = checks(metrics, primary, outliers, outlierProblem, roles, cal
         high = max(calReference);
         count = nnz(testReference < low | testReference > high);
         rangeText = withUnits(low) + " to " + withUnits(high);
-        if count > 0
+        if count == 1
+            bullets(end+1) = "- **Flag:** 1 test sample has a reference value outside " + ...
+                "the calibration range (" + rangeText + "): its prediction is an extrapolation.";
+        elseif count > 1
             bullets(end+1) = "- **Flag:** " + count + " test samples have reference values outside " + ...
                 "the calibration range (" + rangeText + "): their predictions are extrapolations.";
         else
@@ -761,12 +790,68 @@ function [flagged, sentence] = excessOutside(k, n, confidence)
         tail = betainc(p, k, n - k + 1);   % P(X >= k), base MATLAB
     end
     flagged = tail < 0.01;
-    level = string(sprintf('%g', 100 * confidence));
-    sentence = k + " of " + n + " test samples are outside the " + level + " % T² or Q " + ...
-        "limits set on the calibration data; about " + string(sprintf('%.3g', 100 * p)) + ...
-        " % (" + string(sprintf('%.2g', n * p)) + " samples) are expected by chance, and " + ...
-        k + " or more has probability " + string(sprintf('%.2g', tail)) + ...
-        " (binomial; flag below 0.01). The samples are listed under Diagnostics.";
+    sentence = k + " of " + n + " test samples " + isAre(k) + " outside the " + ...
+        percentText(confidence) + " T² or Q limits set on the calibration data; about " + ...
+        string(sprintf('%.3g', 100 * p)) + " % (" + string(sprintf('%.2g', n * p)) + ...
+        " samples) are expected by chance";
+    if k == 0
+        % Nothing is outside: no probability to weigh and nothing to list.
+        sentence = sentence + ".";
+    elseif k == 1
+        sentence = sentence + ", and 1 or more has probability " + string(sprintf('%.2g', tail)) + ...
+            " (binomial; flag below 0.01). The sample is listed under Diagnostics.";
+    else
+        sentence = sentence + ", and " + k + " or more has probability " + ...
+            string(sprintf('%.2g', tail)) + " (binomial; flag below 0.01). The samples are " + ...
+            "listed under Diagnostics.";
+    end
+end
+
+function phrase = countOf(n, one, many)
+    % "1 sample" or "3 samples": the count with the noun that fits it.
+    if n == 1
+        phrase = n + " " + one;
+    else
+        phrase = n + " " + many;
+    end
+end
+
+function verb = isAre(n)
+    verb = "are";
+    if n == 1
+        verb = "is";
+    end
+end
+
+function shown = percentText(fraction)
+    % 0.95 as "95 %".
+    shown = string(sprintf('%.4g', 100 * fraction)) + " %";
+end
+
+function guide = errorGuide(hasTestReference, hasCV)
+    % Which error estimates the error on future samples, naming only the
+    % sets this report has.
+    if hasTestReference
+        guide = "RMSEP on the test set estimates the error on future samples, RMSEC is optimistic";
+    elseif hasCV
+        guide = "RMSECV estimates the error on future samples of the kind in the calibration " + ...
+            "set (it is not an independent test), RMSEC is optimistic";
+    else
+        guide = "RMSEC is optimistic because it is computed on the samples the model was " + ...
+            "fitted to, and this report has no test reference values and no cross-validation " + ...
+            "to estimate the error on future samples";
+    end
+end
+
+function caption = flaggedCaption(info)
+    % One sentence: the two T² limits, their values and the samples each is
+    % applied to (the same numbers as the check in the Summary).
+    level = percentText(info.Confidence);
+    caption = "Samples outside the T² limit of the map (" + string(sprintf('%.4g', info.T2Limit)) + ...
+        ": the " + level + " limit for new samples, applied here to every sample) or the Q limit (" + ...
+        string(sprintf('%.4g', info.QLimit)) + "); the Summary counts the calibration samples " + ...
+        "against the " + level + " T² limit that is exact for them (" + ...
+        string(sprintf('%.4g', info.T2CalibrationLimit)) + ")";
 end
 
 function [stats, problem, identifier, expected] = outlierStatistics(model, combined, cal)
@@ -949,7 +1034,8 @@ function errors = largestErrors(cal, test, hasCV, calReference, calPrediction, c
     end
     reference = double(reference(:));
     prediction = double(prediction(:));
-    difference = prediction - reference;
+    difference = patworks.report.internal.zeroToRounding(prediction - reference, ...
+        max(abs(reference), [], 'omitnan'));
     usable = find(isfinite(difference));
     [~, order] = sort(abs(difference(usable)), 'descend');
     chosen = usable(order(1:min(10, numel(order))));
@@ -977,6 +1063,7 @@ function errors = errorsOfSet(setName, labels, reference, prediction)
     usable = isfinite(difference);
     labels = labels(usable);
     difference = difference(usable);
+    responseScale = max(abs(double(reference(:))), [], 'omitnan');
     names = unique(labels, 'stable');
     numGroups = numel(names);
     [number, rmse, bias] = deal(zeros(numGroups, 1));
@@ -986,6 +1073,8 @@ function errors = errorsOfSet(setName, labels, reference, prediction)
         rmse(k) = sqrt(mean(member .^ 2));
         bias(k) = mean(member);
     end
+    rmse = patworks.report.internal.zeroToRounding(rmse, responseScale);
+    bias = patworks.report.internal.zeroToRounding(bias, responseScale);
     errors = table(names, repmat(string(setName), numGroups, 1), number, rmse, bias, ...
         'VariableNames', {'Group', 'Set', 'N', 'RMSE', 'Bias'});
 end

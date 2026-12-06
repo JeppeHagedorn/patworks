@@ -220,6 +220,9 @@ its own axes. `close` closes the figure only if the plot created it.
   in the emptiest corner; errors in response units. `predicted` shows
   `RMSE · SEP · Bias` and `R² · Slope · Syx` per set, or one line with
   `Metrics="compact"`; `Metrics="none"` hides it (the numbers stay in `Info`).
+  A statistic that is not defined for a set reads "n/a" without a unit (SEP,
+  R², slope and Syx of one sample, Syx of two, the slope of a constant
+  reference; `NaN` in `Info`), and a bias that is zero up to rounding reads 0.
 - **Legends** only with more than one series; colorbars are labelled with
   name and units; data tips show the `SampleID` and the plotted values.
 - **Sizes**: spectral plots 10.8 × 4.8 in, square plots (scores, predicted)

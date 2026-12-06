@@ -6,6 +6,12 @@ function row = metricsRow(setName, metricName, reference, prediction)
     %   Syx and SlopeSE, the standard error of the slope of predicted on
     %   reference, Syx / sqrt(sum((ref - mean(ref)).^2)). Empty table when
     %   no pair is finite.
+    %
+    %   The errors in response units (RMSE, SEP, Bias, Intercept, Syx) that
+    %   are zero up to rounding error are returned as exactly 0: magnitude
+    %   below 1e-12 times the largest absolute reference value (see
+    %   zeroToRounding). The calibration bias of a model with an intercept
+    %   is the usual case.
     reference = double(reference(:));
     prediction = double(prediction(:));
     keep = isfinite(reference) & isfinite(prediction);
@@ -16,7 +22,9 @@ function row = metricsRow(setName, metricName, reference, prediction)
     s = patworks.regression.internal.predictionMetrics(reference(keep), prediction(keep));
     centred = reference(keep) - mean(reference(keep));
     slopeSE = s.Syx / sqrt(sum(centred .^ 2));
-    row = table(string(setName), string(metricName), s.NumSamples, s.RMSE, s.SEP, s.Bias, ...
-        s.R2, s.Slope, s.Intercept, s.Syx, slopeSE, 'VariableNames', ...
+    responseScale = max(abs(reference(keep)));
+    clean = @(v) patworks.report.internal.zeroToRounding(v, responseScale);
+    row = table(string(setName), string(metricName), s.NumSamples, clean(s.RMSE), clean(s.SEP), ...
+        clean(s.Bias), s.R2, s.Slope, clean(s.Intercept), clean(s.Syx), slopeSE, 'VariableNames', ...
         {'Set', 'Metric', 'N', 'RMSE', 'SEP', 'Bias', 'R2', 'Slope', 'Intercept', 'Syx', 'SlopeSE'});
 end

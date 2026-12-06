@@ -9,6 +9,9 @@ function [reason, expected, identifier] = failureReason(problem)
     expected = patworks.report.internal.notApplicable(problem);
     identifier = string(problem.identifier);
     message = strip(regexprep(string(problem.message), '\s+', ' '));
+    % MATLAB prints a missing value as <missing> or <undefined> in its own
+    % messages; a report reads them as words, never as that placeholder.
+    message = replace(message, ["<missing>", "<undefined>"], ["missing", "undefined"]);
     if expected
         reason = message;
         return
