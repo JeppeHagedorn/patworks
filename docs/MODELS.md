@@ -387,7 +387,7 @@ simca = fit(patworks.classification.SIMCA(NumComponents=2, Rule="both", ...
     Confidence=0.95, PredictionRule="strict", NJobs=1), Xtrain, labels);
 [predicted, membership] = predict(simca, Xtest);
 
-svm = fit(patworks.classification.SVMDA(Kernel="rbf", KernelScale=2, BoxConstraint=1, ...
+svm = fit(patworks.classification.SVMDA(Kernel="rbf", BoxConstraint=1, ...
     ClassWeights="balanced", NJobs=1), Xtrain, labels);
 [predicted, scores] = predict(svm, Xtest);
 ```
@@ -609,7 +609,11 @@ new spectrum its earlier scores and that regression give its residual block.
   distributional assumptions. `score` counts strict rejections as errors.
 - SVM-DA solves C-SVM by sequential minimal optimization, one-versus-one for
   several classes. `Standardize=true` (default) uses training means and sample
-  SDs; the RBF kernel is `exp(-d^2/(2*KernelScale^2))`. Check `Converged` and
+  SDs; the RBF kernel is `exp(-d^2/(2*s^2))`. `KernelScale="auto"` (default)
+  sets `s` to the median Euclidean distance between pairs of training rows
+  (standardized when `Standardize=true`; at most 500 rows,
+  `round(linspace(1,n,500))`) divided by √2, stored in `FittedKernelScale`;
+  a number sets `s` directly (the default up to 0.18 was 1). Check `Converged` and
   each pair's `Convergence`; `CacheSizeMB` (default 128) bounds the kernel
   cache. Exact ties go to the first sorted class.
 

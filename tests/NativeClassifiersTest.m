@@ -58,6 +58,37 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
             testCase.verifyEqual(shifted.predict(1e9+X),first.predict(X));
             testCase.verifyEqual(shifted.decisionFunction(1e9+X),first.decisionFunction(X),AbsTol=1e-8);
         end
+        function svmAutoKernelScaleIsTheMedianHeuristic(testCase)
+            [X,y]=threeClasses();
+            model=patworks.classification.SVMDA(Kernel="rbf",NJobs=1).fit(X,y);
+            Z=(X-mean(X,1))./std(X,0,1);
+            testCase.verifyEqual(model.KernelScale,"auto");
+            testCase.verifyEqual(model.FittedKernelScale, ...
+                median(pairDistances(Z))/sqrt(2),RelTol=1e-10);
+            fixed=patworks.classification.SVMDA(Kernel="rbf", ...
+                KernelScale=model.FittedKernelScale,NJobs=1).fit(X,y);
+            testCase.verifyEqual(fixed.FittedKernelScale,model.FittedKernelScale);
+            testCase.verifyEqual(fixed.decisionFunction(X),model.decisionFunction(X),AbsTol=1e-12);
+            linear=patworks.classification.SVMDA(NJobs=1).fit(X,y);
+            testCase.verifyEmpty(linear.FittedKernelScale);
+            testCase.verifyError(@()patworks.classification.SVMDA(KernelScale="wide"), ...
+                'patworks:classification:KernelScale');
+            testCase.verifyError(@()patworks.classification.SVMDA(KernelScale=-1), ...
+                'patworks:classification:KernelScale');
+        end
+        function svmAutoKernelScaleSubsamplesLargeCalibrationSets(testCase)
+            rows=(1:600).';
+            X=[sin(rows/7) cos(rows/11) mod(rows,13)/13];
+            y=1+(X(:,1)>0);
+            model=patworks.classification.SVMDA(Kernel="rbf",Standardize=false, ...
+                MaxIterations=50,NJobs=1).fit(X,y);
+            used=X(round(linspace(1,600,500)),:);
+            testCase.verifyEqual(model.FittedKernelScale, ...
+                median(pairDistances(used))/sqrt(2),RelTol=1e-10);
+            constant=patworks.classification.SVMDA(Kernel="rbf",Standardize=false, ...
+                NJobs=1).fit(ones(4,2),[1;1;2;2]);
+            testCase.verifyEqual(constant.FittedKernelScale,1);
+        end
         function svmRbfSeparatesNonlinearExclusiveOr(testCase)
             X=[-1 -1;-1 1;1 -1;1 1]; y=["same";"different";"different";"same"];
             model=patworks.classification.SVMDA(Kernel="rbf", ...
@@ -268,6 +299,15 @@ function pool=parallelFixture(testCase)
         testCase.addTeardown(@()delete(pool));
     end
     testCase.assumeGreaterThanOrEqual(pool.NumWorkers,2);
+end
+function d=pairDistances(X)
+    % Independent pairwise Euclidean distances, one row pair at a time
+    n=size(X,1);d=zeros(n*(n-1)/2,1);k=0;
+    for i=1:n-1
+        for j=i+1:n
+            k=k+1;d(k)=norm(X(i,:)-X(j,:));
+        end
+    end
 end
 function [X,y]=threeClasses()
     t=linspace(-.25,.25,12).';

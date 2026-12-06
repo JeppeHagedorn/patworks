@@ -11,8 +11,9 @@ classdef SVMDA
     %
     %   Options:
     %       Kernel        - "linear" (default) or "rbf" (Gaussian:
-    %                       exp(-|x-z|²/(2*KernelScale²)) on standardized X)
-    %       KernelScale   - width of the Gaussian kernel (1)
+    %                       exp(-|x-z|²/(2*s²)) on standardized X)
+    %       KernelScale   - width s of the Gaussian kernel: "auto" (default;
+    %                       median heuristic, see Notes) or a positive number
     %       BoxConstraint - penalty C on margin violations (1); larger fits
     %                       the calibration set more tightly
     %       Standardize   - autoscale variables before training (true)
@@ -31,6 +32,7 @@ classdef SVMDA
     %                           weights in original units
     %       Converged, Convergence - solver status per pair
     %       XMean, XScale     - standardization used
+    %       FittedKernelScale - Gaussian width used (rbf only; [] for linear)
     %
     %   Methods: [LABELS,SCORES] = predict(FITTED,X); decisionFunction (the
     %   SCORES); diagnostics (Votes, PairwiseMargins); score(X,LABELS,
@@ -40,14 +42,18 @@ classdef SVMDA
     %   Notes:
     %       SCORES are votes plus a tie-break from the margins, not
     %       probabilities.
-    %       The kernel works on standardized variables, so squared distances
-    %       grow with the number of variables p; for spectra start with
-    %       KernelScale near sqrt(p) and tune it by cross-validation.
+    %       KernelScale="auto" sets s = median(d)/sqrt(2), where d are the
+    %       Euclidean distances between all pairs of training rows on the
+    %       data the kernel sees (standardized when Standardize=true); rows
+    %       round(linspace(1,n,500)) are used when n > 500, zero distances
+    %       are ignored if the median is zero, and s = 1 if all rows are
+    %       equal. It is computed once in fit. Up to 0.18 the default was 1.
+    %       Tune KernelScale by cross-validation around this value.
     %       Guide: docs/MODELS.md (classification).
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
-    %       model = fit(patworks.classification.SVMDA(Kernel="rbf", KernelScale=2), d.X, d.Samples.Class);
+    %       model = fit(patworks.classification.SVMDA(Kernel="rbf"), d.X, d.Samples.Class);
     %       patworks.plot.confusion(model, d);
     %
     %   See also patworks.classification.PLSDA, patworks.classification.SIMCA,
@@ -55,7 +61,7 @@ classdef SVMDA
 
     properties (SetAccess = private)
         Kernel = "linear"
-        KernelScale = 1
+        KernelScale = "auto"
         BoxConstraint = 1
         Standardize = true
         Tolerance = 1e-3
@@ -70,6 +76,7 @@ classdef SVMDA
         Classes = []
         XMean = []
         XScale = []
+        FittedKernelScale = []
         ClassPairs = []
         BinaryModels = {}
         PairwiseWeights = []
@@ -83,7 +90,7 @@ classdef SVMDA
         function obj = SVMDA(options)
             arguments
                 options.Kernel {mustBeTextScalar,mustBeMember(options.Kernel,["linear","rbf"])} = "linear"
-                options.KernelScale (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1
+                options.KernelScale {mustBeKernelScale(options.KernelScale)} = "auto"
                 options.BoxConstraint (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1
                 options.Standardize (1,1) {mustBeA(options.Standardize,'logical')} = true
                 options.Tolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1e-3
@@ -104,7 +111,11 @@ classdef SVMDA
             end
 
             obj.Kernel = string(options.Kernel);
-            obj.KernelScale = double(options.KernelScale);
+            if isnumeric(options.KernelScale)
+                obj.KernelScale = double(options.KernelScale);
+            else
+                obj.KernelScale = "auto";
+            end
             obj.BoxConstraint = double(options.BoxConstraint);
             obj.Standardize = options.Standardize;
             obj.Tolerance = double(options.Tolerance);
@@ -157,12 +168,20 @@ classdef SVMDA
                 obj.XScale(obj.XScale == 0) = 1;
             end
             standardized = (X - obj.XMean) ./ obj.XScale;
+            obj.FittedKernelScale = [];
+            if obj.Kernel == "rbf"
+                if isnumeric(obj.KernelScale)
+                    obj.FittedKernelScale = obj.KernelScale;
+                else
+                    obj.FittedKernelScale = medianKernelScale(standardized);
+                end
+            end
 
             pairs = nchoosek(1:count, 2);
             tasks = size(pairs, 1);
             execution = patworks.internal.parallelPlan(tasks, NJobs=obj.NJobs, ...
                 WorkEstimate=tasks * numel(X) * n, TaskName="native SVM class pairs");
-            settings = struct('Kernel', obj.Kernel, 'KernelScale', obj.KernelScale, ...
+            settings = struct('Kernel', obj.Kernel, 'KernelScale', obj.FittedKernelScale, ...
                 'Tolerance', obj.Tolerance, 'MaxIterations', obj.MaxIterations, ...
                 'CacheSizeMB', obj.CacheSizeMB / (3 * execution.Concurrency));
 
@@ -245,7 +264,7 @@ classdef SVMDA
                     for first = 1:batch:n
                         rows = first:min(n, first + batch - 1);
                         kernel = patworks.classification.internal.svmKernel( ...
-                            standardized(rows, :), model.SupportVectors, obj.Kernel, obj.KernelScale);
+                            standardized(rows, :), model.SupportVectors, obj.Kernel, obj.FittedKernelScale);
                         margins(rows, pair) = kernel * model.Coefficients + model.Bias;
                     end
                 end
@@ -298,4 +317,41 @@ function model = fitPair(X, codes, pair, cost, settings)
     labels(codes(rows) == pair(2)) = -1;
     bounds = cost(codes(rows));
     model = patworks.classification.internal.svmBinaryFit(X(rows, :), labels, bounds, settings);
+end
+
+function scale = medianKernelScale(X)
+    %medianKernelScale - Median pairwise row distance divided by sqrt(2)
+    n = size(X, 1);
+    maxRows = 500;
+    if n > maxRows
+        X = X(round(linspace(1, n, maxRows)), :);
+        n = maxRows;
+    end
+    X = X - mean(X, 1);
+    squares = sum(X.^2, 2);
+    sums = squares + squares.';
+    distance = sums - 2 * (X * X.');
+    distance(distance <= 16 * size(X, 2) * eps(sums)) = 0;
+    upper = triu(true(n), 1);
+    distance = sqrt(distance(upper));
+    middle = median(distance);
+    if ~(middle > 0)
+        middle = median(distance(distance > 0));
+    end
+    if isempty(middle) || ~(middle > 0) || ~isfinite(middle)
+        middle = sqrt(2);
+    end
+    scale = middle / sqrt(2);
+end
+
+function mustBeKernelScale(value)
+    %mustBeKernelScale - Accept "auto" or one positive finite number
+    isAuto = (ischar(value) || isstring(value)) && isscalar(string(value)) && ...
+        strcmpi(string(value), "auto");
+    isWidth = isnumeric(value) && isscalar(value) && isreal(value) && ...
+        isfinite(value) && value > 0;
+    if ~(isAuto || isWidth)
+        error('patworks:classification:KernelScale', ...
+            'KernelScale must be "auto" or a positive finite number.');
+    end
 end
