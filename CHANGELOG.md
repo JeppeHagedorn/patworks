@@ -75,7 +75,7 @@ All notable changes to **PATworks** are documented in this file.
 - With `SpectralData` and no labels, `score` of `PLSDA`, `SIMCA` and `SVMDA` raises `patworks:classification:NoClassLabels` (was `patworks:MissingResponses`) when the data have no class column, and `fit` no longer uses numeric responses as labels: name a numeric label column with `ClassColumn` (or pass the labels). `Pipeline.diagnostics` no longer passes `d.Y` to a final classifier. `report.classification` defaults to `ClassColumn=""` (the data's class column, else `"Class"`).
 - `adaptation.PiecewiseDirectStandardization` local PLS models default to `Scale=false`, like `PLS`; pass `Scale=true` for the earlier behaviour (and upstream chemotools parity).
 - **Model defaults (results change).** `regression.PLS`, `classification.PLSDA` and `featureSelection.MCUVESelector` default to `Scale=false` (mean centring only), like `HuberPLS`, `PCR`, `MLR` and `SIMCA`; every model that builds a default `PLS()` inside (`SplitConformalRegressor`, `MultiBlockRegressor`, `FoldPLSSelector`, ...) follows. Pass `Scale=true` for the old autoscaling.
-- **SVMDA kernel width.** `classification.SVMDA` defaults to `KernelScale="auto"`: for `Kernel="rbf"` the Gaussian width is the median Euclidean distance between pairs of training rows (standardized when `Standardize=true`; at most 500 rows, `round(linspace(1,n,500))`) divided by √2, computed once in `fit` and stored in the new `FittedKernelScale`. A numeric `KernelScale` keeps its meaning; pass `KernelScale=1` for the old default.
+- **SVMDA kernel width.** `classification.SVMDA` defaults to `KernelScale="auto"`: for `Kernel="rbf"` the Gaussian width is the median Euclidean distance between pairs of training rows (standardized when `Scale=true`; at most 500 rows, `round(linspace(1,n,500))`) divided by √2, computed once in `fit` and stored in the new `FittedKernelScale`. A numeric `KernelScale` keeps its meaning; pass `KernelScale=1` for the old default.
 - **Multiway sample mode.** `multiway.PARAFAC`, `Tucker`, `NPLS` and `MultiwayPCA` default to `SampleMode=1` (samples in the first mode, as in the bundled dorrit study). Pass `SampleMode=3` for the old default.
 - **PARAFAC centring.** `multiway.PARAFAC` defaults to `Center=false`, so its profiles read as spectra. Pass `Center=true` for the old default.
 - `multiway.Tucker` still requires `Ranks` (no default); `fit` without it now raises `patworks:multiway:Ranks` with an example call (`Tucker(Ranks=[2 2 2])`).
@@ -139,9 +139,8 @@ hidden read-only aliases (no warning).
   `mathworksExplain`, and `BlockScaler` option and property).
 - Dimensions: `Axis` → `Dimension` (`SavGol`, `ModifiedSincFilter`,
   `PoissonScaler`; option and property).
-- Scaling and regularisation: `Standardize` → `Scale` (`SVMDA`, default
-  still `true`; `TSNE`, `UMAP`); `SpectralSpaceTransform` `WithStd` →
-  `Scale`; `Ridge` → `Regularization` (`SBC`, `ConsistencyRegressor`,
+- Scaling and regularisation: `SVMDA` `Standardize` → `Scale` (default still
+  `true`); `Ridge` → `Regularization` (`SBC`, `ConsistencyRegressor`,
   `StreamingRX`); all option and property.
 - Model settings: `SPORT` `Components` → `NumComponents`; `RobustPCA`/
   `RobustPLS` `Cutoff` → `Confidence`; `RecursivePLSSelector` `Iterations` →

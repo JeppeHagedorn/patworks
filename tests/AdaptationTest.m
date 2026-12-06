@@ -131,7 +131,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
         function spectralSpaceUsesPopulationDomainDeviations(testCase)
             [X, source, Xtest, expected] = affineStandards();
             template = patworks.adaptation.SpectralSpaceTransform( ...
-                NumComponents=1, Scale=true);
+                NumComponents=1, WithStd=true);
 
             fitted = template.fit(X, Metadata=struct('XSource', source));
             actual = fitted.transform(Xtest);
@@ -142,7 +142,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function spectralSpaceWarnsForConstantTargetVariables(testCase)
             template = patworks.adaptation.SpectralSpaceTransform( ...
-                NumComponents=1, Scale=true);
+                NumComponents=1, WithStd=true);
             metadata = struct('XSource', [1 3; 2 5; 3 7]);
 
             testCase.verifyWarning(@() template.fit([1 2; 1 4; 1 6], Metadata=metadata), ...
@@ -151,7 +151,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function spectralSpaceWarnsForConstantSourceVariables(testCase)
             template = patworks.adaptation.SpectralSpaceTransform( ...
-                NumComponents=1, Scale=true);
+                NumComponents=1, WithStd=true);
             metadata = struct('XSource', [3 2; 3 5; 3 8]);
 
             testCase.verifyWarning(@() template.fit([1 2; 2 4; 3 6], Metadata=metadata), ...

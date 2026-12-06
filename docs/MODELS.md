@@ -537,7 +537,7 @@ cutoff/|residual| otherwise; the cutoff is `TuningConstant` (default 1.345)
 times the residual MAD/0.67448975 (with a fallback for a zero MAD).
 `TrainingWeights`, `ResidualScale`, `NumIterations`, `WeightChange` and
 `Converged` describe the fit; at the iteration limit the last model is kept
-with `StopReason="iteration-limit"`.
+with `TerminationReason="iteration-limit"`.
 
 **RobustPCA (ROBPCA).** The data are first reduced to their row space (rank
 r). If `UseMCD=true`, r ≤ 20 and r < n/5, reweighted FAST-MCD gives the centre

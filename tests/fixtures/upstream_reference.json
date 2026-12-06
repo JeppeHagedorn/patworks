@@ -64126,7 +64126,7 @@
       "matlabClass": "patworks.adaptation.SpectralSpaceTransform",
       "options": {
         "WithMean": true,
-        "Scale": true
+        "WithStd": true
       },
       "pythonClass": "chemotools.adaptation._spectral_space_transform.SpectralSpaceTransform",
       "pythonOptions": {
@@ -64496,7 +64496,7 @@
       "matlabClass": "patworks.adaptation.SpectralSpaceTransform",
       "options": {
         "WithMean": false,
-        "Scale": false
+        "WithStd": false
       },
       "pythonClass": "chemotools.adaptation._spectral_space_transform.SpectralSpaceTransform",
       "pythonOptions": {
@@ -64866,7 +64866,7 @@
       "matlabClass": "patworks.adaptation.SpectralSpaceTransform",
       "options": {
         "WithMean": false,
-        "Scale": true
+        "WithStd": true
       },
       "pythonClass": "chemotools.adaptation._spectral_space_transform.SpectralSpaceTransform",
       "pythonOptions": {

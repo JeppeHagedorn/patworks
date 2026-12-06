@@ -217,12 +217,6 @@ classdef ApiAliasTest < matlab.unittest.TestCase
             % ---- models
             cases.SVMDA_Standardize = ApiAliasTest.option(@(a) patworks.classification.SVMDA(a{:}), ...
                 "Standardize", "Scale", true, false, @(o) o.Scale);
-            cases.TSNE_Standardize = ApiAliasTest.option(@(a) patworks.decomposition.TSNE(a{:}), ...
-                "Standardize", "Scale", false, true, @(o) o.Scale);
-            cases.UMAP_Standardize = ApiAliasTest.option(@(a) patworks.decomposition.UMAP(a{:}), ...
-                "Standardize", "Scale", false, true, @(o) o.Scale);
-            cases.SpectralSpaceTransform_WithStd = ApiAliasTest.option(@(a) patworks.adaptation.SpectralSpaceTransform(a{:}), ...
-                "WithStd", "Scale", false, true, @(o) o.Scale);
             cases.SBC_Ridge = ApiAliasTest.option(@(a) patworks.regression.SBC(a{:}), ...
                 "Ridge", "Regularization", 0.1, 0.2, @(o) o.Regularization);
             cases.ConsistencyRegressor_Ridge = ApiAliasTest.option(@(a) patworks.regression.ConsistencyRegressor(a{:}), ...
@@ -408,9 +402,6 @@ classdef ApiAliasTest < matlab.unittest.TestCase
                 'WhittakerFilter', @() patworks.preprocessing.WhittakerFilter(), 'SolverType', 'Solver'
                 'VSNTolerance', @() patworks.preprocessing.VSN(), 'Tolerance', 'ResidualTolerance'
                 'SVMDA', @() patworks.classification.SVMDA(), 'Standardize', 'Scale'
-                'TSNE', @() patworks.decomposition.TSNE(), 'Standardize', 'Scale'
-                'UMAP', @() patworks.decomposition.UMAP(), 'Standardize', 'Scale'
-                'SpectralSpaceTransform', @() patworks.adaptation.SpectralSpaceTransform(), 'WithStd', 'Scale'
                 'SBC', @() patworks.regression.SBC(), 'Ridge', 'Regularization'
                 'ConsistencyRegressor', @() patworks.regression.ConsistencyRegressor(), 'Ridge', 'Regularization'
                 'StreamingRX', @() patworks.detection.StreamingRX(), 'Ridge', 'Regularization'

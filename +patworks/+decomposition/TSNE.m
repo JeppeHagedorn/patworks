@@ -11,7 +11,7 @@ classdef TSNE < patworks.Transformer
     %   Options:
     %       Perplexity      - effective number of neighbours, < n (30)
     %       NumComponents   - map dimensions (2)
-    %       Scale           - autoscale variables first (false: centre only)
+    %       Standardize     - autoscale variables first (false: centre only)
     %       Initialization  - "pca" (default) or "random" start
     %       Seed            - seed (0); the same seed gives the same map
     %       MaxIterations   - gradient steps (1000)
@@ -40,7 +40,6 @@ classdef TSNE < patworks.Transformer
     %       Time and memory grow with n²; for thousands of samples use UMAP.
     %       Guide: docs/MODELS.md (explore).
     %       RandomState= (option and property) is a deprecated alias of Seed.
-    %       Standardize (option and property) is a deprecated alias of Scale.
     %       Iterations (property) is a deprecated alias of NumIterations.
     %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
     %
@@ -62,7 +61,7 @@ classdef TSNE < patworks.Transformer
         MinGradientNorm = 1e-7
         Seed = 0
         Initialization = "pca"
-        Scale = false
+        Standardize = false
         NJobs = "auto"
         BlockSize = 128
         MaxMemoryMB = 512
@@ -96,13 +95,11 @@ classdef TSNE < patworks.Transformer
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
                 options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.Initialization {mustBeTextScalar, mustBeMember(options.Initialization, ["pca", "random"])} = "pca"
-                options.Scale (1,1) {mustBeA(options.Scale, 'logical')} = false
-                options.Standardize (1,1) {mustBeA(options.Standardize, 'logical')}   % deprecated alias of Scale
+                options.Standardize (1,1) {mustBeA(options.Standardize, 'logical')} = false
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
                 options.BlockSize (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 128
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
             end
-            options = patworks.internal.deprecatedOption(options, "Standardize", "Scale", "patworks.decomposition.TSNE", false);
             options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.TSNE", 0);
             obj.NumComponents = options.NumComponents;
             obj.Perplexity = options.Perplexity;
@@ -113,7 +110,7 @@ classdef TSNE < patworks.Transformer
             obj.MinGradientNorm = options.MinGradientNorm;
             obj.Seed = options.Seed;
             obj.Initialization = string(options.Initialization);
-            obj.Scale = options.Scale;
+            obj.Standardize = options.Standardize;
             obj.NJobs = options.NJobs;
             obj.BlockSize = options.BlockSize;
             obj.MaxMemoryMB = options.MaxMemoryMB;
@@ -181,7 +178,7 @@ classdef TSNE < patworks.Transformer
             % Normalize predictors and calibrate symmetrized Gaussian affinities
             obj.TrainingData = X;
             [normalized, obj.Mean, obj.Scale] = ...
-                patworks.decomposition.internal.embeddingNormalize(X, obj.Scale);
+                patworks.decomposition.internal.embeddingNormalize(X, obj.Standardize);
             [P, H, converged, width, execution] = patworks.decomposition.internal.tsneAffinities( ...
                 normalized, obj.Perplexity, obj.NJobs, obj.BlockSize, obj.MaxMemoryMB);
 
@@ -283,16 +280,6 @@ classdef TSNE < patworks.Transformer
     methods
         function value = get.RandomState(obj)
             value = obj.Seed;
-        end
-    end
-
-    properties (Dependent, Hidden)
-        Standardize % deprecated: use Scale
-    end
-
-    methods
-        function value = get.Standardize(obj)
-            value = obj.Scale;
         end
     end
 

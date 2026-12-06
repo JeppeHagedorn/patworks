@@ -15,7 +15,7 @@ classdef UMAP < patworks.Transformer
     %       MinDist            - how tightly points may pack, <= Spread (0.1)
     %       Spread             - scale of the embedded points (1)
     %       NumComponents      - map dimensions (2)
-    %       Scale              - autoscale variables first (false: centre only)
+    %       Standardize        - autoscale variables first (false: centre only)
     %       Initialization     - "spectral" (default) or "random" start
     %       Seed               - seed (0); the same seed gives the same map
     %       MaxEpochs          - optimisation epochs for the training map (300)
@@ -40,7 +40,6 @@ classdef UMAP < patworks.Transformer
     %       together. Fit inside each training fold if used in a Pipeline.
     %       Guide: docs/MODELS.md (explore).
     %       RandomState= (option and property) is a deprecated alias of Seed.
-    %       Standardize (option and property) is a deprecated alias of Scale.
     %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
     %
     %   Example:
@@ -63,7 +62,7 @@ classdef UMAP < patworks.Transformer
         NegativeSampleRate = 5
         RepulsionStrength = 1
         Initialization = "spectral"
-        Scale = false
+        Standardize = false
         Seed = 0
         NJobs = "auto"
         BlockSize = 128
@@ -99,15 +98,13 @@ classdef UMAP < patworks.Transformer
                 options.NegativeSampleRate (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 5
                 options.RepulsionStrength (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1
                 options.Initialization {mustBeTextScalar, mustBeMember(options.Initialization, ["spectral", "random"])} = "spectral"
-                options.Scale (1,1) {mustBeA(options.Scale, 'logical')} = false
-                options.Standardize (1,1) {mustBeA(options.Standardize, 'logical')}   % deprecated alias of Scale
+                options.Standardize (1,1) {mustBeA(options.Standardize, 'logical')} = false
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
                 options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
                 options.BlockSize (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 128
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
             end
-            options = patworks.internal.deprecatedOption(options, "Standardize", "Scale", "patworks.decomposition.UMAP", false);
             options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.UMAP", 0);
             if options.MinDist > options.Spread
                 error('patworks:projection:InvalidMinDist', ...
@@ -124,7 +121,7 @@ classdef UMAP < patworks.Transformer
             obj.NegativeSampleRate = options.NegativeSampleRate;
             obj.RepulsionStrength = options.RepulsionStrength;
             obj.Initialization = string(options.Initialization);
-            obj.Scale = options.Scale;
+            obj.Standardize = options.Standardize;
             obj.Seed = options.Seed;
             obj.NJobs = options.NJobs;
             obj.BlockSize = options.BlockSize;
@@ -177,7 +174,7 @@ classdef UMAP < patworks.Transformer
             % Normalize features and build fuzzy simplicial kNN union graph
             obj.TrainingData = X;
             [normalized, obj.Mean, obj.Scale] = ...
-                patworks.decomposition.internal.embeddingNormalize(X, obj.Scale);
+                patworks.decomposition.internal.embeddingNormalize(X, obj.Standardize);
             [neighbors, distances, execution] = patworks.decomposition.internal.embeddingNeighbors( ...
                 normalized, normalized, k, true, obj.NJobs, obj.BlockSize, remaining);
             [weights, rho, sigma, converged] = patworks.decomposition.internal.umapMembership( ...
@@ -289,16 +286,6 @@ classdef UMAP < patworks.Transformer
     methods
         function value = get.RandomState(obj)
             value = obj.Seed;
-        end
-    end
-
-    properties (Dependent, Hidden)
-        Standardize % deprecated: use Scale
-    end
-
-    methods
-        function value = get.Standardize(obj)
-            value = obj.Scale;
         end
     end
 
