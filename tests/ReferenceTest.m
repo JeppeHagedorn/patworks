@@ -82,7 +82,7 @@ function options = chemotoolsPositions(className, options)
     end
     if ~isfield(options, 'XAxis')
         % chemotools index positions, clipped at the end (index rules).
-        options.Units = "index";
+        options.PositionUnits = "index";
         return
     end
     coordinates = reshape(double(options.XAxis), 1, []);
