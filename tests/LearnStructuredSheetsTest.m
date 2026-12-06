@@ -126,7 +126,7 @@ classdef LearnStructuredSheetsTest < matlab.unittest.TestCase
             testCase.verifyEqual(first.Reports.MP5.Samples,20);
             learnstructuredtest.demoData('corn',learnstructuredtest.perturbCornHoldout(data));
             second=learnstructuredtest.runSheet('cornDeploymentMonitoring');
-            testCase.verifyEqual(second.Models.Monitor.QThreshold,first.Models.Monitor.QThreshold,AbsTol=1e-12);
+            testCase.verifyEqual(second.Models.Monitor.QLimit,first.Models.Monitor.QLimit,AbsTol=1e-12);
             testCase.verifyEqual(second.Models.Monitor.ReferenceMean,first.Models.Monitor.ReferenceMean,AbsTol=1e-12);
             verifyPointModel(testCase,first.Models.Point,second.Models.Point);
         end

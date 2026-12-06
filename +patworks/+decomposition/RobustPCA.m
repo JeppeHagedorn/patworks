@@ -12,9 +12,9 @@ classdef RobustPCA < patworks.Transformer
     %       NumComponents - number of components (2)
     %       Alpha         - share of samples assumed clean, 0.5..1 (0.75);
     %                       1 gives classical PCA
-    %       Cutoff        - chi-square level of the distance limits (0.975)
+    %       Confidence    - chi-square level of the distance limits (0.975)
     %       NumTrials     - random directions and FAST-MCD starts (250)
-    %       RandomState   - seed of the private random stream (0); global
+    %       Seed          - seed of the private random stream (0); global
     %                       rng is untouched
     %       UseMCD        - use FAST-MCD directly when the data rank is at
     %                       most 20 and below n/5 (true); false always uses
@@ -37,6 +37,8 @@ classdef RobustPCA < patworks.Transformer
     %   Notes:
     %       Centring is robust and internal; there is no scaling.
     %       Guide: docs/MODELS.md (robust models).
+    %       RandomState= (option and property) is a deprecated alias of Seed.
+    %       Cutoff (option and property) is a deprecated alias of Confidence (the chi-square level of the limits, default 0.975).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -51,9 +53,9 @@ classdef RobustPCA < patworks.Transformer
     properties (SetAccess = private)
         NumComponents = 2
         Alpha = 0.75
-        Cutoff = 0.975
+        Confidence = 0.975
         NumTrials = 250
-        RandomState = 0
+        Seed = 0
         UseMCD = true
         NumComponentsFitted = 0
         NumSamples = 0
@@ -80,16 +82,20 @@ classdef RobustPCA < patworks.Transformer
             arguments
                 options.NumComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 2
                 options.Alpha (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThanOrEqual(options.Alpha, 0.5), mustBeLessThanOrEqual(options.Alpha, 1)} = 0.75
-                options.Cutoff (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThan(options.Cutoff, 0.5), mustBeLessThan(options.Cutoff, 1)} = 0.975
+                options.Confidence (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThan(options.Confidence, 0.5), mustBeLessThan(options.Confidence, 1)} = 0.975
+                options.Cutoff (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThan(options.Cutoff, 0.5), mustBeLessThan(options.Cutoff, 1)}   % deprecated alias of Confidence
                 options.NumTrials (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 250
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)} = 0
+                options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
+                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.UseMCD (1,1) {mustBeA(options.UseMCD, 'logical')} = true
             end
+            options = patworks.internal.deprecatedOption(options, "Cutoff", "Confidence", "patworks.decomposition.RobustPCA", 0.975);
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.RobustPCA", 0);
             obj.NumComponents = options.NumComponents;
             obj.Alpha = options.Alpha;
-            obj.Cutoff = options.Cutoff;
+            obj.Confidence = options.Confidence;
             obj.NumTrials = options.NumTrials;
-            obj.RandomState = options.RandomState;
+            obj.Seed = options.Seed;
             obj.UseMCD = options.UseMCD;
         end
 
@@ -159,9 +165,9 @@ classdef RobustPCA < patworks.Transformer
 
     methods (Access = protected)
         function obj = fitCore(obj, X)
-            stream = RandStream("mt19937ar", "Seed", obj.RandomState);
+            stream = RandStream("mt19937ar", "Seed", obj.Seed);
             state = patworks.internal.robust.robpca(X, obj.NumComponents, obj.Alpha, ...
-                obj.Cutoff, obj.NumTrials, obj.UseMCD, stream);
+                obj.Confidence, obj.NumTrials, obj.UseMCD, stream);
             count = size(state.Loadings, 2);
             obj.NumComponentsFitted = count;
             obj.NumFeaturesOut = count;
@@ -181,7 +187,7 @@ classdef RobustPCA < patworks.Transformer
                 'Source', "Hubert, Rousseeuw & Vanden Branden (2005); native PATworks implementation", ...
                 'Route', state.Route, 'Alpha', obj.Alpha, 'SubsetSize', state.SubsetSize, ...
                 'Rank', state.Rank, 'NumDirections', state.NumDirections, ...
-                'Cutoff', obj.Cutoff, 'NumTrials', obj.NumTrials, 'RandomState', obj.RandomState, ...
+                'Cutoff', obj.Confidence, 'Confidence', obj.Confidence, 'NumTrials', obj.NumTrials, 'RandomState', obj.Seed, 'Seed', obj.Seed, ...
                 'UseMCD', obj.UseMCD);
             obj.Execution = struct('Method', "serial", 'Backend', "native-robpca", ...
                 'Concurrency', 1, 'Reason', "ordered projection-pursuit and concentration stages", ...
@@ -190,6 +196,36 @@ classdef RobustPCA < patworks.Transformer
 
         function T = transformCore(obj, X)
             T = (X - obj.Mean) * obj.XLoadings;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        RandomState % deprecated: use Seed
+    end
+
+    methods
+        function value = get.RandomState(obj)
+            value = obj.Seed;
+        end
+
+        function obj = set.RandomState(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Seed = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        Cutoff % deprecated: use Confidence
+    end
+
+    methods
+        function value = get.Cutoff(obj)
+            value = obj.Confidence;
+        end
+
+        function obj = set.Cutoff(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Confidence = value;
         end
     end
 end

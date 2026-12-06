@@ -27,7 +27,7 @@ classdef Release013SelectionTest < matlab.unittest.TestCase
             x=(1:19)'; groups=repelem((1:9)',[2;1;3;2;3;1;3;2;2]);
             outer=struct('TrainIndices',[9:15 1:8]','TestIndices',(16:19)');
             d=struct('Method',"group-time",'InitialTrainSize',2,'Gap',1,'TestSize',2,'NumFolds',2);
-            result=patworks.modelSelection.nestedValidate(@fitModel,x,x.^2,OuterSplits=outer, ...
+            result=patworks.modelSelection.nestedValidate(@fitModel,x,x.^2,Splits=outer, ...
                 Groups=groups,InnerDesign=d,NJobs=1);
             first=result.InnerSplitsOriginal{1}(1);
             t.verifyEqual(first.TrainIndices,(1:3)');

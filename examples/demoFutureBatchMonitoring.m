@@ -81,8 +81,8 @@ function fig=monitorMap(monitor,reports,names,visible)
     for index=1:3
         scatter(ax,reports{index}.T2,reports{index}.Q,30,tab10(index,:),'filled',DisplayName=names(index));
     end
-    xline(ax,monitor.T2Threshold,'--',Color=coral,LineWidth=1.2,HandleVisibility='off');
-    yline(ax,monitor.QThreshold,'--',Color=coral,LineWidth=1.2,HandleVisibility='off');
+    xline(ax,monitor.T2Limit,'--',Color=coral,LineWidth=1.2,HandleVisibility='off');
+    yline(ax,monitor.QLimit,'--',Color=coral,LineWidth=1.2,HandleVisibility='off');
     patworks.plotting.internal.enableInteractiveLegend(legend(ax,Location='northwest'));
     patworks.plot.internal.finish(ax,"Calibration thresholds reused for each batch", ...
         "BatchMonitor  ·  3 PC  ·  64 reference spectra","T² (standardized PCA space)","Q residual");

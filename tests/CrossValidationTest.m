@@ -184,7 +184,7 @@ classdef CrossValidationTest < matlab.unittest.TestCase
             [X,y,ids] = CrossValidationTest.example();
 
             result = patworks.modelSelection.crossValidate( ...
-                patworks.regression.PLS(NumComponents=2),X,y,FoldIDs=ids);
+                patworks.regression.PLS(NumComponents=2),X,y,FoldIDs=ids,ReturnIndices=false);
 
             testCase.verifyEmpty(result.FittedModels);
             testCase.verifyEmpty(result.TrainIndices);

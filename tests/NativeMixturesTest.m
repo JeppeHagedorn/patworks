@@ -162,9 +162,9 @@ classdef NativeMixturesTest < matlab.unittest.TestCase
         function mcrRandomStartsPreserveCallerRandomStream(testCase)
             X=[1 2 1 3;2 1 2 2;3 2 1 1;1 3 2 1;2 2 3 1]; before=rng;
             first=fit(patworks.decomposition.MCR(NumComponents=2,NumStarts=2, ...
-                MaxIterations=12,RandomState=17,NJobs=1),X);
+                MaxIterations=12,Seed=17,NJobs=1),X);
             second=fit(patworks.decomposition.MCR(NumComponents=2,NumStarts=2, ...
-                MaxIterations=12,RandomState=17,NJobs=1),X);
+                MaxIterations=12,Seed=17,NJobs=1),X);
             testCase.verifyEqual(rng,before);
             testCase.verifyEqual(first.Spectra,second.Spectra);
             testCase.verifyLessThanOrEqual(max(diff(first.ObjectiveHistory)),1e-10);
@@ -280,9 +280,9 @@ classdef NativeMixturesTest < matlab.unittest.TestCase
             requirePool(testCase);
             S=[1 .2 2 1 .5 0;.1 1 1 2 .2 .5]; C=[1 0;0 1;1 1;2 1;1 3];X=C*S;
             serial=fit(patworks.decomposition.MCR(NumComponents=2,KnownSpectra=S, ...
-                NumStarts=3,RandomState=17,NJobs=1),X);
+                NumStarts=3,Seed=17,NJobs=1),X);
             parallel=fit(patworks.decomposition.MCR(NumComponents=2,KnownSpectra=S, ...
-                NumStarts=3,RandomState=17,NJobs=6),X);
+                NumStarts=3,Seed=17,NJobs=6),X);
             testCase.verifyEqual(parallel.Spectra,serial.Spectra,AbsTol=1e-12);
             testCase.verifyEqual(parallel.StartObjectives,serial.StartObjectives,AbsTol=1e-12);
             testCase.verifyEqual(parallel.SelectedStart,serial.SelectedStart);

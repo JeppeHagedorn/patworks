@@ -10,7 +10,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function pcaReferenceMatchesFreshNativeFit(testCase)
             [X,~]=data();template=patworks.decomposition.PCA(NumComponents=2);
             [result,model]=patworks.modelSelection.bootstrapPCA(template,X, ...
-                NumBootstraps=50,Method="percentile",RandomState=19,NJobs=1);
+                NumBootstraps=50,Method="percentile",Seed=19,NJobs=1);
             reference=fit(template,X);
             testCase.verifyEqual(result.Loadings.Original,reference.XLoadings,AbsTol=1e-13);
             testCase.verifyEqual(result.Scores.Original,reference.XScores,AbsTol=1e-13);
@@ -21,7 +21,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function caseDrawsUseIndependentMrgSubstreamsWithoutChangingRng(testCase)
             [X,~]=data();before=rng;
             result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
-                Method="percentile",RandomState=31,NJobs=1);
+                Method="percentile",Seed=31,NJobs=1);
             stream=RandStream('mrg32k3a','Seed',31);stream.Substream=7;
             expected=randi(stream,size(X,1),size(X,1),1);
             testCase.verifyEqual(result.ResampleIndices{7},expected);
@@ -30,7 +30,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function pcaPercentilesMatchIndependentInterpolation(testCase)
             [X,~]=data();
             result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=60, ...
-                Method="percentile",Confidence=.9,KeepBootstraps=true,RandomState=19,NJobs=1);
+                Method="percentile",Confidence=.9,KeepBootstraps=true,Seed=19,NJobs=1);
             values=reshape(result.Loadings.Bootstraps(2,1,:),[],1);
             testCase.verifyEqual(result.Loadings.Lower(2,1),independentQuantile(values,.05),AbsTol=1e-12);
             testCase.verifyEqual(result.Loadings.Upper(2,1),independentQuantile(values,.95),AbsTol=1e-12);
@@ -39,7 +39,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function basicIntervalsReflectEmpiricalQuantiles(testCase)
             [X,~]=data();
             result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=60, ...
-                Method="basic",Confidence=.9,KeepBootstraps=true,RandomState=19,NJobs=1);
+                Method="basic",Confidence=.9,KeepBootstraps=true,Seed=19,NJobs=1);
             values=reshape(result.Loadings.Bootstraps(2,1,:),[],1);theta=result.Loadings.Original(2,1);
             testCase.verifyEqual(result.Loadings.Lower(2,1),2*theta-independentQuantile(values,.95),AbsTol=1e-12);
             testCase.verifyEqual(result.Loadings.Upper(2,1),2*theta-independentQuantile(values,.05),AbsTol=1e-12);
@@ -47,7 +47,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function bcaMatchesIndependentTextbookFormula(testCase)
             [X,~]=data();
             result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=60, ...
-                Method="bca",Confidence=.9,KeepBootstraps=true,RandomState=19,NJobs=1);
+                Method="bca",Confidence=.9,KeepBootstraps=true,Seed=19,NJobs=1);
             block=result.Loadings;values=reshape(block.Bootstraps(2,1,:),[],1);
             jack=reshape(block.JackknifeEstimates(2,1,:),[],1);
             expected=independentBca(block.Original(2,1),values,jack,.1);
@@ -59,7 +59,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function disabledJackknifeReportsBcFallback(testCase)
             [X,~]=data();
             result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
-                Method="bca",Jackknife="off",RandomState=19,NJobs=1);
+                Method="bca",Jackknife="off",Seed=19,NJobs=1);
             testCase.verifyEqual(result.RequestedMethod,"bca");
             testCase.verifyEqual(result.Method,"bc");
             testCase.verifyFalse(result.Jackknife.Used);
@@ -68,7 +68,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function degenerateJackknifeAndGlobalScoresAreLabelledHonestly(testCase)
             t=(-8:9).';X=[t zeros(size(t)) zeros(size(t))];
             result=patworks.modelSelection.bootstrapPCA(1,X,NumBootstraps=50, ...
-                Method="bca",KeepBootstraps=true,RandomState=3,NJobs=1);
+                Method="bca",KeepBootstraps=true,Seed=3,NJobs=1);
             testCase.verifyTrue(all(result.Loadings.DegenerateJackknife,'all'));
             testCase.verifyEqual(result.Loadings.Acceleration,zeros(3,1));
             testCase.verifyEqual(result.Loadings.Lower,result.Loadings.Original,AbsTol=1e-12);
@@ -78,7 +78,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function groupsRemainWholeAndJackknifeDeletesGroups(testCase)
             [X,~]=data();groups=repelem(["A";"B";"C";"D";"E";"F"],3);
             result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
-                Resample="groups",Groups=groups,Method="bca",RandomState=7,NJobs=1);
+                Resample="groups",Groups=groups,Method="bca",Seed=7,NJobs=1);
             testCase.verifyTrue(all(cellfun(@(i)wholeGroups(i,groups),result.ResampleIndices)));
             testCase.verifyEqual(result.Jackknife.NumFits,6);
             testCase.verifyEqual(result.NumGroups,6);
@@ -86,7 +86,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function inBagScoreCountsRetainOriginalRowsAndMultiplicity(testCase)
             [X,~]=data();
             result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
-                Method="percentile",KeepBootstraps=true,RandomState=8,NJobs=1);
+                Method="percentile",KeepBootstraps=true,Seed=8,NJobs=1);
             expected=accumarray(vertcat(result.ResampleIndices{result.Diagnostics.Success}),1,[size(X,1) 1]);
             testCase.verifyEqual(result.Scores.ValidCounts(:,1),expected);
             testCase.verifyEqual(result.Scores.SampleIndices,(1:size(X,1)).');
@@ -96,7 +96,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
             [X,Y]=data();template=patworks.Pipeline({patworks.preprocessing.StandardScaler(), ...
                 patworks.regression.PLS(NumComponents=2,Scale=false)});
             [result,reference]=patworks.modelSelection.bootstrapPLS(template,X,Y, ...
-                NumBootstraps=50,Method="percentile",KeepBootstraps=true,RandomState=12,NJobs=1);
+                NumBootstraps=50,Method="percentile",KeepBootstraps=true,Seed=12,NJobs=1);
             rows=result.ResampleIndices{1};independent=fit(template,X(rows,:),Y(rows,:));
             testCase.verifyEqual(result.RegressionCoefficients.Bootstraps(:,:,1), ...
                 independent.Steps{end}.Coef.',AbsTol=1e-12);
@@ -105,12 +105,12 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function tensorSampleMetadataPreservesDimensionsAndDrawOrder(testCase)
             [X,Y]=data();n=size(X,1);tensor=reshape(1:n*6,n,2,3)/1000;
             prefix=patworks.adaptation.MetadataFunctionTransformer( ...
-                Func=@tensorAdjusted,Metadata="Tensor");
+                Func=@tensorAdjusted,MetadataFields="Tensor");
             template=patworks.Pipeline({prefix, ...
                 patworks.regression.PLS(NumComponents=2,Scale=false)});
             [result,reference]=patworks.modelSelection.bootstrapPLS(template,X,Y, ...
                 NumBootstraps=50,Method="bca",Quantities="reg",KeepBootstraps=true, ...
-                SampleMetadata=struct('Tensor',tensor),RandomState=12,NJobs=1);
+                SampleMetadata=struct('Tensor',tensor),Seed=12,NJobs=1);
             full=fit(template,X,Y,Metadata=struct('Tensor',tensor));
             rows=result.ResampleIndices{7};
             draw=fit(template,X(rows,:),Y(rows,:),Metadata=struct('Tensor',tensor(rows,:,:)));
@@ -124,9 +124,9 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function plsRegressionAndVipAreInvariantToComponentAlignment(testCase)
             [X,Y]=data();template=patworks.regression.PLS(NumComponents=2,Scale=false);
             plain=patworks.modelSelection.bootstrapPLS(template,X,Y,NumBootstraps=50, ...
-                Method="percentile",Alignment="none",KeepBootstraps=true,RandomState=9,NJobs=1);
+                Method="percentile",Alignment="none",KeepBootstraps=true,Seed=9,NJobs=1);
             aligned=patworks.modelSelection.bootstrapPLS(template,X,Y,NumBootstraps=50, ...
-                Method="percentile",Alignment="procrustes",KeepBootstraps=true,RandomState=9,NJobs=1);
+                Method="percentile",Alignment="procrustes",KeepBootstraps=true,Seed=9,NJobs=1);
             testCase.verifyEqual(aligned.RegressionCoefficients.Bootstraps,plain.RegressionCoefficients.Bootstraps);
             testCase.verifyEqual(aligned.VIP.Bootstraps,plain.VIP.Bootstraps);
             reference=template.fit(X,Y);
@@ -135,7 +135,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function correlationAlignmentHasNonnegativeMatchedCorrelations(testCase)
             [X,~]=data();
             result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
-                Method="percentile",ExtraComponents=1,Alignment="correlation",RandomState=13,NJobs=1);
+                Method="percentile",ExtraComponents=1,Alignment="correlation",Seed=13,NJobs=1);
             correlations=result.Diagnostics.CorrelationsAfter(result.Diagnostics.Success,:);
             testCase.verifyGreaterThanOrEqual(min(correlations,[],'all'),-1e-12);
             testCase.verifyEqual(size(result.Loadings.Original),[size(X,2) 2]);
@@ -144,7 +144,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
             [X,~]=data();
             result=patworks.modelSelection.bootstrapPCA(2,X,NumBootstraps=50, ...
                 Method="percentile",Alignment="procrustes",ProcrustesMode="both", ...
-                AllowReflection=false,RandomState=13,NJobs=1);
+                AllowReflection=false,Seed=13,NJobs=1);
             ok=result.Diagnostics.Success;
             testCase.verifyLessThanOrEqual(result.Diagnostics.AlignmentObjectiveAfter(ok), ...
                 result.Diagnostics.AlignmentObjectiveBefore(ok)+1e-12);
@@ -153,7 +153,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function rankDeficientReplicatesAreRecordedAndNotRethrown(testCase)
             X=[zeros(4,3);ones(4,3)];groups=repelem(["a";"b"],4);
             result=patworks.modelSelection.bootstrapPCA(1,X,NumBootstraps=50, ...
-                Method="percentile",Resample="groups",Groups=groups,RandomState=3,NJobs=1);
+                Method="percentile",Resample="groups",Groups=groups,Seed=3,NJobs=1);
             testCase.verifyGreaterThan(result.NumFailed,0);
             testCase.verifyGreaterThan(result.NumValid,0);
             testCase.verifyEqual(result.NumValid+result.NumFailed,50);
@@ -172,7 +172,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
                 'discarded',"drop",6},PrefixFeatureNames=false);
             template=patworks.Pipeline({prefix,patworks.decomposition.PCA(NumComponents=2)});
             result=patworks.modelSelection.bootstrapPCA(template,X,NumBootstraps=50, ...
-                Method="percentile",RandomState=19,NJobs=1);
+                Method="percentile",Seed=19,NJobs=1);
             reference=fit(patworks.decomposition.PCA(NumComponents=2),X(:,1:5));
             testCase.verifyEqual(result.Loadings.Original,reference.XLoadings,AbsTol=1e-12);
             testCase.verifyEqual(result.NumValid,50);
@@ -225,7 +225,7 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function plotsUseTab10AndReturnNativeHandles(testCase)
             [X,Y]=data();
             result=patworks.modelSelection.bootstrapPLS(2,X,Y,NumBootstraps=50, ...
-                Method="percentile",RandomState=3,NJobs=1);
+                Method="percentile",Seed=3,NJobs=1);
             h=patworks.plotting.plotBootstrapCI(result,"vip",Visible="off");
             testCase.addTeardown(@()close(h.Figure));
             map=patworks.plotting.internal.colorMap('tab10');
@@ -248,10 +248,10 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function parforReplicatesAndIntervalsMatchSerial(testCase)
             requirePool(testCase);[X,Y]=data();
             serial=patworks.modelSelection.bootstrapPLS(2,X,Y,NumBootstraps=50, ...
-                Method="bca",KeepBootstraps=true,RandomState=17,NJobs=1);
+                Method="bca",KeepBootstraps=true,Seed=17,NJobs=1);
             before=rng;
             parallel=testCase.verifyWarningFree(@()patworks.modelSelection.bootstrapPLS(2,X,Y, ...
-                NumBootstraps=50,Method="bca",KeepBootstraps=true,RandomState=17,NJobs=6));
+                NumBootstraps=50,Method="bca",KeepBootstraps=true,Seed=17,NJobs=6));
             testCase.verifyEqual(rng,before);
             testCase.verifyEqual(parallel.ResampleIndices,serial.ResampleIndices);
             testCase.verifyEqual(parallel.RegressionCoefficients.Bootstraps,serial.RegressionCoefficients.Bootstraps,AbsTol=1e-12);

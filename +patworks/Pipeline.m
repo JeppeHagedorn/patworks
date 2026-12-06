@@ -408,7 +408,9 @@ end
 function width = responseWidth(step)
     % Response count of a fitted final model (NaN when it does not say)
     width = NaN;
-    if isprop(step, 'NumTargets')
+    if isprop(step, 'NumResponses')
+        width = double(step.NumResponses);
+    elseif isprop(step, 'NumTargets')   % estimators written for 0.18
         width = double(step.NumTargets);
     elseif isa(step, 'patworks.regression.CLS') || isa(step, 'patworks.regression.PACLS')
         width = double(step.NumComponents);

@@ -92,5 +92,5 @@ function options = chemotoolsPositions(className, options)
             options.(field) = nearest;
         end
     end
-    options.Units = "index";
+    options.PositionUnits = "index";
 end

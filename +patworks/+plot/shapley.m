@@ -51,7 +51,7 @@ function h = shapley(result, data, options)
     %       edges = round(linspace(0, cal.NumVariables, 21));   % 20 windows
     %       groups = arrayfun(@(k) edges(k)+1:edges(k+1), 1:20, UniformOutput=false);
     %       R = patworks.explain.permutationShapley(model, test.X(1:4,:), ...
-    %           cal.X(1:12,:), Groups=groups, NumPermutations=16);
+    %           cal.X(1:12,:), VariableGroups=groups, NumPermutations=16);
     %       patworks.plot.shapley(R, test.rows(1:4));
     %       patworks.plot.shapley(R, test.rows(1:4), View="sample", Sample=2);
     %
@@ -71,8 +71,9 @@ function h = shapley(result, data, options)
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     e = readExplanation(result);
     g = numel(e.Groups);
     d = [];

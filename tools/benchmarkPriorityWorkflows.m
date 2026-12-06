@@ -25,9 +25,9 @@ function report=benchmarkPriorityWorkflows()
         boundaries=round(linspace(1,p+1,11)); groups=cell(10,1);
         for group=1:10, groups{group}=boundaries(group):boundaries(group+1)-1; end
         pfi=@() patworks.explain.permutationImportance(model,X,y, ...
-            Groups=groups,NumRepeats=2,MaxEvaluations=n*21,Seed=70);
+            VariableGroups=groups,NumRepeats=2,MaxEvaluations=n*21,Seed=70);
         shapley=@() patworks.explain.permutationShapley(model,X(1:2,:),Xtrain(1:8,:), ...
-            Groups=groups,NumPermutations=4,MaxEvaluations=586,Seed=71);
+            VariableGroups=groups,NumPermutations=4,MaxEvaluations=586,Seed=71);
         importance=pfi(); explanation=shapley();
         accounting=max(abs(explanation.BaseValue+sum(explanation.Values,2)-explanation.Prediction));
         assert(importance.Work.PredictionRows==n*21 && explanation.Work.PredictionRows==586, ...

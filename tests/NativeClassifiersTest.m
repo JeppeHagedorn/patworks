@@ -10,7 +10,7 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
     methods (Test)
         function svmLinearSolutionHasAnalyticalWeightAndZeroGap(testCase)
             model=patworks.classification.SVMDA(Kernel="linear", ...
-                Standardize=false,BoxConstraint=10,Tolerance=1e-7,NJobs=1);
+                Scale=false,BoxConstraint=10,Tolerance=1e-7,NJobs=1);
             fitted=model.fit([-2;-1;1;2],[1;1;2;2]);
             testCase.verifyEqual(fitted.PairwiseWeights,-1,AbsTol=1e-7);
             testCase.verifyEqual(fitted.PairwiseIntercept,0,AbsTol=1e-7);
@@ -22,9 +22,9 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
         end
         function linearSvmUsesTrainingCenterWithoutInterceptCancellation(testCase)
             X=[-1;1];y=[1;2];queries=[-.5;-1/1024;0;1/1024;.5];offset=1e12;
-            first=patworks.classification.SVMDA(Standardize=true, ...
+            first=patworks.classification.SVMDA(Scale=true, ...
                 BoxConstraint=.1,Tolerance=1e-7,NJobs=1).fit(X,y);
-            shifted=patworks.classification.SVMDA(Standardize=true, ...
+            shifted=patworks.classification.SVMDA(Scale=true, ...
                 BoxConstraint=.1,Tolerance=1e-7,NJobs=1).fit(offset+X,y);
             expected=first.diagnostics(queries);actual=shifted.diagnostics(offset+queries);
             testCase.verifyEqual(actual.PairwiseMargins,expected.PairwiseMargins,AbsTol=1e-14);
@@ -33,7 +33,7 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
         end
         function svmTinyBoxConstraintStillSolvesBoundedDual(testCase)
             cost=1e-12;
-            model=patworks.classification.SVMDA(Standardize=false, ...
+            model=patworks.classification.SVMDA(Scale=false, ...
                 BoxConstraint=cost,Tolerance=1e-7,NJobs=1).fit([-1;1],["a";"b"]);
             testCase.verifyEqual(model.PairwiseWeights,-2*cost,RelTol=1e-10);
             testCase.verifyEqual(model.BinaryModels{1}.Alpha,[cost;cost],RelTol=1e-10);
@@ -41,7 +41,7 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
             testCase.verifyLessThan(model.Convergence{1}.DualityGap,1e-22);
         end
         function svmUnequalClassBoundsRetainSmallFreeMultipliers(testCase)
-            model=patworks.classification.SVMDA(Standardize=false, ...
+            model=patworks.classification.SVMDA(Scale=false, ...
                 ClassWeights=[1e12 1],Tolerance=1e-7,NJobs=1).fit([-2;-1;1],["a";"a";"b"]);
             testCase.verifyEqual(model.PairwiseWeights,-1,AbsTol=1e-7);
             testCase.verifyEqual(model.PairwiseIntercept,0,AbsTol=1e-7);
@@ -52,9 +52,9 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
         function svmRbfIsInvariantToLargeCommonTranslation(testCase)
             X=[0;1;2;3];y=["a";"a";"b";"b"];
             first=patworks.classification.SVMDA(Kernel="rbf", ...
-                Standardize=false,BoxConstraint=10,Tolerance=1e-7,NJobs=1).fit(X,y);
+                Scale=false,BoxConstraint=10,Tolerance=1e-7,NJobs=1).fit(X,y);
             shifted=patworks.classification.SVMDA(Kernel="rbf", ...
-                Standardize=false,BoxConstraint=10,Tolerance=1e-7,NJobs=1).fit(1e9+X,y);
+                Scale=false,BoxConstraint=10,Tolerance=1e-7,NJobs=1).fit(1e9+X,y);
             testCase.verifyEqual(shifted.predict(1e9+X),first.predict(X));
             testCase.verifyEqual(shifted.decisionFunction(1e9+X),first.decisionFunction(X),AbsTol=1e-8);
         end
@@ -80,25 +80,25 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
             rows=(1:600).';
             X=[sin(rows/7) cos(rows/11) mod(rows,13)/13];
             y=1+(X(:,1)>0);
-            model=patworks.classification.SVMDA(Kernel="rbf",Standardize=false, ...
+            model=patworks.classification.SVMDA(Kernel="rbf",Scale=false, ...
                 MaxIterations=50,NJobs=1).fit(X,y);
             used=X(round(linspace(1,600,500)),:);
             testCase.verifyEqual(model.FittedKernelScale, ...
                 median(pairDistances(used))/sqrt(2),RelTol=1e-10);
-            constant=patworks.classification.SVMDA(Kernel="rbf",Standardize=false, ...
+            constant=patworks.classification.SVMDA(Kernel="rbf",Scale=false, ...
                 NJobs=1).fit(ones(4,2),[1;1;2;2]);
             testCase.verifyEqual(constant.FittedKernelScale,1);
         end
         function svmRbfSeparatesNonlinearExclusiveOr(testCase)
             X=[-1 -1;-1 1;1 -1;1 1]; y=["same";"different";"different";"same"];
             model=patworks.classification.SVMDA(Kernel="rbf", ...
-                Standardize=false,KernelScale=1,BoxConstraint=10, ...
+                Scale=false,KernelScale=1,BoxConstraint=10, ...
                 Tolerance=1e-7,NJobs=1).fit(X,y);
             testCase.verifyEqual(model.predict(X),y);
             testCase.verifyTrue(model.Converged);
         end
         function svmDuplicateOppositeLabelsUseEndpointUpdates(testCase)
-            model=patworks.classification.SVMDA(Standardize=false, ...
+            model=patworks.classification.SVMDA(Scale=false, ...
                 Tolerance=1e-7,NJobs=1).fit(zeros(6,2),[1;1;1;2;2;2]);
             report=model.diagnostics(zeros(2,2));
             testCase.verifyTrue(all(isfinite(report.Scores),'all'));
@@ -189,7 +189,7 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
             X=(-3:3).'*[1 2 3 4];
             model=patworks.classification.SIMCA(NumComponents=2,NJobs=1).fit(X,repmat("known",7,1));
             report=model.diagnostics([0 0 0 0;0 0 0 10]);
-            testCase.verifyEqual(model.ComponentsFitted,1);
+            testCase.verifyEqual(model.NumComponentsFitted,1);
             testCase.verifyTrue(report.Membership(1));
             testCase.verifyFalse(report.Membership(2));
         end

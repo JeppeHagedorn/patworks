@@ -44,8 +44,9 @@ function h = regions(selector, data, options)
         options.Title (1,1) string = "Selected regions"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data, options.Axis);
     p = d.NumVariables;
     [mask, source] = supportOf(selector, p);

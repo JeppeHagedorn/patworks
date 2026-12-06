@@ -217,7 +217,7 @@ function result = model(settings)
 end
 
 function result = noisyModel(settings)
-    result = patworks.Pipeline({patworks.augmentation.AddNoise(Scale=.01,RandomState=41), ...
+    result = patworks.Pipeline({patworks.augmentation.AddNoise(Scale=.01,Seed=41), ...
         patworks.regression.PLS(NumComponents=settings.Components)});
 end
 
@@ -234,6 +234,6 @@ function pref = makeHeavyTailPrefix(kind)
         case "airpls"
             pref = patworks.preprocessing.AirPLS(Lambda=1e3, MaxIterations=8, NJobs=1);
         case "vsn"
-            pref = patworks.preprocessing.VSN(NumIterations=12, RandomState=7, NJobs=1);
+            pref = patworks.preprocessing.VSN(NumIterations=12, Seed=7, NJobs=1);
     end
 end

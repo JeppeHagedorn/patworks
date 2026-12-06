@@ -65,8 +65,8 @@ classdef PlottingDiagnosticsTest < matlab.unittest.TestCase
 
         function selectsNegativeTargetIndicesForCompatibleSourceClasses(testCase)
             residual = [-1 3;0 1;2 -2;1 4];
-            qq = patworks.plotting.QQPlot(residual,TargetIndex=-1);
-            distribution = patworks.plotting.ResidualDistributionPlot(residual,TargetIndex=-1);
+            qq = patworks.plotting.QQPlot(residual,Response=-1);
+            distribution = patworks.plotting.ResidualDistributionPlot(residual,Response=-1);
 
             qqData = qq.getData();
 

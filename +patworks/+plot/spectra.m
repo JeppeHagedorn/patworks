@@ -34,8 +34,9 @@ function h = spectra(data, options)
         options.Title (1,1) string = "Spectra"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data, options.Axis);
     spec = patworks.plot.internal.colorSpec(d, options.ColorBy);
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "spectral", options.Visible);

@@ -283,7 +283,7 @@ def build_fixture() -> dict[str, Any]:
     add(
         "whittaker_sparse", WhittakerSmooth, "patworks.preprocessing.WhittakerFilter",
         {"lam": 237.0, "solver_type": "sparse"},
-        {"Lambda": 237.0, "SolverType": "sparse"},
+        {"Lambda": 237.0, "Solver": "sparse"},
     )
     add(
         "whittaker_weighted", WhittakerSmooth, "patworks.preprocessing.WhittakerFilter",
@@ -293,12 +293,12 @@ def build_fixture() -> dict[str, Any]:
     add(
         "airpls_sparse", AirPls, "patworks.preprocessing.AirPLS",
         {"lam": 73.0, "solver_type": "sparse"},
-        {"Lambda": 73.0, "SolverType": "sparse"},
+        {"Lambda": 73.0, "Solver": "sparse"},
     )
     add(
         "airpls_iteration_cap", AirPls, "patworks.preprocessing.AirPLS",
         {"lam": 137.0, "nr_iterations": 7, "max_iter_after_warmstart": 2},
-        {"Lambda": 137.0, "MaxIterations": 7, "MaxIterAfterWarmstart": 2},
+        {"Lambda": 137.0, "MaxIterations": 7, "MaxIterationsAfterWarmStart": 2},
     )
 
     constant_class = "patworks.preprocessing.ConstantBaseline"

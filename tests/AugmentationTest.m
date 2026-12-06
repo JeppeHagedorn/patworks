@@ -21,7 +21,7 @@ classdef AugmentationTest < matlab.unittest.TestCase
     methods (Test)
         function seededAugmentersAreReproducibleAndShapePreserving(testCase,augmenter)
             X = 5+sin((1:40)/4)+(1:6)'/10;
-            options = [augmenter{2},{'RandomState',2300}];
+            options = [augmenter{2},{'Seed',2300}];
             first = fitTransform(augmenter{1}(options{:}),X);
             second = fitTransform(augmenter{1}(options{:}),X);
             other = fitTransform(augmenter{1}(options{1:end-1},2301),X);
@@ -33,12 +33,12 @@ classdef AugmentationTest < matlab.unittest.TestCase
 
         function baselineAndScaleDrawWithinTheirDocumentedRanges(testCase)
             X = repmat(1:50,400,1);
-            shifted = fitTransform(patworks.augmentation.BaselineShift(Scale=0.5,RandomState=3),X);
+            shifted = fitTransform(patworks.augmentation.BaselineShift(Scale=0.5,Seed=3),X);
             offsets = shifted-X;
             testCase.verifyEqual(max(offsets,[],2)-min(offsets,[],2),zeros(400,1),AbsTol=1e-12);
             testCase.verifyGreaterThanOrEqual(min(offsets(:,1)),0);
             testCase.verifyLessThan(max(offsets(:,1)),0.5);
-            scaled = fitTransform(patworks.augmentation.SpectrumScale(Scale=0.1,RandomState=3),X);
+            scaled = fitTransform(patworks.augmentation.SpectrumScale(Scale=0.1,Seed=3),X);
             ratios = scaled(:,1)./X(:,1);
             testCase.verifyGreaterThanOrEqual(min(ratios),0.9);
             testCase.verifyLessThan(max(ratios),1.1);
@@ -46,20 +46,20 @@ classdef AugmentationTest < matlab.unittest.TestCase
 
         function gaussianNoiseHasTheRequestedSpread(testCase)
             X = zeros(200,500);
-            noisy = fitTransform(patworks.augmentation.AddNoise(Scale=0.3,RandomState=8),X);
+            noisy = fitTransform(patworks.augmentation.AddNoise(Scale=0.3,Seed=8),X);
             testCase.verifyEqual(mean(noisy,'all'),0,AbsTol=5*0.3/sqrt(numel(X)));
             testCase.verifyEqual(std(noisy,0,'all'),0.3,RelTol=0.01);
         end
 
         function fittingDoesNotDrawRandomValues(testCase)
-            template = patworks.augmentation.AddNoise(Scale=0.2,RandomState=2300);
+            template = patworks.augmentation.AddNoise(Scale=0.2,Seed=2300);
             initial = patworks.augmentation.internal.RandomState(2300);
             fitted = fit(template,ones(2,5));
             testCase.verifyEqual(fitted.getRandomState(),initial.getState());
         end
 
         function integerSeedRefittingRestartsTheStream(testCase)
-            template = patworks.augmentation.AddNoise(Scale=0.2,RandomState=2300);
+            template = patworks.augmentation.AddNoise(Scale=0.2,Seed=2300);
             [first,fitted] = fitTransform(template,ones(2,5));
             fitted.transform(ones(3,5));
             refitted = fit(fitted,ones(2,5));
@@ -71,7 +71,7 @@ classdef AugmentationTest < matlab.unittest.TestCase
             shared = patworks.augmentation.internal.RandomState(1);
             shared.normal(0,1,[1 3]);
             before = shared.getState();
-            template = patworks.augmentation.BaselineShift(Scale=1,RandomState=shared);
+            template = patworks.augmentation.BaselineShift(Scale=1,Seed=shared);
             fitted = fit(template,ones(2,5));
             testCase.verifyEqual(fitted.getRandomState(),before);
             fitted.transform(ones(2,5));
@@ -79,7 +79,7 @@ classdef AugmentationTest < matlab.unittest.TestCase
         end
 
         function fittedValueCopiesShareTheAdvancingStream(testCase)
-            template = patworks.augmentation.BaselineShift(Scale=1,RandomState=1);
+            template = patworks.augmentation.BaselineShift(Scale=1,Seed=1);
             fitted = fit(template,ones(2,5));
             copied = fitted;
             copied.transform(ones(2,5));
@@ -115,7 +115,7 @@ classdef AugmentationTest < matlab.unittest.TestCase
         function zeroFractionalShiftIsIdentity(testCase,fractionalBoundary)
             % A zero shift pads nothing, whatever the padding mode.
             template = patworks.augmentation.FractionalShift( ...
-                PaddingMode=fractionalBoundary.mode,PadValue=30,RandomState=1);
+                PaddingMode=fractionalBoundary.mode,PadValue=30,Seed=1);
             actual = fitTransform(template,1:9);
             testCase.verifyEqual(actual,1:9,AbsTol=1e-12);
         end
@@ -123,19 +123,19 @@ classdef AugmentationTest < matlab.unittest.TestCase
         function indexConstantModeKeepsGenuineZeros(testCase)
             % Shift=0: nothing is vacated, so zeros inside the spectrum stay.
             template = patworks.augmentation.IndexShift( ...
-                PaddingMode="constant",PadValue=7,RandomState=1);
+                PaddingMode="constant",PadValue=7,Seed=1);
             actual = fitTransform(template,[0,1,1e-12,-1e-12,2,0]);
             testCase.verifyEqual(actual,[0,1,1e-12,-1e-12,2,0]);
         end
 
         function indexMirrorZeroShiftIsIdentity(testCase)
-            template = patworks.augmentation.IndexShift(PaddingMode="mirror",RandomState=42);
+            template = patworks.augmentation.IndexShift(PaddingMode="mirror",Seed=42);
             actual = fitTransform(template,[1 2 3 4 5;6 7 8 9 10]);
             testCase.verifyEqual(actual,[1 2 3 4 5;6 7 8 9 10]);
         end
 
         function zeroGaussianWidthIsIdentity(testCase)
-            template = patworks.augmentation.GaussianBroadening(Sigma=0,RandomState=42);
+            template = patworks.augmentation.GaussianBroadening(Sigma=0,Seed=42);
             fitted = fit(template,ones(2,5));
             expected = patworks.augmentation.internal.RandomState(42);
             expected.uniform(0,0);
@@ -146,14 +146,14 @@ classdef AugmentationTest < matlab.unittest.TestCase
         end
 
         function zeroGaussianTruncationIsIdentityWithAdvancingDraws(testCase)
-            template = patworks.augmentation.GaussianBroadening(Truncate=0,RandomState=42);
+            template = patworks.augmentation.GaussianBroadening(Truncate=0,Seed=42);
             actual = fitTransform(template,[1 3 2 5;4 6 2 1]);
             testCase.verifyEqual(actual,[1 3 2 5;4 6 2 1],AbsTol=1e-14);
         end
 
         function poissonRejectsNegativeInputBeforeDrawing(testCase)
             fitted = fit(patworks.augmentation.AddNoise( ...
-                Distribution="poisson",RandomState=42),ones(1,3));
+                Distribution="poisson",Seed=42),ones(1,3));
             before = fitted.getRandomState();
             testCase.verifyError(@() fitted.transform([1 -1 3]), ...
                 'MATLAB:validators:mustBeNonnegative');
@@ -161,8 +161,8 @@ classdef AugmentationTest < matlab.unittest.TestCase
         end
 
         function pipelineDrawsEachTrainingAugmentationOnce(testCase)
-            first = patworks.augmentation.BaselineShift(Scale=0.2,RandomState=1);
-            second = patworks.augmentation.SpectrumScale(Scale=0.1,RandomState=2);
+            first = patworks.augmentation.BaselineShift(Scale=0.2,Seed=1);
+            second = patworks.augmentation.SpectrumScale(Scale=0.1,Seed=2);
             pipeline = patworks.Pipeline({first,second});
             Xtrain = reshape(1:12,3,4);
             Xtest = reshape(1:8,2,4);
@@ -176,7 +176,7 @@ classdef AugmentationTest < matlab.unittest.TestCase
         end
 
         function rejectsAnUnrecognizedRandomStreamType(testCase)
-            testCase.verifyError(@() patworks.augmentation.AddNoise(RandomState="seed"), ...
+            testCase.verifyError(@() patworks.augmentation.AddNoise(Seed="seed"), ...
                 'patworks:augmentation:InvalidRandomState');
         end
     end

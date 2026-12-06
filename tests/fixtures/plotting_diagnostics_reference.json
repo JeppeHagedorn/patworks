@@ -768,7 +768,7 @@
           "negativeInfIndices": []
         }
       ],
-      "optionsJson": "{\"TargetIndex\": 2}",
+      "optionsJson": "{\"Response\": 2}",
       "renderOptionsJson": "{}",
       "data": {
         "X": {
@@ -1500,7 +1500,7 @@
           "negativeInfIndices": []
         }
       ],
-      "optionsJson": "{\"TargetIndex\": 2}",
+      "optionsJson": "{\"Response\": 2}",
       "renderOptionsJson": "{}",
       "data": {
         "X": {
@@ -2212,7 +2212,7 @@
           "negativeInfIndices": []
         }
       ],
-      "optionsJson": "{\"TargetIndex\": 2}",
+      "optionsJson": "{\"Response\": 2}",
       "renderOptionsJson": "{}",
       "data": {
         "X": {
@@ -7103,7 +7103,7 @@
           "negativeInfIndices": []
         }
       ],
-      "optionsJson": "{\"TargetIndex\": 2}",
+      "optionsJson": "{\"Response\": 2}",
       "renderOptionsJson": "{}",
       "data": {
         "Edges": {
@@ -7653,7 +7653,7 @@
           "negativeInfIndices": []
         }
       ],
-      "optionsJson": "{\"TargetIndex\": -1}",
+      "optionsJson": "{\"Response\": -1}",
       "renderOptionsJson": "{}",
       "data": {
         "Edges": {

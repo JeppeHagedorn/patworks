@@ -152,4 +152,14 @@ classdef (Abstract) ModelResiduals
         obj = fitResidualsCore(obj, X, y)
         values = computeResidualsCore(obj, X, y)
     end
+
+    properties (Dependent)
+        Limit
+    end
+
+    methods
+        function value = get.Limit(obj)
+            value = obj.CriticalValue;
+        end
+    end
 end

@@ -44,6 +44,7 @@ classdef PLSDA < patworks.regression.PLS
     %       Scale=true for variables in different units (the default up to
     %       0.18).
     %       Guide: docs/MODELS.md (classification).
+    %       Copy= is deprecated (it never had an effect) and warns once per session.
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -66,12 +67,15 @@ classdef PLSDA < patworks.regression.PLS
                 options.NumComponents (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 2
                 options.Scale (1,1) {mustBeA(options.Scale,'logical')} = false
                 options.Algorithm (1,1) {mustBeNumeric,mustBeReal,mustBeMember(options.Algorithm,[1 2])} = 1
-                options.Copy (1,1) {mustBeA(options.Copy,'logical')} = true
+                options.Copy (1,1) {mustBeA(options.Copy,'logical')}   % deprecated: no effect
                 options.DType {mustBeTextScalar,mustBeMember(options.DType,["double","single"])} = "double"
             end
             obj@patworks.regression.PLS( ...
                 NumComponents=options.NumComponents, Scale=options.Scale, ...
-                Algorithm=options.Algorithm, Copy=options.Copy, DType=options.DType);
+                Algorithm=options.Algorithm, DType=options.DType);
+            if isfield(options, 'Copy')
+                patworks.internal.deprecationWarning("patworks.classification.PLSDA", "Copy", "no option (it has no effect)");
+            end
         end
 
         function T = transform(obj, X, y, options)

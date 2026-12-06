@@ -31,8 +31,8 @@ for k = 1:numWindows
     names(k) = sprintf("%.0f-%.0f nm", cal.Axis(windows{k}(1)), cal.Axis(windows{k}(end)));
 end
 %[text] `permutationShapley` is *interventional*: to switch a window off it replaces it with the same window from the background beers (here the 40 calibration beers), keeping the rest of the query spectrum. The base value is then the mean prediction over the background, which for a PLS model is the mean calibration extract. The 20 test beers are explained.
-shap = patworks.explain.permutationShapley(model, test.X, cal.X, Groups=windows, ...
-    GroupNames=names, NumPermutations=8, Seed=11);
+shap = patworks.explain.permutationShapley(model, test.X, cal.X, VariableGroups=windows, ...
+    VariableGroupNames=names, NumPermutations=8, Seed=11);
 shapPlot = patworks.plot.shapley(shap, test);
 %[text] For a linear model the Shapley value has a closed form: window $g$ of beer $i$ gets $\\sum_{j \\in g} b_j (x_{ij} - \\bar{x}_j)$, the coefficients times the beer's deviation from the background mean. Every permutation order gives the same answer, so 8 permutations are as exact as 500. The check below confirms it to rounding error.
 deviation = test.X - mean(cal.X, 1);

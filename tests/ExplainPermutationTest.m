@@ -10,7 +10,7 @@ classdef ExplainPermutationTest < matlab.unittest.TestCase
         function knownLinearAndNullFeatureHaveHandCalculatedLosses(testCase)
             X=[(1:8).',cos((1:8).')]; y=2*X(:,1);
             result=patworks.explain.permutationImportance( ...
-                explaintest.PredictionModel([2;0]),X,y,Metric="mse",NumRepeats=3,Seed=19);
+                explaintest.PredictionModel([2;0]),X,y,Scoring="mse",NumRepeats=3,Seed=19);
             expected=mean((2*reshape(X(result.RowPermutations,1),8,3)-y).^2,1);
             testCase.verifyEqual(result.Importance(1,:),expected,AbsTol=1e-12);
             testCase.verifyEqual(result.Importance(2,:),zeros(1,3));
@@ -20,9 +20,9 @@ classdef ExplainPermutationTest < matlab.unittest.TestCase
         function duplicatePredictorsMoveJointlyWithinDeclaredGroup(testCase)
             X=repmat((1:8).',1,2); y=sum(X,2);
             separate=patworks.explain.permutationImportance(@(X) sum(X,2),X,y, ...
-                Metric="mse",NumRepeats=3,Seed=7);
+                Scoring="mse",NumRepeats=3,Seed=7);
             grouped=patworks.explain.permutationImportance(@(X) sum(X,2),X,y, ...
-                Groups={[1 2]},Metric="mse",NumRepeats=3,Seed=7);
+                VariableGroups={[1 2]},Scoring="mse",NumRepeats=3,Seed=7);
             testCase.verifyEqual(grouped.Importance,4*separate.Importance(1,:),AbsTol=1e-12);
         end
         function rowBlocksConstrainExchangesAndPreserveCallerRNG(testCase)
@@ -36,9 +36,9 @@ classdef ExplainPermutationTest < matlab.unittest.TestCase
         end
         function largerAndSmallerMetricsHaveTheSameDegradationSign(testCase)
             X=(1:8).'; y=X;
-            loss=patworks.explain.permutationImportance(@(X) X,X,y,Metric="mse",NumRepeats=2,Seed=4);
+            loss=patworks.explain.permutationImportance(@(X) X,X,y,Scoring="mse",NumRepeats=2,Seed=4);
             score=patworks.explain.permutationImportance(@(X) X,X,y, ...
-                Metric=@(truth,prediction) -mean((truth-prediction).^2), ...
+                Scoring=@(truth,prediction) -mean((truth-prediction).^2), ...
                 Direction="maximize",NumRepeats=2,Seed=4);
             testCase.verifyEqual(score.Importance,loss.Importance,AbsTol=1e-12);
             testCase.verifyGreaterThan(score.MeanImportance,0);
@@ -53,10 +53,10 @@ classdef ExplainPermutationTest < matlab.unittest.TestCase
         function overlappingGroupsAndUnspecifiedCallbackDirectionAreRejected(testCase)
             X=ones(4,3);
             testCase.verifyError(@() patworks.explain.permutationImportance( ...
-                @(X) X(:,1),X,ones(4,1),Groups={[1 2],[2 3]}), ...
+                @(X) X(:,1),X,ones(4,1),VariableGroups={[1 2],[2 3]}), ...
                 'patworks:explain:Groups');
             testCase.verifyError(@() patworks.explain.permutationImportance( ...
-                @(X) X(:,1),X,ones(4,1),Metric=@(truth,prediction) mean(truth-prediction)), ...
+                @(X) X(:,1),X,ones(4,1),Scoring=@(truth,prediction) mean(truth-prediction)), ...
                 'patworks:explain:Direction');
         end
     end

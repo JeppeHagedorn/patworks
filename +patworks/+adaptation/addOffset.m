@@ -3,7 +3,7 @@ function Y = addOffset(X, offset)
     %   Y = patworks.adaptation.addOffset(X,OFFSET) returns X + OFFSET. OFFSET is
     %   a scalar, a row (one value per variable), a column (one value per
     %   spectrum) or a matrix the size of X. Use it as
-    %   MetadataFunctionTransformer(Func="addOffset",Metadata="offset") to add a
+    %   MetadataFunctionTransformer(Func="addOffset",MetadataFields="offset") to add a
     %   per-call offset inside a pipeline.
     %
     %   Example:

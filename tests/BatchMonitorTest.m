@@ -71,15 +71,15 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
         function calibrationThresholdIsStatedOrderStatistic(testCase)
             monitor=fit(patworks.monitoring.BatchMonitor(NumComponents=1,Confidence=.75),data());
             q=sort(monitor.CalibrationQ); t2=sort(monitor.CalibrationT2);
-            testCase.verifyEqual(monitor.QThreshold,q(ceil(.75*numel(q))));
-            testCase.verifyEqual(monitor.T2Threshold,t2(ceil(.75*numel(t2))));
+            testCase.verifyEqual(monitor.QLimit,q(ceil(.75*numel(q))));
+            testCase.verifyEqual(monitor.T2Limit,t2(ceil(.75*numel(t2))));
             testCase.verifyEqual(monitor.ThresholdMethod,"empirical-calibration");
         end
         function stochasticPrefixesAndUnfittedUseAreRejected(testCase)
             monitor=patworks.monitoring.BatchMonitor();
             testCase.verifyError(@() monitor.compare(data()),'patworks:NotFitted');
             testCase.verifyError(@() patworks.monitoring.BatchMonitor( ...
-                Preprocessing=patworks.augmentation.AddNoise(RandomState=1)), ...
+                Preprocessing=patworks.augmentation.AddNoise(Seed=1)), ...
                 'patworks:monitoring:StochasticPrefix');
         end
         function monitorDoesNotConsumeGlobalRandomness(testCase)

@@ -38,7 +38,7 @@ classdef SelectionTest < matlab.unittest.TestCase
         end
         function rangeEndIsExclusiveAndClipsBounds(testCase)
             step = patworks.preprocessing.RangeSelector(Start=2,End=4);
-            clipped = patworks.preprocessing.RangeSelector(Start=3,End=999,Units="index");
+            clipped = patworks.preprocessing.RangeSelector(Start=3,End=999,PositionUnits="index");
             testCase.verifyEqual(step.fitTransform([1 2 3 4 5]),[2 3],AbsTol=eps);
             testCase.verifyEqual(clipped.fitTransform([1 2 3 4 5]),[3 4 5],AbsTol=eps);
         end

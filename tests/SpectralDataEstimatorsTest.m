@@ -126,7 +126,7 @@ function [actual, expected] = runCase(name)
             noise = patworks.SpectralData(0.02 * sin(0.37 * t * (1:p) + t), Axis=d.Axis, ...
                 AxisUnits=d.AxisUnits);
             template = patworks.regression.SBC(AnalyteSpectrum=exp(-((1:p) - 4).^2 / 4), ...
-                Ridge=1e-2, NJobs=1);
+                Regularization=1e-2, NJobs=1);
             a = template.fit(noise); b = template.fit(noise.X);
             actual = {a.predict(d), a.score(d), a.diagnostics(d).Residuals};
             expected = {b.predict(X), b.score(X, y), b.diagnostics(X, y).Residuals};
@@ -147,7 +147,7 @@ function [actual, expected] = runCase(name)
                 b.diagnostics(X, y, Domain="source").Residuals};
         case "SPORT"
             d = regressionData(); X = d.X; y = d.Y;
-            template = patworks.regression.SPORT({[]}, Components=2);
+            template = patworks.regression.SPORT({[]}, NumComponents=2);
             a = template.fit(d); b = template.fit(X, y);
             actual = {a.predict(d), a.score(d), a.diagnostics(d).Residuals};
             expected = {b.predict(X), b.score(X, y), b.diagnostics(X, y).Residuals};
@@ -176,7 +176,7 @@ function [actual, expected] = runCase(name)
             expected = {b.predict(X), b.score(X, y), b.diagnostics(X, y).Residuals};
         case "ConsistencyRegressor"
             d = regressionData(); X = d.X; y = d.Y;
-            fitted = patworks.regression.ConsistencyRegressor(Ridge=0.001, ...
+            fitted = patworks.regression.ConsistencyRegressor(Regularization=0.001, ...
                 ConsistencyWeight=0).fitPaired(X, X, y);
             actual = {fitted.predict(d)};
             expected = {fitted.predict(X)};
@@ -290,7 +290,7 @@ function [actual, expected] = runCase(name)
         case "MetadataFunctionTransformer"
             d = regressionData(); X = d.X;
             template = patworks.adaptation.MetadataFunctionTransformer( ...
-                Func="addOffset", Metadata="offset", Validate=false);
+                Func="addOffset", MetadataFields="offset", Validate=false);
             offset = struct('offset', 2);
             a = template.fit(d); b = template.fit(X);
             actual = {a.transform(d, Metadata=offset).X};
@@ -300,8 +300,8 @@ function [actual, expected] = runCase(name)
             shape = 1 + 0.8 * exp(-((axis + 0.3) / 0.21).^2) + 0.3 * cos(4 * axis);
             X = (0.8 + 0.05 * (1:8).') * shape;
             d = patworks.SpectralData(X, Axis=axis);
-            template = patworks.preprocessing.VSN(NumParameters=1, Tolerance=1e-7, ...
-                NumCouples=6, NumIterations=24, RandomState=9, NJobs=1);
+            template = patworks.preprocessing.VSN(NumParameters=1, ResidualTolerance=1e-7, ...
+                NumCouples=6, NumIterations=24, Seed=9, NJobs=1);
             actual = {template.fit(d).diagnostics(d)};
             expected = {template.fit(X).diagnostics(X)};
         otherwise

@@ -32,11 +32,12 @@ classdef BatchMonitor
     %
     %   REPORT (struct):
     %       Q, T2                 - per-spectrum distances (standardized units)
-    %       QExceeded, T2Exceeded - per-spectrum flags against QThreshold,
-    %                               T2Threshold
+    %       QExceeded, T2Exceeded - per-spectrum flags against QLimit,
+    %                               T2Limit
     %       PSI, StandardizedMeanShift - one value per (preprocessed) variable
     %       PSIFlag, MeanShiftFlag - batch-level flags
-    %       Samples, ReferenceSamples, DefinedT2, BatchBinCounts, XAxis,
+    %       QLimit, T2Limit (also as QThreshold, T2Threshold), Samples,
+    %       ReferenceSamples, DefinedT2, BatchBinCounts, XAxis,
     %       ThresholdMethod, DistanceUnits, Interpretation, Metadata
     %
     %   Notes:
@@ -44,6 +45,7 @@ classdef BatchMonitor
     %       mean-shift thresholds are descriptive; none is a p-value or a
     %       guaranteed false-alarm rate. PSI depends on the batch size. Nothing
     %       is corrected or updated. Guide: docs/MONITORING.md.
+    %       QThreshold and T2Threshold (properties) are deprecated aliases of QLimit and T2Limit.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -72,8 +74,8 @@ classdef BatchMonitor
         Model = []
         CalibrationQ = []
         CalibrationT2 = []
-        QThreshold = NaN
-        T2Threshold = NaN
+        QLimit = NaN
+        T2Limit = NaN
         DefinedT2 = false
         ThresholdMethod = "empirical-calibration"
         XAxis = []
@@ -144,9 +146,9 @@ classdef BatchMonitor
             count=min([double(obj.NumComponents),n-1,p]);
             obj.Model=fit(patworks.decomposition.PCA(NumComponents=count),Z);
             [obj.CalibrationQ,obj.CalibrationT2,obj.DefinedT2]=distances(obj.Model,Z);
-            obj.QThreshold=orderStatistic(obj.CalibrationQ,obj.Confidence);
-            if obj.DefinedT2, obj.T2Threshold=orderStatistic(obj.CalibrationT2,obj.Confidence);
-            else, obj.T2Threshold=NaN; end
+            obj.QLimit=orderStatistic(obj.CalibrationQ,obj.Confidence);
+            if obj.DefinedT2, obj.T2Limit=orderStatistic(obj.CalibrationT2,obj.Confidence);
+            else, obj.T2Limit=NaN; end
             obj.BinEdges=cell(1,p); obj.ReferenceBinCounts=cell(1,p);
             for feature=1:p
                 values=sort(X(:,feature));
@@ -197,14 +199,45 @@ classdef BatchMonitor
             end
             shift=(mean(X,1)-obj.ReferenceMean)./obj.ReferenceScale;
             result=struct('Samples',n,'ReferenceSamples',obj.NumSamples, ...
-                'Q',q,'T2',t2,'DefinedT2',defined,'QExceeded',q>obj.QThreshold, ...
-                'T2Exceeded',t2>obj.T2Threshold,'QThreshold',obj.QThreshold, ...
-                'T2Threshold',obj.T2Threshold,'ThresholdMethod',obj.ThresholdMethod, ...
+                'Q',q,'T2',t2,'DefinedT2',defined,'QExceeded',q>obj.QLimit, ...
+                'T2Exceeded',t2>obj.T2Limit,'QThreshold',obj.QLimit, ...
+                'T2Threshold',obj.T2Limit,'QLimit',obj.QLimit,'T2Limit',obj.T2Limit, ...
+                'ThresholdMethod',obj.ThresholdMethod, ...
                 'PSI',psi,'BatchBinCounts',{counts},'PSIFlag',any(psi>obj.PSIThreshold), ...
                 'StandardizedMeanShift',shift,'MeanShiftFlag',any(abs(shift)>obj.MeanShiftThreshold), ...
                 'XAxis',obj.XAxis,'Metadata',obj.ModelMetadata, ...
                 'DistanceUnits',"standardized calibration-prefix outputs", ...
                 'Interpretation',"Descriptive calibration-based applicability and shift diagnostics; no p-value or future false-alarm guarantee.");
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        QThreshold % deprecated: use QLimit
+    end
+
+    methods
+        function value = get.QThreshold(obj)
+            value = obj.QLimit;
+        end
+
+        function obj = set.QThreshold(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.QLimit = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        T2Threshold % deprecated: use T2Limit
+    end
+
+    methods
+        function value = get.T2Threshold(obj)
+            value = obj.T2Limit;
+        end
+
+        function obj = set.T2Threshold(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.T2Limit = value;
         end
     end
 end

@@ -135,7 +135,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             [X,y] = InspectorsTest.regressionExample();
             model = fit(patworks.regression.PLS(NumComponents=2),X,y);
             inspector = patworks.inspector.PLSInspector( ...
-                model,X,y,XTest=X+0.1,YTest=y,XVal=X-0.1,YVal=y);
+                model,X,y,XTest=X+0.1,YTest=y,XValidation=X-0.1,YValidation=y);
 
             information = inspector.summary();
 
@@ -155,7 +155,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             model = fit(patworks.regression.PLS(NumComponents=2),X,responses);
             inspector = patworks.inspector.PLSInspector(model,X,responses);
 
-            statistics = inspector.getRegressionStats('train',TargetIndex=2);
+            statistics = inspector.getRegressionStats('train',Response=2);
             student = inspector.StudentizedDetector.predictResiduals(X,responses);
             allTargets = reshape(student,2,[]).';
 
@@ -212,7 +212,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             model = fit(patworks.regression.PLS(NumComponents=1),X,y);
             inspector = patworks.inspector.PLSInspector(model,X,y);
 
-            testCase.verifyError(@() inspector.getRegressionStats(TargetIndex=2), ...
+            testCase.verifyError(@() inspector.getRegressionStats(Response=2), ...
                 'patworks:inspector:InvalidTarget');
             testCase.verifyError(@() patworks.inspector.PLSInspector( ...
                 model,X,y,StepNames="extra"),'patworks:inspector:InvalidStepNames');
@@ -245,7 +245,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
                 XTest=X+0.1,YTest=responses);
             testCase.addTeardown(@() inspector.closeFigures());
 
-            figures = inspector.inspect(["train" "test"],TargetIndex=2,Visible='off');
+            figures = inspector.inspect(["train" "test"],Response=2,Visible='off');
 
             testCase.verifyTrue(isgraphics(figures.predicted_vs_actual,'figure'));
             testCase.verifyTrue(isgraphics(figures.qq_plot,'figure'));

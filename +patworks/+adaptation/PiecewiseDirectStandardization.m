@@ -19,7 +19,7 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
     %                              number of standards and W+1)
     %       Scale                - autoscale each local window (default false, like
     %                              PLS; true reproduces the upstream chemotools PDS)
-    %       SecondWindowLength   - odd full width M of double-window PDS (default 1,
+    %       PoolingWindow        - odd full width M of double-window PDS (default 1,
     %                              ordinary PDS): the map of variable i is fitted on
     %                              the standards pooled over the M neighbouring
     %                              variables, which stabilizes it with few standards
@@ -42,7 +42,9 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
     %       and the step returns spectra unchanged; XSource must have the size of X.
     %       Windows too flat or too few standards for NumComponents give one
     %       aggregated patworks:regression:UnstableComponents warning per fit.
-    %       SecondWindowLength > 1 assumes the transfer relation changes slowly
+    %       WindowLength is a half-width (2W+1 variables), unlike the full-width
+    %       Window of the smoothing filters; PoolingWindow is a full width.
+    %       PoolingWindow > 1 assumes the transfer relation changes slowly
     %       over M variables. Wang, Veltkamp and Kowalski (1991), Anal. Chem. 63,
     %       2750; double-window PDS is a PATworks formulation of the idea of Wise
     %       and co-workers. Guide: docs/CALIBRATION_TRANSFER.md.
@@ -66,7 +68,7 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
         NumComponents = 2 % Local PLS component count
         Scale = false % Whether local PLS uses sample-deviation scaling
         Storage = "dense" % Dense or packed-band coefficient storage
-        SecondWindowLength = 1 % Full width of the DW-PDS pooling window
+        PoolingWindow = 1 % Full width of the DW-PDS pooling window
         BackgroundCorrection = true % Whether local maps carry a background term
         T = [] % Dense transfer map, empty for band or identity
         CoefBand = [] % Packed coefficients, empty for dense or identity
@@ -90,15 +92,15 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
                 options.Scale (1,1) {mustBeA(options.Scale, 'logical')} = false
                 options.Storage {mustBeTextScalar, ...
                     mustBeMember(options.Storage, ["dense", "band"])} = "dense"
-                options.SecondWindowLength (1,1) {mustBeNumeric, mustBeReal, ...
+                options.PoolingWindow (1,1) {mustBeNumeric, mustBeReal, ...
                     mustBeFinite, mustBeInteger, mustBePositive} = 1
                 options.BackgroundCorrection (1,1) {mustBeA(options.BackgroundCorrection, 'logical')} = true
             end
-            if mod(options.SecondWindowLength, 2) == 0
+            if mod(options.PoolingWindow, 2) == 0
                 error('patworks:adaptation:EvenSecondWindow', ...
-                    'SecondWindowLength must be an odd full window width.');
+                    'PoolingWindow must be an odd full window width.');
             end
-            obj.SecondWindowLength = double(options.SecondWindowLength);
+            obj.PoolingWindow = double(options.PoolingWindow);
             obj.BackgroundCorrection = options.BackgroundCorrection;
             obj.WindowLength = double(options.WindowLength);
             obj.NumComponents = double(options.NumComponents);
@@ -137,7 +139,7 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
             obj.Bias = zeros(1, count);
             dense = obj.Storage == "dense";
             background = obj.BackgroundCorrection;
-            half = (obj.SecondWindowLength - 1)/2;
+            half = (obj.PoolingWindow - 1)/2;
             samples = size(X, 1);
             template = patworks.regression.PLS( ...
                 NumComponents=obj.NumComponents, Scale=obj.Scale);

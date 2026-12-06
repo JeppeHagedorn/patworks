@@ -24,7 +24,7 @@ function out = bootstrapReplicateTask(context, index, rows, offset, wildMult)
         originalStream = RandStream.getGlobalStream();
         state = originalStream.State;
         restoreRep = onCleanup(@() restoreRandom(originalStream, state));
-        stream = RandStream('mrg32k3a', 'Seed', double(context.RandomState));
+        stream = RandStream('mrg32k3a', 'Seed', double(context.Seed));
         stream.Substream = offset + index;
         RandStream.setGlobalStream(stream);
         innerScope = patworks.internal.serialExecutionScope(1); %#ok<NASGU>
@@ -109,7 +109,7 @@ function template = rebuildPCAComponents(template, count)
     end
     current = patworks.decomposition.PCA( ...
         NumComponents=count, Whiten=latent.Whiten, Solver=latent.Solver, ...
-        RandomState=latent.RandomState, Oversamples=latent.Oversamples, ...
+        Seed=latent.Seed, Oversamples=latent.Oversamples, ...
         PowerIterations=latent.PowerIterations);
     if isa(template, 'patworks.Pipeline')
         steps = template.Steps;

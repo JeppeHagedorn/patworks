@@ -25,7 +25,7 @@ function h = outlierMap(model, data, options)
     %   Options:
     %       Calibration - SpectralData or matrix that sets the limits
     %       Confidence  - limit level (default 0.95)
-    %       QMethod     - "jackson-mudholkar" (default), "chi-square" or
+    %       QLimitMethod - "jackson-mudholkar" (default), "chi-square" or
     %                     "percentile"
     %       ColorBy     - response name, Samples column, "role" or vector
     %       NumLabels   - label this many samples beyond a limit (default 5)
@@ -51,19 +51,20 @@ function h = outlierMap(model, data, options)
         options.Calibration = []
         options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence, 0), ...
             mustBeLessThan(options.Confidence, 1)} = 0.95
-        options.QMethod (1,1) string {mustBeMember(options.QMethod, ...
+        options.QLimitMethod (1,1) string {mustBeMember(options.QLimitMethod, ...
             ["jackson-mudholkar","chi-square","percentile"])} = "jackson-mudholkar"
         options.ColorBy = []
         options.NumLabels (1,1) double {mustBeInteger, mustBeNonnegative} = 5
         options.Title (1,1) string = "Outlier map"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data);
     [reference, referenceText] = patworks.plot.internal.bReference(d, options.Calibration);
     stats = patworks.plot.internal.bOutlierStats(model, d, reference, ...
-        options.Confidence, options.QMethod);
+        options.Confidence, options.QLimitMethod);
     t2 = stats.T2; q = stats.Q;
     highT2 = t2 > stats.T2Limit;
     highQ = q > stats.QLimit;
@@ -115,7 +116,7 @@ function h = outlierMap(model, data, options)
     data = patworks.plot.internal.addColorColumns(data, spec);
     info = struct('T2Limit', stats.T2Limit, 'T2CalibrationLimit', stats.T2CalibrationLimit, ...
         'QLimit', stats.QLimit, ...
-        'Confidence', options.Confidence, 'T2Method', stats.T2Method, 'QMethod', options.QMethod, ...
+        'Confidence', options.Confidence, 'T2Method', stats.T2Method, 'QLimitMethod', options.QLimitMethod, ...
         'NumComponents', k, 'LimitReference', referenceText, ...
         'Quadrants', table(names, counts, 'VariableNames', {'Quadrant', 'N'}));
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);

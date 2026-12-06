@@ -15,7 +15,7 @@ classdef PredictionGateway
     %               returning one numeric column per row
     %
     %   Options:
-    %       TargetIndex    - response column to explain; required when the
+    %       Response       - response column to explain; required when the
     %                        model predicts several responses ([])
     %       ClassLabel     - class whose score to explain; required for a
     %                        classifier unless PredictionType="labels" ([])
@@ -24,7 +24,7 @@ classdef PredictionGateway
     %       PredictionType - "numeric" (default) or "labels" (class labels,
     %                        for permutationImportance with accuracy only)
     %
-    %   Properties: Model, TargetIndex, ClassLabel, PredictionType,
+    %   Properties: Model, Response, ClassLabel, PredictionType,
     %   ScoreDefinition (what the explained number means), NumFeaturesIn,
     %   Provenance, Metadata.
     %
@@ -33,6 +33,7 @@ classdef PredictionGateway
     %       PLSDA uses its signed binary margin or the negative distance to the
     %       class centroid (see ScoreDefinition). predict leaves the global
     %       random stream unchanged. Guide: docs/EXPLAINABILITY.md.
+    %       TargetIndex= (option and property) is a deprecated alias of Response.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -46,7 +47,7 @@ classdef PredictionGateway
     properties (SetAccess=private)
         Model
         Metadata
-        TargetIndex
+        Response
         ClassLabel
         PredictionType="numeric"
         ScoreDefinition="numeric model response"
@@ -62,14 +63,16 @@ classdef PredictionGateway
             arguments
                 model
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')}=struct()
-                options.TargetIndex=[]
+                options.Response = []
+                options.TargetIndex   % deprecated alias of Response
                 options.ClassLabel=[]
                 options.PredictionType {mustBeTextScalar,mustBeMember(options.PredictionType,["numeric","labels"])}="numeric"
             end
-            target=options.TargetIndex;
+            options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.explain.PredictionGateway", []);
+            target=options.Response;
             if ~isempty(target) && ~(isnumeric(target) && isreal(target) && ...
                     isscalar(target) && isfinite(target) && target>=1 && fix(target)==target)
-                error('patworks:explain:TargetIndex','TargetIndex must be one positive integer.');
+                error('patworks:explain:TargetIndex','Response must be one positive integer.');
             end
             isFunction=isa(model,'function_handle') && isscalar(model);
             if ~isFunction && ~(isobject(model) && isscalar(model) && ~isa(model,'handle') && ...
@@ -78,12 +81,12 @@ classdef PredictionGateway
             end
             if ~isFunction, patworks.explain.internal.requireDeterministic(model); end
             obj.Model=model; obj.Metadata=options.Metadata;
-            obj.TargetIndex=target; obj.ClassLabel=options.ClassLabel;
+            obj.Response=target; obj.ClassLabel=options.ClassLabel;
             obj.PredictionType=string(options.PredictionType);
             kind="response"; interpretation="numeric model response";
             if obj.PredictionType=="labels"
                 if ~isempty(target) || ~isempty(options.ClassLabel)
-                    error('patworks:explain:ClassLabel','Label prediction cannot also select TargetIndex or ClassLabel.');
+                    error('patworks:explain:ClassLabel','Label prediction cannot also select Response or ClassLabel.');
                 end
                 kind="class-label"; interpretation="original predicted class labels";
             end
@@ -98,7 +101,7 @@ classdef PredictionGateway
                         error('patworks:explain:ClassRequired','Select ClassLabel explicitly to explain a class score.');
                     else
                         if ~isempty(target)
-                            error('patworks:explain:TargetIndex','ClassLabel and TargetIndex are mutually exclusive.');
+                            error('patworks:explain:TargetIndex','ClassLabel and Response are mutually exclusive.');
                         end
                         obj.ClassCount=numel(final.Classes);
                         obj.ClassIndex=selectedClass(options.ClassLabel,final.Classes);
@@ -125,7 +128,7 @@ classdef PredictionGateway
             interpretation=obj.ScoreDefinition;
             obj.Provenance=struct('ModelClass',string(class(model)), ...
                 'FullPipeline',isa(model,'patworks.Pipeline'),'OutputKind',kind, ...
-                'TargetIndex',target,'ClassLabel',options.ClassLabel, ...
+                'Response',target,'TargetIndex',target,'ClassLabel',options.ClassLabel, ...
                 'Interpretation',interpretation,'ScoreDefinition',obj.ScoreDefinition, ...
                 'MetadataFields',string(fieldnames(options.Metadata)));
         end
@@ -168,17 +171,32 @@ classdef PredictionGateway
                 validateLabels(output,size(X,1)); prediction=output; return
             end
             validateOutput(output,size(X,1));
-            target=obj.TargetIndex;
+            target=obj.Response;
             if isempty(target)
                 if size(output,2)~=1
-                    error('patworks:explain:TargetRequired','Select TargetIndex for a multiple-response prediction.');
+                    error('patworks:explain:TargetRequired','Select Response for a multiple-response prediction.');
                 end
                 target=1;
             end
             if target>size(output,2)
-                error('patworks:explain:TargetIndex','TargetIndex exceeds the prediction width.');
+                error('patworks:explain:TargetIndex','Response exceeds the prediction width.');
             end
             prediction=double(output(:,target));
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        TargetIndex % deprecated: use Response
+    end
+
+    methods
+        function value = get.TargetIndex(obj)
+            value = obj.Response;
+        end
+
+        function obj = set.TargetIndex(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Response = value;
         end
     end
 end

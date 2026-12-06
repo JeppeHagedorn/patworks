@@ -25,7 +25,7 @@ intervals = patworks.modelSelection.intervalSteps(calCut.NumVariables, Width=58,
     Metadata=calCut.metadata());
 smoothers = {patworks.preprocessing.SavGol(Window=21, PolyOrder=2, Derivative=0), ...
     patworks.preprocessing.SavGol(Window=21, PolyOrder=2, Derivative=1)};
-vsn = patworks.preprocessing.VSN(NumCouples=15, NumIterations=8, RandomState=7701, NJobs=1);
+vsn = patworks.preprocessing.VSN(NumCouples=15, NumIterations=8, Seed=7701, NJobs=1);
 normalisers = {patworks.preprocessing.SNV(), vsn};
 centre = {patworks.preprocessing.MeanCenter()};
 

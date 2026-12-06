@@ -51,8 +51,9 @@ function h = designSpace(design, surface, options)
         options.Title (1,1) string = "Design space"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     hasSurface = ~isempty(surface);
     if hasSurface && ~isa(surface, 'patworks.doe.ResponseSurfaceModel')
         error('patworks:plot:DesignSurface', 'SURFACE must be a patworks.doe.ResponseSurfaceModel.');

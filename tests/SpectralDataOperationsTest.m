@@ -355,7 +355,7 @@ classdef SpectralDataOperationsTest < matlab.unittest.TestCase
             h = patworks.plot.confusion(model, d, Visible="off");
             testCase.verifyEqual(sum(h.Info.Counts, 'all'), 24);
             testCase.verifyEqual(h.Info.TrueClasses, ["a"; "b"; "c"]);
-            scores = patworks.plot.classScores(model, d, Scale="linear", Visible="off");
+            scores = patworks.plot.classScores(model, d, LogScale="none", Visible="off");
             testCase.verifyEqual(scores.Data.Class, string(base.Samples.Class));
             unlabeled = patworks.SpectralData(base.X, Axis=base.Axis);
             testCase.verifyError(@() patworks.plot.confusion(model, unlabeled, Visible="off"), ...

@@ -129,9 +129,9 @@ function [figures,metrics]=bootstrapWorkflow(data,options)
     metadata=struct('XAxis',data.Axis,'XAxisUnits',"Wavelength (nm)");
     % @demo 3
     pca=patworks.modelSelection.bootstrapPCA(2,data.X,NumBootstraps=options.NumBootstraps, ...
-        Method="bca",Alignment="correlation",RandomState=31,NJobs=options.NJobs,Metadata=metadata);
+        Method="bca",Alignment="correlation",Seed=31,NJobs=options.NJobs,Metadata=metadata);
     pls=patworks.modelSelection.bootstrapPLS(2,data.X,data.Y,NumBootstraps=options.NumBootstraps, ...
-        Method="bca",Alignment="correlation",QueryX=data.Test,RandomState=32,NJobs=options.NJobs,Metadata=metadata);
+        Method="bca",Alignment="correlation",QueryX=data.Test,Seed=32,NJobs=options.NJobs,Metadata=metadata);
     calibration=asSpectra(data.X,data.Axis,data.Y,"supervised calibration");
     loadingPlot=patworks.plot.bootstrap(pca,calibration,Quantity="loadings",Column=1, ...
         Bands="pointwise",Title="PCA loading 1 with its 95 % BCa interval",Visible=options.Visible);
@@ -161,7 +161,7 @@ function [figures,metrics]=calibrationWorkflow(data,options)
     template=patworks.regression.PLS(NumComponents=2,Scale=false);
     pls=template.fit(data.X,data.Y);originalCoefficient=pls.Coef;
     sbc=patworks.regression.SBC(AnalyteSpectrum=data.Analyte, ...
-        Ridge=.02,NJobs=options.NJobs).fit(data.Noise);
+        Regularization=.02,NJobs=options.NJobs).fit(data.Noise);
     prediction=pls.predict(data.Test);physical=sbc.predict(data.Test);
     % @end
     folds=repmat((1:4).',12,1);
@@ -169,7 +169,7 @@ function [figures,metrics]=calibrationWorkflow(data,options)
         FoldIDs=folds,Scoring="rmse",NJobs=options.NJobs,Seed=33);
     limits=patworks.metrics.limitOfDetection(pls,data.X,data.Y, ...
         SpectralVariance=data.WhiteSigma^2,CVPredictions=cv.OutOfFoldPredictions, ...
-        TestSpectra=data.Test,TestResponses=data.TestY);
+        XTest=data.Test,YTest=data.TestY);
     [corrected,statistics]=patworks.regression.correctBias(pls,data.Correction,data.CorrectionY);
     raw=pls.predict(data.ShiftedTest);adjusted=corrected.predict(data.ShiftedTest);
     demoSupport.observe(options.PauseBetweenSteps,table(["LoD";"LoQ"], ...

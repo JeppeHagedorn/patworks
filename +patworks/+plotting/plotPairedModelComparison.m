@@ -26,8 +26,9 @@ function [fig,view] = plotPairedModelComparison(result,options)
         result (1,1) struct
         options.Response (1,1) string = ""
         options.Level (1,1) string {mustBeMember(options.Level,["auto","batch","specimen","split"])} = "auto"
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if ~all(isfield(result,{'Appearances','Summary','ByBatch','BySpecimen','ModelNames'}))
         error('patworks:plotting:PairedComparison','Supply a completed pairedModelComparison result.');
     end

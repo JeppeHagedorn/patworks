@@ -32,7 +32,7 @@ function [results, model] = bootstrapPCA(template, X, options)
     %       Jackknife       - "auto" (default: on up to 2000 units), "on" or "off";
     %                         without it "bca" falls back to "bc"
     %       KeepBootstraps  - keep every replicate (default false; memory)
-    %       RandomState     - seed of the mrg32k3a streams (default 0)
+    %       Seed            - seed of the mrg32k3a streams (default 0)
     %       MaxMemoryMB     - error before using more memory than this (default 512)
     %       Metadata, SampleMetadata - passed to the fits (Metadata=D.metadata()
     %                         also gives R.XAxis for plotting)
@@ -44,13 +44,15 @@ function [results, model] = bootstrapPCA(template, X, options)
     %       Scores       - the same per sample; ScoreGlobalLimits and
     %                      ScoreAsymptoticLimits are descriptive score ranges
     %       VarianceExplained, Method (as used), MethodFallback, NumValid,
-    %       NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time
+    %       NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time,
+    %       Seconds (= Time.Total), Seed
     %
     %   Notes:
     %       Component signs and order are arbitrary; Alignment matches them
     %       before intervals are formed, but components with nearly equal
     %       variance may still mix. Resample whole groups when rows are
     %       replicates. See docs/UNCERTAINTY.md.
+    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -74,7 +76,8 @@ function [results, model] = bootstrapPCA(template, X, options)
         options.AllowReflection (1,1) {mustBeA(options.AllowReflection, 'logical')} = true
         options.KeepBootstraps (1,1) {mustBeA(options.KeepBootstraps, 'logical')} = false
         options.Jackknife {mustBeTextScalar, mustBeMember(options.Jackknife, ["on", "off", "auto"])} = "auto"
-        options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)} = 0
+        options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
+        options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
@@ -82,6 +85,7 @@ function [results, model] = bootstrapPCA(template, X, options)
         options.ExtraComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 1
         options.Quantities = ["loadings", "scores"]
     end
+    options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.modelSelection.bootstrapPCA", 0);
     [X, ~, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
         X, [], options.Metadata, options.SampleMetadata);

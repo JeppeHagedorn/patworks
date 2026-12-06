@@ -66,7 +66,7 @@ classdef ChemometricCVTest < matlab.unittest.TestCase
             labels=repelem(["A";"B"],12);
             outer=patworks.modelSelection.makeSplits(24,Method="venetian",Groups=groups,NumFolds=3);
             design=struct('Method',"venetian",'NumFolds',2,'Labels',labels);
-            r=patworks.modelSelection.nestedValidate(@fitOne,x,y,OuterSplits=outer(2), ...
+            r=patworks.modelSelection.nestedValidate(@fitOne,x,y,Splits=outer(2), ...
                 Groups=groups,InnerDesign=design,NJobs=1);
             train=outer(2).TrainIndices;
             expected=patworks.modelSelection.makeSplits(numel(train),Method="venetian", ...
@@ -78,12 +78,12 @@ classdef ChemometricCVTest < matlab.unittest.TestCase
         function impossibleBlindWidthAndIdenticalRepeatsRaise(tc)
             tc.verifyError(@() patworks.modelSelection.makeSplits(6,Method="venetian", ...
                 NumFolds=3,BlockSize=4),'patworks:modelSelection:InvalidSplitSettings');
-            tc.verifyError(@() patworks.modelSelection.makeSplits(6,Method="loo",Repeats=2), ...
+            tc.verifyError(@() patworks.modelSelection.makeSplits(6,Method="loo",NumRepeats=2), ...
                 'patworks:modelSelection:InvalidSplitSettings');
         end
 
         function repeatedPlansCarryRepeatAndFoldIdentities(tc)
-            s=patworks.modelSelection.makeSplits(8,Method="random",NumFolds=2,Repeats=3);
+            s=patworks.modelSelection.makeSplits(8,Method="random",NumFolds=2,NumRepeats=3);
             tc.verifyEqual([s.Repeat],[1 1 2 2 3 3]);
             tc.verifyEqual([s.Fold],[1 2 1 2 1 2]);
         end
@@ -122,7 +122,7 @@ classdef ChemometricCVTest < matlab.unittest.TestCase
             x=(1:20)'; groups=repelem((1:10)',2);
             outer=struct('TrainIndices',[9:16 1:8]','TestIndices',(17:20)');
             inner=struct('Method',"time",'InitialTrainSize',6,'TestSize',4,'Gap',2,'NumFolds',2);
-            result=patworks.modelSelection.nestedValidate(@fitOne,x,x.^2,OuterSplits=outer, ...
+            result=patworks.modelSelection.nestedValidate(@fitOne,x,x.^2,Splits=outer, ...
                 Groups=groups,InnerDesign=inner,NJobs=1);
             first=result.InnerSplitsOriginal{1}(1);
             tc.verifyEqual(first.TrainIndices,(1:6)');

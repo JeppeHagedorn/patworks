@@ -12,7 +12,7 @@ classdef ExplainClassificationTest < matlab.unittest.TestCase
             model=explaintest.PredictionModel([-1 1;0 0],Classes=["zeta";"alpha"]);
             labels=model.predict(X);
             result=patworks.explain.permutationImportance(model,X,labels, ...
-                PredictionType="labels",Metric="accuracy",NumRepeats=4,Seed=29);
+                PredictionType="labels",Scoring="accuracy",NumRepeats=4,Seed=29);
             expected=mean(reshape(labels(result.RowPermutations),6,4)~=labels,1);
             testCase.verifyEqual(result.Importance(1,:),expected,AbsTol=1e-12);
             testCase.verifyEqual(result.Importance(2,:),zeros(1,4));
@@ -51,7 +51,7 @@ classdef ExplainClassificationTest < matlab.unittest.TestCase
         function continuousClassScoresCannotMasqueradeAsAccuracyLabels(testCase)
             model=explaintest.PredictionModel([-1 1],Classes=["low";"high"]);
             testCase.verifyError(@() patworks.explain.permutationImportance( ...
-                model,[-1;1],[0;1],ClassLabel="high",Metric="accuracy"), ...
+                model,[-1;1],[0;1],ClassLabel="high",Scoring="accuracy"), ...
                 'patworks:explain:Metric');
         end
         function numericFunctionCallbacksStillRequireNumericPredictions(testCase)

@@ -29,14 +29,14 @@ function result = demoAsLs(options)
     % @demo 2
     penalties = [0.001 0.05];
     % @end
-    labels = ["Penalty 0.001" "Penalty 0.05"];
+    labels = ["Asymmetry 0.001" "Asymmetry 0.05"];
     outputs = cell(1,2);
     fitted = cell(1,2);
     errors = zeros(1,2);
     % @demo 2
     for k = 1:2
         template = patworks.preprocessing.AsLS(Lambda=1e4, ...
-            Penalty=penalties(k),MaxIterations=40,MaxIterAfterWarmstart=20);
+            Asymmetry=penalties(k),MaxIterations=40,MaxIterationsAfterWarmStart=20);
         [~,fitted{k}] = template.fitTransform(d.Cal.Baseline);
         outputs{k} = fitted{k}.transform(d.Test.Baseline);
         errors(k) = sqrt(mean((outputs{k}-d.Test.Clean).^2,'all'));
@@ -61,8 +61,8 @@ function result = demoAsLs(options)
         Subtitle=sprintf("Held-out scan 1  ·  RMSE to clean truth over all test scans %.3g and %.3g",errors), ...
         Visible=options.Visible);
     % @end
-    metrics = struct('Penalty',penalties,'Lambda',1e4,'HeldOutRMSE',errors);
-    note = "Penalty changes the relative influence of positive and " + ...
+    metrics = struct('Asymmetry',penalties,'Lambda',1e4,'HeldOutRMSE',errors);
+    note = "Asymmetry changes the relative influence of positive and " + ...
         "negative residuals. A flatter result can remove true broad peaks.";
     fprintf('AsLs held-out RMSE: %.4g and %.4g absorbance units\n',errors);
     result = demoSupport.result(mfilename, ...

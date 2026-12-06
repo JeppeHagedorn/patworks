@@ -13,8 +13,8 @@ pcaPurity = mapPurity(pcaModel.XScores, corn.Samples.Instrument);
 fprintf("PCA scores: instrument purity %.2f\n", pcaPurity);
 %%
 %[text] ## 2. UMAP: who are each sample's neighbours?
-%[text] UMAP builds a graph of each spectrum's 15 nearest neighbours (Euclidean distance in all 700 channels) and lays the graph out in two dimensions. `RandomState` fixes the random parts of the layout so the map is reproducible; `NJobs=1` keeps the run serial.
-umap = fit(patworks.decomposition.UMAP(NumNeighbors=15, RandomState=7, NJobs=1), corn);
+%[text] UMAP builds a graph of each spectrum's 15 nearest neighbours (Euclidean distance in all 700 channels) and lays the graph out in two dimensions. `Seed` fixes the random parts of the layout so the map is reproducible; `NJobs=1` keeps the run serial.
+umap = fit(patworks.decomposition.UMAP(NumNeighbors=15, Seed=7, NJobs=1), corn);
 umapPlot = patworks.plot.embedding(umap, corn, ColorBy="Instrument");
 %[text] Compare the purity on the card with the PCA value. A higher purity says the instruments form separate *neighbourhoods*: a spectrum's closest relatives were measured on the same instrument. It does not say the instruments are further apart than in PCA; UMAP has no notion of "further".
 %[text] The same map coloured by the moisture reference asks a different question: inside each instrument's region, do neighbours have similar moisture? A smooth colour gradient across a region means moisture is part of what makes spectra similar; a speckled region means the neighbourhoods are dominated by something else (baseline, scatter, other constituents).
@@ -24,10 +24,10 @@ moisturePlot = patworks.plot.embedding(umap, corn, ColorBy="moisture");
 %[text] t-SNE matches neighbour probabilities instead of a neighbour graph. Its *perplexity* is roughly the number of neighbours each point tries to keep: small values favour tight local clumps, large values a more global picture. The iris data make the effect easy to see, because one species (setosa) is clearly different and the other two overlap. Two perplexities are drawn; both maps start from the PCA layout, so they are reproducible.
 iris = patworks.datasets.load("iris");
 species = iris.Samples.Class;
-tsneSmall = fit(patworks.decomposition.TSNE(Perplexity=5, RandomState=1, NJobs=1), iris);
+tsneSmall = fit(patworks.decomposition.TSNE(Perplexity=5, Seed=1, NJobs=1), iris);
 smallPlot = patworks.plot.embedding(tsneSmall, iris, ColorBy=species, ...
     Title="t-SNE map of iris, perplexity 5");
-tsneLarge = fit(patworks.decomposition.TSNE(Perplexity=40, RandomState=1, NJobs=1), iris);
+tsneLarge = fit(patworks.decomposition.TSNE(Perplexity=40, Seed=1, NJobs=1), iris);
 largePlot = patworks.plot.embedding(tsneLarge, iris, ColorBy=species, ...
     Title="t-SNE map of iris, perplexity 40");
 %[text] Look at versicolor and virginica: does the small perplexity break them into several islands that are not there in the data? Islands at low perplexity are the classic t-SNE artefact; a cluster that survives across perplexities is more believable than one that appears at a single setting.
@@ -35,8 +35,8 @@ largePlot = patworks.plot.embedding(tsneLarge, iris, ColorBy=species, ...
 %[text] ## 4. What must not be read from the map
 %[text] Neighbour embeddings preserve *who is next to whom*. They do not preserve how far apart groups are, how big a group is or how dense it looks. The table makes this concrete. For each map it gives the purity, and the ratio of two between-species distances: setosa to versicolor, divided by versicolor to virginica (centroid to centroid). In PCA the ratio approximately follows the distances in the four measured features. The last two rows are t-SNE runs at perplexity 40 started from a *random* layout with two different seeds.
 pcaIris = fit(patworks.decomposition.PCA(NumComponents=2), iris);
-seedA = fit(patworks.decomposition.TSNE(Perplexity=40, Initialization="random", RandomState=1, NJobs=1), iris);
-seedB = fit(patworks.decomposition.TSNE(Perplexity=40, Initialization="random", RandomState=2, NJobs=1), iris);
+seedA = fit(patworks.decomposition.TSNE(Perplexity=40, Initialization="random", Seed=1, NJobs=1), iris);
+seedB = fit(patworks.decomposition.TSNE(Perplexity=40, Initialization="random", Seed=2, NJobs=1), iris);
 maps = {pcaIris.XScores, tsneSmall.Embedding, tsneLarge.Embedding, seedA.Embedding, seedB.Embedding};
 mapNames = ["PCA"; "t-SNE, perplexity 5"; "t-SNE, perplexity 40"; ...
     "t-SNE, random start, seed 1"; "t-SNE, random start, seed 2"];
@@ -53,7 +53,7 @@ end
 table(mapNames, purity, ratio, 'VariableNames', ["Map", "Purity", "DistanceRatio"])
 %[text] Purity, a neighbourhood property, should stay similar across the t-SNE rows; the distance ratio is free to change with the perplexity and the seed, because t-SNE never tried to preserve it. Read cluster *membership* from an embedding, and go back to PCA (or the spectra) for *how different* groups are.
 %[text] Two more practical limits:
-%[text] - **t-SNE is transductive.** It optimises positions for the training samples only and has no way to place a new spectrum: a new sample means a new map. UMAP keeps its neighbour graph and can place new rows (`patworks.plot.embedding(umap, newRows, Reference=true)`).
+%[text] - **t-SNE is transductive.** It optimises positions for the training samples only and has no way to place a new spectrum: a new sample means a new map. UMAP keeps its neighbour graph and can place new rows (`patworks.plot.embedding(umap, newRows, ShowReference=true)`).
 %[text] - **Maps are not models.** An embedding has no residuals, no confidence limits and no loadings to say which wavelengths made two samples neighbours. Use it to look, then confirm with PCA, PLS-DA or the spectra themselves.
 try
     patworks.plot.embedding(tsneLarge, iris.rows(1:10));
@@ -62,9 +62,9 @@ catch problem
 end
 %%
 %[text] ## Try this
-%[text] - Run UMAP on SNV-corrected corn spectra (`patworks.Pipeline({patworks.preprocessing.SNV(), patworks.decomposition.UMAP(NumNeighbors=15, RandomState=7, NJobs=1)})`). Does the instrument purity drop, and does the moisture colouring become smoother?
+%[text] - Run UMAP on SNV-corrected corn spectra (`patworks.Pipeline({patworks.preprocessing.SNV(), patworks.decomposition.UMAP(NumNeighbors=15, Seed=7, NJobs=1)})`). Does the instrument purity drop, and does the moisture colouring become smoother?
 %[text] - Change `NumNeighbors` to 5 and to 50 for corn. Which setting splits an instrument into islands, and which merges instruments?
-%[text] - Fit UMAP on m5 and mp5 only and place the mp6 spectra on that map with `Reference=true`. Where do the mp6 samples land?
+%[text] - Fit UMAP on m5 and mp5 only and place the mp6 spectra on that map with `ShowReference=true`. Where do the mp6 samples land?
 learnResult = struct('Name', "exploringWithEmbeddings", 'Status', "passed", ...
     'Metrics', struct('CornSamples', corn.NumSamples, 'CornVariables', corn.NumVariables, ...
         'IrisSamples', iris.NumSamples, 'UMAPNeighbors', 15, ...

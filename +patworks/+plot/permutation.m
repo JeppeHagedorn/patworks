@@ -45,8 +45,9 @@ function h = permutation(result, options)
         options.Title (1,1) string = "Response permutation test"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if ~all(isfield(result, {'ObservedStatistic', 'NullStatistics'}))
         error('patworks:plot:PermutationResult', ...
             'Supply a result of patworks.modelSelection.permutationTest.');

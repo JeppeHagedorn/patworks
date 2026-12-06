@@ -87,7 +87,7 @@ classdef FiltersTest < matlab.unittest.TestCase
 
         function sparseWhittakerMatchesClosedForm(testCase)
             transformer = patworks.preprocessing.WhittakerFilter( ...
-                Lambda=1, SolverType="sparse");
+                Lambda=1, Solver="sparse");
             actual = fitTransform(transformer, [0 1 0]);
             testCase.verifyEqual(actual, [2 3 2]/7, AbsTol=1e-12);
         end
@@ -137,7 +137,7 @@ classdef FiltersTest < matlab.unittest.TestCase
 
         function airPlsUsesFittedWeightsAndIterationCap(testCase)
             transformer = patworks.preprocessing.AirPLS( ...
-                Lambda=1, MaxIterations=1, MaxIterAfterWarmstart=20);
+                Lambda=1, MaxIterations=1, MaxIterationsAfterWarmStart=20);
             fitted = fit(transformer, [0 1 0]);
             actual = transform(fitted, [0 1 0]);
             testCase.verifyEqual(actual, [0 1 0], AbsTol=1e-12);

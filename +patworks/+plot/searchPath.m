@@ -60,8 +60,9 @@ function h = searchPath(result, options)
         options.Title (1,1) string = "How the recipe was chosen"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string {mustBeMember(options.Visible, ["on", "off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     trail = readSearch(result, options.Units, options.Chosen);
     numStages = numel(trail.StageNames);
     numModels = size(trail.Choices, 1);
@@ -389,8 +390,7 @@ function trail = readGrid(result, trail, chosen)
         stages = columns;
     end
     names = [stages.Name];
-    known = ["NumComponents", "Components", "NumLV", "NumLVs", "LV", "LVs", "NumLatentVariables"];
-    isCount = ismember(names, known);
+    isCount = patworks.plot.internal.isComponentCount(names);
     stages = [stages(~isCount); stages(isCount)];
     numStages = numel(stages);
     choices = zeros(height(t), numStages);
@@ -408,7 +408,7 @@ function trail = readGrid(result, trail, chosen)
         end
         optionLabels{s} = uniqueLabels(labels);
         stageNames(s) = column.Name;
-        if ismember(column.Name, known) && column.IsNumeric
+        if patworks.plot.internal.isComponentCount(column.Name) && column.IsNumeric
             optionLabels{s} = values.' + " LV";
             stageNames(s) = "Latent variables";
         end

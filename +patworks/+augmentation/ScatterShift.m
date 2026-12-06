@@ -12,7 +12,7 @@ classdef ScatterShift < patworks.augmentation.Augmenter
     %       AdditiveScale       - half-width of each baseline coefficient, in
     %                             spectrum units (default 0)
     %       Order               - polynomial degree N of the baseline (default 2)
-    %       RandomState         - integer seed for a reproducible stream (default
+    %       Seed                - integer seed for a reproducible stream (default
     %                             []: the shared stream, see seedGlobalRandomState)
     %
     %   Properties:
@@ -20,11 +20,12 @@ classdef ScatterShift < patworks.augmentation.Augmenter
     %
     %   Notes:
     %       With the default scales the step returns spectra unchanged.
+    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       step = patworks.augmentation.ScatterShift(MultiplicativeScale=0.1, AdditiveScale=0.05, RandomState=1);
+    %       step = patworks.augmentation.ScatterShift(MultiplicativeScale=0.1, AdditiveScale=0.05, Seed=1);
     %       patworks.plot.spectra(fitTransform(step, cal));
     %
     %   See also BaselineShift, SpectrumScale, patworks.preprocessing.EMSC, Augmenter
@@ -42,12 +43,14 @@ classdef ScatterShift < patworks.augmentation.Augmenter
                 options.Order (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 2
                 options.MultiplicativeScale (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
                 options.AdditiveScale (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 0
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState} = []
+                options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
+                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.ScatterShift", []);
             obj.Order = double(options.Order);
             obj.MultiplicativeScale = double(options.MultiplicativeScale);
             obj.AdditiveScale = double(options.AdditiveScale);
-            obj.RandomState = options.RandomState;
+            obj.Seed = options.Seed;
         end
     end
 

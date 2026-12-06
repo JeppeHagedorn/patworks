@@ -126,7 +126,7 @@ classdef ValidationReportTest < matlab.unittest.TestCase
                 FoldIDs=repmat([1;2;3],4,1),Scoring="rmse",NJobs=1);
             model=fit(model,X,y);
             r=patworks.validation.writeModelReport(model,X,y,OutputFolder=destination(t), ...
-                ValidationResult=cv,SampleIDs=(101:112)');
+                CrossValidation=cv,SampleIDs=(101:112)');
             t.verifyTrue(isfile(r.HTMLFile));
             t.verifyTrue(isfile(r.ValidationReportFile));
             t.verifyTrue(all(isfile(r.FigureFiles)));
@@ -154,7 +154,7 @@ classdef ValidationReportTest < matlab.unittest.TestCase
             x=(1:24)'/8; X=[x x.^2 sin(x)]; y=x+.2*x.^2;
             group=repelem((1:8)',3);
             outer=patworks.modelSelection.makeSplits(24,Method="group",NumFolds=2,Groups=group);
-            run=patworks.modelSelection.nestedValidate(@innerSearch,X,y,OuterSplits=outer, ...
+            run=patworks.modelSelection.nestedValidate(@innerSearch,X,y,Splits=outer, ...
                 Groups=group,NumInnerFolds=2,NJobs=1,Scoring="rmse");
             r=patworks.validation.writeValidationReport(run,OutputFolder=destination(t));
             source=readtable(r.InnerMembershipFile,'TextType','string');

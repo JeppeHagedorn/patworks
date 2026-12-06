@@ -40,7 +40,7 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %       Jackknife     - "auto" (default: on when there are at most 2000 units),
     %                       "on" or "off"; without it "bca" falls back to "bc"
     %       KeepBootstraps - keep every replicate (default false; memory)
-    %       RandomState   - seed of the mrg32k3a streams (default 0)
+    %       Seed          - seed of the mrg32k3a streams (default 0)
     %       MaxMemoryMB   - error before using more memory than this (default 512)
     %       Metadata, SampleMetadata - passed to the fits (e.g. Metadata=D.metadata()
     %                       also gives R.XAxis for plotting)
@@ -52,9 +52,11 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %                       Original, Lower, Upper, SimultaneousLower/Upper, Mean,
     %                       StandardDeviation, Bias
     %       OOBPrediction - out-of-bag Mean, Median, Lower, Upper and RMSE per sample
+    %                       (also as OutOfBagPredictions)
     %       QueryPrediction - Nominal, Lower, Upper for QueryX
     %       Method        - method actually used (MethodFallback says why it changed)
-    %       NumValid, NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time
+    %       NumValid, NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time,
+    %       Seconds (= Time.Total), Seed
     %
     %   Notes:
     %       A numeric TEMPLATE gives an unscaled PLS (Scale=false), matching
@@ -62,6 +64,7 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %       rows are replicates. Pointwise intervals are not simultaneous: across
     %       hundreds of variables some exclude zero by chance; use the
     %       simultaneous bands for that question. See docs/UNCERTAINTY.md.
+    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -89,13 +92,15 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
         options.AllowReflection (1,1) {mustBeA(options.AllowReflection, 'logical')} = true
         options.KeepBootstraps (1,1) {mustBeA(options.KeepBootstraps, 'logical')} = false
         options.Jackknife {mustBeTextScalar, mustBeMember(options.Jackknife, ["on", "off", "auto"])} = "auto"
-        options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)} = 0
+        options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
+        options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
         options.Quantities = ["loadings", "weights", "reg", "vip"]
     end
+    options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.modelSelection.bootstrapPLS", 0);
     options.ExtraComponents = 0;
     [X, Y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...

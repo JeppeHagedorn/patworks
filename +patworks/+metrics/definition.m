@@ -8,7 +8,7 @@ function info = definition(metric)
     %
     %   Inputs:
     %       NAME - "rmse", "mse", "mae", "r2", "sep", "syx", "slope", "accuracy"
-    %              or "balancedAccuracy" (any case); other names are an error
+    %              or "balancedAccuracy" (any case; "balanced-accuracy" too); other names are an error
     %
     %   Notes:
     %       RMSE, MSE, MAE, SEP and Syx are minimized; R2, accuracy and balanced
@@ -23,7 +23,7 @@ function info = definition(metric)
     arguments
         metric {mustBeTextScalar}
     end
-    requested = lower(string(metric));
+    requested = erase(lower(string(metric)), ["-", "_", " "]);
     names = ["mse","rmse","mae","r2","sep","syx","slope","accuracy","balancedaccuracy"];
     index = find(requested==names,1);
     if isempty(index)

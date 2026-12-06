@@ -39,8 +39,9 @@ function h = loadings(model, data, options)
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     [modelText, estimator, prep] = patworks.plot.internal.describeModel(model);
     P = loadingMatrix(estimator, options.Kind);
     A = size(P, 2);

@@ -123,7 +123,7 @@ def build_fixture():
     add("predicted_no_ideal", PredictedVsActualPlot, [actual, predicted],
         {"AddIdealLine": False}, {"add_ideal_line": False})
     add("predicted_multiy", PredictedVsActualPlot, [np.column_stack([actual, actual * 3]), np.column_stack([predicted, predicted * 2])],
-        {"TargetIndex": 2}, {"target_index": 1})
+        {"Response": 2}, {"target_index": 1})
     add("residuals_default", YResidualsPlot, [residual])
     add("residuals_x_band", YResidualsPlot, [residual],
         {"XValues": predicted.tolist(), "AddConfidenceBand": 1.5, "Annotations": annotations},
@@ -136,7 +136,7 @@ def build_fixture():
     add("residuals_continuous", YResidualsPlot, [residual],
         {"ColorBy": color_values.tolist(), "ColorbarLabel": "Concentration"},
         {"color_by": color_values, "colorbar_label": "Concentration"})
-    add("residuals_multiy", YResidualsPlot, [multi], {"TargetIndex": 2}, {"target_index": 1})
+    add("residuals_multiy", YResidualsPlot, [multi], {"Response": 2}, {"target_index": 1})
     add("qq_default", QQPlot, [residual])
     add("qq_band_annotated", QQPlot, [residual],
         {"AddConfidenceBand": .9, "Annotations": annotations},
@@ -144,7 +144,7 @@ def build_fixture():
     add("qq_boolean_false_band", QQPlot, [residual],
         {"AddConfidenceBand": False, "AddReferenceLine": False},
         {"add_confidence_band": False, "add_reference_line": False})
-    add("qq_multiy", QQPlot, [multi], {"TargetIndex": 2}, {"target_index": 1})
+    add("qq_multiy", QQPlot, [multi], {"Response": 2}, {"target_index": 1})
     add("qq_constant", QQPlot, [np.repeat(2.0, 8)])
     add("distribution_default", ResidualDistributionPlot, [residual])
     for rule in ("fd", "doane", "scott", "rice", "sturges", "sqrt", "stone"):
@@ -154,8 +154,8 @@ def build_fixture():
     add("distribution_edges", ResidualDistributionPlot, [residual],
         {"Bins": [-2, -.5, 0, .5, 2.5], "AddNormalCurve": False, "AddStats": False},
         {"bins": [-2, -.5, 0, .5, 2.5], "add_normal_curve": False, "add_stats": False})
-    add("distribution_multiy", ResidualDistributionPlot, [multi], {"TargetIndex": 2}, {"target_index": 1})
-    add("distribution_last_target", ResidualDistributionPlot, [multi], {"TargetIndex": -1}, {"target_index": -1})
+    add("distribution_multiy", ResidualDistributionPlot, [multi], {"Response": 2}, {"target_index": 1})
+    add("distribution_last_target", ResidualDistributionPlot, [multi], {"Response": -1}, {"target_index": -1})
     add("distribution_constant", ResidualDistributionPlot, [np.repeat(2.0, 8)])
     add("distribution_render_bins", ResidualDistributionPlot, [residual],
         {"Bins": 4}, {"bins": 4}, {"Bins": 7}, {"bins": 7})

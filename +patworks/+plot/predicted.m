@@ -28,7 +28,7 @@ function h = predicted(model, data, more, options)
     %   response.
     %
     %   Options:
-    %       Response - which response to plot (default 1)
+    %       Response - which response to plot, by column or name (default 1)
     %       Metrics  - "full" (default; two lines per set), "compact" (RMSE,
     %                  R², bias on one line) or "none". The card is
     %                  transparent and placed in the emptiest corner; all
@@ -53,20 +53,21 @@ function h = predicted(model, data, more, options)
         model
         data
         more = []
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.Metrics (1,1) string {mustBeMember(options.Metrics, ["full","compact","none"])} = "full"
         options.Names (1,:) string = strings(1, 0)
         options.Predictions cell = {}
         options.Title (1,1) string = "Predicted vs reference"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     sets = {patworks.plot.internal.asData(data)};
     if ~isempty(more)
         sets{end+1} = patworks.plot.internal.asData(more);
     end
-    r = options.Response;
+    r = patworks.plot.internal.responseIndex(options.Response, sets{1});
     names = strings(1, numel(sets));
     for k = 1:numel(sets)
         if sets{k}.NumResponses < r

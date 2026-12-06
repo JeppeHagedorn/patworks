@@ -15,8 +15,8 @@ classdef KernelTwoSampleTest < matlab.unittest.TestCase
             withinA = k(3);
             withinB = (k(2)+k(3)+k(1))/3;
             across = mean(k([2;4;5;1;1;2]));
-            r=patworks.monitoring.kernelTwoSampleTest(a,b,Bandwidth=sigma);
-            swapped=patworks.monitoring.kernelTwoSampleTest(b,a,Bandwidth=sigma);
+            r=patworks.monitoring.kernelTwoSampleTest(a,b,KernelScale=sigma);
+            swapped=patworks.monitoring.kernelTwoSampleTest(b,a,KernelScale=sigma);
             t.verifyEqual(r.MMD2,withinA+withinB-2*across,AbsTol=2e-14);
             t.verifyEqual(r.MMD2,swapped.MMD2,AbsTol=2e-14);
             t.verifyEqual([r.ReferenceUnits r.NewUnits],[2 3]);
@@ -30,7 +30,7 @@ classdef KernelTwoSampleTest < matlab.unittest.TestCase
             reference=[x x];
             incoming=[x -x];
             r=patworks.monitoring.kernelTwoSampleTest(reference,incoming, ...
-                Bandwidth=.55,NumPermutations=199,Seed=341);
+                KernelScale=.55,NumPermutations=199,Seed=341);
             t.verifyEqual(sort(reference),sort(incoming),AbsTol=5e-16);
             t.verifyGreaterThan(r.MMD2,0.1);
             t.verifyLessThanOrEqual(r.PValue,.02);
@@ -84,7 +84,7 @@ classdef KernelTwoSampleTest < matlab.unittest.TestCase
         end
 
         function finiteSampleStatisticMayBeNegative(t)
-            r=patworks.monitoring.kernelTwoSampleTest([0;1],[0;1],Bandwidth=1);
+            r=patworks.monitoring.kernelTwoSampleTest([0;1],[0;1],KernelScale=1);
             t.verifyLessThan(r.MMD2,0);
             t.verifyEqual(r.MMD2,exp(-.5)-1,AbsTol=1e-14);
         end
@@ -98,7 +98,7 @@ classdef KernelTwoSampleTest < matlab.unittest.TestCase
                 'patworks:monitoring:KernelUnits');
             t.verifyError(@()f([1;2],[5;6],MaxKernelBytes=32),'patworks:monitoring:KernelMemory');
             t.verifyError(@()f(ones(2,3),ones(3,2)),'patworks:monitoring:KernelWidth');
-            t.verifyError(@()f([1;2],[5;6],Bandwidth=[1 2]),'patworks:monitoring:KernelBandwidth');
+            t.verifyError(@()f([1;2],[5;6],KernelScale=[1 2]),'patworks:monitoring:KernelBandwidth');
         end
     end
 end

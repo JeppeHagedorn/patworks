@@ -1,9 +1,9 @@
 function seedGlobalRandomState(seed)
     %seedGlobalRandomState - Reset the shared random stream of the augmenters
     %   patworks.augmentation.seedGlobalRandomState(SEED) restarts the stream
-    %   shared by every augmenter created with RandomState=[] (the default),
+    %   shared by every augmenter created with Seed=[] (the default),
     %   including ones already fitted. Use it to make a script with default
-    %   augmenters reproducible; give each augmenter an integer RandomState
+    %   augmenters reproducible; give each augmenter an integer Seed
     %   instead when steps must be independent or run in parallel.
     %
     %   Inputs:

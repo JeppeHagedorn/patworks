@@ -68,8 +68,9 @@ function h = tuning(result, data, options)
         options.Title (1,1) string = "Tuning landscape"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     units = "";
     if ~ismissing(options.Units)
         units = options.Units;

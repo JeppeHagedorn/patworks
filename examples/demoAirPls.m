@@ -36,7 +36,7 @@ function result = demoAirPls(options)
     % @demo 2
     for k = 1:2
         template = patworks.preprocessing.AirPLS(Lambda=lambdas(k), ...
-            MaxIterations=40,MaxIterAfterWarmstart=20);
+            MaxIterations=40,MaxIterationsAfterWarmStart=20);
         [~,fitted{k}] = template.fitTransform(d.Cal.Baseline);
         outputs{k} = fitted{k}.transform(d.Test.Baseline);
         errors(k) = sqrt(mean((outputs{k}-d.Test.Clean).^2,'all'));

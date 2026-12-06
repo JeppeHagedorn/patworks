@@ -121,7 +121,7 @@ function model=terminalTemplate(context)
             FitIntercept=original.FitIntercept,Scale=original.Scale,NJobs=1);
     else
         model=patworks.regression.PLS(NumComponents=max(context.Counts), ...
-            Scale=original.Scale,Algorithm=original.Algorithm,DType=original.DType,Copy=original.Copy);
+            Scale=original.Scale,Algorithm=original.Algorithm,DType=original.DType);
     end
 end
 

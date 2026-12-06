@@ -11,7 +11,7 @@ function validateSpectralView(view)
             'A preprocessing view contains an already fitted supporting model.');
     end
     if (isa(view, 'patworks.preprocessing.SavGol') || ...
-            isa(view, 'patworks.preprocessing.ModifiedSincFilter')) && view.Axis == 1
+            isa(view, 'patworks.preprocessing.ModifiedSincFilter')) && view.Dimension == 1
         error('patworks:regression:SpectralView', ...
             'Filter wavelengths (Axis=2) to predict each specimen independently.');
     end

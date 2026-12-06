@@ -27,8 +27,9 @@ function [fig,view] = plotPLSComponentSelection(search,options)
         search (1,1) struct
         options.Names string = strings(0,1)
         options.ScoreLabel (1,1) string = ""
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     required = {'Results','BestIndex','Scoring','Direction'};
     columns = {'PreprocessingCandidate','NumComponents','MeanScore','Rank','Status'};
     if ~all(isfield(search,required)) || ~istable(search.Results) || ...

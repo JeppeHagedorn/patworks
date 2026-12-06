@@ -50,8 +50,8 @@ classdef PreprocessingInspectorReferenceTest < matlab.unittest.TestCase
                     options.XTest = PreprocessingInspectorReferenceTest.unpack(dataset.X);
                     options.YTest = PreprocessingInspectorReferenceTest.unpack(dataset.Y);
                 else
-                    options.XVal = PreprocessingInspectorReferenceTest.unpack(dataset.X);
-                    options.YVal = PreprocessingInspectorReferenceTest.unpack(dataset.Y);
+                    options.XValidation = PreprocessingInspectorReferenceTest.unpack(dataset.X);
+                    options.YValidation = PreprocessingInspectorReferenceTest.unpack(dataset.Y);
                 end
             end
             optionArguments = namedargs2cell(options);

@@ -33,6 +33,7 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
     %       prefix such as RangeSelector), where the residual lives; up to
     %       0.18 it was the raw width passed to fit, which gave a wrong limit
     %       when the prefix kept fewer variables. Guide: docs/DIAGNOSTICS.md.
+    %       Limit is the same as CriticalValue.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

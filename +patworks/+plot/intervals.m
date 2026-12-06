@@ -21,7 +21,7 @@ function h = intervals(model, data, options)
     %       Coverage     - nominal coverage; passed to predictInterval when
     %                      the model has one (default: the model's own), and
     %                      reported for explicit limits (default NaN)
-    %       Response     - which response (default 1)
+    %       Response     - which response, by column or name (default 1)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample sorted by reference (SampleID,
@@ -44,14 +44,15 @@ function h = intervals(model, data, options)
         options.Lower double = []
         options.Upper double = []
         options.Coverage double = []
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.Title (1,1) string = "Prediction intervals"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data);
-    r = options.Response;
+    r = patworks.plot.internal.responseIndex(options.Response, d);
     n = d.NumSamples;
     if d.NumResponses < r
         error('patworks:plot:NoReference', 'The data have no reference values for response %d.', r);

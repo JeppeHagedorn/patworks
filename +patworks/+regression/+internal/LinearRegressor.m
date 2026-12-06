@@ -12,7 +12,7 @@ classdef (Abstract) LinearRegressor
         NumFeaturesIn = 0
         NumFeaturesOut = 0
         NumSamples = 0
-        NumTargets = 0
+        NumResponses = 0
         Rank = 0
         Coef = []
         Intercept = []
@@ -53,14 +53,14 @@ classdef (Abstract) LinearRegressor
                 X
                 Y = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumResponses);
             [prediction, data] = obj.predict(X);
             data.Predictions = prediction;
             data.Residuals = [];
             data.SquaredResiduals = [];
             data.Metrics = [];
             if ~isempty(Y)
-                Y = patworks.regression.internal.responseMatrix(Y, size(prediction, 1), obj.NumTargets);
+                Y = patworks.regression.internal.responseMatrix(Y, size(prediction, 1), obj.NumResponses);
                 data.Residuals = Y - prediction;
                 data.SquaredResiduals = sum(data.Residuals.^2, 2);
                 data.Metrics = patworks.regression.internal.predictionMetrics(Y, prediction);
@@ -75,7 +75,7 @@ classdef (Abstract) LinearRegressor
                 Y = []
                 options.SampleWeights = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumResponses);
             if isempty(Y)
                 error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
@@ -97,7 +97,7 @@ classdef (Abstract) LinearRegressor
             obj.IsFitted = false;
             obj.NumFeaturesIn = p;
             obj.NumSamples = n;
-            obj.NumTargets = q;
+            obj.NumResponses = q;
             obj.XMean = zeros(1, p);
             obj.YMean = zeros(1, q);
             if obj.FitIntercept
@@ -133,6 +133,21 @@ classdef (Abstract) LinearRegressor
             if size(X, 2) ~= obj.NumFeaturesIn
                 error('patworks:FeatureMismatch', 'Predictor width must match calibration.');
             end
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
+        end
+
+        function obj = set.NumTargets(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumResponses = value;
         end
     end
 end

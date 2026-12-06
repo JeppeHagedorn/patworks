@@ -39,9 +39,9 @@ function result = multiIntervalPLSSearch(X, y, options)
     %       PreprocessingFactory, PreprocessingCandidates - full-spectrum
     %                           preprocessing fitted in each fold, as in
     %                           intervalPLSSearch (default none)
-    %       Scoring           - regression metric name (default "rmse") or f(Y, YP)
+    %       Scoring           - regression metric name (default "auto" = "rmse") or f(Y, YP)
     %       Direction         - "auto" (default), "minimize" or "maximize"
-    %       Aggregation       - "pooled" (default: one score over all held-out
+    %       Aggregation       - "auto" (default, = "pooled": one score over all held-out
     %                           predictions) or "mean-fold" (mean of fold scores)
     %       ModelOptions      - struct of PLS options (not NumComponents), e.g.
     %                           struct('Scale', true) to autoscale (default:
@@ -111,8 +111,8 @@ function result = multiIntervalPLSSearch(X, y, options)
         options.FoldIDs = []
         options.Groups = []
         options.ModelOptions (1,1) {mustBeA(options.ModelOptions, 'struct')} = struct()
-        options.Scoring = "rmse"
-        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
+        options.Scoring = "auto"
+        options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["auto", "mean-fold", "pooled"])} = "auto"
         options.Direction {mustBeTextScalar, mustBeMember(options.Direction, ["auto", "minimize", "maximize"])} = "auto"
         options.ErrorAction {mustBeTextScalar, mustBeMember(options.ErrorAction, ["record", "error"])} = "record"
         options.Refit (1,1) {mustBeA(options.Refit, 'logical')} = true
@@ -120,6 +120,12 @@ function result = multiIntervalPLSSearch(X, y, options)
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
+    end
+    if options.Aggregation == "auto"
+        options.Aggregation = "pooled";
+    end
+    if (ischar(options.Scoring) || isstring(options.Scoring)) && strcmpi(options.Scoring, "auto")
+        options.Scoring = "rmse";
     end
 
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>

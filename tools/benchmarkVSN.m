@@ -18,7 +18,7 @@ function report=benchmarkVSN(label)
     X=2+(1+.2*sin(sample)).*exp(-((grid+.2)/.2).^2) ...
         +(.8+.3*cos(sample)).*exp(-((grid-.4)/.3).^2)+.03*cos(sample*.2).*grid;
     template=patworks.preprocessing.VSN(NumParameters=2, ...
-        Tolerance=.05,NumCouples=4,NumIterations=10,RandomState=2300,NJobs=1);
+        ResidualTolerance=.05,NumCouples=4,NumIterations=10,Seed=2300,NJobs=1);
     calibration=X(1:20,:);fitted=template.fit(calibration);
     profile clear;profile on;profileCleanup=onCleanup(@()profile('off'));
     profiled=template.fit(calibration);profiled.transform(X(1:128,:));profile off;

@@ -45,8 +45,9 @@ function h = stability(result, data, options)
         options.Title (1,1) string = "Selection frequency"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     isResult = isstruct(result) && isscalar(result) && isfield(result, 'SelectionFrequency');
     if isResult
         frequency = double(result.SelectionFrequency(:));

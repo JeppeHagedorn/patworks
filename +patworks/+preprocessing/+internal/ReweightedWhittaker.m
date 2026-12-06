@@ -4,8 +4,8 @@ classdef (Abstract) ReweightedWhittaker < patworks.Transformer
     properties (SetAccess = protected)
         Lambda = 1e4
         MaxIterations = 100
-        MaxIterAfterWarmstart = 20
-        SolverType = "banded"
+        MaxIterationsAfterWarmStart = 20
+        Solver = "banded"
         NJobs = "auto"
         InitialWeights_ = []
     end
@@ -19,18 +19,18 @@ classdef (Abstract) ReweightedWhittaker < patworks.Transformer
         function obj = fitCore(obj, X)
             nFeatures = size(X, 2);
             obj.ScaledPenalty_ = obj.Lambda * ...
-                patworks.preprocessing.internal.whittakerPenalty(nFeatures, obj.SolverType);
+                patworks.preprocessing.internal.whittakerPenalty(nFeatures, obj.Solver);
             [~, obj.InitialWeights_] = runReweightedWhittaker( ...
                 X(1, :), ones(1, nFeatures), obj.MaxIterations, [], ...
-                obj.Lambda, obj.ScaledPenalty_, obj.SolverType, obj.weightUpdater());
+                obj.Lambda, obj.ScaledPenalty_, obj.Solver, obj.weightUpdater());
             obj.InitialFactors_ = patworks.preprocessing.internal.factorWhittaker( ...
-                obj.ScaledPenalty_, obj.InitialWeights_, obj.SolverType);
+                obj.ScaledPenalty_, obj.InitialWeights_, obj.Solver);
         end
 
         function Y = transformCore(obj, X)
             initialBaselines = patworks.preprocessing.internal.applyWhittakerFactors( ...
                 obj.InitialFactors_, X);
-            maxIterations = min(obj.MaxIterations, obj.MaxIterAfterWarmstart);
+            maxIterations = min(obj.MaxIterations, obj.MaxIterationsAfterWarmStart);
             if isempty(obj.NJobs) || (isnumeric(obj.NJobs) && obj.NJobs == 1)
                 Y = obj.correctRows(X, initialBaselines, maxIterations);
             else
@@ -43,7 +43,7 @@ classdef (Abstract) ReweightedWhittaker < patworks.Transformer
         function Y = correctRows(obj, X, initialBaselines, maxIterations)
             lambda = obj.Lambda;
             scaledPenalty = obj.ScaledPenalty_;
-            solverType = obj.SolverType;
+            solverType = obj.Solver;
             initialWeights = obj.InitialWeights_;
             updater = obj.weightUpdater();
             Y = zeros(size(X));
@@ -58,6 +58,36 @@ classdef (Abstract) ReweightedWhittaker < patworks.Transformer
 
     methods (Abstract, Access = protected)
         updater = weightUpdater(obj)
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        SolverType % deprecated: use Solver
+    end
+
+    methods
+        function value = get.SolverType(obj)
+            value = obj.Solver;
+        end
+
+        function obj = set.SolverType(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Solver = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        MaxIterAfterWarmstart % deprecated: use MaxIterationsAfterWarmStart
+    end
+
+    methods
+        function value = get.MaxIterAfterWarmstart(obj)
+            value = obj.MaxIterationsAfterWarmStart;
+        end
+
+        function obj = set.MaxIterAfterWarmstart(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.MaxIterationsAfterWarmStart = value;
+        end
     end
 end
 

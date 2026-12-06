@@ -65,7 +65,7 @@ classdef ModelsReferenceTest < matlab.unittest.TestCase
             testCase.verifyFalse(template.IsFitted);
             testCase.verifyEqual(model.NumFeaturesIn,size(Xtrain,2));
             testCase.verifyEqual(model.NumFeaturesOut,model.NumComponents);
-            testCase.verifyEqual(model.NumTargets,size(model.YLoadings,1));
+            testCase.verifyEqual(model.NumResponses,size(model.YLoadings,1));
             testCase.verifyEqual(model.MaxStableComponents,entry.maxStableComponents);
             testCase.verifyClass(model.XScores,expectedType);
             testCase.verifyClass(model.Coef,expectedType);

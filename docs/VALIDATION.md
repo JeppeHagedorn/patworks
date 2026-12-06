@@ -14,15 +14,15 @@ replicates of one specimen (or scans of one batch) stay in the same fold.
 | --- | --- | --- |
 | Venetian blinds | Rows are in an arbitrary or sorted-by-response order; every fold should span the range | `makeSplits(n, Method="venetian", NumFolds=5)` |
 | Contiguous blocks | Neighbouring rows are related (acquisition order) and you want whole blocks held out | `makeSplits(n, Method="contiguous", NumFolds=5)` |
-| Random K-fold, repeated | Rows are exchangeable; you want to see the spread over partitions | `makeSplits(n, Method="random", NumFolds=5, Repeats=10, Seed=1)` |
+| Random K-fold, repeated | Rows are exchangeable; you want to see the spread over partitions | `makeSplits(n, Method="random", NumFolds=5, NumRepeats=10, Seed=1)` |
 | Leave-one-out | Very few samples (or few specimens with `Groups`) | `makeSplits(n, Method="loo")` |
 | Grouped | Replicate scans, specimens, batches or runs must stay together | `makeSplits(n, Method="group", Groups=g, NumFolds=5)` |
 | Stratified | Every fold should contain every class | `makeSplits(n, Method="stratified", Labels=c, NumFolds=5)` |
 | Predefined | The study already defines the folds | `makeSplits(n, Method="predefined", FoldIDs=f)` |
 | Forward in time | The model must predict future rows from past rows | `makeSplits(n, Method="time", NumFolds=3, InitialTrainSize=40, TestSize=10, Gap=2)` |
 | Forward in batches | The model must predict future batches | `makeSplits(n, Method="group-time", Groups=b, NumFolds=3, InitialTrainSize=5, TestSize=2, Gap=1)` |
-| Repeated holdout | Monte Carlo CV with a fixed test fraction | `makeSplits(n, Method="holdout", TestFraction=0.2, Repeats=20)` |
-| Nested CV | You need an error estimate for a procedure that also tunes itself | `nestedValidate(searchFcn, X, y, OuterSplits=s)` |
+| Repeated holdout | Monte Carlo CV with a fixed test fraction | `makeSplits(n, Method="holdout", TestFraction=0.2, NumRepeats=20)` |
+| Nested CV | You need an error estimate for a procedure that also tunes itself | `nestedValidate(searchFcn, X, y, Splits=s)` |
 | Representative test set | You must split one collection into calibration and test | `selectSamples(X, k, Method="kennard-stone")` |
 
 All calls are in `patworks.modelSelection`. Plot a design with
@@ -159,9 +159,9 @@ search = @(Xt, yt, inner, ctx) patworks.modelSelection.plsPathSearch( ...
     @(~) patworks.preprocessing.SNV(), struct('Name', "SNV"), 1:8, Xt, yt, ...
     Splits=inner, Metadata=ctx.Metadata, SampleMetadata=ctx.SampleMetadata, ...
     SampleWeights=ctx.SampleWeights, NJobs=1);
-outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Repeats=3, Seed=42);
+outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, NumRepeats=3, Seed=42);
 nested = patworks.modelSelection.nestedValidate(search, cal, ...
-    OuterSplits=outer, NumInnerFolds=4, Seed=2300);
+    Splits=outer, NumInnerFolds=4, Seed=2300);
 nested.Score                                         % pooled outer RMSE of the procedure
 cellfun(@(s) s.BestNumComponents, nested.Searches)   % LVs chosen per outer split
 patworks.plot.splits(nested, cal);
@@ -255,7 +255,7 @@ order of first appearance).
 - `loo` tests one row (or one group) per split; explicit LOO plans store a
   training index vector per split, so memory grows with n².
 - `random`, `kfold`, `stratified`, `group` and `holdout` use a local random
-  stream (`Seed`, default 2300); the global RNG is untouched. `Repeats`
+  stream (`Seed`, default 2300); the global RNG is untouched. `NumRepeats`
   applies to randomized designs only.
 - In ordered designs a group's first row decides its position, so
   interleaved replicates can look non-contiguous on the sample axis.
@@ -302,6 +302,20 @@ Every named metric and callback can be pooled: accuracy and balanced
 accuracy pooled are computed over all out-of-fold predictions, R², SEP and
 slope pooled over all held-out rows. Only `Scoring="model"` cannot be pooled.
 
+`plsdaPathSearch` defaults to `Scoring="balancedAccuracy"`, while
+`crossValidate`, `gridSearch` and `nestedValidate` with `Scoring="auto"` use
+plain accuracy for classifiers. Pass `Scoring="balancedAccuracy"` (or
+`"balanced-accuracy"`; metric names ignore case) to the others when classes
+are unbalanced, so that the CV estimate and the search optimise the same
+quantity. In `plsPathSearch` and the interval searches `Scoring="auto"` and
+`Aggregation="auto"` are the spelled defaults and mean `"rmse"` and
+`"pooled"`.
+
+Default folds: `makeSplits` and `plot.cvSchemes` make 5 folds; inner folds of
+`nestedValidate` and `PredictionEnsemble` default to 3. `screenPLS` is the
+only search with an implicit design (5 venetian folds); every other search
+needs `Splits` or `FoldIDs`.
+
 ### Uncertainty of a CV estimate
 
 There is no unbiased estimator of the variance of K-fold CV (Bengio and
@@ -322,6 +336,24 @@ scoring functions must be deterministic and must not share mutable state;
 native augmenters need explicit integer seeds. Small problems are often
 faster in serial. `Execution` in each result records what actually ran. See
 [PARALLEL_EXECUTION.md](PARALLEL_EXECUTION.md).
+
+### Seeds and their defaults
+
+Every function or class that draws random numbers takes `Seed` (since 0.19;
+`RandomState=` is a deprecated alias that still works). The same seed gives
+the same result for any `NJobs`. The defaults differ, because changing them
+would change published numbers:
+
+| Default `Seed` | Used by |
+| --- | --- |
+| 2300 | `crossValidate`, `imputedCrossValidate`, `gridSearch`, `randomSearch`, `screenPLS`, `nestedValidate`, `plsPathSearch`, `plsdaPathSearch`, `intervalPLSSearch`, `multiIntervalPLSSearch`, `makeSplits`, `permutationTest`, `selectionStability`, the explain functions, `VSN`, `PARAFAC`/`NPLS` and most other seeded functions |
+| 0 | `PCA` (randomized solver), `RobustPCA`, `MCR`, `TSNE`, `UMAP`, `RobustPLS`, `bootstrapPLS`, `bootstrapPCA` |
+| `[]` (the shared augmentation stream, see `seedGlobalRandomState`) | the augmenters (`AddNoise`, `BaselineShift`, ...) |
+| 271, 380, 150 | `ConsistencyRegressor`, `StreamingRX`, `assessMethodPerformance` |
+
+In the searches and CV, fold *k* runs with MATLAB's global stream seeded
+`Seed+k-1`, and the caller's stream is restored afterwards. Results echo the
+seed they used in a `Seed` field.
 
 ## References
 

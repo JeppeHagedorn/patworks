@@ -17,7 +17,7 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %
     %   Options:
     %       XTest, YTest - test spectra and their colour values
-    %       XVal, YVal   - validation spectra and their colour values
+    %       XValidation, YValidation - validation spectra and their colour values
     %       XAxis        - one coordinate per raw variable, e.g. wavelengths
     %       Confidence   - confidence of the T² and Q limits (0.95)
     %       Metadata     - metadata for the fitted preprocessing (struct())
@@ -45,6 +45,8 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %   Notes:
     %       The inspector is a handle object; closeFigures closes the figures
     %       it opened. Guide: docs/DIAGNOSTICS.md.
+    %       XVal= is a deprecated alias of XValidation= (warns once per session).
+    %       YVal= is a deprecated alias of YValidation= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -67,8 +69,10 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
                 YTrain = []
                 options.XTest = []
                 options.YTest = []
-                options.XVal = []
-                options.YVal = []
+                options.XValidation = []
+                options.XVal   % deprecated alias of XValidation
+                options.YValidation = []
+                options.YVal   % deprecated alias of YValidation
                 options.XAxis = []
                 options.Confidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
                     mustBeGreaterThan(options.Confidence,0), ...
@@ -76,6 +80,8 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.StepNames = []
             end
+            options = patworks.internal.deprecatedOption(options, "YVal", "YValidation", "patworks.inspector.PCAInspector", []);
+            options = patworks.internal.deprecatedOption(options, "XVal", "XValidation", "patworks.inspector.PCAInspector", []);
             obj@patworks.inspector.internal.ModelInspector( ...
                 model,XTrain,YTrain,options,"pca");
         end
@@ -160,8 +166,9 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
                 options.AnnotateBy = []
                 options.PlotConfig = patworks.inspector.InspectorPlotConfig()
                 options.ColorMode {mustBeTextScalar,mustBeMember(options.ColorMode,{'continuous','categorical'})} = 'continuous'
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             names = obj.datasetNames(dataset);
             colorBy = options.ColorBy;
             if isempty(colorBy) && numel(names) == 1

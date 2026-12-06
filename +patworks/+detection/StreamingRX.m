@@ -22,7 +22,7 @@ classdef StreamingRX
     %                        covariance, in (0,1] (0.1)
     %       UpdateLimit    - pixels above this distance are left out of the
     %                        background update (Inf = use all)
-    %       Ridge          - added to the covariance diagonal (1e-6, absolute)
+    %       Regularization - added to the covariance diagonal (1e-6, absolute)
     %       Seed           - seed of the random projection (380)
     %
     %   Properties: Mean, Covariance (projected background), Projection,
@@ -32,6 +32,7 @@ classdef StreamingRX
     %       MAP holds distances, not squared distances. The projection is fixed
     %       at the first call; a different band count later is an error. Create
     %       a new detector for a new acquisition.
+    %       Ridge (option and property) is a deprecated alias of Regularization.
     %
     %   Example:
     %       rng(2); lines = randn(30, 40, 20);
@@ -49,7 +50,7 @@ classdef StreamingRX
         NumProjections
         Momentum
         WarmupLines
-        Ridge
+        Regularization
         Seed
         UpdateLimit
         Projection = []
@@ -63,12 +64,14 @@ classdef StreamingRX
                 opts.NumProjections (1,1) double {mustBePositive,mustBeInteger}=8
                 opts.Momentum (1,1) double {mustBePositive,mustBeLessThanOrEqual(opts.Momentum,1)}=.1
                 opts.WarmupLines (1,1) double {mustBePositive,mustBeInteger}=10
-                opts.Ridge (1,1) double {mustBePositive,mustBeFinite}=1e-6
+                opts.Regularization (1,1) double {mustBePositive,mustBeFinite} = 1e-6
+                opts.Ridge (1,1) double {mustBePositive,mustBeFinite}   % deprecated alias of Regularization
                 opts.Seed (1,1) double {mustBeNonnegative,mustBeInteger}=380
                 opts.UpdateLimit (1,1) double {mustBePositive}=Inf
             end
+            opts = patworks.internal.deprecatedOption(opts, "Ridge", "Regularization", "patworks.detection.StreamingRX", 1e-6);
             obj.NumProjections=opts.NumProjections; obj.Momentum=opts.Momentum;
-            obj.WarmupLines=opts.WarmupLines; obj.Ridge=opts.Ridge; obj.Seed=opts.Seed;
+            obj.WarmupLines=opts.WarmupLines; obj.Regularization=opts.Regularization; obj.Seed=opts.Seed;
             obj.UpdateLimit=opts.UpdateLimit;
         end
         function [map,obj]=score(obj,cube)
@@ -94,7 +97,7 @@ classdef StreamingRX
             for line=1:height
                 z=double(reshape(cube(line,:,:),width,p))*obj.Projection;
                 if obj.LinesSeen>=obj.WarmupLines
-                    factor=chol(obj.Covariance+obj.Ridge*eye(d));
+                    factor=chol(obj.Covariance+obj.Regularization*eye(d));
                     map(line,:)=vecnorm((z-obj.Mean)/factor,2,2)';
                     % Optionally keep persistent foreground out of the
                     % background. A fully rejected line retains the model.
@@ -110,6 +113,21 @@ classdef StreamingRX
                 end
                 obj.LinesSeen=obj.LinesSeen+1;
             end
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        Ridge % deprecated: use Regularization
+    end
+
+    methods
+        function value = get.Ridge(obj)
+            value = obj.Regularization;
+        end
+
+        function obj = set.Ridge(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Regularization = value;
         end
     end
 end

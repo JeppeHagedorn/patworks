@@ -30,8 +30,9 @@ function [fig,view] = plotRegressionResiduals(stats,options)
         options.Response = 1
         options.Unit (1,1) string {mustBeMember(options.Unit,["scan","specimen"])} = "scan"
         options.Cohorts string = strings(0,1)
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     required = ["Observed","Residuals","ResponseNames","Cohorts","Batches"];
     if ~all(isfield(stats,required))
         error('patworks:plotting:RegressionStatistics','Supply a result from regressionStatistics.');

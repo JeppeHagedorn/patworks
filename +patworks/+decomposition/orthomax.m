@@ -5,7 +5,7 @@ function [rotated, R, history, information] = orthomax(input, options)
     %   maximises the orthomax criterion, so each column loads strongly on
     %   fewer rows (Clarkson-Jennrich 1988 planar rotations). H is the
     %   criterion per sweep and INFO holds Converged, Iterations and
-    %   StopReason. Given a fitted PCA or RotatedPCA, it returns a RotatedPCA;
+    %   StopReason (also as TerminationReason). Given a fitted PCA or RotatedPCA, it returns a RotatedPCA;
     %   given a fitted PLS, PLSDA or PCR, a RotatedPredictor; given a fitted
     %   Pipeline, the pipeline with its last step rotated. Use it to
     %   interpret components; the rotated set spans the same subspace.
@@ -128,7 +128,7 @@ function [rotated, R, history, information] = orthomax(input, options)
     history = normalized * criterionScale^4;
     information = struct('Method', string(options.Method), 'Gamma', gamma, ...
         'Normalize', options.Normalize, 'Converged', converged, 'Iterations', iterations, ...
-        'StopReason', reason, 'CriterionHistory', history, ...
+        'StopReason', reason, 'TerminationReason', reason, 'CriterionHistory', history, ...
         'NormalizedCriterionHistory', normalized, 'CriterionScale', criterionScale, ...
         'Redistribution', "Author provenance retained; see third_party/KU_PROVENANCE_NOTICE.md");
 end

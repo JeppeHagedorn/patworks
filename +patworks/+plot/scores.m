@@ -50,8 +50,9 @@ function h = scores(model, data, options)
         options.Title (1,1) string = "Scores"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     [modelText, estimator] = patworks.plot.internal.describeModel(model);
     if ~isprop(estimator, 'XScores') || isempty(estimator.XScores)
         error('patworks:plot:NoScores', ...

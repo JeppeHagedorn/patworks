@@ -74,7 +74,7 @@ function label = formatShortLabel(step, short, metadata)
         case "WhittakerFilter"
             label = sprintf("Whittaker(%.0e)", step.Lambda);
         case "AsLS"
-            label = sprintf("AsLS(%.0e,p=%.3g)", step.Lambda, step.Penalty);
+            label = sprintf("AsLS(%.0e,p=%.3g)", step.Lambda, step.Asymmetry);
         case {"AirPLS", "ArPLS"}
             label = sprintf("%s(%.0e)", short, step.Lambda);
         case "EMSC"

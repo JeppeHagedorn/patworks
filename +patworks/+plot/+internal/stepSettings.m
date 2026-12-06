@@ -83,7 +83,8 @@ function names = optionNames(cls)
         catch
             continue
         end
-        tokens = regexp(source, '(?m)^\s*options\.(\w+)', 'tokens');
+        % Deprecated aliases (declared with a "% deprecated" comment) are not settings.
+        tokens = regexp(source, '(?m)^\s*options\.(\w+)(?![^\n]*%\s*deprecated)', 'tokens');
         found = string(cellfun(@(t) t{1}, tokens, 'UniformOutput', false));
         names = [names, reshape(found, 1, [])]; %#ok<AGROW>
     end

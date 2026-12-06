@@ -37,7 +37,7 @@ function result = demoSavGolSmoothing(options)
         end
         % @demo 2 3
         step = patworks.preprocessing.SavGol( ...
-            Window=windows(index),PolyOrder=2,Axis=2,PaddingMode='interp');
+            Window=windows(index),PolyOrder=2,Dimension=2,PaddingMode='interp');
         [~,fitted] = step.fitTransform(d.Cal.Noisy);
         corrected = fitted.transform(d.Test.Noisy);
         errors(index) = sqrt(mean((corrected-d.Test.Clean).^2,'all'));

@@ -44,6 +44,7 @@ classdef CooksDistance
     %       4/N is a screening heuristic, not a confidence limit or a removal
     %       rule. Zero residual variance, unit leverage or too few residual
     %       degrees of freedom give NaN. Guide: docs/DIAGNOSTICS.md.
+    %       Limit is the same as CriticalValue.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -222,6 +223,16 @@ classdef CooksDistance
             obj = obj.fit( ...
                 X, Y, Metadata=options.Metadata, SampleMetadata=options.SampleMetadata);
             labels = obj.predict(X, Y);
+        end
+    end
+
+    properties (Dependent)
+        Limit
+    end
+
+    methods
+        function value = get.Limit(obj)
+            value = obj.CriticalValue;
         end
     end
 end

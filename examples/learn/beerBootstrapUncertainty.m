@@ -23,7 +23,7 @@ template = patworks.Pipeline({ ...
 %[text] ## 2. Which wavelengths matter beyond resampling noise?
 %[text] 80 case-resampling refits (beers drawn with replacement, smoothing, centring and PLS refitted every time) give BCa confidence bands on the regression vector. The dark band is pointwise: each wavelength on its own has 95 % coverage. The lighter band is simultaneous (studentised sup-t): all 926 wavelengths are covered at once with 95 %. Look at wavelengths where the pointwise band excludes zero but the simultaneous band does not; they are the ones a multiple-testing argument would not let you claim.
 [boot, model] = patworks.modelSelection.bootstrapPLS(template, cal, NumBootstraps=80, ...
-    Method="bca", QueryX=test.X, RandomState=7602, NJobs=1);
+    Method="bca", QueryX=test.X, Seed=7602, NJobs=1);
 patworks.plot.bootstrap(boot, cal, Quantity="coefficients");
 
 coef = boot.RegressionCoefficients;
@@ -40,9 +40,9 @@ patworks.plot.bootstrap(boot, cal, Quantity="vip", Bands="simultaneous");
 %[text] - **Wild (Mammen)** keeps the spectra and flips calibration residuals with random weights: the reference values carry the noise, possibly unequal from beer to beer.
 %[text] - **Moving-block** draws runs of four consecutive beers: neighbours are correlated, as in a process time series. The beer rows are sorted by extract rather than time, so here this only shows the mechanics.
 bootWild = patworks.modelSelection.bootstrapPLS(template, cal, NumBootstraps=80, ...
-    Method="percentile", Resample="wild-mammen", RandomState=7603, NJobs=1);
+    Method="percentile", Resample="wild-mammen", Seed=7603, NJobs=1);
 bootBlock = patworks.modelSelection.bootstrapPLS(template, cal, NumBootstraps=80, ...
-    Method="bc", Resample="moving-block", BlockLength=4, RandomState=7604, NJobs=1);
+    Method="bc", Resample="moving-block", BlockLength=4, Seed=7604, NJobs=1);
 
 schemes = ["Case"; "Wild (Mammen)"; "Moving block, L = 4"];
 medianSD = [median(boot.RegressionCoefficients.StandardDeviation(:, 1)); ...
@@ -75,7 +75,7 @@ learnResult = struct('Name', "beerBootstrapUncertainty", 'Status', "passed", ...
         'ExchangeabilityEstablished', false));
 %%
 %[text] ## Try this
-%[text] - Raise `NumBootstraps` to 500 and add `NJobs="auto"`: with the same `RandomState` the results do not depend on the number of workers.
+%[text] - Raise `NumBootstraps` to 500 and add `NJobs="auto"`: with the same `Seed` the results do not depend on the number of workers.
 %[text] - Redraw section 2 with `Bands="pointwise"` for VIP and count how many more wavelengths clear the threshold.
 %[text] - Rerun the case bootstrap with `Confidence=0.90` and compare the widths with the 90 % split-conformal intervals of `beerPredictionIntervals`.
 

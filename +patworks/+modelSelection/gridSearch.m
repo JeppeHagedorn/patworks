@@ -38,6 +38,9 @@ function result = gridSearch(factory, candidates, X, y, options)
     %                        (build group folds with makeSplits(Method="group"))
     %       SampleWeights    - one nonnegative weight per row, used in scoring
     %       Metadata, SampleMetadata - passed to fit and predict as in crossValidate
+    %       Seed             - fold k of every candidate runs with the global
+    %                        stream seeded Seed+k-1, as in crossValidate (default
+    %                        2300, crossValidate's default)
     %       NJobs            - "auto" (default: parallel candidates when Parallel
     %                        Computing Toolbox is available), 1 for serial, or a
     %                        worker count
@@ -51,7 +54,7 @@ function result = gridSearch(factory, candidates, X, y, options)
     %                        PooledScore, SelectionScore, Rank, Status, Seconds,
     %                        ErrorIdentifier, ErrorMessage
     %       Direction, Scoring, Aggregation ("auto" resolved), RefitSeconds,
-    %       Execution
+    %       Execution, Seed
     %
     %   Notes:
     %       BestScore is optimistic because it was used to choose; validate the
@@ -85,6 +88,7 @@ function result = gridSearch(factory, candidates, X, y, options)
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
+        options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
     end
 
@@ -227,7 +231,7 @@ function result = gridSearch(factory, candidates, X, y, options)
         'BestEstimator', bestEstimator, 'BestCV', bestCV, ...
         'Direction', direction, 'Scoring', options.Scoring, ...
         'RefitSeconds', refitSeconds, 'Execution', execution, ...
-        'Aggregation', options.Aggregation);
+        'Aggregation', options.Aggregation, 'Seed', double(options.Seed));
     clear restoreCaller
 end
 

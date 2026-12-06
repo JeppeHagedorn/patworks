@@ -104,7 +104,7 @@ classdef RemainingFiltersTest < matlab.unittest.TestCase
         end
 
         function modifiedSincCanSmoothSampleDimension(testCase)
-            transformer = patworks.preprocessing.ModifiedSincFilter(Axis=1);
+            transformer = patworks.preprocessing.ModifiedSincFilter(Dimension=1);
             X = (1:7).'+[0 10 20];
             actual = fitTransform(transformer,X);
             testCase.verifyEqual(actual,X,AbsTol=1e-12);
@@ -121,7 +121,7 @@ classdef RemainingFiltersTest < matlab.unittest.TestCase
         end
 
         function savitzkyGolayCanSmoothSampleDimension(testCase)
-            transformer = patworks.preprocessing.SavGol(Axis=1);
+            transformer = patworks.preprocessing.SavGol(Dimension=1);
             X = [1;2;7;4;5]+[0 10];
             actual = fitTransform(transformer,X);
             testCase.verifyEqual(actual,[4;10;13;16;14]/3+[0 10],AbsTol=1e-12);
@@ -129,7 +129,7 @@ classdef RemainingFiltersTest < matlab.unittest.TestCase
 
         function savitzkyGolaySampleInterpolationPreservesPolynomial(testCase)
             transformer = patworks.preprocessing.SavGol( ...
-                Window=5,PolyOrder=2,Axis=1,PaddingMode="interp");
+                Window=5,PolyOrder=2,Dimension=1,PaddingMode="interp");
             X = (0:6)'.^2+[0 3];
             actual = fitTransform(transformer,X);
             testCase.verifyEqual(actual,X,AbsTol=1e-11);
@@ -137,7 +137,7 @@ classdef RemainingFiltersTest < matlab.unittest.TestCase
 
         function sampleAxisAllowsDifferentPredictionBatchSize(testCase)
             transformer = patworks.preprocessing.SavGol( ...
-                Window=5,Axis=1,PaddingMode="interp");
+                Window=5,Dimension=1,PaddingMode="interp");
             fitted = fit(transformer,[1;2;3;4]+[0 10]);
             actual = transform(fitted,[1;3]+[0 10]);
             testCase.verifyEqual(actual,[1.8;2.2]+[0 10],AbsTol=1e-12);

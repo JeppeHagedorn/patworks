@@ -13,7 +13,7 @@ classdef TSNE < patworks.Transformer
     %       NumComponents   - map dimensions (2)
     %       Standardize     - autoscale variables first (false: centre only)
     %       Initialization  - "pca" (default) or "random" start
-    %       RandomState     - seed (0); the same seed gives the same map
+    %       Seed            - seed (0); the same seed gives the same map
     %       MaxIterations   - gradient steps (1000)
     %       LearningRate    - step size (200)
     %       EarlyExaggeration, ExaggerationIterations - attraction boost in
@@ -27,7 +27,7 @@ classdef TSNE < patworks.Transformer
     %       Embedding       - n-by-2 map coordinates
     %       KLDivergence    - final Kullback-Leibler divergence (lower = the
     %                         map keeps neighbourhoods better)
-    %       CostHistory, Iterations, ConvergenceStatus, Bandwidths,
+    %       CostHistory, NumIterations, TerminationReason, Bandwidths,
     %       Diagnostics, Execution
     %
     %   Methods: transform(FITTED,X) returns Embedding for the training
@@ -39,6 +39,9 @@ classdef TSNE < patworks.Transformer
     %       Cluster sizes and distances between clusters have no meaning.
     %       Time and memory grow with n²; for thousands of samples use UMAP.
     %       Guide: docs/MODELS.md (explore).
+    %       RandomState= (option and property) is a deprecated alias of Seed.
+    %       Iterations (property) is a deprecated alias of NumIterations.
+    %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -56,7 +59,7 @@ classdef TSNE < patworks.Transformer
         EarlyExaggeration = 12
         ExaggerationIterations = 250
         MinGradientNorm = 1e-7
-        RandomState = 0
+        Seed = 0
         Initialization = "pca"
         Standardize = false
         NJobs = "auto"
@@ -73,8 +76,8 @@ classdef TSNE < patworks.Transformer
         InitialKLDivergence = NaN
         KLDivergence = NaN
         CostHistory = []
-        Iterations = 0
-        ConvergenceStatus = "unfitted"
+        NumIterations = 0
+        TerminationReason = "unfitted"
         Execution = struct()
         Diagnostics = struct()
     end
@@ -89,13 +92,15 @@ classdef TSNE < patworks.Transformer
                 options.EarlyExaggeration (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThanOrEqual(options.EarlyExaggeration, 1)} = 12
                 options.ExaggerationIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 250
                 options.MinGradientNorm (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = 1e-7
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)} = 0
+                options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
+                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.Initialization {mustBeTextScalar, mustBeMember(options.Initialization, ["pca", "random"])} = "pca"
                 options.Standardize (1,1) {mustBeA(options.Standardize, 'logical')} = false
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
                 options.BlockSize (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 128
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.TSNE", 0);
             obj.NumComponents = options.NumComponents;
             obj.Perplexity = options.Perplexity;
             obj.MaxIterations = options.MaxIterations;
@@ -103,7 +108,7 @@ classdef TSNE < patworks.Transformer
             obj.EarlyExaggeration = options.EarlyExaggeration;
             obj.ExaggerationIterations = options.ExaggerationIterations;
             obj.MinGradientNorm = options.MinGradientNorm;
-            obj.RandomState = options.RandomState;
+            obj.Seed = options.Seed;
             obj.Initialization = string(options.Initialization);
             obj.Standardize = options.Standardize;
             obj.NJobs = options.NJobs;
@@ -178,7 +183,7 @@ classdef TSNE < patworks.Transformer
                 normalized, obj.Perplexity, obj.NJobs, obj.BlockSize, obj.MaxMemoryMB);
 
             % Initialize low-variance layout on a private stream
-            stream = RandStream('mt19937ar', 'Seed', double(obj.RandomState));
+            stream = RandStream('mt19937ar', 'Seed', double(obj.Seed));
             Y = patworks.decomposition.internal.embeddingInitialize( ...
                 normalized, dimension, obj.Initialization, stream, []);
             Y = 1e-4 * Y / max(std(Y(:, 1)), eps);
@@ -246,8 +251,8 @@ classdef TSNE < patworks.Transformer
             obj.InitialKLDivergence = initial;
             obj.KLDivergence = bestCost;
             obj.CostHistory = history(1:iteration);
-            obj.Iterations = iteration;
-            obj.ConvergenceStatus = status;
+            obj.NumIterations = iteration;
+            obj.TerminationReason = status;
             obj.Execution = execution;
             obj.Diagnostics = struct('Algorithm', "exact-tSNE", ...
                 'TimeComplexity', "O(N^2) per iteration", 'MemoryComplexity', "O(N^2)", ...
@@ -265,6 +270,51 @@ classdef TSNE < patworks.Transformer
                     'Exact t-SNE is transductive: transform accepts only the unchanged training matrix. Use UMAP for new rows.');
             end
             Y = obj.Embedding;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        RandomState % deprecated: use Seed
+    end
+
+    methods
+        function value = get.RandomState(obj)
+            value = obj.Seed;
+        end
+
+        function obj = set.RandomState(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Seed = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        Iterations % deprecated: use NumIterations
+    end
+
+    methods
+        function value = get.Iterations(obj)
+            value = obj.NumIterations;
+        end
+
+        function obj = set.Iterations(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumIterations = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        ConvergenceStatus % deprecated: use TerminationReason
+    end
+
+    methods
+        function value = get.ConvergenceStatus(obj)
+            value = obj.TerminationReason;
+        end
+
+        function obj = set.ConvergenceStatus(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.TerminationReason = value;
         end
     end
 end

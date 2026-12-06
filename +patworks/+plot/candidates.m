@@ -64,8 +64,9 @@ function h = candidates(search, data, options)
         options.Title (1,1) string = "Preprocessing candidates"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = [];
     if ~isempty(data)
         d = patworks.plot.internal.asData(data);
@@ -288,8 +289,7 @@ function s = readSearch(search, componentParameter, units)
         columns = patworks.plot.internal.dParameters(t.Parameters);
         allNames = [columns.Name];
         if ismissing(componentParameter)
-            known = ["NumComponents", "Components", "NumLV", "NumLVs", "LV", "LVs", "NumLatentVariables"];
-            hit = find(ismember(allNames, known) & [columns.IsNumeric], 1);
+            hit = find(patworks.plot.internal.isComponentCount(allNames) & [columns.IsNumeric], 1);
         else
             hit = find(allNames == componentParameter, 1);
             if ~isempty(hit) && ~columns(hit).IsNumeric
@@ -301,8 +301,7 @@ function s = readSearch(search, componentParameter, units)
                 'name it with ComponentParameter=<field> (%s).'], strjoin(allNames, ", "));
         end
         components = columns(hit).Values;
-        if ~ismember(allNames(hit), ["NumComponents", "Components", "NumLV", "NumLVs", "LV", ...
-                "LVs", "NumLatentVariables"])
+        if ~patworks.plot.internal.isComponentCount(allNames(hit))
             s.XLabel = allNames(hit);
             s.CountPrefix = allNames(hit) + " ";
             s.CountSuffix = "";

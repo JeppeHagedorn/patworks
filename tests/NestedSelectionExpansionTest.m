@@ -10,7 +10,7 @@ classdef NestedSelectionExpansionTest < matlab.unittest.TestCase
         function outerPredictionsComeFromTheirOwnSelectedFoldModels(testCase)
             [X,y,outer] = data();
             actual = patworks.modelSelection.nestedValidate(@search,X,y, ...
-                OuterSplits=outer,NumInnerFolds=3);
+                Splits=outer,NumInnerFolds=3);
             expected = actual.Searches{1}.BestEstimator.predict(X(outer(1).TestIndices,:));
             testCase.verifyEqual(actual.SplitPredictions{1},expected,AbsTol=1e-12);
             testCase.verifyEqual(actual.TestCounts,ones(size(X,1),1));
@@ -23,15 +23,15 @@ classdef NestedSelectionExpansionTest < matlab.unittest.TestCase
             holdout = outer(1);
             altered = y;
             altered(holdout.TestIndices) = 1e7+altered(holdout.TestIndices);
-            first = patworks.modelSelection.nestedValidate(@search,X,y,OuterSplits=holdout);
-            second = patworks.modelSelection.nestedValidate(@search,X,altered,OuterSplits=holdout);
+            first = patworks.modelSelection.nestedValidate(@search,X,y,Splits=holdout);
+            second = patworks.modelSelection.nestedValidate(@search,X,altered,Splits=holdout);
             testCase.verifyEqual(second.Searches{1}.BestParameters,first.Searches{1}.BestParameters);
             testCase.verifyEqual(second.SplitPredictions{1},first.SplitPredictions{1},AbsTol=1e-12);
             testCase.verifyNotEqual(second.PooledScore,first.PooledScore);
         end
         function mapsInnerRowsBackToOriginalSamples(testCase)
             [X,y,outer] = data();
-            actual = patworks.modelSelection.nestedValidate(@search,X,y,OuterSplits=outer(1));
+            actual = patworks.modelSelection.nestedValidate(@search,X,y,Splits=outer(1));
             inner = actual.InnerSplitsOriginal{1};
             testCase.verifyEmpty(intersect(inner(1).TrainIndices,outer(1).TestIndices));
             testCase.verifyEmpty(intersect(inner(1).TestIndices,outer(1).TestIndices));
@@ -41,7 +41,7 @@ classdef NestedSelectionExpansionTest < matlab.unittest.TestCase
         function repeatedOuterCoverageIsExplicitRatherThanAveraged(testCase)
             [X,y,outer] = data();
             actual = patworks.modelSelection.nestedValidate(@search,X,y, ...
-                OuterSplits=[outer(1) outer(1)]);
+                Splits=[outer(1) outer(1)]);
             testCase.verifyFalse(actual.IsPartition);
             testCase.verifyEmpty(actual.OutOfFoldPredictions);
             testCase.verifyEqual(actual.PooledSampleIndices, ...
@@ -51,7 +51,7 @@ classdef NestedSelectionExpansionTest < matlab.unittest.TestCase
             [X,y,outer] = data();
             groups = repelem((1:12).',3);
             testCase.verifyError(@() patworks.modelSelection.nestedValidate( ...
-                @search,X,y,OuterSplits=outer,Groups=groups), ...
+                @search,X,y,Splits=outer,Groups=groups), ...
                 'patworks:modelSelection:NestedGroupLeakage');
         end
         function defaultInnerFoldsRespectGroups(testCase)
@@ -59,20 +59,20 @@ classdef NestedSelectionExpansionTest < matlab.unittest.TestCase
             groups = repelem((1:12).',3);
             outer = patworks.modelSelection.makeSplits(36,Method="group",Groups=groups,NumFolds=3);
             actual = patworks.modelSelection.nestedValidate(@search,X,y, ...
-                OuterSplits=outer,Groups=groups);
+                Splits=outer,Groups=groups);
             inner = actual.InnerSplitsOriginal{1};
             testCase.verifyEmpty(intersect(groups(inner(1).TrainIndices),groups(inner(1).TestIndices)));
         end
         function requiresRefittedSearchResults(testCase)
             [X,y,outer] = data();
             testCase.verifyError(@() patworks.modelSelection.nestedValidate( ...
-                @unrefittedSearch,X,y,OuterSplits=outer(1)), ...
+                @unrefittedSearch,X,y,Splits=outer(1)), ...
                 'patworks:modelSelection:NestedSearchResult');
         end
         function contextContainsOnlyOuterTrainingMetadata(testCase)
             [X,y,outer] = data();
             actual = patworks.modelSelection.nestedValidate(@metadataSearch,X,y, ...
-                OuterSplits=outer(1),SampleMetadata=struct('ID',(101:136).'));
+                Splits=outer(1),SampleMetadata=struct('ID',(101:136).'));
             testCase.verifyEqual(actual.Searches{1}.SeenIDs,(100+outer(1).TrainIndices));
         end
     end

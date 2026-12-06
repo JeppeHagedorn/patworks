@@ -56,12 +56,12 @@ function result=demoSpectralExplainability(options)
         "Compare grouped reliance, local attribution, and a prediction-effect curve for the same fitted model.");
     % @demo 3
     importance=patworks.explain.permutationImportance(gateway,X(test,:),y(test), ...
-        Groups=groups,GroupNames=names,NumRepeats=5,Seed=17);
+        VariableGroups=groups,VariableGroupNames=names,NumRepeats=5,Seed=17);
     background=X(train(1:12),:); query=X(test(1:4),:);
     local=patworks.explain.permutationShapley(gateway,query,background, ...
-        Groups=groups,GroupNames=names,NumPermutations=16,Seed=18);
+        VariableGroups=groups,VariableGroupNames=names,NumPermutations=16,Seed=18);
     truth=patworks.explain.permutationShapley(@(raw) 2+raw*beta,query,background, ...
-        Groups=groups,GroupNames=names,NumPermutations=16,Seed=18);
+        VariableGroups=groups,VariableGroupNames=names,NumPermutations=16,Seed=18);
     % @end
     analytical=zeros(4,6);
     for group=1:6
@@ -80,7 +80,7 @@ function result=demoSpectralExplainability(options)
                 ModelOptions=struct('KernelFunction','linear'),Seed=19)});
             svm=svm.fit(X(train,:),y(train,:),Metadata=metadata);
             optional.Importance=patworks.explain.permutationImportance(svm,X(test,:),y(test), ...
-                Metadata=metadata,Groups=groups,GroupNames=names,NumRepeats=3,Seed=17);
+                Metadata=metadata,VariableGroups=groups,VariableGroupNames=names,NumRepeats=3,Seed=17);
             optional.Status="passed"; svmIncluded=true;
         else
             optional.Status="skipped: "+reason;

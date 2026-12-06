@@ -25,7 +25,7 @@ in that choice.
 | Resolve unknown pure spectra and concentrations | MCR-ALS | `decomposition.MCR(NumComponents=2)` |
 | A few reference values are badly wrong | Huber PLS | `regression.HuberPLS(NumComponents=3)` |
 | Outlying spectra and responses | Robust PLS (RSIMPLS), robust PCA (ROBPCA) | `regression.RobustPLS(NumComponents=3)`, `decomposition.RobustPCA` |
-| Two preprocessings carry different information | SPORT | `regression.SPORT({[], preprocessing.SNV()}, Components=[2 2])` |
+| Two preprocessings carry different information | SPORT | `regression.SPORT({[], preprocessing.SNV()}, NumComponents=[2 2])` |
 | Blocks of variables need different preprocessing | ColumnTransformer, FeatureUnion | `compose.ColumnTransformer({...})` |
 | Three-way data (EEM, batch × time × variable): regression | N-PLS | `multiway.NPLS(NumComponents=2)` |
 | Three-way data: decomposition | PARAFAC, Tucker, unfolded PCA | `multiway.PARAFAC(NumComponents=2)` |
@@ -148,7 +148,7 @@ by alternating constrained least squares; prediction keeps S fixed.
 ```matlab
 model = fit(patworks.decomposition.MCR(NumComponents=2, InitialSpectra=S0, ...
     ConcentrationNonnegative=true, SpectrumNonnegative=true, NumStarts=3, ...
-    RandomState=17, NJobs=1), Xcal);
+    Seed=17, NJobs=1), Xcal);
 [C, details] = predict(model, Xtest);
 ```
 
@@ -265,10 +265,10 @@ high-leverage spectrum with a small residual keeps full weight. Use
 `regression.RobustPLS` (RSIMPLS) and `decomposition.RobustPCA` (ROBPCA) resist
 outlying spectra and responses together. Both need a fixed `NumComponents`
 (default 2) and take `Alpha` (default 0.75, the fraction of samples the
-estimate relies on), `NumTrials` and `RandomState`:
+estimate relies on), `NumTrials` and `Seed`:
 
 ```matlab
-plsModel = fit(patworks.regression.RobustPLS(NumComponents=3, Alpha=0.75, RandomState=0), Xcal, Ycal);
+plsModel = fit(patworks.regression.RobustPLS(NumComponents=3, Alpha=0.75, Seed=0), Xcal, Ycal);
 Yhat = predict(plsModel, Xtest);
 check = diagnostics(plsModel, Xtest, Ytest);      % score, orthogonal and residual distances
 ```
@@ -288,13 +288,13 @@ that SNV removes, for example.
 
 ```matlab
 views = {[], patworks.preprocessing.SNV()};      % [] = raw spectra
-f = fit(patworks.regression.SPORT(views, Components=[2 2]), cal);
+f = fit(patworks.regression.SPORT(views, NumComponents=[2 2]), cal);
 [prediction, contribution] = f.predict(test);    % prediction = f.YMean + sum(contribution, 2)
 ```
 
 Each view is an unfitted transformer, pipeline or `[]`; all start from the
 same rows and are centred in their own units, without extra scaling. A zero
-count skips a view, and `ComponentsFitted` reports the components actually
+count skips a view, and `NumComponentsFitted` reports the components actually
 kept. The share given to each view depends on the order. Include the
 single-view alternatives (`[4 0]`, `[0 4]`) in the same grid search. On the
 beer test set `demoBeerSPORT` gave RMSEP 0.655 °Plato for raw PLS, 0.792 for
@@ -424,7 +424,7 @@ lesson for PLS-DA with cross-validation.
 be a count, empty (all) or a fraction between 0 and 1 (the smallest count
 whose cumulative explained variance exceeds it). `Whiten=true` gives scores
 with unit sample variance. `Solver="randomized"` is an approximate, seeded
-range finder for large data (`RandomState`, `Oversamples`, `PowerIterations`);
+range finder for large data (`Seed`, `Oversamples`, `PowerIterations`);
 `Solver="covariance_eigh"` diagonalizes the covariance matrix explicitly.
 
 UMAP and t-SNE are for looking at data. Both return `[coordinates, fitted]`
@@ -433,9 +433,9 @@ optimization, and visual separation does not prove classes exist.
 
 ```matlab
 [coords, umap] = fitTransform(patworks.decomposition.UMAP(NumNeighbors=15, MinDist=0.1, ...
-    RandomState=17), Xtrain);
+    Seed=17), Xtrain);
 newCoords = transform(umap, Xtest);              % training coordinates stay fixed
-[coords, tsne] = fitTransform(patworks.decomposition.TSNE(Perplexity=20, RandomState=17), Xtrain);
+[coords, tsne] = fitTransform(patworks.decomposition.TSNE(Perplexity=20, Seed=17), Xtrain);
 ```
 
 UMAP maps new samples onto the fixed training layout, so it can be a pipeline
@@ -512,7 +512,7 @@ free). `ConcentrationNonnegative` and `SpectrumNonnegative` take one logical
 or one per component (default `true`). `Closure=true` imposes
 `sum(C,2) = ClosureTotal` (default 1) inside the least-squares step, over all
 components. `NumStarts` compares seeded starts; `ObjectiveHistory`,
-`Converged`, `ConvergenceStatus`, `StartObjectives` and `SelectedStart` report
+`Converged`, `TerminationReason`, `StartObjectives` and `SelectedStart` report
 the fit. Stopping uses the objective normalized by the training sum of
 squares, so small physical units do not stop it early. An increasing update
 is rejected. Convergence is local, not a global optimum.
@@ -535,9 +535,9 @@ model and its own data.
 `Scale=true`). A sample's weight is 1 when |residual| is below the cutoff and
 cutoff/|residual| otherwise; the cutoff is `TuningConstant` (default 1.345)
 times the residual MAD/0.67448975 (with a fallback for a zero MAD).
-`TrainingWeights`, `ResidualScale`, `Iterations`, `WeightChange` and
+`TrainingWeights`, `ResidualScale`, `NumIterations`, `WeightChange` and
 `Converged` describe the fit; at the iteration limit the last model is kept
-with `StopReason="iteration-limit"`.
+with `TerminationReason="iteration-limit"`.
 
 **RobustPCA (ROBPCA).** The data are first reduced to their row space (rank
 r). If `UseMCD=true`, r ≤ 20 and r < n/5, reweighted FAST-MCD gives the centre
@@ -627,15 +627,15 @@ new spectrum its earlier scores and that regression give its residual block.
 
 **PLS-DA, SIMCA and SVM-DA.**
 - SIMCA's `NumComponents` is capped at rank, class size − 2 and variables − 1
-  (`ComponentsFitted`). `Scale=true` scales within each class. Q limits use
+  (`NumComponentsFitted`). `Scale=true` scales within each class. Q limits use
   Jackson–Mudholkar, T² a finite-sample F limit; `Rule="combined"` accepts a
   reduced Euclidean distance up to √2. Nominal confidence relies on
   distributional assumptions. `score` counts strict rejections as errors.
 - SVM-DA solves C-SVM by sequential minimal optimization, one-versus-one for
-  several classes. `Standardize=true` (default) uses training means and sample
+  several classes. `Scale=true` (default for SVM-DA) uses training means and sample
   SDs; the RBF kernel is `exp(-d^2/(2*s^2))`. `KernelScale="auto"` (default)
   sets `s` to the median Euclidean distance between pairs of training rows
-  (standardized when `Standardize=true`; at most 500 rows,
+  (standardized when `Scale=true`; at most 500 rows,
   `round(linspace(1,n,500))`) divided by √2, stored in `FittedKernelScale`;
   a number sets `s` directly (the default up to 0.18 was 1). Check `Converged` and
   each pair's `Convergence`; `CacheSizeMB` (default 128) bounds the kernel

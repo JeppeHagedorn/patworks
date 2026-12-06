@@ -18,7 +18,6 @@ classdef PLS < patworks.Transformer
     %                       X'X; faster when samples far outnumber variables),
     %                       "simpls" (de Jong 1993) or "dspls" (Andersson 2009)
     %       DType         - "double" (default) or "single" precision
-    %       Copy          - kept for compatibility; no effect (true)
     %
     %   Properties (after fit):
     %       Coef           - q-by-p regression coefficients in original units
@@ -51,6 +50,9 @@ classdef PLS < patworks.Transformer
     %       variables have different units (the default up to 0.18).
     %       Centring is done internally; do not add a centring step before PLS.
     %       Guide: docs/MODELS.md (PLS, PCR and MLR).
+    %       NumTargets (property) is a deprecated alias of NumResponses.
+    %       Copy= is deprecated (it never had an effect) and warns once per session.
+    %       XScale is the same as XStd (the name HuberPLS and SVMDA use).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -87,7 +89,7 @@ classdef PLS < patworks.Transformer
         ExplainedXVarianceRatio = [] % Per-component X variance reductions
         ExplainedYVarianceRatio = [] % Per-component Y variance reductions
         MaxStableComponents = 0 % Leading numerically stable components
-        NumTargets = 0 % Number of response variables
+        NumResponses = 0 % Number of response variables
     end
 
     properties (Dependent, SetAccess = private)
@@ -101,14 +103,17 @@ classdef PLS < patworks.Transformer
                     mustBeFinite,mustBeInteger,mustBePositive} = 2
                 options.Scale (1,1) {mustBeA(options.Scale,'logical')} = false
                 options.Algorithm = 1
-                options.Copy (1,1) {mustBeA(options.Copy,'logical')} = true
+                options.Copy (1,1) {mustBeA(options.Copy,'logical')}   % deprecated: no effect
                 options.DType {mustBeTextScalar, ...
                     mustBeMember(options.DType,["double","single"])} = "double"
             end
             obj.NumComponents = double(options.NumComponents);
             obj.Scale = options.Scale;
             obj.Algorithm = parsePLSAlgorithm(options.Algorithm);
-            obj.Copy = options.Copy;
+            if isfield(options, 'Copy')
+                patworks.internal.deprecationWarning("patworks.regression.PLS", "Copy", "no option (it has no effect)");
+                obj.Copy = options.Copy;
+            end
             obj.DType = string(options.DType);
         end
 
@@ -126,7 +131,7 @@ classdef PLS < patworks.Transformer
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
             if nargout > 1
-                [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
+                [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumResponses);
             else
                 X = patworks.internal.unwrapData(X); % stored responses only feed U
             end
@@ -135,7 +140,7 @@ classdef PLS < patworks.Transformer
             T = obj.transformCore(X);
             U = [];
             if ~isempty(y)
-                y = patworks.regression.internal.responseMatrix(y, size(X, 1), obj.NumTargets);
+                y = patworks.regression.internal.responseMatrix(y, size(X, 1), obj.NumResponses);
                 U = ((cast(y, obj.DType) - obj.YMean) ./ obj.YStd) * obj.YRotations;
             end
         end
@@ -165,7 +170,7 @@ classdef PLS < patworks.Transformer
             X = obj.scaledPredictors(X);
             coefficients = reshape( ...
                 obj.ComponentCoefficients(obj.NumComponents, :, :), ...
-                obj.NumFeaturesIn, obj.NumTargets);
+                obj.NumFeaturesIn, obj.NumResponses);
             Y = (X * coefficients) .* obj.YStd + obj.YMean;
         end
 
@@ -179,9 +184,9 @@ classdef PLS < patworks.Transformer
             X = patworks.internal.unwrapData(X);
             X = obj.scaledPredictors(X);
             coefficients = reshape(permute(obj.ComponentCoefficients, [2 3 1]), ...
-                obj.NumFeaturesIn, obj.NumTargets * obj.NumComponents);
+                obj.NumFeaturesIn, obj.NumResponses * obj.NumComponents);
             Y = permute(reshape(X * coefficients, size(X, 1), ...
-                obj.NumTargets, obj.NumComponents), [3 1 2]);
+                obj.NumResponses, obj.NumComponents), [3 1 2]);
             Y = Y .* reshape(obj.YStd, 1, 1, []) + reshape(obj.YMean, 1, 1, []);
         end
 
@@ -210,7 +215,7 @@ classdef PLS < patworks.Transformer
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
-            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumResponses);
             mustBeFinite(X);
             obj.requireFitted();
             X = obj.validateTransformInput(X);
@@ -221,7 +226,7 @@ classdef PLS < patworks.Transformer
                 'Reconstruction', rebuilt, 'QResiduals', sum((X - rebuilt).^2, 2), ...
                 'Residuals', [], 'Metrics', []);
             if ~isempty(y)
-                y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);
+                y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumResponses);
                 data.Residuals = y - prediction;
                 data.Metrics = patworks.regression.internal.predictionMetrics(y, prediction);
             end
@@ -235,14 +240,14 @@ classdef PLS < patworks.Transformer
                 y = []
                 options.SampleWeights = []
             end
-            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumResponses);
             mustBeFinite(X);
             if isempty(y)
                 error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X);
-            y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);
+            y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumResponses);
             weights = patworks.regression.internal.sampleWeights(options.SampleWeights, size(y, 1));
             if size(y, 1) < 2
                 warning('patworks:regression:UndefinedR2', ...
@@ -318,7 +323,7 @@ classdef PLS < patworks.Transformer
             obj.Coef = state.Coef;
             obj.Intercept = state.Intercept;
             obj.MaxStableComponents = state.MaxStableComponents;
-            obj.NumTargets = state.NumTargets;
+            obj.NumResponses = state.NumTargets;
             obj.ExplainedXVarianceRatio = state.ExplainedXVarianceRatio;
             obj.ExplainedYVarianceRatio = state.ExplainedYVarianceRatio;
             obj.NumFeaturesOut = obj.NumComponents;
@@ -352,6 +357,31 @@ classdef PLS < patworks.Transformer
                     'A score matrix cannot exceed the fitted component count.');
             end
             scores = cast(scores, obj.DType);
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        NumTargets % deprecated: use NumResponses
+    end
+
+    methods
+        function value = get.NumTargets(obj)
+            value = obj.NumResponses;
+        end
+
+        function obj = set.NumTargets(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.NumResponses = value;
+        end
+    end
+
+    properties (Dependent)
+        XScale
+    end
+
+    methods
+        function value = get.XScale(obj)
+            value = obj.XStd;
         end
     end
 end

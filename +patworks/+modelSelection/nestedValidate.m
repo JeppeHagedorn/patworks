@@ -1,6 +1,6 @@
 function result = nestedValidate(searchFcn, X, y, options)
     %nestedValidate - Validate a complete model search on outer folds (nested cross-validation)
-    %   RESULT = patworks.modelSelection.nestedValidate(SEARCH, X, Y, OuterSplits=S)
+    %   RESULT = patworks.modelSelection.nestedValidate(SEARCH, X, Y, Splits=S)
     %   runs your whole model search (preprocessing choice, LVs, windows, ...)
     %   again inside every outer training set, with its own inner folds, and
     %   predicts the outer test rows with the model that search chose. Rows of
@@ -21,7 +21,8 @@ function result = nestedValidate(searchFcn, X, y, options)
     %                a SpectralData (Y optional, D.Y)
     %
     %   Options:
-    %       OuterSplits    - the outer design, e.g. makeSplits output (required)
+    %       Splits         - the outer design, e.g. makeSplits output (required);
+    %                        OuterSplits= is the same option (both accepted)
     %       NumInnerFolds  - inner folds made with makeSplits (default 3)
     %       InnerDesign    - struct of makeSplits options for the inner folds, e.g.
     %                        struct('Method', "venetian"); Labels or FoldIDs given
@@ -54,7 +55,7 @@ function result = nestedValidate(searchFcn, X, y, options)
     %       OutOfFoldPredictions - one prediction per row (when every row is
     %                            tested exactly once)
     %       Searches             - each outer fold's search result (what was chosen)
-    %       OuterSplits, InnerSplitsLocal (rows of the training set),
+    %       OuterSplits (also as Splits), InnerSplitsLocal (rows of the training set),
     %       InnerSplitsOriginal (original rows), SplitPredictions,
     %       PooledPredictions, PooledTruth, PooledSampleIndices, Execution
     %
@@ -67,7 +68,7 @@ function result = nestedValidate(searchFcn, X, y, options)
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
     %       outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=4);
     %       search = @(X, y, inner, ~) patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:6, X, y, Splits=inner, NJobs=1);
-    %       result = patworks.modelSelection.nestedValidate(search, cal, OuterSplits=outer, NJobs=1);
+    %       result = patworks.modelSelection.nestedValidate(search, cal, Splits=outer, NJobs=1);
     %       fprintf("Nested RMSECV = %.3f\n", result.Score);
     %
     %   See also makeSplits, plsPathSearch, gridSearch, crossValidate,
@@ -77,6 +78,7 @@ function result = nestedValidate(searchFcn, X, y, options)
         searchFcn (1,1) {mustBeA(searchFcn, 'function_handle')}
         X {patworks.internal.mustBeDataInput}
         y = []
+        options.Splits = []
         options.OuterSplits = []
         options.NumInnerFolds (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeGreaterThanOrEqual(options.NumInnerFolds, 2)} = 3
         options.InnerSplitsFcn = []
@@ -105,7 +107,15 @@ function result = nestedValidate(searchFcn, X, y, options)
     end
     validateInnerDesignOptions(options, n);
 
-    [outer, coverage] = patworks.modelSelection.internal.validateSplits(options.OuterSplits, n);
+    outerDesign = options.Splits;
+    if ~isempty(options.OuterSplits)
+        if ~isempty(outerDesign) && ~isequal(outerDesign, options.OuterSplits)
+            error('patworks:arguments:AliasConflict', ...
+                'nestedValidate: Splits and OuterSplits were both given with different values; use one.');
+        end
+        outerDesign = options.OuterSplits;
+    end
+    [outer, coverage] = patworks.modelSelection.internal.validateSplits(outerDesign, n);
     groupCodes = patworks.modelSelection.internal.splitLabelCodes( ...
         options.Groups, n, 'Groups', 'patworks:modelSelection:NestedGroups');
     ensureGroupSeparation(outer, groupCodes);
@@ -179,7 +189,7 @@ function result = nestedValidate(searchFcn, X, y, options)
     end
 
     result = struct( ...
-        'Searches', {searches}, 'OuterSplits', outer, ...
+        'Searches', {searches}, 'OuterSplits', outer, 'Splits', outer, ...
         'InnerSplitsLocal', {localSplits}, 'InnerSplitsOriginal', {originalSplits}, ...
         'SplitPredictions', {predictions}, 'FoldScores', foldScores, ...
         'MeanScore', mean(foldScores), 'PooledScore', pooledScore, ...
@@ -188,7 +198,8 @@ function result = nestedValidate(searchFcn, X, y, options)
         'TestCounts', coverage, 'IsPartition', all(coverage == 1), ...
         'Scoring', scoring, 'Execution', execution, ...
         'PooledWeights', allWeights, 'Groups', {options.Groups(:)}, ...
-        'Aggregation', options.Aggregation, 'Score', finalScore);
+        'Aggregation', options.Aggregation, 'Score', finalScore, ...
+        'Seed', double(options.Seed));
     clear restoreCaller
 end
 

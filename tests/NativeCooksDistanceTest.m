@@ -59,7 +59,7 @@ classdef NativeCooksDistanceTest < matlab.unittest.TestCase
         end
         function fittedPipelineUsesCalibrationPrefixAndPreservesRows(testCase)
             [X,Y]=fixture();metadata=struct('Offset',[2 -1 .5]);
-            prefix=patworks.Pipeline({patworks.adaptation.MetadataFunctionTransformer(Func=@metadataShift,Metadata="Offset"), ...
+            prefix=patworks.Pipeline({patworks.adaptation.MetadataFunctionTransformer(Func=@metadataShift,MetadataFields="Offset"), ...
                 patworks.preprocessing.StandardScaler()});
             template=patworks.Pipeline({prefix,patworks.regression.MLR(NJobs=1)});
             model=fit(template,X,Y,Metadata=metadata);
@@ -203,7 +203,7 @@ classdef NativeCooksDistanceTest < matlab.unittest.TestCase
         end
         function deletionSlicesTensorSampleMetadataWithoutFlattening(testCase)
             [X,Y]=fixture();sample=struct('Tensor',reshape((1:size(X,1)*6)/100,size(X,1),2,3));
-            template=patworks.Pipeline({patworks.adaptation.MetadataFunctionTransformer(Func=@tensorMetadataShift,Metadata="Tensor"), ...
+            template=patworks.Pipeline({patworks.adaptation.MetadataFunctionTransformer(Func=@tensorMetadataShift,MetadataFields="Tensor"), ...
                 patworks.regression.MLR(NJobs=1)});
             model=fit(template,X,Y,Metadata=sample);
             D=patworks.inspector.regressionInfluence(model,X,Y,SampleMetadata=sample,Method="refit",NJobs=1);
@@ -224,7 +224,7 @@ classdef NativeCooksDistanceTest < matlab.unittest.TestCase
             t=(1:6)';X=[t,cos(t),2*t,3*cos(t),ones(6,1),zeros(6,1)];Y=sin(t.^2)+.2*t;
             metadata=struct('XAxis',(100:105)','FeatureNames',("f"+string(1:6))');
             template=patworks.Pipeline({patworks.adaptation.MetadataFunctionTransformer( ...
-                Func=@featureMetadataIdentity,Metadata=["XAxis","FeatureNames"]),patworks.regression.MLR(NJobs=1)});
+                Func=@featureMetadataIdentity,MetadataFields=["XAxis","FeatureNames"]),patworks.regression.MLR(NJobs=1)});
             model=fit(template,X,Y,Metadata=metadata);
             D=patworks.inspector.regressionInfluence(model,X,Y,Metadata=metadata,Method="refit",NJobs=1);
             testCase.verifyTrue(all(D.RefitStatus=="ok",'all'));

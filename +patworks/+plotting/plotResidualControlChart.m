@@ -8,9 +8,12 @@ function fig = plotResidualControlChart(r,options)
     %   crossings.
     %
     %   Options:
-    %       ResponseIndex - response column (default 1)
+    %       Response      - response column (default 1)
     %       ResponseLabel - y-axis label (default "Prediction residual")
     %       Visible       - "on" (default) or "off"
+    %
+    %   Notes:
+    %       ResponseIndex= is a deprecated alias of Response= (warns once per session).
     %
     %   Example:
     %       reference = 0.1*sin((1:30)');
@@ -21,11 +24,14 @@ function fig = plotResidualControlChart(r,options)
     %   See also patworks.plot.trajectory, patworks.monitoring.ResidualControlChart
     arguments
         r (1,1) struct
-        options.ResponseIndex (1,1) double {mustBeInteger,mustBePositive,mustBeFinite} = 1
+        options.Response (1,1) double {mustBeInteger,mustBePositive,mustBeFinite} = 1
+        options.ResponseIndex (1,1) double {mustBeInteger,mustBePositive,mustBeFinite}   % deprecated alias of Response
         options.ResponseLabel (1,1) string = "Prediction residual"
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
-    j=options.ResponseIndex;
+    options.Visible = patworks.internal.onOff(options.Visible);
+    options = patworks.internal.deprecatedOption(options, "ResponseIndex", "Response", "patworks.plotting.plotResidualControlChart", 1);
+    j=options.Response;
     if ~all(isfield(r,{'Row','Residual','EWMA','UpperLimit','LowerLimit','Target','CUSUMPositive', ...
             'CUSUMNegative','EWMAAlarm','CUSUMAlarm','DecisionInterval'})) || j>size(r.Residual,2)
         error('patworks:plotting:ResidualChart','Supply a chart update and an available response column.');

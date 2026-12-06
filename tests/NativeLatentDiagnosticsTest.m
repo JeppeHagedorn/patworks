@@ -128,7 +128,7 @@ classdef NativeLatentDiagnosticsTest < matlab.unittest.TestCase
         end
         function robustPcaPreservesFittedDistanceGeometry(testCase)
             [X,~,Q]=spectralFixture();model=patworks.decomposition.RobustPCA( ...
-                NumComponents=2,NumTrials=30,RandomState=17).fit(X);
+                NumComponents=2,NumTrials=30,Seed=17).fit(X);
             expected=model.diagnostics(Q);actual=patworks.inspector.latentDiagnostics(model,X,XTest=Q);
             testCase.verifyEqual(actual.Test.Q(:,2),expected.OrthogonalDistance.^2,AbsTol=2e-10);
             testCase.verifyEqual(actual.Test.T2(:,2),expected.ScoreDistance.^2,AbsTol=2e-10);
@@ -137,7 +137,7 @@ classdef NativeLatentDiagnosticsTest < matlab.unittest.TestCase
         end
         function robustPlsUsesTheFullLeadingRobustScoreCovariance(testCase)
             [X,Y,Q]=spectralFixture();model=patworks.regression.RobustPLS( ...
-                NumComponents=2,NumTrials=30,RandomState=19).fit(X,Y);
+                NumComponents=2,NumTrials=30,Seed=19).fit(X,Y);
             expected=model.diagnostics(Q);actual=patworks.inspector.latentDiagnostics(model,X,XTest=Q);
             scores=model.transform(Q);first=(scores(:,1)-model.ScoreCenter(1)).^2/model.ScoreCovariance(1,1);
             testCase.verifyEqual(actual.Test.T2(:,1),first,AbsTol=2e-10);
