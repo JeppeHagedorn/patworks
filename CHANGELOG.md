@@ -284,6 +284,24 @@ All notable changes to **PATworks** are documented in this file.
   from Wülfert et al. (2000) to Chen, Morris and Martin (2005).
 
 ### Changed
+- `PLSInspector.inspect` and `PCAInspector.inspect` figures: every figure
+  has a title; the scores ellipse is drawn as a line (its legend entry is
+  the dashed curve, "95% Hotelling T² ellipse") at the Hotelling T² limit
+  for a new sample, 2(n² − 1)/(n(n − 2)) · F(Confidence; 2, n − 2), as
+  `patworks.plot.scores` (it was the χ² contour of the calibration scores,
+  so the ellipse is slightly larger); scores figures get a menu per axis and
+  Previous/Next buttons to step through the components
+  (`ShowControls`, and `setScoreComponents(inspector, fig, [a b])` from
+  code); weights, rotations and coefficients are labelled "X weight",
+  "X rotation" and "Regression coefficient" instead of "Loading"
+  (`LoadingsPlot(..., ValueLabel=...)`), and the coefficient legend names
+  responses; `x_vs_y_scores_k` is drawn by `InnerRelationsPlot` (all selected
+  sets, calibration line, r and RMSE) with explained variance in its axis
+  labels; new figure `distances_cooks` (Cook's distance per calibration
+  sample with the 4/N line; left out where `regressionInfluence` does not
+  apply); limit lines no longer appear in legends as "data1". See
+  [`docs/DIAGNOSTICS.md`](docs/DIAGNOSTICS.md#explore-interactively) and
+  `tests/InspectorPolishTest.m`.
 - When the batched PLS1 engine runs, `MCUVESelector`, `mccvOutlierMap`,
   `bootstrapPLS`, the path and interval searches and `permutationTest` run
   serially on the client (multithreaded matrix products) whatever `NJobs`

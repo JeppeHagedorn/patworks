@@ -4,10 +4,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %   fitted PLS model (or a Pipeline ending in one) with its calibration
     %   data and, optionally, test and validation sets; nothing is refitted.
     %   inspect(INSPECTOR) opens every standard figure (scores, loadings,
-    %   explained variance, predicted vs measured, residuals, Q/T², spectra);
-    %   the create...Plot methods open single interactive views where clicking
-    %   selects samples. Use it to explore a model interactively; use the
-    %   patworks.plot functions for single figures in scripts and reports.
+    %   explained variance, predicted vs measured, residuals, Q/T², Cook's
+    %   distance, spectra); the create...Plot methods open single interactive
+    %   views where clicking selects samples. Use it to explore a model
+    %   interactively; use the patworks.plot functions for single figures in
+    %   scripts and reports.
     %
     %   Inputs:
     %       MODEL      - fitted continuous PLS, or a fitted Pipeline ending in one
@@ -25,7 +26,10 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       Response    - response to plot (1); ComponentsScores - score views,
     %       a component, a pair or a cell of them; LoadingsComponents;
     %       VarianceThreshold (0.95); ColorBy, ColorMode, AnnotateBy;
-    %       PlotConfig - figure sizes (InspectorPlotConfig); Visible ("on")
+    %       PlotConfig - figure sizes (InspectorPlotConfig); Visible ("on");
+    %       ShowControls - popup menus and Previous/Next buttons in the
+    %       scores figures that change the plotted components ([] = only
+    %       when Visible is "on"; true or false decides explicitly)
     %   Options of the interactive views: Components, InitialComponent,
     %   SampleIDs, OriginalRows, TestOriginalRows, ValidationOriginalRows
     %   (sample labels and source rows), Colors, Colormap, Columns and
@@ -39,6 +43,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %
     %   Methods (dataset names are "train", "test", "val"):
     %       inspect, inspectSpectra, closeFigures - standard figure sets
+    %       createLatentScoresFigures, setScoreComponents(FIG, [A B]) - score
+    %       views, and another component pair in an open scores figure
     %       createPredictedVsActualPlot, createResidualsPlot, createQQPlot,
     %       createResidualDistributionPlot - prediction plots
     %       createInnerRelationsPlot, createLatentDiagnosticsPlot,
@@ -821,8 +827,30 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   FIGS = INSPECT(OBJ,DATASET,Response=I) returns source-style
             %   figure keys. ComponentsScores uses one-based scalar/pair
             %   views or cells of views. Visible='off' supports batch use.
+            %   Every figure has a title.
             %
-            %   See also InspectorPlotConfig, inspectSpectra, closeFigures
+            %   scores_k carry popup menus and Previous/Next buttons for the
+            %   component on each axis when the figures are visible
+            %   (ShowControls); setScoreComponents(OBJ,FIGS.scores_1,[2 3])
+            %   does the same from code.
+            %
+            %   x_vs_y_scores_k plot the X score of the first component of
+            %   score view k against the Y score of its second component for
+            %   the calibration set and the selected test/validation sets,
+            %   with the least-squares line of the calibration points.
+            %
+            %   distances_cooks is Cook's distance of each calibration
+            %   sample for Response with all fitted components, against the
+            %   calibration row number (as createCooksDistancePlot and
+            %   patworks.plot.distances draw it; leverage is already the x
+            %   axis of distances_leverage_studentized), with the 4/N
+            %   screening line of patworks.inspector.regressionInfluence.
+            %   The figure is left out when that function refuses the model
+            %   or the data: a model other than continuous PLS, or data that
+            %   are not the model's calibration set.
+            %
+            %   See also InspectorPlotConfig, inspectSpectra, closeFigures,
+            %       setScoreComponents, createCooksDistancePlot
             arguments
                 obj
                 dataset = "train"
@@ -836,6 +864,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.Response (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
                 options.TargetIndex (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}   % deprecated alias of Response
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
+                options.ShowControls = []
             end
             options.Visible = patworks.internal.onOff(options.Visible);
             options = patworks.internal.deprecatedOption(options, "TargetIndex", "Response", "patworks.inspector.PLSInspector", 1);
@@ -858,7 +887,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             config = options.PlotConfig;
             figures = obj.createLatentScoresFigures(names,views, ...
                 ColorBy=colorBy,AnnotateBy=options.AnnotateBy, ...
-                FigSize=config.ScoresFigSize,ColorMode=options.ColorMode,Visible=options.Visible);
+                FigSize=config.ScoresFigSize,ColorMode=options.ColorMode,Visible=options.Visible, ...
+                ShowControls=options.ShowControls);
             figures.variance_x = obj.createLatentVarianceFigure( ...
                 VarianceThreshold=options.VarianceThreshold, ...
                 FigSize=config.VarianceFigSize,Visible=options.Visible);
@@ -869,32 +899,29 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 title(yVarianceAxes,'Rotated allocation of original Y component variance');
                 xlabel(yVarianceAxes,'Rotated Coordinate');
                 ylabel(yVarianceAxes,'Allocated Y Variance Ratio');
+            else
+                % Two variance figures: say which block each one describes.
+                title(yVarianceAxes,'Explained Y Variance by Component');
+                title(findobj(figures.variance_x,'Type','axes'), ...
+                    'Explained X Variance by Component');
             end
             obj.sizeFigure(figures.variance_y,config.VarianceFigSize);
             figures.loadings_x = obj.createLatentLoadingsFigure(components, ...
                 FigSize=config.LoadingsFigSize,Visible=options.Visible);
-            figures.loadings_weights = obj.drawLoading( ...
-                obj.getXWeights(),components,'X-Weights',config,options.Visible);
-            figures.loadings_rotations = obj.drawLoading( ...
-                obj.getXRotations(),components,'X-Rotations',config,options.Visible);
+            figures.loadings_weights = obj.drawLoading(obj.getXWeights(),components, ...
+                'X-Weights','X weight',obj.ComponentLabel,config,options.Visible);
+            figures.loadings_rotations = obj.drawLoading(obj.getXRotations(),components, ...
+                'X-Rotations','X rotation',obj.ComponentLabel,config,options.Visible);
             coefficients = obj.getRegressionCoefficients();
+            % One column per response, so the legend names responses, not LVs.
             figures.regression_coefficients = obj.drawLoading(coefficients, ...
-                1:size(coefficients,2),'Regression Coefficients',config,options.Visible);
+                1:size(coefficients,2),'Regression Coefficients', ...
+                'Regression coefficient',"Response ",config,options.Visible);
             for index = 1:numel(views)
                 pair = views{index};
                 if numel(pair) == 2
-                    T = obj.getXScores();
-                    U = obj.getYScores();
-                    plotObject = patworks.plotting.ScoresPlot([T(:,pair(1)) U(:,pair(2))], ...
-                        Components=[1 2],ColorBy=obj.targetColors( ...
-                        separatedColorBy,'train',1,options.Response), ...
-                        ColorMode=options.ColorMode, ...
-                        Annotations=obj.annotationValues(options.AnnotateBy,'train'));
-                    [figureHandle,axesHandle] = plotObject.render(Visible=options.Visible);
-                    xlabel(axesHandle,"X-"+obj.ComponentLabel+string(pair(1)));
-                    ylabel(axesHandle,"Y-"+obj.ComponentLabel+string(pair(2)));
-                    obj.sizeFigure(figureHandle,config.ScoresFigSize);
-                    figures.(['x_vs_y_scores_' num2str(index)]) = figureHandle;
+                    figures.(['x_vs_y_scores_' num2str(index)]) = ...
+                        obj.drawXYScores(names,pair,colorBy,options,config);
                 end
             end
             figures.distances_hotelling_q = obj.createLatentDistanceFigure(names, ...
@@ -908,13 +935,22 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 X=statistics.Leverages,ColorBy=obj.targetColors( ...
                 separatedColorBy,'train',1,options.Response), ...
                 ConfidenceLines=[obj.LeverageDetector.CriticalValue limit], ...
-                ColorMode=options.ColorMode);
+                ColorMode=options.ColorMode,Label="train");
             [figures.distances_leverage_studentized,axesHandle] = ...
                 plotObject.render(Visible=options.Visible);
-            yline(axesHandle,-abs(limit),'--','Color',patworks.plotting.Style.ThresholdColor);
+            % The lower limit mirrors the upper one and stays out of the legend.
+            yline(axesHandle,-abs(limit),'--', ...
+                'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
+                'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
+                'Tag','PATworksDistanceYLimit');
             xlabel(axesHandle,'Leverage');
             ylabel(axesHandle,'Studentized Residuals');
+            title(axesHandle,'Studentized Residuals vs Leverage');
             obj.sizeFigure(figures.distances_leverage_studentized,config.DistancesFigSize);
+            cooksFigure = obj.drawCooksDistance(separatedColorBy,options,config);
+            if ~isempty(cooksFigure)
+                figures.distances_cooks = cooksFigure;
+            end
             figures.predicted_vs_actual = obj.createPredictedVsActualPlot(names, ...
                 ColorBy=colorBy,AnnotateBy=options.AnnotateBy, ...
                 FigSize=config.RegressionFigSize,ColorMode=options.ColorMode, ...
@@ -1007,7 +1043,21 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 else
                     plotObject.render(axesHandle);
                 end
-                title(axesHandle,strrep(kind,'_',' ')+" ("+names(index)+")");
+                switch kind
+                    case 'predicted'
+                        caption = "Predicted vs Actual";
+                    case 'residuals'
+                        caption = "Y Residuals";
+                    case 'qq'
+                        caption = "Normal Q-Q Plot";
+                    otherwise
+                        caption = "Residual Distribution";
+                end
+                if ~strcmp(kind,'predicted') || isscalar(names)
+                    % Overlaid datasets are named by the legend instead.
+                    caption = caption+" ("+names(index)+")";
+                end
+                title(axesHandle,caption);
                 if strcmp(kind,'predicted') && ~isempty(annotations)
                     text(axesHandle,ytrue,ypred,string(annotations));
                 end
@@ -1020,12 +1070,144 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             obj.trackFigures(struct('regression',figureHandle));
         end
 
-        function figureHandle = drawLoading(obj, data, components, caption, config, visibility)
+        function figureHandle = drawLoading(obj, data, components, caption, valueLabel, columnLabel, config, visibility)
+            % valueLabel names the quantity on the y axis and in the data
+            % tips; columnLabel prefixes the column numbers in the legend.
             plotObject = patworks.plotting.LoadingsPlot(data, ...
-                FeatureNames=obj.getPreprocessedXAxis(),Components=components,ComponentLabel=obj.ComponentLabel);
+                FeatureNames=obj.getPreprocessedXAxis(),Components=components, ...
+                ComponentLabel=columnLabel,ValueLabel=valueLabel);
             [figureHandle,axesHandle] = plotObject.render(Visible=visibility);
             title(axesHandle,caption);
             obj.sizeFigure(figureHandle,config.LoadingsFigSize);
+        end
+
+        function figureHandle = drawXYScores(obj, names, pair, colorBy, options, config)
+            %drawXYScores - X score of one component against Y score of another
+            %   Drawn by InnerRelationsPlot on axes labelled here, so the
+            %   view shares its cohort markers, calibration line, statistics
+            %   card, legend, data tips and click selection.
+            includeTest = any(names == "test");
+            includeValidation = any(names == "val");
+            cohortCount = 1+double(includeTest)+double(includeValidation);
+            xScores = obj.getXScores('train');
+            yScores = obj.getYScores('train');
+            settings = struct();
+            settings.ColorBy = obj.targetColors(colorBy,'train',cohortCount,options.Response);
+            settings.ColorMode = options.ColorMode;
+            settings.Annotations = obj.annotationValues(options.AnnotateBy,'train');
+            if (ischar(colorBy) || isstring(colorBy)) && ...
+                    isscalar(string(colorBy)) && string(colorBy) == "y"
+                settings.ColorbarLabel = "Observed response "+string(options.Response);
+            end
+            if includeTest
+                external = obj.getXScores('test');
+                settings.XTestScores = external(:,pair(1));
+                external = obj.getYScores('test');
+                settings.YTestScores = external(:,pair(2));
+                settings.TestColorBy = obj.targetColors(colorBy,'test',cohortCount,options.Response);
+                settings.TestAnnotations = obj.annotationValues(options.AnnotateBy,'test');
+            end
+            if includeValidation
+                external = obj.getXScores('val');
+                settings.XValidationScores = external(:,pair(1));
+                external = obj.getYScores('val');
+                settings.YValidationScores = external(:,pair(2));
+                settings.ValidationColorBy = obj.targetColors(colorBy,'val',cohortCount,options.Response);
+                settings.ValidationAnnotations = obj.annotationValues(options.AnnotateBy,'val');
+            end
+            args = namedargs2cell(settings);
+            relation = patworks.plotting.InnerRelationsPlot( ...
+                xScores(:,pair(1)),yScores(:,pair(2)),args{:});
+            figureHandle = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
+                'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
+                Visible=options.Visible);
+            patworks.plotting.internal.lightFigure(figureHandle);
+            obj.sizeFigure(figureHandle,config.ScoresFigSize);
+            axesHandle = axes(figureHandle);
+            % render keeps labels and a title that are already set.
+            xlabel(axesHandle,obj.blockScoreLabel("X",pair(1)),'Interpreter','none');
+            ylabel(axesHandle,obj.blockScoreLabel("Y",pair(2)),'Interpreter','none');
+            title(axesHandle,'X Scores vs Y Scores','Interpreter','none');
+            relation.render(axesHandle);
+        end
+
+        function label = blockScoreLabel(obj, block, component)
+            %blockScoreLabel - "X-LV1 (58.4% X)": block, component, variance
+            label = block+"-"+obj.ComponentLabel+string(component);
+            if block == "X"
+                variance = obj.getExplainedXVarianceRatio();
+            else
+                variance = obj.getExplainedYVarianceRatio();
+            end
+            if numel(variance) >= component && isfinite(variance(component))
+                label = label+string(sprintf(' (%.1f%% %s)', ...
+                    100*variance(component),char(block)));
+            end
+        end
+
+        function figureHandle = drawCooksDistance(obj, colorBy, options, config)
+            %drawCooksDistance - Cook's distance of the calibration samples
+            %   Returns [] when regressionInfluence refuses the model or the
+            %   data (its patworks:* errors), so the other figures of inspect
+            %   are still created; any other error is a defect and is passed on.
+            figureHandle = [];
+            try
+                influence = obj.getRegressionInfluence();   % last page: all components
+            catch cause
+                if startsWith(string(cause.identifier),"patworks:")
+                    return
+                end
+                rethrow(cause);
+            end
+            cooks = reshape(influence.CooksDistance(:,options.Response,end),[],1);
+            defined = isfinite(cooks);
+            if ~any(defined)
+                return
+            end
+            sampleRows = find(defined);
+            cooks = cooks(defined);
+            colors = obj.targetColors(colorBy,'train',1,options.Response);
+            if ~isempty(colors)
+                colors = colors(defined);
+            end
+            annotations = obj.annotationValues(options.AnnotateBy,'train');
+            if ~isempty(annotations)
+                annotations = annotations(defined);
+            end
+            S = patworks.plotting.Style;
+            [figureHandle,axesHandle] = patworks.plotting.setupFigure( ...
+                FigSize=config.DistancesFigSize,Visible=options.Visible,Mode="scatter");
+            hold(axesHandle,'on');
+            % Needles from zero, in one line object behind the markers.
+            needleX = [sampleRows sampleRows NaN(numel(sampleRows),1)].';
+            needleY = [zeros(numel(sampleRows),1) cooks NaN(numel(sampleRows),1)].';
+            plot(axesHandle,needleX(:),needleY(:),'-', ...
+                'Color',[patworks.plotting.internal.colorRgb(S.ZeroLineColor) 0.55], ...
+                'LineWidth',0.9,'HandleVisibility','off','HitTest','off', ...
+                'PickableParts','none','Tag','PATworksCooksNeedles');
+            axesHandle.ColorOrderIndex = 1;
+            plotObject = patworks.plotting.DistancesPlot(cooks,X=sampleRows, ...
+                ColorBy=colors,ColorMode=options.ColorMode,Annotations=annotations, ...
+                SampleIDs=compose("Sample %d",sampleRows),Label="train", ...
+                ConfidenceLines=[NaN influence.Threshold]);
+            if isempty(colors)
+                plotObject.render(axesHandle,Color=S.DatasetColors.train, ...
+                    Marker=S.DatasetMarkers.train);
+            else
+                plotObject.render(axesHandle);
+            end
+            % The 4/N screening line of regressionInfluence, labelled.
+            set(findall(axesHandle,'Tag','PATworksDistanceYLimit'), ...
+                'Label',sprintf('4/N = %.3g',influence.Threshold), ...
+                'LabelHorizontalAlignment','right');
+            ylim(axesHandle,[0 1.1*max([cooks;influence.Threshold])]);
+            xlabel(axesHandle,'Calibration Sample Index');
+            ylabel(axesHandle,'Cook''s Distance');
+            caption = "Cook's Distance";
+            if size(obj.Datasets.train.Y,2) > 1
+                caption = caption+" (Response "+string(options.Response)+")";
+            end
+            title(axesHandle,caption);
         end
 
         function figureHandle = drawQYDistances(obj, names, options, config)
@@ -1049,9 +1231,14 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     Label=names(index),ColorMode=options.ColorMode);
                 plotObject.render(axesHandle);
             end
-            yline(axesHandle,obj.QResidualsLimit,'--','Color',patworks.plotting.Style.ThresholdColor);
+            % Out of the legend, as the limit lines of the sibling views.
+            yline(axesHandle,obj.QResidualsLimit,'--', ...
+                'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
+                'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
+                'Tag','PATworksDistanceYLimit');
             xlabel(axesHandle,'Y Residuals');
             ylabel(axesHandle,'Q residuals');
+            title(axesHandle,'Q Residuals vs Y Residuals');
             obj.sizeFigure(figureHandle,config.DistancesFigSize);
         end
 

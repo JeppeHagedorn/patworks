@@ -30,6 +30,10 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %       ColorMode          - "continuous" (default) or "categorical"
     %       PlotConfig         - figure sizes (InspectorPlotConfig)
     %       Visible            - "on" (default) or "off"
+    %       ShowControls       - popup menus and Previous/Next buttons in the
+    %                            scores figures that change the plotted
+    %                            components ([] = only when Visible is "on";
+    %                            true or false decides explicitly)
     %
     %   Properties: HotellingT2Limit, QResidualsLimit, Model, Estimator,
     %   Datasets, NumComponents, NumSamples, Axis.
@@ -38,6 +42,8 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %       inspect, inspectSpectra, closeFigures - standard figure sets
     %       createLatentScoresFigures, createLatentLoadingsFigure,
     %       createLatentVarianceFigure, createLatentDistanceFigure - one figure
+    %       setScoreComponents(FIG, [A B]) - show another component pair in
+    %       an open scores figure (what the controls do)
     %       createInfluenceExplorer, createLatentDiagnosticsPlot - linked views
     %       getScores, getLoadings, getExplainedVarianceRatio,
     %       getPreprocessedData, getPreprocessedXAxis, summary - data
@@ -160,8 +166,15 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
             %   FIGS = INSPECT(OBJ,DATASET) returns a structure of figure
             %   handles. ComponentsScores accepts one-based scalar/pair views
             %   or a cell vector of views. Visible='off' supports batch work.
+            %   Every figure has a title. scores_k carry popup menus and
+            %   Previous/Next buttons for the component on each axis when
+            %   the figures are visible (ShowControls);
+            %   setScoreComponents(OBJ,FIGS.scores_1,[2 3]) does the same
+            %   from code. The dashed ellipse is the Hotelling T² limit of
+            %   the two plotted components for a new sample.
             %
-            %   See also inspectSpectra, InspectorPlotConfig, closeFigures
+            %   See also inspectSpectra, InspectorPlotConfig, closeFigures,
+            %       setScoreComponents
             arguments
                 obj
                 dataset = "train"
@@ -173,6 +186,7 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
                 options.PlotConfig = patworks.inspector.InspectorPlotConfig()
                 options.ColorMode {mustBeTextScalar,mustBeMember(options.ColorMode,{'continuous','categorical'})} = 'continuous'
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
+                options.ShowControls = []
             end
             options.Visible = patworks.internal.onOff(options.Visible);
             names = obj.datasetNames(dataset);
@@ -189,7 +203,7 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
             figures = obj.createLatentScoresFigures(dataset,options.ComponentsScores, ...
                 ColorBy=colorBy,AnnotateBy=options.AnnotateBy, ...
                 FigSize=config.ScoresFigSize,ColorMode=options.ColorMode, ...
-                Visible=options.Visible);
+                Visible=options.Visible,ShowControls=options.ShowControls);
             figures.loadings = obj.createLatentLoadingsFigure(components, ...
                 FigSize=config.LoadingsFigSize,Visible=options.Visible);
             figures.variance = obj.createLatentVarianceFigure( ...

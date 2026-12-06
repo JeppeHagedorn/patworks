@@ -208,6 +208,37 @@ selection across views.
 
 Selecting or exporting never removes samples or refits the model.
 
+`figures = inspect(inspector, ["train" "test"])` (PLS and PCA inspectors)
+opens the standard figures and returns their handles as a struct; every
+figure has a title. For a PLS inspector:
+
+- `scores_k`: one score pair per view, with the dashed Hotelling T² ellipse
+  of the two plotted components: the limit for a new sample,
+  2(n² − 1)/(n(n − 2)) · F(`Confidence`; 2, n − 2), around the mean and
+  covariance of the n calibration scores (the convention of
+  `patworks.plot.scores`). Visible figures carry a menu per axis and
+  Previous/Next buttons that step through the components;
+  `setScoreComponents(inspector, figures.scores_1, [2 3])` does the same from
+  code. `ShowControls=true` or `false` decides explicitly; hidden figures
+  (`Visible="off"`) have no controls unless asked.
+- `loadings_x`, `loadings_weights`, `loadings_rotations`,
+  `regression_coefficients`: the y axis names the quantity drawn ("Loading",
+  "X weight", "X rotation", "Regression coefficient"); the coefficient
+  legend names responses. `patworks.plotting.LoadingsPlot` takes the name as
+  `ValueLabel`.
+- `x_vs_y_scores_k`: X score against Y score for the calibration set and the
+  selected test/validation sets, with the calibration line and r and RMSE
+  per set (the display of `createInnerRelationsPlot`).
+- `distances_hotelling_q`, `distances_q_y_residuals`,
+  `distances_leverage_studentized`, and `distances_cooks`: Cook's distance of
+  each calibration sample against its row number, with the 4/N screening
+  line of `regressionInfluence` (not a confidence limit). The figure is left
+  out when Cook's distance is not defined for the model, for example a
+  rotated model.
+- `variance_x`, `variance_y`, `predicted_vs_actual`, `residuals`, `qq_plot`,
+  `residual_distribution`, `raw_spectra` (and `preprocessed_spectra` for a
+  pipeline).
+
 ## Details
 
 ### Q and T²
