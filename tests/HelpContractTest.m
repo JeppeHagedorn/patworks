@@ -54,8 +54,9 @@ classdef HelpContractTest < matlab.unittest.TestCase
             code = report.Example(report.File == GatedFile);
             testCase.assumeNotEmpty(char(code), 'No example to run.');
             if contains(code, "% Requires: Statistics")
-                testCase.assumeTrue(license('test', 'Statistics_Toolbox') == 1, ...
-                    'Example needs Statistics and Machine Learning Toolbox.');
+                % Licensed is not enough: CI keeps optional toolboxes off the path.
+                testCase.assumeTrue(patworks.compose.MatlabEstimator.isAvailable(), ...
+                    'Example needs Statistics and Machine Learning Toolbox on the path.');
             end
             before = findall(groot, 'Type', 'figure');
             visible = get(groot, 'DefaultFigureVisible');

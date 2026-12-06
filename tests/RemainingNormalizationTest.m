@@ -96,11 +96,13 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
         end
 
         function baselineCorrectionOnlyChangesTheScalingFactor(testCase)
-            model = patworks.preprocessing.BandNormalizer(BaselineCorrection=true);
-
-            actual = model.fitTransform([1 8 3 9]);
-
-            testCase.verifyEqual(actual,[1 8 3 9]/2,AbsTol=1e-12);
+            % Default band is the whole spectrum: the linear baseline from 1 to 9
+            % leaves [0 13/3 -10/3 0], whose mean is 0.25.
+            actual = patworks.preprocessing.BandNormalizer(BaselineCorrection=true).fitTransform([1 8 3 9]);
+            testCase.verifyEqual(actual,[1 8 3 9]/0.25,AbsTol=1e-12);
+            % End=-1 (the old default band, first three variables): mean 2.
+            old = patworks.preprocessing.BandNormalizer(BaselineCorrection=true,End=-1).fitTransform([1 8 3 9]);
+            testCase.verifyEqual(old,[1 8 3 9]/2,AbsTol=1e-12);
         end
 
         function baselineInterpolationUsesPhysicalCoordinates(testCase)
