@@ -185,13 +185,13 @@ function sd = weightedSD(X, Z2, w, zb, nw)
     v = raw ./ (nw - 1);
     suspect = v <= 1e-6 * meanSquare;
     for r = find(any(suspect, 1))
-        columns = suspect(:, r);
+        suspectColumns = suspect(:, r);
         counts = w(:, r);
-        rows = counts > 0;
-        values = X(rows, columns);
-        weightsR = counts(rows);
-        mu = sum(weightsR .* values, 1) / nw(r);
-        v(columns, r) = (sum(weightsR .* (values - mu).^2, 1) / (nw(r) - 1)).';
+        drawnRows = counts > 0;
+        block = X(drawnRows, suspectColumns);
+        weightsR = counts(drawnRows);
+        mu = sum(weightsR .* block, 1) / nw(r);
+        v(suspectColumns, r) = (sum(weightsR .* (block - mu).^2, 1) / (nw(r) - 1)).';
     end
     sd = sqrt(max(v, 0));
     sd(sd <= eps) = 1;

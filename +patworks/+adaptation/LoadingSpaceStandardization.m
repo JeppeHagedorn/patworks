@@ -50,6 +50,10 @@ classdef LoadingSpaceStandardization < patworks.Transformer
     %       TemperatureLevels    - 1-by-K designed temperature levels
     %       TemperatureRange     - [lowest highest] designed temperature
     %       EffectiveReferenceTemperature - reference temperature used
+    %       TemperatureCenter    - midpoint of the designed levels (origin of
+    %                              the polynomials)
+    %       TemperatureScale     - half the span of the designed levels, so the
+    %                              scaled temperature runs from -1 to 1
     %       Coefficients         - p-by-A-by-(PolynomialOrder+1) polynomial
     %                              coefficients of the loadings, ascending
     %                              powers of (T - TemperatureCenter)/TemperatureScale
@@ -96,7 +100,7 @@ classdef LoadingSpaceStandardization < patworks.Transformer
     %       errorAfter = max(abs(corrected - [0.5 0.7]*(P0 + 40*P1)))
     %
     %   See also patworks.preprocessing.EPO, patworks.preprocessing.GLSW,
-    %   PiecewiseDirectStandardization, patworks.Pipeline
+    %   patworks.adaptation.PiecewiseDirectStandardization, patworks.Pipeline
 
     properties (SetAccess = private)
         NumComponents = 2 % Number of factors of the loading model

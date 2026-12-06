@@ -44,7 +44,9 @@ classdef GradientBoosting < patworks.regression.internal.NativeRegressorBase
     %       ValidationRows     - held-out rows (logical, n-by-1)
     %       ImpurityImportance - 1-by-p squared-error decrease per variable,
     %                            summed over trees (before shrinkage)
-    %       BinEdges
+    %       BinEdges           - candidate split points of each variable
+    %                            (see NumBins): one column per variable,
+    %                            padded with Inf
     %
     %   Methods: predict; predictStages(FITTED,X) (n-by-NumTreesFitted
     %   predictions after 1, 2, ... trees, to choose NumTrees);

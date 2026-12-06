@@ -24,20 +24,24 @@ function [tf, cost] = foldGramWorthwhile(trainCounts, p, widths, maxComponents, 
     %   (default 2: a clear win), always for an advantage of 0 and never for
     %   Inf.
     %
-    %   The three constants are PROVISIONAL: they were chosen so that the
-    %   model reproduces the first MATLAB timings of intervalPLSSearch and
-    %   CARSSelector on the bundled studies (ratios 0.4 to 1.3 modelled,
-    %   0.55 to 2.0 measured; docs/design/FAST_PLS1_RESAMPLING.md, section
-    %   10, "Engine B gate"), not fitted on a designed experiment.
-    %   tests/FastPLS1TimingProbeTest.m prints the modelled and the measured
-    %   ratio side by side.
+    %   With H and the two factors 8 as shipped, the model reproduces six
+    %   timings of intervalPLSSearch and CARSSelector on the bundled
+    %   studies (December 2026; speed of the Gram route over the per-fold
+    %   fits: 0.4 to 1.3 modelled, 0.55 to 2.0 measured), and with the
+    %   default advantage of 2 no bundled study takes the Gram route. How
+    %   the constants were set is stated in fastPLS1Tuning; the timings and
+    %   the fit are in docs/design/FAST_PLS1_RESAMPLING.md, section 10
+    %   ("First MATLAB timings", "Engine B gate");
+    %   tests/FastPLS1TimingProbeTest.m prints the modelled and the
+    %   measured ratio side by side.
     %
     %   [TF, COST] = ... also returns COST.Rows and COST.Gram (the two sums)
     %   and COST.BatchRows: true when the mean fold fit costs at least its
     %   fixed overhead (2 * A * n_t * k >= H), the size from which batching
-    %   the folds of one candidate with engine A (resamplePLS1) is assumed
-    %   to pay (one measurement so far: the glucose study, 1.85 times
-    %   faster; smaller windows have not been timed on that route).
+    %   the folds of one candidate with engine A (resamplePLS1) is taken to
+    %   pay. That rule rests on one timing (glucose study, windows of 68
+    %   variables: 1.85 times faster); narrower windows are untimed on
+    %   that route and stay on the per-fold fits.
 
     advantage = patworks.regression.internal.fastPLS1Tuning("FoldGramAdvantage");
     overhead = patworks.regression.internal.fastPLS1Tuning("FoldFitOverhead");

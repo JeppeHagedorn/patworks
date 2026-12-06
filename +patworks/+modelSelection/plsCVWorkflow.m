@@ -4,11 +4,13 @@ function workflow = plsCVWorkflow(options)
     %   returns a function @(X, Y) that cross-validates PLS(NumComponents=A,
     %   Scale=SCALE) on the fixed folds S and returns the crossValidate result
     %   (Score is the pooled RMSECV by default). Pass it to permutationTest:
-    %   it recognises this workflow and computes every shuffled statistic
-    %   from per-fold Gram matrices (the batched PLS1 engine), many times
-    %   faster than refitting, with the same statistics to round-off. Use
-    %   it to test a plain PLS model with a fixed number of LVs; for a
-    %   pipeline with preprocessing or a search, write the workflow yourself
+    %   it recognises this workflow and computes the statistic of all
+    %   shuffled responses together instead of cross-validating each one
+    %   again (the folds are prepared once, because shuffling the response
+    %   leaves X unchanged). That is several times faster and gives the
+    %   same statistics as the refits to round-off. Use it to test a plain
+    %   PLS model with a fixed number of LVs; for a pipeline with
+    %   preprocessing or a search, write the workflow yourself
     %   (crossValidate or nestedValidate inside an anonymous function).
     %
     %   Options:
@@ -30,11 +32,13 @@ function workflow = plsCVWorkflow(options)
     %   Notes:
     %       permutationTest takes the fast path only for this workflow called
     %       directly (not wrapped in another function), one numeric response,
-    %       double data and the batched engine switched on
-    %       (patworks.internal.fastPLS1); otherwise it calls WORKFLOW as any
-    %       other workflow. ExchangeabilityBlocks, Groups and Permutations
-    %       work as usual: only the shuffled responses change. Guide:
-    %       docs/VALIDATION.md (permutation tests) and docs/PERFORMANCE.md.
+    %       double data, and while the fast PLS computations are switched
+    %       on (the default; patworks.internal.fastPLS1("off") switches them
+    %       off); otherwise it calls WORKFLOW as any other workflow.
+    %       ExchangeabilityBlocks, Groups and Permutations work as usual:
+    %       only the shuffled responses change. Guide: docs/UNCERTAINTY.md
+    %       ("A fast permutation test for a plain PLS"); mechanics and
+    %       measured timings: docs/PERFORMANCE.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");

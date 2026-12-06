@@ -5,33 +5,53 @@ function value = fastPLS1Tuning(name, newValue)
     %           after another instead of in one pagemtimes batch when
     %           (selected columns) x (responses) exceeds this value. Default
     %           Inf: always batch. Both paths give the same results to
-    %           round-off; the NumPy prototype found the loop faster above
-    %           about 300, MATLAB has not been measured
-    %           (tests/FastPLS1TimingProbeTest.m prints the timings).
+    %           round-off, so the value changes speed only;
+    %           tests/FastPLS1TimingProbeTest.m prints both timings.
     %       "FilterGramPenalty" - flop-rate penalty of the sparse products of
     %           the linear-filter Gram transform D'GD against the threaded
     %           BLAS-3 Gram accumulation it replaces, used by the cost model
     %           of patworks.modelSelection.internal.intervalFoldGrams.
-    %           Default 32 (provisional, not measured in MATLAB); 0 takes the
-    %           transform whenever it applies, Inf never.
+    %           Default 32: an estimate of how much slower a sparse
+    %           product runs per flop than a threaded dense one. 0 takes
+    %           the transform whenever it applies, Inf never. The transform
+    %           is kept only where it reproduces the directly accumulated
+    %           Gram matrix to 1e-13.
     %       "FoldGramAdvantage" - the interval searches and CARSSelector take
     %           fold Gram matrices (engine B) only when the modelled cost of
     %           the per-fold fits is more than this many times the modelled
     %           cost of the Gram route (foldGramWorthwhile). Default 2: a
-    %           clear predicted win; the first MATLAB timings showed none at
-    %           the sizes of the bundled studies. 0 always takes engine B
-    %           (as before the gate), Inf never. permutationTest is not gated.
+    %           clear predicted win. With it no bundled study takes engine B
+    %           there, in line with the timings on those studies (engine B
+    %           0.55 to 2.0 times the speed of the per-fold fits). 0 always
+    %           takes engine B, Inf never. permutationTest is not gated.
     %       "FoldFitOverhead" - fixed cost of one exact fold fit in flop
     %           equivalents, used by that cost model and to decide whether a
     %           plain interval search batches the folds of one window with
-    %           engine A. Default 2e5 (provisional, from the same timings).
+    %           engine A. Default 2e5: with it the cost model reproduces
+    %           the same timings within a factor of about 1.6.
     %       "GramTolerance" - the interval searches and CARSSelector refit a
     %           fold exactly when the estimated relative error of its Gram
     %           route, eps * cond of the Lanczos tridiagonal matrix (largest
     %           over smallest score norm), exceeds this value. CARSSelector
     %           also refits a fold when the cancellation bound of its PRESS
     %           quadratic form (FoldGram, "Accuracy") exceeds it. Default
-    %           1e-12; Inf keeps only the rank and stability guards.
+    %           1e-12 (the worst accepted error in the NumPy studies of
+    %           the Gram route was 8.6e-13); Inf keeps only the rank and
+    %           stability guards.
+    %
+    %   These are the shipped defaults. FoldGramAdvantage, FoldFitOverhead
+    %   and GramTolerance were set from timings and accuracy studies on the
+    %   bundled studies (tablets, beer, corn, glucose; December 2026, MATLAB
+    %   R2026b), FoldLoopThreshold and FilterGramPenalty from estimates.
+    %   None of them comes from a designed experiment, and all may be
+    %   retuned. They decide which route computes a result, not the result:
+    %   with the defaults the interval searches and CARSSelector fit fold
+    %   by fold on every bundled study, and where engine B is taken, a fold
+    %   whose estimated error exceeds GramTolerance is refitted on its rows.
+    %   The timings, the cost model and the accuracy studies behind the
+    %   defaults are in docs/design/FAST_PLS1_RESAMPLING.md, section 10
+    %   ("First MATLAB timings", "Engine B gate", "Accuracy of the Gram
+    %   route", "Linear-filter Gram transform").
     %
     %   SCOPE = fastPLS1Tuning(NAME, VALUE) sets the constant until SCOPE is
     %   cleared or goes out of scope (the previous value is then restored),

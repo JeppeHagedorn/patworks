@@ -399,8 +399,8 @@ classdef FoldGram
             doubtful = false(M, F);
             % One batched Lanczos run over all folds (pagemtimes), or one
             % fold after another with plain (threaded BLAS) products when
-            % numel(J) * M is large. The threshold is a tuning constant: Inf
-            % (always batch) until MATLAB timings are in; the two paths
+            % numel(J) * M exceeds fastPLS1Tuning("FoldLoopThreshold")
+            % (default Inf: always batch; see fastPLS1Tuning). The two paths
             % differ only in how the same products are evaluated.
             looped = k * M > patworks.regression.internal.fastPLS1Tuning("FoldLoopThreshold");
             % bound the Lanczos basis (k-by-chunk*F-by-A+1 doubles) to about 64 MB

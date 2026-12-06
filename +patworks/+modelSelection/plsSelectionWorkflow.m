@@ -1,16 +1,17 @@
 function selector = plsSelectionWorkflow(options)
-    %plsSelectionWorkflow - PLS variable selector that selectionStability batches
+    %plsSelectionWorkflow - PLS variable selector that selectionStability runs fast
     %   SELECTOR = patworks.modelSelection.plsSelectionWorkflow(Method=M, NumComponents=A, TopK=K)
     %   returns a function @(X, Y) that fits PLS(NumComponents=A, Scale=SCALE)
     %   on X and Y, scores every variable with that model (VIP, selectivity
     %   ratio or scaled regression coefficient) and keeps the variables
     %   above Threshold or the TopK best: the selection of
     %   patworks.featureSelection.FoldPLSSelector. Pass it to
-    %   selectionStability: it recognises this selector and fits all
-    %   subsamples in one batched PLS1 run (the weight-matrix engine)
-    %   instead of one PLS fit per subsample, with the same selections. For
-    %   any other selection (an interval search, CARS, a pipeline with
-    %   preprocessing) write the selector yourself as @(X, Y, CONTEXT).
+    %   selectionStability: it recognises this selector and fits the PLS
+    %   models of all subsamples in one computation instead of one fit per
+    %   subsample, which is faster and gives the same selections as
+    %   fitting them one by one. For any other selection (an interval
+    %   search, CARS, a pipeline with preprocessing) write the selector
+    %   yourself as @(X, Y, CONTEXT).
     %
     %   Options:
     %       Method        - "vip" (default), "sr" (selectivity ratio of the
@@ -32,14 +33,16 @@ function selector = plsSelectionWorkflow(options)
     %       selectionStability) is accepted and ignored.
     %
     %   Notes:
-    %       selectionStability takes the batched path only for this selector
+    %       selectionStability takes the fast route only for this selector
     %       called directly (not wrapped in another function), one numeric
-    %       response, double data and the batched engine switched on
-    %       (patworks.internal.fastPLS1); otherwise it calls SELECTOR once
-    %       per subsample as any other selector. A subsample that is rank
-    %       deficient or close to the PLS stability limit is refitted
-    %       exactly. Subsamples, Groups, Resamples and Seed work as usual.
-    %       Guide: docs/MODEL_SELECTION.md and docs/PERFORMANCE.md.
+    %       response and double data, and while the fast PLS computations
+    %       are switched on (the default; patworks.internal.fastPLS1("off")
+    %       switches them off). Otherwise it calls SELECTOR once per
+    %       subsample as any other selector. A subsample that is rank
+    %       deficient or numerically delicate is fitted on its own, as
+    %       without the fast route. Subsamples, Groups, Resamples and Seed
+    %       work as usual. Guide: docs/MODEL_SELECTION.md; mechanics and
+    %       measured timings: docs/PERFORMANCE.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
