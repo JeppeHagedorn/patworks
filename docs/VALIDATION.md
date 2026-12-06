@@ -382,7 +382,8 @@ batched way; [UNCERTAINTY.md](UNCERTAINTY.md#a-fast-permutation-test-for-a-plain
 ### Seeds and their defaults
 
 Every function or class that draws random numbers takes `Seed` (since 0.19;
-`RandomState=` is a deprecated alias that still works). The same seed gives
+the earlier name `RandomState=` was removed in 0.20, see
+[Upgrading from 0.19](INSTALLATION.md#upgrading-from-019)). The same seed gives
 the same result for any `NJobs`. The defaults differ, because changing them
 would change published numbers:
 

@@ -10,7 +10,7 @@ runnable example on bundled data, then gives the details and references.
 | Guide | Read it when you want to |
 | --- | --- |
 | [Getting started](GETTING_STARTED.md) | Go from data to a validated model and plots, and find the next guide |
-| [Installation](INSTALLATION.md) | Install the toolbox or run from a checkout |
+| [Installation](INSTALLATION.md) | Install the toolbox or run from a checkout; names removed since 0.19 |
 | [Data](DATA.md) | Load bundled studies, wrap your own spectra in `SpectralData`, read SPC/OPUS/text files |
 | [Plotting](PLOTTING.md) | Find the `patworks.plot` function for your question, combine and save figures |
 

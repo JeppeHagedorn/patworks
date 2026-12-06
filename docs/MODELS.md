@@ -1511,7 +1511,7 @@ response mean.
 
 **Robust diagnostics.** `diagnostics` returns score and orthogonal distances
 (and, for PLS with Y, response residual distances) with `InlierMask`.
-`Cutoff` (default 0.975) sets the diagnostic cutoffs only; the internal
+`Confidence` (default 0.975) sets the diagnostic cutoffs only; the internal
 reweighting always uses 0.975. Orthogonal cutoffs use a robust normal
 approximation of distance^(2/3). `RobustSubsetSize` reports the actual h.
 Errors: `patworks:robust:TooManyComponents` (above rank, or above

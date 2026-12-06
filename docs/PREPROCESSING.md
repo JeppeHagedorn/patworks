@@ -532,7 +532,7 @@ Invert with `fitted.inverseTransform(Xcorrected, dilution)`.
 
 - `BlockScaler` divides every variable of a block by √(sum of the block's
   column sample variances); columns of one block need not be contiguous;
-  empty `Groups` means one block.
+  empty `VariableGroups` means one block.
 - `GroupCenter`: an unseen group is an error by default;
   `UnseenGroup="centroid"` applies the equal-weight centroid instead.
   `PooledScale=true` also divides by √(pooled within-group sum of squares /
@@ -583,7 +583,7 @@ baseline, and normalizes on those.
 2. For each pair, model *x_i* ≈ *a*·*x_j* + *c*₀ + *c*₁*t* + … + *c*_(K−2)*t*^(K−2),
    with *t* = `linspace(-1,1,p)` the variable position and *K* = `NumParameters`.
 3. Repeat `NumIterations` minimal fits: pick *K* variables at random, solve the
-   *K* × *K* system, count variables with absolute residual ≤ `Tolerance`.
+   *K* × *K* system, count variables with absolute residual ≤ `ResidualTolerance`.
    Singular systems (rcond ≤ 1e−12) are skipped. The first trial with the
    largest count gives the pair's inlier set.
 4. A variable's inlier probability is its frequency in those sets over pairs
@@ -600,10 +600,10 @@ baseline, and normalizes on those.
 Larger values are allowed with at least `max(2, NumParameters)` variables;
 realistic spectra need many more variables than parameters.
 
-- `Tolerance` is absolute, in the units of the spectra. `NumIterations` and
-  `NumCouples` accept `"auto"`: `max(1, round(100*log10(p)))` and
+- `ResidualTolerance` is absolute, in the units of the spectra.
+  `NumIterations` and `NumCouples` accept `"auto"`: `max(1, round(100*log10(p)))` and
   `max(1, round(200*log10(n)))`.
-- `Tolerance="auto"` (default) tries `std(Xcal(:))*10.^(-4:2)`;
+- `ResidualTolerance="auto"` (default) tries `std(Xcal(:))*10.^(-4:2)`;
   `NumParameters="auto"` also tries `1:min(5,p)`. The candidate with the
   largest sample SD of the (unsquared) inlier probabilities wins; ties keep
   the first. This is an unsupervised heuristic, not a measure of predictive

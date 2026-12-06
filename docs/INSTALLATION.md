@@ -99,6 +99,74 @@ No vendor DataSet classes or external engine source are packaged.
 All Learn sheets run without external vendor installations; see
 [Learn status](history/LEARN_PORT.md).
 
+## Upgrading from 0.19
+
+Release 0.19 renamed about 60 options and properties and kept the old names
+as deprecated aliases. Release 0.20 removes those aliases, as announced: an
+old option name is now rejected by MATLAB's argument check (unknown
+name-value argument) and an old property name no longer exists. Replace the
+names as listed; values and defaults are unchanged unless a row says
+otherwise. In 0.19 an old option name warned `patworks:deprecated:<Old>`,
+so code that ran without that warning uses no removed option. The old
+property names (the rows marked "property") never warned: search your code
+for them.
+
+| Old name (removed in 0.20) | New name | Where |
+| --- | --- | --- |
+| `RandomState` | `Seed` | option and property of `PCA`, `RobustPCA`, `MCR`, `TSNE`, `UMAP`, `RobustPLS`, `VSN` and the augmenters (`AddNoise`, `BaselineShift`, `FractionalShift`, `GaussianBroadening`, `IndexShift`, `ScatterShift`, `SpectrumScale`); option of `bootstrapPLS`, `bootstrapPCA` |
+| `TargetIndex` | `Response` | option of `permutationImportance`, `permutationShapley`, `partialDependence`, `accumulatedLocalEffects`, `mathworksExplain` and every `PLSInspector` method; option and property of `PredictionGateway`, `QQPlot`, `PredictedVsActualPlot`, `ResidualDistributionPlot`, `OutlierTriagePlot`, `YResidualsPlot` |
+| `ResponseIndex` | `Response` | `plotResidualControlChart` |
+| `YColumns` | `Response` | `limitOfDetection` |
+| `XVal`, `YVal` | `XValidation`, `YValidation` | `PLSInspector`, `PCAInspector`, `PreprocessingInspector` |
+| `XValScores`, `YValScores`, `ValColorBy`, `ValAnnotations`, `ValSampleIDs`, `ValOriginalRows` | `XValidationScores`, `YValidationScores`, `ValidationColorBy`, `ValidationAnnotations`, `ValidationSampleIDs`, `ValidationOriginalRows` | `InnerRelationsPlot` |
+| `TestSpectra`, `TestResponses` | `XTest`, `YTest` | `limitOfDetection` |
+| `ValidationResult` | `CrossValidation` | `validation.writeModelReport` |
+| `CVResult` | `CrossValidation` | `summarizeWorkflow` |
+| `Groups` (variable groups) | `VariableGroups` | option of `permutationImportance`, `permutationShapley`, `partialDependence`, `accumulatedLocalEffects`, `mathworksExplain`; option and property of `BlockScaler`. `Groups` for sample groups (cross-validation, resampling) is unchanged |
+| `GroupNames` | `VariableGroupNames` | `permutationImportance`, `permutationShapley` |
+| `Standardize` | `Scale` (default still `true`) | option and property of `SVMDA` |
+| `Ridge` | `Regularization` | option and property of `SBC`, `ConsistencyRegressor`, `StreamingRX` |
+| `Components` | `NumComponents` | option and property of `SPORT` |
+| `Cutoff` | `Confidence` | option and property of `RobustPCA`, `RobustPLS` |
+| `Iterations` | `MaxIterations` | option and property of `RecursivePLSSelector` |
+| `Metadata` (constructor) | `MetadataFields` | option and property of `MetadataFunctionTransformer`; the `Metadata=struct()` of `fit` and `transform` is unchanged |
+| `Copy` | none (it had no effect) | option and property of `PLS`, `PLSDA`: delete it from the call |
+| `Penalty` | `Asymmetry` | option and property of `AsLS` |
+| `Ratio` | `Tolerance` | option and property of `ArPLS` |
+| `SolverType` | `Solver` | option and property of `AsLS`, `ArPLS`, `AirPLS`, `WhittakerFilter` |
+| `MaxIterAfterWarmstart` | `MaxIterationsAfterWarmStart` | option and property of `AsLS`, `ArPLS`, `AirPLS` |
+| `ReferenceSpectrum=` | `Reference=` | option of `PQN`; the stored `ReferenceSpectrum` property keeps its name |
+| `Tolerance` | `ResidualTolerance` | option and property of `VSN` |
+| `NumIterations`, `TrainFraction` | `NumResamples`, `SampleFraction` | `mccvOutlierMap` |
+| `Repeats` | `NumRepeats` | `makeSplits` |
+| `NumTries` | `NumStarts` | `doe.design` |
+| `Alpha` | `Confidence` (= 1 − `Alpha`) | `ResponseSurfaceModel.predict`: `predict(runs, Alpha=0.1)` becomes `predict(runs, Confidence=0.9)` |
+| `Metric` | `Scoring` | `permutationImportance` |
+| `Bandwidth` | `KernelScale` | `kernelTwoSampleTest` |
+| `Axes` | `Parent` | `plotMCCVOutliers`, `plotDesignSpace`, `explain.plotImportance` |
+| `Figure` | `Parent` | `plotBootstrapCI` |
+| `NumTargets` (property) | `NumResponses` | `PLS`, `PLSDA`, `PCR`, `MLR`, `HuberPLS`, `RobustPLS`, `NPLS`, `MLPCA`, `SPORT`, `MultiBlockRegressor`, `BiasCorrectedRegressor`, `SplitConformalRegressor`, `PredictionEnsemble`, `MatlabEstimator`, `RotatedPredictor` |
+| `Iterations` (property) | `NumIterations` | `SparsePCA`, `TSNE`, `OSC`, `HuberPLS` |
+| `StopReason` (property) | `TerminationReason` | `HuberPLS` |
+| `ConvergenceStatus` (property) | `TerminationReason` | `MCR`, `SparsePCA`, `TSNE`, `UMAP` |
+| `ComponentsFitted` (property) | `NumComponentsFitted` | `SIMCA`, `SPORT` |
+| `QThreshold`, `T2Threshold` (properties) | `QLimit`, `T2Limit` | `BatchMonitor` |
+
+Not affected:
+
+- Fields of result structs. Results that gained a new field name in 0.19
+  still carry the old field next to it (for example `Bandwidth` and
+  `KernelScale` from `kernelTwoSampleTest`, `NumIterations` and
+  `NumResamples` from `mccvOutlierMap`, `Alpha` and `Confidence` in the
+  details of `ResponseSurfaceModel.predict`).
+- The names deprecated in 0.20 (`XAxis` → `Axis`, `XAxisUnits` →
+  `AxisUnits`, `XAxisLabel` → `AxisLabel`, `Wavelengths` → `Axis`,
+  `QConfidence` → `Confidence`, `UMAP` `MaxEpochs` → `MaxIterations`,
+  `ShowMetricsBox`/`AddStats`/`ShowStatistics` → `ShowMetrics`): they still
+  work and warn `patworks:deprecated:<Old>` once per session.
+- Error identifiers: see [`design/ERROR_IDS.md`](design/ERROR_IDS.md) for
+  the 0.18 → 0.19 table.
+
 ## Earlier versions
 
 The sealed 0.11.0 and earlier installers retain their original code and

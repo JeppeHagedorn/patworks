@@ -201,7 +201,7 @@ model evaluations. `HasGaps`, `BinCounts` and `LocalDifferences` expose
 these boundaries. ALE is a binned model description, not a causal estimate.
 
 Both APIs deliberately provide a singleton one-dimensional effect. If
-`Groups` declares that feature part of a multichannel group, they reject
+`VariableGroups` declares that feature part of a multichannel group, they reject
 the partial intervention. A physically coherent joint band or compositional
 effect requires a separately defined joint intervention; the library does
 not invent one. Quantile grids and ALE use base MATLAB, with at most 128
@@ -267,7 +267,7 @@ The result retains the public `SimpleModel` through `Explainer` and
 it never recalibrates the original predictive pipeline. Local fidelity
 at one query is not a guarantee over a neighborhood or future samples.
 
-The bridge accepts no `Groups`, rather than discarding grouped semantics.
+The bridge accepts no `VariableGroups`, rather than discarding grouped semantics.
 It limits raw columns to 32, background rows to 64, query rows to 16,
 SHAP subsets to 1024 and LIME synthetic rows to 5000. Large spectral
 problems should use the native grouped API or define an appropriate
