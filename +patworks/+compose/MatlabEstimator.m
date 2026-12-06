@@ -1,40 +1,57 @@
 classdef MatlabEstimator
-    %MatlabEstimator - Use MATLAB SVM or tree ensembles in native pipelines
-    %   OBJ = MatlabEstimator() creates an unfitted SVM regressor requiring
-    %   Statistics and Machine Learning Toolbox only when fitting or
-    %   predicting. Predictors are dense finite numeric sample rows.
+    %MatlabEstimator - Use MATLAB's SVM or tree ensembles as a PATworks model
+    %   OBJ = patworks.compose.MatlabEstimator(Task=T,Method=M) creates an
+    %   unfitted model that trains a Statistics and Machine Learning Toolbox
+    %   learner (fitrsvm, fitcecoc, fitrensemble or fitcensemble) inside
+    %   PATworks pipelines, cross-validation and search. FITTED =
+    %   fit(OBJ,X,Y) trains on the given rows only; predict(FITTED,X)
+    %   returns predictions or class labels. Use it for nonlinear
+    %   regression or classification (kernel SVM, bagged or boosted trees)
+    %   after native preprocessing; use the native PLS, PLSDA or SVMDA when
+    %   they suffice (no toolbox needed, interpretable).
     %
-    %   OBJ = MatlabEstimator(Task="classification",Method="ensemble")
-    %   creates a tree-ensemble classifier. Task can be "regression" or
-    %   "classification" and Method can be "svm" or "ensemble". Regression
-    %   accepts one response per row. Classification retains the observed
-    %   training classes and returns labels in their original MATLAB type.
+    %   Options:
+    %       Task         - "regression" (default; one response) or
+    %                      "classification"
+    %       Method       - "svm" (default) or "ensemble" (trees)
+    %       ModelOptions - struct of MATLAB training options, e.g.
+    %                      struct('KernelFunction','gaussian','Standardize',true);
+    %                      for ensembles TreeOptions (templateTree settings),
+    %                      Method (default 'Bag') and NumLearningCycles (50).
+    %                      CV, hyperparameter optimisation, Weights and
+    %                      parallel options are rejected: use crossValidate
+    %                      and gridSearch instead
+    %       Seed         - random seed during fitting (2300); the caller's
+    %                      rng is restored afterwards
     %
-    %   OBJ = MatlabEstimator(ModelOptions=S,Seed=K) forwards settings S to
-    %   the MATLAB training engine. SVM kernel options configure the SVM
-    %   learner; classification uses FITCECOC for two or more classes.
-    %   Ensembles default to 50 bagged trees. Their TreeOptions structure
-    %   configures templateTree, while Method and NumLearningCycles choose
-    %   the ensemble settings. Seed defaults to 2300. Each fit restores the
-    %   caller's RNG, including when MATLAB training raises an error.
+    %   Properties (after fit):
+    %       Model    - the compact fitted MATLAB model
+    %       Backend  - the MATLAB function used, e.g. "fitrsvm"
+    %       Classes  - training classes (classification)
+    %       NumFeaturesIn, NumSamples
     %
-    %   FITTED = FIT(OBJ,X,Y,Metadata=M) returns a fitted value. Metadata is
-    %   accepted for Pipeline compatibility; predictor preprocessing belongs
-    %   in preceding native steps. Embedded MATLAB CV, hyperparameter
-    %   search, training weights and parallel options are rejected. Native
-    %   crossValidate and gridSearch fit fresh models inside each split.
+    %   Methods:
+    %       [Y,SCORES] = predict(FITTED,X) - SCORES: MATLAB class scores in
+    %                    Classes order (not calibrated probabilities)
+    %       score(FITTED,X,Y,SampleWeights=W) - R² or accuracy
+    %       MatlabEstimator.isAvailable() - true when the toolbox is installed
+    %   fit accepts Metadata=M from a pipeline and ignores it.
     %
-    %   Y = PREDICT(FITTED,X) predicts with the stored compact MATLAB model.
-    %   [Y,SCORES] = PREDICT(...) also returns MATLAB classification scores
-    %   in Classes order. They are vendor scores, not calibrated
-    %   probabilities. Regression returns an empty second output.
+    %   Notes:
+    %       Needs Statistics and Machine Learning Toolbox to fit and predict.
+    %       MATLAB's defaults apply: fitrsvm uses a linear kernel and does not
+    %       standardize unless ModelOptions says so.
+    %       Guide: docs/MODELS.md (MATLAB estimators).
     %
-    %   VALUE = SCORE(FITTED,X,Y,SampleWeights=W) calculates native R-squared
-    %   for regression or accuracy for classification. Weights affect this
-    %   evaluation only. Model exposes the underlying compact MATLAB value.
-    %   These engines do not claim numerical parity with sklearn models.
+    %   Example:
+    %       % Requires: Statistics
+    %       d = patworks.datasets.load("beer");
+    %       svm = patworks.compose.MatlabEstimator(ModelOptions=struct('KernelFunction', 'gaussian', 'KernelScale', 'auto', 'Standardize', true));
+    %       model = fit(patworks.Pipeline({patworks.decomposition.PCA(NumComponents=5), svm}), d.role("calibration"));
+    %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
     %
-    %   See also patworks.Pipeline, patworks.modelSelection.gridSearch
+    %   See also patworks.Pipeline, patworks.modelSelection.gridSearch,
+    %   patworks.classification.SVMDA
 
     properties (SetAccess=private)
         Task = "regression" % Regression or classification

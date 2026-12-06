@@ -1,20 +1,50 @@
 classdef ColumnTransformer < patworks.Transformer
-    %ColumnTransformer - Fit separate transformations on selected columns
-    %   OBJ = ColumnTransformer(BRANCHES) takes an N-by-3 cell array with
-    %   rows {NAME, TRANSFORMER, COLUMNS}. Names must be unique identifiers.
-    %   Each transformer is a scalar Transformer value, "passthrough", or
-    %   "drop". Columns are one-based indices, a logical mask, feature names,
-    %   or "all". Named columns require Metadata.FeatureNames when fitting.
-    %   Outputs are concatenated in branch order; rows are never reordered.
+    %ColumnTransformer - Preprocess different blocks of columns differently
+    %   OBJ = patworks.compose.ColumnTransformer(BRANCHES) takes an N-by-3
+    %   cell array with one row {NAME, STEP, COLUMNS} per block. FITTED =
+    %   fit(OBJ,X) fits each STEP on its own columns and transform returns
+    %   the outputs side by side, in branch order (rows are never reordered).
+    %   Use it as a Pipeline step when one matrix holds blocks that need
+    %   different preprocessing (two spectral ranges, spectra plus process
+    %   variables); use FeatureUnion to apply several steps to all columns,
+    %   and regression.MultiBlockRegressor for blocks stored separately and
+    %   matched by sample ID.
     %
-    %   OBJ = ColumnTransformer(..., Remainder="passthrough") appends unused
-    %   columns in their original order. The default drops unused columns.
-    %   PrefixFeatureNames=false omits branch prefixes from output names.
+    %   BRANCHES rows:
+    %       NAME    - unique valid identifier (not "remainder")
+    %       STEP    - unfitted preprocessing step or Pipeline, "passthrough"
+    %                 (keep the columns unchanged) or "drop"
+    %       COLUMNS - indices, a logical mask, feature names (needs
+    %                 Metadata.FeatureNames) or "all"
     %
-    %   XAxis, FeatureNames, XSource and XExternal are sliced per branch;
-    %   Metadata.Branches.NAME supplies branch-specific overrides.
+    %   Options:
+    %       Remainder          - "drop" (default) or "passthrough": what
+    %                            happens to columns no branch names
+    %       PrefixFeatureNames - prefix output names with "NAME__" (true)
     %
-    %   See also FeatureUnion, patworks.Pipeline
+    %   Properties (after fit):
+    %       FittedBranches - fitted {NAME, STEP, COLUMNS} rows
+    %       ColumnIndices  - columns used by each branch
+    %       OutputSlices   - first and last output column of each branch
+    %       FeatureNamesIn
+    %
+    %   Notes:
+    %       Metadata (XAxis, FeatureNames, XSource, XExternal) is cut per
+    %       branch; Metadata.Branches.NAME overrides fields for one branch.
+    %       In a Pipeline each branch is refitted in every CV fold.
+    %       Guide: docs/MODELS.md (combining blocks).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       test = d.role("test");
+    %       visible = d.Axis < 1100;
+    %       branches = patworks.compose.ColumnTransformer({"vis", patworks.preprocessing.SNV(), visible; "nir", patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), ~visible});
+    %       model = fit(patworks.Pipeline({branches, patworks.regression.PLS(NumComponents=4, Scale=false)}), cal.X, cal.Y);
+    %       fprintf("RMSEP %.3f\n", patworks.metrics.rmse(test.Y, predict(model, test.X)));
+    %
+    %   See also patworks.compose.FeatureUnion, patworks.Pipeline,
+    %   patworks.regression.MultiBlockRegressor
 
     properties (SetAccess = private)
         Branches cell
