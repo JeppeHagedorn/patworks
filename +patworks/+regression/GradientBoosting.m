@@ -63,8 +63,8 @@ classdef GradientBoosting < patworks.regression.internal.NativeRegressorBase
     %       Early stopping keeps the stage with the lowest validation loss;
     %       the held-out rows are not used to fit any tree, but the result
     %       is still a calibration estimate: validate on a test set.
-    %       One response only; classification boosting (deviance loss) is
-    %       not implemented: use classification.RandomForest.
+    %       One response only. For class labels use
+    %       classification.GradientBoosting (deviance loss).
     %       References: Friedman (2001) Ann. Stat. 29, 1189-1232; Friedman
     %       (2002) Comput. Stat. Data Anal. 38, 367-378.
     %       Guide: docs/MODELS.md (tree ensembles).
@@ -76,6 +76,7 @@ classdef GradientBoosting < patworks.regression.internal.NativeRegressorBase
     %       patworks.plot.predicted(model, cal, d.role("test"));
     %
     %   See also patworks.regression.RandomForest, patworks.regression.PLS,
+    %   patworks.classification.GradientBoosting,
     %   patworks.modelSelection.gridSearch
 
     properties (SetAccess = private)

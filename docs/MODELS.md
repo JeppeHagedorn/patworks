@@ -35,7 +35,7 @@ in that choice.
 | Nonlinear class boundaries | SVM-DA | `classification.SVMDA(Kernel="rbf")` |
 | Response curved over the range, several grades or regimes | Locally weighted PLS | `regression.LocallyWeightedPLS(NumComponents=3, NumNeighbors=30)` |
 | Smooth nonlinear response from spectra | Kernel PLS | `regression.KernelPLS(NumComponents=4, Kernel="rbf")` |
-| Thresholds and interactions of a few variables (process data, scores) | Random forest, gradient boosting | `regression.RandomForest`, `regression.GradientBoosting`, `classification.RandomForest` |
+| Thresholds and interactions of a few variables (process data, scores) | Random forest, gradient boosting | `regression.RandomForest`, `regression.GradientBoosting`, `classification.RandomForest`, `classification.GradientBoosting` |
 | Classes as Gaussian clouds on a few variables or scores | LDA, QDA, regularised DA | `classification.DiscriminantAnalysis(Type="quadratic")` |
 | Closest library matches | k-nearest neighbours | `classification.KNN(NumNeighbors=5)`, `regression.KNN` |
 | Nonlinear structure in an exploratory map, or nonlinear features | Kernel PCA | `decomposition.KernelPCA(NumComponents=2)` |
@@ -623,7 +623,7 @@ and compare the candidates on the same folds.
 | Gaussian process | smooth response and a prediction uncertainty per sample | O(n³) fit; kernel width | `regression.GaussianProcess` ([Gaussian process regression](#gaussian-process-regression)) |
 | LW-PLS | one linear model does not fit the whole range; just-in-time models of a process | slow predict (one PLS per sample); needs a dense calibration set | `regression.LocallyWeightedPLS` |
 | Kernel PLS / kernel PCA | smooth nonlinearity with latent-variable structure | no spectral loadings; tune `KernelScale` | `regression.KernelPLS`, `decomposition.KernelPCA` |
-| Random forest / gradient boosting | thresholds and interactions of tens of variables (process data, bands, scores); OOB error and importances | full spectra with a linear response (PLS wins); boosting must be tuned | `regression.RandomForest`, `regression.GradientBoosting`, `classification.RandomForest` |
+| Random forest / gradient boosting | thresholds and interactions of tens of variables (process data, bands, scores); OOB error and importances | full spectra with a linear response (PLS wins); boosting must be tuned | `regression.RandomForest`, `regression.GradientBoosting`, `classification.RandomForest`, `classification.GradientBoosting` |
 | k-NN | library-style matching, several clusters per class, a quick baseline | distances over hundreds of noisy variables; use scores | `classification.KNN`, `regression.KNN` |
 | LDA / QDA / RDA | classes as Gaussian clouds on a few variables or scores | p > n needs shrinkage or PCA first | `classification.DiscriminantAnalysis` |
 | Neural networks (MLP, 1-D CNN, autoencoder) | hundreds to thousands of samples; nonlinear, heterogeneous relations; learned band features | tens of samples (PLS wins); training choices and seeds; validate on the same folds as PLS | `regression.MLP`, `regression.CNN1D`, `classification.MLP`, `classification.CNN1D`, `decomposition.Autoencoder` ([Neural networks](#neural-networks)) |
@@ -688,6 +688,7 @@ exact CART trees.
 | --- | --- | --- |
 | `regression.RandomForest`, `classification.RandomForest` | average of deep trees on bootstrap samples, random variables per split (Breiman 2001) | `NumTrees` (100), `NumPredictorsToSample` (p/3 regression, √p classification), `MinLeafSize` (5 / 1) |
 | `regression.GradientBoosting` | sum of shallow trees fitted to the residuals, shrunk (Friedman 2001, 2002) | `NumTrees` (100), `LearningRate` (0.1), `MaxDepth` (3), `Subsample` (1), `ValidationFraction` (early stopping) |
+| `classification.GradientBoosting` | per stage one shallow tree per class fitted to the gradient of the multinomial deviance (class indicator minus probability), Newton leaf values, shrunk (Friedman 2001, 2002) | the same options; `NumTrees` counts stages |
 
 ```matlab
 d = patworks.datasets.load("beer");
@@ -709,10 +710,60 @@ seeded with `Seed`, so a forest is the same for any `NJobs`. Gradient boosting
 is sequential; `predictStages` returns the predictions after 1, 2, ... trees
 for choosing `NumTrees`, and `ValidationFraction` stops early on held-out
 rows. Tree models fit one response (fit one model per response) and cannot
-extrapolate beyond the calibration responses. Boosting for classification
-(deviance loss) is not included; use the classification forest or SVM-DA.
+extrapolate beyond the calibration responses.
 For full NIR spectra and a linear response PLS is usually more accurate:
 trees suit process variables, selected bands or PCA/PLS scores.
+
+### Gradient boosting for classification
+
+`classification.GradientBoosting` is Friedman's (2001, Algorithm 6) K-class
+TreeBoost for the multinomial deviance.
+The model keeps one score F_k(x) per class and the probabilities are their
+softmax. The scores start at the centred log class proportions
+(`InitialScores`, which sum to zero), so the first probabilities are the
+class proportions. At every stage, for each class k, a regression tree is
+fitted by least squares to r = y_k − p_k (y_k is 1 for rows of class k, else
+0), and each leaf gets the one-step Newton value
+((K−1)/K)·Σr / Σ|r|(1−|r|) over its rows, multiplied by `LearningRate`. Two
+classes need one tree per stage (on the log-odds of the second class, leaf
+value Σr / Σp(1−p)), so `Trees` is `NumTreesFitted`-by-1 for two classes and
+`NumTreesFitted`-by-K otherwise.
+
+```matlab
+d = patworks.datasets.load("iris");
+gbc = fit(patworks.classification.GradientBoosting(NumTrees=200, LearningRate=0.05, ...
+    MaxDepth=2, ValidationFraction=0.2), d);
+fprintf("%d stages kept\n", gbc.NumTreesFitted);
+plot([gbc.TrainLoss; gbc.ValidationLoss].');              % cross-entropy per stage
+P = predictProba(gbc, d);                                 % n-by-K, columns in gbc.Classes order
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `NumTrees` | 100 | boosting stages (one tree per stage for two classes, K trees for K ≥ 3) |
+| `LearningRate` | 0.1 | shrinkage of every tree; tune together with `NumTrees` |
+| `MaxDepth` | 3 | depth of each tree (1 = stumps, no interactions) |
+| `MinLeafSize`, `MaxNumSplits` | 1, Inf | size limits of each tree |
+| `NumPredictorsToSample` | `"all"` | variables tried per split |
+| `Subsample` | 1 | share of rows drawn (without replacement, once per stage) for the trees of a stage |
+| `NumBins` | 256 | candidate split points per variable (`Inf` = exact) |
+| `ValidationFraction`, `NumIterationsNoChange` | 0, 10 | hold out this share of every class and stop when its loss has not improved for this many stages; the best stage is kept |
+| `Seed` | 2300 | seed of the hold-out and subsample draws |
+
+`TrainLoss` and `ValidationLoss` are the mean of −log(probability of the true
+class) after each stage (cross-entropy, half the mean deviance);
+`predictStages` returns the probabilities after 1, 2, ... stages for choosing
+`NumTrees` on other data, `decisionFunction` the class scores, and
+`ImpurityImportance` the squared-error decrease per variable summed over the
+kept trees. Use it for nonlinear class boundaries and interactions on tens of
+variables (process data, selected bands, PCA/PLS scores) when you can tune
+`NumTrees`, `LearningRate` and `MaxDepth` by cross-validation; tuned, it is
+often more accurate than the forest. Do not use it untuned (it fits the
+calibration rows perfectly given enough stages), with a handful of samples
+per class, on full spectra (PLS-DA), or when a sample may belong to none of
+the classes (SIMCA). There is no out-of-bag estimate: validate with
+`crossValidate`. The probabilities move towards 0 and 1 as stages are added;
+check them on test samples before reading them as risks.
 
 ## k-NN and discriminant analysis
 

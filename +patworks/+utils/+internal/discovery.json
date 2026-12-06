@@ -675,6 +675,15 @@
     },
     {
       "name": "GradientBoosting",
+      "matlab": "patworks.classification.GradientBoosting",
+      "types": [
+        "classifier"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
+      "name": "GradientBoosting",
       "matlab": "patworks.regression.GradientBoosting",
       "types": [
         "regressor"

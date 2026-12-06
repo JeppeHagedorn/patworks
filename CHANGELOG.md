@@ -5,6 +5,17 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `classification.GradientBoosting`: gradient boosting for class labels
+  (Friedman 2001, K-class TreeBoost on the multinomial deviance). Per stage
+  one shallow regression tree per class is fitted to the class indicator
+  minus the current probability and its leaves get one-step Newton values;
+  two classes use one tree per stage. Same options as
+  `regression.GradientBoosting` (`NumTrees`, `LearningRate`, `MaxDepth`,
+  `Subsample`, `NumBins`, `ValidationFraction` with
+  `NumIterationsNoChange`, `Seed`); `predictProba`, `decisionFunction`,
+  `predictStages`, `TrainLoss`/`ValidationLoss` (cross-entropy per stage)
+  and `ImpurityImportance` over the kept trees. See
+  [`docs/MODELS.md`](docs/MODELS.md#gradient-boosting-for-classification).
 - Batched PLS1 resampling engines: loops that refit one PLS1 model many
   times now solve all models in one Lanczos (Krylov) run with exact
   per-resample centring and scaling, agreeing with the refits to round-off.
