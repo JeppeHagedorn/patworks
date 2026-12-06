@@ -151,8 +151,10 @@ yHat = predict(epoModel, test2);
   first `NumComponents` right singular vectors `P` (default 2). Because the
   differences are not centred, a constant offset between the instruments is
   part of the removed subspace. Every spectrum becomes `x*(I - P*P')`.
-- **EPO** centres the nuisance spectra (or, with `Metadata.SampleIDs`, takes
-  deviations from each group's mean, ignoring groups of one) and removes their
+- **EPO** centres the nuisance spectra (or, with `Metadata.ExternalSampleIDs`,
+  one label per `XExternal` row, takes deviations from each group's mean,
+  ignoring groups of one; when every group has one row it warns
+  `patworks:projection:SingletonGroups` and removes nothing) and removes their
   first `NumComponents` directions (default 2) around the calibration mean.
   A constant offset between instruments is therefore not removed. Without
   `XExternal` it is the identity.
@@ -173,8 +175,12 @@ nuisance block with no variation gives the identity.
 - `Mode="paired"` needs `Metadata.XReference` with the same rows as
   `XExternal`; it learns from the differences target minus reference.
   `ApplyMean=true` also subtracts the mean difference from new spectra.
-- `Mode="grouped"` needs `Metadata.SampleIDs`; each group of replicates
-  contributes its covariance with equal weight, and groups of one are ignored.
+- `Mode="grouped"` needs group labels: `Metadata.ExternalSampleIDs` for the
+  `XExternal` rows, or the `SampleIDs` of the fitted spectra when there is no
+  `XExternal` (a SpectralData supplies them, sliced per fold in
+  cross-validation). Each group of replicates contributes its covariance with
+  equal weight; groups of one are ignored. The `SampleIDs` of the fitted
+  spectra are never used as labels for `XExternal` rows.
 
 `Center=true` removes the nuisance mean when finding directions; it does not
 centre future spectra.

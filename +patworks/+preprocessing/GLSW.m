@@ -179,6 +179,9 @@ function variation = groupedVariation(X, metadata, center, numFitted, external)
         error('patworks:projection:SampleIDsSize', ...
             'SampleIDs must contain one nonmissing identifier per nuisance row.');
     end
+    if center
+        patworks.preprocessing.internal.warnSingletonGroups(ids, "GLSW");
+    end
     [~, ~, groups] = unique(ids(:));
     count = max(groups);
     blocks = cell(count, 1);

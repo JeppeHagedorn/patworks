@@ -29,9 +29,11 @@ classdef EPO < patworks.Transformer
     %
     %   Notes:
     %       Without M.XExternal, EPO learns nothing and returns spectra unchanged.
-    %       Give the labels as ExternalSampleIDs: a SpectralData X puts its own
-    %       SampleIDs in M, and those are taken as external labels when X and
-    %       XExternal happen to have the same number of rows.
+    %       Give the labels as ExternalSampleIDs. M.SampleIDs is used as
+    %       external labels only when it has one entry per XExternal row and
+    %       XExternal has a different row count from X (IDs of the fitted
+    %       spectra, e.g. from a SpectralData, are never used). When every
+    %       group is a single row, fit warns SingletonGroups (nothing removed).
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -74,6 +76,7 @@ classdef EPO < patworks.Transformer
             ids = patworks.preprocessing.internal.externalGroupIDs(metadata, ...
                 size(external, 1), size(X, 1));
             if ~isempty(ids)
+                patworks.preprocessing.internal.warnSingletonGroups(ids, "EPO");
                 groups = groupIdentifiers(ids(:));
                 count = max(groups);
                 membership = sparse(groups, (1:numel(groups)).', 1, ...

@@ -5,10 +5,14 @@ function ids = externalGroupIDs(metadata, numExternal, numFitted)
     %   take within-group variation, or [] when none is given.
     %
     %   Metadata.ExternalSampleIDs names the external rows explicitly.
-    %   The older Metadata.SampleIDs is used when its length matches the
-    %   external rows; when it matches only the NFIT spectra being fitted
-    %   (SpectralData supplies those IDs) it describes them and is ignored.
-    %   Any other length raises patworks:projection:SampleIDsSize.
+    %   The older Metadata.SampleIDs is used only when ExternalSampleIDs is
+    %   absent, its length equals the NEXT external rows and NEXT differs
+    %   from the NFIT spectra being fitted. When it has NFIT entries it
+    %   describes the fitted spectra (a SpectralData supplies those IDs) and
+    %   is ignored, even if NEXT equals NFIT. Any other length raises
+    %   patworks:projection:SampleIDsSize.
+    %
+    %   See also patworks.preprocessing.internal.warnSingletonGroups
     ids = [];
     if isfield(metadata, 'ExternalSampleIDs') && ~isempty(metadata.ExternalSampleIDs)
         ids = metadata.ExternalSampleIDs;
@@ -18,9 +22,11 @@ function ids = externalGroupIDs(metadata, numExternal, numFitted)
         end
     elseif isfield(metadata, 'SampleIDs') && ~isempty(metadata.SampleIDs)
         candidate = metadata.SampleIDs;
-        if isvector(candidate) && numel(candidate) == numExternal
+        if isvector(candidate) && numel(candidate) == numFitted
+            % IDs of the fitted spectra, not labels of the external rows
+        elseif isvector(candidate) && numel(candidate) == numExternal
             ids = candidate;
-        elseif ~(isvector(candidate) && numel(candidate) == numFitted)
+        else
             error('patworks:projection:SampleIDsSize', ...
                 'SampleIDs must contain one identifier per external row (or use ExternalSampleIDs).');
         end

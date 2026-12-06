@@ -1,0 +1,13 @@
+function warnSingletonGroups(ids, stepName)
+    %warnSingletonGroups - Warn when no group has two or more nuisance rows
+    %   warnSingletonGroups(IDS,NAME) warns patworks:projection:SingletonGroups
+    %   when every identifier in IDS is unique: within-group variation is then
+    %   empty and the step NAME learns nothing (it returns spectra unchanged).
+    if ~isempty(ids) && numel(unique(ids(:))) == numel(ids)
+        warning('patworks:projection:SingletonGroups', ...
+            ['%s: every group has a single nuisance row, so there is no ' ...
+             'within-group variation to remove and the step returns spectra ' ...
+             'unchanged. Give Metadata.ExternalSampleIDs that repeat for ' ...
+             'spectra of the same sample.'], stepName);
+    end
+end
