@@ -98,7 +98,7 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
-        options.Quantities {mustBeText, mustBeMember(options.Quantities, ["loadings", "weights", "reg", "vip"])} = ["loadings", "weights", "reg", "vip"]
+        options.Quantities {mustBeText} = ["loadings", "weights", "reg", "vip"]
     end
     options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.modelSelection.bootstrapPLS", 0);
     options.ExtraComponents = 0;

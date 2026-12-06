@@ -239,8 +239,8 @@
     {
       "name": "patworks.metrics.pairedModelComparison",
       "args": [
-        "ctx.y - ctx.yhat",
-        "2 * (ctx.y - ctx.yhat)"
+        "ctx.cvA",
+        "ctx.cvB"
       ],
       "extra": [],
       "dummy": false
@@ -920,7 +920,9 @@
       ],
       "extra": [
         "NJobs",
-        "1"
+        "1",
+        "FoldIDs",
+        "mod((1:numel(ctx.irisClasses)).' - 1, 5) + 1"
       ],
       "dummy": false
     },
@@ -1279,22 +1281,36 @@
       "args": [],
       "extra": [],
       "dummy": false
-    }
-  ],
-  "skipped": [
+    },
     {
       "name": "patworks.classification.SVMDA.predictProba",
-      "reason": "needs a fitted probability SVM; option checks are in tests/SVMFamilyTest.m"
+      "args": [
+        "ctx.svmProba",
+        "ctx.iris.X"
+      ],
+      "extra": [],
+      "dummy": false
     },
     {
       "name": "patworks.regression.GaussianProcess.predict",
-      "reason": "needs a fitted Gaussian process; option checks are in tests/GaussianProcessTest.m"
+      "args": [
+        "ctx.gp",
+        "ctx.scores"
+      ],
+      "extra": [],
+      "dummy": false
     },
     {
       "name": "patworks.regression.GaussianProcess.predictInterval",
-      "reason": "needs a fitted Gaussian process; option checks are in tests/GaussianProcessTest.m"
+      "args": [
+        "ctx.gp",
+        "ctx.scores"
+      ],
+      "extra": [],
+      "dummy": false
     }
   ],
+  "skipped": [],
   "accepted": [
     {
       "case": "patworks.inspector.ScreeningInspector/MaxRatio/empty",

@@ -116,9 +116,14 @@ classdef KNN < patworks.regression.internal.NativeRegressorBase
                 otherwise
                     weights = 1 ./ distance.^2;
             end
-            exact = distance == 0 | ~isfinite(weights);
-            hasExact = any(exact, 2);
-            weights(hasExact, :) = double(exact(hasExact, :));
+            if obj.DistanceWeight ~= "equal"
+                % A distance weight is infinite at zero distance: an exact
+                % calibration match then decides alone. Equal weights keep
+                % every neighbour.
+                exact = distance == 0 | ~isfinite(weights);
+                hasExact = any(exact, 2);
+                weights(hasExact, :) = double(exact(hasExact, :));
+            end
             weights = weights ./ sum(weights, 2);
             q = obj.NumResponses;
             Y = zeros(m, q);

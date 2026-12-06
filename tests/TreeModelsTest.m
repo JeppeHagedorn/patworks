@@ -10,7 +10,10 @@ classdef TreeModelsTest < matlab.unittest.TestCase
     methods (Test)
         function singleTreeFitsStepFunctionExactly(testCase)
             x = linspace(0, 1, 40).';
-            X = [x, cos(7 * x)];
+            % The second column carries no signal (alternating 0/1), so the
+            % best split is always on x. (A column like cos(7x) can isolate
+            % the middle step and greedy CART then rightly uses it first.)
+            X = [x, mod((1:40).', 2)];
             y = 1 * (x < 0.3) + 5 * (x >= 0.3 & x < 0.7) - 2 * (x >= 0.7);
             model = fit(patworks.regression.RandomForest(NumTrees=1, Bootstrap=false, ...
                 NumPredictorsToSample="all", MinLeafSize=1, NJobs=1), X, y);

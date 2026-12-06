@@ -94,7 +94,8 @@ classdef LocalKernelModelsTest < matlab.unittest.TestCase
             signs = sign(sum(expected .* actual, 1));
             testCase.verifyEqual(actual .* signs, expected, AbsTol=1e-8);
             testCase.verifyEqual(abs(kpca.XScores), abs(pcaModel.XScores), AbsTol=1e-8);
-            testCase.verifyEqual(kpca.Eigenvalues / (size(X, 1) - 1), pcaModel.ExplainedVariance, RelTol=1e-10);
+            testCase.verifyEqual(reshape(kpca.Eigenvalues / (size(X, 1) - 1), [], 1),  ...
+                reshape(pcaModel.ExplainedVariance, [], 1), RelTol=1e-10);
         end
 
         function kernelPCATransformOfCalibrationGivesScores(testCase)

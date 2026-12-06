@@ -32,5 +32,17 @@ classdef RowRecordingRegressor
             end
             prediction = double(ismember(X(:, 1), obj.TrainingRows));
         end
+
+        function value = score(obj, X, y, options)
+            %score - Negative mean squared error (crossValidate requires a score method)
+            arguments
+                obj
+                X
+                y
+                options.SampleWeights = [] %#ok<INUSA>
+                options.Metadata = struct() %#ok<INUSA>
+            end
+            value = -mean((obj.predict(X) - y(:)).^2);
+        end
     end
 end

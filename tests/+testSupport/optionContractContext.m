@@ -42,6 +42,11 @@ function ctx = optionContractContext()
         Splits=ctx.splits, NJobs=1);
     ctx.screen = patworks.modelSelection.screenPLS({{[], patworks.preprocessing.SNV()}}, ...
         [1 2], X, y, Splits=ctx.splits, NJobs=1);
+    ctx.cvA = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=1), X, y, ...
+        Splits=ctx.splits, NJobs=1);
+    ctx.cvB = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=2), X, y, ...
+        Splits=ctx.splits, NJobs=1);
+    ctx.gp = fit(patworks.regression.GaussianProcess(Optimize=false), ctx.scores, y);
     ctx.boot = patworks.modelSelection.bootstrapPLS(ctx.plsTemplate, X, y, ...
         NumBootstraps=50, NJobs=1, Seed=3);
     ctx.pdp = patworks.explain.partialDependence(@(Z) sum(Z, 2), X, Feature=1);
@@ -51,4 +56,5 @@ function ctx = optionContractContext()
     samples = ctx.iris.Samples;
     ctx.irisClasses = samples.Class;
     ctx.plsda = fit(patworks.classification.PLSDA(NumComponents=2), ctx.iris.X, ctx.irisClasses);
+    ctx.svmProba = fit(patworks.classification.SVMDA(Probability=true), ctx.iris.X, ctx.irisClasses);
 end
