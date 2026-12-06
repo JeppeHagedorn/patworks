@@ -265,7 +265,7 @@ classdef SBC
                 X
                 y = []
             end
-            [X, y] = patworks.internal.unwrapData(X, y);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), 1);
             [prediction, data] = obj.predict(X);
             data.Prediction = prediction;
             data.Residuals = [];
@@ -285,9 +285,10 @@ classdef SBC
                 y = []
                 options.SampleWeights = []
             end
-            [X, y] = patworks.internal.unwrapData(X, y);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), 1);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(y, obj.predict(X), SampleWeights=options.SampleWeights);
         end

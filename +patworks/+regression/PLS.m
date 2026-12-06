@@ -125,7 +125,7 @@ classdef PLS < patworks.Transformer
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
             if nargout > 1
-                [X, y] = patworks.internal.unwrapData(X, y);
+                [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
             else
                 X = patworks.internal.unwrapData(X); % stored responses only feed U
             end
@@ -209,7 +209,7 @@ classdef PLS < patworks.Transformer
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
-            [X, y] = patworks.internal.unwrapData(X, y);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
             mustBeFinite(X);
             obj.requireFitted();
             X = obj.validateTransformInput(X);
@@ -234,10 +234,11 @@ classdef PLS < patworks.Transformer
                 y = []
                 options.SampleWeights = []
             end
-            [X, y] = patworks.internal.unwrapData(X, y);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
             mustBeFinite(X);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X);
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);

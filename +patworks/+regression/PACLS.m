@@ -27,6 +27,9 @@ classdef PACLS
     %                           remove the part of an interferent that overlaps
     %                           the pure spectra (it is confounded with them);
     %                           give C, or supply the interferent in Augmentation.
+    %                           Without C the concentrations equal CLS (fit warns
+    %                           ResidualShapesNoEffect): the option then only
+    %                           changes AugmentationScores and Residuals.
     %       PureSpectra       - fixed K-by-P library ([] = estimate from X and C)
     %       ConditionTolerance - smallest accepted ratio of the smallest to the
     %                           largest singular value of the augmented library (1e-8)
@@ -202,6 +205,13 @@ classdef PACLS
                         'NumResidualComponents needs calibration spectra X.');
                 end
                 if isempty(residual)
+                    warning('patworks:regression:ResidualShapesNoEffect', ...
+                        ['Without calibration concentrations the residual shapes are ' ...
+                         'orthogonal to the pure spectra, so NumResidualComponents=%d ' ...
+                         'leaves the concentrations equal to CLS (it changes only ' ...
+                         'AugmentationScores and Residuals). To correct an interferent, ' ...
+                         'call fit(model, X, C) with known concentrations or supply its ' ...
+                         'shape in Augmentation.'], r);
                     basis = orth([K; P].');
                     residual = X - (X * basis) * basis.';
                 elseif ~isempty(P)
@@ -233,6 +243,14 @@ classdef PACLS
             obj.IsFitted = true;
         end
 
+        function tf = usesResponses(obj)
+            %usesResponses - True when fit needs concentrations (no fixed library)
+            %   A Pipeline or crossValidate does not forward responses to a
+            %   PACLS with fixed PureSpectra; call FIT(OBJ,X,C) directly to
+            %   build residual shapes from known concentrations.
+            tf = isempty(obj.PureSpectra);
+        end
+
         function [C, details] = predict(obj, X, options)
             %PREDICT - Estimate analyte concentrations with the augmented library
             %   [C,DETAIL] = PREDICT(FITTED,X,Augmentation=Q) appends shapes Q
@@ -243,8 +261,9 @@ classdef PACLS
                 options.Augmentation {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
+            [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             details = obj.diagnostics(X, [], Augmentation=options.Augmentation, ...
-                Metadata=options.Metadata);
+                Metadata=metadata);
             C = details.Concentrations;
         end
 
@@ -258,7 +277,7 @@ classdef PACLS
                 options.Augmentation {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Metadata (1,1) struct = struct()
             end
-            [X, C_ref] = patworks.internal.unwrapData(X, C_ref, options.Metadata);
+            [X, C_ref] = patworks.internal.unwrapData(X, C_ref, options.Metadata, obj.NumComponents);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the PACLS model first.');
             end
@@ -299,9 +318,10 @@ classdef PACLS
                 options.SampleWeights = []
                 options.Metadata (1,1) struct = struct()
             end
-            [X, C, metadata] = patworks.internal.unwrapData(X, C, options.Metadata);
+            [X, C, metadata] = patworks.internal.unwrapData(X, C, options.Metadata, obj.NumComponents);
             if isempty(C)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(C, obj.predict(X, Metadata=metadata), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

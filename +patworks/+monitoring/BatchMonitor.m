@@ -116,7 +116,7 @@ classdef BatchMonitor
             X=patworks.internal.matrix(X); n=size(X,1);
             if n<2, error('patworks:monitoring:Samples','Calibration needs at least two rows.'); end
             obj.IsFitted=false; obj.NumFeaturesIn=size(X,2); obj.NumSamples=n;
-            if isfield(options.Metadata,'XAxis') || isfield(options.Metadata,'FeatureNames')
+            if patworks.internal.hasExplicitAxis(options.Metadata)
                 obj.Schema=fit(patworks.io.FeatureSchema(),X,Metadata=options.Metadata);
             else
                 obj.Schema=[];

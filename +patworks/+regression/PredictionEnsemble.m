@@ -128,7 +128,8 @@ classdef PredictionEnsemble
             [X, y, options.Metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             mustBeFinite(X);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             mustBeNumeric(y);
             mustBeReal(y);
@@ -241,9 +242,10 @@ classdef PredictionEnsemble
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleWeights = []
             end
-            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumTargets);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X, Metadata=metadata);
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumTargets);

@@ -87,7 +87,11 @@ classdef Pipeline < patworks.Transformer
             obj.IsFitted = false;
             obj.NumFeaturesIn = size(Y, 2);
             for k = 1:numel(obj.Steps)
-                [Y, obj.Steps{k}] = obj.Steps{k}.fitTransform(Y, y, Metadata=metadata);
+                stepY = y;
+                if k == numel(obj.Steps)
+                    stepY = finalResponses(obj.Steps{k}, y);
+                end
+                [Y, obj.Steps{k}] = obj.Steps{k}.fitTransform(Y, stepY, Metadata=metadata);
                 metadata = applyStepMetadata(obj.Steps{k}, metadata);
             end
             obj.NumFeaturesOut = size(Y, 2);
@@ -141,7 +145,8 @@ classdef Pipeline < patworks.Transformer
                 error('patworks:NoPredictor', 'The final pipeline step must implement predict or diagnostics.');
             end
             explicitResponses = ~isempty(y);
-            [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata);
+            [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata, ...
+                responseWidth(finalStep));
             if ~explicitResponses && patworks.internal.isClassifier(finalStep)
                 y = [];   % numeric responses are not class labels (as for the classifiers)
             end
@@ -156,7 +161,12 @@ classdef Pipeline < patworks.Transformer
                 else
                     try
                         data = finalStep.diagnostics(Xt, y, metaArgs{:});
-                    catch
+                    catch problem
+                        % Retry without Metadata only for a final model whose
+                        % diagnostics takes no name-value options.
+                        if isempty(metaArgs) || ~rejectsOptions(problem)
+                            rethrow(problem);
+                        end
                         data = finalStep.diagnostics(Xt, y);
                     end
                 end
@@ -188,9 +198,11 @@ classdef Pipeline < patworks.Transformer
                 error('patworks:NoScore', 'The final step does not implement score.');
             end
             y = patworks.internal.dataResponses(obj, X, y);
-            [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata);
+            [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata, ...
+                responseWidth(obj.Steps{end}));
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
             value = patworks.internal.scoreEstimator( ...
@@ -359,7 +371,8 @@ classdef Pipeline < patworks.Transformer
                 [X, obj.Steps{k}] = obj.Steps{k}.fitTransform(X, y, Metadata=metadata);
                 metadata = obj.Steps{k}.transformMetadata(metadata);
             end
-            obj.Steps{end} = obj.Steps{end}.fit(X, y, Metadata=metadata);
+            obj.Steps{end} = obj.Steps{end}.fit(X, finalResponses(obj.Steps{end}, y), ...
+                Metadata=metadata);
             if isprop(obj.Steps{end}, 'NumFeaturesOut')
                 obj.NumFeaturesOut = obj.Steps{end}.NumFeaturesOut;
             else
@@ -382,6 +395,34 @@ classdef Pipeline < patworks.Transformer
             end
         end
     end
+end
+
+function y = finalResponses(step, y)
+    % A final model that declares it has no use for responses (CLS or PACLS
+    % with a fixed library) does not receive the pipeline's responses.
+    if ~isempty(y) && ismethod(step, 'usesResponses') && ~step.usesResponses()
+        y = [];
+    end
+end
+
+function width = responseWidth(step)
+    % Response count of a fitted final model (NaN when it does not say)
+    width = NaN;
+    if isprop(step, 'NumTargets')
+        width = double(step.NumTargets);
+    elseif isa(step, 'patworks.regression.CLS') || isa(step, 'patworks.regression.PACLS')
+        width = double(step.NumComponents);
+    end
+    if ~(isscalar(width) && isnumeric(width))
+        width = NaN;
+    end
+end
+
+function tf = rejectsOptions(problem)
+    identifier = string(problem.identifier);
+    tf = any(identifier == ["MATLAB:TooManyInputs", "MATLAB:maxrhs"]) || ...
+        contains(identifier, ["NameValue", "nameValue", "UnrecognizedParameter", ...
+        "InvalidParameter"]);
 end
 
 function metadata = applyStepMetadata(step, metadata)

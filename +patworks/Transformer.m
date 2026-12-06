@@ -100,7 +100,10 @@ classdef (Abstract) Transformer
             if ~isempty(source)
                 try
                     metadataOut = obj.transformMetadata(metadata);
-                catch
+                catch problem
+                    warning('patworks:data:MetadataNotPropagated', ...
+                        ['%s could not carry the spectral metadata to its output ' ...
+                         '(%s); returning a numeric matrix.'], class(obj), problem.message);
                     metadataOut = struct();
                 end
                 Y = patworks.internal.wrapOutput(Y, source, metadataOut);

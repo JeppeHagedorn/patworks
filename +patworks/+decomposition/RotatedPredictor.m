@@ -157,9 +157,10 @@ classdef RotatedPredictor
                 y = []
                 options.SampleWeights = []
             end
-            [X, y] = patworks.internal.unwrapData(X, y);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             value = obj.BaseModel.score(X, y, SampleWeights=options.SampleWeights);
         end
@@ -173,7 +174,7 @@ classdef RotatedPredictor
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
             if nargout > 1
-                [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+                [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumTargets);
             else
                 [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             end

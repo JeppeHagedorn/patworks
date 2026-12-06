@@ -128,9 +128,10 @@ classdef RobustPLS < patworks.Transformer
                 Y = []
                 options.SampleWeights = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
             if isempty(Y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(Y, obj.predict(X), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
@@ -163,7 +164,7 @@ classdef RobustPLS < patworks.Transformer
                 X
                 Y = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
             X = obj.validateTransformInput(X);
             centered = X - obj.XMean;
             T = centered * obj.XRotations;

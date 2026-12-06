@@ -100,7 +100,7 @@ classdef SPORT
             y = patworks.regression.internal.responseMatrix(y, n, 1);
 
             obj.FeatureSchema = [];
-            if any(isfield(options.Metadata, {'XAxis', 'FeatureNames'}))
+            if patworks.internal.hasExplicitAxis(options.Metadata)
                 obj.FeatureSchema = patworks.io.FeatureSchema().fit(X, Metadata=options.Metadata);
             end
 
@@ -219,7 +219,7 @@ classdef SPORT
                 y = []
                 options.Metadata (1,1) struct = struct()
             end
-            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumTargets);
             [prediction, contributions] = obj.predict(X, Metadata=metadata);
             data = struct('Predictions', prediction, 'Contributions', contributions, ...
                 'Residuals', [], 'Metrics', []);
@@ -239,9 +239,10 @@ classdef SPORT
                 options.Metadata (1,1) struct = struct()
                 options.SampleWeights = []
             end
-            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumTargets);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X, Metadata=metadata);
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), 1);

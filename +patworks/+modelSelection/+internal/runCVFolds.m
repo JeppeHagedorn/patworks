@@ -5,8 +5,12 @@ function result = runCVFolds(template, X, y, options, imputer)
 
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
     isFactory = isa(template, 'function_handle');
+    fitResponses = true;
     if ~isFactory
         patworks.modelSelection.internal.validateEstimator(template);
+        % A fixed-library CLS/PACLS is fitted without the responses, which
+        % are still used to score its predictions.
+        fitResponses = ~(ismethod(template, 'usesResponses') && ~template.usesResponses());
     end
     sampleCount = size(X, 1);
     y = validateResponses(y, sampleCount);
@@ -63,7 +67,7 @@ function result = runCVFolds(template, X, y, options, imputer)
         @(fold) evaluateFold(template, isFactory, shared.Value.X, shared.Value.Y, ...
             shared.Value.Splits, fold, shared.Value.Options, ...
             shared.Value.SampleNames, shared.Value.Weights, scorer, ...
-            independentStreams, imputer), ...
+            independentStreams, imputer, fitResponses), ...
         execution);
 
     result = assembleCVResult( ...
@@ -175,7 +179,8 @@ function result = assembleCVResult( ...
 end
 
 function result = evaluateFold( ...
-        template, isFactory, X, y, splits, fold, options, names, weights, scorer, independentStreams, imputer)
+        template, isFactory, X, y, splits, fold, options, names, weights, scorer, ...
+        independentStreams, imputer, fitResponses)
     original = RandStream.getGlobalStream;
     state = original.State;
     cleanup = onCleanup(@() restoreStream(original, state));
@@ -207,7 +212,11 @@ function result = evaluateFold( ...
             requireIndependentAugmentation(current);
         end
     end
-    fitted = current.fit(trainX, y(trainRows, :), Metadata=trainingMetadata);
+    trainY = [];
+    if fitResponses
+        trainY = y(trainRows, :);
+    end
+    fitted = current.fit(trainX, trainY, Metadata=trainingMetadata);
     predicted = fitted.predict(testX, Metadata=testMetadata);
     if ~ismatrix(predicted) || size(predicted, 1) ~= numel(testRows)
         error('patworks:modelSelection:PredictionSize', ...

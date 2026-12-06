@@ -152,7 +152,7 @@ classdef CLS
             isIOT = obj.Algorithm == "iot";
 
             obj.FeatureSchema = [];
-            if isIOT && any(isfield(options.Metadata, {'XAxis', 'FeatureNames'}))
+            if isIOT && patworks.internal.hasExplicitAxis(options.Metadata)
                 obj.FeatureSchema = fit(patworks.io.FeatureSchema(), X, Metadata=options.Metadata);
             end
 
@@ -224,6 +224,13 @@ classdef CLS
             obj.Execution = struct('Spectra', spectralExecution, 'Concentrations', data.Execution);
         end
 
+        function tf = usesResponses(obj)
+            %usesResponses - True when fit needs concentrations (no fixed library)
+            %   A Pipeline or crossValidate does not forward responses to a
+            %   CLS with fixed PureSpectra.
+            tf = isempty(obj.PureSpectra);
+        end
+
         function [C, details] = predict(obj, X, options)
             %PREDICT - Estimate held-out concentrations with reference spectra
             arguments
@@ -244,7 +251,7 @@ classdef CLS
                 C_ref = []
                 options.Metadata (1,1) struct = struct()
             end
-            [X, C_ref, options.Metadata] = patworks.internal.unwrapData(X, C_ref, options.Metadata);
+            [X, C_ref, options.Metadata] = patworks.internal.unwrapData(X, C_ref, options.Metadata, obj.NumComponents);
             if ~obj.IsFitted
                 error('patworks:NotFitted', 'Fit the CLS model first.');
             end
@@ -333,9 +340,10 @@ classdef CLS
                 options.SampleWeights = []
                 options.Metadata (1,1) struct = struct()
             end
-            [X, C, metadata] = patworks.internal.unwrapData(X, C, options.Metadata);
+            [X, C, metadata] = patworks.internal.unwrapData(X, C, options.Metadata, obj.NumComponents);
             if isempty(C)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(C, obj.predict(X, Metadata=metadata), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

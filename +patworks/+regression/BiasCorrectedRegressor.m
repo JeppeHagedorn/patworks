@@ -108,7 +108,8 @@ classdef BiasCorrectedRegressor
             [X, Y, options.Metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
             mustBeFinite(X);
             if isempty(Y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             mustBeNumeric(Y);
             mustBeReal(Y);
@@ -208,7 +209,7 @@ classdef BiasCorrectedRegressor
                 Y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
+            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata, obj.NumTargets);
             prediction = obj.predict(X, Metadata=metadata);
             data = struct('Predictions', prediction, 'Residuals', [], 'Metrics', []);
             if ~isempty(Y)
@@ -227,9 +228,10 @@ classdef BiasCorrectedRegressor
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.SampleWeights = []
             end
-            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
+            [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata, obj.NumTargets);
             if isempty(Y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X, Metadata=metadata);
             Y = patworks.regression.internal.responseMatrix(Y, size(prediction, 1), size(prediction, 2));

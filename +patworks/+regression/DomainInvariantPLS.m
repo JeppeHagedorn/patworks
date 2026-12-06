@@ -113,8 +113,8 @@ classdef DomainInvariantPLS
             end
 
             obj.FeatureSchema = [];
-            schemaFields = {'XAxis', 'FeatureNames'};
-            if any(isfield(sourceMeta, schemaFields)) || any(isfield(targetMeta, schemaFields))
+            if patworks.internal.hasExplicitAxis(sourceMeta) || ...
+                    patworks.internal.hasExplicitAxis(targetMeta)
                 obj.FeatureSchema = patworks.io.FeatureSchema().fit(Xsource, Metadata=sourceMeta);
                 Xtarget = obj.FeatureSchema.transform(Xtarget, Metadata=targetMeta);
             end
@@ -187,7 +187,7 @@ classdef DomainInvariantPLS
                 options.Domain (1,1) string {mustBeMember(options.Domain,["target","source"])} = "target"
                 options.Metadata (1,1) struct = struct()
             end
-            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, size(obj.YMean, 2));
             prediction = obj.predict(X, Domain=options.Domain, Metadata=metadata);
             data = struct('Predictions', prediction, 'Domain', options.Domain, ...
                 'Residuals', [], 'Metrics', []);

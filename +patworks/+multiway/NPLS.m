@@ -311,7 +311,7 @@ classdef NPLS
                 X
                 Y = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
             matrix = predictionMatrix(obj, X);
             scores = (matrix - obj.Mean) * obj.FeatureWeights;
             rebuilt = obj.inverseTransform(scores);
@@ -336,9 +336,10 @@ classdef NPLS
                 Y = []
                 options.SampleWeights = []
             end
-            [X, Y] = patworks.internal.unwrapData(X, Y);
+            [X, Y] = patworks.internal.unwrapData(X, Y, struct(), obj.NumTargets);
             if isempty(Y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             value = patworks.metrics.r2(Y, obj.predict(X), ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);

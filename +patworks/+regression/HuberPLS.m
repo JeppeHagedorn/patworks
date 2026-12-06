@@ -101,7 +101,7 @@ classdef HuberPLS < patworks.Transformer
                 y = []
                 options.Metadata (1,1) struct = struct()
             end
-            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
+            [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumTargets);
             prediction = obj.predict(X, Metadata=metadata);
             data = struct('Predictions', prediction, 'Residuals', [], 'Metrics', []);
             if ~isempty(y)
@@ -119,9 +119,10 @@ classdef HuberPLS < patworks.Transformer
                 y = []
                 options.SampleWeights = []
             end
-            [X, y] = patworks.internal.unwrapData(X, y);
+            [X, y] = patworks.internal.unwrapData(X, y, struct(), obj.NumTargets);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                    'whose responses are finite and match the model''s response count).']);
             end
             predicted = obj.predict(X);
             y = patworks.regression.internal.responseMatrix(y, size(predicted, 1), 1);
