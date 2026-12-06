@@ -255,7 +255,7 @@ classdef SpectralDataOperationsTest < matlab.unittest.TestCase
             testCase.verifySubstring(irisText, "setosa (50)");
             testCase.verifySubstring(irisText, "[class labels]");
             repeated = replicates();
-            testCase.verifySubstring(string(evalc('disp(repeated)')), "2 unique (replicates)");
+            testCase.verifySubstring(string(evalc('disp(repeated)')), "2 distinct, some repeated");
         end
 
         % --------------------------------------------------------- class labels

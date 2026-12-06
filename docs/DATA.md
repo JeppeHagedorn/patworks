@@ -19,8 +19,15 @@ to predict**, and keep replicate scans of one specimen together.
 | Read Bruker OPUS files | `.0`, `.1`, ... or `.opus` files | `patworks.io.readOPUS(files, Block="a")` |
 | Read text or any supported file | CSV/TSV/TXT tables, or one file of any supported format | `patworks.io.importSpectra(file)` |
 | Read MRSpectra Raman binaries | `.mrspectra` files with JSON sidecars | `patworks.io.readMRSpectra(files)` |
-| Pick rows | Calibration set, a batch, an instrument, a mask | `d.role("calibration")`, `d.where("Batch", 2)`, `d.rows(mask)` |
+| Pick rows | Calibration set, a batch, an instrument, a mask | `d.role("calibration")`, `d.where("Batch", 2)`, `d.rows(mask)`, `d(mask)` |
 | Pick a spectral range | Drop a noisy or uninformative region | `d.window(1100, 1700)` |
+| Combine two datasets | Two files, runs or sessions on the same axis | `[d1; d2]` |
+| Put spectra on one axis | Different instruments or resolutions | `d2.resample(d1)`, `d.resample(1100:2:1700)` |
+| Add sample information | Lab results, batch records in a table | `d.join(lab, Key="SampleID")` |
+| Average replicate scans | Several spectra per specimen | `d.average(By="SampleID")` |
+| Keep samples with references | Some samples not yet assayed | `d.withReferences("API")` |
+| Classify | Class labels in a `Samples` column | `fit(patworks.classification.PLSDA(), d)` (labels from `Samples.Class`) |
+| Save or share | CSV for other software, MAT for MATLAB | `d.export("spectra.csv")`, `d.toTable()` |
 | Check axis and units at prediction | A model will see spectra from new files | `patworks.io.FeatureSchema` first in the pipeline |
 
 ## Worked example
@@ -95,10 +102,125 @@ row per spectrum; a `Role` column enables `d.role(...)`. Add
 | `d.window(low, high)` | Columns whose axis value lies in `[low, high]`, both ends included |
 | `d.select(rows, columns)` | Both at once; `':'` keeps all |
 | `d.withX(X2, axis2)` | Same samples and responses with new spectra (and a new axis when the width changes) |
+| `d.withReferences(names)` | Rows whose responses `names` (default all) are finite |
 | `double(d)`, `d.X` | The plain matrix |
 
 `role` and `where` chain: `d.role("test").where("Instrument", 2)`. An unknown
 role or an empty window is an error that lists what is available.
+
+Parentheses index rows and columns like `rows` and `select`: `d(1:10)`,
+`d(mask)`, `d(end)`, `d(:, 1:50)`, `d(rows, cols)`; `d(3) = []` deletes a row
+and `d(:, cols) = []` columns. Other assignments are an error (the object is a
+value: build a new one with `withX`, `join` or `rows`). `d` is always one
+object, so `numel(d)` and `size(d)` are 1: use `d.NumSamples` and
+`d.NumVariables` for the data size.
+
+`d.hasReference()` is the logical mask behind `withReferences`: `true` where
+every response (or the named ones, `d.hasReference("API")`) is finite. Use it to
+fit on the assayed samples and predict the rest:
+
+```matlab
+assayed = d.withReferences("API");
+model = fit(template, assayed);
+predicted = predict(model, d(~d.hasReference("API")));
+```
+
+## Combine, average and resample
+
+```matlab
+both = [run1; run2];                              % same axis: stack the samples
+both = [run1; run2.resample(run1)];               % different axis: interpolate run2 first
+d = d.join(lab, Key="SampleID");                   % add lab results / batch records
+specimens = d.average(By="SampleID");             % one mean spectrum per specimen
+```
+
+- **Stacking** (`[d1; d2]`, `vertcat`) needs identical axes (and the same axis
+  units when both have units); otherwise it raises
+  `patworks:data:AxisMismatch` and suggests `resample`. Responses are matched
+  by name: a response only one dataset has is `NaN` for the other's rows, and
+  units must agree (`patworks:data:UnitMismatch`). `Samples` columns are
+  matched by name and missing ones are filled with missing values (`NaN`,
+  `<missing>`, `<undefined>`, `NaT`, `''`; logical and integer columns become
+  `NaN`-padded doubles). Sample IDs of different types become strings. `Name`
+  is kept when all inputs share it; `Info`, `Provenance` and `ClassColumn`
+  come from the first input. `[d1, d2]` is an error.
+- **Joining** (`join(d, tbl, Key="SampleID")`) is a left join: every row of
+  `d` stays, in order, and gains the columns of `tbl`; rows with no match get
+  missing values. Repeated keys in `tbl` (`patworks:data:DuplicateKey`) and
+  columns that `Samples` already has (`patworks:data:ColumnExists`) are
+  errors. Text, categorical and numeric keys match by their text when the
+  types differ.
+- **Averaging** (`average(d, By=column, Statistic="mean")`) returns one row per
+  distinct value of `Samples.(column)`, in the order of their first row. The
+  spectra are averaged as they are; responses ignore `NaN` (a group whose
+  references are all missing stays `NaN`). `Samples` keeps the first row of
+  each group and gains `NumReplicates`, the number of rows averaged (summed
+  again when you average an already averaged dataset). `Statistic="median"` is
+  robust to one bad scan. Average replicates **before** splitting by
+  response, and use `By="SampleID"` groups in cross-validation if you keep
+  the replicates (`makeSplits(..., Method="group")`).
+- **Resampling** (`resample(d, newAxis, Method="linear")`) interpolates each
+  spectrum with `interp1` onto `newAxis` (or onto another `SpectralData`'s
+  axis); `"pchip"` and `"spline"` are smoother. The data axis and the new axis
+  may each be ascending or descending. New axis values outside the data axis
+  raise `patworks:data:Extrapolation`; pass `Extrapolate=true` only when you
+  are sure (a few points at the ends). Name and units are kept; units are
+  not converted. Resample to an axis that is no finer than the coarser
+  instrument and preprocess after resampling.
+
+## Class labels
+
+Classifiers read their labels from a column of `Samples`: `d.ClassColumn` if
+set, otherwise a categorical or string column named `Class` (the iris study
+and the coffee lesson have one). `d.classLabels()` returns them,
+`d.hasClassLabels()` says whether there are any, and
+`d.withClassColumn("Origin")` picks another column (numeric codes must be
+named this way; they are never picked up automatically).
+
+```matlab
+d = patworks.datasets.load("iris");
+model = fit(patworks.classification.PLSDA(NumComponents=3), d);   % labels: d.Samples.Class
+patworks.plot.confusion(model, d);
+```
+
+`fit`, `fitTransform` and `score` of `PLSDA`, `SIMCA`, `SVMDA`, a
+classification `MatlabEstimator` and pipelines ending in one use the class
+column when no labels are passed; the numeric responses `d.Y` are never used
+as labels (`patworks:classification:NoClassLabels` when there is no class
+column). See [Models](MODELS.md#classify-samples-pls-da-simca-svm-da).
+
+## Display, tables and export
+
+`disp(d)` (or `d` without a semicolon) prints a short summary: the size, the
+axis range, each response with its units and range (and the number missing),
+then each `Samples` column with its levels and counts or its range, marking
+the class column. For example, for the tablets:
+
+```text
+  SpectralData "tablets": 1215 samples x 650 variables
+    Axis:       Wavelength 600 to 1898 nm
+    Responses:  API (mg): ...
+    SampleID:   ... distinct, some repeated
+    Role:       calibration (195), test (920), transfer (80)
+    Instrument: 1 (...), 2 (...)
+    ...
+```
+
+`d.toTable()` returns one table: the `Samples` columns, one column per
+response (units in `VariableUnits`) and the spectra as the matrix column `X`;
+`d.toTable(WideSpectra=true)` puts each axis value in its own column instead.
+A response named like a `Samples` column gets a suffix (`Class_1`).
+
+`d.export(file)` writes:
+
+- `.csv`: one header row and one row per sample. Columns, in order:
+  `SampleID`, the other `Samples` columns, one column per response (named by
+  the response), then **one column per axis value, named by the value** (for
+  example `SampleID,Role,API,600,602,...,1898`). Values are written with
+  `writetable`; units, the axis name and `Info` are not stored, and a
+  readback should treat the columns whose header is a number as the spectrum.
+- `.mat`: the object itself in the variable `data`
+  (`s = load(file); d = s.data;`), with everything kept.
 
 ## Use SpectralData with models and plots
 
@@ -110,7 +232,8 @@ snv   = patworks.preprocessing.SNV().fitTransform(cal);              % still Spe
 ```
 
 - `fit`, `fitTransform`, `transform`, `predict` and `score` accept
-  `SpectralData`. `y` defaults to `d.Y`; the axis, its units and the sample IDs
+  `SpectralData`. `y` defaults to `d.Y` (for classifiers: the class labels,
+  see [Class labels](#class-labels)); the axis, its units and the sample IDs
   are passed to the steps as metadata, so fitted models remember the axis.
   Steps that take spectral positions (`RangeSelector`, `PeakNormalizer`,
   `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline`) read them on

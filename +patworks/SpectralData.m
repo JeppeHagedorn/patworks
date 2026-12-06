@@ -661,7 +661,7 @@ classdef SpectralData < matlab.mixin.indexing.RedefinesParen
             distinct = numel(unique(obj.Samples.SampleID));
             if distinct < obj.NumSamples
                 labels(end+1) = "SampleID";
-                texts(end+1) = sprintf('%d unique (replicates)', distinct);
+                texts(end+1) = sprintf('%d distinct, some repeated', distinct);
             end
             classColumn = classColumnName(obj);
             columns = string(setdiff(obj.Samples.Properties.VariableNames, {'SampleID'}, 'stable'));

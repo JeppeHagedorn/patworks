@@ -372,9 +372,22 @@ for PARAFAC, Tucker and unfolded PCA on EEM data.
 
 ```matlab
 d = patworks.datasets.load("iris");
-model = fit(patworks.classification.PLSDA(NumComponents=3), d.X, d.Samples.Class);
+model = fit(patworks.classification.PLSDA(NumComponents=3), d);   % labels: d.Samples.Class
 patworks.plot.confusion(model, d);
 ```
+
+**Where the labels come from.** With `SpectralData` and no labels, `fit`,
+`fitTransform` and `score` of `PLSDA`, `SIMCA`, `SVMDA`, a classification
+`MatlabEstimator`, and of a `Pipeline` ending in one of them read the labels
+from the data's class column, `d.classLabels()`: the column named by
+`d.ClassColumn`, or else a categorical or string `Samples` column named
+`Class`. The numeric responses `d.Y` are never used as labels; with no class
+column the call raises `patworks:classification:NoClassLabels`. Explicit
+labels, `fit(model, d, labels)`, always win. Numeric class codes need an
+explicit column: `d = d.withClassColumn("Code")` (or `ClassColumn="Code"`
+when you build the data). `patworks.plot.confusion`, `classScores` and
+`patworks.report.classification` read the true classes the same way. The
+matrix form `fit(model, X, labels)` is unchanged.
 
 The confusion plot shows true classes in rows and predicted classes in
 columns; here it is a calibration fit, so validate with held-out samples
@@ -385,12 +398,16 @@ calibrated probabilities.
 
 ```matlab
 simca = fit(patworks.classification.SIMCA(NumComponents=2, Rule="both", ...
-    Confidence=0.95, PredictionRule="strict", NJobs=1), Xtrain, labels);
-[predicted, membership] = predict(simca, Xtest);
+    Confidence=0.95, PredictionRule="strict", NJobs=1), train);   % train: SpectralData with a Class column
+[predicted, membership] = predict(simca, test);
 
 svm = fit(patworks.classification.SVMDA(Kernel="rbf", BoxConstraint=1, ...
-    ClassWeights="balanced", NJobs=1), Xtrain, labels);
-[predicted, scores] = predict(svm, Xtest);
+    ClassWeights="balanced", NJobs=1), train);
+[predicted, scores] = predict(svm, test);
+
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.classification.PLSDA(NumComponents=3)}), train);       % the pipeline routes the labels too
+accuracy = score(model, test);
 ```
 
 SIMCA fits one PCA per class (at least three samples each). `Rule="both"`
