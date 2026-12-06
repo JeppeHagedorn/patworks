@@ -1927,6 +1927,15 @@
       {"name": "Aggregation", "kind": "namevalue", "type": [["choices={'pooled','mean-fold'}"]]}
     ]
   },
+  "patworks.modelSelection.plsSelectionWorkflow": {
+    "inputs": [
+      {"name": "Method", "kind": "namevalue", "type": [["choices={'vip','sr','coefficient'}"]]},
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Threshold", "kind": "namevalue", "type": ["numeric", ">=0"]},
+      {"name": "TopK", "kind": "namevalue", "type": ["numeric", "integer", "positive"]}
+    ]
+  },
   "patworks.modelSelection.selectionStability": {
     "inputs": [
       {"name": "selector", "kind": "required", "type": ["function_handle"]},

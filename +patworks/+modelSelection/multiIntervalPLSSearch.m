@@ -75,8 +75,10 @@ function result = multiIntervalPLSSearch(X, y, options)
     %       combination; "exhaustive" grows fast with the number of windows.
     %       BestScore is a training-CV result of a large search and therefore
     %       optimistic: validate the whole search with nestedValidate.
-    %       With one response and a plain PLS every subset reuses per-fold
-    %       Gram matrices (batched PLS1, serial; docs/PERFORMANCE.md).
+    %       With one response and a plain PLS the subsets are
+    %       cross-validated by the batched PLS1 engine (serial) where its
+    %       cost model predicts a clear win over per-fold fits
+    %       (docs/PERFORMANCE.md).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -538,8 +540,13 @@ function [search, state] = runPathStage(state, env, candidates, components, refi
             if isfield(pathOpts, 'PrecomputedFolds')
                 precomputed = pathOpts.PrecomputedFolds;
             end
+            % The cost model sees the first stage only (later stages are
+            % not known yet): a conservative estimate of what the matrices
+            % save.
+            workload = struct('Widths', arrayfun(@(c) numel(c.Features), candidates), ...
+                'MaxComponents', max(components));
             baseOpts.FoldGrams = patworks.modelSelection.internal.intervalFoldGrams( ...
-                env.X, env.Y, resolvedSplits, precomputed);
+                env.X, env.Y, resolvedSplits, precomputed, [], workload);
         end
         state.BasePathOpts = baseOpts;
         state.FoldCacheReady = true;

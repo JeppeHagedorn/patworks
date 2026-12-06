@@ -1054,6 +1054,12 @@
       "dummy": false
     },
     {
+      "name": "patworks.modelSelection.plsSelectionWorkflow",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.modelSelection.selectionStability",
       "args": [
         "@(X, y) true(1, size(X, 2))",

@@ -65,9 +65,12 @@ function result = intervalPLSSearch(X, y, options)
     %       Preprocessing is fitted on the full spectrum, then the window is
     %       cut, so derivatives see the neighbouring variables. BestScore is
     %       optimistic after choosing among many windows; use nestedValidate for
-    %       an honest error. With one response and a plain PLS every window
-    %       reuses per-fold Gram matrices (batched PLS1, serial; equal to
-    %       per-fold fits to round-off; docs/PERFORMANCE.md).
+    %       an honest error. With one response and a plain PLS the windows
+    %       are cross-validated by the batched PLS1 engine (serial) where
+    %       its cost model predicts a clear win over per-fold fits; fold
+    %       Gram matrices then agree with the fits to about 1e-12 relative
+    %       and deeper, collinear components are refitted exactly
+    %       (docs/PERFORMANCE.md).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");

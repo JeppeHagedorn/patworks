@@ -5,6 +5,12 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `modelSelection.plsSelectionWorkflow(Method="vip"|"sr"|"coefficient",
+  NumComponents=A, Threshold=T | TopK=K)`: a PLS variable selection (the one
+  of `FoldPLSSelector`) that works as any `@(X, y)` selector and that
+  `selectionStability` scores for all subsamples in one batched PLS1 run
+  (same subsamples, `Groups`, `Resamples` and `Seed`; same selections). See
+  [`docs/MODEL_SELECTION.md`](docs/MODEL_SELECTION.md#check-selection-stability).
 - `monitoring.movingBlockSD(X, BlockSize=B, Threshold=T, Consecutive=C)`:
   moving-block standard deviation of time-ordered blender scans (Sekulic et
   al. 1996) with the end point (first scan after `C` blocks in a row below
@@ -74,18 +80,23 @@ All notable changes to **PATworks** are documented in this file.
   `ConvAutoencoderTest`.
 - Batched PLS1 resampling engines: loops that refit one PLS1 model many
   times now solve all models in one Lanczos (Krylov) run with exact
-  per-resample centring and scaling, agreeing with the refits to round-off.
-  A weight-matrix engine serves `MCUVESelector`, `outliers.mccvOutlierMap`,
+  per-resample centring and scaling, with the same selections and results
+  that agree with the refits to about 1e-12 relative (measured). A
+  weight-matrix engine serves `MCUVESelector`, `outliers.mccvOutlierMap`,
   `bootstrapPLS` (coefficients, VIP, X weights and loadings, out-of-bag and
   query predictions; jackknife) and the fold loop of `plsPathSearch`
-  (leave-one-out, repeated K-fold); per-fold Gram matrices serve
-  `intervalPLSSearch`, `multiIntervalPLSSearch`, the RMSECV of
-  `CARSSelector` and `permutationTest`. Taken only for one response, double
-  data, `PLS` with `Algorithm=1` and no fitted preprocessing ahead of it
-  (row-wise stateless steps are applied once); resamples near a rank or
-  stability limit are refitted exactly. `patworks.internal.fastPLS1("off")`
-  (or `PATWORKS_FAST_PLS1=off`) restores the per-resample fits;
-  `tools/benchmarkFastPLS1.m` times both. See
+  (leave-one-out, repeated K-fold): 1.8 to 13 times faster on the bundled
+  studies. Per-fold Gram matrices serve `permutationTest` (2 to 24 times
+  faster). `intervalPLSSearch`, `multiIntervalPLSSearch` and the RMSECV of
+  `CARSSelector` can use them too, but they were not faster on the bundled
+  studies (0.55 to 2.0 times), so a cost model takes that route only where
+  it predicts a clear win and the per-fold fits run otherwise; folds whose
+  Gram solution is estimated to lose more than 1e-12 are refitted. Taken
+  only for one response, double data, `PLS` with `Algorithm=1` and no fitted
+  preprocessing ahead of it (row-wise stateless steps are applied once);
+  resamples near a rank or stability limit are refitted exactly.
+  `patworks.internal.fastPLS1("off")` (or `PATWORKS_FAST_PLS1=off`) restores
+  the per-resample fits; `tools/benchmarkFastPLS1.m` times both. See
   [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md#batched-pls1-resampling) and
   [`docs/design/FAST_PLS1_RESAMPLING.md`](docs/design/FAST_PLS1_RESAMPLING.md).
 - `modelSelection.plsCVWorkflow(NumComponents=A, Splits=S)`: a

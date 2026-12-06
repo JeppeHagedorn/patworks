@@ -2,6 +2,9 @@ function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
         X, y, splits, prepCandidates, prepFactory, p, axis, options, direction, refit)
     %precomputeIntervalFolds - Fit full-spectrum preprocessing once per (setting, fold)
     %   Returns S-by-F FOLDCACHE, PREPWORK, and optional PATHOPTS struct.
+    %   FOLDCACHE(s, f) holds the fold's transformed TrainX and TestX, the
+    %   Error that replaced them, Seconds, HasStages and Stages (the
+    %   unfitted full-spectrum stages the factory returned for that fold).
 
     callerStream = RandStream.getGlobalStream();
     callerState = callerStream.State;
@@ -21,7 +24,11 @@ function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
             options.Metadata, options.SampleMetadata, splits(f).TestIndices, sampleNames);
     end
 
-    template = struct('TrainX', [], 'TestX', [], 'Error', [], 'Seconds', 0, 'HasStages', false);
+    % Stages: the unfitted full-spectrum stages of the fold's prefix (a cell,
+    % {} without preprocessing; [] when the prefix could not be built), from
+    % which intervalFoldGrams recognises stateless linear filters.
+    template = struct('TrainX', [], 'TestX', [], 'Error', [], 'Seconds', 0, 'HasStages', false, ...
+        'Stages', []);
     foldCache = repmat(template, S, F);
     prepWork = struct('PreprocessingFitCalls', 0);
 
@@ -37,8 +44,9 @@ function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
             trIdx = splits(f).TrainIndices;
             teIdx = splits(f).TestIndices;
             try
-                stagePipe = patworks.modelSelection.internal.intervalPrefix( ...
+                [stagePipe, stages] = patworks.modelSelection.internal.intervalPrefix( ...
                     stageSetting, prepFactory, p, axis, options.Metadata);
+                foldCache(s, f).Stages = stages;
                 if isempty(stagePipe)
                     foldCache(s, f).TrainX = X(trIdx, :);
                     foldCache(s, f).TestX = X(teIdx, :);
