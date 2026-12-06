@@ -33,7 +33,7 @@ with `runDemos` (`demoPATDevelopment` and `demoBjerringGranules` are standalone)
 `demoPipelineScreening`, `demoBootstrapWorkflows` and `demoFastHyperspectral`. They use native
 `patworks.*` interfaces, generated spectra or bundled credited public
 studies. PLS_Toolbox and DataSet are unnecessary. For longer
-section-by-section documents, open the [20 Learn sheets](learn/README.md).
+section-by-section documents, open the [Learn lessons](learn/README.md).
 
 ## New workflow demonstrations
 

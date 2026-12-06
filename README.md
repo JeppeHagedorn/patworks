@@ -155,7 +155,7 @@ See [Data](docs/DATA.md) for the roles and sample columns of each study.
 The chemotools coffee FTIR and fermentation data are also included, with their own loaders: `loadCoffee`, `loadFermentationTrain` and `loadFermentationTest`.
 
 - **Demos** ([`examples/`](examples/README.md)): 78 runnable scripts. Good starting points are `demoPlotGallery`, `demoPATDevelopment`, `demoPipelineTuning`, `demoBootstrapWorkflows`, `demoOutlierDiagnostics` and `demoMethodPerformance`.
-- **Learn curriculum** ([`examples/learn/`](examples/learn/README.md)): 18 guided Live Scripts. They cover preprocessing, PLS calibration, inner relations, influence diagnostics, interval selection, prediction intervals, calibration transfer, GLSW, multiblock fusion, classification, monitoring, PARAFAC/N-PLS and DoE. Do not put `examples/learn/source` on the path at the same time as `examples/learn`.
+- **Learn curriculum** ([`examples/learn/`](examples/learn/README.md)): plain-text Live Scripts that each answer one chemometric question on bundled data — preprocessing, PLS calibration, validation design, model selection and tuning, diagnostics, uncertainty, calibration transfer (with and without standards), calibration-free mixtures, robust calibration, explanation and embeddings, monitoring, multiway models, DoE, and documenting a model with a report.
 
 ---
 
