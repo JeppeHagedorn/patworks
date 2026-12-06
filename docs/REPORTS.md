@@ -94,18 +94,34 @@ The checks use these rules and no others:
   2 standard errors, SE = Syx / sqrt(sum((y − ȳ)²)).
 - **Bias**: the mean residual differs from 0 by more than 2 standard errors,
   SE = SEP / sqrt(n).
-- **T² and Q**: test samples outside the 95 % Hotelling T² or Q limit set on
-  the calibration data (`patworks.plot.outlierMap`). The calibration count
-  is reported but not flagged: about 5 % per limit is expected by chance.
+- **T² and Q**: more test samples outside the 95 % Hotelling T² or Q limit
+  set on the calibration data (`patworks.plot.outlierMap`; the T² limit in
+  its form for new samples) than chance explains. About p = 1 − 0.95² =
+  9.75 % of samples from the calibration population fall outside either
+  limit, so k of n test samples outside raises the flag only when
+  P(X ≥ k | n, p) < 0.01 (binomial); the samples are listed under
+  Diagnostics either way. The calibration count (against the exact T²
+  limit for calibration samples) is reported but not flagged.
 - **Range**: test reference values outside the calibration range.
 
-Slope and bias are checked on the test set, or on the cross-validated
-predictions when there is no test set; calibration predictions are fitted to
-the reference and are not checked. Plots that do not apply to the model (VIP
-of an MLR, T² of a model without scores) are replaced by a note saying why.
+Slope and bias are checked on the test set when it has at least 3 reference
+values, or on the cross-validated predictions otherwise; calibration
+predictions are fitted to the reference and are not checked. A skipped check
+says why. Test responses are matched to the calibration responses by name;
+a test set without the reported response gets no RMSEP, and the summary says
+so. The model must predict the reported response: a model with fewer
+response columns stops the report with `patworks:plot:ResponseMismatch`.
+Plots that do not apply to the model (VIP of an MLR, T² of a model without
+scores; the list is in `report.internal.notApplicable`) are replaced by a
+note saying why; any other plot error stops the report.
+
+The residual plot draws limits at the bias ± 2 SD and the Bland-Altman plot
+at the bias ± 1.96 SD of the same differences.
 
 The classification report flags misclassified test (or CV) samples, classes
 missing from the test set, and classes that are never assigned correctly.
+Samples without a true class are left out of accuracy, the confusion
+matrices and the checks, which say how many.
 Sensitivity is TP/(TP+FN), specificity TN/(TN+FP), precision TP/(TP+FP).
 
 ## Output formats
@@ -120,7 +136,10 @@ Sensitivity is TP/(TP+FN), specificity TN/(TN+FP), precision TP/(TP+FP).
 
 `Format=["html" "json" "md" "pdf"]` writes several formats next to a file
 target. Existing files are never replaced (`patworks:report:Exists`) unless
-you pass `Overwrite=true`. The report closes every figure it opened
+you pass `Overwrite=true`. With `Overwrite=true` a folder is replaced as a
+whole (the new report is staged next to it and swapped in, so no figure or
+evidence file of an older report remains), and files are written to a
+temporary name and then moved. The report closes every figure it opened
 (`KeepFigures=true` keeps them).
 
 ## Build your own report
@@ -152,9 +171,10 @@ files = r.save(fullfile(tempdir, "extract-model.html"));
 
 Figures are captured as PNG when added (at the `Resolution` given to the
 constructor, default 150 dpi), so you can close them straight away with
-`Close=true`; a figure still open at `save` is captured again at `save`'s
-`Resolution`. To extend a generated report, add sections to the object that
-`calibration` returns and save it again.
+`Close=true`. `save` writes that PNG and never exports the figure again, so
+changing or reusing a figure after `addFigure` does not change the report.
+To extend a generated report, add sections to the object that `calibration`
+returns and save it again.
 
 ## See also
 

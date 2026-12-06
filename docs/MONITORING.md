@@ -79,6 +79,13 @@ first sample), otherwise from the row order.
 
 `ChartReference` picks the rows that set the target and SD (default all rows:
 a Phase I chart, where the reference includes the data you are judging).
+With `GroupBy`, every group gets its own chart, run over that group only in
+its own time order; its reference is the `ChartReference` rows inside the
+group or, by default, the first half of the group's samples (at least two),
+so the limits come from the start of each run. Groups without two distinct
+reference values get no chart (`H.Info.SkippedGroups`). For `Chart="cusum"`,
+`Data.LowerLimit`/`UpperLimit` are NaN: the decision interval is
+`DecisionInterval` reference SDs.
 `Target` fixes the centre line, for example 0 for residuals. `Lambda`,
 `LimitMultiplier`, `Allowance` and `DecisionInterval` are passed to
 `ResidualControlChart`. `H.Data` holds, per sample, the plotted value and the

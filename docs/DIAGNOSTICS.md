@@ -110,7 +110,8 @@ degrees of freedom) are NaN, not zero.
 ## Explain an unusual sample
 
 ```matlab
-patworks.plot.contributions(model, d, 12, Statistic="q");   % a SampleID or a row number
+patworks.plot.contributions(model, d, "S12", Statistic="q");   % a SampleID
+patworks.plot.contributions(model, d, Row=12);                 % a row number
 ```
 
 Each variable's contribution is its share of the sample's Q (squared
@@ -224,8 +225,15 @@ score distance" — not Hotelling inference.
 
 Limits:
 
-- `HotellingT2`: T²_lim = A(n−1)/(n−A) · F(Confidence; A, n−A), with A
-  components and n calibration samples.
+- `HotellingT2`: `CriticalValue` (used by `predict`) is the conventional
+  T²_lim = A(n−1)/(n−A) · F(Confidence; A, n−A), with A components and n
+  calibration samples. `PredictionLimit` = A(n²−1)/(n(n−A)) · F is exact
+  for a new sample (Jackson 1991; Nomikos & MacGregor 1995) and
+  `CalibrationLimit` = (n−1)²/n · Beta(Confidence; A/2, (n−A−1)/2) for a
+  calibration sample (Tracy, Young & Mason 1992); both are scaled to the
+  model's score-variance divisor (n/(n−1) for PLS), so about 1 − Confidence
+  of samples from the calibration population exceed them. `patworks.plot`
+  outlier maps, distances and score ellipses use the new-sample form.
 - `QResiduals`: Jackson-Mudholkar (default) from the residual eigenvalues;
   `"chi-square"` uses a scaled chi-square approximation; `"percentile"` the
   empirical percentile of the calibration Q.

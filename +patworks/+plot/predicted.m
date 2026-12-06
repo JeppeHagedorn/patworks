@@ -91,6 +91,10 @@ function h = predicted(model, data, more, options)
         prediction = patworks.plot.internal.bPredict(source, d, r);
         reference = d.Y(:, r);
         keep = isfinite(reference) & isfinite(prediction);
+        if ~any(keep)
+            error('patworks:plot:NoReference', ...
+                'Set %d has no sample with both a reference value and a prediction.', k);
+        end
         residual = prediction - reference;
         rows{k} = table(repmat(names(k), nnz(keep), 1), string(d.SampleID(keep)), reference(keep), ...
             prediction(keep), residual(keep), ...
@@ -100,9 +104,6 @@ function h = predicted(model, data, more, options)
             s.Bias, s.R2, s.Slope, s.Intercept, s.Syx}; %#ok<AGROW>
     end
     data = vertcat(rows{:});
-    if height(data) == 0
-        error('patworks:plot:NoReference', 'No sample has both a reference value and a prediction.');
-    end
 
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "square", options.Visible);
     S = patworks.plotting.Style;

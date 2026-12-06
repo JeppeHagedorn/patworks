@@ -32,7 +32,7 @@ function also takes `Title`, `Subtitle`, `Parent` and `Visible`.
 | How much X (and Y) variance does each component explain? | `scree(model)` | — |
 | What is the regression vector along the axis? | `coefficients(model, d)` | `Response`, `Exclude` |
 | Which variables does the PLS model rely on? | `importance(model, d)` | `Method="vip"`/`"sr"`, `Threshold`, `Exclude` |
-| Is the X–Y relation along one LV linear and free of outliers? | `innerRelation(model, d)` | `Component`, `ColorBy` |
+| Is the X–Y relation along one LV linear and free of outliers? | `innerRelation(model, d)` | `Component`, `ColorBy`, `Response` (for a PLS1) |
 | Which samples are neighbours (UMAP, t-SNE)? | `embedding(model, d)` | `ColorBy`, `Reference`, `Neighbors`, `Components` |
 | What does each PARAFAC/Tucker component look like in one mode? | `multiwayLoadings(model, Mode=k)` | `Axis`, `AxisLabel`, `Components` |
 
@@ -51,7 +51,7 @@ function also takes `Title`, `Subtitle`, `Parent` and `Visible`.
 | --- | --- | --- |
 | Which samples are unusual, and how? (the default outlier view) | `outlierMap(model, d)` | `Calibration`, `Confidence`, `QMethod`, `ColorBy`, `NumLabels` |
 | By how much does each sample exceed the T², Q or Cook's limit? | `distances(model, d)` | `Statistic="t2"`/`"q"`/`"cooks"`, `Calibration`, `Confidence`, `NumLabels` |
-| Why is this sample unusual, and where in the spectrum? | `contributions(model, d, sample)` | `Statistic="q"`/`"t2"`, `Calibration`, `Exclude` |
+| Why is this sample unusual, and where in the spectrum? | `contributions(model, d, sample)` | `Row` (a row number instead of a SampleID), `Statistic="q"`/`"t2"`, `Calibration`, `Exclude` |
 
 ### Selection and validation
 
@@ -225,19 +225,35 @@ inspectors and HTML reports are in [Visual style](VISUAL_STYLE.md).
 ### What the plots compute
 
 - Rows without a reference value (NaN) are left out of `predicted`,
-  `residuals`, `blandAltman`, `intervals`, `innerRelation` and `correlation`.
+  `residuals`, `blandAltman`, `intervals`, `innerRelation` and `correlation`
+  (for that response only; `correlation` is pairwise-complete per variable).
+  The subtitle then says how many samples have a reference.
+- A model that predicts fewer responses than `Response` raises
+  `patworks:plot:ResponseMismatch`; predictions are never taken from another
+  response. A table of predictions is matched to the responses by its
+  variable names.
+- Samples with a missing `ColorBy` value (NaN, `<missing>`, `<undefined>`,
+  empty text) are drawn in light grey: a `"(missing)"` group with its own
+  legend entry, or grey points and lines on a continuous scale, never the
+  lowest colour. `Data.ColorMissing` flags them.
 - `predicted`, `residuals`, `blandAltman` and `trajectory` also accept
   precomputed predictions (one row per sample) instead of a model, e.g.
   out-of-fold predictions from `crossValidate`. Name the set
   `"cross-validation"` to label its error RMSECV.
-- T² limits use the F distribution, Q limits Jackson–Mudholkar by default;
+- T² limits use the F distribution in the form for new samples,
+  A(n²−1)/(n(n−A))·F (`HotellingT2.PredictionLimit`); the `scores` ellipse
+  is the same limit for the two plotted components, around the covariance
+  of the calibration scores. Q limits use Jackson–Mudholkar by default;
   both are in the units of the model input, after preprocessing. Cook's
   distance applies to the calibration set of a regression model, with a 4/*n*
   screening line.
 - `coefficients`, `loadings` and `contributions` of a pipeline are in the
   preprocessed space, on the axis the preprocessing leaves.
 - `blandAltman` limits are bias ± 1.96 SD. `residuals(..., Limits=true)` draws
-  ± 2 SD.
+  bias ± 2 SD (both centred on the mean residual).
+- `trajectory(..., GroupBy=, Chart=)` runs one control chart per group.
+- Spectra are labelled with `Info.SignalLabel` or `Info.Signal` when the
+  data have them, "Intensity" on a Raman axis, else "Signal".
 - `scores` draws a 95 % confidence ellipse of the calibration scores;
   `importance` a VIP threshold of 1; `bootstrap` pointwise and simultaneous
   (studentised sup-t) bands.

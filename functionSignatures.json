@@ -425,6 +425,7 @@
       {"name": "MaxSpectra", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Orientation", "kind": "namevalue", "type": [["choices={'auto','horizontal','vertical'}"]]},
       {"name": "Predictions", "kind": "namevalue"},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Parent", "kind": "namevalue"},

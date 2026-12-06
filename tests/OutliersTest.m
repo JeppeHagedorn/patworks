@@ -82,6 +82,42 @@ classdef OutliersTest < matlab.unittest.TestCase
             testCase.verifyEqual(values,[1.8;0.2;0.2;1.8],AbsTol=1e-12);
         end
 
+        function hotellingLimitsHoldTheirFalseAlarmRate(testCase)
+            % Multivariate normal data and as many components as variables:
+            % T² is then the Mahalanobis distance and the exact limits hold.
+            % About 5 % of calibration samples exceed CalibrationLimit
+            % (Tracy, Young & Mason 1992) and about 5 % of new samples exceed
+            % PredictionLimit (Jackson 1991), for PCA (n-1 score variances)
+            % and PLS (n divisor, scaled by n/(n-1)).
+            stream = RandStream('mt19937ar','Seed',2027);
+            p = 3; n = 40; reps = 60; numNew = 200;
+            mixing = [1 0 0;0.6 0.8 0;0.3 -0.2 0.9];
+            rates = zeros(reps,4);
+            for k = 1:reps
+                X = randn(stream,n,p)*mixing;
+                Xnew = randn(stream,numNew,p)*mixing;
+                y = X*[1;-1;0.5] + randn(stream,n,1);
+                pca = fit(patworks.decomposition.PCA(NumComponents=p),X);
+                pls = fit(patworks.regression.PLS(NumComponents=p),X,y);
+                a = fit(patworks.outliers.HotellingT2(pca),X);
+                b = fit(patworks.outliers.HotellingT2(pls),X);
+                rates(k,:) = [mean(a.predictResiduals(X) > a.CalibrationLimit), ...
+                    mean(a.predictResiduals(Xnew) > a.PredictionLimit), ...
+                    mean(b.predictResiduals(X) > b.CalibrationLimit), ...
+                    mean(b.predictResiduals(Xnew) > b.PredictionLimit)];
+            end
+            testCase.verifyEqual(mean(rates,1),repmat(0.05,1,4),AbsTol=0.012);
+
+            % Closed forms for n = 40, A = 3; CriticalValue keeps the legacy form.
+            x = betaincinv(0.95,p/2,(n-p)/2);
+            F = (n-p)/p*x/(1-x);
+            testCase.verifyEqual(a.PredictionLimit,p*(n^2-1)/(n*(n-p))*F,RelTol=1e-10);
+            testCase.verifyEqual(a.CalibrationLimit,(n-1)^2/n*betaincinv(0.95,p/2,(n-p-1)/2), ...
+                RelTol=1e-10);
+            testCase.verifyEqual(b.PredictionLimit,n/(n-1)*a.PredictionLimit,RelTol=1e-10);
+            testCase.verifyEqual(a.CriticalValue,p*(n-1)/(n-p)*F,RelTol=1e-10);
+        end
+
         function leverageIsRecomputedForEachPredictionBatch(testCase)
             [X,model] = OutliersTest.pcaExample();
             detector = fit(patworks.outliers.Leverage(model),X);
