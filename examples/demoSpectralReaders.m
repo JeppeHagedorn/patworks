@@ -1,8 +1,9 @@
 function result=demoSpectralReaders(options)
-    %demoSpectralReaders - Import generated Raman, SPC and OPUS files natively
-    %   RESULT = demoSpectralReaders writes three small binary layouts and
-    %   imports them through patworks.io.importSpectra. The figure
-    %   shows spectra, time sorting, named OPUS blocks and file provenance.
+    %demoSpectralReaders - Import generated JCAMP-DX, SPC and OPUS files natively
+    %   RESULT = demoSpectralReaders writes three small file layouts (a
+    %   compressed JCAMP-DX compound file, SPC and OPUS) and imports them
+    %   through patworks.io.importSpectra. The figure shows spectra, time
+    %   sorting, named OPUS blocks and file provenance.
     %   The writers are self-contained; installed toolboxes need no tests,
     %   instrument files or PLS_Toolbox to run this demonstration.
     %
@@ -15,19 +16,19 @@ function result=demoSpectralReaders(options)
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also patworks.io.importSpectra, patworks.io.readSPC,
-    %       patworks.io.readOPUS, patworks.io.readMRSpectra
+    %       patworks.io.readOPUS, patworks.io.readJCAMP
     arguments
         options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}=demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
     end
-    demoSupport.reviewStep(options.PauseBetweenSteps,1,"Import generated Raman, SPC and OPUS files natively", ...
+    demoSupport.reviewStep(options.PauseBetweenSteps,1,"Import generated JCAMP-DX, SPC and OPUS files natively", ...
         "The subfiles were written in acquisition order with deliberately unsorted timestamps. Predict which original subfile should appear first after sorting.");
     originalPath=path;originalFolder=pwd;originalStream=RandStream.getGlobalStream;
     originalState=originalStream.State;originalFigure=get(groot,'CurrentFigure');
     originalAxes=[];
     if isgraphics(originalFigure,'figure'),originalAxes=get(originalFigure,'CurrentAxes');end
     folder=string(tempname);mkdir(folder);
-    files=fullfile(folder,["raman.mrspectra","raman.json","acquisition.spc","measurement.0"]);
+    files=fullfile(folder,["raman.jdx","acquisition.spc","measurement.0"]);
     cleanup=onCleanup(@()finishDemo(files,folder,originalPath,originalFolder, ...
         originalStream,originalState,originalFigure,originalAxes)); %#ok<NASGU>
     stream=RandStream('mt19937ar','Seed',1715);
@@ -39,9 +40,9 @@ function result=demoSpectralReaders(options)
     truth=double(single(concentrations*[firstPeak;secondPeak]+.04+.001*randn(stream,n,p)));
     modifiedTruth=double(single(.92*truth(1,:)+.035));
     offsets=[90;0;150;30;120;60];timeOrder=[2;4;6;1;5;3];
-    writeRaman(files(1),files(2),truth,coordinate);
-    writeSPC(files(3),truth,coordinate,offsets);
-    writeOPUS(files(4),truth(1,:),modifiedTruth,coordinate);
+    writeJCAMP(files(1),truth,coordinate);
+    writeSPC(files(2),truth,coordinate,offsets);
+    writeOPUS(files(3),truth(1,:),modifiedTruth,coordinate);
     % @end
     demoSupport.observe(options.PauseBetweenSteps, ...
         table((1:n).',offsets,VariableNames=["OriginalSubfile","TimestampOffset_s"]));
@@ -49,9 +50,9 @@ function result=demoSpectralReaders(options)
         "Check spectra, axes, sample order, and import records before numerical modeling.");
     % @demo 2
     raman=patworks.io.importSpectra(files(1),Engine="native");
-    spc=patworks.io.importSpectra(files(3),Engine="native",SortByTime=true);
-    opus=patworks.io.importSpectra(files(4),Engine="native");
-    originalOPUS=patworks.io.importSpectra(files(4),Engine="native",Block="a");
+    spc=patworks.io.importSpectra(files(2),Engine="native",SortByTime=true);
+    opus=patworks.io.importSpectra(files(3),Engine="native");
+    originalOPUS=patworks.io.importSpectra(files(3),Engine="native",Block="a");
     imports={raman,spc,opus};
     errors=[max(abs(raman.X-truth),[],'all'),max(abs(spc.X-truth(timeOrder,:)),[],'all'), ...
         max(abs(originalOPUS.X-truth(1,:))),max(abs(opus.X-modifiedTruth))];
@@ -75,8 +76,8 @@ function result=demoSpectralReaders(options)
     set(fig,'Units','pixels','Position',[50 50 1400 850],'DefaultAxesFontSize',11);
     layout=tiledlayout(fig,2,2,'TileSpacing','compact','Padding','compact');
     patworks.plot.spectra(ramanData,ColorBy="Band 1 level",YLabel="Intensity",Parent=nexttile(layout), ...
-        Title="MRSpectra: two channels × three repetitions", ...
-        Subtitle="Row-major binary order and JSON coordinates are preserved");
+        Title="JCAMP-DX: six spectra in one compound (LINK) file", ...
+        Subtitle="Compressed DIF/DUP tables with Y checks decode to the written values");
     ax=nexttile(layout);hold(ax,'on');
     patworks.plotting.internal.styleAxes(ax);
     scatter(ax,actualOffsets,(1:n)',65,palette(1,:),'filled');
@@ -95,12 +96,12 @@ function result=demoSpectralReaders(options)
     ax=nexttile(layout);axis(ax,'off');
     hashes=strings(1,numel(imports));
     for index=1:numel(imports),hashes(index)=imports{index}.Source.SHA256;end
-    lines=["Native importSpectra: MRSpectra | SPC | OPUS"; ...
+    lines=["Native importSpectra: JCAMP-DX | SPC | OPUS"; ...
         "Physical units: cm^-1 (canonical XAxisUnits)"; ...
         "SPC original Rows: [2 4 6 1 5 3]"; ...
         "OPUS time: "+string(opus.SampleMetadata.Timestamp,'yyyy-MM-dd HH:mm:ss'); ...
         "";"SHA256 fingerprints (first 16 characters):"; ...
-        "  Raman  "+extractBefore(hashes(1),17); ...
+        "  JCAMP  "+extractBefore(hashes(1),17); ...
         "  SPC    "+extractBefore(hashes(2),17); ...
         "  OPUS   "+extractBefore(hashes(3),17); ...
         "";"Generated inputs are removed before return."; ...
@@ -129,12 +130,53 @@ function result=demoSpectralReaders(options)
         disp(result.Metrics);
     end
 end
-function writeRaman(binary,sidecar,X,coordinate)
-    writeBytes(binary,littleEndian(single(X')));
-    dimensions=struct('Shape',[2 3 size(X,2)],'Labels',["Channel","Repetition","Raman shift"], ...
-        'Units',["index","index","cm^-1"],'AxesCoords',{{[0 1],1:3,coordinate}});
-    document=struct('spectraDimensions',dimensions,'Source',"Generated PATworks reader walkthrough");
-    writeBytes(sidecar,unicode2native(jsonencode(document),'UTF-8'));
+function writeJCAMP(file,X,coordinate)
+    % A LINK file with one block per spectrum. Each data line holds ten
+    % points: the first in SQZ form (on later lines it repeats the last
+    % value of the line before, the Y check), the rest as DIF differences
+    % with DUP for repeats; a final line repeats the last value.
+    yFactor=1e-8;p=size(X,2);
+    starts=1:9:p-1;stops=min(starts+9,p);
+    records=["##TITLE=Generated PATworks Raman series";"##JCAMP-DX=5.01"; ...
+        "##DATA TYPE=LINK";"##BLOCKS="+size(X,1)];
+    for row=1:size(X,1)
+        counts=round(X(row,:)/yFactor);
+        data=strings(numel(starts)+1,1);
+        for chunk=1:numel(starts)
+            span=starts(chunk):stops(chunk);
+            data(chunk)=compose("%d",coordinate(span(1)))+asdf(counts(span(1)),"@ABCDEFGHI","abcdefghi")+ ...
+                withDup(asdf(diff(counts(span)),"%JKLMNOPQR","jklmnopqr"));
+        end
+        data(end)=compose("%d",coordinate(p))+asdf(counts(p),"@ABCDEFGHI","abcdefghi");
+        records=[records;"##TITLE=Raman spectrum "+row;"##JCAMP-DX=5.01"; ...
+            "##DATA TYPE=RAMAN SPECTRUM";"##BLOCK_ID="+row;"##XUNITS=1/CM"; ...
+            "##YUNITS=ARBITRARY UNITS";"##XFACTOR=1";"##YFACTOR=1E-8"; ...
+            "##FIRSTX="+coordinate(1);"##LASTX="+coordinate(p);"##NPOINTS="+p; ...
+            "##XYDATA=(X++(Y..Y))";data;"##END="]; %#ok<AGROW>
+    end
+    writeBytes(file,uint8(char(join([records;"##END=";""],newline)))');
+end
+function tokens=asdf(values,positive,negative)
+    % SQZ/DIF form: the leading digit becomes a letter that carries the sign.
+    positive=char(positive);negative=char(negative);
+    magnitudes=compose("%d",abs(values(:)));
+    leading=double(char(extractBefore(magnitudes,2)))-double('0');
+    letters=reshape(positive(leading+1),[],1);
+    isNegative=values(:)<0;
+    letters(isNegative)=negative(leading(isNegative));
+    tokens=string(letters)+extractAfter(magnitudes,1);
+end
+function joined=withDup(tokens)
+    % DUP: a run of N equal tokens is written once followed by N in DUP form.
+    joined="";
+    if isempty(tokens),return;end
+    runStart=[true;tokens(2:end)~=tokens(1:end-1)];
+    runLength=diff([find(runStart);numel(tokens)+1]);
+    counts=compose("%d",runLength);
+    dup='STUVWXYZs';
+    marks=string(reshape(dup(double(char(extractBefore(counts,2)))-double('0')),[],1))+extractAfter(counts,1);
+    marks(runLength==1)="";
+    joined=join(tokens(runStart)+marks,"");
 end
 function writeSPC(file,X,coordinate,offsets)
     header=zeros(512,1,'uint8');header=put(header,0,uint8([4 75 0]));

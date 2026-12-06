@@ -1,11 +1,17 @@
-function result=importSpectra(file,options)
-    %importSpectra - Read spectra from a text, SPC or OPUS file
+function [result,data]=importSpectra(file,options)
+    %importSpectra - Read spectra from a table, text, JCAMP-DX, SPC or OPUS file
     %   R = patworks.io.importSpectra(FILE) reads one file and returns its
-    %   spectra with their identities and provenance. CSV, TSV and TXT tables
-    %   are read as numeric columns (column names kept as FeatureNames);
-    %   .spc and .0/.1/... /.opus files go to readSPC and readOPUS. Use it when you have one file of any supported
-    %   format; call the readers directly for several binary files at once.
-    %   Wrap the result in patworks.SpectralData for models and plots.
+    %   spectra with their identities and provenance; [R, D] = importSpectra(FILE)
+    %   also returns them as a patworks.SpectralData. The extension picks the
+    %   reader: .jdx/.dx/.jcamp go to readJCAMP, .spc to readSPC, .0/.1/... and
+    %   .opus to readOPUS. CSV, TSV, TXT and Excel files are read as a tidy
+    %   table (readTable) when at least one column name is a number (its axis
+    %   value); otherwise every column must be numeric and is read as a plain
+    %   matrix (column names kept as FeatureNames). The header row is found
+    %   by readtable; a header made only of numbers can be taken for data, so
+    %   use Method="table" (or readTable) for such files. Use it when you have one
+    %   file of any supported format; call the readers directly for several
+    %   instrument files at once or for readTable's column options.
     %
     %   Inputs:
     %       FILE - path of an existing file
@@ -13,11 +19,13 @@ function result=importSpectra(file,options)
     %   Options:
     %       Metadata         - struct added to R.Metadata after reading, e.g.
     %                          struct('XAxis', wl, 'XAxisUnits', "nm")
-    %       Method           - "auto" (default; by extension), or "spc",
-    %                          "opus" for unusual extensions
-    %       MissingVariables - binary files: "exclude" (default; drop
-    %                          variables with non-finite values), "error" or
-    %                          "keep"
+    %       Method           - "auto" (default; by extension and header), or
+    %                          "jcamp", "spc", "opus", "table" (tidy table)
+    %                          or "text" (plain numeric matrix)
+    %       MissingVariables - JCAMP-DX, SPC and OPUS: "exclude" (default;
+    %                          drop variables with non-finite values),
+    %                          "error" or "keep"
+    %       PeakTables       - JCAMP-DX: "error" (default) or "skip" peak tables
     %       Block            - OPUS block name, e.g. "a" (see readOPUS)
     %       SingleChannel    - OPUS: "any" (default), "sample", "reference"
     %       SortByTime       - SPC: sort rows by acquisition time (default false)
@@ -27,28 +35,38 @@ function result=importSpectra(file,options)
     %
     %   Result (struct):
     %       X        - spectra, one row per spectrum
-    %       Metadata - FeatureNames (text) or XAxis, AxisLabel, XAxisUnits,
-    %                  SampleIDs (binary), plus anything passed in Metadata
+    %       Metadata - FeatureNames (tables and text), XAxis, AxisLabel,
+    %                  XAxisUnits, SampleIDs (tidy tables and instrument
+    %                  files), ResponseNames (tidy tables), plus anything
+    %                  passed in Metadata
+    %       Y        - responses (tidy tables with ResponseColumns: use readTable)
     %       Rows, Columns - positions in the original file
     %       Source   - Engine, Method, File, Bytes, SHA256
-    %       binary files also: SampleMetadata, ExcludedVariables, Format
+    %       Format   - "table", "text", "jcamp", "spc" or "opus"
+    %       tables and instrument files also: SampleMetadata; instrument
+    %       files also ExcludedVariables
     %
     %   Example:
     %       file = string(tempname) + ".csv";
-    %       writetable(array2table(rand(4, 3), VariableNames={'nm1100','nm1102','nm1104'}), file);
-    %       r = patworks.io.importSpectra(file, Metadata=struct('XAxis', [1100 1102 1104], 'XAxisUnits', "nm"));
-    %       d = patworks.SpectralData(r.X, Axis=r.Metadata.XAxis, AxisUnits="nm")
+    %       T = [table(["s1"; "s2"; "s3"], VariableNames={'SampleID'}), ...
+    %           array2table(rand(3, 3), VariableNames={'1100','1102','1104'})];
+    %       writetable(T, file);
+    %       [r, d] = patworks.io.importSpectra(file, Metadata=struct('XAxisUnits', "nm"));
+    %       r.Format
+    %       patworks.plot.spectra(d);
     %       delete(file);
     %
-    %   See also readSPC, readOPUS, FeatureSchema, patworks.SpectralData
+    %   See also readTable, readJCAMP, readSPC, readOPUS, FeatureSchema, patworks.SpectralData
     arguments
         file {mustBeTextScalar}
         options.Engine {mustBeTextScalar,mustBeMember(options.Engine, ...
             ["native","plstoolbox"])} = "native"
-        options.Method {mustBeTextScalar} = "auto"
+        options.Method {mustBeTextScalar,mustBeMember(options.Method, ...
+            ["auto","jcamp","spc","opus","table","text"])} = "auto"
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
         options.MissingVariables {mustBeTextScalar,mustBeMember(options.MissingVariables,["exclude","error","keep"])}="exclude"
         options.MaxBytes (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=1073741824
+        options.PeakTables {mustBeTextScalar,mustBeMember(options.PeakTables,["error","skip"])}="error"
         options.Block {mustBeTextScalar}=""
         options.SingleChannel {mustBeTextScalar,mustBeMember(options.SingleChannel,["any","sample","reference"])}="any"
         options.SortByTime (1,1) {mustBeA(options.SortByTime,'logical')}=false
@@ -62,62 +80,106 @@ function result=importSpectra(file,options)
         error('patworks:integration:ImportFileMissing','Input file does not exist: %s.',file);
     end
     file=patworks.internal.canonicalPath(file);
-    engine=string(options.Engine); method=string(options.Method);
-    metadata=struct();
-    if engine=="native"
-        [~,~,extension]=fileparts(file);
-        format="";
-        if strcmpi(extension,'.spc'),format="spc";
-        elseif strcmpi(extension,'.opus') || ~isempty(regexp(extension,'^\.\d+$','once')),format="opus";end
-        if ismember(lower(method),["spc","opus"]),format=lower(method);end
-        if format~=""
-            switch format
-                case "spc"
-                    result=patworks.io.readSPC(file,MaxBytes=options.MaxBytes,SortByTime=options.SortByTime);
-                case "opus"
-                    result=patworks.io.readOPUS(file,Block=options.Block,SingleChannel=options.SingleChannel,MaxBytes=options.MaxBytes);
-            end
-            bad=any(~isfinite(result.X),1);result.MissingVariables=string(options.MissingVariables);
-            if any(bad) && options.MissingVariables=="error",error('patworks:io:NonfiniteVariables','Input contains nonfinite spectral variables.');end
-            if options.MissingVariables=="exclude"
-                result.X=result.X(:,~bad);result.Columns=result.Columns(~bad);
-                result.Metadata.XAxis=result.Metadata.XAxis(~bad);
-                if isempty(result.Columns),error('patworks:io:NoVariables','No finite spectral variables remain.');end
-            end
-            result.ExcludedVariables=find(bad);
-            fields=fieldnames(options.Metadata);
-            for index=1:numel(fields),result.Metadata.(fields{index})=options.Metadata.(fields{index});end
-            if isfield(result.Metadata,'FeatureNames') && numel(result.Metadata.FeatureNames)~=size(result.X,2) || ...
-                    isfield(result.Metadata,'XAxis') && numel(result.Metadata.XAxis)~=size(result.X,2)
-                error('patworks:integration:ImportMetadata','Imported coordinates/labels must match the data width.');
-            end
-            return
+    method=string(options.Method);
+    [~,~,extension]=fileparts(file);extension=lower(string(extension));
+    reader=method;
+    if method=="auto"
+        reader="";
+        if ismember(extension,[".jdx",".dx",".jcamp"]),reader="jcamp";
+        elseif extension==".spc",reader="spc";
+        elseif extension==".opus" || ~isempty(regexp(extension,'^\.\d+$','once')),reader="opus";
+        elseif ismember(extension,[".csv",".tsv",".txt",".xlsx",".xls",".xlsm"]),reader="tabular";
         end
-        if ~ismember(lower(string(extension)),[".csv",".tsv",".txt"])
+    end
+    switch reader
+        case "jcamp"
+            result=patworks.io.readJCAMP(file,PeakTables=options.PeakTables,MaxBytes=options.MaxBytes);
+        case "spc"
+            result=patworks.io.readSPC(file,MaxBytes=options.MaxBytes,SortByTime=options.SortByTime);
+        case "opus"
+            result=patworks.io.readOPUS(file,Block=options.Block,SingleChannel=options.SingleChannel,MaxBytes=options.MaxBytes);
+        case {"tabular","table","text"}
+            checkSize(file,options.MaxBytes);
+            if reader=="table"
+                % readTable always takes the first row as the header.
+                result=fromSpectralData(patworks.io.readTable(file));
+            else
+                imported=readtable(file,TextType="string",VariableNamingRule="preserve");
+                reader="text";
+                if options.Method=="auto" && any(isNumberName(imported.Properties.VariableNames))
+                    reader="table";
+                    result=fromSpectralData(patworks.io.readTable(imported));
+                else
+                    result=fromMatrix(imported);
+                end
+            end
+            details=dir(file);
+            result.Source=struct('Engine',"native",'Method',reader,'File',file, ...
+                'Bytes',details.bytes,'SHA256',patworks.internal.handoffFileHash(file));
+            result.Format=reader;
+        otherwise
             error('patworks:integration:UnsupportedImportFormat', ...
-                'Native import supports numeric text, SPC and OPUS. Select an explicit Method for unconventional extensions.');
-        end
-        imported=readtable(file,TextType="string",VariableNamingRule="preserve");
-        numeric=varfun(@isnumeric,imported,OutputFormat="uniform");
-        if ~all(numeric)
-            error('patworks:integration:NonNumericSpectra', ...
-                'Every imported spectral column must be numeric.');
-        end
-        X=patworks.internal.matrix(table2array(imported));
-        metadata.FeatureNames=string(imported.Properties.VariableNames);
-        rows=(1:size(X,1)).'; columns=1:size(X,2);
+                'Native import supports tables and text, JCAMP-DX, SPC and OPUS. Select an explicit Method for unconventional extensions.');
+    end
+    if ismember(reader,["jcamp","spc","opus"])
+        result=excludeMissing(result,string(options.MissingVariables));
     end
     fields=fieldnames(options.Metadata);
     for index=1:numel(fields)
-        metadata.(fields{index})=options.Metadata.(fields{index});
+        result.Metadata.(fields{index})=options.Metadata.(fields{index});
     end
-    if isfield(metadata,'FeatureNames') && numel(metadata.FeatureNames)~=size(X,2) || ...
-            isfield(metadata,'XAxis') && numel(metadata.XAxis)~=size(X,2)
+    if isfield(result.Metadata,'FeatureNames') && numel(result.Metadata.FeatureNames)~=size(result.X,2) || ...
+            isfield(result.Metadata,'XAxis') && numel(result.Metadata.XAxis)~=size(result.X,2)
         error('patworks:integration:ImportMetadata','Imported coordinates/labels must match the data width.');
     end
+    if nargout>1
+        data=patworks.io.internal.spectralData(result);
+    end
+end
+
+function value=isNumberName(names)
+    numbers=str2double(string(names));
+    value=isfinite(numbers) & imag(numbers)==0;
+end
+
+function checkSize(file,maxBytes)
     details=dir(file);
-    source=struct('Engine',engine,'Method',method,'File',file, ...
-        'Bytes',details.bytes,'SHA256', ...
-        patworks.internal.handoffFileHash(file));
-    result=struct('X',X,'Metadata',metadata,'Rows',rows,'Columns',columns,'Source',source);
+    if details.bytes>maxBytes
+        error('patworks:io:MemoryBudget','The input file exceeds MaxBytes.');
+    end
+end
+
+function result=fromMatrix(imported)
+    numeric=varfun(@isnumeric,imported,OutputFormat="uniform");
+    if ~all(numeric)
+        error('patworks:integration:NonNumericSpectra', ...
+            'Every imported spectral column must be numeric (or name the spectrum columns by their axis values for a tidy table).');
+    end
+    X=patworks.internal.matrix(table2array(imported));
+    metadata=struct('FeatureNames',string(imported.Properties.VariableNames));
+    result=struct('X',X,'Metadata',metadata,'Rows',(1:size(X,1)).','Columns',1:size(X,2));
+end
+
+function result=fromSpectralData(data)
+    metadata=struct('XAxis',data.Axis,'AxisLabel',data.AxisName, ...
+        'FeatureNames',reshape(string(data.Info.SpectraColumns),1,[]), ...
+        'SampleIDs',reshape(string(data.SampleID),[],1), ...
+        'ResponseNames',data.ResponseNames,'ResponseUnits',data.ResponseUnits);
+    if strlength(data.AxisUnits)>0,metadata.XAxisUnits=data.AxisUnits;end
+    result=struct('X',data.X,'Y',data.Y,'Metadata',metadata, ...
+        'SampleMetadata',table2struct(data.Samples,ToScalar=true), ...
+        'Rows',(1:data.NumSamples).','Columns',1:data.NumVariables);
+end
+
+function result=excludeMissing(result,missingMode)
+    bad=any(~isfinite(result.X),1);result.MissingVariables=missingMode;
+    if any(bad) && missingMode=="error"
+        error('patworks:io:NonfiniteVariables','Input contains nonfinite spectral variables.');
+    end
+    if missingMode=="exclude"
+        result.X=result.X(:,~bad);result.Columns=result.Columns(~bad);
+        result.Metadata.XAxis=result.Metadata.XAxis(~bad);
+        if isempty(result.Columns),error('patworks:io:NoVariables','No finite spectral variables remain.');end
+    end
+    result.ExcludedVariables=find(bad);
 end
