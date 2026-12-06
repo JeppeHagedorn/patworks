@@ -55,7 +55,7 @@ out) are the reference, and the new runs follow:
 
 ```matlab
 splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="loo", Groups=cal.Samples.Batch);
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, Aggregation="pooled");
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits, Aggregation="pooled");
 residuals = [cv.OutOfFoldPredictions - cal.Y; predict(model, newRuns) - newRuns.Y];
 patworks.plot.trajectory(residuals, Chart="ewma", ChartReference=1:cal.NumSamples, ...
     Target=0, YLabel="Prediction minus reference");

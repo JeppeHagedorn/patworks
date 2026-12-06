@@ -12,7 +12,8 @@ function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, o
     %                    for candidate c, or [] for no preprocessing
     %       CANDIDATES - struct array, one element per recipe; struct() for one
     %       COMPONENTS - LV counts to try, e.g. 1:6
-    %       X          - spectra (numeric, rows = samples)
+    %       X          - spectra (rows = samples), or a SpectralData (axis to every
+    %                    fold, SampleIDs sliced; Y defaults to its numeric codes)
     %       Y          - one class label per sample (numbers, strings, categorical)
     %
     %   Options:
@@ -59,8 +60,8 @@ function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, o
         prefixFactory (1,1) {mustBeA(prefixFactory, 'function_handle')}
         candidates {mustBeA(candidates, 'struct'), mustBeVector, mustBeNonempty}
         components {mustBeNumeric, mustBeReal, mustBeFinite, mustBeVector, mustBeNonempty, mustBeInteger, mustBePositive}
-        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        y
+        X {patworks.internal.mustBeDataInput}
+        y = []
         options.Splits = []
         options.ScoreTolerance double {mustBeReal, mustBeFinite, mustBeNonnegative} = []
         options.Groups = []
@@ -76,6 +77,9 @@ function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, o
         options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
     end
+    [X, y, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, y, options.Metadata, options.SampleMetadata);
     X = patworks.internal.matrix(X);
     y = validateClassLabels(y, size(X, 1));
     result = patworks.modelSelection.internal.componentPathSearch( ...

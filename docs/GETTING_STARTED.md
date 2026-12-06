@@ -42,7 +42,7 @@ recipe = @(~) patworks.Pipeline({ ...
     patworks.preprocessing.MeanCenter()});
 splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=1);
 search = patworks.modelSelection.plsPathSearch(recipe, struct('Name', "SG + centre"), ...
-    1:8, cal.X, cal.Y, Splits=splits, ModelOptions=struct('Scale', false));
+    1:8, cal, Splits=splits, ModelOptions=struct('Scale', false));
 patworks.plot.cvCurve(search, cal);
 
 % 3. Test the chosen model once.
@@ -95,7 +95,7 @@ spectra. Pass `Scale=true` to autoscale variables measured in different units.
 ## Report a cross-validated error for a fixed model
 
 ```matlab
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
 cv.Score                                   % RMSECV: pooled out-of-fold RMSE
 patworks.plot.predicted(model, cal, cal, Predictions={[], cv.OutOfFoldPredictions}, ...
     Names=["calibration" "cross-validation"]);
@@ -151,8 +151,10 @@ A complete PAT calibration, from reportable units to handoff, is in the
 - Fitted objects are values: `fitted = template.fit(X, y)` or
   `[Xt, fitted] = template.fitTransform(X)`. Nothing is changed in place.
 - Estimators, transformers and pipelines accept `SpectralData` wherever they
-  accept a matrix. `crossValidate` and the searches take plain matrices: pass
-  `cal.X, cal.Y`.
+  accept a matrix, and so do `crossValidate`, the searches and the bootstrap:
+  pass `cal` (the responses are taken from it). The axis then reaches every
+  fold, so `RangeSelector(Start=1100, End=1700)` selects the same nanometres in
+  cross-validation as in `fit(pipe, cal)`.
 - Calibration fit (RMSEC), cross-validated error (RMSECV), test-set error
   (RMSEP), Hotelling T² and Q, and analytical method precision answer
   different questions and are reported separately.

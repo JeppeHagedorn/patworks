@@ -102,7 +102,7 @@ classdef PLSPathSearchTest < matlab.unittest.TestCase
             [base,y,folds] = regressionData();
             factors = 1+(1:size(base,1)).'/10;
             X = base.*factors;
-            static = struct('reference',(101:100+size(base,1)).');
+            static = struct('reference',(101:105).'); % whole (not one row per sample)
             sample = struct('factor',factors);
             weights = (1:size(X,1)).';
             scoring = @(truth,prediction,w) sum(w.*abs(truth-prediction))/sum(w);
@@ -283,7 +283,7 @@ function prefix = preprocessor(settings)
 end
 
 function result = metadataCorrection(X,metadata)
-    assert(isequal(metadata.reference,(101:118).'));
+    assert(isequal(metadata.reference,(101:105).'));
     result = X./metadata.factor;
 end
 

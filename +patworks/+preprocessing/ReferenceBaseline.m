@@ -103,7 +103,8 @@ classdef ReferenceBaseline < patworks.Transformer
 
             if obj.ScaleReference
                 [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                    obj.Units, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis");
+                    obj.Units, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
+                    [obj.Start(:); obj.End(:)]);
                 obj.FittedAxis = coordinates;
                 [first, last] = resolveScalingInterval(obj.Start, obj.End, ...
                     coordinates, useAxis, nFeatures);

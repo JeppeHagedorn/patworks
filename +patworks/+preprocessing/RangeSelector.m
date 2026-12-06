@@ -87,7 +87,8 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
         function obj = fitWithContextCore(obj,X,~,metadata)
             count = size(X,2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.Units, obj.XAxis, metadata, count, "patworks:selection:InvalidAxis");
+                obj.Units, obj.XAxis, metadata, count, "patworks:selection:InvalidAxis", ...
+                [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if isempty(obj.Start)
                 first = 1;

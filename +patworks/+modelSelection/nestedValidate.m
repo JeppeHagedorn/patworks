@@ -14,8 +14,11 @@ function result = nestedValidate(searchFcn, X, y, options)
     %                (plsPathSearch, gridSearch, ...) with Splits=INNERSPLITS and
     %                returns a struct whose BestEstimator is fitted. CONTEXT holds
     %                Metadata, SampleMetadata (training rows), SampleWeights,
-    %                Groups, TrainIndices, Seed and FoldIndex
-    %       X, Y   - spectra (numeric, rows = samples) and responses or labels
+    %                Groups, TrainIndices, Seed and FoldIndex. With a
+    %                SpectralData X, XTRAIN is the SpectralData of the training
+    %                rows (axis and SampleIDs travel with it)
+    %       X, Y   - spectra (rows = samples) and responses or labels; X may be
+    %                a SpectralData (Y optional, D.Y)
     %
     %   Options:
     %       OuterSplits    - the outer design, e.g. makeSplits output (required)
@@ -30,13 +33,16 @@ function result = nestedValidate(searchFcn, X, y, options)
     %                        with makeSplits(n, Method="group", Groups=g))
     %       Seed           - seed for outer fold k is Seed+k-1 (inner splits and
     %                        the search's random stream; default 2300)
-    %       Scoring        - outer metric: "auto" (default: "rmse", or "accuracy"
-    %                        when the chosen model is a classifier or Y holds
-    %                        labels), a metric name or f(Y, YP)
+    %       Scoring        - outer metric: "auto" (default: the named metric the
+    %                        inner search reports in its Scoring field, else
+    %                        "rmse", or "accuracy" when the chosen model is a
+    %                        classifier or Y holds labels), a metric name or f(Y, YP)
     %       Aggregation    - "pooled" (default: one score over all outer
     %                        predictions) or "mean-fold": which score is Score
     %       SampleWeights  - one nonnegative weight per row (scoring and CONTEXT)
-    %       Metadata       - struct given to SEARCH (CONTEXT.Metadata) and predict
+    %       Metadata       - struct given to SEARCH (CONTEXT.Metadata) and predict;
+    %                        SampleIDs and per-row column vectors are sliced like
+    %                        SampleMetadata
     %       SampleMetadata - per-row fields, sliced to the outer training or test rows
     %       NJobs          - "auto" (default: outer folds in parallel when
     %                        possible), 1 for serial, or a worker count
@@ -61,7 +67,7 @@ function result = nestedValidate(searchFcn, X, y, options)
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
     %       outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=4);
     %       search = @(X, y, inner, ~) patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:6, X, y, Splits=inner, NJobs=1);
-    %       result = patworks.modelSelection.nestedValidate(search, cal.X, cal.Y, OuterSplits=outer, NJobs=1);
+    %       result = patworks.modelSelection.nestedValidate(search, cal, OuterSplits=outer, NJobs=1);
     %       fprintf("Nested RMSECV = %.3f\n", result.Score);
     %
     %   See also makeSplits, plsPathSearch, gridSearch, crossValidate,
@@ -69,8 +75,8 @@ function result = nestedValidate(searchFcn, X, y, options)
 
     arguments
         searchFcn (1,1) {mustBeA(searchFcn, 'function_handle')}
-        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        y
+        X {patworks.internal.mustBeDataInput}
+        y = []
         options.OuterSplits = []
         options.NumInnerFolds (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeGreaterThanOrEqual(options.NumInnerFolds, 2)} = 3
         options.InnerSplitsFcn = []
@@ -86,6 +92,9 @@ function result = nestedValidate(searchFcn, X, y, options)
     end
 
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
+    [X, y, options.Metadata, options.SampleMetadata, source] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, y, options.Metadata, options.SampleMetadata);
     X = patworks.internal.matrix(X);
     n = size(X, 1);
     if isvector(y) && numel(y) == n
@@ -125,7 +134,8 @@ function result = nestedValidate(searchFcn, X, y, options)
         WorkEstimate=numel(X) * foldCount * double(options.NumInnerFolds), ...
         TaskName="nested-validation outer folds");
     tasks = patworks.internal.executeTasks( ...
-        @(fold) evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNames, weights, groupCodes), ...
+        @(fold) evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNames, ...
+            weights, groupCodes, source), ...
         execution);
 
     searches = cell(foldCount, 1);
@@ -208,7 +218,8 @@ function validateInnerDesignOptions(options, n)
     end
 end
 
-function result = evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNames, weights, groupCodes)
+function result = evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNames, ...
+        weights, groupCodes, source)
     original = RandStream.getGlobalStream;
     state = original.State;
     cleanup = onCleanup(@() restoreStream(original, state));
@@ -245,7 +256,13 @@ function result = evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNam
         end
     end
 
-    selected = searchFcn(X(train, :), y(train, :), inner, context);
+    if isempty(source)
+        selected = searchFcn(X(train, :), y(train, :), inner, context);
+    else
+        % A SpectralData search input keeps its axis and the training rows'
+        % sample IDs, so axis-unit steps mean the same as in fit(..., D).
+        selected = searchFcn(source.rows(train), y(train, :), inner, context);
+    end
     fitted = selectedEstimator(selected);
     testMeta = patworks.modelSelection.internal.sliceMetadata( ...
         options.Metadata, options.SampleMetadata, test, sampleNames);
@@ -263,7 +280,13 @@ function result = evaluateOuter(searchFcn, X, y, outer, fold, options, sampleNam
     if ~isempty(weights)
         scoringWeights = weights(test);
     end
-    scoring = patworks.modelSelection.internal.resolveScoring(options.Scoring, fitted, y);
+    requested = options.Scoring;
+    if isAutoText(requested)
+        % Score the outer folds with the metric the inner search optimized
+        % (e.g. balancedAccuracy), when it reports a named one.
+        requested = searchMetric(selected, requested);
+    end
+    scoring = patworks.modelSelection.internal.resolveScoring(requested, fitted, y);
     if options.Aggregation == "pooled" && ~isempty(scoringWeights) && ~any(scoringWeights > 0)
         value = NaN;
     else
@@ -325,6 +348,29 @@ function inner = buildInnerSplits(X, y, train, context, seed, options)
         if isfield(inner, 'GapIndices')
             inner(index).GapIndices = sequence(inner(index).GapIndices);
         end
+    end
+end
+
+function tf = isAutoText(value)
+    tf = (ischar(value) && isrow(value) || isstring(value) && isscalar(value)) && ...
+        strcmpi(value, 'auto');
+end
+
+function metric = searchMetric(selected, fallback)
+    metric = fallback;
+    if ~isfield(selected, 'Scoring')
+        return
+    end
+    named = selected.Scoring;
+    if ~(ischar(named) && isrow(named) || isstring(named) && isscalar(named)) || ...
+            any(strcmpi(named, ["auto", "model", ""]))
+        return
+    end
+    try
+        patworks.metrics.definition(named);
+        metric = string(named);
+    catch
+        % Not a registered metric: keep the default outer metric
     end
 end
 

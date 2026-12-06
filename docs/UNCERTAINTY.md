@@ -35,8 +35,8 @@ cal = d.role("calibration");
 test = d.role("test");
 model = fit(patworks.regression.PLS(NumComponents=4, Scale=false), cal);
 
-boot = patworks.modelSelection.bootstrapPLS(4, cal.X, cal.Y, NumBootstraps=200, ...
-    QueryX=test.X, Metadata=cal.metadata(), RandomState=1);
+boot = patworks.modelSelection.bootstrapPLS(4, cal, NumBootstraps=200, ...
+    QueryX=test.X, RandomState=1);
 patworks.plot.bootstrap(boot, cal, Quantity="coefficients");
 patworks.plot.intervals(model, test, Lower=boot.QueryPrediction.Lower, ...
     Upper=boot.QueryPrediction.Upper, Coverage=0.95);
@@ -64,8 +64,8 @@ output is the template fitted on all data.
 ```matlab
 plsTemplate = patworks.Pipeline({patworks.preprocessing.SavGol(Derivative=1), ...
     patworks.regression.PLS(NumComponents=3, Scale=false)});
-boot = patworks.modelSelection.bootstrapPLS(plsTemplate, cal.X, cal.Y, ...
-    Quantities=["reg" "vip"], Method="bca", Metadata=cal.metadata(), RandomState=19);
+boot = patworks.modelSelection.bootstrapPLS(plsTemplate, cal, ...
+    Quantities=["reg" "vip"], Method="bca", RandomState=19);
 patworks.plot.bootstrap(boot, cal, Quantity="vip");   % VIP with the threshold of 1
 ```
 
@@ -148,7 +148,7 @@ scans belong to specimens. Not available with the wild bootstraps.
 folds = mod((0:cal.NumSamples-1).', 5) + 1;
 workflow = @(X, y) patworks.modelSelection.crossValidate( ...
     patworks.regression.PLS(NumComponents=3), X, y, FoldIDs=folds);
-perm = patworks.modelSelection.permutationTest(workflow, cal.X, cal.Y, NumPermutations=99);
+perm = patworks.modelSelection.permutationTest(workflow, cal, NumPermutations=99);
 patworks.plot.permutation(perm, StatisticLabel="RMSECV (% Plato)");
 ```
 
@@ -177,9 +177,9 @@ tests a different, optimistic procedure.
 
 ```matlab
 a = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=3), ...
-    cal.X, cal.Y, FoldIDs=folds);
+    cal, FoldIDs=folds);
 b = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=5), ...
-    cal.X, cal.Y, FoldIDs=folds);
+    cal, FoldIDs=folds);
 r = patworks.metrics.pairedModelComparison(a, b, ModelNames=["3 LV" "5 LV"]);
 patworks.plot.comparison(r, Units="%");
 ```

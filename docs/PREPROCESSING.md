@@ -67,7 +67,7 @@ recipes = struct('Name', {"SG", "SNV + SG", "MSC + SG", "EMSC + SG", "SG 1st der
     {patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1), mc}});
 splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=7101);
 search = patworks.modelSelection.plsPathSearch(@(r) patworks.Pipeline(r.Steps), recipes, ...
-    1:6, cal.X, cal.Y, Splits=splits, ModelOptions=struct('Scale', false));
+    1:6, cal, Splits=splits, ModelOptions=struct('Scale', false));
 patworks.plot.candidates(search, cal, Labels=[recipes.Name]);
 
 % 3. Test the chosen recipe once.

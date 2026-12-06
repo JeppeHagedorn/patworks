@@ -1,4 +1,4 @@
-function [coordinates, useAxis] = resolvePositionAxis(units, userAxis, metadata, nFeatures, mismatchID)
+function [coordinates, useAxis] = resolvePositionAxis(units, userAxis, metadata, nFeatures, mismatchID, positions)
     %resolvePositionAxis - Axis and position units of a step at fit time
     %   [COORDS,USEAXIS] = resolvePositionAxis(UNITS,XAXIS,M,P,ID) decides
     %   how a step that takes spectral positions (Start, End, Point) reads
@@ -12,7 +12,11 @@ function [coordinates, useAxis] = resolvePositionAxis(units, userAxis, metadata,
     %       "index" - never (1-based variable indices; M.XAxis is not read)
     %       "axis"  - always; error patworks:preprocessing:NoAxis when there
     %                 is no axis with one value per variable
-    %       "auto"  - when an axis is available
+    %       "auto"  - when an axis is available. Without one, POSITIONS (the
+    %                 step's Start/End/Point, optional) are read as indices;
+    %                 a position beyond P+1 is clearly an axis value, so it
+    %                 raises patworks:preprocessing:NoAxis instead of being
+    %                 clipped to the last variable
     %
     %   See also patworks.preprocessing.RangeSelector,
     %   patworks.preprocessing.BandNormalizer
@@ -22,6 +26,7 @@ function [coordinates, useAxis] = resolvePositionAxis(units, userAxis, metadata,
         metadata (1,1) struct
         nFeatures (1,1) double
         mismatchID (1,1) string
+        positions double = []
     end
     if ~isempty(userAxis)
         if numel(userAxis) ~= nFeatures
@@ -46,6 +51,9 @@ function [coordinates, useAxis] = resolvePositionAxis(units, userAxis, metadata,
             useAxis = true;
         otherwise
             useAxis = ~isempty(coordinates);
+            if ~useAxis
+                requireIndexPositions(positions, nFeatures);
+            end
             if useAxis && isempty(userAxis) && isequal(coordinates, 1:nFeatures)
                 % SpectralData without a real axis carries 1:p. There axis
                 % values and indices coincide, so keep index rules (negative
@@ -53,6 +61,18 @@ function [coordinates, useAxis] = resolvePositionAxis(units, userAxis, metadata,
                 useAxis = false;
                 coordinates = zeros(1, 0);
             end
+    end
+end
+
+function requireIndexPositions(positions, nFeatures)
+    % With no axis, a position past the last variable (+1 for an exclusive
+    % End) was written in axis units: fail instead of clipping silently.
+    if any(positions(:) > nFeatures + 1)
+        error('patworks:preprocessing:NoAxis', ...
+            ['Position %g exceeds the %d variables, so it looks like an axis value, ' ...
+             'but the data has no axis. Pass the data as SpectralData (or ' ...
+             'Metadata.XAxis; crossValidate and the searches accept SpectralData), ' ...
+             'or set Units="index" for variable indices.'], max(positions(:)), nFeatures);
     end
 end
 

@@ -17,9 +17,9 @@ cal = d.role("calibration");
 splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
 template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.regression.PLS(NumComponents=4, Scale=false)});
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, NJobs="auto");
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits, NJobs="auto");
 cv.Execution
-serialCV = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, NJobs=1);
+serialCV = patworks.modelSelection.crossValidate(template, cal, Splits=splits, NJobs=1);
 ```
 
 `cv.Execution.Method` says whether the folds ran in parallel and

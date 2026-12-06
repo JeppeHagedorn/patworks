@@ -10,7 +10,7 @@ function [results, model] = bootstrapPCA(template, X, options)
     %   Inputs:
     %       TEMPLATE - unfitted patworks.decomposition.PCA, a Pipeline ending in
     %                  it, or a number of components k (then PCA(NumComponents=k))
-    %       X        - spectra (numeric, rows = samples)
+    %       X        - spectra (rows = samples), or a SpectralData
     %
     %   Options:
     %       NumBootstraps   - resampled fits (default 500, at least 50)
@@ -82,5 +82,8 @@ function [results, model] = bootstrapPCA(template, X, options)
         options.ExtraComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 1
         options.Quantities = ["loadings", "scores"]
     end
+    [X, ~, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, [], options.Metadata, options.SampleMetadata);
     [results, model] = patworks.modelSelection.internal.runLatentBootstrap("pca", template, X, [], options);
 end

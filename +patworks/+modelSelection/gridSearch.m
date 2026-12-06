@@ -13,7 +13,9 @@ function result = gridSearch(factory, candidates, X, y, options)
     %       FACTORY    - @(p) returning an unfitted estimator or Pipeline for the
     %                    settings struct p
     %       CANDIDATES - struct array of settings, e.g. from parameterGrid
-    %       X, Y       - spectra (numeric, rows = samples) and responses or labels
+    %       X, Y       - spectra (rows = samples) and responses or labels; X may
+    %                    be a SpectralData (Y optional; axis and sliced SampleIDs
+    %                    reach every fold, as in crossValidate)
     %
     %   Options:
     %       Splits / FoldIDs - the CV design (makeSplits output or a fold per row);
@@ -23,7 +25,9 @@ function result = gridSearch(factory, candidates, X, y, options)
     %                        a metric name, "model" or a function f(Y, YP); see
     %                        patworks.metrics.evaluate
     %       Direction        - "auto" (default: from the metric), "minimize" or
-    %                        "maximize"; required for "model" and functions
+    %                        "maximize"; required for "model" and functions. An
+    %                        explicit Direction that contradicts the metric chosen
+    %                        by Scoring="auto" is an error (DirectionConflict)
     %       Aggregation      - "auto" (default: "pooled", one score over all
     %                        held-out predictions; "mean-fold" for "model"),
     %                        "pooled" or "mean-fold" (mean of the fold scores)
@@ -59,7 +63,7 @@ function result = gridSearch(factory, candidates, X, y, options)
     %       sg = @(w) patworks.preprocessing.SavGol(Window=w, PolyOrder=2, Derivative=1);
     %       factory = @(p) patworks.Pipeline({sg(p.Window), patworks.regression.PLS(NumComponents=p.NumComponents)});
     %       s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
-    %       result = patworks.modelSelection.gridSearch(factory, grid, cal.X, cal.Y, Splits=s, NJobs=1);
+    %       result = patworks.modelSelection.gridSearch(factory, grid, cal, Splits=s, NJobs=1);
     %       patworks.plot.tuning(result, cal);
     %
     %   See also parameterGrid, randomSearch, plsPathSearch, crossValidate,
@@ -68,8 +72,8 @@ function result = gridSearch(factory, candidates, X, y, options)
     arguments
         factory (1,1) {mustBeA(factory, 'function_handle')}
         candidates {mustBeA(candidates, 'struct'), mustBeVector, mustBeNonempty}
-        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        y
+        X {patworks.internal.mustBeDataInput}
+        y = []
         options.Splits = []
         options.Groups = []
         options.FoldIDs = []
@@ -89,6 +93,9 @@ function result = gridSearch(factory, candidates, X, y, options)
     callerState = callerStream.State;
     restoreCaller = onCleanup(@() restoreCallerStream(callerStream, callerState));
 
+    [X, y, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, y, options.Metadata, options.SampleMetadata);
     X = patworks.internal.matrix(X);
     if isempty(options.Splits) == isempty(options.FoldIDs)
         error('patworks:modelSelection:AmbiguousSplits', 'Supply exactly one of Splits/FoldIDs.');
@@ -98,6 +105,7 @@ function result = gridSearch(factory, candidates, X, y, options)
     end
     options.Aggregation = patworks.modelSelection.internal.resolveAggregation( ...
         options.Aggregation, options.Scoring);
+    requestedDirection = string(options.Direction);
     direction = resolveSearchDirection(options.Scoring, options.Direction);
 
     count = numel(candidates);
@@ -163,7 +171,9 @@ function result = gridSearch(factory, candidates, X, y, options)
                 ['Scoring="auto" chose different metrics for different candidates ' ...
                  '(regressors and classifiers); set Scoring explicitly.']);
         end
-        direction = resolveSearchDirection(options.Scoring, direction);
+        direction = resolveSearchDirection(options.Scoring, "auto");
+        patworks.modelSelection.internal.checkDirection(requestedDirection, ...
+            direction, options.Scoring);
     end
 
     bestIndex = successful(1);

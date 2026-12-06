@@ -12,8 +12,12 @@ function result = crossValidate(template, X, y, options)
     %   Inputs:
     %       TEMPLATE - unfitted estimator or Pipeline, or a function @() that
     %                  returns a fresh one
-    %       X, Y     - spectra (numeric, rows = samples) and responses or class
-    %                  labels (one row per sample)
+    %       X, Y     - spectra (rows = samples) and responses or class labels
+    %                  (one row per sample). X may be a SpectralData D: Y is
+    %                  then optional (D.Y), its axis reaches every fold (so
+    %                  axis-unit steps such as RangeSelector select the same
+    %                  region as fit(TEMPLATE, D)) and its SampleIDs are sliced
+    %                  to each fold's rows
     %
     %   Options:
     %       Splits / FoldIDs - the CV design: makeSplits output, or one fold label
@@ -31,7 +35,9 @@ function result = crossValidate(template, X, y, options)
     %                        a group in both training and test (it does not build
     %                        folds: use makeSplits(n, Method="group", Groups=g))
     %       SampleWeights    - one nonnegative weight per row, used in scoring
-    %       Metadata         - struct passed unchanged to every fit and predict
+    %       Metadata         - struct passed to every fit and predict; SampleIDs
+    %                        and column vectors with one entry per row are
+    %                        sliced to each fold's rows like SampleMetadata
     %       SampleMetadata   - struct of per-row fields (one row per sample), sliced
     %                        to each fold's rows and added to Metadata
     %       ReturnModels     - keep each fold's fitted model (default false)
@@ -66,7 +72,7 @@ function result = crossValidate(template, X, y, options)
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
     %       s = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
     %       pls = patworks.regression.PLS(NumComponents=4);
-    %       cv = patworks.modelSelection.crossValidate(pls, cal.X, cal.Y, Splits=s, NJobs=1);
+    %       cv = patworks.modelSelection.crossValidate(pls, cal, Splits=s, NJobs=1);
     %       model = fit(pls, cal);
     %       oof = {[], cv.OutOfFoldPredictions};
     %       patworks.plot.predicted(model, cal, cal, Predictions=oof, Names=["calibration" "cross-validation"]);
@@ -76,8 +82,8 @@ function result = crossValidate(template, X, y, options)
 
     arguments
         template
-        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        y
+        X {patworks.internal.mustBeDataInput}
+        y = []
         options.FoldIDs = []
         options.Splits = []
         options.Groups = []
@@ -91,6 +97,9 @@ function result = crossValidate(template, X, y, options)
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
     end
+    [X, y, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, y, options.Metadata, options.SampleMetadata);
     X = patworks.internal.matrix(X);
     result = patworks.modelSelection.internal.runCVFolds(template, X, y, options, []);
 end

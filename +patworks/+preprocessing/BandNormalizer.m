@@ -88,7 +88,8 @@ classdef BandNormalizer < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize");
+                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize", ...
+                [obj.Start(:); obj.End(:)]);
             [obj.StartIndex, obj.EndIndex] = resolveBandBounds( ...
                 obj.Start, obj.End, coordinates, useAxis, nFeatures);
             obj.FittedAxis = coordinates;

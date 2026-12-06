@@ -10,7 +10,8 @@ function result = randomSearch(factory, candidates, X, y, options)
     %   Inputs:
     %       FACTORY    - @(p) returning an unfitted estimator or Pipeline
     %       CANDIDATES - struct array of settings to draw from (e.g. parameterGrid)
-    %       X, Y       - spectra (numeric, rows = samples) and responses or labels
+    %       X, Y       - spectra (rows = samples) and responses or labels; X may
+    %                    be a SpectralData (Y optional), as in gridSearch
     %
     %   Options:
     %       NumCandidates    - number of candidates to evaluate (default
@@ -19,7 +20,8 @@ function result = randomSearch(factory, candidates, X, y, options)
     %       Splits / FoldIDs - the CV design; exactly one is required
     %       Scoring          - "auto" (default: "rmse" for regressors, "accuracy"
     %                        for classifiers), a metric name, "model" or f(Y, YP)
-    %       Direction        - "auto" (default), "minimize" or "maximize"
+    %       Direction        - "auto" (default), "minimize" or "maximize"; must
+    %                        agree with the metric Scoring="auto" chooses
     %       Aggregation      - "auto" (default: "pooled"; "mean-fold" for
     %                        "model"), "pooled" or "mean-fold"
     %       Refit            - refit the best candidate on all rows (default true)
@@ -42,7 +44,7 @@ function result = randomSearch(factory, candidates, X, y, options)
     %       sg = @(w) patworks.preprocessing.SavGol(Window=w, PolyOrder=2, Derivative=1);
     %       factory = @(p) patworks.Pipeline({sg(p.Window), patworks.regression.PLS(NumComponents=p.NumComponents)});
     %       s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
-    %       result = patworks.modelSelection.randomSearch(factory, grid, cal.X, cal.Y, Splits=s, NumCandidates=12, NJobs=1);
+    %       result = patworks.modelSelection.randomSearch(factory, grid, cal, Splits=s, NumCandidates=12, NJobs=1);
     %       patworks.plot.tuning(result, cal);
     %
     %   See also gridSearch, sampleParameters, parameterGrid, patworks.plot.tuning
@@ -51,7 +53,7 @@ function result = randomSearch(factory, candidates, X, y, options)
         factory (1,1) {mustBeA(factory, 'function_handle')}
         candidates {mustBeA(candidates, 'struct'), mustBeVector, mustBeNonempty}
         X
-        y
+        y = []
         options.NumCandidates (1,1) {mustBeNumeric, mustBeReal, mustBeInteger, mustBePositive, mustBeFinite} = min(10, numel(candidates))
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.Splits = []

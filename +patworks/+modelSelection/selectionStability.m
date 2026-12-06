@@ -14,7 +14,8 @@ function result = selectionStability(selector, X, y, options)
     %                  or SelectedIndices (e.g. an intervalPLSSearch result).
     %                  CONTEXT holds TrainIndices, Metadata, SampleMetadata,
     %                  SampleWeights, Groups, ResampleIndex and Seed
-    %       X, Y     - spectra (numeric, rows = samples) and responses or labels
+    %       X, Y     - spectra (rows = samples) and responses or labels; X may be
+    %                  a SpectralData (Y optional; SampleIDs sliced per resample)
     %
     %   Options:
     %       NumResamples   - number of subsets (default 50)
@@ -63,8 +64,8 @@ function result = selectionStability(selector, X, y, options)
 
     arguments
         selector (1,1) {mustBeA(selector, 'function_handle')}
-        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        y
+        X {patworks.internal.mustBeDataInput}
+        y = []
         options.NumResamples (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 50
         options.SampleFraction (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThan(options.SampleFraction, 0), mustBeLessThanOrEqual(options.SampleFraction, 1)} = 0.75
         options.Resamples = {}
@@ -80,6 +81,9 @@ function result = selectionStability(selector, X, y, options)
     end
 
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
+    [X, y, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, y, options.Metadata, options.SampleMetadata);
     X = patworks.internal.matrix(X);
     [n, p] = size(X);
     if isvector(y) && numel(y) == n

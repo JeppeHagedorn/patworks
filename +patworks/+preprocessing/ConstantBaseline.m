@@ -70,7 +70,8 @@ classdef ConstantBaseline < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis");
+                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
+                [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             first = resolveLimit(obj.Start, 1, coordinates, useAxis);
             last = resolveLimit(obj.End, 2, coordinates, useAxis);

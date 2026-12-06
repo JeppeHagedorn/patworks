@@ -14,7 +14,9 @@ function result = screenPLS(stages, components, X, y, options)
     %                    unfitted steps, [] meaning "skip this stage", e.g.
     %                    {{[], SNV(), MSC()}, [{[]}, stepGrid(@SavGol, ...)]}
     %       COMPONENTS - LV counts to try, e.g. 1:10
-    %       X, Y       - calibration spectra (numeric, rows = samples) and responses
+    %       X, Y       - calibration spectra (rows = samples) and responses; X may
+    %                    be a SpectralData (Y optional; axis to every fold,
+    %                    SampleIDs sliced per fold)
     %
     %   Options:
     %       Splits / FoldIDs - the CV design (default: 5 venetian folds, on Groups
@@ -84,8 +86,8 @@ function result = screenPLS(stages, components, X, y, options)
     arguments
         stages (1,:) cell {mustBeNonempty}
         components {mustBeNumeric, mustBeReal, mustBeFinite, mustBeVector, mustBeNonempty, mustBeInteger, mustBePositive}
-        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        y {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+        X {patworks.internal.mustBeDataInput}
+        y = []
         options.Splits = []
         options.FoldIDs = []
         options.Groups = []
@@ -110,6 +112,9 @@ function result = screenPLS(stages, components, X, y, options)
     restoreCaller = onCleanup(@() restoreStream(callerStream, callerState));
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
 
+    [X, y, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, y, options.Metadata, options.SampleMetadata);
     X = patworks.internal.matrix(X);
     [nSamples, nFeatures] = size(X);
     yMat = patworks.regression.internal.responseMatrix(y, nSamples);

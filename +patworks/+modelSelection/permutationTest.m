@@ -13,7 +13,10 @@ function result = permutationTest(workflow, X, y, options)
     %                  with Score (and Scoring), e.g. a crossValidate or
     %                  nestedValidate result; everything that learns from data,
     %                  including the CV and any search, must happen inside it
-    %       X, Y     - spectra (numeric, rows = samples) and responses or labels
+    %       X, Y     - spectra (rows = samples) and responses or labels. X may
+    %                  be a SpectralData (Y optional, D.Y): WORKFLOW then gets
+    %                  the SpectralData and the shuffled Y, so its axis and
+    %                  sample IDs reach the cross-validation
     %
     %   Options:
     %       Direction             - "auto" (default: from the Scoring of the
@@ -21,7 +24,9 @@ function result = permutationTest(workflow, X, y, options)
     %                               mae, sep, syx and "maximize" for r2,
     %                               accuracy, balancedAccuracy), "minimize" or
     %                               "maximize"; required when WORKFLOW returns a
-    %                               number
+    %                               number. An explicit Direction that contradicts
+    %                               the returned Scoring metric is an error
+    %                               (DirectionConflict)
     %       NumPermutations       - number of shuffles (default 199)
     %       Seed                  - seed of the shuffles (default 2300); every
     %                               WORKFLOW call starts from the same global
@@ -57,7 +62,7 @@ function result = permutationTest(workflow, X, y, options)
     %       folds = mod((0:cal.NumSamples-1).', 5) + 1;
     %       pls = patworks.regression.PLS(NumComponents=3);
     %       workflow = @(X, y) patworks.modelSelection.crossValidate(pls, X, y, FoldIDs=folds, NJobs=1);
-    %       result = patworks.modelSelection.permutationTest(workflow, cal.X, cal.Y, ...
+    %       result = patworks.modelSelection.permutationTest(workflow, cal, ...
     %           NumPermutations=99, NJobs=1);
     %       patworks.plot.permutation(result, StatisticLabel="RMSECV");
     %
@@ -65,8 +70,8 @@ function result = permutationTest(workflow, X, y, options)
 
     arguments
         workflow (1,1) {mustBeA(workflow, 'function_handle')}
-        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        y
+        X {patworks.internal.mustBeDataInput}
+        y = []
         options.NumPermutations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 199
         options.Direction {mustBeTextScalar, mustBeMember(options.Direction, ["auto", "maximize", "minimize"])} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
@@ -78,8 +83,19 @@ function result = permutationTest(workflow, X, y, options)
     end
 
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
-    X = patworks.internal.matrix(X);
-    n = size(X, 1);
+    if isa(X, 'patworks.SpectralData')
+        % The workflow receives the SpectralData itself (axis and sample IDs
+        % intact) with the shuffled responses as an explicit Y.
+        if isempty(y)
+            y = X.Y;
+        end
+        n = X.NumSamples;
+        workSize = numel(X.X);
+    else
+        X = patworks.internal.matrix(X);
+        n = size(X, 1);
+        workSize = numel(X);
+    end
     if isvector(y) && numel(y) == n
         y = y(:);
     end
@@ -123,7 +139,7 @@ function result = permutationTest(workflow, X, y, options)
     keepPerms = options.ReturnPermutations;
     retained = zeros(n, drawCount * double(keepPerms));
 
-    estimate = double(drawCount) * double(numel(X));
+    estimate = double(drawCount) * double(workSize);
     execution = patworks.internal.parallelPlan(drawCount, NJobs=options.NJobs, ...
         WorkEstimate=estimate, TaskName="workflow-permutations");
     if execution.Method == "parallel"
@@ -245,7 +261,7 @@ function result = evaluateChunk(index, workflow, X, y, supplied, starts, stops, 
     state = original.State;
     cleanup = onCleanup(@() restoreRandom(original, state));
 
-    n = size(X, 1);
+    n = size(y, 1);
     first = starts(index);
     last = stops(index);
     count = last - first + 1;
@@ -330,10 +346,18 @@ end
 function direction = resolveDirection(requested, scoring)
     % "auto" follows the metric the workflow reports, as the searches do
     direction = string(requested);
+    named = strlength(scoring) > 0 && lower(scoring) ~= "model";
     if direction ~= "auto"
+        if named
+            % An explicit Direction must agree with the metric the workflow
+            % reports (crossValidate's default changed from R² to RMSE).
+            definition = patworks.metrics.definition(scoring);
+            patworks.modelSelection.internal.checkDirection(direction, ...
+                definition.Direction, scoring);
+        end
         return
     end
-    if strlength(scoring) > 0 && lower(scoring) ~= "model"
+    if named
         definition = patworks.metrics.definition(scoring);
         direction = string(definition.Direction);
     end

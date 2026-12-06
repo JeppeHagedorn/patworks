@@ -64,7 +64,7 @@ classdef PeakNormalizer < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize");
+                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize", obj.Point);
             obj.FittedAxis = coordinates;
             if isempty(obj.Point)
                 obj.PointIndex = 1;

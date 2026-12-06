@@ -29,7 +29,7 @@ cal = d.role("calibration");
 template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.regression.PLS(NumComponents=4, Scale=false)});
 splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
 report = patworks.validation.writeValidationReport(cv, OutputFolder=tempname, ...
     Observed=cal.Y, SampleIDs=cal.SampleID);
 web(report.HTMLFile)

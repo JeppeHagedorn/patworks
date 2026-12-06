@@ -43,7 +43,7 @@ patworks.plot.splits(splits, cal);
 
 template = patworks.Pipeline({patworks.preprocessing.SavGol(Window=11, PolyOrder=2), ...
     patworks.regression.PLS(NumComponents=4)});
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
 cv.Score                                             % pooled RMSECV (the default)
 model = fit(template, cal);
 
@@ -160,7 +160,7 @@ search = @(Xt, yt, inner, ctx) patworks.modelSelection.plsPathSearch( ...
     Splits=inner, Metadata=ctx.Metadata, SampleMetadata=ctx.SampleMetadata, ...
     SampleWeights=ctx.SampleWeights, NJobs=1);
 outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Repeats=3, Seed=42);
-nested = patworks.modelSelection.nestedValidate(search, cal.X, cal.Y, ...
+nested = patworks.modelSelection.nestedValidate(search, cal, ...
     OuterSplits=outer, NumInnerFolds=4, Seed=2300);
 nested.Score                                         % pooled outer RMSE of the procedure
 cellfun(@(s) s.BestNumComponents, nested.Searches)   % LVs chosen per outer split
@@ -276,8 +276,15 @@ as PLSDA, SIMCA, SVMDA or a pipeline ending in one, or when the responses are
 labels), a named metric (`"rmse"`, `"mae"`, `"r2"`, `"accuracy"`,
 `"balancedAccuracy"`, ...), `"model"` (the estimator's own `score`, R² for
 PLS) or a callback `@(truth, prediction)` (or with weights).
-`SampleWeights` affect evaluation only. `SampleMetadata` fields are sliced by row for each split; `Metadata`
-is passed unchanged.
+`SampleWeights` affect evaluation only. `SampleMetadata` fields are sliced by row for each split. `Metadata`
+reaches every split whole, except `SampleIDs` and column vectors with one
+entry per row, which are sliced like `SampleMetadata`. Pass the data as
+`SpectralData` (`crossValidate(pipe, cal, Splits=s)`): its axis then reaches
+every fold, so axis-unit steps (`RangeSelector(Start=1100, End=1700)`) keep the
+same nanometres as in `fit(pipe, cal)`, and its `SampleIDs` are sliced.
+An explicit `Direction` that contradicts the metric chosen by `Scoring="auto"`
+raises `patworks:modelSelection:DirectionConflict` (`gridSearch`,
+`randomSearch`, `permutationTest`).
 
 ### Defaults and how to get the earlier ones
 

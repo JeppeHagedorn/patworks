@@ -10,7 +10,8 @@ function result = intervalPLSSearch(X, y, options)
     %   patworks.featureSelection selectors for scattered variables.
     %
     %   Inputs:
-    %       X, Y - calibration spectra (numeric, rows = samples) and responses
+    %       X, Y - calibration spectra (rows = samples) and responses; X may be a
+    %              SpectralData (Y optional; its axis is Metadata.XAxis)
     %
     %   Options:
     %       Width             - window width in variables (default 50)
@@ -75,8 +76,8 @@ function result = intervalPLSSearch(X, y, options)
     %       patworks.plot.regions
 
     arguments
-        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        y {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+        X {patworks.internal.mustBeDataInput}
+        y = []
         options.Width {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = []
         options.Step = []
         options.PhysicalIntervals double {mustBeReal, mustBeFinite} = []
@@ -101,6 +102,9 @@ function result = intervalPLSSearch(X, y, options)
     end
 
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
+    [X, y, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, y, options.Metadata, options.SampleMetadata);
     X = patworks.internal.matrix(X);
     [n, p] = size(X);
     [windows, starts, width, step, axis, mandatory, excluded] = ...

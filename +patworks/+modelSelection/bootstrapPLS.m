@@ -13,7 +13,8 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %   Inputs:
     %       TEMPLATE - unfitted PLS, a Pipeline ending in PLS, or a number of LVs
     %                  (then PLS(NumComponents=k, Scale=false))
-    %       X, Y     - calibration spectra (numeric, rows = samples) and responses
+    %       X, Y     - calibration spectra (rows = samples) and responses; X may be
+    %                  a SpectralData (Y optional; SampleIDs sliced per resample)
     %
     %   Options:
     %       NumBootstraps - resampled fits (default 500, at least 50)
@@ -74,7 +75,7 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     arguments
         template
         X
-        Y
+        Y = []
         options.NumBootstraps (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeGreaterThanOrEqual(options.NumBootstraps, 50)} = 500
         options.Confidence (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeGreaterThan(options.Confidence, 0), mustBeLessThan(options.Confidence, 1)} = 0.95
         options.Method {mustBeTextScalar, mustBeMember(options.Method, ["bca", "bc", "percentile", "basic"])} = "bca"
@@ -96,5 +97,8 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
         options.Quantities = ["loadings", "weights", "reg", "vip"]
     end
     options.ExtraComponents = 0;
+    [X, Y, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, Y, options.Metadata, options.SampleMetadata);
     [results, model] = patworks.modelSelection.internal.runLatentBootstrap("pls", template, X, Y, options);
 end

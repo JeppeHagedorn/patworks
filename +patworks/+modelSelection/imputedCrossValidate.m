@@ -11,8 +11,10 @@ function result = imputedCrossValidate(template, X, y, options)
     %
     %   Inputs:
     %       TEMPLATE - unfitted estimator or Pipeline, or a function @() returning one
-    %       X        - spectra with NaN for missing values (rows = samples)
-    %       Y        - responses or class labels (complete)
+    %       X        - spectra with NaN for missing values (rows = samples), or a
+    %                  SpectralData (axis to every fold, SampleIDs sliced)
+    %       Y        - responses or class labels (complete); optional for a
+    %                  SpectralData (its responses)
     %
     %   Options:
     %       Imputer          - unfitted patworks.preprocessing.FittedImputer
@@ -55,7 +57,7 @@ function result = imputedCrossValidate(template, X, y, options)
     arguments
         template
         X
-        y
+        y = []
         options.FoldIDs = []
         options.Splits = []
         options.Groups = []
@@ -70,6 +72,9 @@ function result = imputedCrossValidate(template, X, y, options)
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
     end
+    [X, y, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, y, options.Metadata, options.SampleMetadata);
     X = patworks.preprocessing.internal.missingMatrix(X);
     imputer = options.Imputer;
     if ~isa(imputer, 'patworks.preprocessing.FittedImputer') || ~isscalar(imputer)

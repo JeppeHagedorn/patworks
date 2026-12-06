@@ -17,7 +17,10 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %       CANDIDATES - struct array, one element per recipe (passed to FACTORY);
     %                    struct() for a single recipe
     %       COMPONENTS - LV counts to try, e.g. 1:10
-    %       X, Y       - calibration spectra (numeric, rows = samples) and responses
+    %       X, Y       - calibration spectra (rows = samples) and responses; X
+    %                    may be a SpectralData (Y optional): its axis reaches
+    %                    every fold and its SampleIDs are sliced, as in
+    %                    crossValidate
     %
     %   Options:
     %       Splits / FoldIDs - the CV design (makeSplits output or a fold per row);
@@ -74,7 +77,7 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %       windows = struct('Window', {7, 11, 15});
     %       factory = @(c) patworks.preprocessing.SavGol(Window=c.Window, PolyOrder=2, Derivative=1);
     %       s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
-    %       result = patworks.modelSelection.plsPathSearch(factory, windows, 1:8, cal.X, cal.Y, Splits=s, ScoreTolerance=0.05, NJobs=1);
+    %       result = patworks.modelSelection.plsPathSearch(factory, windows, 1:8, cal, Splits=s, ScoreTolerance=0.05, NJobs=1);
     %       patworks.plot.cvCurve(result, cal);
     %
     %   See also screenPLS, gridSearch, plsdaPathSearch, nestedValidate,
@@ -84,8 +87,8 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
         prefixFactory (1,1) {mustBeA(prefixFactory, 'function_handle')}
         candidates {mustBeA(candidates, 'struct'), mustBeVector, mustBeNonempty}
         components {mustBeNumeric, mustBeReal, mustBeFinite, mustBeVector, mustBeNonempty, mustBeInteger, mustBePositive}
-        X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        y {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
+        X {patworks.internal.mustBeDataInput}
+        y = []
         options.Splits = []
         options.Groups = []
         options.FoldIDs = []
@@ -101,6 +104,9 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
         options.Aggregation (1,1) string {mustBeMember(options.Aggregation, ["mean-fold", "pooled"])} = "pooled"
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
     end
+    [X, y, options.Metadata, options.SampleMetadata] = ...
+        patworks.modelSelection.internal.splitRowMetadata( ...
+        X, y, options.Metadata, options.SampleMetadata);
     X = patworks.internal.matrix(X);
     y = patworks.regression.internal.responseMatrix(y, size(X, 1));
     result = patworks.modelSelection.internal.componentPathSearch( ...

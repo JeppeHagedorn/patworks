@@ -244,15 +244,29 @@ snv   = patworks.preprocessing.SNV().fitTransform(cal);              % still Spe
   spectral axis (scatter correction, smoothing, derivatives, baselines) or a
   subset of it (selectors). Projections (PCA, PLS scores) return a numeric
   matrix. `predict` returns numbers.
+- `crossValidate`, `imputedCrossValidate`, the searches (`gridSearch`,
+  `randomSearch`, `plsPathSearch`, `plsdaPathSearch`, `screenPLS`,
+  `intervalPLSSearch`, `multiIntervalPLSSearch`), `nestedValidate`,
+  `permutationTest`, `selectionStability` and `bootstrapPLS`/`bootstrapPCA`
+  take `SpectralData` too: `crossValidate(pipe, cal, Splits=s)`. The
+  responses default to `cal.Y`, the axis reaches every fold (axis-unit steps
+  select the same region as in `fit(pipe, cal)`), and `SampleIDs` are sliced
+  to each fold's rows. With a plain matrix and no axis, an axis-unit step
+  whose position exceeds the number of variables raises
+  `patworks:preprocessing:NoAxis` instead of clipping.
 - Functions that take several blocks or non-spectral inputs keep their numeric
-  contract: `crossValidate` and the searches (`cal.X, cal.Y`),
-  `MultiBlockRegressor`, `SplitConformalRegressor.fitCalibration`,
+  contract: `MultiBlockRegressor`, `SplitConformalRegressor.fitCalibration`,
   `ResidualControlChart`, the DoE response surfaces, and the tensor models
   (`PARAFAC`, `Tucker`, `MultiwayPCA`). `NPLS` takes `SpectralData` only as an
   unfolded matrix with `FeatureShape` set.
 - `d.metadata()` returns the struct (`XAxis`, `XAxisUnits`, `SampleIDs`) that
-  functions with a `Metadata=` option expect, e.g.
-  `intervalPLSSearch(cal.X, cal.Y, ..., Metadata=cal.metadata())`.
+  functions with a `Metadata=` option expect, for code that works on
+  `cal.X`. The cross-validation functions slice `SampleIDs` (and any column
+  vector with one entry per row) to each fold's rows.
+- Models that guard the feature axis at prediction (`CLS(Algorithm="iot")`,
+  `SPORT`, `DomainInvariantPLS`, `BatchMonitor`) build that guard only from an
+  axis or feature names you pass explicitly (`Metadata.XAxis`); fitted on a
+  `SpectralData`, they still predict plain matrices of the same width.
 
 ## Import spectra from files
 
