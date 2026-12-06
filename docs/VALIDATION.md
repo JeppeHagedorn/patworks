@@ -302,6 +302,20 @@ Every named metric and callback can be pooled: accuracy and balanced
 accuracy pooled are computed over all out-of-fold predictions, R², SEP and
 slope pooled over all held-out rows. Only `Scoring="model"` cannot be pooled.
 
+`plsdaPathSearch` defaults to `Scoring="balancedAccuracy"`, while
+`crossValidate`, `gridSearch` and `nestedValidate` with `Scoring="auto"` use
+plain accuracy for classifiers. Pass `Scoring="balancedAccuracy"` (or
+`"balanced-accuracy"`; metric names ignore case) to the others when classes
+are unbalanced, so that the CV estimate and the search optimise the same
+quantity. In `plsPathSearch` and the interval searches `Scoring="auto"` and
+`Aggregation="auto"` are the spelled defaults and mean `"rmse"` and
+`"pooled"`.
+
+Default folds: `makeSplits` and `plot.cvSchemes` make 5 folds; inner folds of
+`nestedValidate` and `PredictionEnsemble` default to 3. `screenPLS` is the
+only search with an implicit design (5 venetian folds); every other search
+needs `Splits` or `FoldIDs`.
+
 ### Uncertainty of a CV estimate
 
 There is no unbiased estimator of the variance of K-fold CV (Bengio and
@@ -322,6 +336,24 @@ scoring functions must be deterministic and must not share mutable state;
 native augmenters need explicit integer seeds. Small problems are often
 faster in serial. `Execution` in each result records what actually ran. See
 [PARALLEL_EXECUTION.md](PARALLEL_EXECUTION.md).
+
+### Seeds and their defaults
+
+Every function or class that draws random numbers takes `Seed` (since 0.19;
+`RandomState=` is a deprecated alias that still works). The same seed gives
+the same result for any `NJobs`. The defaults differ, because changing them
+would change published numbers:
+
+| Default `Seed` | Used by |
+| --- | --- |
+| 2300 | `crossValidate`, `imputedCrossValidate`, `gridSearch`, `randomSearch`, `screenPLS`, `nestedValidate`, `plsPathSearch`, `plsdaPathSearch`, `intervalPLSSearch`, `multiIntervalPLSSearch`, `makeSplits`, `permutationTest`, `selectionStability`, the explain functions, `VSN`, `PARAFAC`/`NPLS` and most other seeded functions |
+| 0 | `PCA` (randomized solver), `RobustPCA`, `MCR`, `TSNE`, `UMAP`, `RobustPLS`, `bootstrapPLS`, `bootstrapPCA` |
+| `[]` (the shared augmentation stream, see `seedGlobalRandomState`) | the augmenters (`AddNoise`, `BaselineShift`, ...) |
+| 271, 380, 150 | `ConsistencyRegressor`, `StreamingRX`, `assessMethodPerformance` |
+
+In the searches and CV, fold *k* runs with MATLAB's global stream seeded
+`Seed+k-1`, and the caller's stream is restored afterwards. Results echo the
+seed they used in a `Seed` field.
 
 ## References
 
