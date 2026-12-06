@@ -273,7 +273,13 @@ classdef CLS
                 B = B.';
                 scale = sum(B, 2);
                 C = B ./ scale;
-                C(~(scale > 0), :) = NaN;
+                unscaled = ~(scale > 0);
+                C(unscaled, :) = NaN;
+                if any(unscaled)
+                    warning('patworks:regression:ZeroScale', ...
+                        ['%d spectra have no positive fit to the library (fitted ' ...
+                         'scale 0); their fractions are NaN.'], nnz(unscaled));
+                end
                 selected = B > 0;
             elseif obj.Algorithm == "iot"
                 origin = obj.Spectra(1, :);
@@ -315,7 +321,11 @@ classdef CLS
             if ~isempty(C_ref)
                 C_ref = patworks.regression.internal.responseMatrix(C_ref, size(C, 1), size(C, 2));
                 data.ConcentrationResiduals = C_ref - C;
-                data.Metrics = patworks.regression.internal.predictionMetrics(C_ref, C);
+                valid = all(isfinite(C), 2);   % zero-scale rows have NaN fractions
+                if any(valid)
+                    data.Metrics = patworks.regression.internal.predictionMetrics( ...
+                        C_ref(valid, :), C(valid, :));
+                end
             end
         end
 

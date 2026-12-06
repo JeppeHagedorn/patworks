@@ -66,7 +66,10 @@ function result = crossValidate(template, X, y, options)
     %       better) and the pooled accuracy for classifiers. Earlier releases
     %       defaulted to Scoring="model" (R² for PLS), Aggregation="mean-fold";
     %       pass both to get those numbers. With unequal folds the mean of fold
-    %       RMSEs differs from the pooled RMSECV. See docs/VALIDATION.md.
+    %       RMSEs differs from the pooled RMSECV. With several responses a
+    %       named metric is the mean of the per-response values, which mixes
+    %       units (corn: four constituents); validate one response at a time,
+    %       or pass Scoring=f(Y, YP) to weight them. See docs/VALIDATION.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");

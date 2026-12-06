@@ -276,6 +276,10 @@ as PLSDA, SIMCA, SVMDA or a pipeline ending in one, or when the responses are
 labels), a named metric (`"rmse"`, `"mae"`, `"r2"`, `"accuracy"`,
 `"balancedAccuracy"`, ...), `"model"` (the estimator's own `score`, R² for
 PLS) or a callback `@(truth, prediction)` (or with weights).
+With several response columns a named metric is the mean of the per-response
+values, so a pooled RMSE over responses in different units (corn's moisture,
+oil, protein and starch) ranks models by a unit-mixed number: validate and
+search one response at a time, or pass a callback that weights them.
 `SampleWeights` affect evaluation only. `SampleMetadata` fields are sliced by row for each split. `Metadata`
 reaches every split whole, except `SampleIDs` and column vectors with one
 entry per row, which are sliced like `SampleMetadata`. Pass the data as
