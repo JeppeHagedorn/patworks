@@ -18,7 +18,7 @@ classdef MultiwayTuckerDenseCoreTest < matlab.unittest.TestCase
             X=expandByOuterProducts(core,A,B,C);
             queryCoefficients=[2 -1;-.5 3;1.3 .7];
             query=expandByOuterProducts(core,A,B,queryCoefficients);
-            fitted=patworks.multiway.Tucker(Ranks=[2 3 2],Center=false,Algorithm=algorithm).fit(X);
+            fitted=patworks.multiway.Tucker(Ranks=[2 3 2],Center=false,Algorithm=algorithm,SampleMode=3).fit(X);
             independent=expandByOuterProducts(fitted.Core,fitted.Factors{1}, ...
                 fitted.Factors{2},fitted.Factors{3});
             testCase.verifyEqual(rank(reshape(permute(X,[2 1 3]),6,[])),3);

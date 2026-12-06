@@ -11,7 +11,7 @@ classdef MultiwayPCA
     %
     %   Options:
     %       NumComponents - number of components (2)
-    %       SampleMode    - which dimension of X holds the samples (3)
+    %       SampleMode    - which dimension of X holds the samples (1)
     %
     %   Properties (after fit):
     %       Loadings               - (unfolded variables)-by-A loadings
@@ -24,7 +24,8 @@ classdef MultiwayPCA
     %
     %   Notes:
     %       Centred, not scaled; every non-sample mode must keep its size.
-    %       SampleMode defaults to 3; dorrit has samples in mode 1.
+    %       SampleMode defaults to 1 (samples first, as in dorrit); pass
+    %       SampleMode=3 for the default up to 0.18.
     %       Guide: docs/MODELS.md (multiway).
     %
     %   Example:
@@ -37,7 +38,7 @@ classdef MultiwayPCA
 
     properties (SetAccess = private)
         NumComponents = 2
-        SampleMode = 3
+        SampleMode = 1
         IsFitted = false
         NumFeaturesIn = 0
         NumFeaturesOut = 0
@@ -56,7 +57,7 @@ classdef MultiwayPCA
         function obj = MultiwayPCA(options)
             arguments
                 options.NumComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 2
-                options.SampleMode (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 3
+                options.SampleMode (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1
             end
             obj.NumComponents = double(options.NumComponents);
             obj.SampleMode = double(options.SampleMode);

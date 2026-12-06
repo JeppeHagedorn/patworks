@@ -9,7 +9,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
     methods (Test,TestTags={'Unit','Native','Multiway'})
         function rankOneTensorPredictsMultipleResponsesWithCalibrationMeans(testCase)
             [X,Y,Q,expected]=rankOneFixture();
-            template=patworks.multiway.NPLS(NumComponents=1);
+            template=patworks.multiway.NPLS(NumComponents=1,SampleMode=3);
             fitted=template.fit(X,Y);
             testCase.verifyFalse(template.IsFitted);
             testCase.verifyTrue(fitted.IsFitted);
@@ -33,14 +33,14 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
             weight=kron(right(:,1),left(:,1));
             score=centered*weight;
             expected=score*(score\response)+mean(Y,1);
-            fitted=patworks.multiway.NPLS(NumComponents=1).fit(raw,Y);
+            fitted=patworks.multiway.NPLS(NumComponents=1,SampleMode=3).fit(raw,Y);
             testCase.verifyEqual(fitted.predict(raw),expected,AbsTol=2e-10);
             testCase.verifyLessThan(rank(reshape(fitted.FeatureWeights(:,1),3,5),1e-10),2);
             testCase.verifyGreaterThan(norm(weight-(centered'*response)/norm(centered'*response)),1e-3);
         end
         function twoOrthogonalTensorComponentsRecoverHeldoutTruth(testCase)
             [X,Y,Q,expected]=twoComponentFixture();
-            fitted=patworks.multiway.NPLS(NumComponents=2).fit(X,Y);
+            fitted=patworks.multiway.NPLS(NumComponents=2,SampleMode=3).fit(X,Y);
             testCase.verifyEqual(fitted.predict(Q),expected,AbsTol=1e-9);
             testCase.verifyEqual(fitted.XScores\(Y-fitted.YMean), ...
                 fitted.ScoreCoefficients,AbsTol=2e-10);
@@ -77,7 +77,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
             [X,Y,Q,expected]=rankOneFixture();
             rows=reshape(permute(X,[3 1 2]),18,20);
             query=reshape(permute(Q,[3 1 2]),3,20);
-            estimator=patworks.multiway.NPLS(NumComponents=1,FeatureShape=[4 5]);
+            estimator=patworks.multiway.NPLS(NumComponents=1,FeatureShape=[4 5],SampleMode=3);
             pipeline=patworks.Pipeline({patworks.preprocessing.StandardScaler(WithStd=false),estimator});
             fitted=pipeline.fit(rows,Y);
             cv=patworks.modelSelection.crossValidate(estimator,rows,Y, ...
@@ -89,11 +89,11 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
         end
         function predictionIsCohortIndependentAndFitIsFresh(testCase)
             [X,Y,Q,expected]=rankOneFixture();
-            fitted=patworks.multiway.NPLS(NumComponents=1).fit(X,Y);
+            fitted=patworks.multiway.NPLS(NumComponents=1,SampleMode=3).fit(X,Y);
             before=fitted;
             singlePrediction=fitted.predict(Q(:,:,2));
             changed=fitted.fit(2*X+5,Y(:,1)-7);
-            fresh=patworks.multiway.NPLS(NumComponents=1).fit(2*X+5,Y(:,1)-7);
+            fresh=patworks.multiway.NPLS(NumComponents=1,SampleMode=3).fit(2*X+5,Y(:,1)-7);
             testCase.verifyEqual(singlePrediction,expected(2,:),AbsTol=2e-10);
             testCase.verifyEqual(fitted,before);
             testCase.verifyEqual(changed.predict(2*Q+5),fresh.predict(2*Q+5),AbsTol=2e-10);
@@ -102,7 +102,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
         end
         function declaredFeatureShapeAlsoAcceptsOneCompleteTensorSample(testCase)
             [X,Y,Q,expected]=rankOneFixture();
-            fitted=patworks.multiway.NPLS(NumComponents=1,FeatureShape=[4 5]).fit(X,Y);
+            fitted=patworks.multiway.NPLS(NumComponents=1,FeatureShape=[4 5],SampleMode=3).fit(X,Y);
             single=Q(:,:,1);row=reshape(single,1,[]);
             testCase.verifyEqual(fitted.predict(single),expected(1,:),AbsTol=2e-10);
             testCase.verifyEqual(fitted.predict(row),expected(1,:),AbsTol=2e-10);
@@ -114,7 +114,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
             [X,Y,Q,expected]=rankOneFixture();
             stream=RandStream.getGlobalStream;state=stream.State;oldPath=path;folder=pwd;
             metadata=struct('Experiment',"native independent tensor");
-            fitted=patworks.multiway.NPLS(NumComponents=1,Seed=9).fit(X,Y,Metadata=metadata);
+            fitted=patworks.multiway.NPLS(NumComponents=1,Seed=9,SampleMode=3).fit(X,Y,Metadata=metadata);
             file=[tempname '.mat'];
             testCase.addTeardown(@()delete(file));
             save(file,'fitted');loaded=load(file,'fitted');
@@ -127,14 +127,14 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
         end
         function constantResponsesBecomeAnExplicitInterceptOnlyFit(testCase)
             [X,~,Q]=rankOneFixture();
-            fitted=patworks.multiway.NPLS(NumComponents=2).fit(X,repmat([9 -4],18,1));
+            fitted=patworks.multiway.NPLS(NumComponents=2,SampleMode=3).fit(X,repmat([9 -4],18,1));
             testCase.verifyEqual(fitted.NumComponentsFitted,0);
             testCase.verifyEqual(fitted.predict(Q),repmat([9 -4],3,1));
             testCase.verifyEqual(fitted.TerminationReason,"no-response-variation");
         end
         function exhaustedPredictiveRankIsReportedWithoutInventedFactors(testCase)
             [X,Y,Q,expected]=rankOneFixture();
-            fitted=patworks.multiway.NPLS(NumComponents=3).fit(X,Y);
+            fitted=patworks.multiway.NPLS(NumComponents=3,SampleMode=3).fit(X,Y);
             testCase.verifyEqual(fitted.NumComponentsFitted,1);
             testCase.verifySize(fitted.FeatureWeights,[20 1]);
             testCase.verifyEqual(fitted.predict(Q),expected,AbsTol=2e-10);
@@ -143,14 +143,14 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
         function explicitIterationLimitDoesNotClaimConvergence(testCase)
             X=reshape(sin((1:336)/5)+cos((1:336)/13),[4 6 14]);
             Y=[sin((1:14)'/3),cos((1:14)'/4)];
-            fitted=patworks.multiway.NPLS(NumComponents=1,MaxIterations=1,Tolerance=1e-14).fit(X,Y);
+            fitted=patworks.multiway.NPLS(NumComponents=1,MaxIterations=1,Tolerance=1e-14,SampleMode=3).fit(X,Y);
             testCase.verifyFalse(fitted.Converged);
             testCase.verifyEqual(fitted.TerminationReason,"iteration-limit");
             testCase.verifyTrue(all(isfinite(fitted.predict(X)),'all'));
         end
         function invalidInputsAndPrematurePredictionHaveSpecificErrors(testCase)
             [X,Y]=rankOneFixture();
-            blank=patworks.multiway.NPLS(NumComponents=1);
+            blank=patworks.multiway.NPLS(NumComponents=1,SampleMode=3);
             fitted=blank.fit(X,Y);
             testCase.verifyError(@()blank.predict(X),'patworks:NotFitted');
             testCase.verifyError(@()blank.fit(X,Y(1:3,:)),'patworks:multiway:Responses');
@@ -158,7 +158,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
             testCase.verifyError(@()blank.fit(ones(size(X)),Y),'patworks:multiway:DegenerateTensor');
             testCase.verifyError(@()fitted.predict(ones(4,6,2)),'patworks:multiway:ShapeMismatch');
             testCase.verifyError(@()blank.fit(ones(18,20),Y),'patworks:multiway:TensorShape');
-            testCase.verifyError(@()patworks.multiway.NPLS(NumComponents=0),'MATLAB:validators:mustBePositive');
+            testCase.verifyError(@()patworks.multiway.NPLS(NumComponents=0,SampleMode=3),'MATLAB:validators:mustBePositive');
         end
         function singletonSecondModeReproducesOrdinaryPLS1(testCase)
             % With a feature mode of length one the multilinear restriction
@@ -168,7 +168,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
             y=X*[1;-.5;.3;0;.2;-.1]+.1*cos(rows.^1.3);
             query=sin((16:19)'*columns/4)+cos((16:19)'*sqrt(columns)/2);
             reference=patworks.regression.PLS(NumComponents=3,Scale=false).fit(X,y);
-            fitted=patworks.multiway.NPLS(NumComponents=3,FeatureShape=[6 1]).fit(X,y);
+            fitted=patworks.multiway.NPLS(NumComponents=3,FeatureShape=[6 1],SampleMode=3).fit(X,y);
             testCase.verifyEqual(fitted.NumComponentsFitted,3);
             testCase.verifyEqual(fitted.predict(query),reference.predict(query),AbsTol=1e-8);
             testCase.verifyEqual(fitted.predict(X),reference.predict(X),AbsTol=1e-8);
@@ -178,7 +178,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
             % fixed, the residual is orthogonal to every core direction
             X=reshape(sin((1:240)/7)+cos((1:240).^1.1/5),[3 4 20]);
             Y=[sin((1:20)'/3),cos((1:20)'/4)+(1:20)'/10];
-            fitted=patworks.multiway.NPLS(NumComponents=2).fit(X,Y);
+            fitted=patworks.multiway.NPLS(NumComponents=2,SampleMode=3).fit(X,Y);
             testCase.verifyEqual(fitted.NumComponentsFitted,2);
             testCase.verifySize(fitted.Core,[2 2 2]);
             rows=reshape(permute(X,[3 1 2]),20,12);
@@ -193,7 +193,7 @@ classdef NativeNPLSTest < matlab.unittest.TestCase
         end
         function denseWorkMemoryIsGuardedBeforeModelAllocation(testCase)
             [X,Y]=rankOneFixture();
-            template=patworks.multiway.NPLS(NumComponents=1,MaxBytes=64);
+            template=patworks.multiway.NPLS(NumComponents=1,MaxBytes=64,SampleMode=3);
             testCase.verifyError(@()template.fit(X,Y),'patworks:multiway:MemoryLimit');
         end
     end

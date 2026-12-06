@@ -164,7 +164,7 @@ classdef SepSyxSlopeReportingTest < matlab.unittest.TestCase
 
             % NPLS (default SampleMode=3: [mode1 x mode2 x samples])
             Xtensor = reshape(randn(stream, 4, 3, n), 4, 3, n);
-            npls = patworks.multiway.NPLS(NumComponents=2).fit(Xtensor, y);
+            npls = patworks.multiway.NPLS(NumComponents=2,SampleMode=3).fit(Xtensor, y);
             dNPLS = npls.diagnostics(Xtensor, y);
             verifyMetricsStruct(testCase, dNPLS.Metrics, y, dNPLS.Predictions);
         end

@@ -23,14 +23,14 @@ heldout = X(test, :, :);
 %[text] - **PARAFAC** (CP) with 2 components: each component is one pair of emission and excitation spectra, scaled by an amount per sample. The solution is unique up to scaling and order, which is why its loadings can be read as spectra.
 %[text] - **Tucker** with ranks 2, 3 and 3: separate bases per mode, combined through a core array that lets every emission pattern interact with every excitation pattern. More flexible, no longer unique.
 %[text] - **Unfolded PCA** with 2 components: each landscape is flattened to one long vector, so any shape is allowed and the two-way structure is lost.
-%[text] All three centre the data on the training mean. The ranks are fixed for illustration; the study contains four fluorophores, and the exercises try more components.
+%[text] PARAFAC models the landscapes as measured (it does not centre by default), so its loadings can be read as spectra; Tucker and unfolded PCA centre the data on the training mean. The ranks are fixed for illustration; the study contains four fluorophores, and the exercises try more components.
 cp = patworks.multiway.PARAFAC(NumComponents=2, SampleMode=1).fit(training);
 tucker = patworks.multiway.Tucker(Ranks=[2 3 3], SampleMode=1).fit(training);
 unfolded = patworks.multiway.MultiwayPCA(NumComponents=2, SampleMode=1).fit(training);
 fprintf("PARAFAC: %d iterations, stopped by %s\n", cp.NumIterations, cp.TerminationReason);
 %%
 %[text] ## 4. What spectra did PARAFAC find?
-%[text] One line per component in each mode. A chemically meaningful component looks like a fluorescence spectrum: smooth, mostly one-signed, emission at longer wavelength than excitation. Signs and scales are a convention of the fit (a component can be flipped in two modes at once without changing the model), and with centring and fewer components than fluorophores a loading may mix several compounds.
+%[text] One line per component in each mode. A chemically meaningful component looks like a fluorescence spectrum: smooth, mostly one-signed, emission at longer wavelength than excitation. Signs and scales are a convention of the fit (a component can be flipped in two modes at once without changing the model), and with fewer components than fluorophores a loading may mix several compounds.
 emissionLoadings = patworks.plot.multiwayLoadings(cp, Mode=2, Axis=emission, AxisLabel="Emission (nm)");
 excitationLoadings = patworks.plot.multiwayLoadings(cp, Mode=3, Axis=excitation, ...
     AxisLabel="Excitation (nm)");

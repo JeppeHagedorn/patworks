@@ -9,7 +9,7 @@ classdef MultiwayNumericCountsExpansionTest < matlab.unittest.TestCase
     methods (Test)
         function cpIntegerControlOptionsHaveDoubleArithmetic(testCase)
             model=patworks.multiway.PARAFAC(NumComponents=uint8(1), ...
-                SampleMode=uint8(3),MaxIterations=uint8(2),Seed=uint32(17));
+                SampleMode=uint8(3),MaxIterations=uint8(2),Seed=uint32(17),Center=true);
             testCase.verifyClass(model.NumComponents,'double');
             testCase.verifyClass(model.SampleMode,'double');
             testCase.verifyClass(model.MaxIterations,'double');

@@ -36,9 +36,26 @@ classdef MultiwayExpansionTest < matlab.unittest.TestCase
             testCase.verifySize(fitted.inverseTransform(scores),size(single));
             testCase.verifyEqual(fitted.Mean,mean(unfold(tensor,3),1),AbsTol=2e-13);
         end
+        function samplesAreInTheFirstModeByDefault(testCase)
+            [tensor,unfolded]=tensorFixture(1);
+            multi=fit(patworks.multiway.MultiwayPCA(NumComponents=2),tensor);
+            testCase.verifyEqual(multi.SampleMode,1);
+            testCase.verifyEqual(multi.Mean,mean(unfolded,1),AbsTol=2e-13);
+            cp=patworks.multiway.PARAFAC(NumComponents=1);
+            testCase.verifyEqual(cp.SampleMode,1);
+            testCase.verifyFalse(cp.Center);
+            npls=patworks.multiway.NPLS();
+            testCase.verifyEqual(npls.SampleMode,1);
+            tucker=patworks.multiway.Tucker(Ranks=[2 2 2]);
+            testCase.verifyEqual(tucker.SampleMode,1);
+            fitted=tucker.fit(tensor);
+            testCase.verifySize(fitted.TrainingScores,[size(tensor,1) 2]);
+            testCase.verifyError(@() patworks.multiway.Tucker().fit(tensor), ...
+                'patworks:multiway:Ranks');
+        end
         function changingANonsampleDimensionIsRejected(testCase)
             [tensor,~]=tensorFixture(3);
-            fitted=fit(patworks.multiway.MultiwayPCA(NumComponents=2),tensor);
+            fitted=fit(patworks.multiway.MultiwayPCA(NumComponents=2,SampleMode=3),tensor);
             testCase.verifyError(@() fitted.transform(ones(3,5,2)), ...
                 'patworks:projection:TensorShapeMismatch');
         end

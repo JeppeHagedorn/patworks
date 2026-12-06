@@ -16,8 +16,8 @@ classdef PARAFAC
     %       NumComponents  - number of components R (2); at most the
     %                        smallest mode size (and fewer than samples
     %                        when centring)
-    %       SampleMode     - which dimension of X holds the samples (3)
-    %       Center         - subtract the mean sample (true)
+    %       SampleMode     - which dimension of X holds the samples (1)
+    %       Center         - subtract the mean sample (false)
     %       Initialization - "svd" (default; deterministic) or "random"
     %       Seed           - seed of the random start (2300)
     %       MaxIterations  - ALS iterations (200)
@@ -37,22 +37,23 @@ classdef PARAFAC
     %   RelativeReconstructionError).
     %
     %   Notes:
-    %       SampleMode defaults to 3; the bundled dorrit study has samples in
-    %       mode 1 (pass SampleMode=s.SampleMode).
+    %       SampleMode defaults to 1 (samples first, as in the bundled
+    %       dorrit study); pass SampleMode=3 for the default up to 0.18.
     %       Components are only defined up to scale, sign and order. Here
     %       each non-sample profile has unit length with its largest entry
     %       positive, the scale goes into the scores, and components are
     %       sorted by score size; a profile can still come out mirrored in
     %       two modes.
-    %       Center=true (the default) is not the usual choice for
-    %       fluorescence: centred profiles mix compounds; pass Center=false
-    %       to read the profiles as spectra. No nonnegativity is imposed.
+    %       Center=false (the default) keeps the profiles readable as
+    %       spectra (centred profiles mix compounds); pass Center=true, the
+    %       default up to 0.18, to model deviations from the mean sample.
+    %       No nonnegativity is imposed.
     %       Rayleigh scatter is not trilinear; remove it before fitting.
     %       Guide: docs/MODELS.md (multiway).
     %
     %   Example:
     %       s = patworks.datasets.loadStudy("dorrit");
-    %       model = patworks.multiway.PARAFAC(NumComponents=4, SampleMode=s.SampleMode, Center=false);
+    %       model = patworks.multiway.PARAFAC(NumComponents=4, SampleMode=s.SampleMode);
     %       model = fit(model, s.Tensor);
     %       patworks.plot.multiwayLoadings(model, Mode=2, Axis=s.Axes{2}, AxisLabel="Emission (nm)");
     %
@@ -61,8 +62,8 @@ classdef PARAFAC
 
     properties (SetAccess = private)
         NumComponents = 2
-        SampleMode = 3
-        Center = true
+        SampleMode = 1
+        Center = false
         Initialization = "svd"
         Seed = 2300
         MaxIterations = 200
@@ -87,8 +88,8 @@ classdef PARAFAC
         function obj = PARAFAC(options)
             arguments
                 options.NumComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 2
-                options.SampleMode (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 3
-                options.Center (1,1) {mustBeA(options.Center, 'logical')} = true
+                options.SampleMode (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1
+                options.Center (1,1) {mustBeA(options.Center, 'logical')} = false
                 options.Initialization {mustBeTextScalar, mustBeMember(options.Initialization, ["svd", "random"])} = "svd"
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 200

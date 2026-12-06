@@ -333,7 +333,7 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
                 X = X + reshape(kron(C(:, r), kron(B(:, r), A(:, r))), 6, 5, 12);
             end
             X = X + 0.01*randn(stream, size(X));
-            model = patworks.multiway.PARAFAC(NumComponents=2).fit(X);
+            model = patworks.multiway.PARAFAC(NumComponents=2,SampleMode=3).fit(X);
             h = patworks.plot.multiwayLoadings(model, Mode=2, Axis=300:20:380, ...
                 AxisLabel="Emission (nm)", Visible="off");
             testCase.verifyEqual(h.Data.Loadings, model.Factors{2}.', AbsTol=1e-12);
@@ -347,7 +347,7 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
             testCase.verifyEqual(byDefault.Info.Mode, 1);
             scores = patworks.plot.multiwayLoadings(model, Mode=3, Visible="off");
             testCase.verifyEqual(string(scores.Axes.Title.String), "Scores (mode 3)");
-            tucker = patworks.multiway.Tucker(Ranks=[2 2 2]).fit(X);
+            tucker = patworks.multiway.Tucker(Ranks=[2 2 2],SampleMode=3).fit(X);
             fromTucker = patworks.plot.multiwayLoadings(tucker, Mode=1, Visible="off");
             testCase.verifyEqual(fromTucker.Data.Loadings, tucker.Factors{1}.', AbsTol=1e-12);
             testCase.verifyError(@() patworks.plot.multiwayLoadings(model, Mode=4, Visible="off"), ...

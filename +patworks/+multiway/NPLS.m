@@ -11,7 +11,7 @@ classdef NPLS
     %
     %   Options:
     %       NumComponents - number of LVs (2)
-    %       SampleMode    - which dimension of X holds the samples (3)
+    %       SampleMode    - which dimension of X holds the samples (1)
     %       Center        - centre X and Y on the calibration means (true)
     %       FeatureShape  - [J K]: accept an n-by-(J*K) matrix (or
     %                       SpectralData) whose rows are column-major unfolded
@@ -36,13 +36,13 @@ classdef NPLS
     %   Metadata=M.
     %
     %   Notes:
-    %       Centred but not scaled. SampleMode defaults to 3; dorrit has
-    %       samples in mode 1.
+    %       Centred but not scaled. SampleMode defaults to 1 (samples
+    %       first, as in dorrit); pass SampleMode=3 for the default up to 0.18.
     %       Guide: docs/MODELS.md (multiway).
     %
     %   Example:
     %       s = patworks.datasets.loadStudy("dorrit");    % samples in mode 1
-    %       model = patworks.multiway.NPLS(NumComponents=3, SampleMode=1);
+    %       model = patworks.multiway.NPLS(NumComponents=3);
     %       model = fit(model, s.Tensor(1:17, :, :), s.Responses(1:17, 1));
     %       predicted = predict(model, s.Tensor(18:23, :, :));
     %       disp([s.Responses(18:23, 1), predicted])
@@ -58,7 +58,7 @@ classdef NPLS
 
     properties (SetAccess = private)
         NumComponents = 2
-        SampleMode = 3
+        SampleMode = 1
         Center = true
         Seed = 2300
         FeatureShape = []
@@ -98,7 +98,7 @@ classdef NPLS
         function obj = NPLS(options)
             arguments
                 options.NumComponents (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 2
-                options.SampleMode (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 3
+                options.SampleMode (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1
                 options.Center (1,1) {mustBeA(options.Center, 'logical')} = true
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
                 options.FeatureShape {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = []

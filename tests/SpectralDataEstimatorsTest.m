@@ -269,7 +269,7 @@ function [actual, expected] = runCase(name)
                 template.fitTransform(X, StandardDeviations=S), db.Scores, db.WeightedResiduals};
         case "NPLS"
             d = regressionData(); X = d.X; y = d.Y;
-            template = patworks.multiway.NPLS(NumComponents=2, FeatureShape=[2 4]);
+            template = patworks.multiway.NPLS(NumComponents=2, FeatureShape=[2 4],SampleMode=3);
             a = template.fit(d); b = template.fit(X, y);
             actual = {a.predict(d), a.transform(d), template.fitTransform(d), a.score(d), ...
                 a.diagnostics(d).Residuals};

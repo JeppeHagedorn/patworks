@@ -47,9 +47,9 @@ function result=demoMultiwayModels(options)
         "Read recovery and held-out reconstruction before examining supervised and uncertainty-weighted models.");
     % @demo 2
     cp=patworks.multiway.PARAFAC(NumComponents=2,Center=false, ...
-        MaxIterations=300,Tolerance=1e-9).fit(X);
+        MaxIterations=300,Tolerance=1e-9,SampleMode=3).fit(X);
     tucker=patworks.multiway.Tucker(Ranks=[2 2 2],Center=false, ...
-        Algorithm="hooi",MaxIterations=100,Tolerance=1e-9).fit(X);
+        Algorithm="hooi",MaxIterations=100,Tolerance=1e-9,SampleMode=3).fit(X);
     cpTest=cp.reconstruct(Xtest); tuckerTest=tucker.reconstruct(Xtest);
     cpError=sqrt(squeeze(mean((cpTest-testClean).^2,[1 2])));
     tuckerError=sqrt(squeeze(mean((tuckerTest-testClean).^2,[1 2])));
@@ -88,7 +88,7 @@ end
 function [figures,metrics]=nativePredictionDemo(X,Xtest,C,Ctest,visible)
     y=[2*C(:,1)-.4*C(:,2)+3,C(:,1)+C(:,2)-2];
     expected=[2*Ctest(:,1)-.4*Ctest(:,2)+3,Ctest(:,1)+Ctest(:,2)-2];
-    npls=patworks.multiway.NPLS(NumComponents=2,Center=true).fit(X,y);
+    npls=patworks.multiway.NPLS(NumComponents=2,Center=true,SampleMode=3).fit(X,y);
     prediction=npls.predict(Xtest);
     rows=(1:14).';
     matrix=sin(rows*(1:5)/13)+cos(rows*(1:5)/7)+.01*cos(rows.^2*(1:5));

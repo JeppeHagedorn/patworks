@@ -27,8 +27,8 @@ in that choice.
 | Outlying spectra and responses | Robust PLS (RSIMPLS), robust PCA (ROBPCA) | `regression.RobustPLS(NumComponents=3)`, `decomposition.RobustPCA` |
 | Two preprocessings carry different information | SPORT | `regression.SPORT({[], preprocessing.SNV()}, Components=[2 2])` |
 | Blocks of variables need different preprocessing | ColumnTransformer, FeatureUnion | `compose.ColumnTransformer({...})` |
-| Three-way data (EEM, batch × time × variable): regression | N-PLS | `multiway.NPLS(NumComponents=2, SampleMode=3)` |
-| Three-way data: decomposition | PARAFAC, Tucker, unfolded PCA | `multiway.PARAFAC(NumComponents=2, SampleMode=3)` |
+| Three-way data (EEM, batch × time × variable): regression | N-PLS | `multiway.NPLS(NumComponents=2)` |
+| Three-way data: decomposition | PARAFAC, Tucker, unfolded PCA | `multiway.PARAFAC(NumComponents=2)` |
 | Known measurement uncertainty per entry | MLPCA | `multiway.MLPCA(NumComponents=2)` |
 | Assign a class | PLS-DA | `classification.PLSDA(NumComponents=3)` |
 | Accept or reject membership of each class separately | SIMCA | `classification.SIMCA(NumComponents=2)` |
@@ -323,7 +323,8 @@ every fold. For several instruments measured on the same samples see also
 
 Use these when each sample is a matrix, for example an excitation–emission
 landscape or a batch's variable trajectories. `SampleMode` names the sample
-dimension of the tensor; every other dimension must keep its length at
+dimension of the tensor (default 1, samples first, as in the bundled dorrit
+study; it was 3 up to 0.18); every other dimension must keep its length at
 prediction. Fit them inside the training partition.
 
 ```matlab
@@ -337,7 +338,7 @@ patworks.plot.multiwayLoadings(model, Mode=modes(1), Axis=s.Axes{modes(1)}, ...
 | Model | Use it for | Notes |
 | --- | --- | --- |
 | `multiway.PARAFAC` | Trilinear decomposition (e.g. fluorophores in EEM) | One rank-one term per component; ranks up to the smallest mode |
-| `multiway.Tucker` | Decomposition with a full interaction core | `Ranks=[2 3 2]`, one rank per mode; `Algorithm="hosvd"` or `"hooi"` |
+| `multiway.Tucker` | Decomposition with a full interaction core | `Ranks=[2 3 2]`, one rank per mode (required: `fit` errors without it); `Algorithm="hosvd"` or `"hooi"` |
 | `multiway.NPLS` | Regression from tensors | Separate weight vector per mode; several responses |
 | `multiway.MultiwayPCA` | Unfolded (batch-wise) PCA | Ordinary PCA on the unfolded matrix, with Q and T² |
 | `multiway.MLPCA` | PCA weighted by known entrywise uncertainties | Matrix model; no centring |
@@ -552,8 +553,10 @@ concentration steps each, and for more than 1500 rows a 1500-row first stage
 consistency factor is applied. Results are not bitwise comparable with other
 implementations.
 
-**PARAFAC.** Alternating least squares on the centred tensor (`Center=true`
-learns one mean per non-sample coordinate). Non-sample factor columns are
+**PARAFAC.** Alternating least squares on the tensor as measured
+(`Center=false`, default, so the profiles read as spectra); `Center=true`, the
+default up to 0.18, first subtracts one mean per non-sample coordinate.
+Tucker, N-PLS and MultiwayPCA centre by default. Non-sample factor columns are
 normalized and the scale goes into the scores; signs and order of components
 are not identified, so compare reconstructions or aligned factors.
 `Initialization="svd"` (default, deterministic) or `"random"` with `Seed`.

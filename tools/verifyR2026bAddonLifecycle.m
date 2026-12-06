@@ -189,7 +189,7 @@ function metrics=nativeSmoke(payload,runRoot)
     tensor=pattern.*reshape(t,1,1,[])+.7;
     future=pattern.*reshape(query,1,1,[])+.7;
     expected=[2*query+3,-.4*query+7];
-    fitted=patworks.multiway.NPLS(NumComponents=1,FeatureShape=[4 3]).fit(tensor,[2*t+3,-.4*t+7]);
+    fitted=patworks.multiway.NPLS(NumComponents=1,FeatureShape=[4 3],SampleMode=3).fit(tensor,[2*t+3,-.4*t+7]);
     prediction=fitted.predict(future);errorNPLS=max(abs(prediction-expected),[],'all');
     one=fitted.predict(future(:,:,1));
     file=fullfile(runRoot,'native_model_roundtrip.mat');save(file,'fitted');loaded=load(file,'fitted');

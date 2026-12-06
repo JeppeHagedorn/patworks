@@ -11,10 +11,11 @@ classdef Tucker
     %   MultiwayPCA for a plain unfolded PCA.
     %
     %   Options:
-    %       Ranks         - one rank per mode, e.g. [3 3 3] (required); the
-    %                       sample-mode rank must be below the number of
-    %                       samples when centring
-    %       SampleMode    - which dimension of X holds the samples (3)
+    %       Ranks         - one rank per mode, e.g. [3 3 3] (required; no
+    %                       default, fit errors without it); the sample-mode
+    %                       rank must be below the number of samples when
+    %                       centring
+    %       SampleMode    - which dimension of X holds the samples (1)
     %       Center        - subtract the mean sample (true)
     %       Algorithm     - "hosvd" (default; truncated SVD of each
     %                       unfolding, no iteration) or "hooi" (iterative
@@ -36,7 +37,8 @@ classdef Tucker
     %   Notes:
     %       The bases are unique only up to rotation within each mode: read
     %       the subspace, not single columns, as spectra.
-    %       SampleMode defaults to 3; dorrit has samples in mode 1.
+    %       SampleMode defaults to 1 (samples first, as in dorrit); pass
+    %       SampleMode=3 for the default up to 0.18.
     %       Guide: docs/MODELS.md (multiway).
     %
     %   Example:
@@ -50,7 +52,7 @@ classdef Tucker
 
     properties (SetAccess = private)
         Ranks = []
-        SampleMode = 3
+        SampleMode = 1
         Center = true
         Algorithm = "hosvd"
         MaxIterations = 100
@@ -76,7 +78,7 @@ classdef Tucker
         function obj = Tucker(options)
             arguments
                 options.Ranks {mustBeNumeric, mustBeReal, mustBeFinite, mustBeVector, mustBeInteger, mustBePositive} = []
-                options.SampleMode (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 3
+                options.SampleMode (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1
                 options.Center (1,1) {mustBeA(options.Center, 'logical')} = true
                 options.Algorithm {mustBeTextScalar, mustBeMember(options.Algorithm, ["hosvd", "hooi"])} = "hosvd"
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 100
@@ -92,6 +94,11 @@ classdef Tucker
 
         function obj = fit(obj, X)
             %FIT - Learn mode subspaces and their interaction core
+            if isempty(obj.Ranks)
+                error('patworks:multiway:Ranks', ...
+                    ['Tucker needs Ranks, one retained rank per mode of X, ' ...
+                    'e.g. patworks.multiway.Tucker(Ranks=[2 2 2]) for a three-way array.']);
+            end
             [X, sizes, matrix, average] = patworks.multiway.internal.TensorOps.fitData( ...
                 X, obj.SampleMode, obj.Center);
             count = numel(sizes);
