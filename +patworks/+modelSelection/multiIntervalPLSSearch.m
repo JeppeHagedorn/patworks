@@ -519,6 +519,23 @@ function [search, state] = runPathStage(state, env, candidates, components, refi
         if isfield(baseOpts, 'PrecomputedPrepFits')
             baseOpts.PrecomputedPrepFits = 0;
         end
+        % Fold Gram matrices (batched PLS1 engine B) are built once and
+        % reused by every stage's interval subsets.
+        modelArgs = namedargs2cell(opts.ModelOptions);
+        try
+            prototype = patworks.regression.PLS(modelArgs{:});
+        catch
+            prototype = [];   % componentPathSearch reports invalid ModelOptions
+        end
+        if ~isempty(prototype) && patworks.regression.internal.fastPLS1Template( ...
+                prototype, env.X, env.Y).Eligible
+            precomputed = [];
+            if isfield(pathOpts, 'PrecomputedFolds')
+                precomputed = pathOpts.PrecomputedFolds;
+            end
+            baseOpts.FoldGrams = patworks.modelSelection.internal.intervalFoldGrams( ...
+                env.X, env.Y, resolvedSplits, precomputed);
+        end
         state.BasePathOpts = baseOpts;
         state.FoldCacheReady = true;
     else

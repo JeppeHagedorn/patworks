@@ -7,6 +7,11 @@ classdef ParallelPathSearchTest < matlab.unittest.TestCase
         function addProject(testCase)
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
                 fileparts(fileparts(mfilename('fullpath')))));
+            % These tests compare serial and parfor scheduling of the exact
+            % per-fold fits; the batched PLS1 engine (always serial) is
+            % compared with the exact path in FastPLS1IntegrationTest.
+            scope = patworks.internal.fastPLS1("off");
+            testCase.addTeardown(@() delete(scope));
         end
     end
     methods (Test)

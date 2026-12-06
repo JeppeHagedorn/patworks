@@ -116,8 +116,52 @@ function result = componentPathSearch(prefixFactory, candidates, components, X, 
         taskCount = foldCount;
     end
     workEst = double(numel(X)) * groupCount * foldCount * min(max(components), min(size(X)));
-    execution = patworks.internal.parallelPlan( ...
-        taskCount, NJobs=options.NJobs, WorkEstimate=workEst, TaskName=taskName);
+
+    % Batched PLS1 engines (docs/PERFORMANCE.md): fold Gram matrices for
+    % interval candidates, a weight-matrix solve over all folds otherwise.
+    batched = ~classification && fastIKPLS && ...
+        patworks.regression.internal.fastPLS1Template(prototype, X, y).Eligible;
+    foldGrams = {};
+    probes = {};
+    probeEligible = false(groupCount, 1);
+    if batched
+        if isfield(options, 'FoldGrams') && ~isempty(options.FoldGrams)
+            foldGrams = options.FoldGrams;
+        elseif featureSliceOnly || ~isempty(precomputedFolds)
+            foldGrams = patworks.modelSelection.internal.intervalFoldGrams( ...
+                X, y, splits, precomputedFolds);
+        end
+        if featureSliceOnly || ~isempty(precomputedFolds)
+            probeEligible(:) = featureSliceOnly || ~all(cellfun(@isempty, foldGrams));
+        elseif ~isempty(seedOption(options))
+            % Build each candidate's prefix once, under fold 1's seeded
+            % stream, to see whether it is row-wise stateless. Fold 1 reuses
+            % the probe and the stream state after it, so the factory is
+            % called as often as before and every random draw is the same.
+            probes = cell(groupCount, 1);
+            for g = 1:groupCount
+                probes{g} = probePrefix(prefixFactory, candidates(g), seedOption(options));
+                probeEligible(g) = probes{g}.OK && ...
+                    patworks.modelSelection.internal.isStatelessPrefix(probes{g}.Prefix);
+            end
+        end
+    end
+    if batched && all(probeEligible)
+        % The batched engine is BLAS-threaded on the client: never a parfor.
+        execution = patworks.internal.parallelPlan( ...
+            taskCount, NJobs=1, WorkEstimate=workEst, TaskName=taskName);
+        execution.NJobsRequested = options.NJobs;
+        execution.Reason = "batched-pls1";
+    else
+        execution = patworks.internal.parallelPlan( ...
+            taskCount, NJobs=options.NJobs, WorkEstimate=workEst, TaskName=taskName);
+    end
+    batched = batched && execution.Method == "serial";
+    fullMeta = struct();
+    if batched
+        fullMeta = patworks.modelSelection.internal.sliceMetadata( ...
+            options.Metadata, options.SampleMetadata, (1:n).', sampleNames);
+    end
 
     plsSpec = struct();
     if fastIKPLS
@@ -131,20 +175,22 @@ function result = componentPathSearch(prefixFactory, candidates, components, X, 
         'PrecomputedFolds', precomputedFolds, 'FeatureSliceOnly', featureSliceOnly, ...
         'ValidatePrefix', @patworks.modelSelection.internal.validatePrefix, ...
         'NewModel', newModel, 'PredictPath', predictPath, 'ScorePrediction', @scorePrediction, ...
-        'Seed', seedOption(options), 'FoldOffset', 0);
+        'Seed', seedOption(options), 'FoldOffset', 0, ...
+        'Batched', batched, 'FoldGrams', {foldGrams}, 'FullMeta', fullMeta, ...
+        'ProbedPrefix', [], 'HasProbe', false);
 
     runGroup = @(idx) patworks.modelSelection.internal.componentPathTask( ...
-        prefixFactory, candidates(idx), components, X, y, splits, config);
+        prefixFactory, candidates(idx), components, X, y, splits, withProbe(config, probes, idx));
     if execution.Method == "parallel"
         shared = patworks.internal.poolConstant( ...
             struct('X', X, 'Y', {y}, 'Splits', splits, 'Config', config, ...
-            'Candidates', candidates, 'Components', components), execution);
+            'Candidates', candidates, 'Components', components, 'Probes', {probes}), execution);
         taskOrder = [];
         if foldTasks
             taskFcn = @(idx) patworks.modelSelection.internal.componentPathTask( ...
                 prefixFactory, shared.Value.Candidates(1), shared.Value.Components, ...
                 shared.Value.X, shared.Value.Y, shared.Value.Splits(idx), ...
-                singleFoldConfig(shared.Value.Config, idx));
+                singleFoldConfig(withProbe(shared.Value.Config, shared.Value.Probes, 1), idx));
         else
             if isempty(precomputedFolds) && ~featureSliceOnly
                 taskOrder = patworks.internal.candidateTaskOrder( ...
@@ -152,7 +198,8 @@ function result = componentPathSearch(prefixFactory, candidates, components, X, 
             end
             taskFcn = @(idx) patworks.modelSelection.internal.componentPathTask( ...
                 prefixFactory, shared.Value.Candidates(idx), shared.Value.Components, ...
-                shared.Value.X, shared.Value.Y, shared.Value.Splits, shared.Value.Config);
+                shared.Value.X, shared.Value.Y, shared.Value.Splits, ...
+                withProbe(shared.Value.Config, shared.Value.Probes, idx));
         end
         taskStarted = tic;
         taskOutputs = patworks.internal.executeTasks(taskFcn, execution, taskOrder);
@@ -322,6 +369,10 @@ end
 function cfg = singleFoldConfig(config, foldIndex)
     cfg = config;
     cfg.FoldOffset = foldIndex - 1;
+    if foldIndex > 1
+        cfg.HasProbe = false;   % the probe stands in for fold 1's factory call only
+        cfg.ProbedPrefix = [];
+    end
     cfg.TrainMeta = config.TrainMeta(foldIndex);
     cfg.TestMeta = config.TestMeta(foldIndex);
     if ~isempty(config.PrecomputedFolds)
@@ -420,4 +471,33 @@ function output = mergeFoldTasks(tasks)
         output.FoldScores(successful, fold) = task.FoldScores(successful, 1);
         output.Predictions(successful, fold) = task.Predictions(successful, 1);
     end
+end
+
+function cfg = withProbe(config, probes, index)
+    % Hand a candidate's probed prefix to its task (used as fold 1's prefix).
+    cfg = config;
+    if ~isempty(probes) && probes{index}.OK
+        cfg.ProbedPrefix = probes{index};
+        cfg.HasProbe = true;
+    end
+end
+
+function probe = probePrefix(factory, candidate, seed)
+    % FACTORY(CANDIDATE) under the stream fold 1 starts from (Seed), keeping
+    % the prefix and the stream state after the call; a factory error is
+    % left for the task to raise (and record) as before.
+    caller = RandStream.getGlobalStream();
+    callerState = caller.State;
+    restore = onCleanup(@() restoreCallerStream(caller, callerState));
+    stream = RandStream('mt19937ar', 'Seed', mod(double(seed), 4294967296));
+    RandStream.setGlobalStream(stream);
+    probe = struct('OK', false, 'Prefix', [], 'State', []);
+    try
+        probe.Prefix = factory(candidate);
+        probe.OK = true;
+    catch
+        probe.Prefix = [];
+    end
+    probe.State = stream.State;
+    clear restore
 end

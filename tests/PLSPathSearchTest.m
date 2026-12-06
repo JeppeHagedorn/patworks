@@ -42,8 +42,15 @@ classdef PLSPathSearchTest < matlab.unittest.TestCase
             testCase.verifyEqual(fast.Results.PreprocessingCandidate,[1;1;1;2;2;2]);
             testCase.verifyEqual(fast.Results.NumComponents,[1;2;3;1;2;3]);
             testCase.verifyEqual(fast.Work.PLSFitCalls,7);
+            % The batched PLS1 engine (one response, double, IKPLS 1) applies
+            % the row-wise SNV prefix once instead of once per fold.
+            prefixFits = 3;
+            if modelCase.Targets==1 && modelCase.DType=="double" && modelCase.Algorithm==1 && ...
+                    patworks.internal.fastPLS1()
+                prefixFits = 1;
+            end
             testCase.verifyEqual(fast.Work.PreprocessingFitCalls, ...
-                3+double(fast.BestPreprocessingIndex==2));
+                prefixFits+double(fast.BestPreprocessingIndex==2));
         end
 
         function defaultsArePooledRmsecvWithUnscaledPLS(testCase)

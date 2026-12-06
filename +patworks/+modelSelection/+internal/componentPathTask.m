@@ -28,19 +28,46 @@ function output = componentPathTask(factory, candidate, components, X, y, splits
         restoreCaller = onCleanup(@() restoreStream(callerStream, callerState)); %#ok<NASGU>
     end
 
+    % Batched PLS1 (docs/PERFORMANCE.md): every fold's path from one solve;
+    % a fold the engine flags (rank, stability limit) takes the code below.
+    batched = isfield(config, 'Batched') && config.Batched;
+    hasProbe = isfield(config, 'HasProbe') && config.HasProbe;
+    fast = struct('Paths', {cell(1, f)}, 'Source', [], 'SourceKind', "", 'PrefixCalls', 0);
+    if batched
+        fast = batchedFoldPaths(candidate, components, X, y, splits, config, hasProbe);
+        work.PreprocessingFitCalls = work.PreprocessingFitCalls + fast.PrefixCalls;
+    end
+
     for fold = 1:f
         if ~any(active)
             break
         end
         if seeded
-            RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', ...
-                mod(double(config.Seed) + foldOffset + fold - 1, 4294967296)));
+            stream = RandStream('mt19937ar', 'Seed', ...
+                mod(double(config.Seed) + foldOffset + fold - 1, 4294967296));
+            if hasProbe && fold == 1 && fast.SourceKind == ""
+                stream.State = config.ProbedPrefix.State;   % after the probe's factory call
+            end
+            RandStream.setGlobalStream(stream);
         end
         training = splits(fold).TrainIndices;
         test = splits(fold).TestIndices;
         nTest = numel(test);
+        fastPath = fast.Paths{fold};
         try
-            if sliceOnly
+            if fast.SourceKind == "matrix"
+                trainX = [];
+                testX = fast.Source(test, :);
+                trainSize = [numel(training), size(fast.Source, 2)];
+                if sliceOnly
+                    work.PreprocessingFitCalls = work.PreprocessingFitCalls + 1;
+                end
+            elseif fast.SourceKind == "cache"
+                cached = config.PrecomputedFolds(candidate.PreprocessingIndex, fold);
+                trainX = [];
+                testX = cached.TestX(:, candidate.Features);
+                trainSize = [size(cached.TrainX, 1), numel(candidate.Features)];
+            elseif sliceOnly
                 trainX = X(training, candidate.Features);
                 testX = X(test, candidate.Features);
                 work.PreprocessingFitCalls = work.PreprocessingFitCalls + 1;
@@ -52,7 +79,11 @@ function output = componentPathTask(factory, candidate, components, X, y, splits
                 trainX = cached.TrainX(:, candidate.Features);
                 testX = cached.TestX(:, candidate.Features);
             else
-                prefix = factory(candidate);
+                if hasProbe && fold == 1
+                    prefix = config.ProbedPrefix.Prefix;
+                else
+                    prefix = factory(candidate);
+                end
                 config.ValidatePrefix(prefix);
                 trainX = X(training, :);
                 testX = X(test, :);
@@ -64,7 +95,10 @@ function output = componentPathTask(factory, candidate, components, X, y, splits
                 end
             end
 
-            feasible = components <= min(size(trainX));
+            if fast.SourceKind == ""
+                trainSize = size(trainX);
+            end
+            feasible = components <= min(trainSize);
             for component = find(active & ~feasible(:)).'
                 fail(component, MException('patworks:regression:TooManyComponents', ...
                     'NumComponents must not exceed min(samples,features) in every training split.'));
@@ -75,10 +109,23 @@ function output = componentPathTask(factory, candidate, components, X, y, splits
             end
 
             maxComp = max(components(requested));
+            useBatched = ~isempty(fastPath) && ~fastPath.Doubtful && ...
+                fastPath.Stable >= maxComp && size(fastPath.Path, 1) >= maxComp;
+            if fast.SourceKind ~= "" && ~useBatched
+                % exact fold fit on the same (already transformed) rows
+                if fast.SourceKind == "matrix"
+                    trainX = fast.Source(training, :);
+                else
+                    trainX = cached.TrainX(:, candidate.Features);
+                end
+            end
             canFastIKPLS = config.FastIKPLS && size(trainX, 1) >= 2 && ~isempty(testX) && ...
                 isnumeric(trainX) && isreal(trainX) && ismatrix(trainX) && all(isfinite(trainX(:))) && ...
                 isnumeric(testX) && isreal(testX) && ismatrix(testX) && all(isfinite(testX(:)));
-            if canFastIKPLS
+            if useBatched
+                work.PLSFitCalls = work.PLSFitCalls + 1;
+                path = fastPath.Path(1:maxComp, :, :);
+            elseif canFastIKPLS
                 work.PLSFitCalls = work.PLSFitCalls + 1;
                 state = patworks.regression.internal.fitIKPLS( ...
                     trainX, y(training, :), maxComp, config.PLSSpec.Scale, ...
@@ -184,6 +231,111 @@ function output = componentPathTask(factory, candidate, components, X, y, splits
         identifiers(component) = string(problem.identifier);
         messages(component) = string(problem.message);
     end
+end
+
+function fast = batchedFoldPaths(candidate, components, X, y, splits, config, hasProbe)
+    % Out-of-fold prediction paths (A-by-nTest) of every fold from one
+    % batched PLS1 solve: engine B (fold Gram matrices) for interval
+    % candidates, engine A (weight matrix over the folds) for the
+    % full-spectrum or row-wise stateless prefix. Returns no paths (and the
+    % task runs as before) when the prefix is not stateless or fails.
+    f = numel(splits);
+    fast = struct('Paths', {cell(1, f)}, 'Source', [], 'SourceKind', "", 'PrefixCalls', 0);
+    scale = config.PLSSpec.Scale;
+    trainCounts = arrayfun(@(s) numel(s.TrainIndices), splits);
+    gram = [];
+    if ~isempty(config.FoldGrams)
+        if config.FeatureSliceOnly
+            gram = config.FoldGrams{1};
+        else
+            gram = config.FoldGrams{candidate.PreprocessingIndex};
+        end
+    end
+
+    if ~isempty(gram)
+        J = candidate.Features;
+        A = deepestFeasible(components, numel(J), trainCounts);
+        if A < 1
+            return
+        end
+        [B, b0, info] = gram.solve(J, A, scale);
+        if config.FeatureSliceOnly
+            fast.SourceKind = "matrix";
+            fast.Source = X(:, J);
+        else
+            fast.SourceKind = "cache";
+        end
+        for fold = 1:f
+            if fast.SourceKind == "matrix"
+                testX = fast.Source(splits(fold).TestIndices, :);
+            else
+                cached = config.PrecomputedFolds(candidate.PreprocessingIndex, fold);
+                testX = cached.TestX(:, J);
+            end
+            coefficients = reshape(B(:, 1, fold, :), numel(J), A);
+            predictions = testX * coefficients + reshape(b0(1, fold, :), 1, A);
+            fast.Paths{fold} = struct('Path', predictions.', ...
+                'Stable', info.Stable(1, fold), 'Doubtful', info.Doubtful(1, fold));
+        end
+        return
+    end
+    if ~isempty(config.PrecomputedFolds)
+        return   % per-fold preprocessing without Gram matrices: exact path
+    end
+
+    if config.FeatureSliceOnly
+        Xp = X(:, candidate.Features);
+    else
+        % Only a probed prefix (built once by componentPathSearch) is used,
+        % so the factory is not called more often than before.
+        if ~hasProbe || ~patworks.modelSelection.internal.isStatelessPrefix(config.ProbedPrefix.Prefix)
+            return
+        end
+        prefix = config.ProbedPrefix.Prefix;
+        Xp = X;
+        if ~isempty(prefix)
+            try
+                config.ValidatePrefix(prefix);
+                [Xp, ~] = prefix.fitTransform(X, y, Metadata=config.FullMeta);
+                Xp = double(Xp);
+            catch
+                return   % the fold loop raises (or records) it as before
+            end
+            if ~all(isfinite(Xp), 'all')
+                return
+            end
+            fast.PrefixCalls = 1;
+        end
+    end
+    A = deepestFeasible(components, size(Xp, 2), trainCounts);
+    if A < 1
+        return
+    end
+    fast.SourceKind = "matrix";
+    fast.Source = Xp;
+    n = size(Xp, 1);
+    chunk = 128;
+    for first = 1:chunk:f
+        folds = first:min(first + chunk - 1, f);
+        Wt = zeros(n, numel(folds));
+        for j = 1:numel(folds)
+            Wt(:, j) = accumarray(splits(folds(j)).TrainIndices(:), 1, [n, 1]);
+        end
+        out = patworks.regression.internal.resamplePLS1(Xp, y, A, Wt, struct( ...
+            'Scale', scale, 'Coefficients', false, 'PredictRows', true, 'ChunkSize', chunk));
+        for j = 1:numel(folds)
+            test = splits(folds(j)).TestIndices;
+            fast.Paths{folds(j)} = struct('Path', reshape(out.Pred(test, j, :), numel(test), A).', ...
+                'Stable', out.Stable(j), 'Doubtful', out.Doubtful(j));
+        end
+    end
+end
+
+function A = deepestFeasible(components, width, trainCounts)
+    % Largest requested count that every fold can fit (others fail in the
+    % fold loop as before); 0 when there is none.
+    feasible = components(components <= min(width, min(trainCounts)));
+    A = max([feasible(:); 0]);
 end
 
 function restoreStream(stream, state)
