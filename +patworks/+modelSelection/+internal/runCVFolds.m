@@ -279,7 +279,7 @@ end
 function requireIndependentAugmentation(value)
     if ~hasIndependentAugmentation(value)
         error('patworks:modelSelection:UnseededParallelEstimator', ...
-            ['Parallel cross-validation augmenters require integer RandomState ' ...
+            ['Parallel cross-validation augmenters require integer Seed ' ...
              'seeds. Use NJobs=1 for shared or default native streams.']);
     end
 end
@@ -290,7 +290,7 @@ function independent = hasIndependentAugmentation(value)
         return
     end
     if isa(value, 'patworks.augmentation.Augmenter')
-        seed = value.RandomState;
+        seed = value.Seed;
         independent = isnumeric(seed) && isreal(seed) && isscalar(seed) && ...
             isfinite(seed) && seed >= 0 && seed <= 4294967295 && fix(seed) == seed;
     elseif isa(value, 'patworks.Pipeline')

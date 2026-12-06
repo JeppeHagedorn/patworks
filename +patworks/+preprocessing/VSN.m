@@ -16,7 +16,7 @@ classdef VSN < patworks.Transformer
     %                       (default "auto": several candidates, best kept)
     %       NumCouples    - spectrum pairs drawn (default "auto" = 200*log10(n))
     %       NumIterations - random trials per pair (default "auto" = 100*log10(p))
-    %       RandomState   - seed (default 2300); fits are reproducible
+    %       Seed          - seed (default 2300); fits are reproducible
     %       NJobs         - workers: "auto" (default; a thread pool only if
     %                       Parallel Computing Toolbox is installed), a count,
     %                       or 1 = serial; results do not depend on it
@@ -36,6 +36,7 @@ classdef VSN < patworks.Transformer
     %       The weights are learned from the calibration spectra; fit VSN
     %       inside the training folds (Pipeline). Fitting takes longer than
     %       SNV; reduce NumCouples and NumIterations for quick trials.
+    %       RandomState= (option and property) is a deprecated alias of Seed.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -50,7 +51,7 @@ classdef VSN < patworks.Transformer
         Tolerance = "auto"
         NumCouples = "auto"
         NumIterations = "auto"
-        RandomState = 2300
+        Seed = 2300
         NJobs = "auto"
         BatchSize = 64
         MaxMemoryMB = 128
@@ -76,17 +77,19 @@ classdef VSN < patworks.Transformer
                 options.Tolerance = "auto"
                 options.NumCouples = "auto"
                 options.NumIterations = "auto"
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)} = 2300
+                options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
+                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
                 options.BatchSize (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 64
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 128
                 options.ZeroScale {mustBeTextScalar, mustBeMember(options.ZeroScale, ["error", "zero"])} = "error"
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.preprocessing.VSN", 2300);
             obj.NumParameters = validatedSetting(options.NumParameters, "NumParameters", true);
             obj.Tolerance = validatedSetting(options.Tolerance, "Tolerance", false);
             obj.NumCouples = validatedSetting(options.NumCouples, "NumCouples", true);
             obj.NumIterations = validatedSetting(options.NumIterations, "NumIterations", true);
-            obj.RandomState = options.RandomState;
+            obj.Seed = options.Seed;
             obj.NJobs = options.NJobs;
             obj.BatchSize = options.BatchSize;
             obj.MaxMemoryMB = options.MaxMemoryMB;
@@ -118,7 +121,7 @@ classdef VSN < patworks.Transformer
             settings.Tolerance = obj.Tolerance;
             settings.NumCouples = obj.NumCouples;
             settings.NumIterations = obj.NumIterations;
-            settings.RandomState = obj.RandomState;
+            settings.Seed = obj.Seed;
             settings.NJobs = obj.NJobs;
             settings.BatchSize = obj.BatchSize;
             settings.MaxMemoryMB = obj.MaxMemoryMB;
@@ -142,6 +145,16 @@ classdef VSN < patworks.Transformer
                      'baseline removal. Use ZeroScale="zero" to map them to zeros.'], ...
                     nnz(d.Action == "reject"));
             end
+        end
+    end
+
+    properties (Dependent, Hidden)
+        RandomState % deprecated: use Seed
+    end
+
+    methods
+        function value = get.RandomState(obj)
+            value = obj.Seed;
         end
     end
 end

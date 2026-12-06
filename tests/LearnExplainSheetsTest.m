@@ -50,7 +50,7 @@ classdef LearnExplainSheetsTest < matlab.unittest.TestCase
         function embeddingSheetStatesTheCaveats(testCase)
             contents = fileread(sheetFile("exploringWithEmbeddings"));
             testCase.verifyTrue(contains(contents, 'transductive'));
-            testCase.verifyTrue(contains(contents, 'RandomState='));
+            testCase.verifyTrue(contains(contents, 'Seed='));
             testCase.verifyTrue(contains(contents, 'do not preserve how far apart groups are'));
             testCase.verifyTrue(contains(contents, 'NJobs=1'));
         end

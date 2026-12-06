@@ -189,7 +189,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
         function exponentialNoiseIsZeroMean(testCase)
             X = zeros(200, 500);
             noisy = fitTransform(patworks.augmentation.AddNoise(Distribution="exponential", ...
-                Scale=0.3, RandomState=8), X);
+                Scale=0.3, Seed=8), X);
             testCase.verifyEqual(mean(noisy, 'all'), 0, AbsTol=5*0.3/sqrt(numel(X)));
             testCase.verifyEqual(std(noisy, 0, 'all'), 0.3, RelTol=0.02);
             testCase.verifyGreaterThanOrEqual(min(noisy, [], 'all'), -0.3);

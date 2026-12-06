@@ -122,7 +122,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
                     Order=2, Interferences=interferent, Weights=w)
                 patworks.preprocessing.VSN( ...
                     NumParameters=2, Tolerance=0.05, NumCouples=20, ...
-                    NumIterations=15, RandomState=2300, NJobs=1)
+                    NumIterations=15, Seed=2300, NJobs=1)
             };
             for k = 1:numel(scatterSteps)
                 CoreRefactorParityTest.verifyTransformerContract( ...
@@ -280,7 +280,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             fitCov = patworks.decomposition.PCA( ...
                 NumComponents=4, Solver="covariance_eigh").fit(X);
             fitRand = patworks.decomposition.PCA( ...
-                NumComponents=4, Solver="randomized", RandomState=42).fit(X);
+                NumComponents=4, Solver="randomized", Seed=42).fit(X);
             testCase.verifyFalse(pcaFull.IsFitted);
             CoreRefactorParityTest.assertClose(testCase, Tfull, ...
                 fitFull.transform(X), CoreRefactorParityTest.RelTol);
@@ -345,7 +345,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
 
             % RobustPCA & OSC
             rpca = patworks.decomposition.RobustPCA( ...
-                NumComponents=2, NumTrials=40, RandomState=7);
+                NumComponents=2, NumTrials=40, Seed=7);
             [Trp, rpcaFit] = rpca.fitTransform(X);
             testCase.verifyFalse(rpca.IsFitted);
             CoreRefactorParityTest.assertClose(testCase, Trp, ...
@@ -365,7 +365,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             % TSNE (transductive) & UMAP (inductive out-of-sample transform)
             tsneProto = patworks.decomposition.TSNE( ...
                 NumComponents=2, Perplexity=8, MaxIterations=120, ...
-                ExaggerationIterations=40, RandomState=11, NJobs=1);
+                ExaggerationIterations=40, Seed=11, NJobs=1);
             [Ytsne, tsneFit] = tsneProto.fitTransform(X);
             testCase.verifyFalse(tsneProto.IsFitted);
             testCase.verifySize(Ytsne, [size(X, 1), 2]);
@@ -376,7 +376,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
 
             umapProto = patworks.decomposition.UMAP( ...
                 NumComponents=2, NumNeighbors=6, MaxEpochs=50, ...
-                TransformEpochs=25, RandomState=11, NJobs=1);
+                TransformEpochs=25, Seed=11, NJobs=1);
             [Yumap, umapFit] = umapProto.fitTransform(X);
             umapFitB = umapProto.fit(X);
             testCase.verifyFalse(umapProto.IsFitted);
@@ -469,7 +469,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             testCase.verifySize(huberFit.predict(Xtest), [size(Xtest, 1), 1]);
 
             rpls = patworks.regression.RobustPLS( ...
-                NumComponents=2, NumTrials=40, RandomState=5);
+                NumComponents=2, NumTrials=40, Seed=5);
             rplsFit = rpls.fit(X, yOut);
             testCase.verifyFalse(rpls.IsFitted);
             testCase.verifySize(rplsFit.predict(Xtest), [size(Xtest, 1), 1]);

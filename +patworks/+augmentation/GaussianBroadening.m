@@ -13,18 +13,19 @@ classdef GaussianBroadening < patworks.augmentation.Augmenter
     %       Mode        - how the ends are extended: "reflect" (default),
     %                     "constant", "nearest", "mirror" or "wrap"
     %       PadValue    - value used by Mode="constant" (default 0)
-    %       RandomState - integer seed for a reproducible stream (default []: the
+    %       Seed        - integer seed for a reproducible stream (default []: the
     %                     shared stream, see seedGlobalRandomState)
     %
     %   Notes:
     %       A zero width (Sigma=0, or a drawn width of exactly 0) leaves the
     %       spectrum unchanged: the limit of a Gaussian of vanishing width.
     %       Up to 0.18 it raised patworks:augmentation:ZeroGaussianWidth.
+    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       broad = fitTransform(patworks.augmentation.GaussianBroadening(Sigma=5, RandomState=1), cal);
+    %       broad = fitTransform(patworks.augmentation.GaussianBroadening(Sigma=5, Seed=1), cal);
     %       patworks.plot.spectra(broad);
     %
     %   See also IndexShift, FractionalShift, AddNoise, Augmenter
@@ -43,13 +44,15 @@ classdef GaussianBroadening < patworks.augmentation.Augmenter
                 options.Mode {mustBeTextScalar,mustBeMember(options.Mode,["reflect","constant","nearest","mirror","wrap"])} = "reflect"
                 options.PadValue (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0
                 options.Truncate (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 4
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState} = []
+                options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
+                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.GaussianBroadening", []);
             obj.Sigma = double(options.Sigma);
             obj.Mode = string(options.Mode);
             obj.PadValue = double(options.PadValue);
             obj.Truncate = double(options.Truncate);
-            obj.RandomState = options.RandomState;
+            obj.Seed = options.Seed;
         end
     end
 

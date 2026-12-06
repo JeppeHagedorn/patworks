@@ -405,7 +405,7 @@ realistic spectra need many more variables than parameters.
   `VSNBaselineSupport`, `VSNMemoryLimit`.
 - The polynomial uses variable position, not the physical axis: resample an
   irregular axis first if a polynomial in wavelength is intended.
-- One `mrg32k3a` stream seeded by `RandomState` drives the draws (substream 1
+- One `mrg32k3a` stream seeded by `Seed` drives the draws (substream 1
   for pairs, substream *c*+1 for pair *c*); the global random stream is never
   touched. Serial and parallel fits with the same seed give identical weights.
   `NJobs="auto"` uses Parallel Computing Toolbox only for large fits;

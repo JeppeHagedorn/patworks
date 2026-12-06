@@ -3,7 +3,7 @@ function model = fitVariableSorting(X, settings)
     %   MODEL = fitVariableSorting(X, S) learns Variable Sorting for
     %   Normalization weights from calibration spectra X (rows are spectra).
     %   S is a scalar struct with fields NumParameters, Tolerance,
-    %   NumCouples, NumIterations ("auto" or positive numbers), RandomState,
+    %   NumCouples, NumIterations ("auto" or positive numbers), Seed,
     %   NJobs, BatchSize and MaxMemoryMB, already validated by the caller.
     %
     %   Method (Rabatel et al., 2020): random ordered couples (i,j) of
@@ -19,7 +19,7 @@ function model = fitVariableSorting(X, settings)
     %   with the largest sample standard deviation of inlier probabilities
     %   is kept (first candidate on ties).
     %
-    %   Randomness: one mrg32k3a stream seeded with RandomState; substream 1
+    %   Randomness: one mrg32k3a stream seeded with Seed; substream 1
     %   draws the couples and substream c+1 the variable subsets of couple c.
     %   The global stream is never used, so serial and parallel fits agree.
     %
@@ -53,7 +53,7 @@ function model = fitVariableSorting(X, settings)
     numCouples = resolveCount(settings.NumCouples, max(1, round(200 * log10(n))));
     numIterations = resolveCount(settings.NumIterations, max(1, round(100 * log10(p))));
     batchSize = double(settings.BatchSize);
-    seed = double(settings.RandomState);
+    seed = double(settings.Seed);
 
     % Candidate order: NumParameters outer, Tolerance inner.
     [toleranceGrid, orderGrid] = ndgrid(tolerances, orders);

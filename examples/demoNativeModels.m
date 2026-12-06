@@ -162,10 +162,10 @@ function [figures,metrics]=embeddings(stream,options)
     query=[sin(queryT),cos(queryT),.12*queryT,.1*sin(3*queryT)]*basis;
     % @demo 4
     [~,umap]=patworks.decomposition.UMAP(NumNeighbors=8,MaxEpochs=150, ...
-        TransformEpochs=40,RandomState=17,NJobs=options.NJobs).fitTransform(X);
+        TransformEpochs=40,Seed=17,NJobs=options.NJobs).fitTransform(X);
     before=umap.Embedding;queryY=umap.transform(query);
     [~,tsne]=patworks.decomposition.TSNE(Perplexity=8,MaxIterations=300, ...
-        ExaggerationIterations=75,LearningRate=50,RandomState=17,NJobs=options.NJobs).fitTransform(X);
+        ExaggerationIterations=75,LearningRate=50,Seed=17,NJobs=options.NJobs).fitTransform(X);
     % @end
     % Colour both maps by the generated progression t: a smooth colour
     % gradient along the map means the manifold order survived the embedding.

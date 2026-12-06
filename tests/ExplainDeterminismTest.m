@@ -18,7 +18,7 @@ classdef ExplainDeterminismTest < matlab.unittest.TestCase
         function nestedAdvancingAugmentersCannotBecomePredictionGateways(testCase)
             X=cos((1:24).'*(1:4)/7); y=X(:,1)+.4*X(:,3);
             prefix=patworks.Pipeline({patworks.augmentation.AddNoise( ...
-                Scale=.1,RandomState=13),patworks.preprocessing.StandardScaler()});
+                Scale=.1,Seed=13),patworks.preprocessing.StandardScaler()});
             fitted=fit(patworks.Pipeline({prefix, ...
                 patworks.regression.PLS(NumComponents=2)}),X,y);
             before=fitted.Steps{1}.Steps{1}.getRandomState();

@@ -20,7 +20,7 @@ classdef MCR
     %                                  entries are free, others held fixed ([])
     %       InitialSpectra           - K-by-p starting spectra ([] = random)
     %       NumStarts                - random starts; the best fit is kept (1)
-    %       RandomState              - seed of the random starts (0)
+    %       Seed                     - seed of the random starts (0)
     %       MaxIterations            - ALS iterations (200)
     %       Tolerance                - relative change of the fit to stop (1e-8)
     %       NJobs                    - parallel workers over starts ("auto")
@@ -43,6 +43,7 @@ classdef MCR
     %       narrow it. Component order follows the start, not the data.
     %       No centring: X is modelled as measured.
     %       Guide: docs/MODELS.md (mixtures).
+    %       RandomState= (option and property) is a deprecated alias of Seed.
     %
     %   Example:
     %       x = linspace(1000, 1600, 301);
@@ -64,7 +65,7 @@ classdef MCR
         ClosureTotal = 1
         MaxIterations = 200
         Tolerance = 1e-8
-        RandomState = 0
+        Seed = 0
         NumStarts = 1
         NJobs = "auto"
         IsFitted = false
@@ -95,10 +96,12 @@ classdef MCR
                 options.ClosureTotal (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1
                 options.MaxIterations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 200
                 options.Tolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1e-8
-                options.RandomState (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.RandomState,4294967295)} = 0
+                options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 0
+                options.RandomState (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.RandomState,4294967295)}   % deprecated alias of Seed
                 options.NumStarts (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.MCR", 0);
             obj.NumComponents = double(options.NumComponents);
             obj.InitialSpectra = options.InitialSpectra;
             obj.KnownSpectra = options.KnownSpectra;
@@ -108,7 +111,7 @@ classdef MCR
             obj.ClosureTotal = double(options.ClosureTotal);
             obj.MaxIterations = double(options.MaxIterations);
             obj.Tolerance = double(options.Tolerance);
-            obj.RandomState = double(options.RandomState);
+            obj.Seed = double(options.Seed);
             obj.NumStarts = double(options.NumStarts);
             obj.NJobs = options.NJobs;
         end
@@ -238,6 +241,16 @@ classdef MCR
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
         end
     end
+
+    properties (Dependent, Hidden)
+        RandomState % deprecated: use Seed
+    end
+
+    methods
+        function value = get.RandomState(obj)
+            value = obj.Seed;
+        end
+    end
 end
 
 function [tol, limit, total] = solverSettings(obj)
@@ -279,7 +292,7 @@ function mask = expandMask(mask, count)
 end
 
 function result = runStart(obj, X, index, cmask, smask, known, nJobs)
-    stream = RandStream('mt19937ar', 'Seed', mod(double(obj.RandomState) + index - 1, 2^32));
+    stream = RandStream('mt19937ar', 'Seed', mod(double(obj.Seed) + index - 1, 2^32));
     if ~isempty(obj.InitialSpectra) && index == 1
         S = double(obj.InitialSpectra);
     else

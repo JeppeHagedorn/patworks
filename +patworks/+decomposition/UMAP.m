@@ -17,7 +17,7 @@ classdef UMAP < patworks.Transformer
     %       NumComponents      - map dimensions (2)
     %       Standardize        - autoscale variables first (false: centre only)
     %       Initialization     - "spectral" (default) or "random" start
-    %       RandomState        - seed (0); the same seed gives the same map
+    %       Seed               - seed (0); the same seed gives the same map
     %       MaxEpochs          - optimisation epochs for the training map (300)
     %       TransformEpochs    - epochs to place new samples (100)
     %       LearningRate       - step size (1)
@@ -36,9 +36,10 @@ classdef UMAP < patworks.Transformer
     %
     %   Notes:
     %       Cluster sizes and distances between clusters have no meaning;
-    %       another RandomState can move clusters while keeping members
+    %       another Seed can move clusters while keeping members
     %       together. Fit inside each training fold if used in a Pipeline.
     %       Guide: docs/MODELS.md (explore).
+    %       RandomState= (option and property) is a deprecated alias of Seed.
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -61,7 +62,7 @@ classdef UMAP < patworks.Transformer
         RepulsionStrength = 1
         Initialization = "spectral"
         Standardize = false
-        RandomState = 0
+        Seed = 0
         NJobs = "auto"
         BlockSize = 128
         MaxMemoryMB = 512
@@ -97,11 +98,13 @@ classdef UMAP < patworks.Transformer
                 options.RepulsionStrength (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1
                 options.Initialization {mustBeTextScalar, mustBeMember(options.Initialization, ["spectral", "random"])} = "spectral"
                 options.Standardize (1,1) {mustBeA(options.Standardize, 'logical')} = false
-                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)} = 0
+                options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 0
+                options.RandomState (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.RandomState, 4294967295)}   % deprecated alias of Seed
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
                 options.BlockSize (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 128
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.UMAP", 0);
             if options.MinDist > options.Spread
                 error('patworks:projection:InvalidMinDist', ...
                     'MinDist must not exceed Spread.');
@@ -118,7 +121,7 @@ classdef UMAP < patworks.Transformer
             obj.RepulsionStrength = options.RepulsionStrength;
             obj.Initialization = string(options.Initialization);
             obj.Standardize = options.Standardize;
-            obj.RandomState = options.RandomState;
+            obj.Seed = options.Seed;
             obj.NJobs = options.NJobs;
             obj.BlockSize = options.BlockSize;
             obj.MaxMemoryMB = options.MaxMemoryMB;
@@ -183,7 +186,7 @@ classdef UMAP < patworks.Transformer
 
             % Initialize coordinates and optimize scheduled negative-sampling layout
             [a, b] = patworks.decomposition.internal.umapCurve(obj.MinDist, obj.Spread);
-            stream = RandStream('mt19937ar', 'Seed', double(obj.RandomState));
+            stream = RandStream('mt19937ar', 'Seed', double(obj.Seed));
             Y = patworks.decomposition.internal.embeddingInitialize( ...
                 normalized, dimension, obj.Initialization, stream, graph);
             if obj.Initialization == "random"
@@ -263,7 +266,7 @@ classdef UMAP < patworks.Transformer
                 membership = weights(row, :);
                 membership = membership / sum(membership);
                 value = membership * obj.Embedding(neighbors(row, :), :);
-                seed = patworks.decomposition.internal.embeddingSeed(X(row, :), obj.RandomState);
+                seed = patworks.decomposition.internal.embeddingSeed(X(row, :), obj.Seed);
                 stream = RandStream('mt19937ar', 'Seed', seed);
                 value = value + 1e-4 * randn(stream, 1, obj.NumFeaturesOut);
                 [value, ~] = patworks.decomposition.internal.umapOptimize( ...
@@ -272,6 +275,16 @@ classdef UMAP < patworks.Transformer
                     obj.TransformEpochs, obj.LearningRate / 4, ...
                     obj.NegativeSampleRate, obj.RepulsionStrength, stream, false);
             end
+        end
+    end
+
+    properties (Dependent, Hidden)
+        RandomState % deprecated: use Seed
+    end
+
+    methods
+        function value = get.RandomState(obj)
+            value = obj.Seed;
         end
     end
 end

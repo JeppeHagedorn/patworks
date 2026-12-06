@@ -82,7 +82,7 @@ function result = demoExplainAndEmbed(options)
     classes = patworks.SpectralData(mixture * bands + 0.01 * randn(stream, 45, numel(wavelength)), ...
         Axis=wavelength, AxisName="Wavelength", AxisUnits="nm", ...
         Samples=table(labels, 'VariableNames', {'Class'}), Name="synthetic classes");
-    umap = fit(patworks.decomposition.UMAP(NumNeighbors=10, RandomState=3, NJobs=1), classes);
+    umap = fit(patworks.decomposition.UMAP(NumNeighbors=10, Seed=3, NJobs=1), classes);
     mapPlot = patworks.plot.embedding(umap, classes, ColorBy="Class", Visible=options.Visible);
     % @end
     demoSupport.observe(pace, mapPlot.Figure);

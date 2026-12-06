@@ -16,7 +16,7 @@ classdef FractionalShift < patworks.augmentation.Augmenter
     %                     the last 5 values), "zeros", "constant", "extend" or
     %                     "mirror" (the spectrum reflected about its end variable)
     %       PadValue    - value used by "constant" (default 0)
-    %       RandomState - integer seed for a reproducible stream (default []: the
+    %       Seed        - integer seed for a reproducible stream (default []: the
     %                     shared stream, see seedGlobalRandomState)
     %
     %   Notes:
@@ -24,11 +24,12 @@ classdef FractionalShift < patworks.augmentation.Augmenter
     %       returns the spectrum unchanged. Up to 0.18 the last variable was
     %       always padded and positive shifts moved bands the other way, so
     %       seeded results differ from those versions.
+    %       RandomState= is a deprecated alias of Seed= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       shifted = fitTransform(patworks.augmentation.FractionalShift(Shift=1.5, RandomState=1), cal);
+    %       shifted = fitTransform(patworks.augmentation.FractionalShift(Shift=1.5, Seed=1), cal);
     %       patworks.plot.spectra(shifted);
     %
     %   See also IndexShift, GaussianBroadening, Augmenter
@@ -47,8 +48,10 @@ classdef FractionalShift < patworks.augmentation.Augmenter
                 options.MinShift {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = []
                 options.PaddingMode {mustBeTextScalar,mustBeMember(options.PaddingMode,["linear","zeros","constant","extend","mirror"])} = "linear"
                 options.PadValue (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0
-                options.RandomState {patworks.augmentation.internal.mustBeRandomState} = []
+                options.Seed {patworks.augmentation.internal.mustBeRandomState} = []
+                options.RandomState {patworks.augmentation.internal.mustBeRandomState}   % deprecated alias of Seed
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.augmentation.FractionalShift", []);
             if ~isempty(options.MinShift) && ...
                     (~isscalar(options.MinShift) || options.MinShift > options.Shift)
                 error('patworks:augmentation:InvalidMinimumShift', ...
@@ -58,7 +61,7 @@ classdef FractionalShift < patworks.augmentation.Augmenter
             obj.MinShift = double(options.MinShift);
             obj.PaddingMode = string(options.PaddingMode);
             obj.PadValue = double(options.PadValue);
-            obj.RandomState = options.RandomState;
+            obj.Seed = options.Seed;
         end
     end
 

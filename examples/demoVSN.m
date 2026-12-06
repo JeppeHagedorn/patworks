@@ -39,7 +39,7 @@ function result=demoVSN(options)
     for index = 1:2
         % @demo 2
         template = patworks.preprocessing.VSN(NumParameters=models(index), ...
-            Tolerance=.05,NumIterations=40,NumCouples=10,RandomState=2300,NJobs=options.NJobs);
+            Tolerance=.05,NumIterations=40,NumCouples=10,Seed=2300,NJobs=options.NJobs);
         fits{index} = template.fit(d.Cal.Scatter);
         % @end
         weights(index,:) = reshape(fits{index}.Weights,1,[]);

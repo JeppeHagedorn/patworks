@@ -34,7 +34,7 @@ fprintf("Stable in >= 80 %% of subsets: %d channels; mean pairwise Jaccard %.2f;
 %[text] ## 4. Is VIP > 1 above the noise?
 %[text] The selection compares a point estimate with 1. The bootstrap refits the support model on 200 resamples of the 40 beers and puts bands around every VIP value: pointwise (dark) and simultaneous (light, covering all channels at once). A channel whose whole simultaneous band lies above the coral line exceeds 1 beyond resampling noise; a channel whose estimate sits above 1 but whose band crosses it could have gone either way.
 boot = patworks.modelSelection.bootstrapPLS(supportModel(), cal, NumBootstraps=200, ...
-    Quantities="vip", RandomState=7303, NJobs=1);
+    Quantities="vip", Seed=7303, NJobs=1);
 patworks.plot.bootstrap(boot, cal, Quantity="vip");
 firm = boot.VIP.SimultaneousLower(:, 1) > 1;
 fprintf("VIP > 1 on all beers: %d channels; simultaneous lower bound above 1: %d channels\n", ...

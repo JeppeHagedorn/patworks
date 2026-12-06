@@ -132,7 +132,7 @@ classdef ParallelPathSearchTest < matlab.unittest.TestCase
         function seededAugmentationPreservesParityAndCallerRandomness(testCase,kind)
             requirePool(testCase);
             [X,y,splits]=data(kind); stream=RandStream.getGlobalStream(); state=stream.State;
-            factory=@(~) patworks.augmentation.AddNoise(Scale=.001,RandomState=41);
+            factory=@(~) patworks.augmentation.AddNoise(Scale=.001,Seed=41);
             serial=runPath(kind,factory,struct(),[1 2],X,y,Splits=splits,NJobs=1);
             actual=runPath(kind,factory,struct(),[1 2],X,y,Splits=splits,NJobs=6);
             testCase.verifyEqual(actual.Results.MeanScore,serial.Results.MeanScore,AbsTol=0);

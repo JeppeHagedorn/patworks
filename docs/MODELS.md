@@ -148,7 +148,7 @@ by alternating constrained least squares; prediction keeps S fixed.
 ```matlab
 model = fit(patworks.decomposition.MCR(NumComponents=2, InitialSpectra=S0, ...
     ConcentrationNonnegative=true, SpectrumNonnegative=true, NumStarts=3, ...
-    RandomState=17, NJobs=1), Xcal);
+    Seed=17, NJobs=1), Xcal);
 [C, details] = predict(model, Xtest);
 ```
 
@@ -265,10 +265,10 @@ high-leverage spectrum with a small residual keeps full weight. Use
 `regression.RobustPLS` (RSIMPLS) and `decomposition.RobustPCA` (ROBPCA) resist
 outlying spectra and responses together. Both need a fixed `NumComponents`
 (default 2) and take `Alpha` (default 0.75, the fraction of samples the
-estimate relies on), `NumTrials` and `RandomState`:
+estimate relies on), `NumTrials` and `Seed`:
 
 ```matlab
-plsModel = fit(patworks.regression.RobustPLS(NumComponents=3, Alpha=0.75, RandomState=0), Xcal, Ycal);
+plsModel = fit(patworks.regression.RobustPLS(NumComponents=3, Alpha=0.75, Seed=0), Xcal, Ycal);
 Yhat = predict(plsModel, Xtest);
 check = diagnostics(plsModel, Xtest, Ytest);      % score, orthogonal and residual distances
 ```
@@ -424,7 +424,7 @@ lesson for PLS-DA with cross-validation.
 be a count, empty (all) or a fraction between 0 and 1 (the smallest count
 whose cumulative explained variance exceeds it). `Whiten=true` gives scores
 with unit sample variance. `Solver="randomized"` is an approximate, seeded
-range finder for large data (`RandomState`, `Oversamples`, `PowerIterations`);
+range finder for large data (`Seed`, `Oversamples`, `PowerIterations`);
 `Solver="covariance_eigh"` diagonalizes the covariance matrix explicitly.
 
 UMAP and t-SNE are for looking at data. Both return `[coordinates, fitted]`
@@ -433,9 +433,9 @@ optimization, and visual separation does not prove classes exist.
 
 ```matlab
 [coords, umap] = fitTransform(patworks.decomposition.UMAP(NumNeighbors=15, MinDist=0.1, ...
-    RandomState=17), Xtrain);
+    Seed=17), Xtrain);
 newCoords = transform(umap, Xtest);              % training coordinates stay fixed
-[coords, tsne] = fitTransform(patworks.decomposition.TSNE(Perplexity=20, RandomState=17), Xtrain);
+[coords, tsne] = fitTransform(patworks.decomposition.TSNE(Perplexity=20, Seed=17), Xtrain);
 ```
 
 UMAP maps new samples onto the fixed training layout, so it can be a pipeline

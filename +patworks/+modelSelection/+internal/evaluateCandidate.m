@@ -58,7 +58,7 @@ function requireSeeded(estimator)
         end
     end
     if isa(estimator, 'patworks.augmentation.Augmenter') && ...
-            ~(isnumeric(estimator.RandomState) && isscalar(estimator.RandomState))
+            ~(isnumeric(estimator.Seed) && isscalar(estimator.Seed))
         error('patworks:modelSelection:UnseededParallelEstimator', ...
             'Parallel search augmenters require explicit integer seeds.');
     end

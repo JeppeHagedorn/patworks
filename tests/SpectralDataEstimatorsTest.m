@@ -301,7 +301,7 @@ function [actual, expected] = runCase(name)
             X = (0.8 + 0.05 * (1:8).') * shape;
             d = patworks.SpectralData(X, Axis=axis);
             template = patworks.preprocessing.VSN(NumParameters=1, Tolerance=1e-7, ...
-                NumCouples=6, NumIterations=24, RandomState=9, NJobs=1);
+                NumCouples=6, NumIterations=24, Seed=9, NJobs=1);
             actual = {template.fit(d).diagnostics(d)};
             expected = {template.fit(X).diagnostics(X)};
         otherwise

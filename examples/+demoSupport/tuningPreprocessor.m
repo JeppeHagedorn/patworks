@@ -18,7 +18,7 @@ function prefix = tuningPreprocessor(settings)
         case "vsn"
             steps{end+1} = patworks.preprocessing.VSN( ...
                 NumParameters=2,Tolerance=.05,NumIterations=40, ...
-                NumCouples=10,RandomState=2300);
+                NumCouples=10,Seed=2300);
         otherwise
             error('patworks:demos:UnknownScatter','Unknown candidate scatter method.');
     end

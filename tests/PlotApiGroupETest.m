@@ -40,7 +40,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
         % -------------------------------------------------------------- embedding
         function embeddingDrawsTheTrainingMapWithPurity(testCase)
             d = testCase.Classes;
-            umap = patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, RandomState=3, ...
+            umap = patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, Seed=3, ...
                 NJobs=1).fit(d.X);
             h = patworks.plot.embedding(umap, d, ColorBy="Class", Visible="off");
             testCase.verifyClass(h, 'patworks.plot.Plot');
@@ -82,7 +82,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
         function embeddingPlacesNewRowsOnTheFixedUMAPMap(testCase)
             d = testCase.Classes;
             umap = patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, TransformEpochs=20, ...
-                RandomState=3, NJobs=1).fit(d.X);
+                Seed=3, NJobs=1).fit(d.X);
             newRows = d.rows(1:4).withX(d.X(1:4, :) + 0.01);
             h = patworks.plot.embedding(umap, newRows, ShowReference=true, Visible="off");
             testCase.verifyFalse(h.Info.IsTraining);
@@ -95,7 +95,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
 
             % A pipeline: training rows are recognised after the preprocessing.
             pipe = patworks.Pipeline({patworks.preprocessing.StandardScaler(WithStd=false), ...
-                patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, RandomState=3, NJobs=1)}).fit(d.X);
+                patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, Seed=3, NJobs=1)}).fit(d.X);
             fromPipe = patworks.plot.embedding(pipe, d, Visible="off");
             testCase.verifyTrue(fromPipe.Info.IsTraining);
             testCase.verifyEqual(fromPipe.Data.Coordinate1, pipe.Steps{end}.Embedding(:, 1));
@@ -105,7 +105,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
         function embeddingOfTSNEIsTrainingOnly(testCase)
             d = testCase.Classes;
             tsne = patworks.decomposition.TSNE(Perplexity=5, MaxIterations=200, ...
-                ExaggerationIterations=50, LearningRate=50, RandomState=3, NJobs=1).fit(d.X);
+                ExaggerationIterations=50, LearningRate=50, Seed=3, NJobs=1).fit(d.X);
             h = patworks.plot.embedding(tsne, d, ColorBy="Class", Visible="off");
             testCase.verifyEqual(string(h.Axes.XLabel.String), "t-SNE 1");
             testCase.verifyEqual(h.Data.Coordinate2, tsne.Embedding(:, 2));

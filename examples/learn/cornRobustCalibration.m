@@ -71,10 +71,10 @@ fprintf("Flagged by either diagnostic: %d samples, %d of the %d planted errors a
 %%
 %[text] ## 5. Do robust models make the search unnecessary?
 %[text] Three ways to live with the contaminated calibration, all with seven components:
-%[text] - **RobustPLS** (RSIMPLS) estimates the centre and covariance of spectra and responses together from the most consistent 75 % of the samples (`Alpha=0.75`), then fits the regression without the samples it judges outlying. Its search for that subset is random but seeded (`RandomState`).
+%[text] - **RobustPLS** (RSIMPLS) estimates the centre and covariance of spectra and responses together from the most consistent 75 % of the samples (`Alpha=0.75`), then fits the regression without the samples it judges outlying. Its search for that subset is random but seeded (`Seed`).
 %[text] - **HuberPLS** refits PLS repeatedly and down-weights samples with large *response* residuals. It cannot see a bad spectrum with a small residual.
 %[text] - **Screened PLS**: ordinary PLS refitted without every sample flagged in section 4, the clean ones included, which is what removing flags blindly would do.
-robust = fit(patworks.regression.RobustPLS(NumComponents=7, RandomState=0), dirty);
+robust = fit(patworks.regression.RobustPLS(NumComponents=7, Seed=0), dirty);
 huber = fit(patworks.regression.HuberPLS(NumComponents=7), dirty);
 screened = fit(template, dirty.rows(setdiff(1:dirty.NumSamples, flagged)));
 fprintf("RobustPLS judged %d samples outlying (%d of them planted); HuberPLS down-weighted %d below 0.5 (%d planted)\n", ...
@@ -86,7 +86,7 @@ comparison = patworks.plot.predicted(contaminated, test, test, Predictions={[], 
 %%
 %[text] ## 6. What does robustness cost on clean data?
 %[text] A robust model is not free. It estimates its model from part of the data, or with weights, so on a clean calibration it can lose precision compared with PLS. To see the price, the robust models are also fitted on the clean calibration, and every model is scored on the same 20 clean test samples (screening applies only to the contaminated calibration).
-cleanRobust = fit(patworks.regression.RobustPLS(NumComponents=7, RandomState=0), cal);
+cleanRobust = fit(patworks.regression.RobustPLS(NumComponents=7, Seed=0), cal);
 cleanHuber = fit(patworks.regression.HuberPLS(NumComponents=7), cal);
 rmsep = @(model) patworks.metrics.rmse(test.Y, predict(model, test));
 performance = table(["PLS"; "RobustPLS"; "HuberPLS"; "PLS after screening"], ...

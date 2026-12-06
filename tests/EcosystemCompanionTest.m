@@ -252,7 +252,7 @@ classdef EcosystemCompanionTest < matlab.unittest.TestCase
             row = (1:30).';
             X = [sin(row),cos(row)]*[1 2 -1 3 5;2 -1 1 0 4]+[1 2 3 4 5];
             model = patworks.decomposition.PCA(NumComponents=2,Solver=solver, ...
-                RandomState=19,Oversamples=2,PowerIterations=2).fit(X);
+                Seed=19,Oversamples=2,PowerIterations=2).fit(X);
             testCase.verifyEqual(model.inverseTransform(model.transform(X)),X,AbsTol=3e-12);
             testCase.verifyEqual(sum(model.ExplainedVarianceRatio),1,AbsTol=3e-12);
         end
@@ -260,7 +260,7 @@ classdef EcosystemCompanionTest < matlab.unittest.TestCase
         function randomizedSolverPreservesGlobalRNGAndIsRepeatable(testCase)
             reference = fixture();
             original = rng;
-            model = patworks.decomposition.PCA(NumComponents=3,Solver='randomized',RandomState=7);
+            model = patworks.decomposition.PCA(NumComponents=3,Solver='randomized',Seed=7);
             first = model.fit(reference.X);
             second = model.fit(reference.X);
             testCase.verifyEqual(rng,original);

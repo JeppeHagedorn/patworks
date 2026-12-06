@@ -17,7 +17,7 @@ classdef RobustPLS < patworks.Transformer
     %                          max(A, min(rank, max(A+q, 10), n/2)))
     %       Cutoff           - chi-square level of the outlier limits (0.975)
     %       NumTrials        - random starts of the FAST-MCD search (250)
-    %       RandomState      - seed of the private random stream (0); fits are
+    %       Seed             - seed of the private random stream (0); fits are
     %                          reproducible and global rng is untouched
     %
     %   Properties (after fit):
@@ -40,6 +40,7 @@ classdef RobustPLS < patworks.Transformer
     %       Centring is robust and internal; there is no scaling option.
     %       Needs at least four calibration samples.
     %       Guide: docs/MODELS.md (robust models).
+    %       RandomState= (option and property) is a deprecated alias of Seed.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -56,7 +57,7 @@ classdef RobustPLS < patworks.Transformer
         Alpha = 0.75
         Cutoff = 0.975
         NumTrials = 250
-        RandomState = 0
+        Seed = 0
         NumComponentsFitted = 0
         TerminationReason = "not-fitted"
         RobustComponentsFitted = 0
@@ -94,8 +95,10 @@ classdef RobustPLS < patworks.Transformer
                 options.Alpha (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThanOrEqual(options.Alpha,.5),mustBeLessThanOrEqual(options.Alpha,1)} = 0.75
                 options.Cutoff (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeGreaterThan(options.Cutoff,.5),mustBeLessThan(options.Cutoff,1)} = 0.975
                 options.NumTrials (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 250
-                options.RandomState (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.RandomState,4294967295)} = 0
+                options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 0
+                options.RandomState (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.RandomState,4294967295)}   % deprecated alias of Seed
             end
+            options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.regression.RobustPLS", 0);
             if ~isempty(options.RobustComponents) && ~isscalar(options.RobustComponents)
                 error('patworks:robust:InvalidComponents', ...
                     'RobustComponents must be empty or a positive integer scalar.');
@@ -105,7 +108,7 @@ classdef RobustPLS < patworks.Transformer
             obj.Alpha = double(options.Alpha);
             obj.Cutoff = double(options.Cutoff);
             obj.NumTrials = double(options.NumTrials);
-            obj.RandomState = double(options.RandomState);
+            obj.Seed = double(options.Seed);
         end
 
         function Y = predict(obj, X, options)
@@ -226,7 +229,7 @@ classdef RobustPLS < patworks.Transformer
                     'Supply calibration responses to fit robust PLS.');
             end
             Y = patworks.regression.internal.responseMatrix(Y, size(X, 1));
-            stream = RandStream("mt19937ar", "Seed", obj.RandomState);
+            stream = RandStream("mt19937ar", "Seed", obj.Seed);
             state = patworks.internal.robust.rsimpls(X, Y, obj.NumComponents, ...
                 obj.RobustComponents, obj.Alpha, obj.Cutoff, obj.NumTrials, stream);
             [n, p] = size(X);
@@ -262,7 +265,7 @@ classdef RobustPLS < patworks.Transformer
                 'Route', state.Route, 'Alpha', obj.Alpha, 'SubsetSize', state.SubsetSize, ...
                 'JointSubsetSize', state.JointSubsetSize, 'JointRank', state.JointRank, ...
                 'RobustComponents', state.RobustComponents, 'Cutoff', obj.Cutoff, ...
-                'NumTrials', obj.NumTrials, 'RandomState', obj.RandomState);
+                'NumTrials', obj.NumTrials, 'RandomState', obj.Seed, 'Seed', obj.Seed);
             obj.Execution = struct('Method', "serial", 'Backend', "native-rsimpls", ...
                 'Concurrency', 1, 'Reason', "ordered robust covariance, deflation and regression stages", ...
                 'RandomStream', "mt19937ar");
@@ -270,6 +273,16 @@ classdef RobustPLS < patworks.Transformer
 
         function T = transformCore(obj, X)
             T = (X - obj.XMean) * obj.XRotations;
+        end
+    end
+
+    properties (Dependent, Hidden)
+        RandomState % deprecated: use Seed
+    end
+
+    methods
+        function value = get.RandomState(obj)
+            value = obj.Seed;
         end
     end
 end

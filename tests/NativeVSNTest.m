@@ -10,7 +10,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
     end
     methods (Test)
         function constructorKeepsUnfittedValueSettings(testCase)
-            original=patworks.preprocessing.VSN(NumParameters=3,Tolerance=.05,NumCouples=8,NumIterations=20,RandomState=7,NJobs=1);
+            original=patworks.preprocessing.VSN(NumParameters=3,Tolerance=.05,NumCouples=8,NumIterations=20,Seed=7,NJobs=1);
             testCase.verifyFalse(original.IsFitted);
             testCase.verifyEqual(original.NumParameters,3);
             testCase.verifyEmpty(original.Weights);
@@ -19,7 +19,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
         function exactEffectFamiliesHaveUnitWeightsAndIndependentCorrection(testCase,effectParameters)
             [X,future]=effectData(effectParameters);
             model=patworks.preprocessing.VSN(NumParameters=effectParameters, ...
-                Tolerance=1e-7,NumCouples=6,NumIterations=24,RandomState=9,NJobs=1);
+                Tolerance=1e-7,NumCouples=6,NumIterations=24,Seed=9,NJobs=1);
             fitted=model.fit(X);
             expected=weightedOracle(future,ones(1,size(X,2)),effectParameters);
             testCase.verifyEqual(fitted.Weights,ones(1,size(X,2)),AbsTol=1e-14);
@@ -30,7 +30,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
             [X,~]=contrastData();
             expected=exhaustivePairMask(X(1,:),X(2,:),2,1e-8);
             fitted=patworks.preprocessing.VSN(NumParameters=2,Tolerance=1e-8, ...
-                NumCouples=6,NumIterations=80,RandomState=2,NJobs=1).fit(X);
+                NumCouples=6,NumIterations=80,Seed=2,NJobs=1).fit(X);
             testCase.verifyEqual(expected,[true true true true false false]);
             testCase.verifyEqual(fitted.InlierProbability,double(expected));
             testCase.verifyEqual(fitted.Weights,double(expected).^2);
@@ -38,7 +38,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
         function nonuniformWeightsMatchExplicitDenseWeightedFormula(testCase)
             [X,future]=contrastData();
             fitted=patworks.preprocessing.VSN(NumParameters=2,Tolerance=1e-8, ...
-                NumCouples=6,NumIterations=80,RandomState=2,NJobs=1).fit(X);
+                NumCouples=6,NumIterations=80,Seed=2,NJobs=1).fit(X);
             expected=weightedOracle(future,fitted.Weights,2);
             testCase.verifyEqual(fitted.transform(future),expected,AbsTol=1e-12,RelTol=1e-12);
             testCase.verifyEqual(fitted.Result.weights,fitted.Weights);
@@ -46,7 +46,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
         function calibratedWeightsIgnorePredictionCohortAndPreserveState(testCase)
             [X,future]=contrastData();
             fitted=patworks.preprocessing.VSN(NumParameters=2,Tolerance=1e-8, ...
-                NumCouples=6,NumIterations=80,RandomState=2,NJobs=1).fit(X);
+                NumCouples=6,NumIterations=80,Seed=2,NJobs=1).fit(X);
             weights=fitted.Weights;before=fitted.Result;state=rng;
             together=fitted.transform(future);
             alone=fitted.transform(future(2,:));
@@ -58,7 +58,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
         function fitUsesLocalSeedAndReproducesPairPlan(testCase)
             [X,~]=effectData(2);state=rng;stream=RandStream.getGlobalStream();
             original=patworks.preprocessing.VSN(NumParameters=2,Tolerance=1e-7, ...
-                NumCouples=6,NumIterations=24,RandomState=19,NJobs=1);
+                NumCouples=6,NumIterations=24,Seed=19,NJobs=1);
             fitted=original.fit(X);second=original.fit(X);
             testCase.verifyEqual(fitted.PairIndices,second.PairIndices);
             testCase.verifyEqual(fitted.Weights,second.Weights);
@@ -75,7 +75,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
         function automaticGridSelectsRecordedLargestWeightContrast(testCase)
             [X,~]=contrastData();
             fitted=patworks.preprocessing.VSN(NumParameters="auto",Tolerance="auto", ...
-                NumCouples=3,NumIterations=20,RandomState=2,NJobs=1).fit(X);
+                NumCouples=3,NumIterations=20,Seed=2,NJobs=1).fit(X);
             grid=fitted.Result.grid_search;
             testCase.verifyEqual(numel(grid.Candidates),35);
             testCase.verifyEqual(grid.SelectedScore,max([grid.Candidates.Score]));
@@ -128,7 +128,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
             axis=linspace(-1,1,25);shape=1.2+exp(-((axis-.1)/.3).^2)+.2*sin(3*axis);
             X=(.5:.25:2).'*shape;future=[.3;4.2]*shape;
             fitted=patworks.preprocessing.VSN(NumParameters=1,Tolerance=1e-9, ...
-                NumCouples=5,NumIterations=10,RandomState=3,NJobs=1).fit(X);
+                NumCouples=5,NumIterations=10,Seed=3,NJobs=1).fit(X);
             testCase.verifyEqual(fitted.Weights,ones(1,25));
             actual=fitted.transform(future);
             testCase.verifyEqual(actual(1,:),actual(2,:),AbsTol=1e-12);
@@ -139,7 +139,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
             levels=(1:6).';
             X=(.8+.1*levels).*(shape+.2*levels.*band)+.05*levels;
             fitted=patworks.preprocessing.VSN(NumParameters=2,Tolerance=1e-9, ...
-                NumCouples=10,NumIterations=200,RandomState=4,NJobs=1).fit(X);
+                NumCouples=10,NumIterations=200,Seed=4,NJobs=1).fit(X);
             testCase.verifyEqual(fitted.Weights(1:12),ones(1,12));
             testCase.verifyEqual(fitted.Weights(23:27),zeros(1,5));
             future=[1.3*shape+.4;.7*shape-.1];
@@ -159,8 +159,8 @@ classdef NativeVSNTest < matlab.unittest.TestCase
         function parallelCouplesMatchSerialWithoutNestedRandomDrift(testCase)
             testCase.assumeTrue(exist('gcp','file')==2 && license('test','Distrib_Computing_Toolbox'));
             [X,future]=effectData(3);
-            serial=patworks.preprocessing.VSN(NumParameters=3,Tolerance=1e-7,NumCouples=6,NumIterations=24,RandomState=19,NJobs=1).fit(X);
-            parallel=patworks.preprocessing.VSN(NumParameters=3,Tolerance=1e-7,NumCouples=6,NumIterations=24,RandomState=19,NJobs=6).fit(X);
+            serial=patworks.preprocessing.VSN(NumParameters=3,Tolerance=1e-7,NumCouples=6,NumIterations=24,Seed=19,NJobs=1).fit(X);
+            parallel=patworks.preprocessing.VSN(NumParameters=3,Tolerance=1e-7,NumCouples=6,NumIterations=24,Seed=19,NJobs=6).fit(X);
             testCase.verifyEqual(parallel.PairIndices,serial.PairIndices);
             testCase.verifyEqual(parallel.Weights,serial.Weights);
             testCase.verifyEqual(parallel.transform(future),serial.transform(future),AbsTol=1e-12);

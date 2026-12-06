@@ -36,7 +36,7 @@ test = d.role("test");
 model = fit(patworks.regression.PLS(NumComponents=4, Scale=false), cal);
 
 boot = patworks.modelSelection.bootstrapPLS(4, cal, NumBootstraps=200, ...
-    QueryX=test.X, RandomState=1);
+    QueryX=test.X, Seed=1);
 patworks.plot.bootstrap(boot, cal, Quantity="coefficients");
 patworks.plot.intervals(model, test, Lower=boot.QueryPrediction.Lower, ...
     Upper=boot.QueryPrediction.Upper, Coverage=0.95);
@@ -65,7 +65,7 @@ output is the template fitted on all data.
 plsTemplate = patworks.Pipeline({patworks.preprocessing.SavGol(Derivative=1), ...
     patworks.regression.PLS(NumComponents=3, Scale=false)});
 boot = patworks.modelSelection.bootstrapPLS(plsTemplate, cal, ...
-    Quantities=["reg" "vip"], Method="bca", RandomState=19);
+    Quantities=["reg" "vip"], Method="bca", Seed=19);
 patworks.plot.bootstrap(boot, cal, Quantity="vip");   % VIP with the threshold of 1
 ```
 
@@ -376,7 +376,7 @@ for that.
 ## Details
 
 - **Reproducibility.** Bootstrap draw b uses an `mrg32k3a` substream of
-  `RandomState` (default 0), so results are identical for any `NJobs`; the
+  `Seed` (default 0), so results are identical for any `NJobs`; the
   global RNG is restored. Permutation and conformal splits use local seeds.
 - **Jackknife.** `Jackknife="auto"` runs delete-one-unit (group, block)
   fits when there are at most 2000 units; `"off"` turns BCa into BC
