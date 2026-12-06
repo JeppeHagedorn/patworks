@@ -23,11 +23,11 @@ function result = runCVFolds(template, X, y, options, imputer)
     originalState = originalStream.State;
     restoreCaller = onCleanup(@() restoreStream(originalStream, originalState));
 
-    scoringText = ischar(options.Scoring) && isrow(options.Scoring) || ...
-        isstring(options.Scoring) && isscalar(options.Scoring);
-    if scoringText && strcmpi(options.Scoring, 'auto')
+    % Scoring="auto" is resolved once from the template; a factory's model
+    % is only known after its first fit, so its folds resolve it themselves.
+    if ~isFactory
         options.Scoring = patworks.modelSelection.internal.resolveScoring( ...
-            options.Scoring, probeEstimator(template, isFactory), y);
+            options.Scoring, template, y);
     end
     options.Aggregation = patworks.modelSelection.internal.resolveAggregation( ...
         options.Aggregation, options.Scoring);
@@ -75,24 +75,6 @@ function result = runCVFolds(template, X, y, options, imputer)
     clear restoreCaller
 end
 
-function estimator = probeEstimator(template, isFactory)
-    % One factory model shows whether "auto" scoring means regression or
-    % classification; the caller's random stream is restored afterwards.
-    estimator = template;
-    if ~isFactory
-        return
-    end
-    stream = RandStream.getGlobalStream;
-    state = stream.State;
-    try
-        estimator = template();
-    catch
-        estimator = [];
-    end
-    RandStream.setGlobalStream(stream);
-    stream.State = state;
-end
-
 function weights = validateWeights(weights, sampleCount)
     if isempty(weights)
         return
@@ -119,7 +101,7 @@ function scorer = validateScorer(scorer, aggregation)
         if ~(ischar(scorer) && isrow(scorer) || isstring(scorer) && isscalar(scorer))
             error('patworks:modelSelection:InvalidScoring', 'Supply a metric name or callback.');
         end
-        if ~strcmpi(scorer, 'model')
+        if ~strcmpi(scorer, 'model') && ~strcmpi(scorer, 'auto')
             patworks.metrics.definition(scorer);
         end
     end
@@ -130,6 +112,7 @@ function result = assembleCVResult( ...
         sampleCount, options, imputer)
     numberOfFolds = numel(splits);
     isPartition = all(coverage == 1);
+    autoScoring = (ischar(scorer) || isstring(scorer)) && strcmpi(scorer, 'auto');
     result = struct( ...
         'OutOfFoldPredictions', [], 'FoldScores', zeros(numberOfFolds, 1), ...
         'MeanScore', NaN, 'FoldIDs', foldIDs, 'FoldValues', foldValues, ...
@@ -167,6 +150,14 @@ function result = assembleCVResult( ...
             result.OutOfFoldPredictions(testRows, :) = predictions;
         end
         result.FoldScores(fold) = tasks{fold}.Score;
+        if autoScoring
+            if fold == 1
+                result.Scoring = tasks{fold}.Scoring;
+            elseif tasks{fold}.Scoring ~= result.Scoring
+                error('patworks:modelSelection:MixedScoring', ...
+                    'Scoring="auto" resolved to different metrics in different folds.');
+            end
+        end
         if options.ReturnModels
             result.FittedModels{fold} = tasks{fold}.Fitted;
             if ~isempty(imputer)
@@ -223,9 +214,15 @@ function result = evaluateFold( ...
             'Each prediction must have one row per test sample.');
     end
 
+    resolved = "";
+    if ~isa(scorer, 'function_handle')
+        scorer = patworks.modelSelection.internal.resolveScoring(scorer, fitted, y);
+        resolved = string(scorer);
+    end
     value = scoreFold(fitted, testX, y(testRows, :), predicted, testMetadata, ...
         weights, testRows, scorer, options.Aggregation);
-    result = struct('Predictions', {predicted}, 'Score', value, 'Fitted', []);
+    result = struct('Predictions', {predicted}, 'Score', value, 'Fitted', [], ...
+        'Scoring', resolved);
     if options.ReturnModels
         result.Fitted = fitted;
         if ~isempty(imputer)

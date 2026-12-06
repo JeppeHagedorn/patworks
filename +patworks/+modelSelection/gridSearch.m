@@ -19,7 +19,7 @@ function result = gridSearch(factory, candidates, X, y, options)
     %       Splits / FoldIDs - the CV design (makeSplits output or a fold per row);
     %                        exactly one is required
     %       Scoring          - "auto" (default: "rmse" for regressors, "accuracy"
-    %                        for classifiers, judged from the first candidate),
+    %                        for classifiers, judged from the fitted candidates),
     %                        a metric name, "model" or a function f(Y, YP); see
     %                        patworks.metrics.evaluate
     %       Direction        - "auto" (default: from the metric), "minimize" or
@@ -96,10 +96,6 @@ function result = gridSearch(factory, candidates, X, y, options)
     if ~isempty(options.Splits)
         options.Splits = patworks.modelSelection.internal.validateSplits(options.Splits, size(X, 1));
     end
-    if isAutoText(options.Scoring)
-        options.Scoring = patworks.modelSelection.internal.resolveScoring( ...
-            options.Scoring, probeCandidate(factory, candidates(1)), y);
-    end
     options.Aggregation = patworks.modelSelection.internal.resolveAggregation( ...
         options.Aggregation, options.Scoring);
     direction = resolveSearchDirection(options.Scoring, options.Direction);
@@ -129,9 +125,7 @@ function result = gridSearch(factory, candidates, X, y, options)
     status = repmat("failed", count, 1);
     ids = strings(count, 1);
     messages = strings(count, 1);
-    bestIndex = 0;
-    bestScore = NaN;
-    bestCV = [];
+    resolved = strings(count, 1);
 
     for index = 1:count
         evaluated = evaluatedCandidates{index};
@@ -143,13 +137,8 @@ function result = gridSearch(factory, candidates, X, y, options)
                 pooledScores(index) = evaluated.CV.PooledScore;
             end
             status(index) = "passed";
-            improved = bestIndex == 0 || ...
-                (direction == "minimize" && scores(index) < bestScore) || ...
-                (direction == "maximize" && scores(index) > bestScore);
-            if improved
-                bestIndex = index;
-                bestScore = scores(index);
-                bestCV = evaluated.CV;
+            if ~isa(evaluated.CV.Scoring, 'function_handle')
+                resolved(index) = string(evaluated.CV.Scoring);
             end
         else
             problem = evaluated.Problem;
@@ -161,12 +150,32 @@ function result = gridSearch(factory, candidates, X, y, options)
         end
     end
 
-    if bestIndex == 0
+    successful = find(status == "passed");
+    if isempty(successful)
         error('patworks:modelSelection:NoSuccessfulCandidates', ...
             'All %d candidates failed. First failure [%s]: %s', count, ids(1), messages(1));
     end
+    if isAutoText(options.Scoring)
+        % "auto" became rmse or accuracy inside each candidate's CV
+        options.Scoring = resolved(successful(1));
+        if any(resolved(successful) ~= options.Scoring)
+            error('patworks:modelSelection:MixedScoring', ...
+                ['Scoring="auto" chose different metrics for different candidates ' ...
+                 '(regressors and classifiers); set Scoring explicitly.']);
+        end
+        direction = resolveSearchDirection(options.Scoring, direction);
+    end
 
-    successful = find(status == "passed");
+    bestIndex = successful(1);
+    for index = reshape(successful(2:end), 1, [])
+        if (direction == "minimize" && scores(index) < scores(bestIndex)) || ...
+                (direction == "maximize" && scores(index) > scores(bestIndex))
+            bestIndex = index;
+        end
+    end
+    bestScore = scores(bestIndex);
+    bestCV = evaluatedCandidates{bestIndex}.CV;
+
     signed = scores(successful);
     if direction == "maximize"
         signed = -signed;
@@ -214,6 +223,10 @@ function direction = resolveSearchDirection(scoring, requested)
         error('patworks:modelSelection:InvalidScoring', 'Supply a metric name or callback.');
     end
     direction = string(requested);
+    if isAutoText(scoring)
+        % Resolved after the candidates report the metric they used
+        return
+    end
     if direction == "auto"
         if isa(scoring, 'function_handle') || strcmpi(scoring, 'model')
             error('patworks:modelSelection:MissingDirection', ...
@@ -229,20 +242,6 @@ end
 function tf = isAutoText(value)
     tf = (ischar(value) && isrow(value) || isstring(value) && isscalar(value)) && ...
         strcmpi(value, 'auto');
-end
-
-function estimator = probeCandidate(factory, settings)
-    % The first candidate shows whether "auto" scoring means regression or
-    % classification; the random stream is restored afterwards.
-    stream = RandStream.getGlobalStream();
-    state = stream.State;
-    try
-        estimator = factory(settings);
-    catch
-        estimator = [];
-    end
-    RandStream.setGlobalStream(stream);
-    stream.State = state;
 end
 
 function restoreCallerStream(stream, state)
