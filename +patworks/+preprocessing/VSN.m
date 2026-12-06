@@ -12,7 +12,7 @@ classdef VSN < patworks.Transformer
     %       NumParameters - scatter model: 1 = scale only, 2..5 = scale plus a
     %                       polynomial baseline with NumParameters-1 terms
     %                       (default 2), or "auto" to choose
-    %       Tolerance     - residual limit for a variable to count as fitting
+    %       ResidualTolerance - residual limit for a variable to count as fitting
     %                       (default "auto": several candidates, best kept)
     %       NumCouples    - spectrum pairs drawn (default "auto" = 200*log10(n))
     %       NumIterations - random trials per pair (default "auto" = 100*log10(p))
@@ -37,6 +37,7 @@ classdef VSN < patworks.Transformer
     %       inside the training folds (Pipeline). Fitting takes longer than
     %       SNV; reduce NumCouples and NumIterations for quick trials.
     %       RandomState= (option and property) is a deprecated alias of Seed.
+    %       Tolerance (option and property) is a deprecated alias of ResidualTolerance.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -48,7 +49,7 @@ classdef VSN < patworks.Transformer
 
     properties (SetAccess = private)
         NumParameters = 2
-        Tolerance = "auto"
+        ResidualTolerance = "auto"
         NumCouples = "auto"
         NumIterations = "auto"
         Seed = 2300
@@ -74,7 +75,8 @@ classdef VSN < patworks.Transformer
         function obj = VSN(options)
             arguments
                 options.NumParameters = 2
-                options.Tolerance = "auto"
+                options.ResidualTolerance = "auto"
+                options.Tolerance   % deprecated alias of ResidualTolerance
                 options.NumCouples = "auto"
                 options.NumIterations = "auto"
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
@@ -84,9 +86,10 @@ classdef VSN < patworks.Transformer
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 128
                 options.ZeroScale {mustBeTextScalar, mustBeMember(options.ZeroScale, ["error", "zero"])} = "error"
             end
+            options = patworks.internal.deprecatedOption(options, "Tolerance", "ResidualTolerance", "patworks.preprocessing.VSN", "auto");
             options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.preprocessing.VSN", 2300);
             obj.NumParameters = validatedSetting(options.NumParameters, "NumParameters", true);
-            obj.Tolerance = validatedSetting(options.Tolerance, "Tolerance", false);
+            obj.ResidualTolerance = validatedSetting(options.ResidualTolerance, "ResidualTolerance", false);
             obj.NumCouples = validatedSetting(options.NumCouples, "NumCouples", true);
             obj.NumIterations = validatedSetting(options.NumIterations, "NumIterations", true);
             obj.Seed = options.Seed;
@@ -118,7 +121,7 @@ classdef VSN < patworks.Transformer
         function obj = fitCore(obj, X)
             settings = struct();
             settings.NumParameters = obj.NumParameters;
-            settings.Tolerance = obj.Tolerance;
+            settings.Tolerance = obj.ResidualTolerance;
             settings.NumCouples = obj.NumCouples;
             settings.NumIterations = obj.NumIterations;
             settings.Seed = obj.Seed;
@@ -155,6 +158,16 @@ classdef VSN < patworks.Transformer
     methods
         function value = get.RandomState(obj)
             value = obj.Seed;
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Tolerance % deprecated: use ResidualTolerance
+    end
+
+    methods
+        function value = get.Tolerance(obj)
+            value = obj.ResidualTolerance;
         end
     end
 end

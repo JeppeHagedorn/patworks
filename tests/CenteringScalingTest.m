@@ -79,7 +79,7 @@ classdef CenteringScalingTest < matlab.unittest.TestCase
         end
 
         function rowPoissonDoesNotUseOtherPredictionRows(t)
-            fitted = patworks.preprocessing.PoissonScaler(Axis="samples",OffsetPercent=5).fit([1 3;2 8]);
+            fitted = patworks.preprocessing.PoissonScaler(Dimension="samples",OffsetPercent=5).fit([1 3;2 8]);
             X = [4 8;1e5 3e5];
             Y = fitted.transform(X);
             t.verifyEqual(fitted.Offset,.25);
@@ -96,7 +96,7 @@ classdef CenteringScalingTest < matlab.unittest.TestCase
 
         function blocksRespectNoncontiguousMembership(t)
             X = [1 2 8 4;7 2 6 9;3 2 4 8;9 2 2 3];
-            block = patworks.preprocessing.BlockScaler(Groups=["a","b","a","c"]).fit(X);
+            block = patworks.preprocessing.BlockScaler(VariableGroups=["a","b","a","c"]).fit(X);
             Y = block.transform(X);
             t.verifyEqual(sum(var(Y(:,[1 3]),0,1)),1,AbsTol=1e-12);
             t.verifyEqual(Y(:,2),zeros(4,1));
@@ -147,7 +147,7 @@ classdef CenteringScalingTest < matlab.unittest.TestCase
         function pqnMasksReferenceAndPreservesItsUnits(t)
             ref = [0 1e-14 3 4 5 500];
             f = patworks.preprocessing.PQN(Variables=1:5, ...
-                InitialNormalization="none",ReferenceSpectrum=ref).fit(ones(3,6));
+                InitialNormalization="none",Reference=ref).fit(ones(3,6));
             t.verifyEqual(f.UsableVariables,[3 4 5]);
             X = [14 -10 6 8 18 90];
             t.verifyEqual(f.dilutionFactors(X),2);

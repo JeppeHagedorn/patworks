@@ -87,18 +87,18 @@ classdef ParallelExecutionTest < matlab.unittest.TestCase
             switch name
                 case 'AirPLS'
                     transformer = patworks.preprocessing.AirPLS( ...
-                        NJobs=jobs,MaxIterations=12,MaxIterAfterWarmstart=12);
+                        NJobs=jobs,MaxIterations=12,MaxIterationsAfterWarmStart=12);
                 case 'ArPLS'
                     transformer = patworks.preprocessing.ArPLS( ...
-                        NJobs=jobs,MaxIterations=12,MaxIterAfterWarmstart=12);
+                        NJobs=jobs,MaxIterations=12,MaxIterationsAfterWarmStart=12);
                 case 'AsLS'
                     transformer = patworks.preprocessing.AsLS( ...
-                        NJobs=jobs,MaxIterations=12,MaxIterAfterWarmstart=12);
+                        NJobs=jobs,MaxIterations=12,MaxIterationsAfterWarmStart=12);
                 case 'WhittakerFilter'
                     transformer = patworks.preprocessing.WhittakerFilter(NJobs=jobs);
                 case 'WhittakerFilterSparse'
                     transformer = patworks.preprocessing.WhittakerFilter( ...
-                        NJobs=jobs,SolverType='sparse');
+                        NJobs=jobs,Solver='sparse');
                 case 'MedianFilter'
                     transformer = patworks.preprocessing.MedianFilter(NJobs=jobs);
                 case 'RubberbandBaseline'

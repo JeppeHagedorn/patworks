@@ -62,13 +62,13 @@ def append_cases(add, x_train, x_test, grid):
             f"sinc_samples_{mode}", ModifiedSincFilter,
             "patworks.preprocessing.ModifiedSincFilter",
             {"window_length": 7, "n": 4, "axis": 0, "mode": mode},
-            {"Window": 7, "N": 4, "Axis": 1, "PaddingMode": mode},
+            {"Window": 7, "N": 4, "Dimension": 1, "PaddingMode": mode},
         )
         add(
             f"sg_smooth_samples_{mode}", SavitzkyGolayFilter,
             "patworks.preprocessing.SavGol",
             {"window_length": 3, "polyorder": 1, "axis": 0, "mode": mode},
-            {"Window": 3, "PolyOrder": 1, "Axis": 1, "PaddingMode": mode},
+            {"Window": 3, "PolyOrder": 1, "Dimension": 1, "PaddingMode": mode},
         )
     for order in (2, 4, 6, 8, 10, 12):
         add(
@@ -85,4 +85,4 @@ def append_cases(add, x_train, x_test, grid):
     add("sg_smooth_samples_short_interp", SavitzkyGolayFilter,
         "patworks.preprocessing.SavGol",
         {"window_length": 7, "polyorder": 2, "axis": 0, "mode": "interp"},
-        {"Window": 7, "PolyOrder": 2, "Axis": 1, "PaddingMode": "interp"})
+        {"Window": 7, "PolyOrder": 2, "Dimension": 1, "PaddingMode": "interp"})

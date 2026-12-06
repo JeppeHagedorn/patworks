@@ -10,7 +10,7 @@ classdef NormalizationReportTest < matlab.unittest.TestCase
             'msc',patworks.preprocessing.MSC(), ...
             'emsc',patworks.preprocessing.EMSC(Order=0), ...
             'pqn',patworks.preprocessing.PQN(), ...
-            'poisson',patworks.preprocessing.PoissonScaler(Axis="samples"));
+            'poisson',patworks.preprocessing.PoissonScaler(Dimension="samples"));
     end
     methods (Test)
         function matchesNormalTransformOnFutureRows(t,basic)
@@ -66,7 +66,7 @@ classdef NormalizationReportTest < matlab.unittest.TestCase
         end
         function invalidQuotientLeavesOtherScansInspectable(t)
             f = fit(patworks.preprocessing.PQN( ...
-                ReferenceSpectrum=[0 2 4],InitialNormalization="none"),[0 2 4]);
+                Reference=[0 2 4],InitialNormalization="none"),[0 2 4]);
             X = [99 6 12; 1 -2 -4];
             [r,Y] = patworks.preprocessing.normalizationReport(f,X);
             t.verifyEqual(r.BandSets.Indices{1},[2 3]);
@@ -80,7 +80,7 @@ classdef NormalizationReportTest < matlab.unittest.TestCase
             X = [0 0 0;1 2 4];
             reject = fit(patworks.preprocessing.CenteredVectorNormalizer(),X);
             fill = fit(patworks.preprocessing.SubsetSNV(ZeroScale="zero"),X);
-            pois = fit(patworks.preprocessing.PoissonScaler(Axis="samples",OffsetPercent=0),X);
+            pois = fit(patworks.preprocessing.PoissonScaler(Dimension="samples",OffsetPercent=0),X);
             [a,A] = patworks.preprocessing.normalizationReport(reject,X);
             [b,B] = patworks.preprocessing.normalizationReport(fill,X);
             c = patworks.preprocessing.normalizationReport(pois,X);
@@ -103,7 +103,7 @@ classdef NormalizationReportTest < matlab.unittest.TestCase
             ref = [2 6 3 5 4 7];
             X = [ref;2*ref+2;3*ref-1;4*ref+1];
             f = fit(patworks.preprocessing.VSN(NumParameters=2, ...
-                NumCouples=6,NumIterations=32,Tolerance=1e-8,NJobs=1),X);
+                NumCouples=6,NumIterations=32,ResidualTolerance=1e-8,NJobs=1),X);
             [r,Y] = patworks.preprocessing.normalizationReport(f,[X;ones(1,6)]);
             t.verifyEqual(r.Scans.Divisor(1:4),r.Scans.Amplitude(1:4).*r.Scans.ScaledSpread(1:4));
             t.verifyEqual(Y(1:4,:),f.transform(X),AbsTol=1e-12);

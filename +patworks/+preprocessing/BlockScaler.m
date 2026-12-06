@@ -1,6 +1,6 @@
 classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
     %BlockScaler - Scale blocks of variables so each block has equal total variance
-    %   OBJ = patworks.preprocessing.BlockScaler(Groups=G) divides every
+    %   OBJ = patworks.preprocessing.BlockScaler(VariableGroups=G) divides every
     %   variable of a block by the square root of the summed variances of the
     %   block's variables, so each block has total variance 1 and blocks of
     %   different width weigh equally in a model. Use it before multiblock
@@ -8,7 +8,7 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
     %   spectrum use MeanCenter, or StandardScaler for variables in mixed units.
     %
     %   Options:
-    %       Groups   - block label of each variable (1-by-p numbers or text);
+    %       VariableGroups - block label of each variable (1-by-p numbers or text);
     %                  default [] = one block
     %       WithMean - first subtract the calibration mean of each variable
     %                  (default true)
@@ -21,28 +21,31 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
     %   Notes:
     %       Uses the sample standard deviation (N - 1); needs at least two
     %       calibration rows.
+    %       Groups (option and property) is a deprecated alias of VariableGroups.
     %
     %   Example:
     %       X = [randn(20, 50), 10*randn(20, 5)];
     %       groups = [ones(1, 50), 2*ones(1, 5)];
-    %       fitted = fit(patworks.preprocessing.BlockScaler(Groups=groups), X);
+    %       fitted = fit(patworks.preprocessing.BlockScaler(VariableGroups=groups), X);
     %       Z = transform(fitted, X);
     %       disp([sum(var(Z(:, 1:50))), sum(var(Z(:, 51:55)))])
     %
     %   See also patworks.regression.MultiBlockRegressor, StandardScaler, VastScaler
 
     properties (SetAccess = private)
-        Groups
+        VariableGroups
         WithMean
     end
 
     methods
         function obj = BlockScaler(options)
             arguments
-                options.Groups = []
+                options.VariableGroups = []
+                options.Groups   % deprecated alias of VariableGroups
                 options.WithMean (1,1) logical = true
             end
-            obj.Groups = options.Groups;
+            options = patworks.internal.deprecatedOption(options, "Groups", "VariableGroups", "patworks.preprocessing.BlockScaler", []);
+            obj.VariableGroups = options.VariableGroups;
             obj.WithMean = options.WithMean;
         end
     end
@@ -55,8 +58,8 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
                     'Block scaling needs at least two calibration rows.');
             end
             codes = ones(p, 1);
-            if ~isempty(obj.Groups)
-                [~, codes] = patworks.classification.internal.nativeClassLabels(obj.Groups, p);
+            if ~isempty(obj.VariableGroups)
+                [~, codes] = patworks.classification.internal.nativeClassLabels(obj.VariableGroups, p);
             end
             spread = std(X, 0, 1);
             scale = zeros(1, p);
@@ -69,6 +72,16 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
                 center = mean(X, 1);
             end
             obj = obj.setAffine(center, scale);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Groups % deprecated: use VariableGroups
+    end
+
+    methods
+        function value = get.Groups(obj)
+            value = obj.VariableGroups;
         end
     end
 end

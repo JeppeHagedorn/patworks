@@ -17,13 +17,14 @@ classdef SavGol < patworks.Transformer
     %       PaddingMode - how the ends are handled: "nearest" (default),
     %                     "mirror", "constant" (zeros), "wrap", or "interp"
     %                     (fit the polynomial to the first and last window)
-    %       Axis        - 2 (default) filters along each spectrum; 1 filters
+    %       Dimension   - 2 (default) filters along each spectrum; 1 filters
     %                     each variable across samples
     %
     %   Notes:
     %       Derivatives are per variable step, not per axis unit; divide by
     %       the axis step to the power D for axis units. An even window with a
     %       derivative is centred half a step to the right.
+    %       Axis (option and property) is a deprecated alias of Dimension.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -38,7 +39,7 @@ classdef SavGol < patworks.Transformer
         PolyOrder = 1
         Derivative = 0
         PaddingMode = "nearest"
-        Axis = 2
+        Dimension = 2
     end
 
     methods
@@ -48,8 +49,10 @@ classdef SavGol < patworks.Transformer
                 options.PolyOrder (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 1
                 options.Derivative (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 0
                 options.PaddingMode {mustBeTextScalar, mustBeMember(options.PaddingMode, ["nearest", "mirror", "constant", "wrap", "interp"])} = "nearest"
-                options.Axis (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Axis, [1 2])} = 2
+                options.Dimension (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Dimension, [1 2])} = 2
+                options.Axis (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Axis, [1 2])}   % deprecated alias of Dimension
             end
+            options = patworks.internal.deprecatedOption(options, "Axis", "Dimension", "patworks.preprocessing.SavGol", 2);
             if options.Derivative == 0 && mod(options.Window, 2) == 0
                 error('patworks:InvalidWindowLength', ...
                     'Window must be odd when Derivative is 0.');
@@ -62,21 +65,31 @@ classdef SavGol < patworks.Transformer
             obj.PolyOrder = double(options.PolyOrder);
             obj.Derivative = double(options.Derivative);
             obj.PaddingMode = string(options.PaddingMode);
-            obj.Axis = double(options.Axis);
+            obj.Dimension = double(options.Dimension);
         end
     end
 
     methods (Access = protected)
         function Y = transformCore(obj, X)
-            if obj.Axis == 1
+            if obj.Dimension == 1
                 X = X.';
             end
             shortInterp = (obj.Derivative == 0);
             Y = patworks.preprocessing.internal.savitzkyGolayCore( ...
                 X, obj.Window, obj.PolyOrder, obj.Derivative, obj.PaddingMode, shortInterp);
-            if obj.Axis == 1
+            if obj.Dimension == 1
                 Y = Y.';
             end
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Axis % deprecated: use Dimension
+    end
+
+    methods
+        function value = get.Axis(obj)
+            value = obj.Dimension;
         end
     end
 end

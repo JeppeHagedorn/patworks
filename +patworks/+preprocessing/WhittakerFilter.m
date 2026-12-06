@@ -11,13 +11,14 @@ classdef WhittakerFilter < patworks.Transformer
     %       Lambda     - smoothness (default 1e4); larger = smoother
     %       Weights    - 1-by-p non-negative weight of each variable (default
     %                    all 1); 0 bridges a gap by interpolation
-    %       SolverType - "banded" (Cholesky, default) or "sparse" (LU)
-    %       NJobs      - workers over spectra, used with SolverType="sparse":
+    %       Solver     - "banded" (Cholesky, default) or "sparse" (LU)
+    %       NJobs      - workers over spectra, used with Solver="sparse":
     %                    "auto" (default; a thread pool only if Parallel
     %                    Computing Toolbox is installed), a count, or 1 = serial
     %
     %   Notes:
     %       Lambda acts on variable position, not axis units.
+    %       SolverType (option and property) is a deprecated alias of Solver.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -30,7 +31,7 @@ classdef WhittakerFilter < patworks.Transformer
     properties (SetAccess = private)
         Lambda = 1e4
         Weights = []
-        SolverType = "banded"
+        Solver = "banded"
         NJobs = "auto"
     end
 
@@ -44,16 +45,18 @@ classdef WhittakerFilter < patworks.Transformer
             arguments
                 options.Lambda (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1e4
                 options.Weights {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = []
-                options.SolverType {mustBeTextScalar, mustBeMember(options.SolverType, ["banded", "sparse"])} = "banded"
+                options.Solver {mustBeTextScalar, mustBeMember(options.Solver, ["banded", "sparse"])} = "banded"
+                options.SolverType {mustBeTextScalar, mustBeMember(options.SolverType, ["banded", "sparse"])}   % deprecated alias of Solver
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
+            options = patworks.internal.deprecatedOption(options, "SolverType", "Solver", "patworks.preprocessing.WhittakerFilter", "banded");
             if ~isempty(options.Weights) && ~isvector(options.Weights)
                 error('patworks:InvalidWeights', 'Weights must be a vector.');
             end
             obj.Lambda = double(options.Lambda);
             obj.SuppliedWeights = double(options.Weights(:).');
             obj.Weights = obj.SuppliedWeights;
-            obj.SolverType = string(options.SolverType);
+            obj.Solver = string(options.Solver);
             obj.NJobs = options.NJobs;
         end
     end
@@ -69,13 +72,13 @@ classdef WhittakerFilter < patworks.Transformer
             else
                 obj.Weights = obj.SuppliedWeights;
             end
-            penalty = patworks.preprocessing.internal.whittakerPenalty(nFeatures, obj.SolverType);
+            penalty = patworks.preprocessing.internal.whittakerPenalty(nFeatures, obj.Solver);
             obj.Factors = patworks.preprocessing.internal.factorWhittaker( ...
-                obj.Lambda * penalty, obj.Weights, obj.SolverType);
+                obj.Lambda * penalty, obj.Weights, obj.Solver);
         end
 
         function Y = transformCore(obj, X)
-            useParallel = obj.SolverType == "sparse" && ...
+            useParallel = obj.Solver == "sparse" && ...
                 ~isempty(obj.NJobs) && ~(isnumeric(obj.NJobs) && obj.NJobs == 1);
             if useParallel
                 Y = patworks.internal.parallelRows(size(X, 1), obj.NJobs, ...
@@ -87,6 +90,16 @@ classdef WhittakerFilter < patworks.Transformer
 
         function Y = solveRows(obj, X)
             Y = patworks.preprocessing.internal.applyWhittakerFactors(obj.Factors, X);
+        end
+    end
+
+    properties (Dependent, Hidden)
+        SolverType % deprecated: use Solver
+    end
+
+    methods
+        function value = get.SolverType(obj)
+            value = obj.Solver;
         end
     end
 end

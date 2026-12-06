@@ -49,11 +49,11 @@ function transformer = makeTransformer(persistenceCase)
     switch persistenceCase.kind
         case "whittaker"
             transformer = patworks.preprocessing.WhittakerFilter( ...
-                Lambda=100, SolverType=persistenceCase.solver);
+                Lambda=100, Solver=persistenceCase.solver);
         case "airpls"
             transformer = patworks.preprocessing.AirPLS( ...
-                Lambda=100, MaxIterations=12, MaxIterAfterWarmstart=6, ...
-                SolverType=persistenceCase.solver);
+                Lambda=100, MaxIterations=12, MaxIterationsAfterWarmStart=6, ...
+                Solver=persistenceCase.solver);
     end
 end
 

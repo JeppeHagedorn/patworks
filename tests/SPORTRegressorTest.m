@@ -103,7 +103,7 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
             fitted = patworks.preprocessing.StandardScaler().fit(x);
             t.verifyError(@()build(fitted),'patworks:regression:SpectralView');
             t.verifyError(@()build(patworks.Pipeline({patworks.augmentation.AddNoise()})),'patworks:regression:SpectralView');
-            t.verifyError(@()build(patworks.preprocessing.SavGol(Axis=1)),'patworks:regression:SpectralView');
+            t.verifyError(@()build(patworks.preprocessing.SavGol(Dimension=1)),'patworks:regression:SpectralView');
             t.verifyError(@()patworks.regression.SPORT({[],[]},Components=2),'patworks:regression:SPORTComponents');
             m = patworks.regression.SPORT({[]},Components=6);
             t.verifyError(@()m.fit(x,y),'patworks:regression:TooManyComponents');

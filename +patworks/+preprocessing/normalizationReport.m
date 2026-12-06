@@ -8,7 +8,7 @@ function [report, Y] = normalizationReport(fitted, X, options)
     %   check before normalized spectra go into a model. FITTED is one of SNV,
     %   SubsetSNV, RNV, MSC, EMSC, VSN, PQN, VectorNormalizer,
     %   CenteredVectorNormalizer, RangeNormalizer, PeakNormalizer,
-    %   BandNormalizer or PoissonScaler with Axis="samples".
+    %   BandNormalizer or PoissonScaler with Dimension="samples".
     %
     %   R = normalizationReport(PIPE, X, Step=K) inspects step K of a fitted
     %   Pipeline; X first passes through steps 1 to K-1.

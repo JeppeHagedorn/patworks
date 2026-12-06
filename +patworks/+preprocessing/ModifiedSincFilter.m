@@ -16,11 +16,14 @@ classdef ModifiedSincFilter < patworks.Transformer
     %       PaddingMode    - how the ends are extended: "interp" (default; linear
     %                        extrapolation from the end slope), "nearest",
     %                        "mirror", "constant" (zeros) or "wrap"
-    %       Axis           - 2 (default) smooths along each spectrum; 1 smooths
+    %       Dimension      - 2 (default) smooths along each spectrum; 1 smooths
     %                        each variable across samples
     %
     %   Properties:
     %       Kernel - the normalized smoothing kernel
+    %
+    %   Notes:
+    %       Axis (option and property) is a deprecated alias of Dimension.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -36,7 +39,7 @@ classdef ModifiedSincFilter < patworks.Transformer
         Alpha = 4
         UseCorrections = true
         PaddingMode = "interp"
-        Axis = 2
+        Dimension = 2
         Kernel = []
     end
 
@@ -48,8 +51,10 @@ classdef ModifiedSincFilter < patworks.Transformer
                 options.Alpha (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 4
                 options.UseCorrections (1,1) {mustBeA(options.UseCorrections, 'logical')} = true
                 options.PaddingMode {mustBeTextScalar, mustBeMember(options.PaddingMode, ["interp", "nearest", "mirror", "constant", "wrap"])} = "interp"
-                options.Axis (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Axis, [1 2])} = 2
+                options.Dimension (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Dimension, [1 2])} = 2
+                options.Axis (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Axis, [1 2])}   % deprecated alias of Dimension
             end
+            options = patworks.internal.deprecatedOption(options, "Axis", "Dimension", "patworks.preprocessing.ModifiedSincFilter", 2);
             if mod(options.Window, 2) == 0
                 error('patworks:InvalidWindowLength', ...
                     'Window must be odd for ModifiedSincFilter.');
@@ -62,7 +67,7 @@ classdef ModifiedSincFilter < patworks.Transformer
             obj.Alpha = double(options.Alpha);
             obj.UseCorrections = options.UseCorrections;
             obj.PaddingMode = string(options.PaddingMode);
-            obj.Axis = double(options.Axis);
+            obj.Dimension = double(options.Dimension);
         end
     end
 
@@ -105,15 +110,25 @@ classdef ModifiedSincFilter < patworks.Transformer
         end
 
         function Y = transformCore(obj, X)
-            if obj.Axis == 1
+            if obj.Dimension == 1
                 X = X.';
             end
             halfWindow = (obj.Window - 1) / 2;
             padded = patworks.preprocessing.internal.padRows(X, halfWindow, halfWindow, obj.PaddingMode);
             Y = conv2(padded, obj.Kernel, 'valid');
-            if obj.Axis == 1
+            if obj.Dimension == 1
                 Y = Y.';
             end
+        end
+    end
+
+    properties (Dependent, Hidden)
+        Axis % deprecated: use Dimension
+    end
+
+    methods
+        function value = get.Axis(obj)
+            value = obj.Dimension;
         end
     end
 end

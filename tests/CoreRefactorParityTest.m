@@ -121,7 +121,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
                 patworks.preprocessing.EMSC( ...
                     Order=2, Interferences=interferent, Weights=w)
                 patworks.preprocessing.VSN( ...
-                    NumParameters=2, Tolerance=0.05, NumCouples=20, ...
+                    NumParameters=2, ResidualTolerance=0.05, NumCouples=20, ...
                     NumIterations=15, Seed=2300, NJobs=1)
             };
             for k = 1:numel(scatterSteps)
@@ -132,8 +132,8 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             % +preprocessing smoothing filters
             smoothSteps = {
                 patworks.preprocessing.SavGol(Window=7, PolyOrder=2)
-                patworks.preprocessing.WhittakerFilter(Lambda=1e3, SolverType="banded", NJobs=1)
-                patworks.preprocessing.WhittakerFilter(Lambda=1e3, SolverType="sparse", NJobs=1)
+                patworks.preprocessing.WhittakerFilter(Lambda=1e3, Solver="banded", NJobs=1)
+                patworks.preprocessing.WhittakerFilter(Lambda=1e3, Solver="sparse", NJobs=1)
                 patworks.preprocessing.MeanFilter(Window=5, PaddingMode="nearest")
                 patworks.preprocessing.MedianFilter(Window=5, PaddingMode="nearest", NJobs=1)
                 patworks.preprocessing.HampelFilter(Window=7, Threshold=3)
@@ -148,11 +148,11 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             refSpec = mean(X, 1) * 0.2;
             baselineSteps = {
                 patworks.preprocessing.AirPLS(Lambda=1e4, MaxIterations=30, ...
-                    MaxIterAfterWarmstart=15, NJobs=1)
-                patworks.preprocessing.AsLS(Lambda=1e4, Penalty=0.01, ...
-                    MaxIterations=30, MaxIterAfterWarmstart=15, NJobs=1)
-                patworks.preprocessing.ArPLS(Lambda=1e4, Ratio=0.01, ...
-                    MaxIterations=30, MaxIterAfterWarmstart=15, NJobs=1)
+                    MaxIterationsAfterWarmStart=15, NJobs=1)
+                patworks.preprocessing.AsLS(Lambda=1e4, Asymmetry=0.01, ...
+                    MaxIterations=30, MaxIterationsAfterWarmStart=15, NJobs=1)
+                patworks.preprocessing.ArPLS(Lambda=1e4, Tolerance=0.01, ...
+                    MaxIterations=30, MaxIterationsAfterWarmStart=15, NJobs=1)
                 patworks.preprocessing.PolynomialBaseline(Order=2, Indices=[1:6, 40:48])
                 patworks.preprocessing.LinearBaseline()
                 patworks.preprocessing.ConstantBaseline(Start=1, End=5)

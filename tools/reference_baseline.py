@@ -21,12 +21,12 @@ def append_cases(add, x_train, x_test, grid):
         ("arpls", ArPls, "patworks.preprocessing.ArPLS", "ratio", 0.035),
         ("asls", AsLs, "patworks.preprocessing.AsLS", "penalty", 0.17),
     ):
-        matlab_parameter = "Ratio" if parameter == "ratio" else "Penalty"
+        matlab_parameter = "Tolerance" if parameter == "ratio" else "Asymmetry"
         add(f"{name}_default", estimator, matlab_class)
         add(
             f"{name}_sparse", estimator, matlab_class,
             {"lam": 73.0, "solver_type": "sparse", parameter: nondefault},
-            {"Lambda": 73.0, "SolverType": "sparse", matlab_parameter: nondefault},
+            {"Lambda": 73.0, "Solver": "sparse", matlab_parameter: nondefault},
         )
         add(
             f"{name}_iteration_cap", estimator, matlab_class,
@@ -39,7 +39,7 @@ def append_cases(add, x_train, x_test, grid):
             {
                 "Lambda": 137.0,
                 "MaxIterations": 7,
-                "MaxIterAfterWarmstart": 2,
+                "MaxIterationsAfterWarmStart": 2,
                 matlab_parameter: nondefault,
             },
         )
