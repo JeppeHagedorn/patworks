@@ -123,6 +123,14 @@ function data = load(name)
             error('patworks:datasets:UnknownStudy', ...
                 'Choose beer, corn, tablets, barley, straw, glucose or iris.');
     end
+    % What the spectra measure, so plots label the signal axis correctly.
+    signal = struct('beer', "Absorbance", 'corn', "Absorbance", 'tablets', "Absorbance", ...
+        'barley', "Absorbance", 'straw', "Absorbance", 'glucose', "Raman intensity");
+    if isfield(signal, name)
+        info = data.Info;
+        info.SignalLabel = signal.(name);
+        data = setInfo(data, info);
+    end
 end
 
 function data = stack(blocks, responses, roles, sampleIDs, axis, responseOptions, common)
