@@ -47,7 +47,7 @@ classdef MultiBlockExpansionTest < matlab.unittest.TestCase
             testBlocks.nir.Data = testBlocks.nir.Data(:,1:2);
             testBlocks.raman.Data = [testBlocks.raman.Data,ones(size(testBlocks.raman.Data,1),1)];
             testCase.verifyError(@() fitted.predict(testBlocks), ...
-                'patworks:compose:BlockFeatureMismatch');
+                'patworks:regression:BlockFeatureMismatch');
         end
         function duplicateIdsAndMissingNamedBlocksAreRejected(testCase)
             [blocks,y,ids,testBlocks] = data();
@@ -55,9 +55,9 @@ classdef MultiBlockExpansionTest < matlab.unittest.TestCase
                 blocks,y,SampleIDs=ids);
             testBlocks.raman.SampleIDs(2) = testBlocks.raman.SampleIDs(1);
             testCase.verifyError(@() fitted.predict(testBlocks), ...
-                'patworks:compose:DuplicateSampleIDs');
+                'patworks:regression:DuplicateSampleIDs');
             testCase.verifyError(@() fitted.predict(rmfield(testBlocks,'raman')), ...
-                'patworks:compose:BlockNamesMismatch');
+                'patworks:regression:BlockNamesMismatch');
         end
         function strictAlignmentRejectsMissingSamples(testCase)
             [blocks,y,ids] = data();
@@ -65,7 +65,7 @@ classdef MultiBlockExpansionTest < matlab.unittest.TestCase
             blocks.raman.SampleIDs = blocks.raman.SampleIDs(2:end);
             testCase.verifyError(@() fit(patworks.regression.MultiBlockRegressor( ...
                 Estimator=estimator()),blocks,y,SampleIDs=ids), ...
-                'patworks:compose:SampleIDsMismatch');
+                'patworks:regression:SampleIDsMismatch');
         end
         function explicitInnerJoinReportsWhichSamplesWereRetained(testCase)
             [blocks,y,ids,testBlocks,expected] = data();

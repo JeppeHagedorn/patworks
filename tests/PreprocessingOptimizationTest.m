@@ -9,8 +9,8 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
             'inf',struct('X',[1 Inf 3],'ID','MATLAB:validators:mustBeFinite'), ...
             'complex',struct('X',[1 2+1i 3],'ID','MATLAB:validators:mustBeReal'), ...
             'empty',struct('X',[],'ID','MATLAB:validators:mustBeNonempty'), ...
-            'sparse',struct('X',sparse([1 2 3]),'ID','patworks:InvalidMatrix'), ...
-            'dimensions',struct('X',ones(2,2,2),'ID','patworks:InvalidMatrix'), ...
+            'sparse',struct('X',sparse([1 2 3]),'ID','patworks:arguments:InvalidMatrix'), ...
+            'dimensions',struct('X',ones(2,2,2),'ID','patworks:arguments:InvalidMatrix'), ...
             'nanDimensions',struct('X',NaN(2,2,2),'ID','MATLAB:validators:mustBeFinite'))
         scalerSettings = struct( ...
             'both',struct('WithMean',true,'WithStd',true), ...
@@ -33,7 +33,7 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
             testCase.verifyError(@() entryPoint(fitted,invalid.X),invalid.ID);
         end
         function fittingRejectsNonfiniteIntermediateSpectra(testCase)
-            old=warning('off','patworks:scatter:FlatSpectrum');
+            old=warning('off','patworks:preprocessing:FlatSpectrum');
             testCase.addTeardown(@() warning(old));
             pipeline=patworks.Pipeline({patworks.preprocessing.SNV(), ...
                 patworks.preprocessing.StandardScaler()});
@@ -41,7 +41,7 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
                 'MATLAB:validators:mustBeFinite');
         end
         function transformingRejectsNonfiniteIntermediateSpectra(testCase)
-            old=warning('off','patworks:scatter:FlatSpectrum');
+            old=warning('off','patworks:preprocessing:FlatSpectrum');
             testCase.addTeardown(@() warning(old));
             template=patworks.Pipeline({patworks.preprocessing.SNV(), ...
                 patworks.preprocessing.StandardScaler()});
@@ -50,7 +50,7 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
                 'MATLAB:validators:mustBeFinite');
         end
         function predictingRejectsNonfiniteIntermediateSpectra(testCase)
-            old=warning('off','patworks:scatter:FlatSpectrum');
+            old=warning('off','patworks:preprocessing:FlatSpectrum');
             testCase.addTeardown(@() warning(old));
             template=patworks.Pipeline({patworks.preprocessing.SNV(), ...
                 patworks.regression.PLS(NumComponents=1)});
@@ -59,7 +59,7 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
                 'MATLAB:validators:mustBeFinite');
         end
         function snvRetainsPopulationNormalizationAndFlatConvention(testCase)
-            old=warning('off','patworks:scatter:FlatSpectrum');
+            old=warning('off','patworks:preprocessing:FlatSpectrum');
             testCase.addTeardown(@() warning(old));
             step=patworks.preprocessing.SNV();
             [actual,fitted]=step.fitTransform([1 2 3;4 4 4]);

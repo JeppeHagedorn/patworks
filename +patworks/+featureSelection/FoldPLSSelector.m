@@ -30,10 +30,10 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
     %       Threshold=1 is the usual rule for VIP (scores average 1 in square).
     %       Selectivity ratios and scaled coefficients have no such scale, so
     %       Method="sr" or "coefficient" without Threshold or TopK raises
-    %       patworks:selection:ThresholdRequired (up to 0.18 they silently
+    %       patworks:featureSelection:ThresholdRequired (up to 0.18 they silently
     %       used 1). "sr" centres the data
     %       first (see SRSelector). An empty selection makes
-    %       transform warn (patworks:NoFeaturesSelected) and the next step fail.
+    %       transform warn (patworks:featureSelection:NoFeaturesSelected) and the next step fail.
     %       Guide: docs/MODEL_SELECTION.md.
     %
     %   Example:
@@ -70,19 +70,19 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
                     @() patworks.regression.PLS()
             end
             if ~isempty(options.Threshold) && (~isscalar(options.Threshold) || isnan(options.Threshold))
-                error('patworks:selection:InvalidThreshold', ...
+                error('patworks:featureSelection:InvalidThreshold', ...
                     'Threshold must be nonnegative.');
             end
             if nargin(options.ModelFactory) > 0
-                error('patworks:selection:InvalidModelFactory', ...
+                error('patworks:featureSelection:InvalidModelFactory', ...
                     'ModelFactory must accept zero inputs.');
             end
             if ~isempty(options.TopK) && (~isscalar(options.TopK) || ~isempty(options.Threshold))
-                error('patworks:selection:InvalidTopK', ...
+                error('patworks:featureSelection:InvalidTopK', ...
                     'Choose one TopK value or one threshold.');
             end
             if options.Method ~= "vip" && isempty(options.Threshold) && isempty(options.TopK)
-                error('patworks:selection:ThresholdRequired', ...
+                error('patworks:featureSelection:ThresholdRequired', ...
                     ['Method="%s" has no standard cut-off: give Threshold (e.g. an ' ...
                     'F-test limit for selectivity ratios) or TopK.'], options.Method);
             end
@@ -98,7 +98,7 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
     methods (Access = protected)
         function obj = fitWithContextCore(obj, X, y, metadata)
             if isempty(y)
-                error('patworks:selection:MissingResponse', ...
+                error('patworks:featureSelection:MissingResponse', ...
                     'Supply training responses or class labels to fit.');
             end
             model = obj.ModelFactory();
@@ -107,15 +107,15 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
                 isa(model, 'patworks.regression.HuberPLS');
             if ~(ordinary || (obj.Method == "coefficient" && robust)) || ...
                     ~isscalar(model) || isa(model, 'handle')
-                error('patworks:selection:InvalidSupportingModel', ...
+                error('patworks:featureSelection:InvalidSupportingModel', ...
                     'ModelFactory must return a scalar native PLS model suitable for the selection method.');
             end
             if model.IsFitted
-                error('patworks:selection:FittedSupportingModel', ...
+                error('patworks:featureSelection:FittedSupportingModel', ...
                     'ModelFactory must return an unfitted supporting model.');
             end
             if obj.Method == "coefficient" && isa(model, 'patworks.classification.PLSDA')
-                error('patworks:selection:InvalidSupportingModel', ...
+                error('patworks:featureSelection:InvalidSupportingModel', ...
                     'Use a regression model for coefficient selection.');
             end
 

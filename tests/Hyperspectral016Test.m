@@ -34,7 +34,7 @@ classdef Hyperspectral016Test < matlab.unittest.TestCase
             u=patworks.detection.unmixSuccessiveProjection(reshape(x,[2 2 2]),2,Mask=mask);
             t.verifyTrue(all(isnan(u.Abundances(2,2,:)),'all'));
             t.verifyError(@()patworks.detection.unmixSuccessiveProjection(ones(2,3,4),2), ...
-                'patworks:image:Rank');
+                'patworks:detection:Rank');
         end
         function commonSpectralBaselinePreservesTwoMaterialFractions(t)
             spectra=[101 100;100 101;100.25 100.75;100.8 100.2];

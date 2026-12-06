@@ -239,7 +239,7 @@ classdef ColumnTransformer < patworks.Transformer
                 checkOutput(values, nSamples);
                 range = obj.OutputSlices(k, 1):obj.OutputSlices(k, 2);
                 if size(values, 2) ~= numel(range)
-                    error('patworks:FeatureMismatch', 'A branch changed its fitted output width.');
+                    error('patworks:estimator:FeatureMismatch', 'A branch changed its fitted output width.');
                 end
                 Y(:, range) = values;
             end
@@ -253,7 +253,7 @@ classdef ColumnTransformer < patworks.Transformer
     methods (Access = private)
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the composite and retain the returned value.');
+                error('patworks:estimator:NotFitted', 'Fit the composite and retain the returned value.');
             end
         end
 
@@ -298,7 +298,7 @@ function names = resolveFeatureNamesIn(metadata, width)
     end
     names = reshape(string(metadata.FeatureNames), 1, []);
     if numel(names) ~= width
-        error('patworks:FeatureMismatch', 'FeatureNames must match the input width.');
+        error('patworks:estimator:FeatureMismatch', 'FeatureNames must match the input width.');
     end
 end
 
@@ -308,7 +308,7 @@ function sliced = sliceFeatureField(values, columns, expectedWidth, key)
     elseif ismatrix(values) && size(values, 2) == expectedWidth
         sliced = values(:, columns);
     else
-        error('patworks:FeatureMismatch', '%s metadata must match the composite input width.', key);
+        error('patworks:estimator:FeatureMismatch', '%s metadata must match the composite input width.', key);
     end
 end
 

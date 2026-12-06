@@ -15,7 +15,7 @@ classdef CovSelSelectorTest < matlab.unittest.TestCase
             metadata = f.transformMetadata(struct('XAxis',[710 711 810 850 890]));
             test.verifyEqual(metadata.XAxis,[710 810]);
             tooMany = patworks.featureSelection.CovSelSelector(TopK=3);
-            test.verifyError(@()fit(tooMany,X,Y),'patworks:selection:CovSelRank');
+            test.verifyError(@()fit(tooMany,X,Y),'patworks:featureSelection:CovSelRank');
         end
 
         function responseUnitsAndWeightsControlTheRanking(test)
@@ -55,12 +55,12 @@ classdef CovSelSelectorTest < matlab.unittest.TestCase
         function invalidWeightsConstantTargetsAndWidthGiveSpecificErrors(test)
             [X,Y] = problem();
             test.verifyError(@()patworks.featureSelection.CovSelSelector(ResponseWeights=[0 0]), ...
-                'patworks:selection:CovSelWeights');
+                'patworks:featureSelection:CovSelWeights');
             m = patworks.featureSelection.CovSelSelector(ResponseWeights=[0 1]);
-            test.verifyError(@()fit(m,X,Y(:,1)),'patworks:selection:CovSelWeights');
-            test.verifyError(@()fit(m,X,[Y(:,1) ones(8,1)]),'patworks:selection:CovSelResponse');
+            test.verifyError(@()fit(m,X,Y(:,1)),'patworks:featureSelection:CovSelWeights');
+            test.verifyError(@()fit(m,X,[Y(:,1) ones(8,1)]),'patworks:featureSelection:CovSelResponse');
             bad = patworks.featureSelection.CovSelSelector(TopK=6);
-            test.verifyError(@()fit(bad,X,Y),'patworks:selection:CovSelRank');
+            test.verifyError(@()fit(bad,X,Y),'patworks:featureSelection:CovSelRank');
         end
 
         function crossValidationUsesOnlyTrainingResponses(test)

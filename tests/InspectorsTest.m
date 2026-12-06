@@ -190,7 +190,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.inspector.PLSInspector(model,X,y), ...
                 'patworks:inspector:InvalidModel');
             testCase.verifyError(@() patworks.inspector.PCAInspector( ...
-                patworks.decomposition.PCA(),X),'patworks:NotFitted');
+                patworks.decomposition.PCA(),X),'patworks:estimator:NotFitted');
         end
 
         function validatesOptionalSplitWidthsTargetsAndAxisLengths(testCase)

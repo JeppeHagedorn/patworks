@@ -31,7 +31,7 @@ function [result,data]=importSpectra(file,options)
     %       SortByTime       - SPC: sort rows by acquisition time (default false)
     %       MaxBytes         - limit on input file size (default 1 GiB)
     %       Engine           - "native" (only value; "plstoolbox" is retired
-    %                          and raises patworks:NativeOnly)
+    %                          and raises patworks:io:NativeOnly)
     %
     %   Result (struct):
     %       X        - spectra, one row per spectrum
@@ -72,12 +72,12 @@ function [result,data]=importSpectra(file,options)
         options.SortByTime (1,1) {mustBeA(options.SortByTime,'logical')}=false
     end
     if options.Engine~="native"
-        error('patworks:NativeOnly', ...
+        error('patworks:io:NativeOnly', ...
             'The external import engine is retired. Use Engine="native" with the native spectral readers.');
     end
     file=string(file);
     if ~isfile(file)
-        error('patworks:integration:ImportFileMissing','Input file does not exist: %s.',file);
+        error('patworks:io:ImportFileMissing','Input file does not exist: %s.',file);
     end
     file=patworks.internal.canonicalPath(file);
     method=string(options.Method);
@@ -129,7 +129,7 @@ function [result,data]=importSpectra(file,options)
                 'Bytes',details.bytes,'SHA256',patworks.internal.handoffFileHash(file));
             result.Format=reader;
         otherwise
-            error('patworks:integration:UnsupportedImportFormat', ...
+            error('patworks:io:UnsupportedImportFormat', ...
                 'Native import supports tables and text, JCAMP-DX, SPC and OPUS. Select an explicit Method for unconventional extensions.');
     end
     if ismember(reader,["jcamp","spc","opus"])
@@ -141,7 +141,7 @@ function [result,data]=importSpectra(file,options)
     end
     if isfield(result.Metadata,'FeatureNames') && numel(result.Metadata.FeatureNames)~=size(result.X,2) || ...
             isfield(result.Metadata,'XAxis') && numel(result.Metadata.XAxis)~=size(result.X,2)
-        error('patworks:integration:ImportMetadata','Imported coordinates/labels must match the data width.');
+        error('patworks:io:ImportMetadata','Imported coordinates/labels must match the data width.');
     end
     if nargout>1
         data=patworks.io.internal.spectralData(result);
@@ -186,7 +186,7 @@ end
 function result=fromMatrix(imported)
     numeric=varfun(@isnumeric,imported,OutputFormat="uniform");
     if ~all(numeric)
-        error('patworks:integration:NonNumericSpectra', ...
+        error('patworks:io:NonNumericSpectra', ...
             'Every imported spectral column must be numeric (or name the spectrum columns by their axis values for a tidy table).');
     end
     X=patworks.internal.matrix(table2array(imported));

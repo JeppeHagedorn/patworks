@@ -45,10 +45,10 @@ function out=scoreTargetTiles(model,cube,opts)
         opts.XAxisUnits (1,1) string=""
         opts.Sink=[]
     end
-    if ndims(cube)~=3, error('patworks:image:Cube','Supply a height-by-width-by-bands cube.'); end
+    if ndims(cube)~=3, error('patworks:detection:Cube','Supply a height-by-width-by-bands cube.'); end
     [h,w,~]=size(cube);
-    if ~isempty(opts.Mask) && ~isequal(size(opts.Mask),[h w]), error('patworks:image:Mask','Mask must match image dimensions.'); end
-    if ~isempty(opts.Sink) && ~isa(opts.Sink,'function_handle'), error('patworks:image:Sink','Supply a tile callback.'); end
+    if ~isempty(opts.Mask) && ~isequal(size(opts.Mask),[h w]), error('patworks:detection:Mask','Mask must match image dimensions.'); end
+    if ~isempty(opts.Sink) && ~isa(opts.Sink,'function_handle'), error('patworks:detection:Sink','Supply a tile callback.'); end
     out=struct();
     for first=1:opts.TileHeight:h
         rows=first:min(h,first+opts.TileHeight-1); mask=[];

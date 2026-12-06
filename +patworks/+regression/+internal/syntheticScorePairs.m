@@ -7,7 +7,7 @@ function [weak, strong] = syntheticScorePairs(x, v, count, epochs, seed)
     sigma = diag(s);
     r = min(8, nnz(sigma > max(size(x)) * eps(max(sigma))));
     if r == 0
-        error('patworks:semi:Rank', 'A generator needs varying measured spectra.');
+        error('patworks:regression:Rank', 'A generator needs varying measured spectra.');
     end
 
     n = size(x, 1);

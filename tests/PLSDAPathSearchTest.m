@@ -125,7 +125,7 @@ classdef PLSDAPathSearchTest < matlab.unittest.TestCase
                 'patworks:modelSelection:PathScoring');
             testCase.verifyError(@() patworks.modelSelection.plsdaPathSearch( ...
                 @(~) [],struct(),[1 2],X,y+.1,Splits=splits), ...
-                'patworks:classification:InvalidLabels');
+                'patworks:modelSelection:InvalidLabels');
         end
 
         function branchedAugmentationSeedChecksApplyToBothPaths(testCase)

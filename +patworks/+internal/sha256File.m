@@ -10,7 +10,7 @@ function value=sha256File(file)
     %
     %   See also handoffFileHash, bitshift, bitxor
     descriptor=fopen(file,'rb');
-    if descriptor<0,error('patworks:integration:FileRead','Cannot read %s.',file);end
+    if descriptor<0,error('patworks:io:FileRead','Cannot read %s.',file);end
     cleanup=onCleanup(@()fclose(descriptor));
     state=uint32(hex2dec(['6a09e667';'bb67ae85';'3c6ef372';'a54ff53a'; ...
         '510e527f';'9b05688c';'1f83d9ab';'5be0cd19']));
@@ -29,7 +29,7 @@ function value=sha256File(file)
         if isempty(bytes),break;end
         totalBytes=totalBytes+uint64(numel(bytes));
         if totalBytes>=bitshift(uint64(1),61)
-            error('patworks:integration:HashLength','SHA256 requires fewer than 2^64 input bits.');
+            error('patworks:io:HashLength','SHA256 requires fewer than 2^64 input bits.');
         end
         buffer=[pending;bytes]; %#ok<AGROW>
         complete=64*floor(numel(buffer)/64);
@@ -38,7 +38,7 @@ function value=sha256File(file)
     end
     [message,number]=ferror(descriptor);
     if number~=0 && ~feof(descriptor)
-        error('patworks:integration:FileRead','Cannot read %s: %s',file,message);
+        error('patworks:io:FileRead','Cannot read %s: %s',file,message);
     end
     bitLength=bitshift(totalBytes,3);lengthBytes=zeros(8,1,'uint8');
     for index=1:8

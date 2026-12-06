@@ -9,7 +9,7 @@ function value=canonicalPath(pathText)
     end
     value=string(pathText);
     if strlength(value)==0
-        error('patworks:InvalidPath','A nonempty local path is required.');
+        error('patworks:io:InvalidPath','A nonempty local path is required.');
     end
     resolved=resolveFilePath(value,ResolveSymbolicLinks=true);
     if ~ismissing(resolved)
@@ -17,7 +17,7 @@ function value=canonicalPath(pathText)
     end
     [parent,leaf,extension]=fileparts(value);leaf=leaf+extension;
     if parent==value || strlength(leaf)==0
-        error('patworks:InvalidPath','The path has no resolvable existing ancestor: %s',value);
+        error('patworks:io:InvalidPath','The path has no resolvable existing ancestor: %s',value);
     end
     if strlength(parent)==0,parent=string(pwd);end
     parent=patworks.internal.canonicalPath(parent);

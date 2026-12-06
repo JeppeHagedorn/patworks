@@ -276,7 +276,7 @@ T = array2table(features, 'VariableNames', fitted.OutputNames);
   (earlier versions dropped the last variable; pass `End=-1` with index
   positions for the old result).
 - `PeakNormalizer` and `BandNormalizer` leave a spectrum unscaled (with a
-  warning, `patworks:scale:ZeroPeakFactor` / `ZeroBandFactor`) only when its
+  warning, `patworks:preprocessing:ZeroPeakFactor` / `ZeroBandFactor`) only when its
   divisor is zero up to round-off relative to that spectrum,
   `|f| <= p*eps(max|x|)` (times the band width for areas). Data on any scale,
   such as derivative spectra around 1e-5, are normalized as given.

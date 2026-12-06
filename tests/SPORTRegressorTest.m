@@ -94,7 +94,7 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
             yp = f.predict(x,Metadata=meta);
             t.verifyEqual(f.score(x,y,Metadata=meta),patworks.metrics.r2(y,yp),AbsTol=1e-12);
             changed = struct('XAxis',size(x,2):-1:1);
-            t.verifyError(@()f.predict(x,Metadata=changed),'patworks:integration:FeatureAxis');
+            t.verifyError(@()f.predict(x,Metadata=changed),'patworks:io:FeatureAxis');
         end
 
         function validatesViewTemplatesAndProblemDimensions(t)
@@ -108,7 +108,7 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
             m = patworks.regression.SPORT({[]},NumComponents=6);
             t.verifyError(@()m.fit(x,y),'patworks:regression:TooManyComponents');
             t.verifyError(@()m.fit(x,[y,y]),'patworks:regression:ResponseSize');
-            t.verifyError(@()m.predict(x),'patworks:NotFitted');
+            t.verifyError(@()m.predict(x),'patworks:estimator:NotFitted');
         end
     end
 end

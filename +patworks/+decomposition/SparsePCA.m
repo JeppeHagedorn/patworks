@@ -133,7 +133,7 @@ classdef SparsePCA < patworks.Transformer
             obj.requireFitted();
             scores = patworks.internal.matrix(scores);
             if size(scores, 2) ~= obj.NumComponentsFitted
-                error('patworks:projection:ScoreSize', 'Scores have the wrong width.');
+                error('patworks:decomposition:ScoreSize', 'Scores have the wrong width.');
             end
             X = (scores * obj.XLoadings.') .* obj.XScale + obj.Mean;
         end
@@ -167,7 +167,7 @@ classdef SparsePCA < patworks.Transformer
             [n, p] = size(X);
             k = obj.NumComponents;
             if n <= k || p < k
-                error('patworks:projection:SparseComponents', ...
+                error('patworks:decomposition:SparseComponents', ...
                     'Need more samples than components and at least K variables.');
             end
 
@@ -180,7 +180,7 @@ classdef SparsePCA < patworks.Transformer
             end
             upperLimit = sqrt(p) + 8 * eps(sqrt(p));
             if ~isvector(bounds) || numel(bounds) ~= k || any(bounds < 1 | bounds > upperLimit)
-                error('patworks:projection:SparseL1Bound', ...
+                error('patworks:decomposition:SparseL1Bound', ...
                     'L1Bound must give K values between 1 and sqrt(features).');
             end
 
@@ -197,7 +197,7 @@ classdef SparsePCA < patworks.Transformer
             Z = (X - obj.Mean) ./ obj.XScale;
             amplitude = max(abs(Z), [], 'all');
             if amplitude == 0
-                error('patworks:projection:SparseRank', ...
+                error('patworks:decomposition:SparseRank', ...
                     'Data have no variation in the requested fitted coordinates.');
             end
             working = Z / amplitude;
@@ -205,14 +205,14 @@ classdef SparsePCA < patworks.Transformer
             singular = diag(S);
             rankValue = nnz(singular > max(size(Z)) * eps(max(singular)));
             if k > rankValue
-                error('patworks:projection:SparseRank', ...
+                error('patworks:decomposition:SparseRank', ...
                     'Components exceed the numerical rank of the fitting data.');
             end
 
             initial = V(:, 1:k);
             if ~isempty(obj.InitialLoadings)
                 if ~isequal(size(obj.InitialLoadings), [p, k])
-                    error('patworks:projection:SparseInitialLoadings', ...
+                    error('patworks:decomposition:SparseInitialLoadings', ...
                         'InitialLoadings must be P-by-K.');
                 end
                 initial = obj.InitialLoadings;
@@ -240,7 +240,7 @@ classdef SparsePCA < patworks.Transformer
             [left, diagonal, right] = svd(loadings, 'econ');
             values = diag(diagonal);
             if any(values <= max(size(loadings)) * eps(max(values)))
-                error('patworks:projection:SparseLoadingRank', ...
+                error('patworks:decomposition:SparseLoadingRank', ...
                     'The fitted loading columns are not independent; relax sparsity or initialization.');
             end
 
@@ -276,7 +276,7 @@ classdef SparsePCA < patworks.Transformer
 
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the latent model first.');
+                error('patworks:estimator:NotFitted', 'Fit the latent model first.');
             end
         end
 

@@ -255,7 +255,7 @@ therefore rejected by CV and searches; use `FoldPLSSelector`.
 
 | Selector | What decides the kept variables |
 | --- | --- |
-| `FoldPLSSelector(Method="vip")` | VIP of a PLS model fitted on the training fold; keeps scores strictly above `Threshold` (default 1) or the `TopK` best. `Method="sr"` and `"coefficient"` have no standard cut-off and need `Threshold` or `TopK` (`patworks:selection:ThresholdRequired`) |
+| `FoldPLSSelector(Method="vip")` | VIP of a PLS model fitted on the training fold; keeps scores strictly above `Threshold` (default 1) or the `TopK` best. `Method="sr"` and `"coefficient"` have no standard cut-off and need `Threshold` or `TopK` (`patworks:featureSelection:ThresholdRequired`) |
 | `FoldPLSSelector(Method="sr")` | Selectivity ratio (explained / residual variance per variable) of the fold model |
 | `FoldPLSSelector(Method="coefficient")` | Norm across responses of regression coefficients scaled by training predictor and response SDs; also accepts `RobustPLS`/`HuberPLS` support models |
 | `CARSSelector` | Competitive adaptive reweighted sampling (below) |

@@ -49,7 +49,7 @@ classdef IntensityConverter < patworks.Transformer
                 "reflectance>kubelka_munk", "kubelka_munk>reflectance", ...
                 "reflectance>pseudoabsorbance", "pseudoabsorbance>reflectance"];
             if ~any(obj.InputUnit + ">" + obj.OutputUnit == pairs)
-                error('patworks:physics:UnsupportedConversion', ...
+                error('patworks:preprocessing:UnsupportedConversion', ...
                     'Conversion from %s to %s is unsupported.',obj.InputUnit,obj.OutputUnit);
             end
         end
@@ -78,7 +78,7 @@ end
 
 function warnNonphysical(mask,unit)
     if any(mask,'all')
-        warning('patworks:physics:NonPhysicalInput', ...
+        warning('patworks:preprocessing:NonPhysicalInput', ...
             'Nonphysical %s inputs retain floating-point conversion behavior.',unit);
     end
 end

@@ -64,7 +64,7 @@ function [template, k, options, sampleNames] = configureBootstrap(kind, template
     if isnumeric(template)
         if ~isreal(template) || ~isscalar(template) || ~isfinite(template) || ...
                 template < 1 || fix(template) ~= template
-            error('patworks:bootstrap:Template', ...
+            error('patworks:modelSelection:Template', ...
                 'A component-count template must be a positive integer.');
         end
         if kind == "pca"
@@ -85,7 +85,7 @@ function [template, k, options, sampleNames] = configureBootstrap(kind, template
             isLatentProj = ismember(name, ...
                 ["patworks.decomposition.PCA", "patworks.decomposition.UMAP", "patworks.decomposition.TSNE"]);
             if isa(step, 'patworks.Pipeline') || isInvalidVendor || isLatentProj
-                error('patworks:bootstrap:Preprocessing', ...
+                error('patworks:modelSelection:Preprocessing', ...
                     'Bootstrap supports native feature-identity preprocessing, without nested, vendor or latent-coordinate pipelines.');
             end
         end
@@ -95,22 +95,22 @@ function [template, k, options, sampleNames] = configureBootstrap(kind, template
     invalidPLS = kind == "pls" && (~isa(latent, 'patworks.regression.PLS') || ...
         isa(latent, 'patworks.classification.PLSDA'));
     if invalidPCA || invalidPLS
-        error('patworks:bootstrap:Template', ...
+        error('patworks:modelSelection:Template', ...
             'The template must end in the corresponding native PCA or PLS class.');
     end
 
     k = latent.NumComponents;
     if isempty(k) || ~isscalar(k) || k < 1 || fix(k) ~= k
-        error('patworks:bootstrap:Components', ...
+        error('patworks:modelSelection:Components', ...
             'Bootstrap requires a fixed positive integer component count.');
     end
     nSamples = size(X, 1);
     if nSamples < k + 3 || (kind == "pls" && nSamples < 2 * k + 2)
-        error('patworks:bootstrap:TooFewSamples', ...
+        error('patworks:modelSelection:TooFewSamples', ...
             'Too few rows support the requested bootstrap components and deletion fits.');
     end
     if kind == "pls" && (isempty(Y) || size(Y, 1) ~= nSamples)
-        error('patworks:bootstrap:Responses', ...
+        error('patworks:modelSelection:Responses', ...
             'PLS requires a numeric response row per sample.');
     end
 
@@ -124,7 +124,7 @@ function [template, k, options, sampleNames] = configureBootstrap(kind, template
 
     sampleNames = patworks.modelSelection.internal.sliceMetadata( ...
         options.Metadata, options.SampleMetadata, [], nSamples, ...
-        'patworks:bootstrap:MetadataOverlap', 'patworks:bootstrap:SampleMetadata');
+        'patworks:modelSelection:MetadataOverlap', 'patworks:modelSelection:SampleMetadata');
     if ~isfield(options.Metadata, 'FeatureNames')
         options.Metadata.FeatureNames = "variable" + string(1:size(X, 2));
     end
@@ -133,7 +133,7 @@ end
 function quantities = normalizeQuantities(kind, rawQuantities)
     quantities = lower(string(rawQuantities));
     if isempty(quantities) || ~isvector(quantities) || any(ismissing(quantities))
-        error('patworks:bootstrap:Quantities', 'Select at least one supported bootstrap quantity.');
+        error('patworks:modelSelection:Quantities', 'Select at least one supported bootstrap quantity.');
     end
     quantities(quantities == "regressioncoefficients") = "reg";
     allowed = ["loadings", "scores"];
@@ -141,7 +141,7 @@ function quantities = normalizeQuantities(kind, rawQuantities)
         allowed = [allowed, "weights", "reg", "vip"];
     end
     if any(~ismember(quantities, allowed))
-        error('patworks:bootstrap:Quantities', ...
+        error('patworks:modelSelection:Quantities', ...
             'A requested quantity is unavailable for this model type.');
     end
     quantities = unique(reshape(quantities, 1, []), 'stable');
@@ -150,7 +150,7 @@ end
 function options = validateResampleOptions(kind, nSamples, nFeatures, options)
     isWild = ismember(options.Resample, ["wild-rademacher", "wild-mammen"]);
     if isWild && kind ~= "pls"
-        error('patworks:bootstrap:Resample', ...
+        error('patworks:modelSelection:Resample', ...
             'Wild residual bootstrap applies to PLS regression models only.');
     end
 
@@ -158,7 +158,7 @@ function options = validateResampleOptions(kind, nSamples, nFeatures, options)
         G = options.Groups;
         validType = isnumeric(G) || islogical(G) || isstring(G) || iscategorical(G) || iscellstr(G);
         if isempty(G) || ~isvector(G) || numel(G) ~= nSamples || ~validType
-            error('patworks:bootstrap:Groups', ...
+            error('patworks:modelSelection:Groups', ...
                 'Group resampling needs one explicit finite, nonmissing group label per row.');
         end
         badNumeric = isnumeric(G) && (~isreal(G) || any(~isfinite(G)));
@@ -166,12 +166,12 @@ function options = validateResampleOptions(kind, nSamples, nFeatures, options)
         badCat = iscategorical(G) && any(isundefined(G));
         badCell = ~isstring(G) && iscellstr(G) && any(cellfun('isempty', G));
         if badNumeric || badString || badCat || badCell
-            error('patworks:bootstrap:Groups', ...
+            error('patworks:modelSelection:Groups', ...
                 'Group labels must be finite, nonmissing and nonempty.');
         end
         options.Groups = G(:);
     elseif ~isempty(options.Groups)
-        error('patworks:bootstrap:Groups', ...
+        error('patworks:modelSelection:Groups', ...
             'Supply Groups only with Resample=groups or wild bootstrap.');
     end
 
@@ -185,13 +185,13 @@ function options = validateResampleOptions(kind, nSamples, nFeatures, options)
             bl = options.BlockLength;
             if ~isnumeric(bl) || ~isreal(bl) || ~isscalar(bl) || ~isfinite(bl) || ...
                     bl < 2 || bl >= nSamples || fix(bl) ~= bl
-                error('patworks:bootstrap:BlockLength', ...
+                error('patworks:modelSelection:BlockLength', ...
                     'BlockLength must be an integer >= 2 and < size(X,1).');
             end
             options.BlockLength = double(bl);
         end
     elseif ~isempty(options.BlockLength)
-        error('patworks:bootstrap:BlockLength', ...
+        error('patworks:modelSelection:BlockLength', ...
             'Supply BlockLength only when Resample="moving-block".');
     end
 
@@ -203,12 +203,12 @@ function options = validateResampleOptions(kind, nSamples, nFeatures, options)
     end
     if ~isempty(options.QueryX)
         if kind ~= "pls"
-            error('patworks:bootstrap:QueryX', ...
+            error('patworks:modelSelection:QueryX', ...
                 'QueryX prediction intervals are supported for bootstrapPLS only.');
         end
         qx = patworks.internal.matrix(options.QueryX);
         if size(qx, 2) ~= nFeatures
-            error('patworks:bootstrap:QueryX', ...
+            error('patworks:modelSelection:QueryX', ...
                 'QueryX width (%d) must match training X width (%d).', size(qx, 2), nFeatures);
         end
         options.QueryX = qx;
@@ -221,11 +221,11 @@ function validateUnfitted(template, isFinal)
     end
     if ~isobject(template) || ~isscalar(template) || ~isprop(template, 'IsFitted') || ...
             ~ismethod(template, 'fit') || ~startsWith(string(class(template)), "patworks.")
-        error('patworks:bootstrap:Template', ...
+        error('patworks:modelSelection:Template', ...
             'Supply an unfitted native model or native Pipeline template.');
     end
     if template.IsFitted
-        error('patworks:bootstrap:FittedTemplate', ...
+        error('patworks:modelSelection:FittedTemplate', ...
             'Supply an unfitted template so every bootstrap and reference fit recalibrates.');
     end
     name = string(class(template));
@@ -235,7 +235,7 @@ function validateUnfitted(template, isFinal)
         startsWith(name, "patworks.multiway.") || ...
         isa(template, 'patworks.regression.PLS'));
     if isInvalidIntegration || isInvalidIntermediate
-        error('patworks:bootstrap:Preprocessing', ...
+        error('patworks:modelSelection:Preprocessing', ...
             'Bootstrap feature preprocessing must be native and preserve a comparable feature coordinate system.');
     end
     if isa(template, 'patworks.Pipeline')
@@ -253,7 +253,7 @@ function validateUnfitted(template, isFinal)
     if isa(template, 'patworks.augmentation.Augmenter')
         seed = template.Seed;
         if isempty(seed) || ~isnumeric(seed) || ~isscalar(seed)
-            error('patworks:bootstrap:RandomPreprocessing', ...
+            error('patworks:modelSelection:RandomPreprocessing', ...
                 'Augmentation preprocessing needs an explicit independent numeric seed.');
         end
     end
@@ -296,7 +296,7 @@ function plan = planBootstrapDraws(kind, n, nvars, k, B, original, options)
     J = units * double(jackUsed);
     drawBytes = 8 * (double(maxRows) * B + double(n) * J);
     if drawBytes > maxBytes
-        error('patworks:bootstrap:MemoryLimit', ...
+        error('patworks:modelSelection:MemoryLimit', ...
             'Bootstrap draw indices exceed MaxMemoryMB before replicate arrays.');
     end
 
@@ -318,7 +318,7 @@ function plan = planBootstrapDraws(kind, n, nvars, k, B, original, options)
     end
     estimatedBytes = drawBytes + 16 * arrayElements;
     if estimatedBytes > maxBytes
-        error('patworks:bootstrap:MemoryLimit', ...
+        error('patworks:modelSelection:MemoryLimit', ...
             'Estimated bootstrap/jackknife arrays exceed MaxMemoryMB.');
     end
 
@@ -376,7 +376,7 @@ function [outputs, bootExec, bootSec, jackOutputs, jackExec, jackSec] = ...
 
     nFailed = nnz(~cellfun(@(o) o.Success, outputs));
     if nFailed > 0.05 * B
-        warning('patworks:bootstrap:FailedReplicates', ...
+        warning('patworks:modelSelection:FailedReplicates', ...
             '%d of %d bootstrap replicates failed; inspect Diagnostics and per-element ValidCounts.', ...
             nFailed, B);
     end

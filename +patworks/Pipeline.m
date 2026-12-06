@@ -60,7 +60,7 @@ classdef Pipeline < patworks.Transformer
                     ismethod(step, 'fit') && ismethod(step, 'predict') && ...
                     isprop(step, 'IsFitted') && isprop(step, 'NumFeaturesIn');
                 if ~isTransformer && ~isFinalPredictor
-                    error('patworks:InvalidStep', ...
+                    error('patworks:pipeline:InvalidStep', ...
                         'Steps must be Transformers; a final fitted-model interface may predict only.');
                 end
             end
@@ -79,7 +79,7 @@ classdef Pipeline < patworks.Transformer
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
             if ~ismethod(obj.Steps{end}, 'fitTransform')
-                error('patworks:NoTransform', 'The final step does not support fitTransform.');
+                error('patworks:pipeline:NoTransform', 'The final step does not support fitTransform.');
             end
             y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadata, source] = patworks.internal.unwrapData(X, y, options.Metadata);
@@ -113,7 +113,7 @@ classdef Pipeline < patworks.Transformer
             end
             finalStep = obj.Steps{end};
             if ~ismethod(finalStep, 'predict')
-                error('patworks:NoPredictor', 'The final pipeline step must implement predict.');
+                error('patworks:pipeline:NoPredictor', 'The final pipeline step must implement predict.');
             end
             [X, ~, metadataIn] = patworks.internal.unwrapData(X, [], options.Metadata);
             [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
@@ -142,7 +142,7 @@ classdef Pipeline < patworks.Transformer
             end
             finalStep = obj.Steps{end};
             if ~ismethod(finalStep, 'predict') && ~ismethod(finalStep, 'diagnostics')
-                error('patworks:NoPredictor', 'The final pipeline step must implement predict or diagnostics.');
+                error('patworks:pipeline:NoPredictor', 'The final pipeline step must implement predict or diagnostics.');
             end
             explicitResponses = ~isempty(y);
             [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata, ...
@@ -195,13 +195,13 @@ classdef Pipeline < patworks.Transformer
                 options.SampleWeights = []
             end
             if ~ismethod(obj.Steps{end}, 'score')
-                error('patworks:NoScore', 'The final step does not implement score.');
+                error('patworks:pipeline:NoScore', 'The final step does not implement score.');
             end
             y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata, ...
                 responseWidth(obj.Steps{end}));
             if isempty(y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
@@ -221,7 +221,7 @@ classdef Pipeline < patworks.Transformer
             end
             [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             if stepCount > numel(obj.Steps)
-                error('patworks:InvalidStep', 'Step count exceeds the fitted pipeline length.');
+                error('patworks:pipeline:InvalidStep', 'Step count exceeds the fitted pipeline length.');
             end
             X = obj.validateTransformInput(X);
             metadata = options.Metadata;
@@ -234,7 +234,7 @@ classdef Pipeline < patworks.Transformer
             for k = 1:stepCount
                 stage = obj.Steps{k};
                 if ~ismethod(stage, 'transform')
-                    error('patworks:NoTransform', 'Step %d does not support transformation.', k);
+                    error('patworks:pipeline:NoTransform', 'Step %d does not support transformation.', k);
                 end
                 inputWidth = size(X, 2);
                 X = stage.transform(X, Metadata=metadata);
@@ -318,12 +318,12 @@ classdef Pipeline < patworks.Transformer
                 names = []
             end
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the pipeline first.');
+                error('patworks:estimator:NotFitted', 'Fit the pipeline first.');
             end
             for k = 1:numel(obj.Steps)
                 step = obj.Steps{k};
                 if ~ismethod(step, 'getFeatureNamesOut')
-                    error('patworks:NoFeatureNamesOut', ...
+                    error('patworks:pipeline:NoFeatureNamesOut', ...
                         'Pipeline step %d does not provide getFeatureNamesOut.', k);
                 end
                 names = step.getFeatureNamesOut(names);
@@ -346,10 +346,10 @@ classdef Pipeline < patworks.Transformer
             for k = 1:numel(obj.Steps)
                 step = obj.Steps{k};
                 if ~step.IsFitted
-                    error('patworks:NotFitted', 'Every supplied step must be fitted.');
+                    error('patworks:estimator:NotFitted', 'Every supplied step must be fitted.');
                 end
                 if isfinite(width) && width > 0 && width ~= step.NumFeaturesIn
-                    error('patworks:FeatureMismatch', 'Fitted step widths are incompatible.');
+                    error('patworks:estimator:FeatureMismatch', 'Fitted step widths are incompatible.');
                 end
                 width = NaN;
                 if isprop(step, 'NumFeaturesOut')
@@ -386,7 +386,7 @@ classdef Pipeline < patworks.Transformer
 
         function Y = transformWithContextCore(obj, X, metadata)
             if ~ismethod(obj.Steps{end}, 'transform')
-                error('patworks:NoTransform', 'The final step does not support transform.');
+                error('patworks:pipeline:NoTransform', 'The final step does not support transform.');
             end
             Y = X;
             for k = 1:numel(obj.Steps)

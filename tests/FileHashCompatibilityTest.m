@@ -49,7 +49,7 @@ classdef FileHashCompatibilityTest < matlab.unittest.TestCase
             folder=testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
             file=fullfile(folder,'missing.bin');
             testCase.verifyError(@()patworks.internal.handoffFileHash(file,Backend=backend), ...
-                'patworks:integration:FileRead');
+                'patworks:io:FileRead');
         end
         function portableBackendReportsItsActualSelection(testCase)
             file=writeBytes(testCase,uint8('abc'));

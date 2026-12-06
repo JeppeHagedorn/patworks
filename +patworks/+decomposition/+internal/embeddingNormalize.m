@@ -7,7 +7,7 @@ function [normalized, meanX, scaleX] = embeddingNormalize(X, standardize)
         scaleX(scaleX == 0) = 1;
     end
     if any(~isfinite(meanX)) || any(~isfinite(scaleX))
-        error('patworks:projection:EmbeddingScale', ...
+        error('patworks:decomposition:EmbeddingScale', ...
             'Predictor centering or scaling overflowed; rescale the feature units.');
     end
     normalized = (X - meanX) ./ scaleX;

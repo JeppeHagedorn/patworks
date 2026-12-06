@@ -11,7 +11,7 @@ function Z = solveWhittaker(X, weights, lam, penalty, solverType, penaltyIsScale
     if solverType == "banded"
         [lowerFactor, status] = chol(systemMatrix, 'lower');
         if status ~= 0
-            error('patworks:SingularSystem', ...
+            error('patworks:preprocessing:SingularSystem', ...
                 'The weighted Whittaker system is not positive definite.');
         end
         Z = (lowerFactor.' \ (lowerFactor \ rhs)).';

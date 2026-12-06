@@ -53,7 +53,7 @@ classdef CovSelSelector < patworks.featureSelection.internal.Selector
             end
             weights = options.ResponseWeights;
             if ~isempty(weights) && (~isvector(weights) || ~any(weights(:) > 0))
-                error('patworks:selection:CovSelWeights', ...
+                error('patworks:featureSelection:CovSelWeights', ...
                     'Supply a vector of weights including at least one positive value.');
             end
             obj.TopK = options.TopK;
@@ -67,7 +67,7 @@ classdef CovSelSelector < patworks.featureSelection.internal.Selector
             [n, p] = size(X);
             y = patworks.regression.internal.responseMatrix(y, n);
             if obj.TopK > min(p, n - 1)
-                error('patworks:selection:CovSelRank', ...
+                error('patworks:featureSelection:CovSelRank', ...
                     'TopK exceeds the maximum centered predictor rank.');
             end
             q = size(y, 2);
@@ -76,7 +76,7 @@ classdef CovSelSelector < patworks.featureSelection.internal.Selector
                 weights = ones(1, q);
             end
             if numel(weights) ~= q
-                error('patworks:selection:CovSelWeights', ...
+                error('patworks:featureSelection:CovSelWeights', ...
                     'Supply one response weight per target.');
             end
 
@@ -93,7 +93,7 @@ classdef CovSelSelector < patworks.featureSelection.internal.Selector
             originalXNorm = sqrt(xNormSq);
             originalYNorm = norm(y, 'fro');
             if originalYNorm == 0
-                error('patworks:selection:CovSelResponse', ...
+                error('patworks:featureSelection:CovSelResponse', ...
                     'At least one positively weighted response must vary.');
             end
 
@@ -110,7 +110,7 @@ classdef CovSelSelector < patworks.featureSelection.internal.Selector
             for k = 1:obj.TopK
                 magSq = sum(covariance.^2, 2).';
                 if any(~isfinite(magSq))
-                    error('patworks:selection:CovSelNumerics', ...
+                    error('patworks:featureSelection:CovSelNumerics', ...
                         'Scale the data or weights to yield finite covariances.');
                 end
                 column = selectMaxCovColumn(magSq, mask, xNormSq, tolNormSq, threshSq, k);
@@ -132,7 +132,7 @@ classdef CovSelSelector < patworks.featureSelection.internal.Selector
                 obj.SelectionOrder(k) = column;
                 obj.Contributions(k, :) = covariance(column, :).^2;
                 if any(~isfinite(obj.Contributions(k, :)))
-                    error('patworks:selection:CovSelNumerics', ...
+                    error('patworks:featureSelection:CovSelNumerics', ...
                         'Rescale the inputs to yield finite squared covariances.');
                 end
                 direction = v / vNorm;
@@ -152,7 +152,7 @@ end
 function column = selectMaxCovColumn(magSq, mask, xNormSq, tolNormSq, threshSq, k)
     eligible = ~mask & xNormSq > tolNormSq & magSq > threshSq;
     if ~any(eligible)
-        error('patworks:selection:CovSelRank', ...
+        error('patworks:featureSelection:CovSelRank', ...
             'No independent predictor with residual covariance remains at step %d.', k);
     end
     magSq(~eligible) = -Inf;

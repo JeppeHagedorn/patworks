@@ -301,7 +301,7 @@ classdef ModelInspector < handle
             end
             options.Visible = patworks.internal.onOff(options.Visible);
             if options.Convention~="native"
-                error('patworks:NativeOnly', ...
+                error('patworks:inspector:NativeOnly', ...
                     'External contribution conventions are retired. Use Convention="native".');
             end
             useTest=options.IncludeTest && isfield(obj.Datasets,'test');

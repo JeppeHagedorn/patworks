@@ -55,11 +55,11 @@ classdef ConstantBaseline < patworks.Transformer
                 options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
             end
             if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:baseline:InvalidAxis', 'XAxis must be a vector.');
+                error('patworks:preprocessing:InvalidAxis', 'XAxis must be a vector.');
             end
             if (~isempty(options.Start) && ~isscalar(options.Start)) || ...
                     (~isempty(options.End) && ~isscalar(options.End))
-                error('patworks:baseline:InvalidInterval', 'Start and End must be scalars.');
+                error('patworks:preprocessing:InvalidInterval', 'Start and End must be scalars.');
             end
             obj.Start = double(options.Start);
             obj.End = double(options.End);
@@ -72,7 +72,7 @@ classdef ConstantBaseline < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
+                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:preprocessing:InvalidAxis", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if useAxis
@@ -87,13 +87,13 @@ classdef ConstantBaseline < patworks.Transformer
                     endValue = coordinates(min(2, nFeatures));
                 end
                 obj.Indices = patworks.preprocessing.internal.axisInterval( ...
-                    coordinates, startValue, endValue, "patworks:baseline:InvalidInterval");
+                    coordinates, startValue, endValue, "patworks:preprocessing:InvalidInterval");
                 return
             end
             first = resolveLimit(obj.Start, 1);
             last = resolveLimit(obj.End, 2);
             if first > last || last > nFeatures
-                error('patworks:baseline:InvalidInterval', ...
+                error('patworks:preprocessing:InvalidInterval', ...
                     'The baseline interval must be ordered and within the spectrum.');
             end
             obj.Indices = first:last;
@@ -111,7 +111,7 @@ function index = resolveLimit(value, defaultIndex)
         index = defaultIndex;
     else
         if value < 1 || fix(value) ~= value
-            error('patworks:baseline:InvalidInterval', ...
+            error('patworks:preprocessing:InvalidInterval', ...
                 'Start and End must be positive integer indices.');
         end
         index = value;

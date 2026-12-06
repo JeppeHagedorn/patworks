@@ -107,7 +107,7 @@ classdef UMAP < patworks.Transformer
             end
             options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.UMAP", 0);
             if options.MinDist > options.Spread
-                error('patworks:projection:InvalidMinDist', ...
+                error('patworks:decomposition:InvalidMinDist', ...
                     'MinDist must not exceed Spread.');
             end
             obj.NumComponents = options.NumComponents;
@@ -156,18 +156,18 @@ classdef UMAP < patworks.Transformer
             k = obj.NumNeighbors;
             dimension = obj.NumComponents;
             if n < 4 || k >= n || dimension >= n - 1
-                error('patworks:projection:TooFewSamples', ...
+                error('patworks:decomposition:TooFewSamples', ...
                     'UMAP needs at least four rows, NumNeighbors < rows and NumComponents < rows-1.');
             end
             if obj.LocalConnectivity > k
-                error('patworks:projection:LocalConnectivity', ...
+                error('patworks:decomposition:LocalConnectivity', ...
                     'LocalConnectivity must not exceed NumNeighbors.');
             end
             persistentBytes = 8 * (40 * double(n) * k + 4 * double(n) * p + ...
                 10 * double(n) * dimension + 4096);
             remaining = obj.MaxMemoryMB - persistentBytes / 2^20;
             if remaining <= 0
-                error('patworks:projection:EmbeddingMemoryLimit', ...
+                error('patworks:decomposition:EmbeddingMemoryLimit', ...
                     'UMAP training data and graph exceed MaxMemoryMB before distance workspace.');
             end
 
@@ -200,7 +200,7 @@ classdef UMAP < patworks.Transformer
                 obj.NegativeSampleRate, obj.RepulsionStrength, stream, true);
             Y = Y - mean(Y, 1);
             if any(~isfinite(Y), 'all')
-                error('patworks:projection:EmbeddingDiverged', ...
+                error('patworks:decomposition:EmbeddingDiverged', ...
                     'UMAP coordinates diverged; reduce LearningRate.');
             end
 
@@ -234,7 +234,7 @@ classdef UMAP < patworks.Transformer
                 8 * double(n) * obj.NumNeighbors);
             remaining = obj.MaxMemoryMB - required / 2^20;
             if remaining <= 0
-                error('patworks:projection:EmbeddingMemoryLimit', ...
+                error('patworks:decomposition:EmbeddingMemoryLimit', ...
                     'UMAP transform inputs and neighbors exceed MaxMemoryMB.');
             end
 
@@ -251,7 +251,7 @@ classdef UMAP < patworks.Transformer
             execution = patworks.internal.parallelPlan(n, NJobs=obj.NJobs, ...
                 WorkEstimate=workEstimate, TaskName="UMAP out-of-sample transform");
             if required + 8 * 4096 * execution.Concurrency > obj.MaxMemoryMB * 2^20
-                error('patworks:projection:EmbeddingMemoryLimit', ...
+                error('patworks:decomposition:EmbeddingMemoryLimit', ...
                     'UMAP transform random buffers exceed MaxMemoryMB.');
             end
 

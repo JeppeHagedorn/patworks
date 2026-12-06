@@ -59,11 +59,11 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
 
         function zeroSchedulingIsRejectedExplicitly(testCase)
             testCase.verifyError(@() patworks.preprocessing.ArPLS(NJobs=0), ...
-                'patworks:InvalidNJobs');
+                'patworks:parallel:InvalidNJobs');
             testCase.verifyError(@() patworks.preprocessing.AsLS(NJobs=0), ...
-                'patworks:InvalidNJobs');
+                'patworks:parallel:InvalidNJobs');
             testCase.verifyError(@() patworks.preprocessing.RubberbandBaseline(NJobs=0), ...
-                'patworks:InvalidNJobs');
+                'patworks:parallel:InvalidNJobs');
         end
 
         function defaultSplineMatchesEndpointLine(testCase)
@@ -97,14 +97,14 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
             template = patworks.preprocessing.SplineBaseline(Indices=[3 2]);
 
             testCase.verifyError(@() template.fit([1 2 3]), ...
-                'patworks:baseline:InvalidIndices');
+                'patworks:preprocessing:InvalidIndices');
         end
 
         function splineRejectsOneVariable(testCase)
             template = patworks.preprocessing.SplineBaseline();
 
             testCase.verifyError(@() template.fit(3), ...
-                'patworks:baseline:InvalidIndices');
+                'patworks:preprocessing:InvalidIndices');
         end
 
         function rubberbandRemovesLowerHull(testCase)
@@ -250,14 +250,14 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
             fitted = template.fit([1 2 3]);
 
             testCase.verifyError(@() fitted.transform([1 2 3]), ...
-                'patworks:baseline:ZeroReferenceNorm');
+                'patworks:preprocessing:ZeroReferenceNorm');
         end
 
         function subtractionRejectsWrongReferenceWidth(testCase)
             template = patworks.preprocessing.ReferenceBaseline(Reference=[1 2]);
 
             testCase.verifyError(@() template.fit([1 2 3]), ...
-                'patworks:baseline:ReferenceSize');
+                'patworks:preprocessing:ReferenceSize');
         end
 
         function scalingRejectsReversedInterval(testCase)
@@ -265,7 +265,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
                 Reference=ones(1, 3), ScaleReference=true, Start=3, End=2);
 
             testCase.verifyError(@() template.fit([1 2 3]), ...
-                'patworks:baseline:InvalidInterval');
+                'patworks:preprocessing:InvalidInterval');
         end
     end
 end

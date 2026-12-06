@@ -355,11 +355,11 @@ function result = controlChart(prediction, order, group, groups, grouped, option
         fitted = true;
         try
             if isempty(inReference)
-                error('patworks:monitoring:ReferenceScale', 'No reference rows in this group.');
+                error('patworks:plot:ReferenceScale', 'No reference rows in this group.');
             end
             chart = chart.fit(prediction(inReference), Target=options.Target);
         catch failure
-            if ~grouped || failure.identifier ~= "patworks:monitoring:ReferenceScale"
+            if ~grouped || failure.identifier ~= "patworks:plot:ReferenceScale"
                 rethrow(failure);
             end
             fitted = false;

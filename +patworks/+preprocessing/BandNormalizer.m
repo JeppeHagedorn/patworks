@@ -73,13 +73,13 @@ classdef BandNormalizer < patworks.Transformer
                 options.BaselineCorrection (1,1) {mustBeA(options.BaselineCorrection, 'logical')} = false
             end
             if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:scale:AxisSize', 'XAxis must be a vector.');
+                error('patworks:preprocessing:AxisSize', 'XAxis must be a vector.');
             end
             if ~isempty(options.Start) && ~isscalar(options.Start)
-                error('patworks:scale:InvalidBand', 'Start must be scalar.');
+                error('patworks:preprocessing:InvalidBand', 'Start must be scalar.');
             end
             if ~isempty(options.End) && ~isscalar(options.End)
-                error('patworks:scale:InvalidBand', 'End must be scalar.');
+                error('patworks:preprocessing:InvalidBand', 'End must be scalar.');
             end
             obj.XAxis = double(options.XAxis(:).');
             obj.Start = double(options.Start);
@@ -94,17 +94,17 @@ classdef BandNormalizer < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize", ...
+                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:preprocessing:AxisSize", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if obj.Aggregation == "area" && isempty(coordinates)
-                error('patworks:scale:AreaRequiresAxis', ...
+                error('patworks:preprocessing:AreaRequiresAxis', ...
                     'Area aggregation needs an axis: give XAxis or fit on SpectralData.');
             end
             if useAxis
                 % Inclusive value interval, either order, either axis direction.
                 obj.Indices = patworks.preprocessing.internal.axisInterval( ...
-                    coordinates, obj.Start, obj.End, "patworks:scale:InvalidBand");
+                    coordinates, obj.Start, obj.End, "patworks:preprocessing:InvalidBand");
                 obj.StartIndex = obj.Indices(1);
                 obj.EndIndex = obj.Indices(end) + 1;
             else
@@ -137,7 +137,7 @@ classdef BandNormalizer < patworks.Transformer
                         d.Reason(:) = "empty baseline correction band";
                         return
                     end
-                    error('patworks:scale:EmptyBand', ...
+                    error('patworks:preprocessing:EmptyBand', ...
                         'Baseline correction requires a nonempty band.');
                 end
                 if isempty(coordinates) || coordinates(end) == coordinates(1)
@@ -164,7 +164,7 @@ classdef BandNormalizer < patworks.Transformer
             zero = patworks.preprocessing.internal.nearZeroFactor(factor, X, span);
             raw = factor;
             if any(zero) && nargout < 2
-                warning('patworks:scale:ZeroBandFactor', ...
+                warning('patworks:preprocessing:ZeroBandFactor', ...
                     'The band factor is zero for %d spectra; no scaling.', nnz(zero));
             end
             factor(zero) = 1;
@@ -185,7 +185,7 @@ function [startIdx, endIdx] = resolveBandBounds(startVal, endVal, nFeatures)
         startIdx = 1;
     else
         if startVal < 1 || fix(startVal) ~= startVal
-            error('patworks:scale:InvalidBand', ...
+            error('patworks:preprocessing:InvalidBand', ...
                 'Use positive integer indices, or End=-1.');
         end
         startIdx = startVal;
@@ -196,12 +196,12 @@ function [startIdx, endIdx] = resolveBandBounds(startVal, endVal, nFeatures)
         endIdx = nFeatures;
     else
         if endVal < 1 || fix(endVal) ~= endVal
-            error('patworks:scale:InvalidBand', ...
+            error('patworks:preprocessing:InvalidBand', ...
                 'Use positive integer indices, or End=-1.');
         end
         endIdx = endVal;
         if startIdx >= endIdx
-            error('patworks:scale:InvalidBand', ...
+            error('patworks:preprocessing:InvalidBand', ...
                 'Start must precede the exclusive End boundary.');
         end
     end

@@ -64,11 +64,11 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
         function obj = fitWithContextCore(obj, X, y, ~)
             if ~isnumeric(y) || ~isreal(y) || ~iscolumn(y) || numel(y) ~= size(X, 1) || ...
                     any(~isfinite(y)) || all(y == y(1))
-                error('patworks:rpls:Response', ...
+                error('patworks:featureSelection:Response', ...
                     'Supply one varying finite response per spectrum.');
             end
             if obj.NumComponents > min(size(X, 1) - 1, size(X, 2))
-                error('patworks:rpls:Rank', ...
+                error('patworks:featureSelection:Rank', ...
                     'Component count exceeds centered matrix dimensions.');
             end
 
@@ -84,13 +84,13 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
                 model = model.fit(X .* weights, y);
                 stable = model.MaxStableComponents;
                 if stable < 1
-                    error('patworks:rpls:Rank', 'No predictive component remains.');
+                    error('patworks:featureSelection:Rank', 'No predictive component remains.');
                 end
                 coefficients = reshape(model.ComponentCoefficients(stable, :, 1), 1, []);
                 updated = weights .* abs(coefficients);
                 peak = max(updated);
                 if ~isfinite(peak) || peak == 0
-                    error('patworks:rpls:Rank', 'No finite wavelength weight remains.');
+                    error('patworks:featureSelection:Rank', 'No finite wavelength weight remains.');
                 end
                 updated = updated / peak;
                 path(k + 1, :) = updated;

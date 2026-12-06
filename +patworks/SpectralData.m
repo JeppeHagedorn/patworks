@@ -502,13 +502,13 @@ classdef SpectralData < matlab.mixin.indexing.RedefinesParen
             %classLabels - Class labels from the class column of Samples
             %   LABELS = classLabels(D) returns Samples.(ClassColumn), or a
             %   categorical or string Samples.Class column when ClassColumn is
-            %   "". Raises patworks:classification:NoClassLabels otherwise.
+            %   "". Raises patworks:data:NoClassLabels otherwise.
             arguments
                 obj (1,1) patworks.SpectralData
             end
             column = classColumnName(obj);
             if column == ""
-                error('patworks:classification:NoClassLabels', ['No class labels: pass the labels, ' ...
+                error('patworks:data:NoClassLabels', ['No class labels: pass the labels, ' ...
                     'add a categorical or string Samples column named "Class", or set ClassColumn.']);
             end
             labels = obj.Samples.(column);

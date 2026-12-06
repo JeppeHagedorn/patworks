@@ -88,7 +88,7 @@ classdef PiecewiseRegistrationTest < matlab.unittest.TestCase
             t.verifyEqual(next.FeatureNames,m.FeatureNames(ismember(m.XAxis,next.XAxis)));
             t.verifyEqual(next.FeatureUnits,repmat("AU",size(next.XAxis)));
             m.XAxisUnits = "cm^-1";
-            t.verifyError(@()stage.transform(ref,Metadata=m),'patworks:integration:FeatureUnits');
+            t.verifyError(@()stage.transform(ref,Metadata=m),'patworks:io:FeatureUnits');
         end
 
         function explicitReferenceAndMinimumProminenceRejectSmallPeaks(t)

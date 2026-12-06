@@ -86,7 +86,7 @@ function result = demoPATDevelopment(options)
     try
         fitted.predict(fliplr(sample),Metadata=reversed);
     catch exception
-        if ~strcmp(exception.identifier,"patworks:integration:FeatureAxis")
+        if ~strcmp(exception.identifier,"patworks:io:FeatureAxis")
             rethrow(exception)
         end
         axisError = string(exception.identifier);

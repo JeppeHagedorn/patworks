@@ -57,7 +57,7 @@ classdef MultiwayExpansionTest < matlab.unittest.TestCase
             [tensor,~]=tensorFixture(3);
             fitted=fit(patworks.multiway.MultiwayPCA(NumComponents=2,SampleMode=3),tensor);
             testCase.verifyError(@() fitted.transform(ones(3,5,2)), ...
-                'patworks:projection:TensorShapeMismatch');
+                'patworks:multiway:TensorShapeMismatch');
         end
     end
 end

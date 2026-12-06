@@ -80,7 +80,7 @@ function result=writeModelReport(model,X,Y,options)
             (~isempty(options.Groups) || ~isempty(options.SampleIDs) || ~isempty(options.ValidationSplits) || ...
              ~isempty(options.SpecimenIDs) || ~isempty(options.Conditions) || ~isempty(options.Batches) || ...
              ~isempty(options.ResponseNames) || options.IncludeValidationPlots)
-        error('patworks:integration:ValidationEvidence','Validation metadata and plot options require CrossValidation.');
+        error('patworks:validation:ValidationEvidence','Validation metadata and plot options require CrossValidation.');
     end
     result=patworks.validation.internal.writeReportFolder(options.OutputFolder, ...
         @(stage,output)exportModel(model,X,Y,options,stage,output));
@@ -97,7 +97,7 @@ function result=exportModel(model,X,Y,options,output,published)
     if ~isempty(options.FeatureSchema)
         if ~isa(options.FeatureSchema,'patworks.io.FeatureSchema') || ...
                 ~options.FeatureSchema.IsFitted
-            error('patworks:integration:InvalidFeatureSchema','Supply a fitted FeatureSchema.');
+            error('patworks:validation:InvalidFeatureSchema','Supply a fitted FeatureSchema.');
         end
         schema=options.FeatureSchema.Schema;
     else

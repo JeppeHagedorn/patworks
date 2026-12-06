@@ -121,7 +121,7 @@ function [rotated, R, history, information] = orthomax(input, options)
     R = R(:, order) .* signs;
     rotated = original * R;
     if any(~isfinite(rotated), 'all')
-        error('patworks:projection:OrthomaxRange', ...
+        error('patworks:decomposition:OrthomaxRange', ...
             'Rotated values exceed numeric range; rescale loadings.');
     end
 
@@ -136,7 +136,7 @@ end
 function [rotated, R, history, info] = rotateFittedModel(input, options)
     if isa(input, 'patworks.Pipeline')
         if ~input.IsFitted
-            error('patworks:NotFitted', 'Fit the PCA pipeline before rotation.');
+            error('patworks:estimator:NotFitted', 'Fit the PCA pipeline before rotation.');
         end
         steps = input.Steps;
         args = namedargs2cell(options);
@@ -152,7 +152,7 @@ function [rotated, R, history, info] = rotateFittedModel(input, options)
         A = patworks.internal.matrix(input); %#ok<NASGU>
     end
     if ~input.IsFitted
-        error('patworks:NotFitted', 'Fit the latent model before rotation.');
+        error('patworks:estimator:NotFitted', 'Fit the latent model before rotation.');
     end
     args = namedargs2cell(options);
     [~, R, history, info] = patworks.decomposition.orthomax(input.XLoadings, args{:});
@@ -166,7 +166,7 @@ end
 function value = objective(A, gamma)
     value = sum(A.^4, 'all') - gamma / size(A, 1) * sum(sum(A.^2, 1).^2);
     if ~isfinite(value)
-        error('patworks:projection:OrthomaxRange', ...
+        error('patworks:decomposition:OrthomaxRange', ...
             'Criterion exceeds numeric range.');
     end
 end
@@ -187,7 +187,7 @@ function gamma = resolveGamma(gamma, method, n, k)
                 end
         end
     elseif ~isnumeric(gamma) || ~isreal(gamma) || ~isscalar(gamma) || ~isfinite(gamma) || gamma < 0
-        error('patworks:projection:OrthomaxGamma', ...
+        error('patworks:decomposition:OrthomaxGamma', ...
             'Gamma must be a finite nonnegative numeric scalar.');
     end
 end

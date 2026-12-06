@@ -81,11 +81,11 @@ classdef GLSW < patworks.Transformer
             end
             count = options.NumComponents;
             if isnan(count) || count ~= fix(count)
-                error('patworks:projection:InvalidComponents', ...
+                error('patworks:preprocessing:InvalidComponents', ...
                     'NumComponents must be a positive integer or Inf.');
             end
             if options.ApplyMean && string(options.Mode) ~= "paired"
-                error('patworks:projection:MeanCorrectionMode', ...
+                error('patworks:preprocessing:MeanCorrectionMode', ...
                     'ApplyMean is available only for explicitly paired target/reference standards.');
             end
             obj.Alpha = double(options.Alpha);
@@ -104,7 +104,7 @@ classdef GLSW < patworks.Transformer
                 nuisance = patworks.internal.matrix(metadata.XExternal);
             end
             if size(nuisance, 2) ~= size(X, 2)
-                error('patworks:projection:ExternalWidth', ...
+                error('patworks:preprocessing:ExternalWidth', ...
                     'The nuisance block must have the input spectral width.');
             end
             obj.NumNuisanceRows = size(nuisance, 1);
@@ -113,12 +113,12 @@ classdef GLSW < patworks.Transformer
 
             if obj.Mode == "paired"
                 if ~isfield(metadata, 'XReference')
-                    error('patworks:projection:PairedReferenceRequired', ...
+                    error('patworks:preprocessing:PairedReferenceRequired', ...
                         'Paired mode requires Metadata.XReference.');
                 end
                 reference = patworks.internal.matrix(metadata.XReference);
                 if ~isequal(size(reference), size(nuisance))
-                    error('patworks:projection:PairedReferenceSize', ...
+                    error('patworks:preprocessing:PairedReferenceSize', ...
                         'XReference must match every paired nuisance row and variable.');
                 end
                 nuisance = nuisance - reference;
@@ -176,11 +176,11 @@ function variation = groupedVariation(X, metadata, center, numFitted, external)
         ids = [];
     end
     if isempty(ids)
-        error('patworks:projection:GroupIDsRequired', ...
+        error('patworks:preprocessing:GroupIDsRequired', ...
             'Grouped mode requires one identifier per nuisance row (ExternalSampleIDs or SampleIDs).');
     end
     if ~isvector(ids) || numel(ids) ~= size(X, 1) || any(ismissing(ids), 'all')
-        error('patworks:projection:SampleIDsSize', ...
+        error('patworks:preprocessing:SampleIDsSize', ...
             'SampleIDs must contain one nonmissing identifier per nuisance row.');
     end
     if center

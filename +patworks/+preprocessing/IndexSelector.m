@@ -39,17 +39,17 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
             if ischar(f) || isstring(f)
                 mustBeTextScalar(f);
                 if string(f)~="all"
-                    error('patworks:selection:InvalidFeatures','The only selection keyword is "all".');
+                    error('patworks:preprocessing:InvalidFeatures','The only selection keyword is "all".');
                 end
                 f = "all";
             elseif ~(isnumeric(f) || islogical(f)) || (~isempty(f) && ~isvector(f))
-                error('patworks:selection:InvalidFeatures','Features must be a numeric vector or logical mask.');
+                error('patworks:preprocessing:InvalidFeatures','Features must be a numeric vector or logical mask.');
             else
                 mustBeReal(f);
                 mustBeFinite(f);
             end
             if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:selection:InvalidAxis','XAxis must be a vector.');
+                error('patworks:preprocessing:InvalidAxis','XAxis must be a vector.');
             end
             obj.Features = f;
             obj.XAxis = reshape(double(options.XAxis),1,[]);
@@ -63,7 +63,7 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
                 mask(:) = true;
             elseif ~isempty(obj.XAxis)
                 if numel(obj.XAxis)~=count
-                    error('patworks:selection:InvalidAxis','XAxis must match the original width.');
+                    error('patworks:preprocessing:InvalidAxis','XAxis must match the original width.');
                 end
                 for value = reshape(double(obj.Features),1,[])
                     [~,index] = min(abs(obj.XAxis-value));
@@ -71,7 +71,7 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
                 end
             elseif islogical(obj.Features)
                 if numel(obj.Features)~=count
-                    error('patworks:selection:InvalidFeatures','The logical mask must match the feature width.');
+                    error('patworks:preprocessing:InvalidFeatures','The logical mask must match the feature width.');
                 end
                 mask = reshape(obj.Features,1,[]);
             else
@@ -79,7 +79,7 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
                 mustBeInteger(indices);
                 indices(indices<0) = count+indices(indices<0)+1;
                 if any(indices<1 | indices>count)
-                    error('patworks:selection:InvalidFeatures','Feature indices must be within the spectrum.');
+                    error('patworks:preprocessing:InvalidFeatures','Feature indices must be within the spectrum.');
                 end
                 mask(indices) = true;
             end

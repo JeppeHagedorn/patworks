@@ -78,7 +78,7 @@ classdef StreamingRX
             %score - Distances of the pixels in CUBE; returns the updated detector
             validateattributes(cube,{'numeric'},{'real','finite','nonempty','nonsparse'});
             if ismatrix(cube), cube=reshape(cube,1,size(cube,1),size(cube,2)); end
-            if ndims(cube)>3 || size(cube,2)<2, error('patworks:image:Line','Supply at least two pixels per line.'); end
+            if ndims(cube)>3 || size(cube,2)<2, error('patworks:detection:Line','Supply at least two pixels per line.'); end
             [height,width,p]=size(cube); d=min(p,obj.NumProjections);
             if isempty(obj.Projection)
                 if d==p
@@ -91,7 +91,7 @@ classdef StreamingRX
                     obj.Projection=sparse(projection/sqrt(d*density));
                 end
             elseif size(obj.Projection,1)~=p
-                error('patworks:image:Bands','Band count changed within the stream.');
+                error('patworks:detection:Bands','Band count changed within the stream.');
             end
             map=nan(height,width);
             for line=1:height

@@ -63,8 +63,8 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
         function pcaRejectsUnfittedAndFeatureMismatch(testCase)
             X=[(1:30)',sin((1:30)'),cos((1:30)')];
             fitted=fit(patworks.decomposition.RobustPCA(NumComponents=2),X);
-            testCase.verifyError(@() transform(patworks.decomposition.RobustPCA(),X),'patworks:NotFitted');
-            testCase.verifyError(@() diagnostics(fitted,X(:,1:2)),'patworks:FeatureMismatch');
+            testCase.verifyError(@() transform(patworks.decomposition.RobustPCA(),X),'patworks:estimator:NotFitted');
+            testCase.verifyError(@() diagnostics(fitted,X(:,1:2)),'patworks:estimator:FeatureMismatch');
         end
         function pcaMetadataUsesComponentNames(testCase)
             a=(0:39)'*2*pi/40;X=[cos(a),sin(a),cos(2*a)];

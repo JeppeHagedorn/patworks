@@ -115,7 +115,7 @@ classdef CoreReviewFixesTest < matlab.unittest.TestCase
 
             singleton = struct('XExternal', external, 'ExternalSampleIDs', (1:6).');
             fitted = testCase.verifyWarning(@() fit(patworks.preprocessing.EPO(), X, ...
-                [], Metadata=singleton), 'patworks:projection:SingletonGroups');
+                [], Metadata=singleton), 'patworks:preprocessing:SingletonGroups');
             testCase.verifySize(fitted.VExternal, [size(X, 2) 0]);
         end
 
@@ -129,7 +129,7 @@ classdef CoreReviewFixesTest < matlab.unittest.TestCase
             unassayed = patworks.SpectralData(d.X, Axis=d.Axis, Y=NaN(d.NumSamples, 1));
             data = diagnostics(model, unassayed);
             testCase.verifyEmpty(data.Residuals);
-            testCase.verifyError(@() score(model, unassayed), 'patworks:MissingResponses');
+            testCase.verifyError(@() score(model, unassayed), 'patworks:estimator:MissingResponses');
             data = diagnostics(model, d);
             testCase.verifyNotEmpty(data.Metrics);
         end

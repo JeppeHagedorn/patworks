@@ -41,9 +41,9 @@ classdef MonteCarloUVESelectorTest < matlab.unittest.TestCase
                 t.verifyEqual(rows,find(ismember(group,unique(group(rows)))));
                 t.verifyEqual(numel(unique(group(rows))),round(.75*numel(unique(group))));
             end
-            t.verifyError(@()fit(template,X,y),'patworks:selection:MonteCarloGroups');
+            t.verifyError(@()fit(template,X,y),'patworks:featureSelection:MonteCarloGroups');
             t.verifyError(@()fit(template,X,y,Metadata=struct('Blend',group(2:end))), ...
-                'patworks:selection:MonteCarloGroups');
+                'patworks:featureSelection:MonteCarloGroups');
         end
 
         function responsewiseScoresIncludeMultipleResponses(t)
@@ -66,9 +66,9 @@ classdef MonteCarloUVESelectorTest < matlab.unittest.TestCase
             t.verifyEqual(f.FeatureScores(2),f.FeatureScores(3),RelTol=1e-12);
             t.verifyEqual(f.getSupport(Indices=true),2);
             bad = patworks.featureSelection.MCUVESelector(TopK=3,NumComponents=1,NumResamples=4);
-            t.verifyError(@()fit(bad,X,y),'patworks:selection:InvalidTopK');
+            t.verifyError(@()fit(bad,X,y),'patworks:featureSelection:InvalidTopK');
             t.verifyError(@()patworks.featureSelection.MCUVESelector(TopK=1,Threshold=1), ...
-                'patworks:selection:MonteCarloCutoff');
+                'patworks:featureSelection:MonteCarloCutoff');
         end
 
         function cutoffIsStrictAndInfeasibleDrawsRaise(t)
@@ -77,10 +77,10 @@ classdef MonteCarloUVESelectorTest < matlab.unittest.TestCase
             f = fit(sel,X,y);
             threshold = patworks.featureSelection.MCUVESelector(Threshold=f.FeatureScores(3), ...
                 NumComponents=1,NumResamples=9);
-            t.verifyError(@()fit(threshold,X,y),'patworks:selection:MonteCarloEmpty');
+            t.verifyError(@()fit(threshold,X,y),'patworks:featureSelection:MonteCarloEmpty');
             small = patworks.featureSelection.MCUVESelector(TopK=1,NumComponents=4,SampleFraction=.1);
-            t.verifyError(@()fit(small,X(1:10,:),y(1:10)),'patworks:selection:MonteCarloRank');
-            t.verifyError(@()fit(sel,X,2*ones(size(y))),'patworks:selection:MonteCarloResponse');
+            t.verifyError(@()fit(small,X(1:10,:),y(1:10)),'patworks:featureSelection:MonteCarloRank');
+            t.verifyError(@()fit(sel,X,2*ones(size(y))),'patworks:featureSelection:MonteCarloResponse');
         end
 
         function outerTestValuesCannotInfluenceSelectedWavelengths(t)

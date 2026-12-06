@@ -16,10 +16,10 @@ classdef Calibration016Test < matlab.unittest.TestCase
         function responseAndRankValidated(t)
             [x,y] = example();
             s = patworks.featureSelection.RecursivePLSSelector();
-            t.verifyError(@()s.fit(x,[y y]),'patworks:rpls:Response');
-            t.verifyError(@()s.fit(x,ones(size(y))),'patworks:rpls:Response');
+            t.verifyError(@()s.fit(x,[y y]),'patworks:featureSelection:Response');
+            t.verifyError(@()s.fit(x,ones(size(y))),'patworks:featureSelection:Response');
             e = patworks.regression.PredictorEnvelope(Dimension=3,NumBasis=3);
-            t.verifyError(@()e.fit(x(:,[1 1 1]),y),'patworks:envelope:Rank');
+            t.verifyError(@()e.fit(x(:,[1 1 1]),y),'patworks:regression:Rank');
         end
         function envelopeFindsSmallSignalUnderLargeNuisance(t)
             a = (-4:4)'; [s,d]=ndgrid(a,a); x = [100*s(:)+d(:),100*s(:)-d(:)];
@@ -54,7 +54,7 @@ classdef Calibration016Test < matlab.unittest.TestCase
             t.verifyEqual(a.LabeledCount,nnz(isfinite(y)));
             t.verifyLessThanOrEqual(a.Loss(end),a.Loss(1)+1e-10);
             t.verifyEqual(a.predict(x),a.Intercept+(x-a.Center)*a.Coefficients,AbsTol=1e-9);
-            t.verifyError(@()m.fitPaired(x,x(2:end,:),y),'patworks:semi:Pairs');
+            t.verifyError(@()m.fitPaired(x,x(2:end,:),y),'patworks:regression:Pairs');
         end
         function consistencyHasSupervisedLimitAndUsesUnlabelledPairs(t)
             [x,y] = example(); y(2:2:end)=NaN;
@@ -66,7 +66,7 @@ classdef Calibration016Test < matlab.unittest.TestCase
             n=patworks.regression.ConsistencyRegressor(Regularization=.001,ConsistencyWeight=4);
             n=n.fitPaired(x,x.*[1 1 2],y);
             t.verifyLessThan(abs(n.Coefficients(3)),abs(expected(3)));
-            t.verifyError(@()m.fitPaired(x,x,nan(size(y))),'patworks:semi:Labels');
+            t.verifyError(@()m.fitPaired(x,x,nan(size(y))),'patworks:regression:Labels');
         end
         function knownInputsAndGroupingForBatchSelection(t)
             [x,y] = example(); pool=[x(1,:);x(1,:);x(end,:);x(5,:)];

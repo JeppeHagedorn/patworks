@@ -12,7 +12,7 @@ function diagOut = mcmcDiagnostics(draws)
         draws {mustBeNumeric,mustBeReal}
     end
     if ndims(draws) > 3 || isempty(draws)
-        error('patworks:mcmc:InvalidDraws', 'Draws must be a nonempty 2-D or 3-D array (draws x params x chains).');
+        error('patworks:regression:InvalidDraws', 'Draws must be a nonempty 2-D or 3-D array (draws x params x chains).');
     end
     [nDraws, nParams, nChains] = size(draws);
     totalDraws = nDraws * nChains;

@@ -193,7 +193,7 @@ classdef MixtureCalibrationFreeTest < matlab.unittest.TestCase
             testCase.verifyError(@() fit(patworks.regression.PACLS(PureSpectra=d.S, ...
                 Augmentation=d.S(2, :) + d.S(3, :))), 'patworks:regression:IllConditionedSpectra');
             testCase.verifyError(@() fit(patworks.regression.PACLS(Augmentation=ones(1, 7)), ...
-                d.Xcal, d.Ccal), 'patworks:FeatureMismatch');
+                d.Xcal, d.Ccal), 'patworks:estimator:FeatureMismatch');
             testCase.verifyError(@() fit(patworks.regression.PACLS(NumResidualComponents=30), ...
                 d.Xcal, d.Ccal), 'patworks:regression:TooManyComponents');
             testCase.verifyError(@() fit(patworks.regression.PACLS(), d.Xcal), ...
@@ -201,9 +201,9 @@ classdef MixtureCalibrationFreeTest < matlab.unittest.TestCase
             testCase.verifyError(@() fit(patworks.regression.PACLS(PureSpectra=d.S, ...
                 NumResidualComponents=1)), 'patworks:regression:MissingCalibration');
             testCase.verifyError(@() predict(patworks.regression.PACLS(), d.Xtest), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
             model = fit(patworks.regression.PACLS(PureSpectra=d.S));
-            testCase.verifyError(@() predict(model, d.Xtest(:, 1:10)), 'patworks:FeatureMismatch');
+            testCase.verifyError(@() predict(model, d.Xtest(:, 1:10)), 'patworks:estimator:FeatureMismatch');
         end
     end
 end

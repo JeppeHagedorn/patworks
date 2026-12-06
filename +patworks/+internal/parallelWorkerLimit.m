@@ -19,7 +19,7 @@ function count = parallelWorkerLimit(kind)
         return
     end
     if mode ~= "processes" && mode ~= "max"
-        error('patworks:InvalidPoolKind', ...
+        error('patworks:parallel:InvalidPoolKind', ...
             'Pool kind must be "threads", "processes", or "max".');
     end
     count = logicalProcessorCount();

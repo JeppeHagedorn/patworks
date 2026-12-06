@@ -94,7 +94,7 @@ classdef FeatureSchema < patworks.Transformer
         function obj=fitWithContextCore(obj,~,~,metadata)
             obj.Schema=readSchema(metadata,obj.NumFeaturesIn,obj.AxisTolerance);
             if ~isfield(obj.Schema,'FeatureNames') && ~isfield(obj.Schema,'XAxis')
-                error('patworks:integration:MissingFeatureMetadata', ...
+                error('patworks:io:MissingFeatureMetadata', ...
                     'Calibration needs Metadata.FeatureNames or Metadata.XAxis.');
             end
         end
@@ -108,7 +108,7 @@ classdef FeatureSchema < patworks.Transformer
     methods (Access=private)
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted','Fit the feature schema first.');
+                error('patworks:estimator:NotFitted','Fit the feature schema first.');
             end
         end
         function order=resolveOrder(obj,metadata)
@@ -116,7 +116,7 @@ classdef FeatureSchema < patworks.Transformer
             for index=1:numel(required)
                 key=required{index};
                 if ~isfield(metadata,key) || isempty(metadata.(key))
-                    error('patworks:integration:MissingFeatureMetadata', ...
+                    error('patworks:io:MissingFeatureMetadata', ...
                         'Prediction metadata must contain %s.',key);
                 end
             end
@@ -125,7 +125,7 @@ classdef FeatureSchema < patworks.Transformer
             if isfield(obj.Schema,'FeatureNames')
                 [found,order]=ismember(obj.Schema.FeatureNames,incoming.FeatureNames);
                 if ~all(found)
-                    error('patworks:integration:FeatureIdentity', ...
+                    error('patworks:io:FeatureIdentity', ...
                         'Prediction feature names must match the calibration set.');
                 end
             elseif obj.Alignment=="reorder" && isfield(obj.Schema,'XAxis')
@@ -134,21 +134,21 @@ classdef FeatureSchema < patworks.Transformer
                 order(referenceOrder)=inputOrder;
             end
             if obj.Alignment=="strict" && ~isequal(order,1:obj.NumFeaturesIn)
-                error('patworks:integration:FeatureOrder', ...
+                error('patworks:io:FeatureOrder', ...
                     'Prediction variables are reordered; request Alignment="reorder" explicitly.');
             end
             if isfield(obj.Schema,'XAxis') && ...
                     any(abs(incoming.XAxis(order)-obj.Schema.XAxis)>obj.AxisTolerance)
-                error('patworks:integration:FeatureAxis', ...
+                error('patworks:io:FeatureAxis', ...
                     'Prediction coordinates do not match the fitted physical axis.');
             end
             if isfield(obj.Schema,'XAxisUnits') && ...
                     incoming.XAxisUnits~=obj.Schema.XAxisUnits
-                error('patworks:integration:FeatureUnits','Prediction axis units changed.');
+                error('patworks:io:FeatureUnits','Prediction axis units changed.');
             end
             if isfield(obj.Schema,'FeatureUnits') && ...
                     ~isequal(incoming.FeatureUnits(order),obj.Schema.FeatureUnits)
-                error('patworks:integration:FeatureUnits','Prediction variable units changed.');
+                error('patworks:io:FeatureUnits','Prediction variable units changed.');
             end
         end
     end
@@ -158,10 +158,10 @@ function schema=readSchema(metadata,width,tolerance)
     if isfield(metadata,'FeatureNames') && ~isempty(metadata.FeatureNames)
         names=reshape(string(metadata.FeatureNames),1,[]);
         if numel(names)~=width || any(ismissing(names) | strlength(names)==0)
-            error('patworks:integration:FeatureIdentity','Supply one nonempty feature label per column.');
+            error('patworks:io:FeatureIdentity','Supply one nonempty feature label per column.');
         end
         if numel(unique(names))~=width
-            error('patworks:integration:DuplicateFeatures','Feature labels must be unique.');
+            error('patworks:io:DuplicateFeatures','Feature labels must be unique.');
         end
         schema.FeatureNames=names;
     end
@@ -169,32 +169,32 @@ function schema=readSchema(metadata,width,tolerance)
         values=metadata.XAxis;
         if ~isnumeric(values) || ~isreal(values) || ~isvector(values) || ...
                 numel(values)~=width || any(~isfinite(values))
-            error('patworks:integration:FeatureAxis','Supply one finite numeric axis coordinate per column.');
+            error('patworks:io:FeatureAxis','Supply one finite numeric axis coordinate per column.');
         end
         values=reshape(double(values),1,[]);
         if any(diff(sort(values))<=2*tolerance)
-            error('patworks:integration:FeatureAxis','Axis coordinates are duplicate or ambiguous at this tolerance.');
+            error('patworks:io:FeatureAxis','Axis coordinates are duplicate or ambiguous at this tolerance.');
         end
         schema.XAxis=values;
     end
     if isfield(metadata,'XAxisUnits') && ~isempty(metadata.XAxisUnits)
         if ~(ischar(metadata.XAxisUnits) || isstring(metadata.XAxisUnits))
-            error('patworks:integration:FeatureUnits','XAxisUnits must be a text unit name.');
+            error('patworks:io:FeatureUnits','XAxisUnits must be a text unit name.');
         end
         units=string(metadata.XAxisUnits);
         if ~isscalar(units) || ismissing(units) || strlength(units)==0
-            error('patworks:integration:FeatureUnits','XAxisUnits must be one nonempty unit name.');
+            error('patworks:io:FeatureUnits','XAxisUnits must be one nonempty unit name.');
         end
         schema.XAxisUnits=units;
     end
     if isfield(metadata,'FeatureUnits') && ~isempty(metadata.FeatureUnits)
         if ~(ischar(metadata.FeatureUnits) || isstring(metadata.FeatureUnits) || iscellstr(metadata.FeatureUnits))
-            error('patworks:integration:FeatureUnits','FeatureUnits must contain text unit names.');
+            error('patworks:io:FeatureUnits','FeatureUnits must contain text unit names.');
         end
         units=reshape(string(metadata.FeatureUnits),1,[]);
         if isscalar(units), units=repmat(units,1,width); end
         if numel(units)~=width || any(ismissing(units) | strlength(units)==0)
-            error('patworks:integration:FeatureUnits','FeatureUnits needs a scalar or one unit per column.');
+            error('patworks:io:FeatureUnits','FeatureUnits needs a scalar or one unit per column.');
         end
         schema.FeatureUnits=units;
     end

@@ -249,11 +249,11 @@ classdef SVMDA
             %DIAGNOSTICS - Return pairwise margins and class-voting evidence
             X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit SVMDA before prediction.');
+                error('patworks:estimator:NotFitted', 'Fit SVMDA before prediction.');
             end
             X = double(patworks.internal.matrix(X));
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Predictor width differs from fitted SVMDA.');
+                error('patworks:estimator:FeatureMismatch', 'Predictor width differs from fitted SVMDA.');
             end
 
             n = size(X, 1);
@@ -312,7 +312,7 @@ classdef SVMDA
             y = patworks.internal.dataResponses(obj, X, y);
             [X, y] = patworks.internal.unwrapData(X, y);
             if isempty(y)
-                error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
+                error('patworks:estimator:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
             value = patworks.metrics.accuracy(y, obj.predict(X), SampleWeights=options.SampleWeights);
         end

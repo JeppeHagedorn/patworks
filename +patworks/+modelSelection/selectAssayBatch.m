@@ -54,7 +54,7 @@ function [selected, ranking] = selectAssayBatch(X, y, pool, ids, opts)
     ids = string(ids(:));
     if size(X, 2) ~= size(pool, 2) || numel(ids) ~= size(pool, 1) || ...
             any(ismissing(ids) | strlength(ids) == 0)
-        error('patworks:assay:Pool', ...
+        error('patworks:modelSelection:Pool', ...
             'Provide compatible spectral widths and a specimen ID for every candidate.');
     end
 
@@ -62,7 +62,7 @@ function [selected, ranking] = selectAssayBatch(X, y, pool, ids, opts)
     m = numel(id);
     k = opts.BatchSize;
     if k > m
-        error('patworks:assay:Size', 'Batch size exceeds distinct candidate specimens.');
+        error('patworks:modelSelection:Size', 'Batch size exceeds distinct candidate specimens.');
     end
     pool = splitapply(@(z) mean(z, 1), pool, g);
     center = mean(X, 1);
@@ -72,7 +72,7 @@ function [selected, ranking] = selectAssayBatch(X, y, pool, ids, opts)
     train = squaredDistance(X, X);
     off = train(train > 0);
     if isempty(off)
-        error('patworks:assay:Rank', 'Provide distinct assayed spectra.');
+        error('patworks:modelSelection:Rank', 'Provide distinct assayed spectra.');
     end
     length2 = median(off);
     kernel = exp(-train / (2 * length2));

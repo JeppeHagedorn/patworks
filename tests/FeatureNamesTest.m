@@ -6,12 +6,12 @@ classdef FeatureNamesTest < matlab.unittest.TestCase
             step = patworks.preprocessing.SNV();
             fitted = step.fit(reshape(1:20,5,4));
 
-            testCase.verifyError(@() step.getFeatureNamesOut(),'patworks:NotFitted');
+            testCase.verifyError(@() step.getFeatureNamesOut(),'patworks:estimator:NotFitted');
             testCase.verifyEqual(fitted.getFeatureNamesOut(),["x0" "x1" "x2" "x3"]);
             testCase.verifyEqual(fitted.getFeatureNamesOut({'a';'b';'c';'d'}), ...
                 ["a" "b" "c" "d"]);
             testCase.verifyError(@() fitted.getFeatureNamesOut(["a" "b"]), ...
-                'patworks:FeatureMismatch');
+                'patworks:estimator:FeatureMismatch');
         end
 
         function pipelinePassesNamesThroughSelectionAndOneToOneSteps(testCase)
@@ -49,9 +49,9 @@ classdef FeatureNamesTest < matlab.unittest.TestCase
             testCase.verifyEqual(pca.getFeatureNamesOut(labels),["pca0" "pca1"]);
             testCase.verifyEqual(pls.getFeatureNamesOut(labels),["plsregression0" "plsregression1"]);
             testCase.verifyEqual(classifier.getFeatureNamesOut(labels),["plsda0" "plsda1"]);
-            testCase.verifyError(@() pca.getFeatureNamesOut(["a" "b"]),'patworks:FeatureMismatch');
-            testCase.verifyError(@() pls.getFeatureNamesOut(["a" "b"]),'patworks:FeatureMismatch');
-            testCase.verifyError(@() classifier.getFeatureNamesOut(["a" "b"]),'patworks:FeatureMismatch');
+            testCase.verifyError(@() pca.getFeatureNamesOut(["a" "b"]),'patworks:estimator:FeatureMismatch');
+            testCase.verifyError(@() pls.getFeatureNamesOut(["a" "b"]),'patworks:estimator:FeatureMismatch');
+            testCase.verifyError(@() classifier.getFeatureNamesOut(["a" "b"]),'patworks:estimator:FeatureMismatch');
         end
 
         function interpolatorIgnoresOptionalInputNamesAsInSource(testCase)
@@ -95,7 +95,7 @@ classdef FeatureNamesTest < matlab.unittest.TestCase
                 patworks.outliers.QResiduals(model,Method='percentile')}),X);
 
             testCase.verifyError(@() pipeline.getFeatureNamesOut(), ...
-                'patworks:NoFeatureNamesOut');
+                'patworks:pipeline:NoFeatureNamesOut');
         end
 
         function nestedPipelinesPropagateNamesWithoutRegeneratingIndices(testCase)

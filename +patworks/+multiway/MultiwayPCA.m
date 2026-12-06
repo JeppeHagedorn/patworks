@@ -74,13 +74,13 @@ classdef MultiwayPCA
             obj.FeatureShape = shape(obj.ModeOrder(2:end));
             obj.NumSamples = size(X, obj.SampleMode);
             if obj.NumSamples < 2
-                error('patworks:projection:TooFewSamples', ...
+                error('patworks:multiway:TooFewSamples', ...
                     'At least two tensor samples are needed.');
             end
             matrix = reshape(permute(double(X), obj.ModeOrder), obj.NumSamples, []);
             obj.NumFeaturesIn = size(matrix, 2);
             if obj.NumComponents > min(size(matrix, 1) - 1, size(matrix, 2))
-                error('patworks:projection:TooManyComponents', ...
+                error('patworks:multiway:TooManyComponents', ...
                     'Requested components exceed centered tensor sample/feature dimensions.');
             end
             obj.MatrixModel = fit(patworks.decomposition.PCA(NumComponents=obj.NumComponents), matrix);
@@ -127,7 +127,7 @@ classdef MultiwayPCA
             validateTensor(X);
             shape = arrayfun(@(dimension) size(X, dimension), obj.ModeOrder(2:end));
             if ~isequal(shape, obj.FeatureShape) || ndims(X) > obj.NumModes
-                error('patworks:projection:TensorShapeMismatch', ...
+                error('patworks:multiway:TensorShapeMismatch', ...
                     'Every non-sample tensor dimension must match calibration.');
             end
             matrix = reshape(permute(double(X), obj.ModeOrder), size(X, obj.SampleMode), []);
@@ -135,7 +135,7 @@ classdef MultiwayPCA
 
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the tensor model first.');
+                error('patworks:estimator:NotFitted', 'Fit the tensor model first.');
             end
         end
     end
@@ -153,7 +153,7 @@ end
 
 function validateTensor(X)
     if ~isnumeric(X) || ~isreal(X) || isempty(X) || issparse(X) || any(~isfinite(X), 'all')
-        error('patworks:projection:InvalidTensor', ...
+        error('patworks:multiway:InvalidTensor', ...
             'Supply a finite dense real numeric array.');
     end
 end

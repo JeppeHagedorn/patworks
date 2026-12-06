@@ -12,7 +12,7 @@ classdef GranuleViewsTest < matlab.unittest.TestCase
         function rejectsIncompatibleReference(t)
             folder=t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
             makeFiles(folder,true);
-            t.verifyError(@()patworks.datasets.loadBjerringGranules(folder),'patworks:granules:Pairing');
+            t.verifyError(@()patworks.datasets.loadBjerringGranules(folder),'patworks:datasets:Pairing');
         end
         function legacyDatasetFallbackIsQuietAndPreservesVials(t)
             folder=t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;

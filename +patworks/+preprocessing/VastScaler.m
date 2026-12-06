@@ -62,7 +62,7 @@ classdef VastScaler < patworks.preprocessing.internal.ColumnAffine
                     center = zeros(1, p);
             end
             if ismember(obj.Scaling, ["sample-std", "vast"]) && n < 2
-                error('patworks:scale:InsufficientRows', ...
+                error('patworks:preprocessing:InsufficientRows', ...
                     'Sample dispersion needs at least two calibration rows.');
             end
             switch obj.Scaling
@@ -94,7 +94,7 @@ classdef VastScaler < patworks.preprocessing.internal.ColumnAffine
                     position = (0:p-1) / max(p - 1, 1);
                     scale = exp(-position / obj.DecayConstant);
                     if any(scale == 0)
-                        error('patworks:scale:NumericalRange', ...
+                        error('patworks:preprocessing:NumericalRange', ...
                             'DecayConstant is too small for this feature axis.');
                     end
                 otherwise

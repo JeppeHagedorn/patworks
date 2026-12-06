@@ -14,7 +14,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
             testCase.verifyFalse(original.IsFitted);
             testCase.verifyEqual(original.NumParameters,3);
             testCase.verifyEmpty(original.Weights);
-            testCase.verifyError(@()original.transform(ones(2,12)),'patworks:NotFitted');
+            testCase.verifyError(@()original.transform(ones(2,12)),'patworks:estimator:NotFitted');
         end
         function exactEffectFamiliesHaveUnitWeightsAndIndependentCorrection(testCase,effectParameters)
             [X,future]=effectData(effectParameters);
@@ -84,23 +84,23 @@ classdef NativeVSNTest < matlab.unittest.TestCase
             testCase.verifyEqual(fitted.Weights,fitted.InlierProbability.^2,AbsTol=1e-15);
         end
         function defaultsRejectInteractiveAndInvalidSettings(testCase)
-            testCase.verifyError(@()patworks.preprocessing.VSN(NumParameters="prompt"),'patworks:scatter:VSNInvalidSetting');
-            testCase.verifyError(@()patworks.preprocessing.VSN(ResidualTolerance=0),'patworks:scatter:VSNInvalidSetting');
-            testCase.verifyError(@()patworks.preprocessing.VSN(NumCouples=2.5),'patworks:scatter:VSNInvalidSetting');
+            testCase.verifyError(@()patworks.preprocessing.VSN(NumParameters="prompt"),'patworks:preprocessing:VSNInvalidSetting');
+            testCase.verifyError(@()patworks.preprocessing.VSN(ResidualTolerance=0),'patworks:preprocessing:VSNInvalidSetting');
+            testCase.verifyError(@()patworks.preprocessing.VSN(NumCouples=2.5),'patworks:preprocessing:VSNInvalidSetting');
         end
         function dataShapeAndRankFailuresAreExplicit(testCase)
             model=patworks.preprocessing.VSN(NumParameters=2,ResidualTolerance=.05,NumCouples=3,NumIterations=8,NJobs=1);
-            testCase.verifyError(@()model.fit(1:6),'patworks:scatter:VSNTooFewSamples');
-            testCase.verifyError(@()model.fit((1:4).'),'patworks:scatter:VSNTooFewVariables');
-            testCase.verifyError(@()model.fit(ones(4,6)),'patworks:scatter:VSNNoConsensus');
+            testCase.verifyError(@()model.fit(1:6),'patworks:preprocessing:VSNTooFewSamples');
+            testCase.verifyError(@()model.fit((1:4).'),'patworks:preprocessing:VSNTooFewVariables');
+            testCase.verifyError(@()model.fit(ones(4,6)),'patworks:preprocessing:VSNNoConsensus');
             large=patworks.preprocessing.VSN(NumParameters=7,ResidualTolerance=.05,NumCouples=3,NumIterations=8,NJobs=1);
-            testCase.verifyError(@()large.fit(repmat(1:6,4,1)),'patworks:scatter:VSNTooFewVariables');
+            testCase.verifyError(@()large.fit(repmat(1:6,4,1)),'patworks:preprocessing:VSNTooFewVariables');
         end
         function zeroSpreadRequiresExplicitHandling(testCase)
             [X,~]=effectData(2);
             original=patworks.preprocessing.VSN(NumParameters=2,ResidualTolerance=1e-7,NumCouples=5,NumIterations=20,NJobs=1);
             fitted=original.fit(X);
-            testCase.verifyError(@()fitted.transform(ones(1,size(X,2))),'patworks:scatter:VSNZeroScale');
+            testCase.verifyError(@()fitted.transform(ones(1,size(X,2))),'patworks:preprocessing:VSNZeroScale');
             zero=patworks.preprocessing.VSN(NumParameters=2,ResidualTolerance=1e-7, ...
                 NumCouples=5,NumIterations=20,NJobs=1,ZeroScale="zero").fit(X);
             testCase.verifyEqual(zero.transform(ones(1,size(X,2))),zeros(1,size(X,2)),AbsTol=1e-14);
@@ -108,7 +108,7 @@ classdef NativeVSNTest < matlab.unittest.TestCase
         function workspaceGuardRejectsBeforePairAllocation(testCase)
             [X,~]=effectData(2);
             model=patworks.preprocessing.VSN(NumCouples=1e8,NumIterations=4,MaxMemoryMB=.1,NJobs=1);
-            testCase.verifyError(@()model.fit(X),'patworks:scatter:VSNMemoryLimit');
+            testCase.verifyError(@()model.fit(X),'patworks:preprocessing:VSNMemoryLimit');
         end
         function normalizationRetainsAxisAndFeatureMetadata(testCase)
             [X,~]=effectData(2);

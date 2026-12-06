@@ -67,7 +67,7 @@ classdef PoissonScaler < patworks.Transformer
             Y = obj.validateTransformInput(Y);
             if obj.Dimension == "variables"
                 if ~isempty(options.RowFactors)
-                    error('patworks:scale:UnexpectedRowFactors', ...
+                    error('patworks:preprocessing:UnexpectedRowFactors', ...
                         'Variable-mode inverse uses its stored column factors.');
                 end
                 X = Y .* obj.Scale;
@@ -89,7 +89,7 @@ classdef PoissonScaler < patworks.Transformer
             end
             obj.Offset = (obj.OffsetPercent / 100) * max(levels);
             if ~isfinite(obj.Offset)
-                error('patworks:scale:NumericalRange', ...
+                error('patworks:preprocessing:NumericalRange', ...
                     'Poisson offset exceeds floating-point range.');
             end
             if obj.Dimension == "variables"
@@ -115,7 +115,7 @@ classdef PoissonScaler < patworks.Transformer
     methods (Hidden)
         function [Y, d] = normalizeRows(obj, X)
             if obj.Dimension ~= "samples"
-                error('patworks:scale:NormalizationMethod', ...
+                error('patworks:preprocessing:NormalizationMethod', ...
                     'Poisson reporting requires Axis="samples".');
             end
             [divisor, raw] = poissonDivisors(abs(mean(X, 2)), obj.Offset, false);
@@ -152,7 +152,7 @@ function [scale, raw] = poissonDivisors(levels, offset, strict)
     scale = hypot(sqrt(levels), sqrt(offset));
     raw = scale;
     if (nargin < 3 || strict) && any(~isfinite(scale))
-        error('patworks:scale:NumericalRange', ...
+        error('patworks:preprocessing:NumericalRange', ...
             'Poisson divisors exceed floating-point range.');
     end
     scale(scale == 0) = 1;

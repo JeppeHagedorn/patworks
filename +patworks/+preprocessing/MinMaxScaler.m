@@ -46,7 +46,7 @@ classdef MinMaxScaler < patworks.Transformer
             end
             limits = options.FeatureRange;
             if ~isvector(limits) || numel(limits) ~= 2 || limits(1) >= limits(2)
-                error('patworks:scale:InvalidRange', ...
+                error('patworks:preprocessing:InvalidRange', ...
                     'FeatureRange must contain two strictly increasing limits.');
             end
             obj.FeatureRange = double(limits(:).');

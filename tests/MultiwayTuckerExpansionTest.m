@@ -97,7 +97,7 @@ classdef MultiwayTuckerExpansionTest < matlab.unittest.TestCase
             testCase.verifyEqual(rng,before);
             testCase.verifyFalse(template.IsFitted);
             testCase.verifyTrue(fitted.IsFitted);
-            testCase.verifyError(@() template.transform(X),'patworks:NotFitted');
+            testCase.verifyError(@() template.transform(X),'patworks:estimator:NotFitted');
         end
         function rejectsIncompatibleRanksAndTensorShapes(testCase)
             [X,~,~,~]=fixture();

@@ -7,7 +7,7 @@ function [indices, distances, execution] = embeddingNeighbors(reference, query, 
         WorkEstimate=double(n) * m * size(reference, 2), TaskName="embedding neighbors");
     safeBlock = floor(memoryMB * 2^20 / (8 * 8 * m * max(1, execution.Concurrency)));
     if safeBlock < 1
-        error('patworks:projection:EmbeddingMemoryLimit', ...
+        error('patworks:decomposition:EmbeddingMemoryLimit', ...
             'The distance workspace exceeds MaxMemoryMB.');
     end
     blockSize = min(blockSize, safeBlock);

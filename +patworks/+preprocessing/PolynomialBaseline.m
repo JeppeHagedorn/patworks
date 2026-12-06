@@ -42,7 +42,7 @@ classdef PolynomialBaseline < patworks.Transformer
                 options.Indices {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = []
             end
             if ~isempty(options.Indices) && ~isvector(options.Indices)
-                error('patworks:baseline:InvalidIndices', 'Indices must be a vector.');
+                error('patworks:preprocessing:InvalidIndices', 'Indices must be a vector.');
             end
             obj.Order = options.Order;
             obj.Indices = reshape(double(options.Indices), 1, []);
@@ -57,7 +57,7 @@ classdef PolynomialBaseline < patworks.Transformer
                 positions = 1:n;
             end
             if any(positions > n) || numel(unique(positions)) < obj.Order + 1
-                error('patworks:baseline:InvalidIndices', ...
+                error('patworks:preprocessing:InvalidIndices', ...
                     'Need Order+1 distinct indices within the spectral width.');
             end
             grid = linspace(-1, 1, n).';

@@ -21,7 +21,7 @@ function distances=embeddingSquaredDistances(A,B)
         distances(entries)=sum(delta.^2,2);
     end
     if any(~isfinite(distances),'all')
-        error('patworks:projection:EmbeddingScale', ...
+        error('patworks:decomposition:EmbeddingScale', ...
             'Squared Euclidean distances exceed numeric range; rescale predictors.');
     end
     distances=max(distances,0);

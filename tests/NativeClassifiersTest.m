@@ -162,8 +162,8 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
         function svmRejectsUnfittedAndMismatchedFeatures(testCase)
             model=patworks.classification.SVMDA(NJobs=1);
             fitted=model.fit([-2;-1;1;2],[1;1;2;2]);
-            testCase.verifyError(@()model.predict(zeros(2,1)),'patworks:NotFitted');
-            testCase.verifyError(@()fitted.predict(zeros(2,2)),'patworks:FeatureMismatch');
+            testCase.verifyError(@()model.predict(zeros(2,1)),'patworks:estimator:NotFitted');
+            testCase.verifyError(@()fitted.predict(zeros(2,2)),'patworks:estimator:FeatureMismatch');
             testCase.verifyError(@()model.fit([1;2],[1;1]),'patworks:classification:Classes');
         end
         function simcaRecognizesClassCentersAndRejectsUnknown(testCase)
@@ -247,7 +247,7 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
         end
         function simcaInvalidInputsHaveExplicitErrors(testCase)
             model=patworks.classification.SIMCA(NumComponents=1,NJobs=1);
-            testCase.verifyError(@()model.predict(zeros(2,3)),'patworks:NotFitted');
+            testCase.verifyError(@()model.predict(zeros(2,3)),'patworks:estimator:NotFitted');
             testCase.verifyError(@()model.fit(ones(4,3),[1;1;NaN;2]),'patworks:classification:InvalidLabels');
             testCase.verifyError(@()model.fit(ones(2,3),[1;2]),'patworks:classification:ClassSamples');
         end

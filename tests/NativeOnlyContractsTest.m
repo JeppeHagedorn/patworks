@@ -12,11 +12,11 @@ classdef NativeOnlyContractsTest < matlab.unittest.TestCase
     methods (Test)
         function retiredDataSetOutputFailsWithMigrationGuidance(testCase,DatasetLoader)
             loader=str2func("patworks.datasets."+DatasetLoader);
-            testCase.verifyError(@()loader(Output="dataset"),'patworks:NativeOnly');
+            testCase.verifyError(@()loader(Output="dataset"),'patworks:datasets:NativeOnly');
         end
         function retiredImportEngineFailsBeforeFileOrProviderLookup(testCase)
             testCase.verifyError(@()patworks.io.importSpectra( ...
-                "nonexistent.csv",Engine="plstoolbox"),'patworks:NativeOnly');
+                "nonexistent.csv",Engine="plstoolbox"),'patworks:io:NativeOnly');
         end
         function nativeTextImportKeepsInputValuesAndExplicitCoordinates(testCase)
             folder=testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
@@ -37,18 +37,18 @@ classdef NativeOnlyContractsTest < matlab.unittest.TestCase
             testCase.verifyError(@()patworks.inspector.plsInnerRelations(foreign,ones(4,3),(1:4).'), ...
                 'patworks:inspector:InvalidModel');
             testCase.verifyError(@()patworks.featureSelection.VIPSelector(foreign), ...
-                'patworks:selection:InvalidModel');
+                'patworks:featureSelection:InvalidModel');
             testCase.verifyError(@()patworks.featureSelection.SRSelector(foreign), ...
-                'patworks:selection:InvalidModel');
+                'patworks:featureSelection:InvalidModel');
         end
         function influenceEntryPointsRejectRetiredConventionsBeforeShowingFigures(testCase)
             X=[1 2 4;2 3 3;3 1 2;4 4 1;5 2 0];
             model=patworks.decomposition.PCA(NumComponents=1).fit(X);
             inspector=patworks.inspector.PCAInspector(model,X);
             testCase.verifyError(@()patworks.plotting.InfluenceExplorer( ...
-                model,X,Convention="vendor"),'patworks:NativeOnly');
+                model,X,Convention="vendor"),'patworks:plotting:NativeOnly');
             testCase.verifyError(@()inspector.createInfluenceExplorer( ...
-                Convention="vendor",Visible="off"),'patworks:NativeOnly');
+                Convention="vendor",Visible="off"),'patworks:inspector:NativeOnly');
         end
     end
 end

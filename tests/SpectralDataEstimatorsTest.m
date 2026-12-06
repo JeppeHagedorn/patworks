@@ -53,9 +53,9 @@ classdef SpectralDataEstimatorsTest < matlab.unittest.TestCase
             d = regressionData();
             bare = patworks.SpectralData(d.X, Axis=d.Axis);
             pcr = patworks.regression.PCR(NumComponents=2).fit(d);
-            testCase.verifyError(@() pcr.score(bare), 'patworks:MissingResponses');
+            testCase.verifyError(@() pcr.score(bare), 'patworks:estimator:MissingResponses');
             plsda = patworks.classification.PLSDA(NumComponents=2).fit(classData());
-            testCase.verifyError(@() plsda.score(bare), 'patworks:classification:NoClassLabels');
+            testCase.verifyError(@() plsda.score(bare), 'patworks:data:NoClassLabels');
         end
 
         function imputedSpectraKeepTheirAxis(testCase)
@@ -72,7 +72,7 @@ classdef SpectralDataEstimatorsTest < matlab.unittest.TestCase
             fromMatrix = patworks.decomposition.MCR(NumComponents=2).fit(d.X);
             testCase.verifyEqual(fromData.predict(d), fromMatrix.predict(d.X), AbsTol=1e-12);
             testCase.verifyError(@() patworks.decomposition.MCR(NumComponents=2).fit(d, d.Y), ...
-                'patworks:regression:UnexpectedResponses');
+                'patworks:decomposition:UnexpectedResponses');
         end
     end
 end

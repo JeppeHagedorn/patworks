@@ -114,7 +114,7 @@ classdef SplitConformalRegressor
             [X, y, options.Metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             mustBeFinite(X);
             if isempty(y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             mustBeNumeric(y);
@@ -153,7 +153,7 @@ classdef SplitConformalRegressor
             Xtrain = patworks.internal.matrix(Xtrain);
             Xcal = patworks.internal.matrix(Xcal);
             if size(Xtrain, 2) ~= size(Xcal, 2)
-                error('patworks:FeatureMismatch', 'Proper training and calibration widths must agree.');
+                error('patworks:estimator:FeatureMismatch', 'Proper training and calibration widths must agree.');
             end
             ytrain = patworks.regression.internal.responseMatrix(ytrain, size(Xtrain, 1));
             ycal = patworks.regression.internal.responseMatrix(ycal, size(Xcal, 1), size(ytrain, 2));
@@ -227,11 +227,11 @@ classdef SplitConformalRegressor
             [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             mustBeFinite(X);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the conformal model and retain the returned value.');
+                error('patworks:estimator:NotFitted', 'Fit the conformal model and retain the returned value.');
             end
             X = patworks.internal.matrix(X);
             if size(X, 2) ~= obj.NumFeaturesIn
-                error('patworks:FeatureMismatch', 'Input must retain the fitted variable count.');
+                error('patworks:estimator:FeatureMismatch', 'Input must retain the fitted variable count.');
             end
             prediction = checkedPrediction( ...
                 obj.FittedEstimator.predict(X, Metadata=options.Metadata), ...
@@ -275,7 +275,7 @@ classdef SplitConformalRegressor
             end
             [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata, obj.NumResponses);
             if isempty(y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X, Metadata=metadata);

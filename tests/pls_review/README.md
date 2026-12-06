@@ -15,7 +15,7 @@ report = runPLSReview;
 ```
 
 The historical runner name remains, but `Mode="native"` is now its default
-and only supported mode. `Mode="vendor"` raises `patworks:NativeOnly` before
+and only supported mode. `Mode="vendor"` raises `patworks:review:NativeOnly` before
 changing caller state. The native runner checks strict case discovery,
 analysis errors, source hashes, JUnit results and explicit incomplete/failure
 counts. It restores the caller's path, folder, figures and exact random stream

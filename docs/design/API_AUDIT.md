@@ -101,6 +101,11 @@ Enumerated values mix styles: camelCase `"balancedAccuracy"` vs kebab
 
 ## 3. Error identifiers
 
+> **Status:** unified for 0.19, including the core two-part IDs (now
+> `patworks:estimator:*` / `patworks:pipeline:*`). The rule, exceptions and
+> the complete old → new table are in [ERROR_IDS.md](ERROR_IDS.md). The
+> observations below describe the 0.18.0 tree.
+
 Contract (CONTRIBUTING.md): `patworks:<area>:<Reason>`. Observed areas per
 namespace (counts are literals in public files):
 

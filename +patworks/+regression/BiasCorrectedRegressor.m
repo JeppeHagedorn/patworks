@@ -109,7 +109,7 @@ classdef BiasCorrectedRegressor
             [X, Y, options.Metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
             mustBeFinite(X);
             if isempty(Y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             mustBeNumeric(Y);
@@ -190,7 +190,7 @@ classdef BiasCorrectedRegressor
             [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             mustBeFinite(X);
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the correction using separate reference samples.');
+                error('patworks:estimator:NotFitted', 'Fit the correction using separate reference samples.');
             end
             raw = patworks.internal.matrix(predict(obj.Model, X, Metadata=options.Metadata));
             if size(raw, 2) ~= obj.NumResponses
@@ -231,7 +231,7 @@ classdef BiasCorrectedRegressor
             end
             [X, Y, metadata] = patworks.internal.unwrapData(X, Y, options.Metadata, obj.NumResponses);
             if isempty(Y)
-                error('patworks:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
+                error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
             prediction = obj.predict(X, Metadata=metadata);

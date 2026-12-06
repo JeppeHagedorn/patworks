@@ -123,10 +123,10 @@ classdef TSNE < patworks.Transformer
                 Y {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
             end
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit t-SNE first.');
+                error('patworks:estimator:NotFitted', 'Fit t-SNE first.');
             end
             if ~ismatrix(Y) || ~isequal(size(Y), size(obj.Embedding))
-                error('patworks:projection:EmbeddingSize', ...
+                error('patworks:decomposition:EmbeddingSize', ...
                     'Coordinates must match the fitted embedding size.');
             end
             [cost, gradient] = patworks.decomposition.internal.tsneObjective( ...
@@ -160,17 +160,17 @@ classdef TSNE < patworks.Transformer
             n = size(X, 1);
             dimension = obj.NumComponents;
             if n < 4 || dimension >= n
-                error('patworks:projection:TooFewSamples', ...
+                error('patworks:decomposition:TooFewSamples', ...
                     't-SNE needs at least four rows and fewer coordinates than rows.');
             end
             if obj.Perplexity >= n
-                error('patworks:projection:InvalidPerplexity', ...
+                error('patworks:decomposition:InvalidPerplexity', ...
                     'Perplexity must be smaller than the number of calibration rows.');
             end
             estimatedBytes = 8 * (12 * double(n)^2 + 4 * numel(X) + ...
                 8 * n * dimension + double(obj.MaxIterations));
             if estimatedBytes > obj.MaxMemoryMB * 2^20
-                error('patworks:projection:EmbeddingMemoryLimit', ...
+                error('patworks:decomposition:EmbeddingMemoryLimit', ...
                     'Exact t-SNE needs about %.1f MiB of dense workspace; increase MaxMemoryMB or reduce samples.', ...
                     estimatedBytes / 2^20);
             end
@@ -218,7 +218,7 @@ classdef TSNE < patworks.Transformer
                 Y = Y + velocity;
                 Y = Y - mean(Y, 1);
                 if any(~isfinite(Y), 'all')
-                    error('patworks:projection:EmbeddingDiverged', ...
+                    error('patworks:decomposition:EmbeddingDiverged', ...
                         't-SNE coordinates diverged; reduce LearningRate.');
                 end
 
@@ -266,7 +266,7 @@ classdef TSNE < patworks.Transformer
 
         function Y = transformCore(obj, X)
             if ~isequal(X, obj.TrainingData)
-                error('patworks:projection:TransductiveEmbedding', ...
+                error('patworks:decomposition:TransductiveEmbedding', ...
                     'Exact t-SNE is transductive: transform accepts only the unchanged training matrix. Use UMAP for new rows.');
             end
             Y = obj.Embedding;

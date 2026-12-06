@@ -80,8 +80,8 @@ classdef HuberPLSTest < matlab.unittest.TestCase
             [x,y]=calibration;
             m=patworks.regression.HuberPLS(); f=m.fit(x,y);
             t.verifyError(@()m.fit(x,[y,y]),'patworks:regression:ResponseSize');
-            t.verifyError(@()f.predict(x(:,1)),'patworks:FeatureMismatch');
-            t.verifyError(@()m.predict(x),'patworks:NotFitted');
+            t.verifyError(@()f.predict(x(:,1)),'patworks:estimator:FeatureMismatch');
+            t.verifyError(@()m.predict(x),'patworks:estimator:NotFitted');
             t.verifyError(@()m.fit(x(:,1),y),'patworks:regression:TooManyComponents');
         end
     end

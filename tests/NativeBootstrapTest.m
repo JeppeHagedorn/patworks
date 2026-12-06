@@ -163,8 +163,8 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
         function fittedTemplatesAreRejected(testCase)
             [X,Y]=data();pca=fit(patworks.decomposition.PCA(NumComponents=2),X);
             pls=fit(patworks.regression.PLS(NumComponents=2),X,Y);
-            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(pca,X), 'patworks:bootstrap:FittedTemplate');
-            testCase.verifyError(@()patworks.modelSelection.bootstrapPLS(pls,X,Y), 'patworks:bootstrap:FittedTemplate');
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(pca,X), 'patworks:modelSelection:FittedTemplate');
+            testCase.verifyError(@()patworks.modelSelection.bootstrapPLS(pls,X,Y), 'patworks:modelSelection:FittedTemplate');
         end
         function passthroughAndDropBranchesRemainValidNativePreprocessing(testCase)
             [X,~]=data();
@@ -187,9 +187,9 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
                 patworks.decomposition.UMAP(NumComponents=2,NJobs=1)});
             other=patworks.Pipeline({nonlinear,patworks.decomposition.PCA(NumComponents=1)});
             testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(pipeline,X), ...
-                'patworks:bootstrap:Preprocessing');
+                'patworks:modelSelection:Preprocessing');
             testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(other,X), ...
-                'patworks:bootstrap:Preprocessing');
+                'patworks:modelSelection:Preprocessing');
         end
         function nestedBranchPipelinesCannotHideLatentPreprocessing(testCase)
             [X,Y]=data();
@@ -202,14 +202,14 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
             pcaTemplate=patworks.Pipeline({pcaPrefix,patworks.decomposition.PCA(NumComponents=2)});
             plsTemplate=patworks.Pipeline({plsPrefix,patworks.regression.PLS(NumComponents=2)});
             testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(pcaTemplate,X, ...
-                NumBootstraps=50,NJobs=1),'patworks:bootstrap:Preprocessing');
+                NumBootstraps=50,NJobs=1),'patworks:modelSelection:Preprocessing');
             testCase.verifyError(@()patworks.modelSelection.bootstrapPLS(plsTemplate,X,Y, ...
-                NumBootstraps=50,NJobs=1),'patworks:bootstrap:Preprocessing');
+                NumBootstraps=50,NJobs=1),'patworks:modelSelection:Preprocessing');
         end
         function classificationSubclassIsNotAContinuousPLSBootstrap(testCase)
             [X,Y]=data();template=patworks.classification.PLSDA(NumComponents=2);
             testCase.verifyError(@()patworks.modelSelection.bootstrapPLS(template,X,Y, ...
-                NumBootstraps=50,NJobs=1),'patworks:bootstrap:Template');
+                NumBootstraps=50,NJobs=1),'patworks:modelSelection:Template');
         end
         function hiddenFittedBranchesRejectAndDirectLatentPrefixRejects(testCase)
             [X,~]=data();fitted=fit(patworks.preprocessing.StandardScaler(),X);
@@ -218,9 +218,9 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
             latent=patworks.Pipeline({patworks.regression.PLS(NumComponents=2), ...
                 patworks.decomposition.PCA(NumComponents=1)});
             testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(pipeline,X), ...
-                'patworks:bootstrap:FittedTemplate');
+                'patworks:modelSelection:FittedTemplate');
             testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(latent,X), ...
-                'patworks:bootstrap:Preprocessing');
+                'patworks:modelSelection:Preprocessing');
         end
         function plotsUseTab10AndReturnNativeHandles(testCase)
             [X,Y]=data();
@@ -239,9 +239,9 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
             testCase.verifyError(@()patworks.modelSelection.bootstrapPLS(2,X,Y,Resample="wild"), ...
                 'MATLAB:validators:mustBeMember');
             testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(2,X,Quantities="vip"), ...
-                'patworks:bootstrap:Quantities');
+                'patworks:modelSelection:Quantities');
             testCase.verifyError(@()patworks.modelSelection.bootstrapPCA(2,X,Resample="groups"), ...
-                'patworks:bootstrap:Groups');
+                'patworks:modelSelection:Groups');
         end
     end
     methods (Test,TestTags={'Parallel','PCT'})

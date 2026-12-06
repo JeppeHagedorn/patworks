@@ -86,7 +86,7 @@ classdef MultiBlockRegressor
                 prefix = options.Preprocessing.(names{index});
                 requireTemplate(prefix);
                 if ~ismethod(prefix, 'fitTransform') || ~ismethod(prefix, 'transform')
-                    error('patworks:compose:InvalidTemplate', ...
+                    error('patworks:regression:InvalidTemplate', ...
                         'Block prefixes need fitTransform and transform.');
                 end
             end
@@ -112,11 +112,11 @@ classdef MultiBlockRegressor
             [~, responseRows] = ismember(retained, ids);
             y = y(responseRows, :);
             if numel(retained) < 2
-                error('patworks:compose:TooFewSamples', ...
+                error('patworks:regression:TooFewSamples', ...
                     'At least two aligned calibration samples are required.');
             end
             if ~isempty(setdiff(string(fieldnames(obj.Preprocessing)), names))
-                error('patworks:compose:BlockNamesMismatch', ...
+                error('patworks:regression:BlockNamesMismatch', ...
                     'Preprocessing names must refer to actual blocks.');
             end
 
@@ -138,7 +138,7 @@ classdef MultiBlockRegressor
                 [processed, fitted] = prefix.fitTransform(parts{index}, y, Metadata=metadata);
                 processed = patworks.internal.matrix(processed);
                 if size(processed, 1) ~= numel(retained)
-                    error('patworks:compose:SampleCountChanged', ...
+                    error('patworks:regression:SampleCountChanged', ...
                         'Block prefixes must preserve aligned sample rows.');
                 end
                 obj.BlockWidths(index) = size(parts{index}, 2);
@@ -163,11 +163,11 @@ classdef MultiBlockRegressor
         function [matrix, ids] = transform(obj, blocks)
             %TRANSFORM - Align and concatenate fitted block transformations
             if ~obj.IsFitted
-                error('patworks:NotFitted', 'Fit the multiblock regressor first.');
+                error('patworks:estimator:NotFitted', 'Fit the multiblock regressor first.');
             end
             [inputNames, ~] = validateBlocks(blocks);
             if ~isempty(setxor(inputNames, obj.BlockNames))
-                error('patworks:compose:BlockNamesMismatch', ...
+                error('patworks:regression:BlockNamesMismatch', ...
                     'Prediction needs the same named blocks.');
             end
             requested = sampleIDs(blocks.(inputNames(1)).SampleIDs);
@@ -180,13 +180,13 @@ classdef MultiBlockRegressor
             for index = 1:numBlocks
                 name = names(index);
                 if size(parts{index}, 2) ~= obj.BlockWidths(index)
-                    error('patworks:compose:BlockFeatureMismatch', ...
+                    error('patworks:regression:BlockFeatureMismatch', ...
                         'Each block must preserve its calibration feature count.');
                 end
                 transformed = obj.FittedPreprocessing.(name).transform( ...
                     parts{index}, Metadata=blockMetadata(blocks.(name), rowMaps{index}));
                 if size(transformed, 1) ~= numel(ids)
-                    error('patworks:compose:SampleCountChanged', ...
+                    error('patworks:regression:SampleCountChanged', ...
                         'Block prefixes must preserve aligned rows.');
                 end
                 joined{index} = transformed / obj.BlockScale(index);
@@ -217,7 +217,7 @@ classdef MultiBlockRegressor
                 y = patworks.regression.internal.responseMatrix(y, numel(sourceIDs), obj.NumResponses);
                 [found, rows] = ismember(ids, sourceIDs);
                 if ~all(found)
-                    error('patworks:compose:SampleIDsMismatch', ...
+                    error('patworks:regression:SampleIDsMismatch', ...
                         'Every aligned sample ID must appear in the response SampleIDs.');
                 end
                 yAligned = y(rows, :);
@@ -240,7 +240,7 @@ classdef MultiBlockRegressor
             y = patworks.regression.internal.responseMatrix(y, numel(sourceIDs), obj.NumResponses);
             [found, rows] = ismember(ids, sourceIDs);
             if ~all(found)
-                error('patworks:compose:SampleIDsMismatch', ...
+                error('patworks:regression:SampleIDsMismatch', ...
                     'Observed responses must identify every predicted sample.');
             end
             value = patworks.metrics.r2(y(rows, :), prediction, VectorAsSamples=false);
@@ -273,25 +273,25 @@ end
 
 function requireTemplate(value)
     if ~isobject(value) || isa(value, 'handle') || ~isprop(value, 'IsFitted') || value.IsFitted
-        error('patworks:compose:InvalidTemplate', 'Supply an unfitted value estimator or prefix.');
+        error('patworks:regression:InvalidTemplate', 'Supply an unfitted value estimator or prefix.');
     end
 end
 
 function [names, parsedIDs] = validateBlocks(blocks)
     if ~isstruct(blocks) || ~isscalar(blocks) || isempty(fieldnames(blocks))
-        error('patworks:compose:InvalidBlocks', 'Supply a scalar structure of named spectral blocks.');
+        error('patworks:regression:InvalidBlocks', 'Supply a scalar structure of named spectral blocks.');
     end
     names = string(fieldnames(blocks));
     parsedIDs = cell(1, numel(names));
     for index = 1:numel(names)
         block = blocks.(names(index));
         if ~isstruct(block) || ~isscalar(block) || ~all(isfield(block, {'Data', 'SampleIDs'}))
-            error('patworks:compose:InvalidBlocks', 'Each block requires Data and SampleIDs.');
+            error('patworks:regression:InvalidBlocks', 'Each block requires Data and SampleIDs.');
         end
         matrix = patworks.internal.matrix(block.Data);
         ids = sampleIDs(block.SampleIDs);
         if size(matrix, 1) ~= numel(ids)
-            error('patworks:compose:SampleIDsMismatch', 'Block identifiers must label every data row.');
+            error('patworks:regression:SampleIDsMismatch', 'Block identifiers must label every data row.');
         end
         parsedIDs{index} = ids;
     end
@@ -300,10 +300,10 @@ end
 function ids = sampleIDs(ids)
     if ~(isnumeric(ids) || isstring(ids) || iscellstr(ids) || iscategorical(ids)) || ...
             ~isvector(ids) || isempty(ids)
-        error('patworks:compose:InvalidSampleIDs', 'Use a nonempty numeric or text identifier vector.');
+        error('patworks:regression:InvalidSampleIDs', 'Use a nonempty numeric or text identifier vector.');
     end
     if isnumeric(ids) && (~isreal(ids) || any(~isfinite(ids)))
-        error('patworks:compose:InvalidSampleIDs', 'Numeric sample identifiers must be finite and real.');
+        error('patworks:regression:InvalidSampleIDs', 'Numeric sample identifiers must be finite and real.');
     end
     if isfloat(ids)
         ids = compose('%.17g', double(ids(:)));
@@ -311,10 +311,10 @@ function ids = sampleIDs(ids)
         ids = string(ids(:));
     end
     if any(ismissing(ids) | strlength(ids) == 0)
-        error('patworks:compose:InvalidSampleIDs', 'Sample identifiers must be present.');
+        error('patworks:regression:InvalidSampleIDs', 'Sample identifiers must be present.');
     end
     if numel(unique(ids)) ~= numel(ids)
-        error('patworks:compose:DuplicateSampleIDs', 'Sample identifiers must be unique within each block.');
+        error('patworks:regression:DuplicateSampleIDs', 'Sample identifiers must be unique within each block.');
     end
 end
 
@@ -323,13 +323,13 @@ function [parts, retained, rowMaps] = alignedBlocks(blocks, names, blockIDs, req
     for index = 1:numel(names)
         ids = blockIDs{index};
         if join == "strict" && (numel(ids) ~= numel(requested) || ~all(ismember(requested, ids)))
-            error('patworks:compose:SampleIDsMismatch', ...
+            error('patworks:regression:SampleIDsMismatch', ...
                 'Strict block alignment requires matching sample sets.');
         end
         retained = retained(ismember(retained, ids));
     end
     if isempty(retained)
-        error('patworks:compose:SampleIDsMismatch', 'The blocks have no common samples.');
+        error('patworks:regression:SampleIDsMismatch', 'The blocks have no common samples.');
     end
     parts = cell(1, numel(names));
     rowMaps = cell(1, numel(names));
@@ -344,21 +344,21 @@ function metadata = blockMetadata(block, rows)
     metadata = struct();
     if isfield(block, 'Metadata')
         if ~isstruct(block.Metadata) || ~isscalar(block.Metadata)
-            error('patworks:compose:InvalidMetadata', 'Each block Metadata must be a scalar structure.');
+            error('patworks:regression:InvalidMetadata', 'Each block Metadata must be a scalar structure.');
         end
         metadata = block.Metadata;
     end
     if isfield(block, 'SampleMetadata')
         aligned = block.SampleMetadata;
         if ~isstruct(aligned) || ~isscalar(aligned)
-            error('patworks:compose:InvalidMetadata', 'Block SampleMetadata must be a scalar structure.');
+            error('patworks:regression:InvalidMetadata', 'Block SampleMetadata must be a scalar structure.');
         end
         fields = fieldnames(aligned);
         for index = 1:numel(fields)
             field = fields{index};
             value = aligned.(field);
             if isfield(metadata, field) || size(value, 1) ~= size(block.Data, 1)
-                error('patworks:compose:InvalidMetadata', ...
+                error('patworks:regression:InvalidMetadata', ...
                     'SampleMetadata needs distinct names and one row per original block sample.');
             end
             selectors = repmat({':'}, 1, ndims(value));

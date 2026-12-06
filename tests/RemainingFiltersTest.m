@@ -65,7 +65,7 @@ classdef RemainingFiltersTest < matlab.unittest.TestCase
 
         function medianRejectsEvenWindow(testCase)
             testCase.verifyError(@() patworks.preprocessing.MedianFilter(Window=4), ...
-                'patworks:InvalidWindowLength');
+                'patworks:preprocessing:InvalidWindowLength');
         end
 
         function modifiedSincKernelIsSymmetricAndNormalized(testCase,sincOrder)
@@ -112,12 +112,12 @@ classdef RemainingFiltersTest < matlab.unittest.TestCase
 
         function modifiedSincRejectsOddSincOrder(testCase)
             testCase.verifyError(@() patworks.preprocessing.ModifiedSincFilter(N=5), ...
-                'patworks:InvalidSincOrder');
+                'patworks:preprocessing:InvalidSincOrder');
         end
 
         function modifiedSincRejectsEvenWindow(testCase)
             testCase.verifyError(@() patworks.preprocessing.ModifiedSincFilter(Window=8), ...
-                'patworks:InvalidWindowLength');
+                'patworks:preprocessing:InvalidWindowLength');
         end
 
         function savitzkyGolayCanSmoothSampleDimension(testCase)

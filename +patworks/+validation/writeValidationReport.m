@@ -73,7 +73,7 @@ function report = exportRun(run,o,stage,output)
         kind = "nested outer validation";
     end
     if ~isstruct(cv) || ~isscalar(cv) || ~all(isfield(cv,{'FoldScores','MeanScore'}))
-        error('patworks:integration:ValidationEvidence','Supply a completed CV, nested validation or search with BestCV.');
+        error('patworks:validation:ValidationEvidence','Supply a completed CV, nested validation or search with BestCV.');
     end
     validateattributes(cv.FoldScores,{'numeric'},{'real','nonempty','vector'});
     validateattributes(cv.MeanScore,{'numeric'},{'real','scalar'});
@@ -84,7 +84,7 @@ function report = exportRun(run,o,stage,output)
     [splits,coverage] = exactSplits(cv,o.Splits,n);
     folds = numel(splits);
     if numel(cv.FoldScores)~=folds || (isfield(cv,'TestCounts') && ~isequal(coverage,double(cv.TestCounts(:))))
-        error('patworks:integration:ValidationAlignment','Fold scores or coverage disagree with retained splits.');
+        error('patworks:validation:ValidationAlignment','Fold scores or coverage disagree with retained splits.');
     end
     labels = rowIdentities(cv,o,n);
     trainCount = accumarray(vertcat(splits.TrainIndices),1,[n 1]);
@@ -124,7 +124,7 @@ function report = exportRun(run,o,stage,output)
         innerFile = "inner-membership.csv";
         selections = cell(folds,1);
         if ~isfield(cv,'Searches') || numel(cv.Searches)~=folds
-            error('patworks:integration:ValidationEvidence','Each outer fold must retain its search result.');
+            error('patworks:validation:ValidationEvidence','Each outer fold must retain its search result.');
         end
         for i=1:folds
             original = nestedSplits(cv,splits(i).TrainIndices,i,n);
@@ -166,7 +166,7 @@ function n = sampleCount(cv,o)
     elseif ~isempty(o.SampleIDs)
         n = numel(o.SampleIDs);
     else
-        error('patworks:integration:ValidationEvidence','Supply Observed or SampleIDs to establish all original rows.');
+        error('patworks:validation:ValidationEvidence','Supply Observed or SampleIDs to establish all original rows.');
     end
 end
 
@@ -180,18 +180,18 @@ function [splits,coverage] = exactSplits(cv,supplied,n)
         if isempty(splits), splits=supplied; end
     end
     if isempty(splits)
-        error('patworks:integration:ValidationEvidence','Exact training membership is unavailable. Supply the original Splits.');
+        error('patworks:validation:ValidationEvidence','Exact training membership is unavailable. Supply the original Splits.');
     end
     [splits,coverage] = patworks.modelSelection.internal.validateSplits(splits,n);
     if ~isempty(supplied)
         reference = patworks.modelSelection.internal.validateSplits(supplied,n);
         if ~sameMembership(reference,splits)
-            error('patworks:integration:ValidationAlignment','Supplied splits disagree with the retained validation design.');
+            error('patworks:validation:ValidationAlignment','Supplied splits disagree with the retained validation design.');
         end
     end
     if isfield(cv,'TestIndices') && ~isempty(cv.TestIndices) && ...
             ~isequal(reshape(cv.TestIndices,1,[]),{splits.TestIndices})
-        error('patworks:integration:ValidationAlignment','Test-row order disagrees with the retained predictions.');
+        error('patworks:validation:ValidationAlignment','Test-row order disagrees with the retained predictions.');
     end
 end
 
@@ -202,7 +202,7 @@ function labels = rowIdentities(cv,o,n)
     if ~isempty(o.Groups)
         supplied = identityColumn(o.Groups,n);
         if ~isempty(groups) && ~isequal(string(groups(:)),string(supplied))
-            error('patworks:integration:ValidationAlignment','Supplied groups disagree with the retained group IDs.');
+            error('patworks:validation:ValidationAlignment','Supplied groups disagree with the retained group IDs.');
         end
         groups = supplied;
     end
@@ -214,33 +214,33 @@ end
 
 function x = identityColumn(x,n)
     if ~isvector(x) || numel(x)~=n || ~(isnumeric(x) || islogical(x) || isstring(x) || iscategorical(x) || iscellstr(x))
-        error('patworks:integration:ValidationAlignment','Supply one numeric or text identifier per original row.');
+        error('patworks:validation:ValidationAlignment','Supply one numeric or text identifier per original row.');
     end
     x=x(:);
     if (isnumeric(x) && (~isreal(x) || any(~isfinite(x)))) || ...
             ((isstring(x) || iscellstr(x) || iscategorical(x)) && ...
             any(ismissing(string(x)) | strlength(strtrim(string(x)))==0))
-        error('patworks:integration:ValidationAlignment','Identifiers must have nonmissing finite or text values.');
+        error('patworks:validation:ValidationAlignment','Identifiers must have nonmissing finite or text values.');
     end
 end
 
 function [truth,predicted] = appearanceData(cv,splits,rows,observed,n)
     saved = fieldOr(cv,'PooledSampleIndices',[]);
     if ~isempty(saved) && ~isequal(rows,double(saved(:)))
-        error('patworks:integration:ValidationAlignment','Saved pooled row order disagrees with split membership.');
+        error('patworks:validation:ValidationAlignment','Saved pooled row order disagrees with split membership.');
     end
     parts = fieldOr(cv,'SplitPredictions',{});
     pooled = fieldOr(cv,'PooledPredictions',[]);
     if ~isempty(parts)
         if ~iscell(parts) || numel(parts)~=numel(splits)
-            error('patworks:integration:ValidationAlignment','Supply a prediction matrix for each fold.');
+            error('patworks:validation:ValidationAlignment','Supply a prediction matrix for each fold.');
         end
         for i=1:numel(parts)
             parts{i}=responseRows(parts{i},numel(splits(i).TestIndices));
         end
         predicted = vertcat(parts{:});
         if ~isempty(pooled) && ~isequaln(predicted,pooled)
-            error('patworks:integration:ValidationAlignment','Split and pooled predictions disagree.');
+            error('patworks:validation:ValidationAlignment','Split and pooled predictions disagree.');
         end
     elseif ~isempty(pooled) && ~isempty(saved)
         predicted = responseRows(pooled,numel(rows));
@@ -249,21 +249,21 @@ function [truth,predicted] = appearanceData(cv,splits,rows,observed,n)
         ordered = responseRows(cv.OutOfFoldPredictions,n);
         predicted = ordered(rows,:);
     else
-        error('patworks:integration:ValidationEvidence','Held-out predictions cannot be aligned to their test appearances.');
+        error('patworks:validation:ValidationEvidence','Held-out predictions cannot be aligned to their test appearances.');
     end
     truth = fieldOr(cv,'PooledTruth',[]);
     if ~isempty(observed)
         supplied = observed(rows,:);
         if ~isempty(truth) && ~sameObserved(truth,supplied)
-            error('patworks:integration:ValidationAlignment','Supplied observations disagree with retained held-out truth.');
+            error('patworks:validation:ValidationAlignment','Supplied observations disagree with retained held-out truth.');
         end
         truth = supplied;
     elseif isempty(truth)
-        error('patworks:integration:ValidationEvidence','This run did not save held-out truth. Supply Observed.');
+        error('patworks:validation:ValidationEvidence','This run did not save held-out truth. Supply Observed.');
     end
     truth = responseRows(truth,numel(rows));
     if size(truth,2)~=size(predicted,2)
-        error('patworks:integration:ValidationAlignment','Truth and predictions must have the same response columns.');
+        error('patworks:validation:ValidationAlignment','Truth and predictions must have the same response columns.');
     end
 end
 
@@ -271,7 +271,7 @@ function x = responseRows(x,n)
     if n>1 && isvector(x) && numel(x)==n, x=x(:); end
     if ~ismatrix(x) || isempty(x) || size(x,1)~=n || ...
             ~(isnumeric(x) || islogical(x) || isstring(x) || iscategorical(x) || iscellstr(x))
-        error('patworks:integration:ValidationAlignment','Response rows must align with the validation design.');
+        error('patworks:validation:ValidationAlignment','Response rows must align with the validation design.');
     end
 end
 
@@ -329,17 +329,17 @@ function original = nestedSplits(cv,training,i,n)
         end
         if isempty(original), original=mapped;
         elseif ~sameMembership(mapped,original)
-            error('patworks:integration:ValidationAlignment','Local and original inner split maps disagree.');
+            error('patworks:validation:ValidationAlignment','Local and original inner split maps disagree.');
         end
     end
     if isempty(original)
-        error('patworks:integration:ValidationEvidence','The nested run did not retain its inner split membership.');
+        error('patworks:validation:ValidationEvidence','The nested run did not retain its inner split membership.');
     end
     original = patworks.modelSelection.internal.validateSplits(original,n);
     rows = [vertcat(original.TrainIndices);vertcat(original.TestIndices)];
     if isfield(original,'GapIndices'), rows=[rows;vertcat(original.GapIndices)]; end
     if ~all(ismember(rows,training))
-        error('patworks:integration:ValidationAlignment','An inner split includes rows outside its outer training set.');
+        error('patworks:validation:ValidationAlignment','An inner split includes rows outside its outer training set.');
     end
 end
 

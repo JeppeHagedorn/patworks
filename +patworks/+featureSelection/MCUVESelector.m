@@ -33,7 +33,7 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
     %   Notes:
     %       Constant wavelengths are never kept. A nonzero coefficient that never
     %       varies scores Inf. No artificial noise variables are added. An empty
-    %       selection raises patworks:selection:MonteCarloEmpty.
+    %       selection raises patworks:featureSelection:MonteCarloEmpty.
     %       MATLAB's global random stream is not used.
     %       Guide: docs/MODEL_SELECTION.md.
     %
@@ -77,11 +77,11 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
             end
             if (~isempty(options.Threshold) && ~isscalar(options.Threshold)) || ...
                     (~isempty(options.TopK) && (~isscalar(options.TopK) || ~isempty(options.Threshold)))
-                error('patworks:selection:MonteCarloCutoff', ...
+                error('patworks:featureSelection:MonteCarloCutoff', ...
                     'Choose one TopK count or one score threshold.');
             end
             patworks.featureSelection.internal.resolveGroupUnits( ...
-                0, struct(), options.GroupField, 'patworks:selection:MonteCarloGroups');
+                0, struct(), options.GroupField, 'patworks:featureSelection:MonteCarloGroups');
             obj.TopK = options.TopK;
             if ~isempty(options.Threshold)
                 obj.Threshold = options.Threshold;
@@ -101,15 +101,15 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
             [n, p] = size(X);
             y = patworks.regression.internal.responseMatrix(y, n);
             if ~any(any(y ~= y(1, :)))
-                error('patworks:selection:MonteCarloResponse', ...
+                error('patworks:featureSelection:MonteCarloResponse', ...
                     'At least one calibration response must vary.');
             end
 
             [groups, unitCount] = patworks.featureSelection.internal.resolveGroupUnits( ...
-                n, metadata, obj.GroupField, 'patworks:selection:MonteCarloGroups');
+                n, metadata, obj.GroupField, 'patworks:featureSelection:MonteCarloGroups');
             drawCount = min(unitCount - 1, max(1, round(unitCount * obj.SampleFraction)));
             if drawCount < 1
-                error('patworks:selection:MonteCarloSamples', ...
+                error('patworks:featureSelection:MonteCarloSamples', ...
                     'At least two independent sampling units are required.');
             end
 
@@ -131,13 +131,13 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
                 varying = any(block ~= block(1, :), 1);
                 varyingY = any(response ~= response(1, :), 1);
                 if min(numel(rows) - 1, nnz(varying)) < obj.NumComponents || ~any(varyingY)
-                    error('patworks:selection:MonteCarloRank', ...
+                    error('patworks:featureSelection:MonteCarloRank', ...
                         'Draw %d cannot fit %d components to its varying training data.', ...
                         run, obj.NumComponents);
                 end
                 supportingFit = fit(model, block(:, varying), response(:, varyingY));
                 if supportingFit.MaxStableComponents < obj.NumComponents
-                    error('patworks:selection:MonteCarloRank', ...
+                    error('patworks:featureSelection:MonteCarloRank', ...
                         'Draw %d supplied %d stable components of %d requested.', ...
                         run, supportingFit.MaxStableComponents, obj.NumComponents);
                 end
@@ -163,7 +163,7 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
             mask = patworks.featureSelection.internal.scoreSupportMask( ...
                 obj.FeatureScores, obj.Threshold, obj.TopK, varying);
             if ~any(mask)
-                error('patworks:selection:MonteCarloEmpty', ...
+                error('patworks:featureSelection:MonteCarloEmpty', ...
                     'No wavelength exceeds the requested stability threshold.');
             end
             obj = obj.setMask(mask);

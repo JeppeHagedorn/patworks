@@ -206,7 +206,7 @@ function result=limitOfDetection(model,X,Y,options)
 end
 function [estimator,Z]=terminal(model,X,metadata)
     if ~isobject(model) || ~isscalar(model) || ~isprop(model,'IsFitted') || ~model.IsFitted
-        error('patworks:NotFitted','Supply a fitted native regression model.');
+        error('patworks:estimator:NotFitted','Supply a fitted native regression model.');
     end
     Z=X;estimator=model;
     while isa(estimator,'patworks.Pipeline')

@@ -118,17 +118,17 @@ classdef PCA < patworks.Transformer
             count = options.NumComponents;
             if ~isempty(count) && ...
                     (~isscalar(count) || count <= 0 || (count >= 1 && fix(count) ~= count))
-                error('patworks:projection:InvalidComponentCount', ...
+                error('patworks:decomposition:InvalidComponentCount', ...
                     'NumComponents must be empty, a positive integer, or a variance fraction.');
             end
             solver = string(options.Solver);
             mustBeMember(solver, ["full", "randomized", "covariance_eigh"]);
             if solver == "randomized" && (isempty(count) || count < 1)
-                error('patworks:projection:InvalidComponentCount', ...
+                error('patworks:decomposition:InvalidComponentCount', ...
                     'The randomized solver requires an integer component count.');
             end
             if options.Seed > 2^32 - 1
-                error('patworks:projection:InvalidSeed', ...
+                error('patworks:decomposition:InvalidSeed', ...
                     'Seed must not exceed 2^32-1.');
             end
             obj.NumComponents = double(count);
@@ -177,7 +177,7 @@ classdef PCA < patworks.Transformer
             obj.requireFitted();
             scores = patworks.internal.matrix(scores);
             if size(scores, 2) ~= obj.NumComponentsFitted
-                error('patworks:projection:ScoreSize', ...
+                error('patworks:decomposition:ScoreSize', ...
                     'Scores must have one column per retained component.');
             end
             if obj.Whiten
@@ -259,7 +259,7 @@ classdef PCA < patworks.Transformer
         function obj = fitCore(obj, X)
             [n, p] = size(X);
             if n < 2
-                error('patworks:projection:TooFewSamples', ...
+                error('patworks:decomposition:TooFewSamples', ...
                     'PCA requires at least two calibration samples.');
             end
             maxRank = min(n, p);
@@ -267,7 +267,7 @@ classdef PCA < patworks.Transformer
             if isempty(count)
                 count = maxRank;
             elseif count >= 1 && count > maxRank
-                error('patworks:projection:TooManyComponents', ...
+                error('patworks:decomposition:TooManyComponents', ...
                     'NumComponents must not exceed min(samples,features).');
             end
 
@@ -286,7 +286,7 @@ classdef PCA < patworks.Transformer
 
             if count < 1
                 if totalVariance <= 0
-                    error('patworks:projection:ZeroVariance', ...
+                    error('patworks:decomposition:ZeroVariance', ...
                         'A variance-fraction component count requires varying data.');
                 end
                 count = find(cumsum(variances) / totalVariance > count, 1);
@@ -393,7 +393,7 @@ classdef PCA < patworks.Transformer
 
         function requireFitted(obj)
             if ~obj.IsFitted
-                error('patworks:NotFitted', ...
+                error('patworks:estimator:NotFitted', ...
                     'Fit the PCA model and retain its returned value first.');
             end
         end

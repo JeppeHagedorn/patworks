@@ -57,7 +57,7 @@ classdef FiltersTest < matlab.unittest.TestCase
                 Window=5, Derivative=1, PaddingMode="interp");
             fitted = fit(transformer, [1 2 3]);
             testCase.verifyError(@() transform(fitted, [1 2 3]), ...
-                'patworks:WindowTooLong');
+                'patworks:preprocessing:WindowTooLong');
         end
 
         function smoothingUsesNearestEdges(testCase)
@@ -82,7 +82,7 @@ classdef FiltersTest < matlab.unittest.TestCase
 
         function smoothingRejectsEvenWindow(testCase)
             testCase.verifyError(@() patworks.preprocessing.SavGol( ...
-                Window=4), 'patworks:InvalidWindowLength');
+                Window=4), 'patworks:preprocessing:InvalidWindowLength');
         end
 
         function sparseWhittakerMatchesClosedForm(testCase)
@@ -115,7 +115,7 @@ classdef FiltersTest < matlab.unittest.TestCase
         function whittakerRejectsWrongWeightCount(testCase)
             transformer = patworks.preprocessing.WhittakerFilter(Weights=[1 1]);
             testCase.verifyError(@() fit(transformer, [1 2 3]), ...
-                'patworks:InvalidWeights');
+                'patworks:preprocessing:InvalidWeights');
         end
 
         function airPlsZeroSpectrumIsZero(testCase)

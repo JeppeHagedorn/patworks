@@ -47,14 +47,14 @@ classdef ContributionsExpansionTest < matlab.unittest.TestCase
         function unfittedModelIsRejected(testCase)
             testCase.verifyError(@() patworks.inspector.modelContributions( ...
                 patworks.regression.PLS(),ones(3,4)), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
     end
     methods (Test)
         function retiredExternalConventionHasAClearNativeOnlyError(testCase,modelKind)
             [X,y,Xtest] = spectra();model = fittedModel(modelKind,X,y);
             testCase.verifyError(@()patworks.inspector.modelContributions( ...
-                model,Xtest,Convention="vendor"),'patworks:NativeOnly');
+                model,Xtest,Convention="vendor"),'patworks:inspector:NativeOnly');
         end
     end
 end

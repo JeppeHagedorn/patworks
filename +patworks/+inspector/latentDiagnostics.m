@@ -114,7 +114,7 @@ function [estimator,prefix]=extractLatent(model)
         error('patworks:inspector:InvalidModel','Supply one fitted native latent model or pipeline.');
     end
     while isa(estimator,'patworks.Pipeline')
-        if ~estimator.IsFitted,error('patworks:NotFitted','Fit the pipeline first.');end
+        if ~estimator.IsFitted,error('patworks:estimator:NotFitted','Fit the pipeline first.');end
         prefix=[prefix,estimator.Steps(1:end-1)]; %#ok<AGROW>
         estimator=estimator.Steps{end};
     end
@@ -131,7 +131,7 @@ function [estimator,prefix]=extractLatent(model)
     if isa(estimator,'patworks.classification.PLSDA')
         error('patworks:inspector:InvalidModel','This diagnostic requires a continuous latent model.');
     end
-    if ~estimator.IsFitted,error('patworks:NotFitted','Fit and retain the latent model first.');end
+    if ~estimator.IsFitted,error('patworks:estimator:NotFitted','Fit and retain the latent model first.');end
 end
 function [X,metadata]=applyLatentPrefix(X,prefix,metadata)
     for index=1:numel(prefix)
@@ -153,7 +153,7 @@ function [X,metadata]=applyLatentPrefix(X,prefix,metadata)
 end
 function X=checkedQuery(X,width)
     X=patworks.internal.matrix(X);
-    if size(X,2)~=width,error('patworks:FeatureMismatch','All cohorts need the calibration input width.');end
+    if size(X,2)~=width,error('patworks:estimator:FeatureMismatch','All cohorts need the calibration input width.');end
 end
 function requested=selectedComponents(requested,count)
     if isempty(requested),requested=1:count;return;end

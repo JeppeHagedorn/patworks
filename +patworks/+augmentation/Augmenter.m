@@ -57,7 +57,7 @@ classdef (Abstract) Augmenter < patworks.Transformer
                 obj (1,1) patworks.augmentation.Augmenter
             end
             if ~obj.IsFitted
-                error('patworks:NotFitted','Fit the augmenter before reading its stream state.');
+                error('patworks:estimator:NotFitted','Fit the augmenter before reading its stream state.');
             end
             state = obj.Stream.getState();
         end

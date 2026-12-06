@@ -9,7 +9,7 @@ function mask = scoreSupportMask(scores, threshold, topK, eligibleMask)
     end
     eligible = find(eligibleMask);
     if numel(eligible) < topK
-        error('patworks:selection:InvalidTopK', ...
+        error('patworks:featureSelection:InvalidTopK', ...
             'TopK exceeds the number of eligible variables with defined scores.');
     end
     % Rank by descending score; scores within a few rounding units of each

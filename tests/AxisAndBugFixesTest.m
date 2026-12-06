@@ -47,7 +47,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
 
         function emptyAxisIntervalErrors(testCase)
             step = patworks.preprocessing.RangeSelector(Start=1001, End=1009, XAxis=1000:10:1050);
-            testCase.verifyError(@() fit(step, ones(2, 6)), 'patworks:selection:InvalidRange');
+            testCase.verifyError(@() fit(step, ones(2, 6)), 'patworks:preprocessing:InvalidRange');
         end
 
         % --------------------------------------------- outside the axis (M6)
@@ -97,7 +97,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             X = [1 0 3; 2 4 6];
             step = patworks.preprocessing.PeakNormalizer(Point=2);
             fitted = fit(step, X);
-            Y = testCase.verifyWarning(@() transform(fitted, X), 'patworks:scale:ZeroPeakFactor');
+            Y = testCase.verifyWarning(@() transform(fitted, X), 'patworks:preprocessing:ZeroPeakFactor');
             testCase.verifyEqual(Y, [1 0 3; 0.5 1 1.5], AbsTol=1e-14);
             testCase.verifyTrue(all(isfinite(Y), 'all'));
         end
@@ -230,9 +230,9 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
         end
         function foldPLSSelectorNeedsACutOffForSRAndCoefficients(testCase)
             testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector(Method="sr"), ...
-                'patworks:selection:ThresholdRequired');
+                'patworks:featureSelection:ThresholdRequired');
             testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector(Method="coefficient"), ...
-                'patworks:selection:ThresholdRequired');
+                'patworks:featureSelection:ThresholdRequired');
             vip = patworks.featureSelection.FoldPLSSelector();
             testCase.verifyEqual(vip.Threshold, 1);
             sr = patworks.featureSelection.FoldPLSSelector(Method="sr", TopK=3);
@@ -307,7 +307,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
                 model, X, y, SampleIDs=["a"; "b"]), 'patworks:inspector:TriageFailed');
             testCase.verifyFalse(summary.OutlierTriage.Available);
             testCase.verifyNotEmpty(summary.OutlierTriage.Error);
-            testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:audit:TriageFailed"));
+            testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:inspector:TriageFailed"));
             testCase.verifyEqual(string(summary.ToolboxVersion), patworks.report.internal.toolboxVersion());
         end
         % ---------------------------------------------------------------- DOE

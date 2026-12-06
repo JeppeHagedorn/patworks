@@ -24,7 +24,7 @@ classdef VIPSelector < patworks.featureSelection.internal.Selector
     %       pipeline's preprocessing); VIP itself uses only the model.
     %       MODEL was fitted on all its data, so CV of a pipeline containing
     %       this selector leaks; searches reject it.
-    %       transform warns (patworks:NoFeaturesSelected) when nothing is kept.
+    %       transform warns (patworks:featureSelection:NoFeaturesSelected) when nothing is kept.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -50,7 +50,7 @@ classdef VIPSelector < patworks.featureSelection.internal.Selector
                 options.Threshold (1,1) {mustBeNumeric,mustBeReal,mustBeNonnegative} = 1
             end
             if isnan(options.Threshold)
-                error('patworks:selection:InvalidThreshold','Threshold must be nonnegative.');
+                error('patworks:featureSelection:InvalidThreshold','Threshold must be nonnegative.');
             end
             obj.Estimator = patworks.featureSelection.internal.fittedPLS(model);
             obj.Model = model;
@@ -62,7 +62,7 @@ classdef VIPSelector < patworks.featureSelection.internal.Selector
         function obj = fitCore(obj,X)
             model = obj.Estimator;
             if size(X,2)~=model.NumFeaturesIn
-                error('patworks:FeatureMismatch','X must have the final PLS model predictor width.');
+                error('patworks:estimator:FeatureMismatch','X must have the final PLS model predictor width.');
             end
             responseSS = vecnorm(double(model.YLoadings),2,1).^2;
             scoreSS = vecnorm(double(model.XScores),2,1).^2;

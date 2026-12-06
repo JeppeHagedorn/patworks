@@ -30,12 +30,12 @@ classdef BaselineTest < matlab.unittest.TestCase
 
         function rejectsUnderdeterminedPolynomial(testCase)
             step = patworks.preprocessing.PolynomialBaseline(Order=2, Indices=[1 2]);
-            testCase.verifyError(@() step.fit([1 2 3]), 'patworks:baseline:InvalidIndices');
+            testCase.verifyError(@() step.fit([1 2 3]), 'patworks:preprocessing:InvalidIndices');
         end
 
         function rejectsReversedInterval(testCase)
             step = patworks.preprocessing.ConstantBaseline(Start=3, End=1);
-            testCase.verifyError(@() step.fit([1 2 3]), 'patworks:baseline:InvalidInterval');
+            testCase.verifyError(@() step.fit([1 2 3]), 'patworks:preprocessing:InvalidInterval');
         end
     end
 end

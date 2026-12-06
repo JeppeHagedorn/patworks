@@ -77,7 +77,7 @@ end
 function [data,context]=calibration(model,X,Y,options)
     X=patworks.internal.matrix(X);rawX=X;n=size(X,1);
     if ~isscalar(model) || ~isprop(model,'IsFitted') || ~model.IsFitted
-        error('patworks:NotFitted','Supply a fitted native regression value or pipeline.');
+        error('patworks:estimator:NotFitted','Supply a fitted native regression value or pipeline.');
     end
     steps=flatten(model);estimator=steps{end};prefix=steps(1:end-1);
     kind=string(class(estimator));
@@ -87,7 +87,7 @@ function [data,context]=calibration(model,X,Y,options)
             'Cook influence requires native MLR, PCR or continuous PLS. Robust/weighted, tensor, mixture and classification fits require separate influence definitions.');
     end
     validatePrefix(prefix);
-    if isempty(Y),error('patworks:outliers:MissingResponses','Calibration response values Y are required.');end
+    if isempty(Y),error('patworks:inspector:MissingResponses','Calibration response values Y are required.');end
     Y=patworks.regression.internal.responseMatrix(Y,n,estimator.NumResponses);
     metadata=mergeMetadata(options.Metadata,options.SampleMetadata,n);
     for index=1:numel(prefix)
@@ -96,7 +96,7 @@ function [data,context]=calibration(model,X,Y,options)
         X=patworks.internal.matrix(X);
         if size(X,1)~=n,error('patworks:inspector:InfluenceRows','Preprocessing must preserve calibration rows and their order.');end
     end
-    if size(X,2)~=estimator.NumFeaturesIn,error('patworks:FeatureMismatch','The prepared calibration width differs from the fitted estimator.');end
+    if size(X,2)~=estimator.NumFeaturesIn,error('patworks:estimator:FeatureMismatch','The prepared calibration width differs from the fitted estimator.');end
     isMLR=kind==supported(1);isPCR=kind==supported(2);
     precision=eps;
     if isprop(estimator,'DType') && estimator.DType=="single",precision=double(eps(single(1)));end

@@ -247,7 +247,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
 
         function interpolationRejectsZeroScheduling(testCase)
             testCase.verifyError(@() patworks.adaptation.XAxisInterpolator( ...
-                CommonXAxis=[1 2], NJobs=0), 'patworks:InvalidNJobs');
+                CommonXAxis=[1 2], NJobs=0), 'patworks:parallel:InvalidNJobs');
         end
 
         function predefinedMetadataFunctionsUseRawFieldNames(testCase, helperCase)
@@ -339,7 +339,7 @@ classdef AdaptationTest < matlab.unittest.TestCase
             template = patworks.adaptation.MetadataFunctionTransformer( ...
                 Func=@(X) X, Validate=false);
 
-            testCase.verifyError(@() template.transform('raw input'), 'patworks:NotFitted');
+            testCase.verifyError(@() template.transform('raw input'), 'patworks:estimator:NotFitted');
         end
 
         function ordinaryTransformerDoesNotValidateCallableOutput(testCase)

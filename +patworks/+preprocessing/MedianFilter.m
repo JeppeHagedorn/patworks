@@ -38,7 +38,7 @@ classdef MedianFilter < patworks.Transformer
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
             if mod(options.Window, 2) == 0
-                error('patworks:InvalidWindowLength', ...
+                error('patworks:preprocessing:InvalidWindowLength', ...
                     'Window must be odd for MedianFilter.');
             end
             obj.Window = double(options.Window);

@@ -8,7 +8,7 @@ function [reference, weights] = resolveReferenceAndWeights(X, method, suppliedRe
             reference = median(X, 1);
         end
     elseif numel(suppliedReference) ~= nFeatures
-        error('patworks:scatter:ReferenceSize', ...
+        error('patworks:preprocessing:ReferenceSize', ...
             'Reference must contain one value per spectral variable.');
     else
         reference = suppliedReference;
@@ -17,7 +17,7 @@ function [reference, weights] = resolveReferenceAndWeights(X, method, suppliedRe
     if isempty(suppliedWeights)
         weights = ones(1, nFeatures);
     elseif numel(suppliedWeights) ~= nFeatures
-        error('patworks:scatter:WeightsSize', ...
+        error('patworks:preprocessing:WeightsSize', ...
             'Weights must contain one value per spectral variable.');
     else
         weights = suppliedWeights;

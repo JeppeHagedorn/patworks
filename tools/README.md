@@ -107,7 +107,7 @@ The historical runner name is retained. Its default and supported mode is
 now `Mode="native"`: analytical DS/PDS/EPO tests run on a default MATLAB path,
 with strict discovery, source hashes, Code Analyzer output, JUnit and summary
 reports. It restores the caller's path, folder, figures and random stream.
-The retired `Mode="vendor"` fails with `patworks:NativeOnly` before changing
+The retired `Mode="vendor"` fails with `patworks:review:NativeOnly` before changing
 state. See [the retained test README](../tests/pls_review/README.md).
 
 ## Pinned Python references
@@ -141,7 +141,13 @@ python -B tools/auditPort.py
 python -B tools/auditSklearn.py
 python -B tools/auditDemoCoverage.py
 python -B tools/auditMethods.py --check
+python -B tools/auditErrorIds.py --check
 ```
+
+`auditErrorIds.py` checks that every error and warning identifier raised under
+`+patworks` follows the one-area-per-namespace rule of
+[ERROR_IDS.md](../docs/design/ERROR_IDS.md) (`--summary`, `--exceptions`,
+`--mapping` and `--apply` for renames).
 
 The audits separate pinned Python mappings from native companions and retain
 source credit. `allEstimators` intentionally preserves the original 53-estimator

@@ -5,7 +5,7 @@ function y = dataResponses(model, X, y)
     %   pipeline ending in one): then it returns X.classLabels(), the class
     %   labels from the Samples class column. The numeric responses X.Y are
     %   never used as labels; without a class column this raises
-    %   patworks:classification:NoClassLabels. Call it before unwrapData,
+    %   patworks:data:NoClassLabels. Call it before unwrapData,
     %   which fills an empty Y with X.Y for regressors.
     %
     %   See also patworks.internal.unwrapData, patworks.internal.isClassifier,

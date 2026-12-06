@@ -42,10 +42,10 @@ classdef TargetDetectionPlotTest < matlab.unittest.TestCase
         function rejectsMissingTargetAndInvalidSpatialSize(testCase)
             result = exampleResult();
             testCase.verifyError(@() patworks.plotting.plotTargetDetection( ...
-                result,Target=3,Visible="off"),'patworks:detection:PlotTarget');
+                result,Target=3,Visible="off"),'patworks:plotting:PlotTarget');
             result.ImageSize = [3 3];
             testCase.verifyError(@() patworks.plotting.plotTargetDetection( ...
-                result,Visible="off"),'patworks:detection:PlotImageSize');
+                result,Visible="off"),'patworks:plotting:PlotImageSize');
         end
     end
 end

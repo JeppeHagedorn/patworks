@@ -14,7 +14,7 @@ function [X, y, metadata, source] = unwrapData(X, y, metadata, responseWidth)
     %   only when every value is finite and they have WIDTH columns (WIDTH =
     %   NaN, or 0 for an unfitted model, accepts any width). Otherwise Y stays empty, so unassayed rows
     %   or a model fitted on a subset of the responses can still be
-    %   diagnosed; callers that need responses raise patworks:MissingResponses.
+    %   diagnosed; callers that need responses raise patworks:estimator:MissingResponses.
     %
     %   See also patworks.SpectralData, patworks.internal.wrapOutput
     arguments

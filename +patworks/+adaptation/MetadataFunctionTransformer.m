@@ -101,7 +101,7 @@ classdef MetadataFunctionTransformer < patworks.Transformer
                 Y = transform@patworks.Transformer(obj, X, Metadata=options.Metadata);
             else
                 if ~obj.IsFitted
-                    error('patworks:NotFitted', ...
+                    error('patworks:estimator:NotFitted', ...
                         'Fit the metadata function transformer before using it.');
                 end
                 [X, ~, metadata, source] = patworks.internal.unwrapData(X, [], options.Metadata);

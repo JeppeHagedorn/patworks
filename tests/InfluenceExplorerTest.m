@@ -192,7 +192,7 @@ classdef InfluenceExplorerTest < matlab.unittest.TestCase
         function rejectsUnfittedModels(testCase)
             testCase.verifyError(@() patworks.plotting.InfluenceExplorer( ...
                 patworks.decomposition.PCA(),ones(4,3)), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
     end
     methods (Test,TestTags={'Graphics'})

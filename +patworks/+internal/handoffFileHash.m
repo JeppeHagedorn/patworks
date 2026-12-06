@@ -20,7 +20,7 @@ function [value,backend]=handoffFileHash(file,options)
     end
     % Retain the established missing/unreadable-file error on every backend.
     descriptor=fopen(file,'rb');
-    if descriptor<0, error('patworks:integration:FileRead','Cannot read %s.',file); end
+    if descriptor<0, error('patworks:io:FileRead','Cannot read %s.',file); end
     fclose(descriptor);
     requested=string(options.Backend);
     if requested=="dotnet" || requested=="auto" && ispc
@@ -32,7 +32,7 @@ function [value,backend]=handoffFileHash(file,options)
     end
     if requested=="java" || requested=="auto" && usejava('jvm')
         try
-            if ~usejava('jvm'),error('patworks:integration:NoJVM','Java is unavailable.');end
+            if ~usejava('jvm'),error('patworks:io:NoJVM','Java is unavailable.');end
             value=javaHash(file);backend="java";return
         catch problem
             if requested=="java",unavailable("java",problem);end
@@ -51,7 +51,7 @@ function value=dotnetHash(file)
 end
 function value=javaHash(file)
     descriptor=fopen(file,'rb');
-    if descriptor<0,error('patworks:integration:FileRead','Cannot read %s.',file);end
+    if descriptor<0,error('patworks:io:FileRead','Cannot read %s.',file);end
     cleanup=onCleanup(@()fclose(descriptor));
     digest=java.security.MessageDigest.getInstance('SHA-256');
     while true
@@ -60,12 +60,12 @@ function value=javaHash(file)
         digest.update(typecast(bytes,'int8'));
     end
     [message,number]=ferror(descriptor);
-    if number~=0 && ~feof(descriptor),error('patworks:integration:FileRead','Cannot read %s: %s',file,message);end
+    if number~=0 && ~feof(descriptor),error('patworks:io:FileRead','Cannot read %s: %s',file,message);end
     value=string(lower(reshape(dec2hex(typecast(digest.digest(),'uint8'),2).',1,[])));
     clear cleanup
 end
 function unavailable(backend,cause)
-    problem=MException('patworks:integration:HashBackendUnavailable', ...
+    problem=MException('patworks:io:HashBackendUnavailable', ...
         'The requested %s SHA256 backend is unavailable. Use Backend="auto" or "matlab".',backend);
     throw(addCause(problem,cause));
 end

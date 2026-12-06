@@ -61,7 +61,7 @@ classdef EMSC < patworks.Transformer
                 options.Weights {mustBeNumeric, mustBeReal, mustBeFinite} = []
             end
             if ~ismatrix(options.Interferences)
-                error('patworks:scatter:InterferenceSize', ...
+                error('patworks:preprocessing:InterferenceSize', ...
                     'Interferences must be a two-dimensional matrix.');
             end
             obj.Method = string(options.Method);
@@ -85,7 +85,7 @@ classdef EMSC < patworks.Transformer
             obj.DesignMatrix = [axisIndices .^ (0:obj.Order), obj.ReferenceSpectrum(:)];
             if ~isempty(obj.Interferences)
                 if size(obj.Interferences, 2) ~= nFeatures
-                    error('patworks:scatter:InterferenceSize', ...
+                    error('patworks:preprocessing:InterferenceSize', ...
                         'Interference spectra must match the spectral width.');
                 end
                 obj.DesignMatrix = [obj.DesignMatrix, obj.Interferences.'];

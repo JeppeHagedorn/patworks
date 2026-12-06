@@ -152,7 +152,7 @@ function [estimator,prefix] = extractRegression(model)
             'Inner relations require a continuous-response PLS model.');
     end
     if ~model.IsFitted || ~estimator.IsFitted
-        error('patworks:NotFitted','Fit the supplied PLS model first.');
+        error('patworks:estimator:NotFitted','Fit the supplied PLS model first.');
     end
 end
 

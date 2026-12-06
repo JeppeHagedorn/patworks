@@ -63,7 +63,7 @@ function h=plotBootstrapCI(results,what,components,options)
     names=["VIP","Loadings","Scores","RegressionCoefficients","Weights"];
     available=names(arrayfun(@(name)isfield(results,name),names));
     if isempty(available) || ~isfield(results,'Confidence') || ~isfield(results,'Method')
-        error('patworks:bootstrap:PlotResult','Supply native bootstrap results with at least one quantity.');
+        error('patworks:plotting:PlotResult','Supply native bootstrap results with at least one quantity.');
     end
     field=string(what);
     if strlength(field)==0,field=available(1);else
@@ -73,26 +73,26 @@ function h=plotBootstrapCI(results,what,components,options)
             case "scores",field="Scores";
             case {"reg","regressioncoefficients"},field="RegressionCoefficients";
             case "weights",field="Weights";
-            otherwise,error('patworks:bootstrap:PlotQuantity','Unknown bootstrap quantity.');
+            otherwise,error('patworks:plotting:PlotQuantity','Unknown bootstrap quantity.');
         end
     end
-    if ~ismember(field,available),error('patworks:bootstrap:PlotQuantity','The requested quantity was not bootstrapped.');end
+    if ~ismember(field,available),error('patworks:plotting:PlotQuantity','The requested quantity was not bootstrapped.');end
     block=results.(field);original=block.Original;
     if options.BandType=="simultaneous"
         if ~all(isfield(block,{'SimultaneousLower','SimultaneousUpper'}))
-            error('patworks:bootstrap:PlotResult','Simultaneous sup-t bounds are not present in this bootstrap result.');
+            error('patworks:plotting:PlotResult','Simultaneous sup-t bounds are not present in this bootstrap result.');
         end
         lowerLimit=block.SimultaneousLower;upperLimit=block.SimultaneousUpper;
     else
         lowerLimit=block.Lower;upperLimit=block.Upper;
     end
     if ~isequal(size(original),size(lowerLimit),size(upperLimit))
-        error('patworks:bootstrap:PlotResult','Estimate and CI arrays must have matching sizes.');
+        error('patworks:plotting:PlotResult','Estimate and CI arrays must have matching sizes.');
     end
     [n,count]=size(original);
     if isempty(components),components=1:min(count,options.MaxPlots);end
     if ~isvector(components) || any(components>count)
-        error('patworks:bootstrap:PlotComponents','Requested components exceed the available quantity columns.');
+        error('patworks:plotting:PlotComponents','Requested components exceed the available quantity columns.');
     end
     components=reshape(components,1,[]);x=options.XAxis;
     if isempty(x)
@@ -101,14 +101,14 @@ function h=plotBootstrapCI(results,what,components,options)
         else,x=1:n;end
     end
     if ~isvector(x) || numel(x)~=n
-        error('patworks:bootstrap:PlotAxis','XAxis must contain one coordinate per plotted row.');
+        error('patworks:plotting:PlotAxis','XAxis must contain one coordinate per plotted row.');
     end
     x=reshape(double(x),1,[]);palette=patworks.plotting.internal.colorMap('tab10');
     color=palette(1,:);if ~isempty(options.Color),color=patworks.plotting.internal.colorRgb(options.Color);end
     threshold=options.Threshold;
     if isempty(threshold) && field=="VIP",threshold=1;end
     if ~isempty(threshold) && ~isscalar(threshold)
-        error('patworks:bootstrap:PlotThreshold','Threshold must be scalar.');
+        error('patworks:plotting:PlotThreshold','Threshold must be scalar.');
     end
     if isempty(options.Parent)
         fig=figure('Visible',char(options.Visible),'DefaultAxesColorOrder',palette, ...
@@ -118,7 +118,7 @@ function h=plotBootstrapCI(results,what,components,options)
     else
         fig=options.Parent;
         if ~isscalar(fig) || ~isgraphics(fig,'figure')
-            error('patworks:bootstrap:PlotFigure','Figure must be a live native figure handle.');
+            error('patworks:plotting:PlotFigure','Figure must be a live native figure handle.');
         end
     end
     S=patworks.plotting.Style;

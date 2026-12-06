@@ -15,7 +15,7 @@ classdef NativeMLPCATest < matlab.unittest.TestCase
             testCase.verifyFalse(model.IsFitted);
             testCase.verifyEqual(model.NumResponses,0);
             testCase.verifyError(@()model.transform(ones(2,3),StandardDeviations=ones(2,3)), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
             testCase.verifyError(@()model.fit(reshape(1:12,4,3)), ...
                 'patworks:multiway:Uncertainties');
         end

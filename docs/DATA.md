@@ -215,7 +215,7 @@ patworks.plot.confusion(model, d);
 `fit`, `fitTransform` and `score` of `PLSDA`, `SIMCA`, `SVMDA`, a
 classification `MatlabEstimator` and pipelines ending in one use the class
 column when no labels are passed; the numeric responses `d.Y` are never used
-as labels (`patworks:classification:NoClassLabels` when there is no class
+as labels (`patworks:data:NoClassLabels` when there is no class
 column). See [Models](MODELS.md#classify-samples-pls-da-simca-svm-da).
 
 ## Display, tables and export

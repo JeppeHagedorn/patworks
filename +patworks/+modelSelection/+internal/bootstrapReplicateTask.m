@@ -33,7 +33,7 @@ function out = bootstrapReplicateTask(context, index, rows, offset, wildMult)
         if context.Kind == "pca"
             count = min([k + context.ExtraComponents, numel(rows) - 1, context.NumFeatures]);
             if count < k
-                error('patworks:bootstrap:RankDeficient', ...
+                error('patworks:modelSelection:RankDeficient', ...
                     'A resample has too few rows for retained axes.');
             end
             current = rebuildPCAComponents(context.Template, count);
@@ -54,7 +54,7 @@ function out = bootstrapReplicateTask(context, index, rows, offset, wildMult)
         [repModel, value, fmeta] = patworks.modelSelection.internal.fitBootstrapModel( ...
             context.Kind, current, context.X(rows, :), yr, metadata, k);
         if ~isequal(fmeta.FeatureNames, context.ExpectedFeatures)
-            error('patworks:bootstrap:FeatureIdentity', ...
+            error('patworks:modelSelection:FeatureIdentity', ...
                 'A replicate changed the identities/order of modeled features.');
         end
 
@@ -199,7 +199,7 @@ end
 function X = normalizeBlock(X)
     scale = norm(X, 'fro');
     if ~(isfinite(scale) && scale > 0)
-        error('patworks:bootstrap:DegenerateAlignment', ...
+        error('patworks:modelSelection:DegenerateAlignment', ...
             'A requested Procrustes block has zero or nonfinite norm.');
     end
     X = X / scale;

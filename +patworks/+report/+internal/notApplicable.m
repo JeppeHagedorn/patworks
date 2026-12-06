@@ -16,7 +16,7 @@ function [tf, identifiers] = notApplicable(problem)
     %       patworks:plot:Classifier, ClassScoresModel, Classes
     %                                          - class distances of an unsupported
     %                                            classifier or with one class
-    %       patworks:selection:InvalidModel    - VIP / selectivity ratio of a non-PLS model
+    %       patworks:featureSelection:InvalidModel    - VIP / selectivity ratio of a non-PLS model
     %       patworks:inspector:InfluenceUnsupported, InfluenceComponents,
     %       InfluenceCalibrationOnly           - Cook's distance not defined
     %   Every other error, including a ResponseMismatch, is not "not applicable".
@@ -26,7 +26,7 @@ function [tf, identifiers] = notApplicable(problem)
         "patworks:plot:NoReference", "patworks:plot:TooFewSamples", "patworks:plot:NeedsData", ...
         "patworks:plot:NoSimultaneous", "patworks:plot:Axis", "patworks:plot:Classifier", ...
         "patworks:plot:ClassScoresModel", "patworks:plot:Classes", ...
-        "patworks:selection:InvalidModel", "patworks:inspector:InfluenceUnsupported", ...
+        "patworks:featureSelection:InvalidModel", "patworks:inspector:InfluenceUnsupported", ...
         "patworks:inspector:InfluenceComponents", "patworks:inspector:InfluenceCalibrationOnly"];
     tf = any(string(problem.identifier) == identifiers);
 end

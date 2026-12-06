@@ -10,7 +10,7 @@ function [a, b] = umapCurve(minDist, spread)
     b = exp(parameters(2));
     a = exp(parameters(1) - 2 * b * log(spread));
     if ~isfinite(a) || ~isfinite(b) || a <= 0 || b <= 0
-        error('patworks:projection:EmbeddingScale', ...
+        error('patworks:decomposition:EmbeddingScale', ...
             'Spread yields an unrepresentable UMAP distance curve; use moderate layout units.');
     end
 

@@ -77,7 +77,7 @@ classdef PredictorEnvelope < patworks.Transformer
         function obj = fitWithContextCore(obj, X, y, ~)
             y = patworks.regression.internal.responseMatrix(y, size(X, 1));
             if size(y, 2) ~= 1 || all(y == y(1))
-                error('patworks:envelope:Response', 'Supply a varying scalar response.');
+                error('patworks:regression:Response', 'Supply a varying scalar response.');
             end
             obj.Center = mean(X, 1);
             obj.Intercept = mean(y);
@@ -97,7 +97,7 @@ classdef PredictorEnvelope < patworks.Transformer
             keep = singular > sqrt(max(n, k) * eps) * max(singular);
             obj.TrainingRank = nnz(keep);
             if obj.Dimension > obj.TrainingRank
-                error('patworks:envelope:Rank', ...
+                error('patworks:regression:Rank', ...
                     'Envelope dimension exceeds the training spectral rank.');
             end
 

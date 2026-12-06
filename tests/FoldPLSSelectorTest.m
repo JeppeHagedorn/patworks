@@ -203,7 +203,7 @@ classdef FoldPLSSelectorTest < matlab.unittest.TestCase
 
         function requiresTrainingResponses(testCase)
             testCase.verifyError(@() foldSelector("vip").fit(ones(4,2)), ...
-                'patworks:selection:MissingResponse');
+                'patworks:featureSelection:MissingResponse');
         end
 
         function rejectsInvalidResponseRows(testCase)
@@ -219,14 +219,14 @@ classdef FoldPLSSelectorTest < matlab.unittest.TestCase
         function rejectsSupportingFactoryThatRequiresInputs(testCase)
             testCase.verifyError(@() ...
                 patworks.featureSelection.FoldPLSSelector(ModelFactory=@(x) x), ...
-                'patworks:selection:InvalidModelFactory');
+                'patworks:featureSelection:InvalidModelFactory');
         end
 
         function rejectsUnsupportedSupportingModel(testCase)
             selector = patworks.featureSelection.FoldPLSSelector( ...
                 ModelFactory=@() patworks.decomposition.PCA());
             testCase.verifyError(@() selector.fit(ones(4,2),(1:4).'), ...
-                'patworks:selection:InvalidSupportingModel');
+                'patworks:featureSelection:InvalidSupportingModel');
         end
 
         function rejectsFittedSupportingFactoryResult(testCase)
@@ -235,19 +235,19 @@ classdef FoldPLSSelectorTest < matlab.unittest.TestCase
             selector = patworks.featureSelection.FoldPLSSelector( ...
                 ModelFactory=@() model);
             testCase.verifyError(@() selector.fit(X,y), ...
-                'patworks:selection:FittedSupportingModel');
+                'patworks:featureSelection:FittedSupportingModel');
         end
 
         function rejectsSupportingPipelineFactoryResult(testCase)
             selector = patworks.featureSelection.FoldPLSSelector( ...
                 ModelFactory=@() predictionPipeline("vip",0));
             testCase.verifyError(@() selector.fit(ones(4,2),(1:4).'), ...
-                'patworks:selection:InvalidSupportingModel');
+                'patworks:featureSelection:InvalidSupportingModel');
         end
 
         function unfittedTransformIsRejected(testCase)
             testCase.verifyError(@() foldSelector("vip").transform(ones(4,2)), ...
-                'patworks:NotFitted');
+                'patworks:estimator:NotFitted');
         end
 
         function infiniteThresholdPreservesEmptySelectionBehavior(testCase)
@@ -256,7 +256,7 @@ classdef FoldPLSSelectorTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(fitted.getSupport(),false(1,size(X,2)));
             testCase.verifyWarning(@() fitted.transform(X), ...
-                'patworks:NoFeaturesSelected');
+                'patworks:featureSelection:NoFeaturesSelected');
         end
     end
 end

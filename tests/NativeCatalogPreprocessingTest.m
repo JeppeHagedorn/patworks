@@ -20,7 +20,7 @@ classdef NativeCatalogPreprocessingTest < matlab.unittest.TestCase
         end
         function flatSelectedVariablesHaveExplicitPolicy(testCase)
             X=[1 1 4;2 2 7];snv=patworks.preprocessing.SubsetSNV(Variables=[1 2]).fit(X);
-            testCase.verifyError(@()snv.transform(X),'patworks:scatter:ZeroNormalizationScale');
+            testCase.verifyError(@()snv.transform(X),'patworks:preprocessing:ZeroNormalizationScale');
             zero=patworks.preprocessing.CenteredVectorNormalizer(Variables=[1 2],ZeroScale="zero").fit(X);
             testCase.verifyEqual(zero.transform(X),zeros(2,3));
         end
