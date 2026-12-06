@@ -1,20 +1,47 @@
 function result=importSpectra(file,options)
-    %importSpectra - Import finite spectra with identities and provenance
-    %   DATA = importSpectra(FILE) reads numeric CSV/TSV/text or native
-    %   MRSpectra, SPC and OPUS binaries. Text
-    %   columns retain their feature names; binary sources retain axes,
-    %   sample identities and original included-variable positions.
+    %importSpectra - Read spectra from a text, SPC, OPUS or MRSpectra file
+    %   R = patworks.io.importSpectra(FILE) reads one file and returns its
+    %   spectra with their identities and provenance. CSV, TSV and TXT tables
+    %   are read as numeric columns (column names kept as FeatureNames);
+    %   .spc, .0/.1/... /.opus and .mrspectra files go to readSPC, readOPUS
+    %   and readMRSpectra. Use it when you have one file of any supported
+    %   format; call the readers directly for several binary files at once.
+    %   Wrap the result in patworks.SpectralData for models and plots.
     %
-    %   DATA = importSpectra(...,Method=FORMAT) selects a native binary
-    %   reader explicitly for an unconventional file extension. Engine is
-    %   "native"; the retired "plstoolbox" engine raises patworks:NativeOnly.
+    %   Inputs:
+    %       FILE - path of an existing file
     %
-    %   DATA = importSpectra(...,Metadata=M) overlays explicit physical
-    %   coordinates and units after import. DATA contains X, Metadata,
-    %   Rows, Columns and Source with Engine, File, Bytes and SHA256.
-    %   Source rows/columns refer to original input positions.
+    %   Options:
+    %       Metadata         - struct added to R.Metadata after reading, e.g.
+    %                          struct('XAxis', wl, 'XAxisUnits', "nm")
+    %       Method           - "auto" (default; by extension), or "spc",
+    %                          "opus", "mrspectra" for unusual extensions
+    %       MissingVariables - binary files: "exclude" (default; drop
+    %                          variables with non-finite values), "error" or
+    %                          "keep"
+    %       Block            - OPUS block name, e.g. "a" (see readOPUS)
+    %       SingleChannel    - OPUS: "any" (default), "sample", "reference"
+    %       SortByTime       - SPC: sort rows by acquisition time (default false)
+    %       MaxBytes         - limit on input file size (default 1 GiB)
+    %       Engine           - "native" (only value; "plstoolbox" is retired
+    %                          and raises patworks:NativeOnly)
     %
-    %   See also FeatureSchema, patworks.io.readSPC, patworks.io.readOPUS
+    %   Result (struct):
+    %       X        - spectra, one row per spectrum
+    %       Metadata - FeatureNames (text) or XAxis, AxisLabel, XAxisUnits,
+    %                  SampleIDs (binary), plus anything passed in Metadata
+    %       Rows, Columns - positions in the original file
+    %       Source   - Engine, Method, File, Bytes, SHA256
+    %       binary files also: SampleMetadata, ExcludedVariables, Format
+    %
+    %   Example:
+    %       file = string(tempname) + ".csv";
+    %       writetable(array2table(rand(4, 3), VariableNames={'nm1100','nm1102','nm1104'}), file);
+    %       r = patworks.io.importSpectra(file, Metadata=struct('XAxis', [1100 1102 1104], 'XAxisUnits', "nm"));
+    %       d = patworks.SpectralData(r.X, Axis=r.Metadata.XAxis, AxisUnits="nm")
+    %       delete(file);
+    %
+    %   See also readSPC, readOPUS, readMRSpectra, FeatureSchema, patworks.SpectralData
     arguments
         file {mustBeTextScalar}
         options.Engine {mustBeTextScalar,mustBeMember(options.Engine, ...

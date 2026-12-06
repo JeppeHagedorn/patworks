@@ -1,21 +1,47 @@
 function result=readMRSpectra(files,options)
-    %readMRSpectra - Read row-major Raman binaries with JSON metadata
-    %   R = readMRSpectra(FILES) reads one or more .mrspectra files and
-    %   companion JSON descriptions into R.X, a samples-by-variables matrix.
-    %   The last stored dimension is spectral; leading axes flatten in
-    %   C order, with repetition varying fastest within a channel.
+    %readMRSpectra - Read MRSpectra Raman binaries with their JSON descriptions
+    %   R = patworks.io.readMRSpectra(FILES) reads one or more .mrspectra
+    %   float32 binaries and their companion .json files (same name) into
+    %   R.X, one spectrum per row. The last stored dimension is the spectrum;
+    %   leading dimensions (channel, repetition, ...) are flattened in C
+    %   order and kept as columns of R.SampleMetadata. Use it for MRSpectra
+    %   Raman exports; use importSpectra for a single file of any format.
     %
-    %   R = readMRSpectra(...,MissingVariables="error") rejects nonfinite
-    %   channels. The default "exclude" removes them across all input files
-    %   and records original Columns. "keep" retains them for explicit
-    %   imputation outside ordinary finite-matrix pipelines.
+    %   Inputs:
+    %       FILES - .mrspectra file name(s); the .json sidecar must exist
     %
-    %   R.Metadata retains physical axes, stable sample IDs and full source
-    %   JSON. R.SampleMetadata holds file/row identity and leading-axis
-    %   coordinates. File and sidecar SHA256 fingerprints preserve provenance.
-    %   Size mismatches fail instead of padding or truncating measurements.
+    %   Options:
+    %       MissingVariables - "exclude" (default; drop variables with
+    %                          non-finite values in any file), "error" or
+    %                          "keep"
+    %       MaxBytes         - limit on the total binary size (default 1 GiB)
     %
-    %   See also patworks.io.importSpectra
+    %   Result (struct):
+    %       X              - spectra, one row per spectrum
+    %       Metadata       - XAxis, AxisLabel, XAxisUnits, SampleIDs,
+    %                        SourceMetadata (the JSON), SourceShapes
+    %       SampleMetadata - SpectrumID, File, RowInFile, Label and one
+    %                        column per leading dimension
+    %       Rows, Columns, ExcludedVariables, Source (with SHA256 of both
+    %       files), Format, MissingVariables
+    %
+    %   Notes:
+    %       The binary size must match the declared Shape exactly; nothing is
+    %       padded or truncated. Without coordinates the axis is the variable
+    %       index.
+    %
+    %   Example:
+    %       base = string(tempname);   % write a 3-spectrum file and its sidecar
+    %       x = 400:20:1660;
+    %       fid = fopen(base + ".mrspectra", "w", "ieee-le");
+    %       fwrite(fid, ([1; 0.5; 0.8]*exp(-((x - 1000)/100).^2)).', "single"); fclose(fid);
+    %       dims = struct('Shape', [3 numel(x)], 'Labels', ["Repetition" "Raman shift"], 'Units', ["index" "cm^-1"], 'AxesCoords', {{1:3, x}});
+    %       writelines(jsonencode(struct('spectraDimensions', dims)), base + ".json");
+    %       r = patworks.io.readMRSpectra(base + ".mrspectra");
+    %       r.SampleMetadata.Repetition
+    %       delete(base + ".mrspectra", base + ".json");
+    %
+    %   See also importSpectra, readSPC, readOPUS
     arguments
         files
         options.MissingVariables {mustBeTextScalar,mustBeMember(options.MissingVariables,["exclude","error","keep"])}="exclude"

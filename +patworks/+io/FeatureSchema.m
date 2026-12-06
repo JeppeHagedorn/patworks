@@ -1,17 +1,39 @@
 classdef FeatureSchema < patworks.Transformer
-    %FeatureSchema - Validate and explicitly align fitted feature identities
-    %   OBJ = FeatureSchema learns Metadata.FeatureNames, XAxis and
-    %   XAxisUnits from calibration. At least names or an axis is required.
-    %   Prediction must supply every learned identity field. No missing
-    %   variable is filled and no interpolation or unit conversion occurs.
+    %FeatureSchema - Check that new spectra have the calibration axis, order and units
+    %   OBJ = patworks.io.FeatureSchema() is a pipeline step that learns the
+    %   variable identities of the calibration spectra (Metadata.FeatureNames,
+    %   XAxis, XAxisUnits and FeatureUnits; a SpectralData passes its axis and
+    %   units) and, at prediction, stops with an error when new spectra have a
+    %   different axis, column order or units. It does not change the values.
+    %   Use it first in a pipeline whose spectra come from files, so a model is
+    %   never applied to misaligned columns.
     %
-    %   OBJ = FeatureSchema(Alignment="reorder",AxisTolerance=T) permits
-    %   explicit column reordering to the calibration identities. Default
-    %   "strict" requires their original order. AxisTolerance defaults to
-    %   zero and is measured in the supplied axis units. FeatureUnits is
-    %   also validated when supplied as scalar or per-variable metadata.
+    %   Options:
+    %       Alignment     - "strict" (default; columns must arrive in the
+    %                       calibration order) or "reorder" (put columns back
+    %                       in calibration order by name or axis value)
+    %       AxisTolerance - largest allowed axis difference, in axis units
+    %                       (default 0: exact match)
     %
-    %   See also patworks.io.importSpectra, patworks.Pipeline
+    %   Properties:
+    %       Schema        - the learned FeatureNames, XAxis, XAxisUnits,
+    %                       FeatureUnits (those present at fit)
+    %       Alignment, AxisTolerance
+    %
+    %   Notes:
+    %       Calibration needs FeatureNames or XAxis. Prediction must supply
+    %       every identity field learned at fit. Nothing is interpolated,
+    %       filled or converted.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       schema = fit(patworks.io.FeatureSchema(Alignment="reorder"), cal);
+    %       flipped = test.metadata(); flipped.XAxis = flip(flipped.XAxis);
+    %       X = transform(schema, fliplr(test.X), Metadata=flipped);   % columns put back in order
+    %       isequal(X, test.X)
+    %
+    %   See also importSpectra, patworks.Pipeline, patworks.SpectralData
     properties (SetAccess=private)
         Alignment = "strict"
         AxisTolerance = 0

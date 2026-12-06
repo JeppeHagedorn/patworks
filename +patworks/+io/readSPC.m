@@ -1,26 +1,47 @@
 function result=readSPC(files,options)
-    %readSPC - Read Thermo Galactic version 4B spectral files natively
-    %   R = readSPC(FILES) reads one filename or a vector of filenames into
-    %   R.X (spectra by variables). Every subfile becomes one row. Shared
-    %   linear, shared explicit and per-subfile explicit axes are supported;
-    %   all stacked axes must be exactly equal. No resampling is performed.
+    %readSPC - Read Galactic SPC (version 4B) spectral files
+    %   R = patworks.io.readSPC(FILES) reads one or more .spc files and stacks
+    %   every spectrum (subfile) as a row of R.X. Use it for Thermo Galactic
+    %   SPC files; use importSpectra for a single file of any format. Wrap the
+    %   result in patworks.SpectralData yourself (see docs/DATA.md).
     %
-    %   R = readSPC(...,MaxBytes=B) limits cumulative input bytes before
-    %   allocation (default 1 GiB). Decoded doubles require additional memory.
-    %   The reader supports little-endian 4B, float32 and exponent-scaled
-    %   signed int16/int32 data. Older and big-endian variants are rejected.
+    %   Inputs:
+    %       FILES - file name or vector of file names; all must share the
+    %               same axis and units (no interpolation)
     %
-    %   R = readSPC(...,SortByTime=true) sorts resolved acquisition times
-    %   first and keeps unresolved rows last in input order. X, row metadata
-    %   and sample IDs move together; R.Rows retains original row indices.
+    %   Options:
+    %       SortByTime - sort rows by acquisition time (default false); rows
+    %                    without a time go last; R.Rows keeps the original row
+    %       MaxBytes   - limit on the total input file size (default 1 GiB;
+    %                    not a memory limit)
     %
-    %   R.Metadata retains header fields and coordinates. R.SampleMetadata
-    %   retains subfile index, Z/W positions, scan counts and FileTimestamp.
-    %   Timestamp adds Z only for recognized time units; other Z units give
-    %   NaT with an explicit TimestampStatus. R.Source includes file SHA256.
-    %   Files are read without PLS_Toolbox or DataSet objects.
+    %   Result (struct):
+    %       X              - spectra, one row per subfile
+    %       Metadata       - XAxis, AxisLabel, XAxisUnits, SampleIDs, header
+    %                        fields (SourceMetadata)
+    %       SampleMetadata - per row: File, SubfileIndex, Z, W, Scans,
+    %                        Timestamp, FileTimestamp, TimestampStatus, ...
+    %       Rows, Columns, ExcludedVariables, Source (with SHA256), Format
     %
-    %   See also patworks.io.readOPUS, patworks.io.importSpectra
+    %   Notes:
+    %       Little-endian 4B only: float32 and exponent-scaled int16/int32
+    %       data. Older and big-endian variants are rejected. Timestamp adds
+    %       the subfile Z offset only when Z is in time units.
+    %
+    %   Example:
+    %       file = string(tempname) + ".spc";   % write a one-spectrum SPC file
+    %       x = linspace(1100, 1700, 61);
+    %       fid = fopen(file, "w", "ieee-le");
+    %       fwrite(fid, [0 75 0], "uint8"); fwrite(fid, -128, "int8"); fwrite(fid, numel(x), "uint32");
+    %       fwrite(fid, [x(1) x(end)], "double"); fwrite(fid, 1, "uint32"); fwrite(fid, 3, "uint8");
+    %       fwrite(fid, zeros(1, 512 - 29 + 32), "uint8");   % rest of header, subfile header
+    %       fwrite(fid, exp(-((x - 1400)/80).^2), "single"); fclose(fid);
+    %       r = patworks.io.readSPC(file);
+    %       d = patworks.SpectralData(r.X, Axis=r.Metadata.XAxis, AxisUnits=r.Metadata.XAxisUnits);
+    %       patworks.plot.spectra(d);
+    %       delete(file);
+    %
+    %   See also importSpectra, readOPUS, patworks.SpectralData
     arguments
         files
         options.SortByTime (1,1) {mustBeA(options.SortByTime,'logical')}=false
