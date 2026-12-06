@@ -135,64 +135,83 @@ function result = permutationTest(workflow, X, y, options)
 
     permutationStream = RandStream('mt19937ar', 'Seed', double(options.Seed));
     workflowSeed = mod(double(options.Seed) + 1, 4294967296);
-    [observed, scoring] = evaluateWorkflow(workflow, X, y, workflowSeed);
-    direction = resolveDirection(options.Direction, scoring);
-
-    null = zeros(drawCount, 1);
     keepPerms = options.ReturnPermutations;
-    retained = zeros(n, drawCount * double(keepPerms));
-
-    estimate = double(drawCount) * double(workSize);
-    execution = patworks.internal.parallelPlan(drawCount, NJobs=options.NJobs, ...
-        WorkEstimate=estimate, TaskName="workflow-permutations");
-    if execution.Method == "parallel"
-        chunkCount = min(drawCount, 4 * execution.Concurrency);
-        edges = floor(linspace(0, drawCount, chunkCount + 1));
-        starts = edges(1:end - 1) + 1;
-        stops = edges(2:end);
-        states = cell(chunkCount, 1);
-        if isempty(supplied)
-            chunk = 1;
-            for draw = 1:drawCount
-                if draw == starts(chunk)
-                    states{chunk} = permutationStream.State;
-                    if chunk < chunkCount
-                        chunk = chunk + 1;
-                    end
-                end
-                generateRows(permutationStream, n, blockValues, unitBlocks, unitRows);
-            end
+    batched = batchedPermutationPlan(workflow, X, y, n);
+    if batched.Eligible
+        % plsCVWorkflow: every statistic from fold Gram matrices (batched
+        % PLS1 engine), the same row orders drawn in the same order.
+        scoring = batched.Spec.Scoring;
+        direction = resolveDirection(options.Direction, scoring);
+        [observed, null, retained] = batchedPermutationStatistics(batched, workflow, ...
+            X, y, supplied, drawCount, permutationStream, blockValues, unitBlocks, unitRows, ...
+            workflowSeed);
+        if ~keepPerms
+            retained = zeros(n, 0);
         end
-        originalExecution = execution;
-        execution = patworks.internal.parallelPlan(chunkCount, ...
-            NJobs=originalExecution.Concurrency, WorkEstimate=estimate, ...
-            TaskName="workflow-permutation-chunks");
-        execution.NJobsRequested = originalExecution.NJobsRequested;
-        execution.Reason = originalExecution.Reason;
+        execution = patworks.internal.parallelPlan(drawCount, NJobs=1, ...
+            WorkEstimate=double(drawCount) * double(workSize), TaskName="workflow-permutations");
+        execution.NJobsRequested = options.NJobs;
+        execution.Reason = "batched-pls1";
         execution.WorkItems = drawCount;
-        chunks = patworks.internal.executeTasks(@(index) evaluateChunk( ...
-            index, workflow, X, y, supplied, starts, stops, states, workflowSeed, ...
-            blockValues, unitBlocks, unitRows, keepPerms), execution);
-        for chunk = 1:chunkCount
-            colRange = starts(chunk):stops(chunk);
-            null(colRange) = chunks{chunk}.Statistics;
-            if keepPerms
-                retained(:, colRange) = chunks{chunk}.Permutations;
-            end
-        end
     else
-        for draw = 1:drawCount
+        [observed, scoring] = evaluateWorkflow(workflow, X, y, workflowSeed);
+        direction = resolveDirection(options.Direction, scoring);
+
+        null = zeros(drawCount, 1);
+        retained = zeros(n, drawCount * double(keepPerms));
+
+        estimate = double(drawCount) * double(workSize);
+        execution = patworks.internal.parallelPlan(drawCount, NJobs=options.NJobs, ...
+            WorkEstimate=estimate, TaskName="workflow-permutations");
+        if execution.Method == "parallel"
+            chunkCount = min(drawCount, 4 * execution.Concurrency);
+            edges = floor(linspace(0, drawCount, chunkCount + 1));
+            starts = edges(1:end - 1) + 1;
+            stops = edges(2:end);
+            states = cell(chunkCount, 1);
             if isempty(supplied)
-                rows = generateRows(permutationStream, n, blockValues, unitBlocks, unitRows);
-            else
-                rows = supplied(:, draw);
+                chunk = 1;
+                for draw = 1:drawCount
+                    if draw == starts(chunk)
+                        states{chunk} = permutationStream.State;
+                        if chunk < chunkCount
+                            chunk = chunk + 1;
+                        end
+                    end
+                    generateRows(permutationStream, n, blockValues, unitBlocks, unitRows);
+                end
             end
-            null(draw) = evaluateWorkflow(workflow, X, y(rows, :), workflowSeed);
-            if keepPerms
-                retained(:, draw) = rows;
+            originalExecution = execution;
+            execution = patworks.internal.parallelPlan(chunkCount, ...
+                NJobs=originalExecution.Concurrency, WorkEstimate=estimate, ...
+                TaskName="workflow-permutation-chunks");
+            execution.NJobsRequested = originalExecution.NJobsRequested;
+            execution.Reason = originalExecution.Reason;
+            execution.WorkItems = drawCount;
+            chunks = patworks.internal.executeTasks(@(index) evaluateChunk( ...
+                index, workflow, X, y, supplied, starts, stops, states, workflowSeed, ...
+                blockValues, unitBlocks, unitRows, keepPerms), execution);
+            for chunk = 1:chunkCount
+                colRange = starts(chunk):stops(chunk);
+                null(colRange) = chunks{chunk}.Statistics;
+                if keepPerms
+                    retained(:, colRange) = chunks{chunk}.Permutations;
+                end
             end
+        else
+            for draw = 1:drawCount
+                if isempty(supplied)
+                    rows = generateRows(permutationStream, n, blockValues, unitBlocks, unitRows);
+                else
+                    rows = supplied(:, draw);
+                end
+                null(draw) = evaluateWorkflow(workflow, X, y(rows, :), workflowSeed);
+                if keepPerms
+                    retained(:, draw) = rows;
+                end
+            end
+            execution.WorkItems = drawCount;
         end
-        execution.WorkItems = drawCount;
     end
 
     if ~keepPerms
@@ -375,4 +394,159 @@ end
 function restoreRandom(stream, state)
     stream.State = state;
     RandStream.setGlobalStream(stream);
+end
+
+function plan = batchedPermutationPlan(workflow, X, y, n)
+    % Recognise a plsCVWorkflow called directly and check the guards of the
+    % batched PLS1 engine (docs/PERFORMANCE.md); anything else keeps the
+    % workflow calls.
+    plan = struct('Eligible', false, 'Spec', [], 'X', [], 'Splits', [], 'Gram', [], ...
+        'TestRows', {{}}, 'TrainRows', {{}});
+    info = functions(workflow);
+    if ~strcmp(info.type, 'anonymous') || ~contains(info.function, 'evaluatePLSCVWorkflow') || ...
+            ~isfield(info, 'workspace') || isempty(info.workspace) || ...
+            ~isfield(info.workspace{1}, 'spec')
+        return
+    end
+    spec = info.workspace{1}.spec;
+    if ~isstruct(spec) || ~isscalar(spec) || ~isfield(spec, 'Kind') || ...
+            spec.Kind ~= "patworks.modelSelection.plsCVWorkflow"
+        return
+    end
+    if isa(X, 'patworks.SpectralData')
+        X = X.X;
+    end
+    pls = patworks.regression.PLS(NumComponents=spec.NumComponents, Scale=spec.Scale);
+    if ~patworks.regression.internal.fastPLS1Template(pls, X, y).Eligible
+        return
+    end
+    try
+        splits = patworks.modelSelection.internal.resolveSplits(spec.Splits, spec.FoldIDs, n);
+    catch
+        return   % the workflow call reports the design error
+    end
+    train = {splits.TrainIndices};
+    test = {splits.TestIndices};
+    trainCounts = cellfun(@numel, train);
+    testCounts = cellfun(@numel, test);
+    if spec.NumComponents > min([trainCounts, size(X, 2)]) || any(testCounts == 0) || ...
+            (spec.Aggregation == "mean-fold" && spec.Scoring == "r2" && any(testCounts < 2))
+        return   % the workflow call raises or scores these cases itself
+    end
+    plan.Eligible = true;
+    plan.Spec = spec;
+    plan.X = X;
+    plan.Splits = splits;
+    plan.TrainRows = train;
+    plan.TestRows = test;
+    if patworks.regression.internal.FoldGram.bytes(size(X, 2), numel(splits), true) <= 512 * 2^20
+        plan.Gram = patworks.regression.internal.FoldGram.fromSplits(X, train, test, true);
+    end
+end
+
+function [observed, null, retained] = batchedPermutationStatistics(plan, workflow, ...
+        X, y, supplied, drawCount, stream, blockValues, unitBlocks, unitRows, seed)
+    % Draw every row order first (the same stream calls as the workflow
+    % loop), then evaluate the observed and all shuffled responses in
+    % batches. A response the engine flags (rank, stability limit) is
+    % evaluated by calling the workflow, and a shuffle that leaves the
+    % responses unchanged gets exactly the observed statistic.
+    n = size(y, 1);
+    retained = zeros(n, drawCount);
+    for draw = 1:drawCount
+        if isempty(supplied)
+            retained(:, draw) = generateRows(stream, n, blockValues, unitBlocks, unitRows);
+        else
+            retained(:, draw) = supplied(:, draw);
+        end
+    end
+    Y = [y, y(retained)];
+    total = drawCount + 1;
+    statistics = zeros(total, 1);
+    exact = false(total, 1);
+    chunk = 256;
+    for first = 1:chunk:total
+        columns = first:min(first + chunk - 1, total);
+        [statistics(columns), exact(columns)] = engineStatistics(plan, Y(:, columns));
+    end
+    for column = find(exact).'
+        statistics(column) = evaluateWorkflow(workflow, X, Y(:, column), seed);
+    end
+    observed = statistics(1);
+    null = statistics(2:end);
+    unchanged = all(Y(:, 2:end) == y, 1).';
+    null(unchanged) = observed;
+end
+
+function [values, exact] = engineStatistics(plan, Y)
+    % Score of crossValidate(PLS, ...) for every column of Y from the held-out
+    % sums of squares PRESS (fold Gram matrices; the weight-matrix engine
+    % when they would not fit in memory).
+    spec = plan.Spec;
+    A = spec.NumComponents;
+    F = numel(plan.Splits);
+    M = size(Y, 2);
+    if ~isempty(plan.Gram)
+        gram = plan.Gram.setResponse(Y);
+        [press, info] = gram.press([], A, spec.Scale, A);
+        press = reshape(press, F, M);
+        exact = (any(info.Doubtful, 2) | any(info.Stable < A, 2)).';
+    else
+        n = size(Y, 1);
+        W0 = zeros(n, F);
+        for f = 1:F
+            W0(:, f) = accumarray(plan.TrainRows{f}(:), 1, [n, 1]);
+        end
+        out = patworks.regression.internal.resamplePLS1(plan.X, repelem(Y, 1, F), A, ...
+            repmat(W0, 1, M), struct('Scale', spec.Scale, 'Components', A, ...
+            'Coefficients', false, 'PredictRows', true));
+        press = zeros(F, M);
+        for m = 1:M
+            for f = 1:F
+                rows = plan.TestRows{f};
+                press(f, m) = sum((out.Pred(rows, (m - 1) * F + f, 1) - Y(rows, m)).^2);
+            end
+        end
+        flagged = reshape(out.Doubtful | out.Stable < A, F, M);
+        exact = any(flagged, 1);
+    end
+    exact = exact(:);
+    testCounts = cellfun(@numel, plan.TestRows).';
+    if spec.Aggregation == "pooled"
+        pooled = vertcat(plan.TestRows{:});
+        residual = sum(press, 1);
+        switch spec.Scoring
+            case "rmse"
+                values = sqrt(residual / numel(pooled));
+            case "mse"
+                values = residual / numel(pooled);
+            otherwise
+                truth = Y(pooled, :);
+                spread = sum((truth - mean(truth, 1)).^2, 1);
+                values = 1 - residual ./ spread;
+                constant = all(truth == truth(1, :), 1);
+                values(constant & residual == 0) = 1;
+                values(constant & residual ~= 0) = 0;
+        end
+    else
+        switch spec.Scoring
+            case "rmse"
+                folds = sqrt(press ./ testCounts);
+            case "mse"
+                folds = press ./ testCounts;
+            otherwise
+                folds = zeros(F, M);
+                for f = 1:F
+                    truth = Y(plan.TestRows{f}, :);
+                    spread = sum((truth - mean(truth, 1)).^2, 1);
+                    folds(f, :) = 1 - press(f, :) ./ spread;
+                    constant = all(truth == truth(1, :), 1);
+                    folds(f, constant & press(f, :) == 0) = 1;
+                    folds(f, constant & press(f, :) ~= 0) = 0;
+                end
+        end
+        values = mean(folds, 1);
+    end
+    values = values(:);
+    exact = exact | ~isfinite(values);
 end
