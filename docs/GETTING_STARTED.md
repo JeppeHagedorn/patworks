@@ -107,6 +107,23 @@ specimen (`makeSplits(..., Method="group", Groups=g)`) when replicate scans or
 batches would otherwise appear on both sides of a split. See
 [Validation](VALIDATION.md).
 
+## See how the model was built
+
+```matlab
+summary(model)                                   % one line per step
+T = summary(model);                              % the same as a table
+patworks.plot.pipeline(model, cal, Predictions=cv.OutOfFoldPredictions);
+```
+
+`summary` lists each step with its name (`SNV`, `MC`, `PLS · 4 LV`), the
+settings that differ from the defaults, the number of variables in and out,
+and what `fit` learned (`mean spectrum`, `kept 312 of 650`, `4 LV`). The
+pipeline figure draws the same steps as boxes from the data to the model, with
+the number of variables on the arrows, the calibration spectra after each step
+underneath, and RMSEC and RMSECV next to the model. After a search,
+`patworks.plot.searchPath(search)` shows which options led to the chosen
+recipe. See [Plotting](PLOTTING.md#how-the-model-was-built).
+
 ## Where to go next
 
 | Question | Guide |

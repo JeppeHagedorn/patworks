@@ -17,6 +17,8 @@ classdef Pipeline < patworks.Transformer
     %       score(FITTED,X,Y)       - the final model's score; SampleWeights=W optional
     %       diagnostics(FITTED,X,Y) - the final model's diagnostics after preprocessing
     %       transformThrough(FITTED,X,K) - spectra after the first K steps
+    %       summary(FITTED)         - table of the steps: name, settings,
+    %                                 variables in and out, what was learned
     %       patworks.Pipeline.fromFittedSteps(STEPS) - assemble already fitted
     %                                 steps without refitting
     %   Each method accepts Metadata=M (a struct, e.g. XAxis or SampleIDs),
@@ -37,7 +39,7 @@ classdef Pipeline < patworks.Transformer
     %       patworks.plot.predicted(model, cal, d.role("test"));
     %
     %   See also patworks.Transformer, patworks.modelSelection.crossValidate,
-    %       patworks.plot.preprocessing
+    %       patworks.plot.preprocessing, patworks.plot.pipeline
 
     properties (SetAccess = private)
         Steps cell
@@ -240,6 +242,51 @@ classdef Pipeline < patworks.Transformer
             end
         end
 
+        function T = summary(obj)
+            %summary - Table of the steps: name, settings, widths and what was learned
+            %   T = summary(PIPE) returns one row per step (nested pipelines
+            %   expanded, in order) with Step, Name (as in plot diagrams,
+            %   e.g. "SG 15 · d1 · poly 2"), Class, Settings (options that
+            %   differ from the defaults), WidthIn, WidthOut (variables in
+            %   and out; NaN before fit), Learned (what fit estimated, e.g.
+            %   "mean spectrum", "kept 312 of 650 (48 %)", "5 LV") and Group
+            %   (the nested pipeline a step belongs to). Called without an
+            %   output it prints the steps. For a bare fitted estimator use
+            %   summary(patworks.Pipeline.fromFittedSteps({MODEL})).
+            %
+            %   See also patworks.plot.pipeline, transformThrough
+            arguments
+                obj (1,1) patworks.Pipeline
+            end
+            flat = patworks.plot.internal.pipelineSteps(obj);
+            count = numel(flat.Steps);
+            [names, classes, settingTexts, learned, groups] = deal(strings(count, 1));
+            [widthIn, widthOut] = deal(NaN(count, 1));
+            for k = 1:count
+                step = flat.Steps{k};
+                details = patworks.plot.internal.stepInfo(step, flat.IsModel(k));
+                names(k) = details.Name;
+                classes(k) = details.Class;
+                settingTexts(k) = details.Settings;
+                learned(k) = details.Learned;
+                if isprop(step, 'IsFitted') && isequal(step.IsFitted, true)
+                    widthIn(k) = positiveWidth(step.NumFeaturesIn);
+                    widthOut(k) = positiveWidth(step.NumFeaturesOut);
+                end
+                if flat.Group(k) > 0
+                    groups(k) = flat.GroupNames(flat.Group(k));
+                end
+            end
+            steps = table((1:count).', names, classes, settingTexts, widthIn, widthOut, learned, groups, ...
+                'VariableNames', {'Step', 'Name', 'Class', 'Settings', 'WidthIn', 'WidthOut', ...
+                'Learned', 'Group'});
+            if nargout > 0
+                T = steps;
+            else
+                printSummary(steps, obj.IsFitted);
+            end
+        end
+
         function names = getFeatureNamesOut(obj, names)
             %getFeatureNamesOut - Propagate feature labels through fitted steps
             %   NAMES = getFeatureNamesOut(OBJ, INPUT) passes labels sequentially
@@ -333,4 +380,59 @@ function metadata = applyStepMetadata(step, metadata)
     if ismethod(step, 'transformMetadata')
         metadata = step.transformMetadata(metadata);
     end
+end
+
+function value = positiveWidth(value)
+    if ~(isnumeric(value) && isscalar(value) && value > 0)
+        value = NaN;
+    end
+    value = double(value);
+end
+
+function printSummary(steps, isFitted)
+    % Aligned one-line-per-step listing for the command window.
+    count = height(steps);
+    state = "not fitted";
+    if isFitted || all(steps.Learned ~= "not fitted")
+        state = "fitted";
+    end
+    flow = "";
+    if count > 0 && isfinite(steps.WidthIn(1)) && isfinite(steps.WidthOut(end))
+        flow = sprintf(", %d %s %d variables", steps.WidthIn(1), char(8594), steps.WidthOut(end));
+    end
+    fprintf('  Pipeline with %d steps (%s%s)\n\n', count, state, flow);
+    widths = strings(count, 1);
+    for k = 1:count
+        if isfinite(steps.WidthIn(k)) && isfinite(steps.WidthOut(k))
+            widths(k) = steps.WidthIn(k) + " " + char(8594) + " " + steps.WidthOut(k);
+        else
+            widths(k) = "–";
+        end
+    end
+    labels = steps.Name;
+    nested = steps.Group ~= "";
+    labels(nested) = "  " + labels(nested);
+    columns = {string(steps.Step), labels, widths, steps.Learned, steps.Settings};
+    headers = ["Step", "Name", "Variables", "Learned", "Settings"];
+    if any(nested)
+        columns{end+1} = steps.Group;
+        headers(end+1) = "In nested pipeline";
+    end
+    sizes = zeros(1, numel(headers));
+    for c = 1:numel(headers)
+        sizes(c) = max([strlength(headers(c)); strlength(columns{c})]);
+    end
+    row = "  ";
+    for c = 1:numel(headers)
+        row = row + pad(headers(c), sizes(c) + 3);
+    end
+    fprintf('%s\n', strip(row, 'right'));
+    for k = 1:count
+        row = "  ";
+        for c = 1:numel(headers)
+            row = row + pad(columns{c}(k), sizes(c) + 3);
+        end
+        fprintf('%s\n', strip(row, 'right'));
+    end
+    fprintf('\n');
 end

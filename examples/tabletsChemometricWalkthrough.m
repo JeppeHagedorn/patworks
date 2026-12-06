@@ -61,6 +61,8 @@ baseTemplate = patworks.Pipeline([basePrep.Steps, ...
     {patworks.regression.PLS(NumComponents=numLVs, Scale=false)}]);
 baseModel = fit(baseTemplate, cal);
 patworks.plot.preprocessing(baseModel, cal, Steps=3, ColorBy="API", Exclude=noisyWall);
+%[text] Read the pipeline figure left to right: each box is one fitted step with what it learned, the arrows give the number of wavelengths passed on, and the thumbnail under each box shows the calibration spectra after that step, coloured by API, so you can see where the scatter offsets disappear.
+patworks.plot.pipeline(baseModel, cal, ColorBy="API");
 %%
 %[text] ## 5. How good is the baseline model, and what does it use?
 %[text] The calibration fit (RMSEC) is optimistic; the pooled cross-validated error (RMSECV) is the honest number. Compare both with the ±1.3 mg reference uncertainty: a model cannot be checked against a reference better than the reference itself. The regression vector and VIP show which bands carry the prediction.
@@ -140,6 +142,8 @@ top(:, ["Rank", "ModelID", "Recipe", "VarSelection", "NumComponents", "RMSEC", "
 
 patworks.plot.screening(screen, Units="mg");
 patworks.plot.screening(screen, ColorBy="selection", Units="mg", Title="Pipeline screening by variable set");
+%[text] The search path shows how the top-ranked recipe was reached: one column per stage, one node per option coloured by the best RMSECV any model with that option achieved, the chosen model as a thick line and the next ten as faint lines; a column whose nodes share one colour is a stage that hardly mattered.
+patworks.plot.searchPath(screen, Units="mg");
 %%
 %[text] ## 9. Choose a candidate and quantify its uncertainty
 %[text] The top-ranked model is not automatically the one to deploy. Here we pick a parsimonious 3-LV pipeline from the sweet spot (change `chosenID` to inspect any other row of `screen.Models`). `reconstructScreenedPipeline` rebuilds it as an ordinary `Pipeline`, and refitting it must reproduce the screened numbers exactly.

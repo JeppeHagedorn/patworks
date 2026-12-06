@@ -414,5 +414,34 @@
       {"name": "MaxRatio", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "RMSECVTolerance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]}
     ]
+  },
+  "patworks.plot.pipeline": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "data", "kind": "optional"},
+      {"name": "Thumbnails", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "ColorBy", "kind": "namevalue"},
+      {"name": "Summary", "kind": "namevalue", "type": [["choices={'spectra','mean'}"]]},
+      {"name": "MaxSpectra", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Orientation", "kind": "namevalue", "type": [["choices={'auto','horizontal','vertical'}"]]},
+      {"name": "Predictions", "kind": "namevalue"},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Parent", "kind": "namevalue"},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"]]}
+    ]
+  },
+  "patworks.plot.searchPath": {
+    "inputs": [
+      {"name": "result", "kind": "required", "type": ["struct"]},
+      {"name": "TopK", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Chosen", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MaxNodes", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "Units", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Parent", "kind": "namevalue"},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"]]}
+    ]
   }
 }

@@ -68,6 +68,18 @@ function also takes `Title`, `Subtitle`, `Parent` and `Visible`.
 | Is the model better than chance? | `permutation(result)` | `Alpha`, `StatisticLabel`, `NumBins` |
 | Is model B really better than model A on the same samples? | `comparison(result)` | `View="errors"`/`"groups"`, `Level`, `Units` |
 
+### How the model was built
+
+| Question | Call | Main options |
+| --- | --- | --- |
+| What does each step of the fitted pipeline do, and with how many variables? | `pipeline(model, d)` | `ColorBy="response"`, `Summary="mean"`, `MaxSpectra`, `Orientation`, `Predictions` (RMSECV), `Thumbnails` |
+| Which choices of a search (screenPLS, gridSearch, plsPathSearch) led to the chosen recipe? | `searchPath(result)` | `TopK`, `Chosen`, `MaxNodes`, `Units` |
+
+`pipeline` draws one box per fitted step (nested pipelines inline, under a
+bracket), arrows with the number of variables passed on and, under each box,
+the spectra of `d` at that stage; `summary(model)` gives the same steps as a
+table (name, non-default settings, variables in and out, what was learned).
+
 ### Uncertainty
 
 | Question | Call | Main options |

@@ -45,7 +45,7 @@ function result = demoPlotGallery(options)
     demoSupport.observe(options.PauseBetweenSteps,plots{end-1}.Figure);
 
     demoSupport.reviewStep(options.PauseBetweenSteps,3,"Choose the number of latent variables", ...
-        "RMSEC and RMSECV against the number of PLS components, then the effect of the first preprocessing step.");
+        "RMSEC and RMSECV against the number of PLS components, the effect of the first preprocessing step, how the model was built and how the search chose it.");
     % @demo 3
     recipe = @(~) patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.MeanCenter()});
     search = patworks.modelSelection.plsPathSearch(recipe, struct('Name', "SNV + MC"), 1:8, ...
@@ -55,8 +55,10 @@ function result = demoPlotGallery(options)
     model = fit(patworks.Pipeline([prep.Steps, ...
         {patworks.regression.PLS(NumComponents=search.BestNumComponents, Scale=false)}]), cal);
     plots{end+1} = patworks.plot.preprocessing(model, cal, Steps=1, ColorBy=response, Visible=show);
+    plots{end+1} = patworks.plot.pipeline(model, cal, ColorBy=response, Visible=show);
+    plots{end+1} = patworks.plot.searchPath(search, Units=cal.ResponseUnits(1), Visible=show);
     % @end
-    demoSupport.observe(options.PauseBetweenSteps,plots{end-1}.Figure);
+    demoSupport.observe(options.PauseBetweenSteps,plots{end-3}.Figure);
 
     demoSupport.reviewStep(options.PauseBetweenSteps,4,"Read the regression model", ...
         "Predictions against reference, residuals, agreement with the reference method, the regression vector, VIP and the inner relation of LV1.");
