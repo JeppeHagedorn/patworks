@@ -204,6 +204,26 @@
       ],
       "Objective": "Screen combinatorial preprocessing and wavelength grids with fold-isolated prefixes, compare filter-vs-cut stage order, read the RMSECV/RMSEC Pareto ratio cloud, and verify standalone reconstruction parity.",
       "File": "examples/learn/beerPipelineScreening.m"
+    },
+    {
+      "Number": 16,
+      "Name": "beerExplainingPredictions",
+      "Title": "Compare Shapley values, ALE, VIP and the regression vector",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "PLSDemos": [],
+      "Objective": "Explain one PLS calibration four ways over 20 spectral windows, verify Shapley accounting and its linear closed form, and see why the rankings differ (collinearity, interventional vs model-internal views, scatter).",
+      "File": "examples/learn/beerExplainingPredictions.m"
+    },
+    {
+      "Number": 17,
+      "Name": "exploringWithEmbeddings",
+      "Title": "Explore neighbourhoods with UMAP and t-SNE, and know their limits",
+      "Track": "Exploration",
+      "Dataset": "corn, iris",
+      "PLSDemos": [],
+      "Objective": "Contrast PCA scores with UMAP and t-SNE maps, score maps by neighbourhood purity, sweep perplexity, and show that cluster distances, sizes and seeds are not meaningful and that t-SNE is transductive.",
+      "File": "examples/learn/exploringWithEmbeddings.m"
     }
   ]
 }

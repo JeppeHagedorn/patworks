@@ -1,6 +1,6 @@
 # Learn PATworks
 
-Eighteen short lessons, each a plain-text Live Script (`<name>.m`) for MATLAB
+Twenty short lessons, each a plain-text Live Script (`<name>.m`) for MATLAB
 R2026b. Open one in the Live Editor for formatted text and inline figures, or
 run it as an ordinary script; there is nothing to build. Every section asks
 one question a chemometrician would ask, answers it with one or two calls and
@@ -44,6 +44,8 @@ open exploreDatasets
 | [Corn deployment monitoring](cornDeploymentMonitoring.m) | Is the model still on familiar ground? |
 | [Fluorescence landscapes](fluorescenceMultiwayModels.m) | PARAFAC, Tucker and unfolded PCA on excitation–emission data. |
 | [Experimental design](experimentalDesignPlanning.m) | Plan the runs before you fit the response surface. |
+| [Beer explaining predictions](beerExplainingPredictions.m) | Do Shapley values, ALE, VIP and the regression vector tell the same story? |
+| [Exploring with embeddings](exploringWithEmbeddings.m) | What do UMAP and t-SNE show that PCA does not, and what must not be read from them? |
 
 Start with the dataset tour and beer preprocessing and calibration; the other
 lessons stand on their own.
