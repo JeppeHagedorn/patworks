@@ -2,15 +2,16 @@ function h = confusion(model, data, options)
     %confusion - Plot the confusion matrix of a classifier
     %   H = patworks.plot.confusion(MODEL,D) answers "which classes does the
     %   classifier confuse?". MODEL is a fitted PLSDA, SIMCA or SVMDA (or a
-    %   pipeline ending in one); D is SpectralData whose Samples.Class holds
-    %   the true classes. Rows are true classes, columns predicted classes;
+    %   pipeline ending in one); D is SpectralData whose class column
+    %   (D.classLabels(): Samples.Class, or the column named by ClassColumn)
+    %   holds the true classes. Rows are true classes, columns predicted classes;
     %   each cell shows the count and the row percentage (the share of that
     %   true class), coloured by row percentage on viridis. Samples that a
     %   strict SIMCA model assigns to no class appear in a "Not assigned"
     %   column.
     %
     %   Options:
-    %       Truth   - true labels (one per sample) instead of D.Samples.Class
+    %       Truth   - true labels (one per sample) instead of D's class labels
     %       Classes - class order (default the model's classes)
     %       Title, Subtitle, Parent, Visible
     %
@@ -20,7 +21,7 @@ function h = confusion(model, data, options)
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
-    %       model = fit(patworks.classification.PLSDA(NumComponents=3), d.X, d.Samples.Class);
+    %       model = fit(patworks.classification.PLSDA(NumComponents=3), d);
     %       patworks.plot.confusion(model, d);
     %
     %   See also patworks.metrics.confusionMatrix, patworks.plot.classScores
@@ -35,8 +36,10 @@ function h = confusion(model, data, options)
         options.Visible (1,1) string = "on"
     end
     d = patworks.plot.internal.asData(data);
-    truth = trueLabels(d, options.Truth);
-    [estimator, Xp, modelText] = patworks.plot.internal.cClassifierInput(model, d);
+    [estimator, Xp, modelText, truth] = patworks.plot.internal.cClassifierInput(model, d, options.Truth);
+    if isempty(truth)
+        error('patworks:plot:NoClass', 'Supply Truth= or SpectralData with class labels (a Samples.Class column or ClassColumn).');
+    end
     predicted = estimator.predict(Xp);
     predicted = reshape(string(predicted), [], 1);
     notAssigned = ismissing(predicted) | predicted == "";
@@ -109,16 +112,3 @@ function h = confusion(model, data, options)
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
 end
 
-function truth = trueLabels(d, supplied)
-    if ~isempty(supplied)
-        truth = supplied;
-    elseif ismember('Class', d.Samples.Properties.VariableNames)
-        truth = d.Samples.Class;
-    else
-        error('patworks:plot:NoClass', 'Supply Truth= or a Samples.Class column in D.');
-    end
-    truth = reshape(string(truth), [], 1);
-    if numel(truth) ~= d.NumSamples
-        error('patworks:plot:NoClass', 'Truth needs one label per sample (%d).', d.NumSamples);
-    end
-end

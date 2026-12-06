@@ -1,7 +1,8 @@
 classdef SVMDA
     %SVMDA - Classify samples with support vector machines (linear or Gaussian)
     %   OBJ = patworks.classification.SVMDA(Kernel="rbf") creates an unfitted
-    %   classifier; FITTED = fit(OBJ,X,LABELS) trains one support vector
+    %   classifier; FITTED = fit(OBJ,X,LABELS) (or fit(OBJ,D) for SpectralData
+    %   D with a class column) trains one support vector
     %   machine (C-SVM, SMO solver, Platt 1998) for every pair of classes,
     %   and [LABELS,SCORES] = predict(FITTED,XNEW) returns the class with
     %   most pairwise votes. Use it when class boundaries are not linear in
@@ -37,7 +38,9 @@ classdef SVMDA
     %   Methods: [LABELS,SCORES] = predict(FITTED,X); decisionFunction (the
     %   SCORES); diagnostics (Votes, PairwiseMargins); score(X,LABELS,
     %   SampleWeights=W) (accuracy). Methods take SpectralData or a matrix;
-    %   fit accepts Metadata=M and ignores it.
+    %   fit accepts Metadata=M and ignores it. With SpectralData D and no
+    %   LABELS, fit and score take the labels from D.classLabels()
+    %   (Samples.Class or ClassColumn), never from D.Y.
     %
     %   Notes:
     %       SCORES are votes plus a tie-break from the margins, not
@@ -53,7 +56,7 @@ classdef SVMDA
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
-    %       model = fit(patworks.classification.SVMDA(Kernel="rbf"), d.X, d.Samples.Class);
+    %       model = fit(patworks.classification.SVMDA(Kernel="rbf"), d);  % labels: d.Samples.Class
     %       patworks.plot.confusion(model, d);
     %
     %   See also patworks.classification.PLSDA, patworks.classification.SIMCA,
@@ -133,6 +136,7 @@ classdef SVMDA
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y] = patworks.internal.unwrapData(X, y);
             mustBeFinite(X);
             X = double(patworks.internal.matrix(X));
@@ -302,6 +306,7 @@ classdef SVMDA
                 y = []
                 options.SampleWeights = []
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y] = patworks.internal.unwrapData(X, y);
             if isempty(y)
                 error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');

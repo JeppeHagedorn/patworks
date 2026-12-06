@@ -1,7 +1,8 @@
 classdef SIMCA
     %SIMCA - Accept or reject membership of each class with one PCA per class
     %   OBJ = patworks.classification.SIMCA(NumComponents=A) creates an
-    %   unfitted classifier; FITTED = fit(OBJ,X,LABELS) fits a separate PCA
+    %   unfitted classifier; FITTED = fit(OBJ,X,LABELS) (or fit(OBJ,D) for
+    %   SpectralData D with a class column) fits a separate PCA
     %   to each class with limits on its Q residual and Hotelling T²
     %   (soft independent modelling of class analogy, Wold and Sjostrom
     %   1977). predict(FITTED,XNEW) accepts a sample into every class whose
@@ -36,7 +37,9 @@ classdef SIMCA
     %       score(FITTED,X,LABELS,SampleWeights=W) - accuracy; a rejected
     %                     sample counts as wrong
     %   Methods take SpectralData or a matrix; fit accepts Metadata=M and
-    %   ignores it.
+    %   ignores it. With SpectralData D and no LABELS, fit and score take the
+    %   labels from D.classLabels() (Samples.Class or ClassColumn), never from
+    %   D.Y (patworks:classification:NoClassLabels when there is none).
     %
     %   Notes:
     %       With the strict rule a sample can be assigned to no class: it
@@ -48,8 +51,8 @@ classdef SIMCA
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
-    %       model = fit(patworks.classification.SIMCA(NumComponents=2), d.X, d.Samples.Class);
-    %       labels = predict(model, d.X);
+    %       model = fit(patworks.classification.SIMCA(NumComponents=2), d);  % labels: d.Samples.Class
+    %       labels = predict(model, d);
     %       fprintf("%d of %d samples not assigned\n", nnz(labels == ""), numel(labels));
     %       patworks.plot.classScores(model, d, Classes=["versicolor" "virginica"]);
     %
@@ -103,6 +106,7 @@ classdef SIMCA
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y] = patworks.internal.unwrapData(X, y);
             mustBeFinite(X);
             X = patworks.internal.matrix(X);
@@ -218,6 +222,7 @@ classdef SIMCA
                 y = []
                 options.SampleWeights = []
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y] = patworks.internal.unwrapData(X, y);
             if isempty(y)
                 error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');

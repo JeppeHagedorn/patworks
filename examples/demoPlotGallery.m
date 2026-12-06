@@ -98,8 +98,7 @@ function result = demoPlotGallery(options)
     iris = patworks.datasets.load("iris");
     irisTrain = iris.rows(1:2:iris.NumSamples);
     irisTest = iris.rows(2:2:iris.NumSamples);
-    classifier = fit(patworks.classification.PLSDA(NumComponents=3), irisTrain.X, ...
-        string(irisTrain.Samples.Class));
+    classifier = fit(patworks.classification.PLSDA(NumComponents=3), irisTrain);  % labels: Samples.Class
     plots{end+1} = patworks.plot.confusion(classifier, irisTest, Visible=show);
     plots{end+1} = patworks.plot.classScores(classifier, irisTest, ...
         Classes=["versicolor" "virginica"], Visible=show);

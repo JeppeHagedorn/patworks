@@ -4,7 +4,7 @@ function [report, files] = classification(model, cal, test, options)
     %   patworks.report.Report for a fitted PLSDA, SIMCA or SVMDA (or a
     %   Pipeline ending in one) with its calibration SpectralData CAL and an
     %   optional test SpectralData TEST ([] for none). True classes are read
-    %   from Samples.Class (see ClassColumn). The model is never refitted.
+    %   from CAL's class column (see ClassColumn). The model is never refitted.
     %   Use patworks.report.calibration for regression models.
     %
     %   [R,FILES] = patworks.report.classification(...,OutputFile="cls.html")
@@ -23,7 +23,8 @@ function [report, files] = classification(model, cal, test, options)
     %   Options:
     %       CrossValidation - crossValidate result of the classifier; its
     %                         OutOfFoldPredictions give the CV confusion matrix
-    %       ClassColumn     - Samples column with the true classes (default "Class")
+    %       ClassColumn     - Samples column with the true classes (default "":
+    %                         CAL.ClassColumn if set, else "Class")
     %       Title           - report title (default "Classification report")
     %       Author          - author line (default none)
     %       Notes           - free text added to the summary (markdown-light)
@@ -44,7 +45,7 @@ function [report, files] = classification(model, cal, test, options)
     %       d = patworks.datasets.load("iris");
     %       cal = d.rows(1:2:150);
     %       test = d.rows(2:2:150);
-    %       model = fit(patworks.classification.PLSDA(NumComponents=3), cal.X, cal.Samples.Class);
+    %       model = fit(patworks.classification.PLSDA(NumComponents=3), cal);
     %       [r, files] = patworks.report.classification(model, cal, test, ...
     %           OutputFile=fullfile(tempname, "iris.html"));
     %       disp(files.HTMLFile)
@@ -56,7 +57,7 @@ function [report, files] = classification(model, cal, test, options)
         cal (1,1) patworks.SpectralData
         test = []
         options.CrossValidation = []
-        options.ClassColumn (1,1) string = "Class"
+        options.ClassColumn (1,1) string = ""
         options.Title (1,1) string = "Classification report"
         options.Author (1,1) string = ""
         options.Notes string = strings(0, 1)
@@ -96,6 +97,12 @@ function [report, files] = classification(model, cal, test, options)
         error('patworks:report:Data', 'TEST must be a patworks.SpectralData or [].');
     end
     column = options.ClassColumn;
+    if column == ""
+        column = cal.ClassColumn;
+    end
+    if column == ""
+        column = "Class";
+    end
     calTruth = trueClasses(cal, column, "CAL");
     keep = options.KeepFigures;
     include = @(name) any(options.Sections == name);

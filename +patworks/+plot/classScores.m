@@ -15,12 +15,13 @@ function h = classScores(model, data, options)
     %   score space, to the two class centroids that PLSDA classifies by; the
     %   grey dotted 1:1 line is the boundary between the two classes.
     %
-    %   Points are coloured by the true class (D.Samples.Class) when known.
+    %   Points are coloured by the true class (D.classLabels(): Samples.Class
+    %   or the ClassColumn) when known.
     %   MODEL may be a pipeline ending in SIMCA or PLSDA.
     %
     %   Options:
     %       Classes - the two classes to compare (default the first two)
-    %       Truth   - true labels instead of D.Samples.Class ([] to skip)
+    %       Truth   - true labels instead of D's class labels
     %       Scale   - "auto" (default: log axes when distances exceed 20),
     %                 "linear" or "log"
     %       Title, Subtitle, Parent, Visible
@@ -31,7 +32,7 @@ function h = classScores(model, data, options)
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
-    %       model = fit(patworks.classification.SIMCA(NumComponents=2), d.X, d.Samples.Class);
+    %       model = fit(patworks.classification.SIMCA(NumComponents=2), d);
     %       patworks.plot.classScores(model, d, Classes=["versicolor" "virginica"]);
     %
     %   See also patworks.classification.SIMCA, patworks.classification.PLSDA,
@@ -48,7 +49,7 @@ function h = classScores(model, data, options)
         options.Visible (1,1) string = "on"
     end
     d = patworks.plot.internal.asData(data);
-    [estimator, Xp, modelText] = patworks.plot.internal.cClassifierInput(model, d);
+    [estimator, Xp, modelText, truth] = patworks.plot.internal.cClassifierInput(model, d, options.Truth);
     classes = reshape(string(estimator.Classes), 1, []);
     if isempty(options.Classes)
         if numel(classes) < 2
@@ -67,17 +68,9 @@ function h = classScores(model, data, options)
     end
     names = classes(pair);
 
-    truth = strings(d.NumSamples, 1);
-    hasTruth = false;
-    if ~isempty(options.Truth)
-        truth = reshape(string(options.Truth), [], 1);
-        hasTruth = true;
-    elseif ismember('Class', d.Samples.Properties.VariableNames)
-        truth = reshape(string(d.Samples.Class), [], 1);
-        hasTruth = true;
-    end
-    if numel(truth) ~= d.NumSamples
-        error('patworks:plot:NoClass', 'Truth needs one label per sample (%d).', d.NumSamples);
+    hasTruth = ~isempty(truth);
+    if ~hasTruth
+        truth = strings(d.NumSamples, 1);
     end
 
     if isa(estimator, 'patworks.classification.SIMCA')

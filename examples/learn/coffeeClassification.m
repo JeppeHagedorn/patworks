@@ -46,15 +46,13 @@ patworks.plot.cvCurve(search);
 fprintf("Chosen: %d LVs, cross-validated balanced accuracy %.2f\n", search.BestNumComponents, search.BestScore);
 %%
 %[text] ## 5. Fit the final model
-%[text] Refit the same pipeline on all 48 training spectra with the chosen number of LVs. Its latent-variable scores show how the classes separate in the space where PLS-DA makes its decision; colours are the true origins.
+%[text] Refit the same pipeline on all 48 training spectra with the chosen number of LVs. The pipeline ends in a classifier, so `fit` takes the labels from the `Class` column of the training set. Its latent-variable scores show how the classes separate in the space where PLS-DA makes its decision; colours are the true origins.
 model = fit(patworks.Pipeline([prep.Steps, ...
-    {patworks.classification.PLSDA(NumComponents=search.BestNumComponents, Scale=false)}]), ...
-    trainSet, trainSet.Samples.Class);
+    {patworks.classification.PLSDA(NumComponents=search.BestNumComponents, Scale=false)}]), trainSet);
 % A score plot needs two latent variables; if one LV was chosen, show a 2-LV view of the same pipeline.
 scoreModel = model;
 if search.BestNumComponents < 2
-    scoreModel = fit(patworks.Pipeline([prep.Steps, {patworks.classification.PLSDA(NumComponents=2, Scale=false)}]), ...
-        trainSet, trainSet.Samples.Class);
+    scoreModel = fit(patworks.Pipeline([prep.Steps, {patworks.classification.PLSDA(NumComponents=2, Scale=false)}]), trainSet);
 end
 patworks.plot.scores(scoreModel, trainSet, ColorBy="Class", Ellipse=false, Title="PLS-DA scores of the training set");
 %%

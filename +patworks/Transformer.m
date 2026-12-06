@@ -55,8 +55,9 @@ classdef (Abstract) Transformer
             %   Ordinary preprocessing steps ignore these extra inputs.
             %
             %   FITTED = FIT(OBJ,D) accepts a patworks.SpectralData D; its
-            %   responses are used when Y is omitted and its axis is passed
-            %   as metadata.
+            %   responses are used when Y is omitted (its class labels for
+            %   classifiers and pipelines ending in one) and its axis is
+            %   passed as metadata.
             %
             %   See also transform, fitTransform, patworks.SpectralData
             arguments
@@ -65,6 +66,7 @@ classdef (Abstract) Transformer
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             X = patworks.internal.matrix(X);
             obj.IsFitted = false;

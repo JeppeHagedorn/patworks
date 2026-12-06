@@ -12,27 +12,9 @@ function scoring = resolveScoring(scoring, estimator, y)
     if ~isText || ~strcmpi(scoring, 'auto')
         return
     end
-    if isClassifier(estimator) || ~isnumeric(y)
+    if patworks.internal.isClassifier(estimator) || ~isnumeric(y)
         scoring = "accuracy";
     else
         scoring = "rmse";
-    end
-end
-
-function tf = isClassifier(model)
-    tf = false;
-    for depth = 1:16
-        if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
-            model = model.Steps{end};
-        elseif isa(model, 'patworks.compose.MatlabEstimator')
-            tf = string(model.Task) == "classification";
-            return
-        elseif isobject(model) && isscalar(model) && isprop(model, 'BaseModel') && ...
-                isobject(model.BaseModel)
-            model = model.BaseModel;
-        else
-            tf = isobject(model) && isprop(model, 'Classes');
-            return
-        end
     end
 end

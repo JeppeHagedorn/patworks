@@ -100,6 +100,7 @@ classdef MatlabEstimator
                 options.Metadata (1,1) ...
                     {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y] = patworks.internal.unwrapData(X, y);
             mustBeFinite(X);
             requireToolbox();
@@ -208,6 +209,7 @@ classdef MatlabEstimator
                 options.Metadata (1,1) ...
                     {mustBeA(options.Metadata,'struct')} = struct()
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             mustBeFinite(X);
             if isempty(y)

@@ -1,7 +1,8 @@
 classdef PLSDA < patworks.regression.PLS
     %PLSDA - Assign each sample to the nearest class in PLS score space (PLS-DA)
     %   OBJ = patworks.classification.PLSDA(NumComponents=A) creates an
-    %   unfitted classifier; FITTED = fit(OBJ,X,LABELS) codes the classes as
+    %   unfitted classifier; FITTED = fit(OBJ,X,LABELS) (or fit(OBJ,D) for
+    %   SpectralData D with a class column) codes the classes as
     %   0/1 indicator responses, fits PLS to them and stores each class's
     %   mean score (centroid); predict(FITTED,XNEW) returns the class whose
     %   centroid is nearest. Use it to discriminate between known classes,
@@ -35,8 +36,10 @@ classdef PLSDA < patworks.regression.PLS
     %   Methods take SpectralData or a matrix; Metadata=M is passed through.
     %
     %   Notes:
-    %       Pass the labels explicitly (e.g. D.Samples.Class): fit(OBJ,D)
-    %       would use the numeric responses D.Y as labels.
+    %       With SpectralData D and no LABELS, fit and score take the labels
+    %       from D's class column (D.classLabels(): Samples.Class, or the
+    %       column named by ClassColumn), never from the numeric responses D.Y;
+    %       without one they raise patworks:classification:NoClassLabels.
     %       Scale defaults to false (mean centring only), as for PLS; pass
     %       Scale=true for variables in different units (the default up to
     %       0.18).
@@ -44,7 +47,8 @@ classdef PLSDA < patworks.regression.PLS
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
-    %       model = fit(patworks.classification.PLSDA(NumComponents=3), d.X, d.Samples.Class);
+    %       model = fit(patworks.classification.PLSDA(NumComponents=3), d);  % labels: d.Samples.Class
+    %       fprintf("Accuracy %.3f\n", score(model, d));
     %       patworks.plot.confusion(model, d);
     %
     %   See also patworks.classification.SIMCA, patworks.classification.SVMDA,
@@ -91,6 +95,7 @@ classdef PLSDA < patworks.regression.PLS
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
             mustBeFinite(X);
             obj = obj.fit(X, y, Metadata=metadata);
@@ -174,6 +179,7 @@ classdef PLSDA < patworks.regression.PLS
                 y = []
                 options.SampleWeights = []
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y] = patworks.internal.unwrapData(X, y);
             mustBeFinite(X);
             if isempty(y)

@@ -55,7 +55,7 @@ classdef SpectralDataEstimatorsTest < matlab.unittest.TestCase
             pcr = patworks.regression.PCR(NumComponents=2).fit(d);
             testCase.verifyError(@() pcr.score(bare), 'patworks:MissingResponses');
             plsda = patworks.classification.PLSDA(NumComponents=2).fit(classData());
-            testCase.verifyError(@() plsda.score(bare), 'patworks:MissingResponses');
+            testCase.verifyError(@() plsda.score(bare), 'patworks:classification:NoClassLabels');
         end
 
         function imputedSpectraKeepTheirAxis(testCase)
@@ -204,7 +204,7 @@ function [actual, expected] = runCase(name)
             actual = {a.predict(d), a.predictResiduals(d)};
             expected = {b.predict(X, y), b.predictResiduals(X, y)};
         case "PLSDA"
-            d = classData(); X = d.X; labels = d.Y;
+            d = classData(); X = d.X; labels = d.classLabels();
             template = patworks.classification.PLSDA(NumComponents=2);
             a = template.fit(d); b = template.fit(X, labels);
             actual = {a.predict(d), a.predictProba(d), a.decisionFunction(d), a.score(d), ...
@@ -212,13 +212,13 @@ function [actual, expected] = runCase(name)
             expected = {b.predict(X), b.predictProba(X), b.decisionFunction(X), b.score(X, labels), ...
                 b.transform(X), template.fitTransform(X, labels), b.predictClassPath(X)};
         case "SVMDA"
-            d = classData(); X = d.X; labels = d.Y;
+            d = classData(); X = d.X; labels = d.classLabels();
             template = patworks.classification.SVMDA(NJobs=1);
             a = template.fit(d); b = template.fit(X, labels);
             actual = {a.predict(d), a.decisionFunction(d), a.score(d), a.diagnostics(d).Scores};
             expected = {b.predict(X), b.decisionFunction(X), b.score(X, labels), b.diagnostics(X).Scores};
         case "SIMCA"
-            d = classData(); X = d.X; labels = d.Y;
+            d = classData(); X = d.X; labels = d.classLabels();
             template = patworks.classification.SIMCA(NumComponents=2, ...
                 PredictionRule="mostprobable", NJobs=1);
             a = template.fit(d); b = template.fit(X, labels);
@@ -331,7 +331,8 @@ function d = classData()
     base = regressionData();
     labels = [ones(10, 1); 2 * ones(10, 1)];
     X = base.X + 0.8 * (labels == 2) * linspace(0, 1, base.NumVariables);
-    d = patworks.SpectralData(X, Axis=base.Axis, AxisUnits=base.AxisUnits, Y=labels);
+    d = patworks.SpectralData(X, Axis=base.Axis, AxisUnits=base.AxisUnits, ...
+        Samples=table(labels, 'VariableNames', {'Class'}), ClassColumn="Class");   % numeric labels: named explicitly
 end
 
 function d = missingData()

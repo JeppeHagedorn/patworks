@@ -22,7 +22,9 @@ classdef Pipeline < patworks.Transformer
     %       patworks.Pipeline.fromFittedSteps(STEPS) - assemble already fitted
     %                                 steps without refitting
     %   Each method accepts Metadata=M (a struct, e.g. XAxis or SampleIDs),
-    %   which is passed on to the steps.
+    %   which is passed on to the steps. With SpectralData and no Y, the
+    %   responses come from the data: its class labels (classLabels) when the
+    %   final model is a classifier, otherwise its responses D.Y.
     %
     %   Properties:
     %       Steps          - cell array of steps (fitted after fit)
@@ -79,6 +81,7 @@ classdef Pipeline < patworks.Transformer
             if ~ismethod(obj.Steps{end}, 'fitTransform')
                 error('patworks:NoTransform', 'The final step does not support fitTransform.');
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadata, source] = patworks.internal.unwrapData(X, y, options.Metadata);
             Y = patworks.internal.matrix(X);
             obj.IsFitted = false;
@@ -137,7 +140,11 @@ classdef Pipeline < patworks.Transformer
             if ~ismethod(finalStep, 'predict') && ~ismethod(finalStep, 'diagnostics')
                 error('patworks:NoPredictor', 'The final pipeline step must implement predict or diagnostics.');
             end
+            explicitResponses = ~isempty(y);
             [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata);
+            if ~explicitResponses && patworks.internal.isClassifier(finalStep)
+                y = [];   % numeric responses are not class labels (as for the classifiers)
+            end
             [Xt, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
             metaArgs = {};
             if ~isempty(fieldnames(metadata))
@@ -180,6 +187,7 @@ classdef Pipeline < patworks.Transformer
             if ~ismethod(obj.Steps{end}, 'score')
                 error('patworks:NoScore', 'The final step does not implement score.');
             end
+            y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata);
             if isempty(y)
                 error('patworks:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
