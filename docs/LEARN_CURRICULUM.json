@@ -2,13 +2,13 @@
   "SchemaVersion": 1,
   "Created": "2026-11-14",
   "MinimumMATLABRelease": "R2026b",
-  "NewSheetCount": 17,
+  "NewSheetCount": 19,
   "ExistingSheets": [
     "exploreDatasets",
     "glucoseMonitoring",
     "coffeeClassification"
   ],
-  "DataPolicy": "Credited public study datasets are bundled as numeric arrays. Live scripts have readable source companions; the seventeen extended sheets ship without saved execution output.",
+  "DataPolicy": "Credited public study datasets are bundled as numeric arrays. Every lesson is a plain-text Live Script shipped without saved execution output.",
   "Sheets": [
     {
       "Number": 1,
@@ -224,6 +224,30 @@
       "PLSDemos": [],
       "Objective": "Contrast PCA scores with UMAP and t-SNE maps, score maps by neighbourhood purity, sweep perplexity, and show that cluster distances, sizes and seeds are not meaningful and that t-SNE is transductive.",
       "File": "examples/learn/exploringWithEmbeddings.m"
+    },
+    {
+      "Number": 18,
+      "Name": "tabletsCalibrationTransfer",
+      "Title": "Choose a calibration-transfer method and the number of standards",
+      "Track": "Tablets",
+      "Dataset": "tablets",
+      "PLSDemos": [
+        "dems/caltransferdemo.m"
+      ],
+      "Objective": "Fit the instrument-1 API model without the transfer standards, compare DS, PDS, double-window PDS, PDS without background, SST and CCA maps with the TOP and EPO projections on 460 instrument-2 test tablets (RMSEP, bias, slope), and measure how the error depends on the number of Kennard-Stone standards.",
+      "File": "examples/learn/tabletsCalibrationTransfer.m"
+    },
+    {
+      "Number": 19,
+      "Name": "cornTransferWithoutStandards",
+      "Title": "Transfer a corn calibration without transfer standards",
+      "Track": "Corn",
+      "Dataset": "corn",
+      "PLSDemos": [
+        "dems/caltransferdemo.m"
+      ],
+      "Objective": "Move an m5 moisture model to mp5 with bias correction and DOP (mp5 spectra with reference values) and di-PLS (unlabelled mp5 spectra), contrasted with GLSW and PDS fitted on paired standards, keeping explicit which data each method may use.",
+      "File": "examples/learn/cornTransferWithoutStandards.m"
     }
   ]
 }

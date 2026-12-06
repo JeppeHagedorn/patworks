@@ -38,8 +38,10 @@ open exploreDatasets
 | [Beer pipeline screening](beerPipelineScreening.m) | Screening preprocessing pipelines without leakage. |
 | [Glucose monitoring](glucoseMonitoring.m) | From calibration runs to monitoring new bioreactor runs. |
 | [Coffee classification](coffeeClassification.m) | Classify the origin of brewed coffee with PLS-DA. |
+| [Tablet calibration transfer](tabletsCalibrationTransfer.m) | Which transfer method moves a tablet assay to a second instrument, and how many standards does it need? |
 | [Corn calibration transfer](cornCalibrationTransfer.m) | Moving a moisture model from one instrument to another (DS, PDS). |
 | [Corn GLSW filtering](cornGLSWFiltering.m) | Make a calibration blind to instrument differences. |
+| [Corn transfer without standards](cornTransferWithoutStandards.m) | What can be done when no sample was measured on both instruments (DOP, di-PLS)? |
 | [Corn multiblock fusion](cornMultiblockFusion.m) | Do three instruments predict better than one? |
 | [Corn deployment monitoring](cornDeploymentMonitoring.m) | Is the model still on familiar ground? |
 | [Fluorescence landscapes](fluorescenceMultiwayModels.m) | PARAFAC, Tucker and unfolded PCA on excitation–emission data. |

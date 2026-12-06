@@ -23,7 +23,7 @@ function report = verifyAddonLifecycle(previousPackage,currentPackage,options)
     %   The same archive may be supplied twice for this preflight.
     %
     %   REPORT = verifyAddonLifecycle(...,VerifyLearn=true) also verifies
-    %   the installed eighteen-sheet curriculum and runs its native DoE
+    %   the installed Learn curriculum and runs its native DoE
     %   live sheet using the installed public paths.
     %
     %   REPORT = verifyAddonLifecycle(...,ExamplesOnPath=true) requires the
