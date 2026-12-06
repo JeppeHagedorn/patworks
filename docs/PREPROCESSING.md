@@ -114,8 +114,8 @@ Choose the direction before the divisor. Column (variable) scaling across
 samples changes how much each wavelength counts; unit variance gives small,
 noisy variables as much weight as strong bands. Row (spectrum) normalization
 removes overall intensity, which can itself be the signal. For spectra the
-usual choice is mean centering only; `PLS` autoscales by default
-(`Scale=true`), so pass `Scale=false` when the pipeline already centers.
+usual choice is mean centering only, which is what `PLS` does by default
+(`Scale=false`); pass `Scale=true` only to autoscale inside the model.
 
 ```matlab
 robust = patworks.preprocessing.VastScaler(Center="median", Scaling="mad");

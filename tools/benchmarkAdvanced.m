@@ -292,9 +292,9 @@ function object = makeEstimator(name)
     %makeEstimator - Match actual upstream constructors and numerical options
     algorithm = 1+double(endsWith(name,"alg2"));
     if startsWith(name,"pls_")
-        object = patworks.regression.PLS(NumComponents=5,Algorithm=algorithm);
+        object = patworks.regression.PLS(NumComponents=5,Algorithm=algorithm,Scale=true);
     elseif startsWith(name,"plsda_")
-        object = patworks.classification.PLSDA(NumComponents=5,Algorithm=algorithm);
+        object = patworks.classification.PLSDA(NumComponents=5,Algorithm=algorithm,Scale=true);
     elseif name == "direct_standardization"
         object = patworks.adaptation.DirectStandardization();
     elseif name == "pds_window3"

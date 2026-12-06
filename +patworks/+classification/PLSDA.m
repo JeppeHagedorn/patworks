@@ -12,7 +12,8 @@ classdef PLSDA < patworks.regression.PLS
     %   Options:
     %       NumComponents - number of LVs (2); choose by cross-validation
     %                       (patworks.modelSelection.plsdaPathSearch)
-    %       Scale         - autoscale variables (true); false centres only
+    %       Scale         - false (default) centres only; true autoscales
+    %                       every variable, as in PLS
     %       Algorithm     - 1 (default) or 2, as in PLS
     %       DType         - "double" (default) or "single"
     %       Copy          - kept for compatibility; no effect (true)
@@ -36,8 +37,9 @@ classdef PLSDA < patworks.regression.PLS
     %   Notes:
     %       Pass the labels explicitly (e.g. D.Samples.Class): fit(OBJ,D)
     %       would use the numeric responses D.Y as labels.
-    %       Scale defaults to true (autoscaling); for spectra in common units
-    %       Scale=false is usually better, as for PLS.
+    %       Scale defaults to false (mean centring only), as for PLS; pass
+    %       Scale=true for variables in different units (the default up to
+    %       0.18).
     %       Guide: docs/MODELS.md (classification).
     %
     %   Example:
@@ -58,7 +60,7 @@ classdef PLSDA < patworks.regression.PLS
         function obj = PLSDA(options)
             arguments
                 options.NumComponents (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 2
-                options.Scale (1,1) {mustBeA(options.Scale,'logical')} = true
+                options.Scale (1,1) {mustBeA(options.Scale,'logical')} = false
                 options.Algorithm (1,1) {mustBeNumeric,mustBeReal,mustBeMember(options.Algorithm,[1 2])} = 1
                 options.Copy (1,1) {mustBeA(options.Copy,'logical')} = true
                 options.DType {mustBeTextScalar,mustBeMember(options.DType,["double","single"])} = "double"

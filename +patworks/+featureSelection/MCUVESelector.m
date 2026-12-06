@@ -3,7 +3,9 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
     %   OBJ = MCUVESelector(TopK=K | Threshold=T) repeatedly subsamples
     %   training rows (or Metadata.(GroupField) physical groups) without
     %   replacement, fits PLS, and ranks nonconstant wavelengths by
-    %   |mean(slope)| / std(slope) across resamples.
+    %   |mean(slope)| / std(slope) across resamples. The PLS models are
+    %   mean-centred only (Scale=false, the default); pass Scale=true to
+    %   autoscale them (the default up to 0.18).
     %
     %   See also CARSSelector, FoldPLSSelector, SPASelector
 
@@ -11,7 +13,7 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
         TopK = []
         Threshold = 1
         NumComponents = 2
-        Scale = true
+        Scale = false
         NumResamples = 100
         SampleFraction = 0.75
         Seed = 2300
@@ -30,7 +32,7 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
                 options.TopK double {mustBeFinite, mustBeInteger, mustBePositive} = []
                 options.Threshold double {mustBeReal, mustBeFinite, mustBeNonnegative} = []
                 options.NumComponents (1,1) double {mustBeInteger, mustBePositive, mustBeFinite} = 2
-                options.Scale (1,1) {mustBeA(options.Scale, 'logical')} = true
+                options.Scale (1,1) {mustBeA(options.Scale, 'logical')} = false
                 options.NumResamples (1,1) double {mustBeInteger, mustBeFinite, mustBeGreaterThanOrEqual(options.NumResamples, 2)} = 100
                 options.SampleFraction (1,1) double {mustBeGreaterThan(options.SampleFraction, 0), mustBeLessThan(options.SampleFraction, 1)} = 0.75
                 options.Seed (1,1) double {mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300

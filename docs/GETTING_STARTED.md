@@ -83,14 +83,14 @@ object and leaves the template unchanged, so always keep the result:
 ```matlab
 template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.preprocessing.MeanCenter(), ...
-    patworks.regression.PLS(NumComponents=4, Scale=false)});
+    patworks.regression.PLS(NumComponents=4)});
 model = fit(template, cal);          % y is taken from cal.Y
 yhat  = predict(model, test);
 patworks.metrics.rmse(test.Y, yhat)
 ```
 
-`PLS` autoscales each variable by default (`Scale=true`). For spectra you
-usually want mean centering only: pass `Scale=false`, as above.
+`PLS` mean-centres only by default (`Scale=false`), the usual choice for
+spectra. Pass `Scale=true` to autoscale variables measured in different units.
 
 ## Report a cross-validated error for a fixed model
 

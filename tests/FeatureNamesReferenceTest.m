@@ -81,20 +81,20 @@ classdef FeatureNamesReferenceTest < matlab.unittest.TestCase
                     model = patworks.preprocessing.LinearBaseline();
                 case 'pds'
                     model = patworks.adaptation.PiecewiseDirectStandardization( ...
-                        WindowLength=1,NumComponents=1);
+                        WindowLength=1,NumComponents=1,Scale=true);
                 case 'pca'
                     model = patworks.decomposition.PCA(NumComponents=2);
                 case 'pls'
-                    model = patworks.regression.PLS(NumComponents=2);
+                    model = patworks.regression.PLS(NumComponents=2,Scale=true);
                 case 'plsda'
-                    model = patworks.classification.PLSDA(NumComponents=2);
+                    model = patworks.classification.PLSDA(NumComponents=2,Scale=true);
                 case 'interpolator'
                     model = patworks.adaptation.XAxisInterpolator( ...
                         CommonXAxis=[-1 0 0.5 1 2 4 5]);
                 case {'pipeline_pca','pipeline_pls'}
                     final = patworks.decomposition.PCA(NumComponents=2);
                     if strcmp(kind,'pipeline_pls')
-                        final = patworks.regression.PLS(NumComponents=2);
+                        final = patworks.regression.PLS(NumComponents=2,Scale=true);
                     end
                     model = patworks.Pipeline({ ...
                         patworks.preprocessing.IndexSelector(Features=[1 3 5]), ...

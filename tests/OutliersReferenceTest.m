@@ -105,6 +105,9 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
     methods (Static, Access = private)
         function model = makeModel(entry)
             settings = jsondecode(entry.modelOptionsJson);
+            if any(strcmp(entry.modelKind,{'pls','plsda'})) && ~isfield(settings,'Scale')
+                settings.Scale = true; % fixtures were generated with autoscaling
+            end
             optionArguments = namedargs2cell(settings);
             switch entry.modelKind
                 case 'pca'

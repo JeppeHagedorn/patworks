@@ -41,12 +41,12 @@ classdef SplitConformalRegressor
     %       80 calibration samples with the default fraction.
     %       The point model sees only 1 - CalibrationFraction of the data.
     %       Intervals have the same width for every sample.
-    %       The default ESTIMATOR is PLS() with two LVs and autoscaling.
+    %       The default ESTIMATOR is PLS() with two LVs, mean-centred (Scale=false).
     %       Guide: docs/UNCERTAINTY.md.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
-    %       pls = patworks.regression.PLS(NumComponents=5, Scale=false);
+    %       pls = patworks.regression.PLS(NumComponents=5);
     %       model = fit(patworks.regression.SplitConformalRegressor(pls, Coverage=0.9), d.role("calibration"));
     %       test = d.role("test").where("Instrument", 1);
     %       [lo, hi] = predictInterval(model, test);

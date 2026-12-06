@@ -38,7 +38,7 @@ classdef BiasCorrectedRegressor
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
-    %       pls = fit(patworks.regression.PLS(NumComponents=5, Scale=false), d.role("calibration"));
+    %       pls = fit(patworks.regression.PLS(NumComponents=5), d.role("calibration"));
     %       model = fit(patworks.regression.BiasCorrectedRegressor(pls), d.role("transfer").where("Instrument", 2));
     %       disp([model.Intercept, model.Slope])
     %       patworks.plot.predicted(model, d.role("test").where("Instrument", 2));

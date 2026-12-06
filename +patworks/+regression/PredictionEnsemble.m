@@ -37,7 +37,7 @@ classdef PredictionEnsemble
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
-    %       members = {patworks.regression.PLS(NumComponents=3, Scale=false), patworks.regression.PLS(NumComponents=5, Scale=false), patworks.regression.PCR(NumComponents=6)};
+    %       members = {patworks.regression.PLS(NumComponents=3), patworks.regression.PLS(NumComponents=5), patworks.regression.PCR(NumComponents=6)};
     %       model = fit(patworks.regression.PredictionEnsemble(members, CVWeighting=true), d.role("calibration"));
     %       disp(model.MemberWeights.')
     %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));

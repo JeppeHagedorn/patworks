@@ -17,7 +17,7 @@ in that choice.
 
 | Problem | Model | Call |
 | --- | --- | --- |
-| Predict a property from spectra (the default) | PLS | `regression.PLS(NumComponents=4, Scale=false)` |
+| Predict a property from spectra (the default) | PLS | `regression.PLS(NumComponents=4)` |
 | Same, with the largest-variance directions as regressors | PCR | `regression.PCR(NumComponents=4)` |
 | Few, well-chosen variables (fewer than samples) | MLR | `regression.MLR()` |
 | Known pure-component spectra, or known concentrations of every component | CLS | `regression.CLS(PureSpectra=S)` |
@@ -68,14 +68,15 @@ of components for each by cross-validation ([Model selection](MODEL_SELECTION.md
 PLS is the default for spectra. `regression.PLS` fits one or several
 responses with the Improved Kernel PLS algorithm (`Algorithm="ikpls1"`,
 default; `"ikpls2"` uses the variable Gram kernel, `"simpls"` de Jong's
-SIMPLS and `"dspls"` Direct-Scores PLS). **By default it autoscales both X and
-Y** (`Scale=true`, sample SDs); for spectra you usually want `Scale=false`, or
-put the scaling you mean in the pipeline. `DType="single"` computes in single
-precision.
+SIMPLS and `"dspls"` Direct-Scores PLS). By default it mean-centres X and Y
+only (`Scale=false`), the usual choice for spectra; `Scale=true` autoscales
+both blocks by their sample SDs (the default up to 0.18), for variables in
+different units. PLS-DA, MC-UVE and every model that builds a PLS internally
+follow the same default. `DType="single"` computes in single precision.
 
 ```matlab
 template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
-    patworks.regression.PLS(NumComponents=4, Scale=false)});
+    patworks.regression.PLS(NumComponents=4)});
 model = fit(template, cal);
 yHat = predict(model, test);
 ```

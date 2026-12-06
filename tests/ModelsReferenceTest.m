@@ -38,6 +38,9 @@ classdef ModelsReferenceTest < matlab.unittest.TestCase
                 'd6e26c5bd5e652722e74d242021f8b327de34599');
             testCase.verifyEqual(entry.metadata.ikplsVersion,'6.1.2');
             settings = jsondecode(entry.optionsJson);
+            if ~isfield(settings,'Scale')
+                settings.Scale = true; % fixtures were generated with autoscaling
+            end
             optionArguments = namedargs2cell(settings);
             if strcmp(entry.kind,'regression')
                 template = patworks.regression.PLS(optionArguments{:});

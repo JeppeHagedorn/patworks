@@ -10,7 +10,7 @@ classdef PLSModelTest < matlab.unittest.TestCase
             X = (1:4).';
             y = 2*X+3;
             template = patworks.regression.PLS( ...
-                NumComponents=1,Algorithm=algorithm);
+                NumComponents=1,Algorithm=algorithm,Scale=true);
 
             fitted = template.fit(X,y);
 
@@ -22,6 +22,18 @@ classdef PLSModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(fitted.XStd,sqrt(5/3),AbsTol=1e-12);
             testCase.verifyEqual(fitted.YStd,2*sqrt(5/3),AbsTol=1e-12);
             testCase.verifyFalse(template.IsFitted);
+        end
+
+        function defaultsToMeanCentringOnly(testCase)
+            X = [1 10; 2 30; 3 20; 4 60];
+            y = [1;3;2;5];
+            model = fit(patworks.regression.PLS(NumComponents=1),X,y);
+            classifier = patworks.classification.PLSDA();
+            testCase.verifyFalse(model.Scale);
+            testCase.verifyFalse(classifier.Scale);
+            testCase.verifyEqual(model.XStd,ones(1,2));
+            testCase.verifyEqual(model.YStd,1);
+            testCase.verifyEqual(model.XMean,mean(X,1),AbsTol=1e-12);
         end
 
         function fitsMultipleResponses(testCase, algorithm)

@@ -11,9 +11,9 @@ classdef PLS < patworks.Transformer
     %
     %   Options:
     %       NumComponents - number of LVs (2); choose it by cross-validation
-    %       Scale         - true (default): autoscale, i.e. centre and divide
-    %                       every variable and response by its standard
-    %                       deviation; false: centre only
+    %       Scale         - false (default): mean-centre only; true:
+    %                       autoscale, i.e. centre and divide every variable
+    %                       and response by its standard deviation
     %       Algorithm     - 1 or "ikpls1" (default), 2 or "ikpls2" (forms
     %                       X'X; faster when samples far outnumber variables),
     %                       "simpls" (de Jong 1993) or "dspls" (Andersson 2009)
@@ -44,16 +44,16 @@ classdef PLS < patworks.Transformer
     %   metadata and is otherwise ignored.
     %
     %   Notes:
-    %       Scale defaults to true (autoscaling), which gives noisy, low-signal
-    %       wavelengths the same weight as strong bands. For spectra in the same
-    %       units pass Scale=false (mean centring only), the usual choice in
-    %       NIR; keep true when variables have different units.
+    %       Scale defaults to false (mean centring only), the usual choice for
+    %       spectra in the same units; autoscaling would give noisy, low-signal
+    %       wavelengths the same weight as strong bands. Pass Scale=true when
+    %       variables have different units (the default up to 0.18).
     %       Centring is done internally; do not add a centring step before PLS.
     %       Guide: docs/MODELS.md (PLS, PCR and MLR).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
-    %       model = patworks.regression.PLS(NumComponents=4, Scale=false);
+    %       model = patworks.regression.PLS(NumComponents=4);
     %       model = fit(model, d.role("calibration"));
     %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
     %
@@ -63,7 +63,7 @@ classdef PLS < patworks.Transformer
 
     properties (SetAccess = private)
         NumComponents = 2 % Requested number of latent components
-        Scale = true % Whether to scale both centered data blocks
+        Scale = false % Whether to scale both centered data blocks
         Algorithm = 1 % Solver: 1, 2, "simpls", or "dspls"
         Copy = true % Stored compatibility option for value semantics
         DType = "double" % Arithmetic precision, double or single
@@ -98,7 +98,7 @@ classdef PLS < patworks.Transformer
             arguments
                 options.NumComponents (1,1) {mustBeNumeric,mustBeReal, ...
                     mustBeFinite,mustBeInteger,mustBePositive} = 2
-                options.Scale (1,1) {mustBeA(options.Scale,'logical')} = true
+                options.Scale (1,1) {mustBeA(options.Scale,'logical')} = false
                 options.Algorithm = 1
                 options.Copy (1,1) {mustBeA(options.Copy,'logical')} = true
                 options.DType {mustBeTextScalar, ...

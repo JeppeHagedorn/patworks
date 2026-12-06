@@ -36,8 +36,9 @@ classdef MultiBlockRegressor
     %   score(BLOCKS,Y) (R²).
     %
     %   Notes:
-    %       The default Estimator PLS() autoscales every column (Scale=true),
-    %       which undoes BlockScaling; pass PLS(Scale=false) with it.
+    %       The default Estimator PLS() centres only (Scale=false), so
+    %       BlockScaling takes effect; an Estimator with Scale=true autoscales
+    %       every column and undoes it.
     %       Guide: docs/MODELS.md (combining blocks).
     %
     %   Example:
@@ -45,7 +46,7 @@ classdef MultiBlockRegressor
     %       a = d.where("Instrument", "m5");
     %       b = d.where("Instrument", "mp6");
     %       blocks = @(r) struct('m5', struct('Data', a.X(r, :), 'SampleIDs', a.SampleID(r)), 'mp6', struct('Data', b.X(r, :), 'SampleIDs', b.SampleID(r)));
-    %       pls = patworks.regression.PLS(NumComponents=6, Scale=false);
+    %       pls = patworks.regression.PLS(NumComponents=6);
     %       model = patworks.regression.MultiBlockRegressor(Estimator=pls, BlockScaling="unit-variance");
     %       model = fit(model, blocks(1:60), a.Y(1:60, 1));
     %       fprintf("RMSEP %.3f\n", patworks.metrics.rmse(a.Y(61:80, 1), predict(model, blocks(61:80))));

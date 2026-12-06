@@ -216,6 +216,9 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
     methods (Static, Access = private)
         function [model,names] = makeModel(entry)
             settings = jsondecode(entry.modelOptionsJson);
+            if ~strcmp(entry.kind,'pca') && ~isfield(settings,'Scale')
+                settings.Scale = true; % fixtures were generated with autoscaling
+            end
             options = namedargs2cell(settings);
             if strcmp(entry.kind,'pca')
                 model = patworks.decomposition.PCA(options{:});

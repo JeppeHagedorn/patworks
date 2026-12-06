@@ -151,7 +151,7 @@ classdef PreprocessingInspectorReferenceTest < matlab.unittest.TestCase
                             NumComponents=config.NumComponents);
                     case 'PLS'
                         steps{index} = patworks.regression.PLS( ...
-                            NumComponents=config.NumComponents);
+                            NumComponents=config.NumComponents, Scale=true);
                 end
             end
             pipeline = patworks.Pipeline(steps);
