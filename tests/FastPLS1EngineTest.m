@@ -230,9 +230,8 @@ classdef FastPLS1EngineTest < matlab.unittest.TestCase
             testCase.addTeardown(@() patworks.internal.fastPLS1(before));
             scope = patworks.internal.fastPLS1("off");
             testCase.verifyFalse(patworks.internal.fastPLS1());
-            plan = patworks.regression.internal.fastPLS1Template( ...
-                patworks.regression.PLS(NumComponents=2), randn(10, 4), randn(10, 1));
-            testCase.verifyFalse(plan.Eligible);
+            testCase.verifyFalse(eligible(patworks.regression.PLS(NumComponents=2), ...
+                randn(10, 4), randn(10, 1)));
             clear scope
             testCase.verifyEqual(patworks.internal.fastPLS1(), before);
             testCase.verifyError(@() patworks.internal.fastPLS1("maybe"), 'patworks:arguments:OnOff');
@@ -244,24 +243,29 @@ classdef FastPLS1EngineTest < matlab.unittest.TestCase
             patworks.internal.fastPLS1("on");
             X = randn(12, 6);
             y = randn(12, 1);
-            check = @(template, response) patworks.regression.internal.fastPLS1Template(template, X, response);
+            check = @(template, response) eligible(template, X, response);
             pls = patworks.regression.PLS(NumComponents=2);
-            testCase.verifyTrue(check(pls, y).Eligible);
-            testCase.verifyTrue(check(patworks.regression.PLS(NumComponents=2, Scale=true), y).Eligible);
+            testCase.verifyTrue(check(pls, y));
+            testCase.verifyTrue(check(patworks.regression.PLS(NumComponents=2, Scale=true), y));
             snv = patworks.Pipeline({patworks.preprocessing.SNV(), pls});
-            plan = check(snv, y);
+            plan = patworks.regression.internal.fastPLS1Template(snv, X, y);
             testCase.verifyTrue(plan.Eligible);
             testCase.verifyNumElements(plan.Prefix, 1);
-            testCase.verifyFalse(check(patworks.Pipeline({patworks.preprocessing.MSC(), pls}), y).Eligible);
-            testCase.verifyFalse(check(patworks.Pipeline({patworks.preprocessing.StandardScaler(), pls}), y).Eligible);
-            testCase.verifyFalse(check(pls, [y, y]).Eligible);
-            testCase.verifyFalse(check(patworks.regression.PLS(NumComponents=2, DType="single"), y).Eligible);
-            testCase.verifyFalse(check(patworks.regression.PLS(NumComponents=2, Algorithm=2), y).Eligible);
-            testCase.verifyFalse(check(patworks.regression.PLS(NumComponents=2, Algorithm="simpls"), y).Eligible);
-            testCase.verifyFalse(check(patworks.classification.PLSDA(NumComponents=2), y).Eligible);
-            testCase.verifyFalse(patworks.regression.internal.fastPLS1Template(pls, single(X), y).Eligible);
+            testCase.verifyFalse(check(patworks.Pipeline({patworks.preprocessing.MSC(), pls}), y));
+            testCase.verifyFalse(check(patworks.Pipeline({patworks.preprocessing.StandardScaler(), pls}), y));
+            testCase.verifyFalse(check(pls, [y, y]));
+            testCase.verifyFalse(check(patworks.regression.PLS(NumComponents=2, DType="single"), y));
+            testCase.verifyFalse(check(patworks.regression.PLS(NumComponents=2, Algorithm=2), y));
+            testCase.verifyFalse(check(patworks.regression.PLS(NumComponents=2, Algorithm="simpls"), y));
+            testCase.verifyFalse(check(patworks.classification.PLSDA(NumComponents=2), y));
+            testCase.verifyFalse(eligible(pls, single(X), y));
         end
     end
+end
+
+function tf = eligible(template, X, y)
+    plan = patworks.regression.internal.fastPLS1Template(template, X, y);
+    tf = plan.Eligible;
 end
 
 function [X, y] = syntheticData(n, p, seed)

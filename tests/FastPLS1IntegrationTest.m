@@ -84,9 +84,9 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
             [X, y] = study("beer");
             query = X(1:5, :) + 0.01;
             template = patworks.regression.PLS(NumComponents=4, Scale=scale);
-            run = @() patworks.modelSelection.bootstrapPLS(template, X, y, NumBootstraps=50, ...
+            runCall = @() patworks.modelSelection.bootstrapPLS(template, X, y, NumBootstraps=50, ...
                 KeepBootstraps=true, QueryX=query, Seed=7, NJobs=1);
-            [fast, exact] = bothPaths(run);
+            [fast, exact] = bothPaths(runCall);
             testCase.verifyEqual(fast.ResampleIndices, exact.ResampleIndices);
             testCase.verifyEqual(fast.NumValid, exact.NumValid);
             verifyRelative(testCase, fast.RegressionCoefficients.Bootstraps, ...
@@ -126,9 +126,9 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
 
         function bootstrapScoresKeepTheExactPath(testCase)
             [X, y] = study("beer");
-            run = @() patworks.modelSelection.bootstrapPLS(3, X, y, NumBootstraps=50, ...
+            runCall = @() patworks.modelSelection.bootstrapPLS(3, X, y, NumBootstraps=50, ...
                 Quantities=["reg" "scores"], Seed=2, NJobs=1);
-            [fast, exact] = bothPaths(run);
+            [fast, exact] = bothPaths(runCall);
             testCase.verifyEqual(fast.RegressionCoefficients.Lower, exact.RegressionCoefficients.Lower);
             testCase.verifyNotEqual(fast.Execution.Bootstrap.Reason, "batched-pls1");
         end
@@ -140,9 +140,9 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
             loo = patworks.modelSelection.makeSplits(numel(y), Method="loo");
             repeated = patworks.modelSelection.makeSplits(numel(y), NumFolds=5, NumRepeats=4, Seed=9);
             for splits = {loo, repeated}
-                run = @() patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:18, X, y, ...
+                runCall = @() patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:18, X, y, ...
                     Splits=splits{1}, ModelOptions=struct('Scale', scale), NJobs=1);
-                [fast, exact] = bothPaths(run);
+                [fast, exact] = bothPaths(runCall);
                 verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
                 testCase.verifyEqual(fast.BestNumComponents, exact.BestNumComponents);
                 verifyRelative(testCase, vertcat(fast.BestCV.SplitPredictions{:}), ...
@@ -156,9 +156,9 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
             [X, y] = study("corn");
             folds = mod((0:size(X, 1) - 1).', 8) + 1;
             recipes = struct('Name', {"none", "snv", "msc"});
-            run = @() patworks.modelSelection.plsPathSearch(@recipe, recipes, 1:25, X, y, ...
+            runCall = @() patworks.modelSelection.plsPathSearch(@recipe, recipes, 1:25, X, y, ...
                 FoldIDs=folds, NJobs=1);
-            [fast, exact] = bothPaths(run);
+            [fast, exact] = bothPaths(runCall);
             verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
             testCase.verifyEqual(fast.BestIndex, exact.BestIndex);
             testCase.verifyEqual(fast.Results.Status, exact.Results.Status);
@@ -171,9 +171,9 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
             folds = mod((0:39).', 4) + 1;
             previous = warning('off', 'patworks:regression:UnstableComponents');
             testCase.addTeardown(@() warning(previous));
-            run = @() patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:6, X, y, ...
+            runCall = @() patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:6, X, y, ...
                 FoldIDs=folds, NJobs=1);
-            [fast, exact] = bothPaths(run);
+            [fast, exact] = bothPaths(runCall);
             verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
             testCase.verifyEqual(fast.BestNumComponents, exact.BestNumComponents);
         end
@@ -181,9 +181,9 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
         function intervalSearchesMatchTheExactPath(testCase, scale)
             [X, y] = study("glucose");
             folds = mod((0:size(X, 1) - 1).', 5) + 1;
-            run = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=40, Components=1:8, ...
+            runCall = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=40, Components=1:8, ...
                 FoldIDs=folds, ModelOptions=struct('Scale', scale), NJobs=1);
-            [fast, exact] = bothPaths(run);
+            [fast, exact] = bothPaths(runCall);
             verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
             testCase.verifyEqual(fast.SelectedIndices, exact.SelectedIndices);
             testCase.verifyEqual(fast.BestNumComponents, exact.BestNumComponents);
@@ -197,9 +197,9 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
         function multiIntervalSearchMatchesTheExactPath(testCase)
             [X, y] = study("beer");
             folds = mod((0:size(X, 1) - 1).', 5) + 1;
-            run = @() patworks.modelSelection.multiIntervalPLSSearch(X, y, Width=93, ...
+            runCall = @() patworks.modelSelection.multiIntervalPLSSearch(X, y, Width=93, ...
                 Components=1:5, FoldIDs=folds, Strategy="forward", MaxIntervals=3, NJobs=1);
-            [fast, exact] = bothPaths(run);
+            [fast, exact] = bothPaths(runCall);
             testCase.verifyEqual(fast.SelectedIndices, exact.SelectedIndices);
             verifyRelative(testCase, fast.BestScore, exact.BestScore, 1e-8);
         end
@@ -220,9 +220,9 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
             workflow = patworks.modelSelection.plsCVWorkflow(NumComponents=6, FoldIDs=folds, Scale=scale);
             groups = ceil((1:n).' / 2);
             blocks = ceil((1:n).' / 20);
-            run = @() patworks.modelSelection.permutationTest(workflow, X, y, NumPermutations=39, ...
+            runCall = @() patworks.modelSelection.permutationTest(workflow, X, y, NumPermutations=39, ...
                 Groups=groups, ExchangeabilityBlocks=blocks, ReturnPermutations=true, NJobs=1);
-            [fast, exact] = bothPaths(run);
+            [fast, exact] = bothPaths(runCall);
             testCase.verifyEqual(fast.Permutations, exact.Permutations);
             verifyRelative(testCase, fast.ObservedStatistic, exact.ObservedStatistic, 1e-8);
             verifyRelative(testCase, fast.NullStatistics, exact.NullStatistics, 1e-8);
@@ -246,9 +246,9 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
             for scoring = ["rmse", "r2"]
                 workflow = patworks.modelSelection.plsCVWorkflow(NumComponents=4, Splits=splits, ...
                     Scoring=scoring, Aggregation="mean-fold");
-                run = @() patworks.modelSelection.permutationTest(workflow, X, y, ...
+                runCall = @() patworks.modelSelection.permutationTest(workflow, X, y, ...
                     Permutations=orders, NJobs=1);
-                [fast, exact] = bothPaths(run);
+                [fast, exact] = bothPaths(runCall);
                 verifyRelative(testCase, fast.NullStatistics, exact.NullStatistics, 1e-8);
                 testCase.verifyEqual(fast.NullStatistics(3), fast.ObservedStatistic);
                 testCase.verifyEqual(fast.ExtremeCount, exact.ExtremeCount);
@@ -271,11 +271,11 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
     end
 end
 
-function [fast, exact] = bothPaths(run)
-    % RUN with the batched engines on, then with the exact path only.
-    fast = run();
+function [fast, exact] = bothPaths(runCall)
+    % RUNCALL with the batched engines on, then with the exact path only.
+    fast = runCall();
     scope = patworks.internal.fastPLS1("off"); %#ok<NASGU>
-    exact = run();
+    exact = runCall();
 end
 
 function verifyRelative(testCase, actual, expected, tolerance)

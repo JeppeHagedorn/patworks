@@ -529,8 +529,11 @@ function [search, state] = runPathStage(state, env, candidates, components, refi
         catch
             prototype = [];   % componentPathSearch reports invalid ModelOptions
         end
-        if ~isempty(prototype) && patworks.regression.internal.fastPLS1Template( ...
-                prototype, env.X, env.Y).Eligible
+        batchPlan = struct('Eligible', false);
+        if ~isempty(prototype)
+            batchPlan = patworks.regression.internal.fastPLS1Template(prototype, env.X, env.Y);
+        end
+        if batchPlan.Eligible
             precomputed = [];
             if isfield(pathOpts, 'PrecomputedFolds')
                 precomputed = pathOpts.PrecomputedFolds;

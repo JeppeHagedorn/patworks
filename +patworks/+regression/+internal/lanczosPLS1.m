@@ -38,7 +38,7 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
     [k, M] = size(S);
     A0 = min(A, k);
     tiny = eps;   % double precision only: callers guard the data type
-    margin = 1e4;
+    nearFactor = 1e4;
 
     ns = sqrt(sum(S.^2, 1));
     V = zeros(k, M, A0 + 1);
@@ -125,7 +125,7 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
             stable(m) = first - 1;
         end
     end
-    near = weightRatio <= margin | scoreRatio <= margin | ~aliveAll;
+    near = weightRatio <= nearFactor | scoreRatio <= nearFactor | ~aliveAll;
     doubtful = any(near, 1) | A0 < A;
 
     info = struct('Stable', stable, 'Doubtful', doubtful);

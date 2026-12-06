@@ -204,12 +204,12 @@ classdef FoldGram
             [B, b0, info] = obj.core(J, A, scale, [], false);
         end
 
-        function [press, info] = press(obj, J, A, scale, comps)
+        function [value, info] = press(obj, J, A, scale, comps)
             %press - Held-out sum of squared errors per fold, response and component
             if nargin < 5 || isempty(comps)
                 comps = 1:A;
             end
-            [~, ~, info, press] = obj.core(J, A, scale, comps, true);
+            [~, ~, info, value] = obj.core(J, A, scale, comps, true);
         end
     end
 
@@ -263,8 +263,8 @@ classdef FoldGram
                     for index = 1:nc
                         b = Bs(:, :, :, comps(index));
                         lin = reshape(sum(Sh3 .* b, 1), mc, F);
-                        quad = reshape(sum(b .* pagemtimes(GhJ, b), 1), mc, F);
-                        pressOut(:, ms, index) = (yy - 2 * lin + quad).';
+                        quadratic = reshape(sum(b .* pagemtimes(GhJ, b), 1), mc, F);
+                        pressOut(:, ms, index) = (yy - 2 * lin + quadratic).';
                     end
                 else
                     B(:, ms, :, :) = Bs;

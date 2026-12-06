@@ -419,7 +419,8 @@ function plan = batchedPermutationPlan(workflow, X, y, n)
         X = X.X;
     end
     pls = patworks.regression.PLS(NumComponents=spec.NumComponents, Scale=spec.Scale);
-    if ~patworks.regression.internal.fastPLS1Template(pls, X, y).Eligible
+    batchPlan = patworks.regression.internal.fastPLS1Template(pls, X, y);
+    if ~batchPlan.Eligible
         return
     end
     try

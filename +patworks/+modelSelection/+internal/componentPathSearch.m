@@ -119,8 +119,8 @@ function result = componentPathSearch(prefixFactory, candidates, components, X, 
 
     % Batched PLS1 engines (docs/PERFORMANCE.md): fold Gram matrices for
     % interval candidates, a weight-matrix solve over all folds otherwise.
-    batched = ~classification && fastIKPLS && ...
-        patworks.regression.internal.fastPLS1Template(prototype, X, y).Eligible;
+    batchPlan = patworks.regression.internal.fastPLS1Template(prototype, X, y);
+    batched = ~classification && fastIKPLS && batchPlan.Eligible;
     foldGrams = {};
     probes = {};
     probeEligible = false(groupCount, 1);

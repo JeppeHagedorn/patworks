@@ -125,8 +125,8 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
                 obj.SampleRows = cell(obj.NumResamples, 1);
             end
 
-            fast = size(y, 2) == 1 && patworks.regression.internal.fastPLS1Template( ...
-                model, X, y).Eligible;
+            batchPlan = patworks.regression.internal.fastPLS1Template(model, X, y);
+            fast = size(y, 2) == 1 && batchPlan.Eligible;
             if fast
                 [coefMean, squaredDeviations, rowsUsed] = batchedResamples( ...
                     obj, model, X, y, stream, groups, unitCount, drawCount);

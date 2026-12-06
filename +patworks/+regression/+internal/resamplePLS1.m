@@ -204,7 +204,15 @@ function [weights, loadings, vip] = latentQuantities(info, A, p, basis)
     % X'X V = V T + beta_A v_(A+1) e_A' and T = L L' (pivots d, subdiagonal e).
     % VIP uses t_a't_a = d_a^2 and q_a = ||X'y_(a-1)|| / d_a^2.
     V = info.V;
-    [k, m, ~] = size(V);
+    [k, m, depth] = size(V);
+    if depth < A + 1
+        % fewer columns than components: such resamples are flagged
+        % Doubtful and refitted; pad so the chunk's arithmetic still runs
+        V(:, :, A + 1) = 0;
+        info.D(A, m) = 0;
+        info.E(A, m) = 0;
+        info.ResidualNorm(A, m) = 0;
+    end
     signs = reshape((-1).^(0:A - 1), 1, 1, A);
     Wk = V(:, :, 1:A) .* signs;
     ratio = reshape((info.E(1:A, :) ./ info.D(1:A, :)).', 1, m, A);

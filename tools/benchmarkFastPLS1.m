@@ -54,55 +54,55 @@ function report = benchmarkFastPLS1(options)
         for name = cases
             switch name
                 case "mcuve"
-                    run = @() fit(patworks.featureSelection.MCUVESelector(TopK=20, ...
+                    runCall = @() fit(patworks.featureSelection.MCUVESelector(TopK=20, ...
                         NumComponents=A, NumResamples=R), X, y);
-                    value = @(r) r.CoefficientMean;
+                    extract = @(r) r.CoefficientMean;
                 case "mccv"
-                    run = @() patworks.outliers.mccvOutlierMap(A, X, y, NumResamples=R, NJobs=1);
-                    value = @(r) r.MeanAbsError;
+                    runCall = @() patworks.outliers.mccvOutlierMap(A, X, y, NumResamples=R, NJobs=1);
+                    extract = @(r) r.MeanAbsError;
                 case "bootstrap"
-                    run = @() patworks.modelSelection.bootstrapPLS(A, X, y, NumBootstraps=max(50, R), ...
+                    runCall = @() patworks.modelSelection.bootstrapPLS(A, X, y, NumBootstraps=max(50, R), ...
                         Quantities="reg", Jackknife="off", Method="percentile", NJobs=1);
-                    value = @(r) r.RegressionCoefficients.Lower;
+                    extract = @(r) r.RegressionCoefficients.Lower;
                 case "bootstrapLatent"
-                    run = @() patworks.modelSelection.bootstrapPLS(A, X, y, NumBootstraps=max(50, R), ...
+                    runCall = @() patworks.modelSelection.bootstrapPLS(A, X, y, NumBootstraps=max(50, R), ...
                         Jackknife="off", Method="percentile", NJobs=1);
-                    value = @(r) r.VIP.Lower;
+                    extract = @(r) r.VIP.Lower;
                 case "pathLOO"
                     splits = patworks.modelSelection.makeSplits(n, Method="loo");
-                    run = @() patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:2 * A, ...
+                    runCall = @() patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:2 * A, ...
                         X, y, Splits=splits, Refit=false, NJobs=1);
-                    value = @(r) r.Results.SelectionScore;
+                    extract = @(r) r.Results.SelectionScore;
                 case "pathRepeated"
                     splits = patworks.modelSelection.makeSplits(n, NumFolds=10, NumRepeats=10);
-                    run = @() patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:2 * A, ...
+                    runCall = @() patworks.modelSelection.plsPathSearch(@(~) [], struct(), 1:2 * A, ...
                         X, y, Splits=splits, Refit=false, NJobs=1);
-                    value = @(r) r.Results.SelectionScore;
+                    extract = @(r) r.Results.SelectionScore;
                 case "intervals"
                     width = max(10, round(size(X, 2) / 40));
-                    run = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=width, ...
+                    runCall = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=width, ...
                         Components=1:A, FoldIDs=folds, Refit=false, NJobs=1);
-                    value = @(r) r.Results.SelectionScore;
+                    extract = @(r) r.Results.SelectionScore;
                 case "cars"
-                    run = @() fit(patworks.featureSelection.CARSSelector(NumIterations=50, ...
+                    runCall = @() fit(patworks.featureSelection.CARSSelector(NumIterations=50, ...
                         NumComponents=A), X, y);
-                    value = @(r) r.Path.RMSECV;
+                    extract = @(r) r.Path.RMSECV;
                 case "permutation"
                     workflow = patworks.modelSelection.plsCVWorkflow(NumComponents=A, FoldIDs=folds);
-                    run = @() patworks.modelSelection.permutationTest(workflow, X, y, ...
+                    runCall = @() patworks.modelSelection.permutationTest(workflow, X, y, ...
                         NumPermutations=max(19, R), NJobs=1);
-                    value = @(r) r.NullStatistics;
+                    extract = @(r) r.NullStatistics;
                 otherwise
                     error('patworks:benchmark:UnknownCase', 'Unknown case "%s".', name);
             end
             patworks.internal.fastPLS1("on");
-            fastResult = run();
-            fastSeconds = timeit(run);
+            fastResult = runCall();
+            fastSeconds = timeit(runCall);
             patworks.internal.fastPLS1("off");
-            exactResult = run();
-            exactSeconds = timeit(run);
-            a = value(fastResult);
-            b = value(exactResult);
+            exactResult = runCall();
+            exactSeconds = timeit(runCall);
+            a = extract(fastResult);
+            b = extract(exactResult);
             difference = max(abs(a(:) - b(:)), [], 'omitnan') / max(max(abs(b(:)), [], 'omitnan'), eps);
             rows(end + 1, :) = {name, study, fastSeconds, exactSeconds, ...
                 exactSeconds / fastSeconds, difference}; %#ok<AGROW>
