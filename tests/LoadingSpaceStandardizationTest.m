@@ -5,8 +5,9 @@ classdef LoadingSpaceStandardizationTest < matlab.unittest.TestCase
     %   temperature-dependent mean spectrum. Expectations are closed forms
     %   (the model's own spectra at the reference temperature, or the
     %   one-component formula) and margins confirmed with an independent
-    %   NumPy port of the algorithm; the algorithm is never compared with
-    %   itself.
+    %   NumPy port of the algorithm
+    %   (tools/reference_loading_space_standardization.py prints the quoted
+    %   numbers); the algorithm is never compared with itself.
 
     properties (TestParameter)
         withMean = struct('loadingsOnly', false, 'temperatureDependentMean', true)
@@ -183,6 +184,9 @@ classdef LoadingSpaceStandardizationTest < matlab.unittest.TestCase
             expected = modelSpectra(newScores, repmat(40, 12, 1), true);
             corrected = transform(merged, X, Metadata=struct('Temperature', newTemperature));
             % NumPy port: 0.135 before, 1.8e-4 after (levels placed at the means).
+            % The remainder is not round-off: the design temperatures are off
+            % by up to 0.05 degrees from their level. 2e-3 is a bound with a
+            % factor of ten in hand, not a pinned value.
             testCase.verifyGreaterThan(max(abs(X - expected), [], 'all'), 0.1);
             testCase.verifyLessThan(max(abs(corrected - expected), [], 'all'), 2e-3);
         end
