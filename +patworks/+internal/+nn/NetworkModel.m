@@ -1,8 +1,9 @@
 classdef (Abstract) NetworkModel
     %NetworkModel - Training options and fitted state shared by the neural networks
     %   Mixin of patworks.regression.MLP, patworks.regression.CNN1D,
-    %   patworks.classification.MLP, patworks.classification.CNN1D and
-    %   patworks.decomposition.Autoencoder. It stores the training options
+    %   patworks.classification.MLP, patworks.classification.CNN1D,
+    %   patworks.decomposition.Autoencoder and
+    %   patworks.decomposition.ConvAutoencoder. It stores the training options
     %   (set by each constructor's arguments block through
     %   applyTrainingOptions), scales the inputs, holds out validation rows,
     %   chooses the backend, trains the network (patworks.internal.nn.trainLoop)

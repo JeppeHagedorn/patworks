@@ -45,7 +45,7 @@ in that choice.
 | Fast kernel regression with exact leave-one-out error | LS-SVM | `regression.LSSVM(Gamma=10)` |
 | Flag samples unlike the calibration set, with no model | One-class SVM | `outliers.OneClassSVM(Nu=0.05)` |
 | Large spectral sets (hundreds+) with a nonlinear relation | 1-D CNN, MLP (neural networks) | `regression.CNN1D()`, `regression.MLP(HiddenLayerSizes=16)`, `classification.CNN1D()` |
-| Nonlinear compression or a learned novelty score | Autoencoder | `decomposition.Autoencoder(LatentDimension=3)` |
+| Nonlinear compression or a learned novelty score | Autoencoder (dense or convolutional) | `decomposition.Autoencoder(LatentDimension=3)`, `decomposition.ConvAutoencoder(LatentDimension=3)` |
 | Explore or visualize | PCA, UMAP, t-SNE | `decomposition.PCA`, `decomposition.UMAP`, `decomposition.TSNE` |
 | Use MATLAB's SVM or tree ensembles | MatlabEstimator (Statistics Toolbox) | `compose.MatlabEstimator(Task="regression", Method="svm")` |
 
@@ -626,7 +626,7 @@ and compare the candidates on the same folds.
 | Random forest / gradient boosting | thresholds and interactions of tens of variables (process data, bands, scores); OOB error and importances | full spectra with a linear response (PLS wins); boosting must be tuned | `regression.RandomForest`, `regression.GradientBoosting`, `classification.RandomForest` |
 | k-NN | library-style matching, several clusters per class, a quick baseline | distances over hundreds of noisy variables; use scores | `classification.KNN`, `regression.KNN` |
 | LDA / QDA / RDA | classes as Gaussian clouds on a few variables or scores | p > n needs shrinkage or PCA first | `classification.DiscriminantAnalysis` |
-| Neural networks (MLP, 1-D CNN, autoencoder) | hundreds to thousands of samples; nonlinear, heterogeneous relations; learned band features | tens of samples (PLS wins); training choices and seeds; validate on the same folds as PLS | `regression.MLP`, `regression.CNN1D`, `classification.MLP`, `classification.CNN1D`, `decomposition.Autoencoder` ([Neural networks](#neural-networks)) |
+| Neural networks (MLP, 1-D CNN, autoencoder) | hundreds to thousands of samples; nonlinear, heterogeneous relations; learned band features | tens of samples (PLS wins); training choices and seeds; validate on the same folds as PLS | `regression.MLP`, `regression.CNN1D`, `classification.MLP`, `classification.CNN1D`, `decomposition.Autoencoder`, `decomposition.ConvAutoencoder` ([Neural networks](#neural-networks)) |
 
 <!-- Rows for other families are added in their own sections; keep one row per family. -->
 
@@ -755,6 +755,7 @@ run everywhere the rest of the toolbox runs:
 | `regression.MLP`, `classification.MLP` | fully connected network (multilayer perceptron) | smooth nonlinear relations of a few inputs: PCA/PLS scores, selected bands, process variables |
 | `regression.CNN1D`, `classification.CNN1D` | 1-D convolutional network along the spectral axis (Cui and Fearn 2018; Acquarelli et al. 2017) | large spectral sets with nonlinear or heterogeneous relations, local band shapes |
 | `decomposition.Autoencoder` | dense encoder–decoder; `transform` gives latent codes, `reconstructionError` a novelty score | nonlinear compression, learned anomaly detection |
+| `decomposition.ConvAutoencoder` | 1-D convolutional encoder–decoder (Masci et al. 2011) with the same methods; filters shared along the spectral axis | compression and anomaly detection for many spectra whose bands shift or change shape |
 
 **Be honest about the data first.** A network has thousands of weights; a PLS
 model with four latent variables has four directions. With tens of spectra
@@ -807,11 +808,32 @@ test spectra.
   back to the variables, trained to reproduce the scaled spectra (mean
   squared error). `Denoising=s` adds Gaussian noise of SD `s` (scaled
   units) to the training inputs only (denoising autoencoder; Vincent et al.
-  2008). Only dense autoencoders are included.
+  2008).
+- **ConvAutoencoder**: the encoder is the convolution part of CNN1D
+  (`ConvFilters`, `KernelSizes`, `PoolSizes`, `Pooling`; defaults 8 and 16
+  filters of length 15, tanh, average pooling by 4) → flatten → optional
+  dense layers `DenseSizes` → `LatentDimension` linear units. The decoder
+  mirrors it: dense layers, a dense layer back to the last feature map, then
+  for every block, in reverse, a resize of the axis (`Upsampling="linear"`
+  interpolation or `"nearest"`) followed by a stride-1 convolution; the last
+  convolution has one linear filter and returns the scaled spectrum. Resizing
+  and then convolving ("resize-convolution"; Odena et al. 2016) is used
+  instead of a transposed convolution, whose kernels overlap unevenly along
+  the axis when the kernel size is not a multiple of the stride and can
+  leave a periodic pattern in the reconstruction. Each resize goes to exactly the length its encoder block started
+  from, so any number of variables p ≥ `prod(PoolSizes)` is reconstructed
+  with p variables (pooling drops the positions left over when a length is
+  not a multiple of the pool size; the resize restores the length); fewer
+  variables raise `patworks:decomposition:Architecture`. `Denoising` works
+  as for the dense autoencoder, and `inverseTransform(model, codes)` decodes
+  latent codes. tanh is the default activation: with relu-type activations
+  (He initialisation) training starts further from the mean spectrum and
+  usually needs more epochs.
 
 Inputs are centred and scaled (`Scale=true`): autoscaled for MLP and the
-autoencoder; for CNN1D every variable is centred and all are divided by one
-pooled SD, so the relative size of the bands that the filters see is kept.
+dense autoencoder; for CNN1D and ConvAutoencoder every variable is centred
+and all are divided by one pooled SD, so the relative size of the bands that
+the filters see is kept.
 Regression responses are always standardised internally (losses in
 `TrainingHistory` are on that scale) and predictions are returned in
 response units. Weights start from He initialisation before relu-type
@@ -861,8 +883,9 @@ installed and licensed (feature-tested at fit: `dlarray`, `dlfeval`,
 model:
 
 - the network function is the same code: the forward pass and the losses
-  use only operations that run on numeric arrays and on `dlarray`;
-  convolutions use `dlconv` with the native padding;
+  use only operations that run on numeric arrays and on `dlarray` (the
+  resize layers of ConvAutoencoder included); convolutions use `dlconv`
+  with the native padding;
 - `dlgradient` replaces the hand-written backward pass; the gradients are
   copied back to double and the **native optimiser** applies the update.
   PATworks deliberately does not use `adamupdate`, so the update formula,
@@ -881,11 +904,12 @@ trained network is always stored as plain MATLAB structs and arrays, so
 small networks above the native backend is usually as fast as the toolbox on
 a CPU; the toolbox pays off on a GPU and for large CNNs.
 
-### Anomaly detection with the autoencoder
+### Anomaly detection with the autoencoders
 
 `reconstructionError(model, X)` is the mean squared difference between each
-scaled spectrum and its reconstruction. Set the limit from spectra the model
-was not trained on: errors of calibration spectra (`CalibrationError`) are
+scaled spectrum and its reconstruction, for `Autoencoder` and
+`ConvAutoencoder` alike. Set the limit from spectra the model was not
+trained on: errors of calibration spectra (`CalibrationError`) are
 optimistic.
 
 ```matlab
@@ -901,8 +925,45 @@ With more spectra, use the out-of-fold errors of a cross-validation for the
 limit. Compare with PCA Q residuals (`outliers.QResiduals`), which have an
 analytical limit and contributions per variable.
 
+**PCA, dense or convolutional?** All three reconstruct a spectrum from a few
+numbers and flag what they cannot reconstruct.
+
+| | PCA Q residuals | `Autoencoder` (dense) | `ConvAutoencoder` |
+| --- | --- | --- | --- |
+| Model | A loadings, linear | every variable has its own weights into the first layer | filters shared along the axis, a dense bottleneck |
+| Describes with few latent values | additive variation: concentrations, baselines, scatter | also nonlinear variation; what is learned at one position is not reused at another | also nonlinear variation such as a band that shifts; band shapes are learned once and reused along the axis |
+| Calibration spectra (rule of thumb) | tens | hundreds | hundreds or more, variables in axis order with equal spacing |
+| Limit and diagnosis | analytical Q limit, contributions per variable, loadings to read | quantile of held-out errors | quantile of held-out errors; compare `reconstruct(model, x)` with `x` to see where a spectrum is not reproduced |
+
+A band that shifts along the axis is not a linear change of the spectrum, so
+PCA needs several components to follow it, where a nonlinear autoencoder can
+do with one or two latent values. One simulation as an illustration (a numpy
+port of this model, one seed, not a benchmark): a single Gaussian band at a
+random position on 100 variables with a little noise, 300 calibration
+spectra, `DenseSizes=32`. On held-out spectra `LatentDimension=1` left 1.4 %
+of the mean-spectrum error and `LatentDimension=2` 0.9 %; PCA left 13 % with
+5 components, 2.4 % with 8 and 0.7 % (the noise level) with 12. The dense
+autoencoder was not part of that comparison. What the convolutional one adds
+to it is weight sharing: with the default settings and 926 variables it has
+about 8 700 weights against about 60 000 for the default dense autoencoder.
+None of this helps without enough data: with tens of calibration spectra PCA
+is the better tool, and it is always the baseline to beat. Try
+`ConvAutoencoder` when you have many spectra, band positions or shapes vary
+within normal operation (temperature, pressure, pH, matrix), and PCA needs
+many components to bring Q down; judge it by how well it separates held-out
+normal spectra from known unusual ones compared with PCA Q on the same
+spectra.
+
+```matlab
+cae = fit(patworks.decomposition.ConvAutoencoder(LatentDimension=3, MaxEpochs=150), inner);
+limit = quantile(reconstructionError(cae, check), 0.99);
+flagged = reconstructionError(cae, d.role("test")) > limit;
+plot([check.X(1, :); reconstruct(cae, check.X(1, :))].');   % where is it not reproduced?
+```
+
 Not included: recurrent or attention networks, free-form layer graphs,
-convolutional autoencoders, and saliency maps. `patworks.explain`
+transposed convolutions, variational autoencoders, and saliency maps.
+`patworks.explain`
 (permutation importance, Shapley values, PDP/ALE) works on the fitted
 networks like on any other model.
 

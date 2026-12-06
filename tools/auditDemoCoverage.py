@@ -33,6 +33,7 @@ NATIVE_COMPANION_TYPES = {
     "patworks.compose.FeatureUnion": ["transformer"],
     "patworks.compose.MatlabEstimator": ["classifier", "regressor"],
     "patworks.decomposition.Autoencoder": ["transformer"],
+    "patworks.decomposition.ConvAutoencoder": ["transformer"],
     "patworks.decomposition.KernelPCA": ["transformer"],
     "patworks.decomposition.MCR": ["regressor"],
     "patworks.decomposition.PCA": ["transformer"],

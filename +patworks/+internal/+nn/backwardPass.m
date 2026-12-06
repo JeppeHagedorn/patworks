@@ -34,6 +34,11 @@ function [dX, grads] = backwardPass(net, caches, dY)
                     N = size(dY, 1);
                     dY = reshape(dY.', layer.InputShape(1), layer.InputShape(2), N);
                 end
+            case "unflatten"
+                N = size(dY, 3);
+                dY = reshape(dY, prod(layer.Shape), N).';
+            case "upsample1d"
+                dY = patworks.internal.nn.upsample1dBackward(dY, layer.Index, layer.Weight, layer.InputShape(1));
             case "batchnorm"
                 cache = caches{k};
                 sequence = numel(layer.InputShape) == 2;
