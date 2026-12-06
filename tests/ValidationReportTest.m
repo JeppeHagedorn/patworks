@@ -84,7 +84,7 @@ classdef ValidationReportTest < matlab.unittest.TestCase
             old.TestIndices={s.TestIndices}';
             folder=destination(t);
             t.verifyError(@()patworks.validation.writeValidationReport(old,OutputFolder=folder, ...
-                Observed=(1:5)'), 'patworks:integration:ValidationEvidence');
+                Observed=(1:5)'), 'patworks:validation:ValidationEvidence');
             t.verifyFalse(isfolder(folder));
             r=patworks.validation.writeValidationReport(old,OutputFolder=folder,Splits=s,Observed=(1:5)');
             t.verifyTrue(isfile(r.HTMLFile));
@@ -94,7 +94,7 @@ classdef ValidationReportTest < matlab.unittest.TestCase
             n=nestedResult(); n.InnerSplitsOriginal{1}(1).TrainIndices=4;
             folder=destination(t); mkdir(folder);
             t.verifyError(@()patworks.validation.writeValidationReport(n,OutputFolder=folder), ...
-                'patworks:integration:ValidationAlignment');
+                'patworks:validation:ValidationAlignment');
             files=dir(folder);
             t.verifyEmpty(files(~[files.isdir]));
             t.verifyFalse(isfolder(folder+".patworks-write-lock"));
@@ -103,11 +103,11 @@ classdef ValidationReportTest < matlab.unittest.TestCase
         function mismatchedTruthOrPooledRowOrderProducesNoReport(t)
             cv=repeatedResult(); folder=destination(t);
             t.verifyError(@()patworks.validation.writeValidationReport(cv,OutputFolder=folder, ...
-                Observed=zeros(5,1)),'patworks:integration:ValidationAlignment');
+                Observed=zeros(5,1)),'patworks:validation:ValidationAlignment');
             cv.PooledSampleIndices=flip(cv.PooledSampleIndices);
             cv.PooledSampleIndices(1)=2;
             t.verifyError(@()patworks.validation.writeValidationReport(cv,OutputFolder=folder), ...
-                'patworks:integration:ValidationAlignment');
+                'patworks:validation:ValidationAlignment');
             t.verifyFalse(isfolder(folder));
         end
 
@@ -115,7 +115,7 @@ classdef ValidationReportTest < matlab.unittest.TestCase
             folder=destination(t); mkdir(folder); file=fullfile(folder,'validation.html');
             writelines("keep",file);
             t.verifyError(@()patworks.validation.writeValidationReport(repeatedResult(),OutputFolder=folder), ...
-                'patworks:integration:ReportFolderNotEmpty');
+                'patworks:validation:ReportFolderNotEmpty');
             t.verifyEqual(strtrim(string(fileread(file))),"keep");
         end
 
@@ -168,7 +168,7 @@ classdef ValidationReportTest < matlab.unittest.TestCase
             folder=destination(t);
             mkdir(folder+".patworks-write-lock");
             t.verifyError(@()patworks.validation.writeValidationReport(repeatedResult(),OutputFolder=folder), ...
-                'patworks:integration:ReportBusy');
+                'patworks:validation:ReportBusy');
             t.verifyTrue(isfolder(folder+".patworks-write-lock"));
             t.verifyFalse(isfolder(folder));
         end
@@ -187,7 +187,7 @@ classdef ValidationReportTest < matlab.unittest.TestCase
             t.assumeTrue(ispc,'Exercises Windows file sharing.');
             folder=destination(t);
             t.verifyError(@()publishWithFileLock(t,folder,true), ...
-                'patworks:integration:ReportFolderNotEmpty');
+                'patworks:validation:ReportFolderNotEmpty');
             t.verifyEqual(strtrim(string(fileread(fullfile(folder,'other.txt')))),"occupied");
             t.verifyFalse(isfile(fullfile(folder,'member.txt')));
             assertCleanPublication(t,folder);

@@ -107,7 +107,7 @@ classdef MatlabEstimator
             requireToolbox();
             X = patworks.internal.matrix(X);
             if size(X,1)<2
-                error('patworks:integration:TooFewSamples', ...
+                error('patworks:compose:TooFewSamples', ...
                     'MATLAB model fitting requires at least two sample rows.');
             end
             classes = [];
@@ -117,7 +117,7 @@ classdef MatlabEstimator
                 labels = classificationTarget(y,size(X,1));
                 [classes,~,target] = unique(labels,'sorted');
                 if numel(classes)<2
-                    error('patworks:integration:TooFewClasses', ...
+                    error('patworks:compose:TooFewClasses', ...
                         'Classification fitting requires two observed classes.');
                 end
                 classes = classes(:);
@@ -266,7 +266,7 @@ end
 function requireToolbox()
     [available,reason] = patworks.compose.MatlabEstimator.isAvailable();
     if ~available
-        error('patworks:integration:MissingStatisticsToolbox','%s',reason);
+        error('patworks:compose:MissingStatisticsToolbox','%s',reason);
     end
 end
 
@@ -277,12 +277,12 @@ function validateSettings(settings,method)
     names = string(fieldnames(settings));
     for name=names.'
         if any(startsWith(lower(blocked),lower(name)))
-            error('patworks:integration:UnsupportedModelOption', ...
+            error('patworks:compose:UnsupportedModelOption', ...
                 ['ModelOptions.%s is controlled by the native workflow. ' ...
                  'Use native splits/search and evaluation weights.'],name);
         end
         if method=="svm" && strcmpi(name,"TreeOptions")
-            error('patworks:integration:UnsupportedModelOption', ...
+            error('patworks:compose:UnsupportedModelOption', ...
                 'TreeOptions is available only for tree ensembles.');
         end
     end
@@ -290,7 +290,7 @@ function validateSettings(settings,method)
     if ~isempty(treeField)
         treeSettings = settings.(names(treeField));
         if ~isstruct(treeSettings) || ~isscalar(treeSettings)
-            error('patworks:integration:InvalidTreeOptions', ...
+            error('patworks:compose:InvalidTreeOptions', ...
                 'TreeOptions must be a scalar structure for templateTree.');
         end
         validateSettings(treeSettings,"svm");
@@ -300,7 +300,7 @@ end
 function target = regressionTarget(target,rows)
     if ~isnumeric(target) || ~isreal(target) || ~isvector(target) || ...
             numel(target)~=rows || any(~isfinite(target(:)))
-        error('patworks:integration:InvalidRegressionTarget', ...
+        error('patworks:compose:InvalidRegressionTarget', ...
             'Supply one finite real numeric response per sample row.');
     end
     target = double(target(:));
@@ -310,16 +310,16 @@ function target = classificationTarget(target,rows)
     accepted = isnumeric(target) || islogical(target) || isstring(target) || ...
         iscellstr(target) || iscategorical(target);
     if ~accepted || ~isvector(target) || isempty(target) || numel(target)~=rows
-        error('patworks:integration:InvalidClassLabels', ...
+        error('patworks:compose:InvalidClassLabels', ...
             'Supply one numeric, logical, text or categorical label per row.');
     end
     if isnumeric(target) && (~isreal(target) || any(~isfinite(target(:))))
-        error('patworks:integration:InvalidClassLabels', ...
+        error('patworks:compose:InvalidClassLabels', ...
             'Numeric class labels must be finite and real.');
     end
     if (isstring(target) || iscellstr(target)) && any(ismissing(string(target(:)))) || ...
             iscategorical(target) && any(isundefined(target(:)))
-        error('patworks:integration:InvalidClassLabels', ...
+        error('patworks:compose:InvalidClassLabels', ...
             'Class labels cannot be missing or undefined.');
     end
     target = target(:);

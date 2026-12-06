@@ -22,7 +22,7 @@ classdef PairedWorkflowReportTest < matlab.unittest.TestCase
             csv=readtable(fullfile(folder,'summary.csv'));
             t.verifyEqual(csv.DeltaRMSE,r.Summary.DeltaRMSE,AbsTol=1e-12);
             t.verifyError(@()patworks.validation.writePairedModelReport(r,OutputFolder=folder), ...
-                'patworks:integration:ReportFolderNotEmpty');
+                'patworks:validation:ReportFolderNotEmpty');
         end
         function reportsMissingResponseWithoutFigure(t)
             a=table(["x";"y"],[NaN;1],[NaN;NaN],'VariableNames',{'SampleID','Observed','Predicted'});

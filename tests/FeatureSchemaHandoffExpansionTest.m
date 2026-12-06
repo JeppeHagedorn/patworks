@@ -32,7 +32,7 @@ classdef FeatureSchemaHandoffExpansionTest < matlab.unittest.TestCase
             fitted = fit(patworks.io.FeatureSchema(),[1 2 3],Metadata=metadata);
             incoming = metadata; incoming.FeatureNames = ["c" "a" "b"];
             testCase.verifyError(@() fitted.transform([3 1 2],Metadata=incoming), ...
-                'patworks:integration:FeatureOrder');
+                'patworks:io:FeatureOrder');
         end
         function missingUnitsAndWrongUnitsFail(testCase)
             metadata = schemaMetadata();
@@ -40,9 +40,9 @@ classdef FeatureSchemaHandoffExpansionTest < matlab.unittest.TestCase
             missing = rmfield(metadata,'XAxisUnits');
             wrong = metadata; wrong.XAxisUnits="cm^-1";
             testCase.verifyError(@() fitted.transform([1 2 3],Metadata=missing), ...
-                'patworks:integration:MissingFeatureMetadata');
+                'patworks:io:MissingFeatureMetadata');
             testCase.verifyError(@() fitted.transform([1 2 3],Metadata=wrong), ...
-                'patworks:integration:FeatureUnits');
+                'patworks:io:FeatureUnits');
         end
         function duplicateAndMissingLabelsAreNeverInvented(testCase)
             metadata = schemaMetadata();
@@ -51,9 +51,9 @@ classdef FeatureSchemaHandoffExpansionTest < matlab.unittest.TestCase
             duplicate = metadata; duplicate.FeatureNames=["a" "a" "c"];
             wrong = metadata; wrong.FeatureNames=["a" "b" "z"];
             testCase.verifyError(@() fitted.transform([1 2 3],Metadata=duplicate), ...
-                'patworks:integration:DuplicateFeatures');
+                'patworks:io:DuplicateFeatures');
             testCase.verifyError(@() fitted.transform([1 2 3],Metadata=wrong), ...
-                'patworks:integration:FeatureIdentity');
+                'patworks:io:FeatureIdentity');
         end
         function axisToleranceIsExplicitAndNeverInterpolates(testCase)
             metadata = schemaMetadata();
@@ -63,7 +63,7 @@ classdef FeatureSchemaHandoffExpansionTest < matlab.unittest.TestCase
             far = metadata; far.XAxis=metadata.XAxis+.1;
             testCase.verifyEqual(fitted.transform([7 8 9],Metadata=near),[7 8 9]);
             testCase.verifyError(@() fitted.transform([7 8 9],Metadata=far), ...
-                'patworks:integration:FeatureAxis');
+                'patworks:io:FeatureAxis');
         end
         function axisOnlySchemaCanExplicitlyRestoreADecreasingGrid(testCase)
             metadata = struct('XAxis',[1100 1000 900],'XAxisUnits',"nm");
@@ -74,7 +74,7 @@ classdef FeatureSchemaHandoffExpansionTest < matlab.unittest.TestCase
         end
         function schemasRequireAnIdentityAtCalibration(testCase)
             testCase.verifyError(@() fit(patworks.io.FeatureSchema(),[1 2 3]), ...
-                'patworks:integration:MissingFeatureMetadata');
+                'patworks:io:MissingFeatureMetadata');
         end
         function schemaWorksInsideAFittedPipeline(testCase)
             metadata = schemaMetadata();

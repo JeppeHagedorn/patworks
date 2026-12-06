@@ -55,7 +55,7 @@ classdef SpectralDataEstimatorsTest < matlab.unittest.TestCase
             pcr = patworks.regression.PCR(NumComponents=2).fit(d);
             testCase.verifyError(@() pcr.score(bare), 'patworks:MissingResponses');
             plsda = patworks.classification.PLSDA(NumComponents=2).fit(classData());
-            testCase.verifyError(@() plsda.score(bare), 'patworks:classification:NoClassLabels');
+            testCase.verifyError(@() plsda.score(bare), 'patworks:data:NoClassLabels');
         end
 
         function imputedSpectraKeepTheirAxis(testCase)

@@ -94,7 +94,7 @@ classdef SpectralPreprocessing013Test < matlab.unittest.TestCase
             bad = patworks.preprocessing.SpectralBandFeatures(Bands=[-1 4]);
             t.verifyError(@()fit(bad,x,Metadata=m),'patworks:preprocessing:BandSupport');
             m.XAxisUnits = "um";
-            t.verifyError(@()f.transform(x,Metadata=m),'patworks:integration:FeatureUnits');
+            t.verifyError(@()f.transform(x,Metadata=m),'patworks:io:FeatureUnits');
         end
     end
 end

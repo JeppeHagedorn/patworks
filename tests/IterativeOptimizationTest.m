@@ -35,7 +35,7 @@ classdef IterativeOptimizationTest < matlab.unittest.TestCase
             test.verifyEqual(predict(model,future*S,Metadata=meta),future,AbsTol=1e-12);
             test.verifyEqual(reconstruct(model,future*S,Metadata=meta),future*S,AbsTol=1e-12);
             meta.XAxis(2) = 201;
-            test.verifyError(@()predict(model,future*S,Metadata=meta),'patworks:integration:FeatureAxis');
+            test.verifyError(@()predict(model,future*S,Metadata=meta),'patworks:io:FeatureAxis');
         end
         function groupedCVFitsIndirectSpectraInsideEachFold(test)
             S = [1 2 -1;4 0 5]; a = (.05:.05:.60).'; C = [a 1-a];

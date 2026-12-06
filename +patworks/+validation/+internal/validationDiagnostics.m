@@ -6,7 +6,7 @@ function [info,html] = validationDiagnostics(cv,options,labels,splits,truth,pred
         || ~isempty(options.Conditions) || ~isempty(options.Batches);
     if ~requested && ~options.IncludePlots, return; end
     if ~isempty(options.Conditions) && isempty(options.SpecimenIDs)
-        error('patworks:metrics:ValidationSpecimens','Conditions require SpecimenIDs.');
+        error('patworks:validation:ValidationSpecimens','Conditions require SpecimenIDs.');
     end
     info = struct('SplitFigure',"",'ResidualFigures',strings(0,1),'Scope',"", ...
         'ScanStatistics',"",'BatchStatistics',"",'SpecimenMeans',"",'SpecimenStatistics',"",'Repeatability',"");
@@ -28,7 +28,7 @@ function [info,html] = validationDiagnostics(cv,options,labels,splits,truth,pred
     namedRegression = any(scoring==["rmse","r2","mae","mse","sep","syx","slope"]);
     if ~(requested || namedRegression), return; end
     if ~isnumeric(truth) || ~isnumeric(predicted) || any(scoring==["accuracy","balancedaccuracy"])
-        error('patworks:integration:RegressionDiagnostics', ...
+        error('patworks:validation:RegressionDiagnostics', ...
             'Specimen statistics require numeric regression observations and predictions.');
     end
 

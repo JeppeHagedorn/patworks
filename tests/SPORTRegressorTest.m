@@ -94,7 +94,7 @@ classdef SPORTRegressorTest < matlab.unittest.TestCase
             yp = f.predict(x,Metadata=meta);
             t.verifyEqual(f.score(x,y,Metadata=meta),patworks.metrics.r2(y,yp),AbsTol=1e-12);
             changed = struct('XAxis',size(x,2):-1:1);
-            t.verifyError(@()f.predict(x,Metadata=changed),'patworks:integration:FeatureAxis');
+            t.verifyError(@()f.predict(x,Metadata=changed),'patworks:io:FeatureAxis');
         end
 
         function validatesViewTemplatesAndProblemDimensions(t)

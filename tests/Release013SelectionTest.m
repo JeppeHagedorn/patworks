@@ -124,7 +124,7 @@ classdef Release013SelectionTest < matlab.unittest.TestCase
             t.verifyEqual(s.Intervals,{[2 3];[4 5 6]});
             t.verifySize(s.BestEstimator.predict(X,Metadata=m),size(y));
             bad=m; bad.XAxis(1)=1209;
-            t.verifyError(@()s.BestEstimator.predict(X,Metadata=bad),'patworks:integration:FeatureAxis');
+            t.verifyError(@()s.BestEstimator.predict(X,Metadata=bad),'patworks:io:FeatureAxis');
             multi=patworks.modelSelection.multiIntervalPLSSearch(X,y,args{:},MaxIntervals=2);
             t.verifyEqual(multi.Intervals,s.Intervals);
             t.verifySize(multi.BestEstimator.predict(X,Metadata=m),size(y));

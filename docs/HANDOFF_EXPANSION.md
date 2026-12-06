@@ -94,7 +94,7 @@ The result includes `X`, `Metadata`, `Rows`, `Columns` and source hashes.
 
 Unknown formats fail explicitly and do not invoke an interactive import
 chooser. `Method` can select a supported binary layout for an unconventional
-extension. The retired `Engine="plstoolbox"` route raises `patworks:NativeOnly`.
+extension. The retired `Engine="plstoolbox"` route raises `patworks:io:NativeOnly`.
 Read [DATA.md](DATA.md) for bounded supported variants;
 no external reader or DataSet implementation is required.
 

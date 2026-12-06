@@ -55,7 +55,7 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
             monitor=fit(patworks.monitoring.BatchMonitor(NumComponents=2),X,Metadata=metadata);
             bad=metadata; bad.XAxis=fliplr(metadata.XAxis);
             testCase.verifyError(@() monitor.compare(X,Metadata=bad), ...
-                'patworks:integration:FeatureAxis');
+                'patworks:io:FeatureAxis');
         end
         function fittedPrefixPreservesSelectedPhysicalCoordinates(testCase)
             X=data();

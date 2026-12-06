@@ -261,7 +261,7 @@ classdef SpectralDataOperationsTest < matlab.unittest.TestCase
         function classLabelsComeFromTheClassColumn(testCase)
             d = example();
             testCase.verifyFalse(d.hasClassLabels());
-            testCase.verifyError(@() d.classLabels(), 'patworks:classification:NoClassLabels');
+            testCase.verifyError(@() d.classLabels(), 'patworks:data:NoClassLabels');
             byRole = d.withClassColumn("Role");
             testCase.verifyEqual(byRole.ClassColumn, "Role");
             testCase.verifyEqual(byRole.classLabels(), d.Samples.Role);
@@ -296,9 +296,9 @@ classdef SpectralDataOperationsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(fromData.predict(d), fromMatrix.predict(d.X), name);
                 testCase.verifyEqual(fromData.score(d), fromMatrix.score(d.X, labels), name, AbsTol=1e-12);
                 testCase.verifyError(@() template.fit(withoutClasses(d)), ...
-                    'patworks:classification:NoClassLabels', name);
+                    'patworks:data:NoClassLabels', name);
                 testCase.verifyError(@() fromData.score(withoutClasses(d)), ...
-                    'patworks:classification:NoClassLabels', name);
+                    'patworks:data:NoClassLabels', name);
             end
         end
 

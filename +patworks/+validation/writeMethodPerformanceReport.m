@@ -34,7 +34,7 @@ function report = writeMethodPerformanceReport(assessment,folder,options)
         report = patworks.validation.internal.writeReportFolder(folder, ...
             @(stage,out)publish(assessment,stage,out,options.IncludePlots));
     catch problem
-        if strcmp(problem.identifier,'patworks:integration:ReportFolderNotEmpty')
+        if strcmp(problem.identifier,'patworks:validation:ReportFolderNotEmpty')
             error('patworks:validation:OutputExists','Choose a new or empty report folder.');
         end
         rethrow(problem);

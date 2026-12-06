@@ -20,13 +20,13 @@ classdef ImportReportHandoffExpansionTest < matlab.unittest.TestCase
             folder=scratchFolder(testCase); file=fullfile(folder,'unknown.zzz');
             writelines("unknown",file);
             testCase.verifyError(@()patworks.io.importSpectra(file), ...
-                'patworks:integration:UnsupportedImportFormat');
+                'patworks:io:UnsupportedImportFormat');
         end
         function nonnumericColumnsAreNotSilentlyDropped(testCase)
             folder=scratchFolder(testCase); file=fullfile(folder,'mixed.csv');
             writetable(table([1;2],["a";"b"],VariableNames={'value','text'}),file);
             testCase.verifyError(@()patworks.io.importSpectra(file), ...
-                'patworks:integration:NonNumericSpectra');
+                'patworks:io:NonNumericSpectra');
         end
         function reportContainsActualHeldoutMetricsAndEscapedTitle(testCase)
             [model,X,y,Xtest,ytest]=regressionData();
@@ -61,7 +61,7 @@ classdef ImportReportHandoffExpansionTest < matlab.unittest.TestCase
             folder=scratchFolder(testCase); marker=fullfile(folder,'important.txt');
             writelines("keep",marker);
             testCase.verifyError(@() patworks.validation.writeModelReport( ...
-                model,X,y,OutputFolder=folder),'patworks:integration:ReportFolderNotEmpty');
+                model,X,y,OutputFolder=folder),'patworks:validation:ReportFolderNotEmpty');
             testCase.verifyEqual(strtrim(fileread(marker)),'keep');
         end
     end

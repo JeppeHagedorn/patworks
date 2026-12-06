@@ -39,7 +39,7 @@ classdef PLSDA < patworks.regression.PLS
     %       With SpectralData D and no LABELS, fit and score take the labels
     %       from D's class column (D.classLabels(): Samples.Class, or the
     %       column named by ClassColumn), never from the numeric responses D.Y;
-    %       without one they raise patworks:classification:NoClassLabels.
+    %       without one they raise patworks:data:NoClassLabels.
     %       Scale defaults to false (mean centring only), as for PLS; pass
     %       Scale=true for variables in different units (the default up to
     %       0.18).

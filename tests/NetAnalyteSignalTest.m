@@ -53,7 +53,7 @@ classdef NetAnalyteSignalTest < matlab.unittest.TestCase
             test.verifyEqual(r.Signal,1,AbsTol=1e-13);
             meta.XAxis = [100 200 301];
             test.verifyError(@()patworks.detection.applyNetAnalyteSignal(m,[3 1 2],Metadata=meta), ...
-                'patworks:integration:FeatureAxis');
+                'patworks:io:FeatureAxis');
         end
     end
 end

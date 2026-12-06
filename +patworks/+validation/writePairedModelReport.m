@@ -38,7 +38,7 @@ function report = writePairedModelReport(comparison,options)
     end
     required={'Summary','Appearances','Coverage','BySpecimen','ByBatch','Intervals','ModelNames'};
     if ~all(isfield(comparison,required)) || ~istable(comparison.Summary) || isempty(comparison.Summary)
-        error('patworks:integration:PairedEvidence','Supply a completed pairedModelComparison result.');
+        error('patworks:validation:PairedEvidence','Supply a completed pairedModelComparison result.');
     end
     report=patworks.validation.internal.writeReportFolder(options.OutputFolder, ...
         @(stage,output)writeComparison(comparison,options,stage,output));

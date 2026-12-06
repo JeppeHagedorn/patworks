@@ -19,7 +19,7 @@ classdef CoreTest < matlab.unittest.TestCase
 
         function rejectsTensor(testCase)
             testCase.verifyError(@() fit(patworks.preprocessing.StandardScaler(), ...
-                ones(2,2,2)), 'patworks:InvalidMatrix');
+                ones(2,2,2)), 'patworks:arguments:InvalidMatrix');
         end
 
         function acceptsSinglePrecisionWithoutReshaping(testCase)

@@ -29,20 +29,20 @@ classdef ParallelExecutionTest < matlab.unittest.TestCase
 
         function rejectsZeroWorkerCount(testCase, transformerName)
             testCase.verifyError(@() ParallelExecutionTest.makeTransformer( ...
-                transformerName,0),'patworks:InvalidNJobs');
+                transformerName,0),'patworks:parallel:InvalidNJobs');
         end
 
         function rejectsInvalidWorkerTypesAndShapes(testCase)
             testCase.verifyError(@() patworks.preprocessing.RNV( ...
-                NJobs=1.5),'patworks:InvalidNJobs');
+                NJobs=1.5),'patworks:parallel:InvalidNJobs');
             testCase.verifyError(@() patworks.preprocessing.RNV( ...
-                NJobs=NaN),'patworks:InvalidNJobs');
+                NJobs=NaN),'patworks:parallel:InvalidNJobs');
             testCase.verifyError(@() patworks.preprocessing.RNV( ...
-                NJobs=1+1i),'patworks:InvalidNJobs');
+                NJobs=1+1i),'patworks:parallel:InvalidNJobs');
             testCase.verifyError(@() patworks.preprocessing.RNV( ...
-                NJobs=[1 2]),'patworks:InvalidNJobs');
+                NJobs=[1 2]),'patworks:parallel:InvalidNJobs');
             testCase.verifyError(@() patworks.preprocessing.RNV( ...
-                NJobs="2"),'patworks:InvalidNJobs');
+                NJobs="2"),'patworks:parallel:InvalidNJobs');
         end
     end
 

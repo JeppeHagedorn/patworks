@@ -39,7 +39,7 @@ classdef SIMCA
     %   Methods take SpectralData or a matrix; fit accepts Metadata=M and
     %   ignores it. With SpectralData D and no LABELS, fit and score take the
     %   labels from D.classLabels() (Samples.Class or ClassColumn), never from
-    %   D.Y (patworks:classification:NoClassLabels when there is none).
+    %   D.Y (patworks:data:NoClassLabels when there is none).
     %
     %   Notes:
     %       With the strict rule a sample can be assigned to no class: it

@@ -4,7 +4,7 @@ function X = matrix(X)
         X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
     end
     if ~ismatrix(X) || issparse(X)
-        error('patworks:InvalidMatrix', ...
+        error('patworks:arguments:InvalidMatrix', ...
             'Spectra must be a full, two-dimensional numeric matrix.');
     end
     X = double(X);

@@ -16,7 +16,7 @@ classdef NativeOnlyContractsTest < matlab.unittest.TestCase
         end
         function retiredImportEngineFailsBeforeFileOrProviderLookup(testCase)
             testCase.verifyError(@()patworks.io.importSpectra( ...
-                "nonexistent.csv",Engine="plstoolbox"),'patworks:NativeOnly');
+                "nonexistent.csv",Engine="plstoolbox"),'patworks:io:NativeOnly');
         end
         function nativeTextImportKeepsInputValuesAndExplicitCoordinates(testCase)
             folder=testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;

@@ -48,19 +48,19 @@ classdef MatlabEstimatorTest < matlab.unittest.TestCase
             options.(blockedOption) = true;
             testCase.verifyError(@() patworks.compose.MatlabEstimator( ...
                 ModelOptions=options), ...
-                'patworks:integration:UnsupportedModelOption');
+                'patworks:compose:UnsupportedModelOption');
         end
 
         function rejectsTreeOptionsForSVM(testCase)
             testCase.verifyError(@() patworks.compose.MatlabEstimator( ...
                 ModelOptions=struct('TreeOptions',struct())), ...
-                'patworks:integration:UnsupportedModelOption');
+                'patworks:compose:UnsupportedModelOption');
         end
 
         function rejectsNonstructTreeOptions(testCase)
             testCase.verifyError(@() patworks.compose.MatlabEstimator( ...
                 Method='ensemble',ModelOptions=struct('TreeOptions',4)), ...
-                'patworks:integration:InvalidTreeOptions');
+                'patworks:compose:InvalidTreeOptions');
         end
 
         function rejectsPredictionBeforeFit(testCase)
@@ -225,14 +225,14 @@ classdef MatlabEstimatorTest < matlab.unittest.TestCase
             requireStatistics(testCase);
             model = patworks.compose.MatlabEstimator();
             testCase.verifyError(@() model.fit(ones(4,2),ones(4,2)), ...
-                'patworks:integration:InvalidRegressionTarget');
+                'patworks:compose:InvalidRegressionTarget');
         end
 
         function rejectsMisalignedRegressionTargets(testCase)
             requireStatistics(testCase);
             model = patworks.compose.MatlabEstimator();
             testCase.verifyError(@() model.fit(ones(4,2),(1:3).'), ...
-                'patworks:integration:InvalidRegressionTarget');
+                'patworks:compose:InvalidRegressionTarget');
         end
 
         function rejectsMissingClassLabels(testCase)
@@ -240,14 +240,14 @@ classdef MatlabEstimatorTest < matlab.unittest.TestCase
             labels = ["a";"b";missing;"a"];
             model = patworks.compose.MatlabEstimator(Task='classification');
             testCase.verifyError(@() model.fit(ones(4,2),labels), ...
-                'patworks:integration:InvalidClassLabels');
+                'patworks:compose:InvalidClassLabels');
         end
 
         function rejectsSingleObservedClass(testCase)
             requireStatistics(testCase);
             model = patworks.compose.MatlabEstimator(Task='classification');
             testCase.verifyError(@() model.fit(ones(4,2),ones(4,1)), ...
-                'patworks:integration:TooFewClasses');
+                'patworks:compose:TooFewClasses');
         end
 
         function rejectsFittedCVTemplates(testCase)

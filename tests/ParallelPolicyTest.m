@@ -30,7 +30,7 @@ classdef ParallelPolicyTest < matlab.unittest.TestCase
             invalid={0,NaN,Inf,1.2,1+1i,[1 2],true,"yes",["auto","auto"]};
             for index=1:numel(invalid)
                 testCase.verifyError(@() patworks.internal.parallelPlan( ...
-                    3,NJobs=invalid{index}), 'patworks:InvalidNJobs');
+                    3,NJobs=invalid{index}), 'patworks:parallel:InvalidNJobs');
             end
         end
         function integerOptionsPreserveFloatingWorkEstimates(testCase)
@@ -51,7 +51,7 @@ classdef ParallelPolicyTest < matlab.unittest.TestCase
                 testCase.verifyEqual(plan.Method,"serial");
                 testCase.verifyEqual(plan.Reason,"parallel-unavailable");
                 testCase.verifyError(@() patworks.internal.parallelPlan( ...
-                    3,NJobs=2,WorkEstimate=1e8),'patworks:ParallelUnavailable');
+                    3,NJobs=2,WorkEstimate=1e8),'patworks:parallel:ParallelUnavailable');
             end
         end
         function workerLimitsDistinguishThreadBudgetAndProcessCapacity(testCase)

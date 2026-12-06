@@ -73,10 +73,10 @@ classdef DomainInvariantPLSTest < matlab.unittest.TestCase
             m = struct('XAxis',100:10:140,'XAxisUnits',"nm");
             shifted = m;
             shifted.XAxis = m.XAxis+0.4;
-            t.verifyError(@()model.fit(x,y,z,Metadata=m,TargetMetadata=shifted),'patworks:integration:FeatureAxis');
+            t.verifyError(@()model.fit(x,y,z,Metadata=m,TargetMetadata=shifted),'patworks:io:FeatureAxis');
             f = model.fit(x,y,z,Metadata=m);
-            t.verifyError(@()f.predict(z,Metadata=shifted),'patworks:integration:FeatureAxis');
-            t.verifyError(@()f.predict(z),'patworks:integration:MissingFeatureMetadata');
+            t.verifyError(@()f.predict(z,Metadata=shifted),'patworks:io:FeatureAxis');
+            t.verifyError(@()f.predict(z),'patworks:io:MissingFeatureMetadata');
         end
 
         function respondsToShiftAndHandlesFlatTarget(t)

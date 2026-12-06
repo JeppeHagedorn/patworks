@@ -268,7 +268,7 @@ classdef NativeInstrumentReadersTest < matlab.unittest.TestCase
                 schema=fit(patworks.io.FeatureSchema(),result.X,Metadata=result.Metadata);
                 testCase.verifyEqual(schema.Schema.XAxisUnits,"cm^-1");
                 wrong=result.Metadata;wrong.XAxisUnits="nm";
-                testCase.verifyError(@()schema.transform(result.X,Metadata=wrong),'patworks:integration:FeatureUnits');
+                testCase.verifyError(@()schema.transform(result.X,Metadata=wrong),'patworks:io:FeatureUnits');
             end
         end
     end

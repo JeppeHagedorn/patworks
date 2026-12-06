@@ -382,7 +382,7 @@ patworks.plot.confusion(model, d);
 from the data's class column, `d.classLabels()`: the column named by
 `d.ClassColumn`, or else a categorical or string `Samples` column named
 `Class`. The numeric responses `d.Y` are never used as labels; with no class
-column the call raises `patworks:classification:NoClassLabels`. Explicit
+column the call raises `patworks:data:NoClassLabels`. Explicit
 labels, `fit(model, d, labels)`, always win. Numeric class codes need an
 explicit column: `d = d.withClassColumn("Code")` (or `ClassColumn="Code"`
 when you build the data). `patworks.plot.confusion`, `classScores` and

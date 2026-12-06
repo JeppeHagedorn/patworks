@@ -2,7 +2,7 @@ function result = writeReportFolder(output,writer)
     %writeReportFolder - Publish a complete report into a new or empty folder
     output = string(output);
     if ismissing(output) || strlength(output)==0
-        error('patworks:integration:MissingReportFolder','Supply an explicit OutputFolder.');
+        error('patworks:validation:MissingReportFolder','Supply an explicit OutputFolder.');
     end
     if isfolder(output)
         output = absoluteDirectory(output);
@@ -12,7 +12,7 @@ function result = writeReportFolder(output,writer)
     assertAvailable(output);
     if ~isfolder(parent)
         [ok,message] = mkdir(parent);
-        if ~ok, error('patworks:integration:ReportWrite','%s',message); end
+        if ~ok, error('patworks:validation:ReportWrite','%s',message); end
     end
     parent = absoluteDirectory(parent);
     output = fullfile(parent,name+ext);
@@ -20,13 +20,13 @@ function result = writeReportFolder(output,writer)
     lock = output+".patworks-write-lock";
     [ok,message,id] = mkdir(lock);
     if ~ok || ~isempty(id)
-        error('patworks:integration:ReportBusy','Cannot reserve this report destination. %s',message);
+        error('patworks:validation:ReportBusy','Cannot reserve this report destination. %s',message);
     end
     unlock = onCleanup(@()removeFolder(lock,false));
     assertAvailable(output);
     stage = string(tempname(parent));
     [ok,message,id] = mkdir(stage);
-    if ~ok || ~isempty(id), error('patworks:integration:ReportWrite','%s',message); end
+    if ~ok || ~isempty(id), error('patworks:validation:ReportWrite','%s',message); end
     cleanup = onCleanup(@()discardStage(stage));
     result = writer(stage,output);
     assertAvailable(output);
@@ -40,7 +40,7 @@ function result = writeReportFolder(output,writer)
                 java.io.File(char(output)).toPath(),javaArray('java.nio.file.CopyOption',0));
         else
             [ok,message] = movefile(stage,output);
-            if ~ok, error('patworks:integration:ReportWrite','%s',message); end
+            if ~ok, error('patworks:validation:ReportWrite','%s',message); end
         end
     catch problem
         if existed && ~isfolder(output) && ~isfile(output), mkdir(output); end
@@ -57,7 +57,7 @@ end
 function assertAvailable(folder)
     if isfile(folder) || (isfolder(folder) && ...
             any(~ismember(string({dir(folder).name}),[".",".."])))
-        error('patworks:integration:ReportFolderNotEmpty','Report output must be new or empty.');
+        error('patworks:validation:ReportFolderNotEmpty','Report output must be new or empty.');
     end
 end
 
@@ -72,7 +72,7 @@ function publishWindows(stage,output)
         System.IO.Directory.Move(char(stage),char(output));
     catch problem
         if isfile(output) || isfolder(output)
-            error('patworks:integration:ReportFolderNotEmpty', ...
+            error('patworks:validation:ReportFolderNotEmpty', ...
                 'The report destination appeared during publication.');
         end
         rethrow(problem);

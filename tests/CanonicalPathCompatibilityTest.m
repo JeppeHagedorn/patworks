@@ -20,7 +20,7 @@ classdef CanonicalPathCompatibilityTest < matlab.unittest.TestCase
             testCase.verifyEqual(pwd,original);
         end
         function emptyPathIsRejected(testCase)
-            testCase.verifyError(@()patworks.internal.canonicalPath(""),'patworks:InvalidPath');
+            testCase.verifyError(@()patworks.internal.canonicalPath(""),'patworks:io:InvalidPath');
         end
     end
 end

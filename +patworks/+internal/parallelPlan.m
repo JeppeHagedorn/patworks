@@ -26,7 +26,7 @@ function [execution, pool] = parallelPlan(taskCount, options)
 
     poolKind = lower(string(options.Pool));
     if ~ismember(poolKind, ["auto", "threads", "processes"])
-        error('patworks:InvalidPoolKind', ...
+        error('patworks:parallel:InvalidPoolKind', ...
             'Pool must be "auto", "threads", or "processes".');
     end
 
@@ -83,7 +83,7 @@ function [execution, pool] = parallelPlan(taskCount, options)
             execution.Reason = "parallel-unavailable";
             return
         end
-        error('patworks:ParallelUnavailable', ...
+        error('patworks:parallel:ParallelUnavailable', ...
             'Parallel execution requires PCT. Use NJobs=1 for serial execution.');
     end
 
@@ -138,7 +138,7 @@ function [execution, pool] = parallelPlan(taskCount, options)
                 execution.PoolDiagnostic = string(cause.identifier);
                 return
             end
-            problem = MException('patworks:ParallelPoolUnavailable', ...
+            problem = MException('patworks:parallel:ParallelPoolUnavailable', ...
                 'Could not create a pool. Start a compatible pool or use NJobs=1.');
             throw(addCause(problem, cause));
         end

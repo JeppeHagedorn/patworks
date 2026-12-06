@@ -59,11 +59,11 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
 
         function zeroSchedulingIsRejectedExplicitly(testCase)
             testCase.verifyError(@() patworks.preprocessing.ArPLS(NJobs=0), ...
-                'patworks:InvalidNJobs');
+                'patworks:parallel:InvalidNJobs');
             testCase.verifyError(@() patworks.preprocessing.AsLS(NJobs=0), ...
-                'patworks:InvalidNJobs');
+                'patworks:parallel:InvalidNJobs');
             testCase.verifyError(@() patworks.preprocessing.RubberbandBaseline(NJobs=0), ...
-                'patworks:InvalidNJobs');
+                'patworks:parallel:InvalidNJobs');
         end
 
         function defaultSplineMatchesEndpointLine(testCase)
