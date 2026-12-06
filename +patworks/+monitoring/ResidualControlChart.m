@@ -1,21 +1,55 @@
 classdef ResidualControlChart
-    %ResidualControlChart - Monitor chronological prediction residuals
-    %   CHART = fit(patworks.monitoring.ResidualControlChart(),R) learns
-    %   a target mean and sample SD per response from a stable reference
-    %   period. Each row is one independent monitoring unit. Residuals
-    %   are predictions minus observations, in original response units.
+    %ResidualControlChart - EWMA and CUSUM charts of prediction residuals over time
+    %   CHART = fit(patworks.monitoring.ResidualControlChart(), R0) learns the
+    %   target (mean) and sample SD of each response's residuals R0 from a
+    %   stable reference period; [OUT, CHART] = update(CHART, R) then charts
+    %   new residuals in acquisition order with an EWMA (exponentially
+    %   weighted moving average) and a two-sided tabular CUSUM, and returns the
+    %   chart state for the next chunk. Use it to detect a drifting bias in a
+    %   running model as check results arrive; use patworks.plot.trajectory to
+    %   draw such a chart for data you already have.
     %
-    %   FIT(...,Target=T) supplies fixed targets, e.g. zero for bias.
-    %   Lambda and LimitMultiplier set the EWMA smoothing and limits.
-    %   Allowance and DecisionInterval set the standardized two-sided
-    %   tabular CUSUM reference value and decision threshold.
+    %   Inputs:
+    %       R0, R - residuals (prediction minus reference, response units),
+    %               one row per independent check and one column per response;
+    %               NaN marks a missing check
     %
-    %   [R,NEXT] = update(CHART,NEW) processes rows in acquisition order.
-    %   Use NEXT for the next chunk. Missing residuals produce NaNs and
-    %   pause that response's clock. Signals do not reset the chart.
+    %   Options:
+    %       Lambda           - EWMA weight of the newest residual, in (0,1] (0.2)
+    %       LimitMultiplier  - EWMA limit half-width in SDs of the EWMA (3)
+    %       Allowance        - CUSUM reference value k, in reference SDs (0.5)
+    %       DecisionInterval - CUSUM decision limit h, in reference SDs (5)
+    %   Options of fit:
+    %       Target           - fixed centre, scalar or one per response, e.g.
+    %                          0 for unbiased prediction ([] = reference mean)
     %
-    %   See also patworks.monitoring.BatchMonitor,
-    %       patworks.metrics.regressionStatistics
+    %   Result OUT of update (struct, rows = checks, columns = responses):
+    %       EWMA, LowerLimit, UpperLimit - EWMA and its limits (response units)
+    %       EWMAAlarm, CUSUMAlarm        - logical alarms
+    %       CUSUMPositive, CUSUMNegative - CUSUM sums (reference SDs)
+    %       Row, Residual, Available, ValidCount, Target, ReferenceScale,
+    %       DecisionInterval
+    %
+    %   Properties: Target, ReferenceScale (sample SD), CalibrationCount,
+    %   RowsSeen, IsFitted, and the options above.
+    %
+    %   Notes:
+    %       fit restarts the chart. A missing residual pauses that response; an
+    %       alarm does not reset the chart. Limits assume independent checks;
+    %       serial correlation raises the real false-alarm rate.
+    %       Guide: docs/MONITORING.md.
+    %
+    %   Example:
+    %       rng(5); reference = 0.1*randn(30, 1);
+    %       chart = fit(patworks.monitoring.ResidualControlChart(), reference, Target=0);
+    %       newChecks = 0.1*randn(40, 1) + [zeros(20, 1); 0.15*ones(20, 1)];
+    %       [out, chart] = update(chart, newChecks);
+    %       fprintf("First CUSUM alarm at check %d (bias starts at 21)\n", out.Row(find(out.CUSUMAlarm, 1)));
+    %       fig = patworks.plotting.plotResidualControlChart(out, Visible="off");
+    %       close(fig);
+    %
+    %   See also patworks.plot.trajectory, patworks.plotting.plotResidualControlChart,
+    %   patworks.monitoring.BatchMonitor
     properties (SetAccess=private)
         Lambda = 0.2
         LimitMultiplier = 3

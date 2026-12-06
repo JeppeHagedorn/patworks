@@ -1,20 +1,58 @@
 classdef BatchMonitor
-    %BatchMonitor - Fit the reference geometry for batch-shift monitoring
-    %   OBJ = BatchMonitor creates an unfitted native monitor. FIT retains
-    %   calibration means/scales, histogram bins and a full-SVD PCA model.
-    %   COMPARE evaluates new spectra without updating those quantities.
+    %BatchMonitor - Check whether a new batch of spectra still looks like the calibration
+    %   MONITOR = fit(patworks.monitoring.BatchMonitor(), XCAL) learns, from
+    %   the calibration spectra only, an optional preprocessing step,
+    %   per-variable means and SDs, a PCA model of the standardized data,
+    %   histogram bins and Q and T² limits. REPORT = compare(MONITOR, XNEW)
+    %   applies them unchanged to a new batch and returns per-spectrum Q and
+    %   T² with flags, plus per-variable shift statistics (population
+    %   stability index, PSI, and standardized mean shift). Use it to decide
+    %   whether a new batch is inside the calibration domain; use
+    %   patworks.plot.outlierMap for a per-spectrum view against a model, and
+    %   kernelTwoSampleTest to test whether the whole distribution changed.
     %
-    %   OBJ = BatchMonitor(Preprocessing=P,NumComponents=A,NumBins=B)
-    %   fits a fresh deterministic prefix P on calibration only. Q and T2
-    %   use standardized prefix-output units; feature PSI and standardized
-    %   mean shifts describe that same feature space.
+    %   Inputs:
+    %       XCAL, XNEW - spectra (matrix or SpectralData) on the same variables
     %
-    %   Confidence chooses an empirical calibration order-statistic
-    %   threshold. PSIThreshold and MeanShiftThreshold are descriptive
-    %   flag settings, not p-values or guaranteed future false-alarm rates.
+    %   Options:
+    %       Preprocessing      - unfitted, deterministic transformer or
+    %                            Pipeline fitted on XCAL inside fit ([])
+    %       NumComponents      - PCA components (3; capped at n-1 and p)
+    %       Confidence         - calibration percentile used as the Q and T²
+    %                            limit (0.99)
+    %       NumBins            - histogram bins per variable for PSI (10)
+    %       PSIThreshold       - PSIFlag is set when any PSI exceeds it (0.2)
+    %       MeanShiftThreshold - MeanShiftFlag is set when any |mean shift|,
+    %                            in calibration SDs, exceeds it (3)
+    %       PseudoCount        - added to every histogram bin, in calibration
+    %                            samples, so empty bins do not inflate PSI (0.5)
+    %   Options of fit and compare:
+    %       Metadata           - XAxis or FeatureNames, recorded at fit and
+    %                            checked at compare (struct())
     %
-    %   See also patworks.decomposition.PCA,
-    %       patworks.inspector.modelContributions
+    %   REPORT (struct):
+    %       Q, T2                 - per-spectrum distances (standardized units)
+    %       QExceeded, T2Exceeded - per-spectrum flags against QThreshold,
+    %                               T2Threshold
+    %       PSI, StandardizedMeanShift - one value per (preprocessed) variable
+    %       PSIFlag, MeanShiftFlag - batch-level flags
+    %       Samples, ReferenceSamples, DefinedT2, BatchBinCounts, XAxis,
+    %       ThresholdMethod, DistanceUnits, Interpretation, Metadata
+    %
+    %   Notes:
+    %       The limits are empirical calibration percentiles and the PSI and
+    %       mean-shift thresholds are descriptive; none is a p-value or a
+    %       guaranteed false-alarm rate. PSI depends on the batch size. Nothing
+    %       is corrected or updated. Guide: docs/MONITORING.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       monitor = fit(patworks.monitoring.BatchMonitor(Preprocessing=patworks.preprocessing.SNV()), d.role("calibration"));
+    %       report = compare(monitor, d.role("test"));
+    %       fprintf("Q exceeded: %d of %d, max PSI %.2f, PSI flag %d, mean-shift flag %d\n", sum(report.QExceeded), report.Samples, max(report.PSI), report.PSIFlag, report.MeanShiftFlag);
+    %
+    %   See also patworks.monitoring.kernelTwoSampleTest, patworks.plot.outlierMap,
+    %   patworks.outliers.QResiduals, patworks.decomposition.PCA
     properties (SetAccess=private)
         NumComponents = 3
         NumBins = 10

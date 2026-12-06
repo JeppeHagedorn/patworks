@@ -1,29 +1,50 @@
 function result = kernelTwoSampleTest(reference,incoming,options)
-    %kernelTwoSampleTest - Compare two spectral distributions with MMD
-    %   R = patworks.monitoring.kernelTwoSampleTest(X,Y) computes the
-    %   off-diagonal estimate of squared maximum mean discrepancy (MMD)
-    %   with a Gaussian kernel. Rows are independent experimental units.
-    %   Both matrices must use the same preprocessing and feature order.
-    %   R.MMD2 may be negative. Larger values suggest greater drift.
+    %kernelTwoSampleTest - Test whether two sets of spectra come from the same distribution
+    %   R = patworks.monitoring.kernelTwoSampleTest(X, Y) computes the squared
+    %   maximum mean discrepancy (MMD²) between the spectra in X and Y with a
+    %   Gaussian kernel: about zero when both sets have the same distribution,
+    %   larger when they differ, including changes in the relation between
+    %   variables that per-variable checks miss. NumPermutations=B adds a
+    %   permutation p-value. Use it to check whether a new instrument, site or
+    %   period produces a different population; use BatchMonitor for
+    %   per-spectrum limits and per-variable shifts.
     %
-    %   ReferenceSpecimenIDs and NewSpecimenIDs aggregate replicate scans
-    %   to one mean spectrum per specimen. Supply both sets of IDs and
-    %   keep the two specimen populations disjoint. The estimator needs
-    %   at least two independent units per population.
+    %   Inputs:
+    %       X, Y - reference and new spectra (rows = independent units) with
+    %              the same preprocessing and variables; two or more units each
     %
-    %   Bandwidth=S uses Gaussian bandwidth S in Euclidean input units.
-    %   By default, the bandwidth is the pooled median pair distance. If
-    %   that median is zero, the median positive distance is used. Identical
-    %   pooled spectra give MMD2=0 for every permutation.
+    %   Options:
+    %       NumPermutations      - permutations for the p-value (0 = no
+    %                              p-value, PValue is [])
+    %       Bandwidth            - kernel bandwidth in input units ([] =
+    %                              median distance between all pooled spectra)
+    %       ReferenceSpecimenIDs, NewSpecimenIDs - one ID per row; replicate
+    %                              scans are averaged per specimen first. Give
+    %                              both or neither; no specimen in both sets
+    %       Seed                 - seed of the permutations (2300)
+    %       MaxKernelBytes       - memory limit for the pairwise matrices
+    %                              (256 MiB)
     %
-    %   NumPermutations=B requests the upper-tail randomization p-value
-    %   when units are exchangeable across populations under the null.
-    %   The default zero returns a descriptive statistic and empty PValue.
-    %   Seed controls a private stream. MaxKernelBytes bounds estimated
-    %   pairwise working storage and the null statistics (default 256 MiB).
+    %   Result (struct):
+    %       MMD2           - unbiased estimate; can be slightly negative
+    %       PValue         - (1 + #null >= MMD2) / (B + 1), or [] when B = 0
+    %       Bandwidth, BandwidthMethod, NullStatistics, ExtremeCount
+    %       Unit ("row" or "specimen"), ReferenceUnits, NewUnits,
+    %       ReferenceScans, NewScans, specimen IDs and scan counts, Seed
     %
-    %   See also patworks.monitoring.BatchMonitor,
-    %       patworks.metrics.spectralDistance
+    %   Notes:
+    %       The p-value assumes units are exchangeable under no change: average
+    %       replicate scans with the specimen IDs rather than treating them as
+    %       independent. Reference: Gretton et al. (2012), J. Mach. Learn. Res.
+    %       13, 723-773. Guide: docs/CALIBRATION_TRANSFER.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration"); test = d.role("test");
+    %       R = patworks.monitoring.kernelTwoSampleTest(cal.X, test.X, NumPermutations=199);
+    %       fprintf("MMD2 = %.4f, p = %.3f\n", R.MMD2, R.PValue);
+    %
+    %   See also patworks.monitoring.BatchMonitor, patworks.metrics.spectralDistance
     arguments
         reference
         incoming

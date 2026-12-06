@@ -1,22 +1,70 @@
 function r = replayReferenceRun(intensity,scans,library,initial,assays,options)
-    %replayReferenceRun - Replay a reference-based spectral calibration
-    %   R = patworks.monitoring.replayReferenceRun(X,SCANS,S,INITIAL,ASSAYS)
-    %   scores one chronological run against library rows S. Each scan is
-    %   converted to differential absorbance against a reference scan. INITIAL
-    %   maps library components to analytes. Calibration assays can update
-    %   that mapping once their matched scans and results are in the past.
+    %replayReferenceRun - Replay what a reference-scan calibration predicted during a run
+    %   R = patworks.monitoring.replayReferenceRun(X, SCANS, S, INITIAL, ASSAYS)
+    %   converts each scan of one run to differential absorbance against a
+    %   reference scan, fits the library spectra S to it (CLS) and turns the
+    %   component scores into predictions per analyte. Offline assays update
+    %   the calibration only from the first scan after both their sample was
+    %   taken and their result was available, so the replay shows what could
+    %   have been predicted at each moment. Use it to audit or reconstruct a
+    %   run; use traceRunPrediction to explain one of its predictions.
     %
-    %   ReferenceScanID selects a scan (default first). LibraryVariables
-    %   identifies the input channels represented by the library. Provide
-    %   ScanAxis and LibraryAxis to verify the physical grid. SpectralMethod
-    %   and SpectralWindow control preprocessing. PredictionWindow applies
-    %   a trailing linear fit after assay calibration (default one scan).
+    %   Inputs:
+    %       X       - scans-by-channels intensity spectra (one row per SCANS row)
+    %       SCANS   - table with unique ScanID and strictly increasing ScanTime
+    %                 (numbers, durations or datetimes)
+    %       S       - library: one row per component, in differential absorbance
+    %       INITIAL - table, one row per analyte: Analyte, Component (row of
+    %                 S), Slope, Intercept; prediction = Slope*score + Intercept
+    %       ASSAYS  - table: AssayID, Analyte, SampleTime, AvailableTime, Value,
+    %                 Role ("calibration" or "evaluation"); optional
+    %                 AnchorScanID; use table() for none
     %
-    %   R.Predictions identifies the reference and calibration version for
-    %   each scan and analyte. R.Calibrations lists its exact assay IDs.
-    %   See docs/MONITORING.md (reference runs) for the input tables and timing rules.
+    %   Options:
+    %       ReferenceScanID   - scan used as reference ([] = the first scan;
+    %                           earlier scans are "awaiting reference")
+    %       MinAssays         - calibration assays needed before the slope and
+    %                           intercept are refitted, at least 2 (4)
+    %       PredictionWindow  - odd number of scans; above 1, the prediction is
+    %                           the end point of a line through the trailing raw
+    %                           predictions, after the first refit (1)
+    %       LibraryVariables  - input column of each library column ([] = all)
+    %       ScanAxis, LibraryAxis - physical axes, checked to agree (give both
+    %                           or neither; [] = channel indices only)
+    %       SpectralMethod    - "direct" (default) or "centered-gradient"
+    %                           (centred, optionally smoothed derivative)
+    %       SpectralWindow    - LOESS window in channels for
+    %                           "centered-gradient" (1 = no smoothing)
     %
-    %   See also patworks.monitoring.traceRunPrediction, patworks.regression.CLS
+    %   Result (struct):
+    %       Predictions  - one row per scan and analyte: ScanID, ScanTime,
+    %                      Version, ComponentScore, RawPrediction, Prediction,
+    %                      Status, ...
+    %       Calibrations - one row per calibration version with Slope,
+    %                      Intercept, FirstScanRow and the AssayIDs used
+    %       Updates      - each assay event and whether it changed the version
+    %       Assays       - ASSAYS with the matched scan and eligibility Status
+    %       Scans, Reference, ReferenceIntensity, ComponentScores, Grid,
+    %       LibraryModel, Initial, MinAssays, EndpointWeights
+    %
+    %   Notes:
+    %       Assays are matched to the last scan at or before SampleTime. A result
+    %       available exactly at a scan time first affects the next scan.
+    %       Evaluation assays never update the calibration. See the timing rules
+    %       in docs/MONITORING.md (reference runs).
+    %
+    %   Example:
+    %       x = linspace(0, 1, 30); S = exp(-((x - 0.5)/0.1).^2);
+    %       t = (0:0.5:10).'; conc = 1 + 0.1*t;
+    %       X = 10.^(-conc*S);
+    %       scans = table("scan-" + (1:21).', t, VariableNames=["ScanID" "ScanTime"]);
+    %       initial = table("A", 1, 1, 0, VariableNames=["Analyte" "Component" "Slope" "Intercept"]);
+    %       assays = table("a" + (1:4).', repmat("A", 4, 1), (1:4).', (2:5).', 1.05*(1 + 0.1*(1:4).'), repmat("calibration", 4, 1), VariableNames=["AssayID" "Analyte" "SampleTime" "AvailableTime" "Value" "Role"]);
+    %       R = patworks.monitoring.replayReferenceRun(X, scans, S, initial, assays);
+    %       disp(R.Calibrations(:, ["Version" "FirstScanTime" "Slope" "Intercept"]))
+    %
+    %   See also patworks.monitoring.traceRunPrediction, patworks.regression.CLS,
+    %   patworks.monitoring.ResidualControlChart
     arguments
         intensity {mustBeNumeric,mustBeReal,mustBeNonempty}
         scans table

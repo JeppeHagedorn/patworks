@@ -1,10 +1,32 @@
 function t = traceRunPrediction(run,scanID,analyte)
-    %traceRunPrediction - Trace one prediction to its scans and assays
-    %   T = patworks.monitoring.traceRunPrediction(R,ID,ANALYTE) selects
-    %   a prediction from replayReferenceRun. T.Contributors gives the raw
-    %   predictions, weights and calibration versions in its time window.
-    %   T.Calibrations and T.Assays identify the fitted coefficients and
-    %   their exact offline evidence, including assay and scan timestamps.
+    %traceRunPrediction - Show the scans, calibration and assays behind one replayed prediction
+    %   T = patworks.monitoring.traceRunPrediction(R, SCANID, ANALYTE) picks
+    %   the prediction of ANALYTE at scan SCANID from a replayReferenceRun
+    %   result R and returns everything it depends on. Use it to explain or
+    %   audit a single value of a replayed run.
+    %
+    %   Inputs:
+    %       R       - result of replayReferenceRun
+    %       SCANID  - the scan's ScanID
+    %       ANALYTE - analyte name, as in R.Initial.Analyte
+    %
+    %   Result (struct):
+    %       Prediction   - the row of R.Predictions
+    %       Contributors - the raw predictions in its window with their Weight
+    %                      (one row unless PredictionWindow > 1)
+    %       Calibrations - the calibration versions used, with their AssayIDs
+    %       Assays       - those assays, with sample, availability and matched
+    %                      scan times
+    %
+    %   Example:
+    %       x = linspace(0, 1, 30); S = exp(-((x - 0.5)/0.1).^2);
+    %       t = (0:0.5:10).'; conc = 1 + 0.1*t;
+    %       scans = table("scan-" + (1:21).', t, VariableNames=["ScanID" "ScanTime"]);
+    %       initial = table("A", 1, 1, 0, VariableNames=["Analyte" "Component" "Slope" "Intercept"]);
+    %       assays = table("a" + (1:4).', repmat("A", 4, 1), (1:4).', (2:5).', 1.05*(1 + 0.1*(1:4).'), repmat("calibration", 4, 1), VariableNames=["AssayID" "Analyte" "SampleTime" "AvailableTime" "Value" "Role"]);
+    %       R = patworks.monitoring.replayReferenceRun(10.^(-conc*S), scans, S, initial, assays);
+    %       T = patworks.monitoring.traceRunPrediction(R, "scan-15", "A");
+    %       disp(T.Prediction(:, ["ScanID" "Version" "Prediction"])), disp(T.Assays.AssayID.')
     %
     %   See also patworks.monitoring.replayReferenceRun
     arguments
