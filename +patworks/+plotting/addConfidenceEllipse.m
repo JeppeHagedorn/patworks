@@ -1,16 +1,34 @@
 function [handle,geometry] = addConfidenceEllipse(ax,x,y,options)
-    %addConfidenceEllipse - Draw a sample covariance confidence ellipse
-    %   H = addConfidenceEllipse(AX,X,Y) draws a 95 percent ellipse from
-    %   the unbiased two-variable sample covariance. Three points are needed.
+    %addConfidenceEllipse - Draw a confidence ellipse around 2-D points
+    %   [H, G] = patworks.plotting.addConfidenceEllipse(AX, X, Y) draws the
+    %   95 % ellipse of the sample covariance of the points (X, Y) on axes AX
+    %   and returns the patch and its geometry. Lower-level helper used by
+    %   ScoresPlot and the inspectors; patworks.plot.scores draws it with
+    %   Ellipse=true.
     %
-    %   [H,G] = addConfidenceEllipse(...,Confidence=P) selects probability P.
-    %   NStd=S overrides that probability with S standard deviations.
-    %   G contains Center, Width, Height, Angle, and Covariance.
+    %   Inputs:
+    %       AX   - axes
+    %       X, Y - coordinates (at least three points)
     %
-    %   FaceColor, EdgeColor, Alpha, LineWidth, LineStyle, and Label control
-    %   the native graphics patch. The exact geometry is stored in UserData.
+    %   Options:
+    %       Confidence - probability (default 0.95)
+    %       NStd       - number of standard deviations instead of Confidence
+    %       FaceColor ('none'), EdgeColor, Alpha (1), LineWidth (1),
+    %       LineStyle ('-'), Label ('') - patch appearance
     %
-    %   See also ScoresPlot
+    %   Result:
+    %       H - patch handle (geometry also in H.UserData)
+    %       G - Center, Width, Height, Angle, Covariance
+    %
+    %   Example:
+    %       [fig, ax] = patworks.plotting.setupFigure(Visible="off");
+    %       x = randn(50, 1); y = 0.5*x + 0.3*randn(50, 1);
+    %       scatter(ax, x, y);
+    %       [~, g] = patworks.plotting.addConfidenceEllipse(ax, x, y, Confidence=0.99);
+    %       disp(g.Angle)
+    %       close(fig);
+    %
+    %   See also ScoresPlot, patworks.plot.scores
     arguments
         ax
         x {mustBeNumeric,mustBeReal,mustBeFinite,mustBeVector}

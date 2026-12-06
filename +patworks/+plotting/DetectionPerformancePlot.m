@@ -1,21 +1,34 @@
 classdef DetectionPerformancePlot < handle
-    %DetectionPerformancePlot - Link detection outcomes to source spectra
-    %   V = patworks.plotting.DetectionPerformancePlot(R,X) pairs a
-    %   detectionPerformance result with one spectrum per input row.
-    %   V.show() plots ROC and precision-recall curves by cohort, the
-    %   selected operating points, row decisions and the selected spectra.
+    %DetectionPerformancePlot - ROC and precision-recall curves linked to the spectra
+    %   Lower-level interactive view used by the inspectors; patworks.plot
+    %   has no detection-performance view. V = patworks.plotting.
+    %   DetectionPerformancePlot(R, X) pairs a patworks.metrics.
+    %   detectionPerformance result R with one spectrum per row (X) and
+    %   V.show() draws the ROC and precision-recall curves per cohort, the
+    %   operating points, the row decisions and the selected spectra. Click a
+    %   decision to see its spectrum; Shift-click adds or removes.
     %
-    %   V = patworks.plotting.DetectionPerformancePlot(...,Wavelengths=W)
-    %   supplies a numeric axis for spectra. Unit="specimen" shows the
-    %   specimen curves while retaining individual rows for inspection.
+    %   Options:
+    %       Wavelengths - axis of the spectra (default variable index)
+    %       Unit        - "row" (default) or "specimen" curves; rows stay
+    %                     selectable either way
+    %       show takes Visible ("on" or "off")
     %
-    %   V.selectSamples(COHORT,ORIGINALROWS) selects rows without clicking.
-    %   Clicking a decision selects its spectrum. Shift-click adds or
-    %   removes a row. V can participate in a SelectionLink with other
-    %   diagnostic views that refer to the same cohort and original rows.
+    %   Methods:
+    %       selectSamples(V, COHORT, ROWS), exportSelected, closeFigures;
+    %       V can join a SelectionLink with views of the same cohorts
     %
-    %   See also patworks.metrics.detectionPerformance,
-    %       patworks.plotting.linkSelections
+    %   Example:
+    %       truth = [false(20, 1); true(20, 1)];
+    %       scores = [linspace(0, 1, 20)'; linspace(0.6, 1.6, 20)'];
+    %       cohort = repmat(["calibration"; "test"], 20, 1);
+    %       r = patworks.metrics.detectionPerformance(truth, scores, Cohort=cohort);
+    %       X = scores*sin(linspace(0, pi, 50));
+    %       v = patworks.plotting.DetectionPerformancePlot(r, X);
+    %       v.show(Visible="off");
+    %       v.closeFigures();
+    %
+    %   See also patworks.metrics.detectionPerformance, linkSelections
     properties (SetAccess=private)
         Figure = gobjects(0)
         Axes = gobjects(0)

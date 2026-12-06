@@ -1,18 +1,29 @@
 classdef (Abstract) BasePlot < patworks.plotting.Display
-    %BasePlot - Common figure and axes handling for PATworks plots
-    %   FIG = SHOW(OBJ) creates a visible standalone figure.
+    %BasePlot - Base class of the older plot classes (figure, axes and options)
+    %   Lower-level base class used by the plotting classes and the inspectors;
+    %   for a standard figure use the patworks.plot functions. Subclasses
+    %   (SpectraPlot, ScoresPlot, ...) implement renderCore; BasePlot supplies
+    %   show and render. You do not create a BasePlot directly.
     %
-    %   [FIG,AX] = render(OBJ) creates a figure and draws the plot.
-    %   [FIG,AX] = render(OBJ,AX) draws on existing axes and retains their
-    %   labels. Repeated render calls compose datasets on the same axes.
+    %   Methods:
+    %       [FIG, AX] = show(OBJ, Name=Value)     - draw in a new figure
+    %       [FIG, AX] = render(OBJ, AX, Name=Value) - draw on existing axes
+    %                   (labels kept; repeated calls overlay)
+    %       DATA = getData(OBJ)                   - the numbers drawn
     %
-    %   Both methods accept Visible="off", FigSize=[W H] in inches,
-    %   Title, XLabel, YLabel, XLim, and YLim. FigureSize aliases FigSize.
-    %   Other supported names configure native plot primitives, including
-    %   Alpha, SizeData, EdgeColor, LineWidth, Color, Marker, and LineStyle.
-    %   SizeData is Matplotlib's s; EdgeColor is edgecolors.
+    %   Options (show and render):
+    %       Visible   - "on" (default) or "off"
+    %       FigSize   - [width height] in inches (FigureSize is an alias)
+    %       Title, Subtitle, XLabel, YLabel, XLim, YLim
+    %       Alpha, SizeData, EdgeColor, LineWidth, Color, Marker, LineStyle -
+    %                   passed to the drawn lines and markers where supported
     %
-    %   See also Display, setupFigure
+    %   Example:
+    %       v = patworks.plotting.ExplainedVariancePlot([0.62 0.21 0.09 0.04]);
+    %       [fig, ax] = v.show(Visible="off", Title="Explained variance");
+    %       close(fig);
+    %
+    %   See also Display, setupFigure, patworks.plot.Plot
     methods
         function [fig,ax] = show(obj,varargin)
             %show - Create a standalone plot figure

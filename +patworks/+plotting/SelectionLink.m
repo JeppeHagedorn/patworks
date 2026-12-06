@@ -1,11 +1,30 @@
 classdef SelectionLink < handle
-    %SelectionLink - Synchronize sample selection across diagnostic views
-    %   LINK = SelectionLink(VIEWS) links a cell vector of diagnostic
-    %   displays exposing Selection, getSampleMap and selectSamples.
-    %   Keep LINK to retain synchronization; DELETE(LINK) disconnects it.
+    %SelectionLink - Keep the selected samples in step across linked diagnostic views
+    %   LINK = patworks.plotting.SelectionLink(VIEWS) links interactive views
+    %   (LatentDiagnosticsPlot, RegressionInfluencePlot, InnerRelationsPlot,
+    %   InfluenceExplorer, OutlierTriagePlot, DetectionPerformancePlot):
+    %   selecting samples in one selects the same cohort and original row in
+    %   the others. Lower-level class used by the inspectors; create it with
+    %   linkSelections. Keep LINK while you need the link; delete(LINK)
+    %   disconnects the views without closing them.
     %
-    %   Selection uses cohort and original row. Samples absent from a
-    %   destination view are omitted there. No data are deleted or fitted.
+    %   Inputs:
+    %       VIEWS - cell of two or more views with Selection, getSampleMap
+    %               and selectSamples
+    %
+    %   Options:
+    %       LinkComponents - also keep the component count in step (default
+    %                        false)
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y);
+    %       a = patworks.plotting.LatentDiagnosticsPlot(model, cal.X);
+    %       b = patworks.plotting.RegressionInfluencePlot(model, cal.X, cal.Y, NJobs=1);
+    %       link = patworks.plotting.SelectionLink({a, b});
+    %       a.selectSamples("calibration", 3);
+    %       numel(b.Selection)
+    %       delete(link);
     %
     %   See also linkSelections, LatentDiagnosticsPlot, InnerRelationsPlot
     properties (SetAccess=private)

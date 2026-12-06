@@ -1,20 +1,32 @@
 classdef ScreeningRatioPlot < patworks.plotting.BasePlot
-    %ScreeningRatioPlot - Barry Wise / Diviner RMSECV vs. (RMSECV / RMSEC) model-screening plot
-    %   OBJ = ScreeningRatioPlot(RESULT, ColorBy="components") visualizes
-    %   thousands of screened PLS pipelines on the (RMSECV, RMSECV/RMSEC)
-    %   plane, highlighting the non-dominated Pareto frontier, the sweet-spot
-    %   thresholds (MaxRatio and RMSECVLimit in coral #E15759), and the
-    %   recommended parsimonious winner.
+    %ScreeningRatioPlot - Draw screened PLS pipelines by RMSECV and RMSECV/RMSEC
+    %   Lower-level drawing class used by the inspectors; for a standard
+    %   figure use patworks.plot.screening. OBJ = patworks.plotting.
+    %   ScreeningRatioPlot(RESULT) draws every pipeline of a screenPLS result
+    %   at (RMSECV, RMSECV/RMSEC): low and to the left is accurate without
+    %   overfitting. It marks the Pareto front, the MaxRatio and RMSECVLimit
+    %   limits and the selected model.
     %
-    %   ColorBy supports:
-    %       - "components" (default, Viridis continuous by #LVs)
-    %       - "variables"  (Viridis continuous by #selected variables)
-    %       - "r2"         (Viridis continuous by cross-validated R^2)
-    %       - "family"     (tab10 categorical by preprocessing family, top 9 + Other)
-    %       - "selection"  (tab10 categorical by variable-selection method)
+    %   Options:
+    %       ColorBy         - "components" (default), "variables", "r2",
+    %                         "family" (preprocessing) or "selection"
+    %       MaxRatio        - ratio limit (default from RESULT.Thresholds, else
+    %                         1.25)
+    %       RMSECVLimit     - RMSECV limit (default from RESULT.Thresholds,
+    %                         else 1.05 x the best RMSECV)
+    %       SelectedModelID - model to mark (default RESULT.BestModelID)
+    %       ShowPareto      - draw the Pareto front (default true)
+    %       ShowThresholds  - draw the two limits (default true)
+    %       ShowMetrics     - draw the summary box (default true)
     %
-    %   See also patworks.modelSelection.screenPLS,
-    %       patworks.inspector.ScreeningInspector
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       stages = {{[], patworks.preprocessing.SNV()}, {[], patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1)}};
+    %       result = patworks.modelSelection.screenPLS(stages, 1:6, cal.X, cal.Y, NJobs=1);
+    %       v = patworks.plotting.ScreeningRatioPlot(result, ColorBy="family");
+    %       v.show(Visible="off");
+    %
+    %   See also patworks.plot.screening, patworks.modelSelection.screenPLS, patworks.inspector.ScreeningInspector
 
     properties (SetAccess = private)
         ScreeningResult

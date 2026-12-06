@@ -1,34 +1,54 @@
 classdef InfluenceExplorer < handle
-    %InfluenceExplorer - Link PCA/PLS diagnostic points to spectral curves
-    %   OBJ = InfluenceExplorer(MODEL,XCAL) uses an already fitted model
-    %   and the native Q/T2 contribution convention. SHOW creates four
-    %   linked axes: Q versus T2, input spectra, Q and T2 contributions.
-    %   Clicking a point selects its actual sample; shift-click toggles it.
+    %InfluenceExplorer - Linked Q/T² map, spectra and contributions for a PCA or PLS model
+    %   Lower-level interactive view used by the inspectors; for standard
+    %   figures use patworks.plot.outlierMap and patworks.plot.contributions.
+    %   OBJ = patworks.plotting.InfluenceExplorer(MODEL, XCAL) takes a fitted
+    %   PCA or PLS model (or pipeline) and its calibration spectra; OBJ.show()
+    %   draws four linked panels: Q against T², the spectra, and the Q and T²
+    %   contributions of the selected samples. Click a point to select it,
+    %   Shift-click to add or remove. Nothing is refitted.
     %
-    %   OBJ = InfluenceExplorer(...,XTest=XT,XValidation=XV,XAxis=W)
-    %   adds independent cohorts with a shared input feature coordinate.
-    %   SampleIDs and OriginalRows map each provided calibration row.
-    %   IncludedRows selects positions in XCAL and preserves index order.
-    %   Test and Validation prefixes apply to their equivalent options.
+    %   Inputs:
+    %       MODEL - fitted PCA or PLS-family model or pipeline
+    %       XCAL  - calibration spectra (rows = samples)
     %
-    %   selectSamples(OBJ,IDS) selects stable IDs in requested order.
-    %   selectSamples(OBJ,"test",ROWS) instead selects original source
-    %   row numbers within a named cohort. Empty IDs clear the selection.
-    %   exportSelected returns numeric curves, identities and the same
-    %   current Figure. No fitting or additional figure is performed.
+    %   Options:
+    %       XTest, XValidation   - further cohorts drawn with the calibration
+    %                              model and limits
+    %       XAxis, XAxisLabel    - axis of the spectra and contribution panels
+    %                              (default 1..p, "Input feature coordinate")
+    %       Metadata, TestMetadata, ValidationMetadata - passed to the model
+    %       SampleIDs, TestSampleIDs, ValidationSampleIDs - sample names
+    %       OriginalRows, TestOriginalRows, ValidationOriginalRows - row
+    %                              numbers in the source data, for selection
+    %       IncludedRows, TestIncludedRows, ValidationIncludedRows - rows of
+    %                              each matrix to use (order kept)
+    %       ColorBy, TestColorBy, ValidationColorBy, ColorMode,
+    %       ColorbarLabel ("Value") - point coloring
+    %       ContributionMode     - "squared" (default) or "signed"
+    %       Thresholds           - struct with Q, T2 and Convention="native"
+    %                              (default none; limits are not inferred)
+    %       Convention           - "native" (only supported value)
+    %       show also takes Visible, Title and FigSize ([12.4 7.6] inches)
     %
-    %   ContributionMode="signed" shows signed diagnostic amplitudes;
-    %   the default "squared" shows their squared contributions. Optional
-    %   Thresholds must be a struct with Q, T2 and matching Convention.
-    %   There are no inferred thresholds. Convention="native" is the
-    %   supported convention; retired external modes raise NativeOnly.
+    %   Methods:
+    %       selectSamples(OBJ, IDS) or selectSamples(OBJ, COHORT, ROWS)
+    %       exportSelected(OBJ) - curves and identities of the selection
+    %       setContributionMode, render (into four axes), closeFigures
     %
-    %   RENDER composes into four supplied axes without clearing caller
-    %   graphics, labels or hold state. closeFigures closes only figures
-    %   created by SHOW. Contribution coordinates describe model inputs;
-    %   a PCA prefix does not retain a physical wavelength attribution.
+    %   Notes:
+    %       Contributions are on the model inputs: after a PCA prefix they do
+    %       not map back to wavelengths.
     %
-    %   See also patworks.inspector.modelContributions, InnerRelationsPlot
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y);
+    %       v = patworks.plotting.InfluenceExplorer(model, cal.X, XTest=test.X, XAxis=cal.Axis);
+    %       v.show(Visible="off");
+    %       v.selectSamples("test", 2);
+    %       v.closeFigures();
+    %
+    %   See also patworks.plot.outlierMap, patworks.plot.contributions, patworks.inspector.modelContributions
     properties (SetAccess=private)
         Convention="native" % Explicit diagnostic convention
         ContributionMode="squared" % Signed amplitudes or their squares

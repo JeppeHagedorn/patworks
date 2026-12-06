@@ -1,31 +1,44 @@
 classdef InnerRelationsPlot < patworks.plotting.Display & handle
-    %InnerRelationsPlot - Compare PLS X and observed-response component scores
-    %   OBJ = InnerRelationsPlot(T,U) creates one panel per component. T
-    %   and U are samples-by-components score matrices. Regression lines
-    %   are fitted on these calibration scores, with an intercept.
+    %InnerRelationsPlot - Plot PLS X scores against response scores, one panel per LV
+    %   Lower-level interactive view used by the inspectors; for a standard
+    %   figure use patworks.plot.innerRelation. OBJ = patworks.plotting.
+    %   InnerRelationsPlot(T, U) holds X scores T and response scores U
+    %   (samples by components, e.g. from patworks.inspector.
+    %   plsInnerRelations) and OBJ.show() draws one panel per component with
+    %   the calibration regression line. Click selects a sample in every
+    %   panel; Shift-click toggles.
     %
-    %   OBJ = InnerRelationsPlot(...,XTestScores=TT,YTestScores=UT)
-    %   overlays held-out scores using the calibration lines.
-    %   XValScores and YValScores add a third independent split.
+    %   Options:
+    %       XTestScores, YTestScores - test scores, drawn with the
+    %                            calibration lines
+    %       XValScores, YValScores   - a third (validation) cohort
+    %       Components         - score columns to draw (default all)
+    %       ComponentNumbers   - model component numbers for the labels
+    %       ColorBy, TestColorBy, ValColorBy, ColorMode, Colormap,
+    %       ColorbarLabel ("Value") - point coloring (shared scale)
+    %       Annotations, TestAnnotations, ValAnnotations - point labels
+    %       SampleIDs, TestSampleIDs, ValSampleIDs - names for data tips
+    %       OriginalRows, TestOriginalRows, ValOriginalRows - source rows
+    %       ScoreDefinition    - text describing U (default
+    %                            "Observed-response component scores")
+    %       show also takes Visible, FigSize, Title, Columns (panels per
+    %       row), ShowStatistics (true), ShowFit (true), ShareYLim (false)
+    %       and SizeData (36)
     %
-    %   OBJ = InnerRelationsPlot(...,Components=C,ComponentNumbers=N)
-    %   selects score columns C and labels them with their original model
-    %   component numbers N. ColorBy, TestColorBy and ValColorBy share a
-    %   common categorical palette or continuous color scale.
+    %   Notes:
+    %       getData returns the scores, line parameters and per-cohort
+    %       statistics; these are descriptive, not cross-validation metrics.
+    %       A NaN column marks an undefined response direction.
     %
-    %   [FIG,AX] = SHOW(OBJ,Visible="off") creates a tiled overview.
-    %   [FIG,AX] = render(OBJ,AX) composes into an existing axes vector.
-    %   getData returns scores, calibration line parameters and split-wise
-    %   descriptive statistics. These are not cross-validation metrics.
-    %   Click selects a sample across every panel; shift-click toggles it.
-    %   selectSamples and exportSelected retain cohort and original row.
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y);
+    %       r = patworks.inspector.plsInnerRelations(model, cal.X, cal.Y);
+    %       v = patworks.plotting.InnerRelationsPlot(r.XScores, r.YScores);
+    %       v.show(Visible="off", ShareYLim=true);
+    %       v.closeFigures();
     %
-    %   Use plsInnerRelations or PLSInspector to obtain the
-    %   appropriate deflated response scores from a fitted model. A column
-    %   of NaNs denotes an undefined response direction and is labelled.
-    %
-    %   See also patworks.inspector.plsInnerRelations,
-    %       patworks.inspector.PLSInspector, ScoresPlot
+    %   See also patworks.plot.innerRelation, patworks.inspector.plsInnerRelations, patworks.inspector.PLSInspector
     properties (SetAccess=private)
         Components
         ComponentNumbers

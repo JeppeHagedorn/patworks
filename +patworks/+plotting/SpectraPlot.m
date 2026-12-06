@@ -1,21 +1,33 @@
 classdef SpectraPlot < patworks.plotting.BasePlot
-    %SpectraPlot - Display spectra with sample labels, envelopes, or reference colors
-    %   OBJ = SpectraPlot(X,Y) plots spectra in the rows of Y against X
-    %   using wide landscape proportions and tight horizontal framing.
-    %   A vector Y represents one spectrum. Default labels are Spectrum 1,
-    %   Spectrum 2, ..., Spectrum N (one-based MATLAB indexing).
+    %SpectraPlot - Draw spectra as lines, colored by label or reference value
+    %   Lower-level drawing class used by the inspectors; for a standard
+    %   figure use patworks.plot.spectra. OBJ = patworks.plotting.SpectraPlot(
+    %   X, Y) holds the spectra in the rows of Y against the axis X;
+    %   OBJ.show() draws them (default labels "Spectrum 1", ...).
     %
-    %   OBJ = SpectraPlot(...,Labels=L,ColorBy=C,Colormap=MAP) supports
-    %   explicit labels and Viridis continuous or tab10 categorical colors.
-    %   ColorMode="categorical" or "continuous" overrides detection.
-    %   ShowEnvelope=true draws the sample mean and +/-1 SD band behind the
-    %   traces. ReverseX=true reverses the horizontal axis (e.g., cm^-1).
+    %   Inputs:
+    %       X - axis values (one per column of Y)
+    %       Y - spectra, one per row (a vector is one spectrum)
     %
-    %   SHOW and render accept Alpha=0.75 and LineWidth=1.5, plus native
-    %   Color and LineStyle overrides. XLim automatically rescales YLim
-    %   from the visible data unless YLim is explicitly supplied.
+    %   Options:
+    %       ColorBy       - one value or label per spectrum (continuous values
+    %                       give a viridis colorbar, labels give tab10 colors)
+    %       ColorMode     - "categorical" or "continuous" (default: detected)
+    %       Colormap      - colormap for continuous coloring
+    %       ColorbarLabel - colorbar title (default 'Reference Value')
+    %       Labels        - one name per spectrum (legend and data tips)
+    %       ShowEnvelope  - draw mean +/- 1 SD behind the lines (default false)
+    %       ReverseX      - reverse the x axis, e.g. for cm^-1 (default false)
+    %       show/render also take Alpha (0.75), LineWidth (1.5), Color,
+    %       LineStyle and the BasePlot options (Visible, Title, XLim, ...);
+    %       XLim rescales the y axis unless YLim is given
     %
-    %   See also FeatureSelectionPlot, ScoresPlot
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       v = patworks.plotting.SpectraPlot(d.Axis, d.X, ColorBy=d.Y(:, 1), ColorbarLabel="Extract");
+    %       v.show(Visible="off", XLabel=d.axisLabel());
+    %
+    %   See also patworks.plot.spectra, FeatureSelectionPlot, BasePlot
     properties (SetAccess=protected)
         X
         Y

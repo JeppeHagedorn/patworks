@@ -1,11 +1,29 @@
 function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
-    %plotMCCVOutliers - Render an interactive R2026b MCCV Mean-SD outlier map
-    %   [FIG, AX, H] = patworks.plotting.plotMCCVOutliers(MCCV) plots
-    %   out-of-sample ErrorSD versus MeanAbsError (or |MeanSignedError|)
-    %   with Tableau 10 categorical outlier archetypes, coral red (#E15759)
-    %   robust cutoffs, zoom-tracking sample annotations, and hover DataTips.
+    %plotMCCVOutliers - Plot each sample's Monte Carlo CV error mean against its spread
+    %   Lower-level drawing function; patworks.plot has no Monte Carlo CV
+    %   view (patworks.plot.outlierMap is the standard T²/Q outlier view).
+    %   [FIG, AX, H] = patworks.plotting.plotMCCVOutliers(MCCV) draws, for a
+    %   patworks.outliers.mccvOutlierMap result, the SD of each sample's
+    %   out-of-sample error against its mean absolute error, colored by
+    %   class (inlier, y-error suspect, leverage-sensitive, joint outlier),
+    %   with the robust cutoffs and labels on flagged samples.
     %
-    %   See also patworks.outliers.mccvOutlierMap
+    %   Options:
+    %       Axes            - axes to draw into (default a new figure)
+    %       AnnotateFlagged - label flagged samples (default true)
+    %       ShowMetricsBox  - draw the summary box (default true)
+    %       Title           - axes title (default automatic)
+    %       Visible         - "on" (default) or "off"
+    %
+    %   Result:
+    %       H - struct of graphics handles
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       mccv = patworks.outliers.mccvOutlierMap(4, cal.X, cal.Y, NumIterations=50, NJobs=1);
+    %       [fig, ax] = patworks.plotting.plotMCCVOutliers(mccv, Visible="off");
+    %
+    %   See also patworks.outliers.mccvOutlierMap, patworks.plot.outlierMap
 
     arguments
         mccv (1,1) struct

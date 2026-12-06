@@ -1,18 +1,30 @@
 function [fig,view] = plotRegressionResiduals(stats,options)
-    %plotRegressionResiduals - Plot prediction error against observed response
-    %   FIG = patworks.plotting.plotRegressionResiduals(STATS) displays the
-    %   first response from patworks.metrics.regressionStatistics, with one
-    %   panel per cohort and consistent batch colors across panels.
+    %plotRegressionResiduals - Plot prediction errors against the reference, per cohort
+    %   Lower-level drawing function used by the inspectors; for a standard
+    %   figure use patworks.plot.residuals. [FIG, VIEW] = patworks.plotting.
+    %   plotRegressionResiduals(STATS) draws prediction error against the
+    %   reference value from a patworks.metrics.regressionStatistics result,
+    %   one panel per cohort, with the same batch colors in every panel.
     %
-    %   [FIG,VIEW] = patworks.plotting.plotRegressionResiduals(...,Response=J)
-    %   selects a response by index or name. Cohorts selects one or more
-    %   panels. VIEW.OriginalRows maps the plotted points to input rows.
-    %   Unit="specimen" uses equally weighted specimen means. In this
-    %   view OriginalRows indexes the SpecimenMeans table and data tips
-    %   identify the specimen.
+    %   Options:
+    %       Response - response index or name (default 1)
+    %       Cohorts  - cohorts to draw (default all)
+    %       Unit     - "scan" (default) or "specimen" (equally weighted
+    %                  specimen means)
+    %       Visible  - "on" (default) or "off"
     %
-    %   See also patworks.metrics.regressionStatistics,
-    %       patworks.inspector.PLSInspector
+    %   Result:
+    %       VIEW - Axes, Points, OriginalRows (input rows of the points, or
+    %              rows of the SpecimenMeans table with Unit="specimen")
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       model = fit(patworks.regression.PLS(NumComponents=5), d.role("calibration"));
+    %       test = d.role("test");
+    %       stats = patworks.metrics.regressionStatistics(test.Y, predict(model, test), Cohorts="Instrument " + test.Samples.Instrument);
+    %       [fig, view] = patworks.plotting.plotRegressionResiduals(stats, Visible="off");
+    %
+    %   See also patworks.plot.residuals, patworks.metrics.regressionStatistics, patworks.inspector.PLSInspector
     arguments
         stats (1,1) struct
         options.Response = 1

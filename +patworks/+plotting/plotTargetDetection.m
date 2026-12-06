@@ -1,18 +1,28 @@
 function [fig, panels] = plotTargetDetection(result, options)
-    %plotTargetDetection - Display target scores, decisions and residuals
-    %   FIG = plotTargetDetection(R) displays the first target in a result
-    %   from iterativeTargetDetection or applyTargetDetection. Image cubes retain
-    %   their pixel locations. Spectral matrices use the input row index.
+    %plotTargetDetection - Plot target scores, decisions and residuals of a detection
+    %   Lower-level drawing function; patworks.plot has no target-detection
+    %   view. [FIG, PANELS] = patworks.plotting.plotTargetDetection(R) draws,
+    %   for one target of an iterativeTargetDetection or applyTargetDetection
+    %   result, the standardised score, the decision class and the Q residual:
+    %   as maps for an image cube (excluded pixels stay blank), or against
+    %   the row number for a spectra matrix.
     %
-    %   FIG = plotTargetDetection(R,Target=J,Visible="off") selects target
-    %   column J and creates a hidden figure. Excluded pixels keep their
-    %   position in the classification map and have blank numeric values.
+    %   Options:
+    %       Target  - target column (default 1)
+    %       Visible - "on" (default) or "off"
     %
-    %   [FIG,PANELS] = plotTargetDetection(R) returns the score, decision
-    %   and residual axes in that order.
+    %   Result:
+    %       PANELS - the score, decision and residual axes
     %
-    %   See also patworks.detection.iterativeTargetDetection,
-    %       patworks.detection.applyTargetDetection
+    %   Example:
+    %       s = RandStream("mt19937ar", "Seed", 1);
+    %       bands = linspace(0, 1, 40); target = exp(-((bands - 0.5)/0.05).^2) + 0.2;
+    %       cube = repmat(reshape(1 + 0.3*bands, 1, 1, []), 12, 12) .* (1 + 0.02*randn(s, 12, 12, 40));
+    %       cube(3:5, 3:5, :) = cube(3:5, 3:5, :) + 0.5*reshape(target, 1, 1, []);
+    %       r = patworks.detection.iterativeTargetDetection(cube, target);
+    %       [fig, panels] = patworks.plotting.plotTargetDetection(r, Visible="off");
+    %
+    %   See also patworks.detection.iterativeTargetDetection, patworks.detection.applyTargetDetection
     arguments
         result (1,1) struct
         options.Target (1,1) {mustBeNumeric,mustBeInteger,mustBePositive,mustBeFinite} = 1

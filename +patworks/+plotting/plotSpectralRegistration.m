@@ -1,13 +1,31 @@
 function [fig,details] = plotSpectralRegistration(fitted,spectrum,options)
-    %plotSpectralRegistration - Inspect fitted anchor matches for one spectrum
-    %   FIG = plotSpectralRegistration(FITTED,X,Metadata=M) overlays the
-    %   reference, observed and aligned spectrum and shows the local
-    %   physical displacements. Unresolved anchors retain their status.
+    %plotSpectralRegistration - Show how one spectrum is aligned to the reference peaks
+    %   Lower-level drawing function; patworks.plot has no registration view.
+    %   [FIG, D] = patworks.plotting.plotSpectralRegistration(FITTED, X,
+    %   Metadata=M) overlays the reference, the observed spectrum X and the
+    %   aligned spectrum for a fitted PiecewiseSpectralRegistration, and
+    %   shows the shift found at each anchor peak (unresolved anchors keep
+    %   their status).
     %
-    %   [FIG,D] = plotSpectralRegistration(...,Visible="off") also returns
-    %   the registration diagnostics for the supplied spectrum.
+    %   Inputs:
+    %       FITTED - fitted patworks.adaptation.PiecewiseSpectralRegistration
+    %       X      - one spectrum (row vector)
     %
-    %   See also patworks.adaptation.PiecewiseSpectralRegistration
+    %   Options:
+    %       Metadata - struct with XAxis and XAxisUnits of X (required by the
+    %                  registration)
+    %       Visible  - "on" (default) or "off"
+    %
+    %   Result:
+    %       D - registration details of X (matched positions, shifts, status)
+    %
+    %   Example:
+    %       x = 1000:2:1400; peak = @(c) exp(-((x - c)/8).^2);
+    %       meta = struct('XAxis', x, 'XAxisUnits', "cm^-1");
+    %       reg = fit(patworks.adaptation.PiecewiseSpectralRegistration(AnchorWindows=[1080 1120; 1280 1320], MaxShift=10), peak(1100) + peak(1300), Metadata=meta);
+    %       [fig, D] = patworks.plotting.plotSpectralRegistration(reg, peak(1104) + peak(1296), Metadata=meta, Visible="off");
+    %
+    %   See also patworks.adaptation.PiecewiseSpectralRegistration, patworks.adaptation.SpectralRegistration
     arguments
         fitted (1,1) patworks.adaptation.PiecewiseSpectralRegistration
         spectrum (1,:) double {mustBeReal,mustBeFinite,mustBeNonempty}

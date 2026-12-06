@@ -1,29 +1,38 @@
 classdef RegressionInfluencePlot < patworks.plotting.internal.LinkedDiagnosticsView
-    %RegressionInfluencePlot - Explore calibration Cook-style influence
-    %   OBJ = RegressionInfluencePlot(MODEL,XCAL,YCAL) calculates regression
-    %   influence diagnostics from a fitted native MLR, PCR or PLS model.
-    %   SHOW links Cook's distance by input row to residual versus leverage.
-    %   Component and observed response-column selectors retain selection.
+    %RegressionInfluencePlot - Linked Cook's distance and residual-leverage views
+    %   Lower-level interactive view used by the inspectors; for a standard
+    %   figure use patworks.plot.distances(model, d, Statistic="cooks").
+    %   OBJ = patworks.plotting.RegressionInfluencePlot(MODEL, XCAL, YCAL)
+    %   computes the influence of each calibration sample on a fitted MLR,
+    %   PCR or PLS model and OBJ.show() draws Cook's distance by sample and
+    %   residual against leverage, with selectors for the component count and
+    %   response. Click selects; Shift-click toggles.
     %
-    %   OBJ = RegressionInfluencePlot(...,Method="conditional") uses the
-    %   fixed fitted design or score basis. Method="refit" requests actual
-    %   deleted-case model fits from regressionInfluence. The displayed
-    %   definition records that distinction. The 4/N screening line is a
-    %   heuristic, not a formal outlier test. Only calibration is scored.
-    %   Deleted-case refits use NJobs="auto" by default. SampleMetadata
-    %   forwards aligned training metadata to each refit.
+    %   Options:
+    %       Method           - "conditional" (default; fixed fitted scores) or
+    %                          "refit" (refit without each sample; slower)
+    %       NJobs            - workers for "refit" (default "auto")
+    %       Components       - component counts offered (default all)
+    %       InitialComponent - count shown first (default the last)
+    %       Response         - response column (default 1)
+    %       Metadata         - passed to the model
+    %       SampleMetadata   - per-sample metadata passed to each refit
+    %       SampleIDs, OriginalRows - sample names and source rows
+    %       Colors           - 3-by-3 RGB (only the calibration row is used)
+    %       show also takes Visible, Title and FigSize
     %
-    %   SampleIDs may repeat. OriginalRows maps observations to distinct
-    %   source rows. selectSamples(OBJ,"calibration",ROWS) disambiguates
-    %   repeated IDs. Click selects and Shift-click toggles observations.
-    %   exportSelected returns current response values and stable IDs.
+    %   Notes:
+    %       The 4/N line is a screening rule of thumb, not a statistical
+    %       limit. Only calibration samples are scored; none are removed.
     %
-    %   RENDER draws into two supplied axes without clearing caller data
-    %   or changing their colors, labels or hold states. Colors optionally
-    %   supplies three RGB rows matching the linked-view cohort convention;
-    %   only the calibration color is used here. No rows are removed.
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
+    %       v = patworks.plotting.RegressionInfluencePlot(model, cal.X, cal.Y, NJobs=1);
+    %       v.show(Visible="off");
+    %       v.closeFigures();
     %
-    %   See also patworks.inspector.regressionInfluence, LatentDiagnosticsPlot
+    %   See also patworks.plot.distances, patworks.inspector.regressionInfluence, LatentDiagnosticsPlot
     properties (SetAccess=private)
         Response=1 % Observed response column currently displayed
         NumResponses=0 % Number of observed response columns

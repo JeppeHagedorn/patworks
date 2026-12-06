@@ -1,27 +1,31 @@
 classdef YResidualsPlot < patworks.plotting.BasePlot
-    %YResidualsPlot - Plot residuals by sample index or supplied x values
-    %   OBJ = YResidualsPlot(R) displays residuals at zero-based sample
-    %   coordinates. Vectors represent a single target.
+    %YResidualsPlot - Draw residuals against sample number or another variable
+    %   Lower-level drawing class used by the inspectors; for a standard
+    %   figure use patworks.plot.residuals. OBJ = patworks.plotting.
+    %   YResidualsPlot(R) draws the residuals R against zero-based sample
+    %   numbers, with a zero line.
     %
-    %   OBJ = YResidualsPlot(...,XValues=X,TargetIndex=K,ColorBy=C)
-    %   selects x values, a one-based target and sample coloring. Label,
-    %   Color, Colormap, ColorMode, ColorbarLabel and Annotations are supported.
+    %   Options:
+    %       XValues           - values for the horizontal axis instead
+    %       TargetIndex       - response column when R is a matrix (default 1)
+    %       AddZeroLine       - draw the zero line (default true)
+    %       AddConfidenceBand - [] (default, none); true or false draws
+    %                           +/- 2 population SD
+    %       ColorBy, ColorMode, Colormap, ColorbarLabel ("Value") - coloring
+    %       Annotations       - text written next to each point
+    %       Label ("Residuals"), Color ("#4E79A7") - legend entry and color
     %
-    %   OBJ = YResidualsPlot(...,AddZeroLine=false,AddConfidenceBand=S)
-    %   controls references. Empty S disables the band; either logical value
-    %   selects two population deviations, matching the upstream behavior.
+    %   Properties:
+    %       Residuals, XValues, TargetIndex and the options above
     %
-    %   YResidualsPlot functions:
-    %       show, render - Create or compose native MATLAB graphics
-    %       getData      - Return points and confidence bounds
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
+    %       r = predict(model, test.X) - test.Y;
+    %       v = patworks.plotting.YResidualsPlot(r, XValues=test.Y, AddConfidenceBand=true);
+    %       v.show(Visible="off");
     %
-    %   YResidualsPlot properties:
-    %       Residuals, XValues, TargetIndex - Input settings
-    %       ColorBy, ColorMode, Colormap, ColorbarLabel - Coloring settings
-    %       Annotations, Label, Color - Display settings
-    %       AddZeroLine, AddConfidenceBand - Reference settings
-    %
-    %   See also PredictedVsActualPlot, ResidualDistributionPlot
+    %   See also patworks.plot.residuals, ResidualDistributionPlot, QQPlot
     properties (SetAccess=private)
         Residuals
         XValues = []

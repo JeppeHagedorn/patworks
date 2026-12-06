@@ -1,22 +1,33 @@
 classdef PredictedVsActualPlot < patworks.plotting.BasePlot
-    %PredictedVsActualPlot - Plot predictions against observed responses
-    %   OBJ = PredictedVsActualPlot(Y,P) compares equal-shaped response
-    %   arrays. Vectors represent one target; matrix TargetIndex is one-based.
+    %PredictedVsActualPlot - Draw predicted against reference values with a metrics box
+    %   Lower-level drawing class used by the inspectors; for a standard
+    %   figure use patworks.plot.predicted. OBJ = patworks.plotting.
+    %   PredictedVsActualPlot(Y, YHAT) holds reference and predicted values
+    %   (same size) and OBJ.show() draws them with the 1:1 line and a box
+    %   with n, RMSE (named RMSEC/RMSEP from Label), R², bias, SEP, Syx and
+    %   slope.
     %
-    %   OBJ = PredictedVsActualPlot(...,ColorBy=C,ColorMode=M,Colormap=MAP)
-    %   colors samples continuously or categorically. Label, Color, Marker,
-    %   ColorbarLabel, and AddIdealLine also configure rendering.
+    %   Options:
+    %       TargetIndex   - response column when Y is a matrix (default 1)
+    %       Label         - cohort name, e.g. "Calibration" or "Test"
+    %       ShowMetrics   - draw the metrics box (default true)
+    %       NumComponents - number of LVs, shown in the box header
+    %       CVRMSE        - RMSECV, shown in the box header
+    %       Units         - response units added to the errors
+    %       ColorBy, ColorMode, Colormap, ColorbarLabel ("Value") - coloring
+    %       SampleIDs     - names shown in data tips
+    %       Color ("#4E79A7"), Marker ("o"), AddIdealLine (true) - display
     %
-    %   PredictedVsActualPlot functions:
-    %       show, render - Create or compose native MATLAB graphics
-    %       getData      - Return displayed points and ideal-line coordinates
+    %   Properties:
+    %       YTrue, YPred, TargetIndex and the options above
     %
-    %   PredictedVsActualPlot properties:
-    %       YTrue, YPred, TargetIndex - Response arrays and selected target
-    %       ColorBy, ColorMode, Colormap, ColorbarLabel - Coloring settings
-    %       Label, Color, Marker, AddIdealLine - Display settings
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
+    %       v = patworks.plotting.PredictedVsActualPlot(test.Y, predict(model, test.X), Label="Test", NumComponents=4);
+    %       v.show(Visible="off");
     %
-    %   See also YResidualsPlot, QQPlot
+    %   See also patworks.plot.predicted, YResidualsPlot, QQPlot
     properties (SetAccess=private)
         YTrue
         YPred

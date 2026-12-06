@@ -1,11 +1,24 @@
 function [fig,ax] = setupFigure(options)
-    %setupFigure - Create a figure with consistent PATworks R2026b styling
-    %   [FIG,AX] = setupFigure(FigSize=[10.4 5.2],Visible="off") creates
-    %   wide landscape axes styled with Helvetica typography, a subtle light
-    %   grid, Viridis continuous colormap, and tab10 categorical color order
-    %   without modifying graphics root defaults.
+    %setupFigure - Create a figure and axes in the PATworks style
+    %   [FIG, AX] = patworks.plotting.setupFigure(FigSize=[W H]) creates a
+    %   figure and one styled axes (Helvetica, light grid, tab10 color order,
+    %   viridis colormap) without changing graphics root defaults.
+    %   Lower-level helper used by the plotting classes and the inspectors;
+    %   for a standard figure use the patworks.plot functions.
     %
-    %   See also BasePlot, Style
+    %   Options:
+    %       FigSize - [width height] in inches (default Style.DefaultFigSize)
+    %       Visible - "on" (default) or "off"
+    %       Mode    - axes styling: "default", "spectral", "scatter", "bar"
+    %                 or "image"
+    %       Title, XLabel, YLabel - text (default none)
+    %
+    %   Example:
+    %       [fig, ax] = patworks.plotting.setupFigure(Visible="off", Mode="spectral", XLabel="Wavelength (nm)");
+    %       plot(ax, 1:10, rand(1, 10));
+    %       close(fig);
+    %
+    %   See also Style, BasePlot
     arguments
         options.FigSize (1,2) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = patworks.plotting.Style.DefaultFigSize
         options.Visible {mustBeTextScalar} = 'on'

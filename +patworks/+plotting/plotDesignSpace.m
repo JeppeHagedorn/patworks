@@ -1,19 +1,30 @@
 function [fig, ax, handles] = plotDesignSpace(ds, options)
-    %plotDesignSpace - Render an R2026b Viridis QbD Monte Carlo Design Space map
-    %   [FIG, AX, H] = patworks.plotting.plotDesignSpace(DS) visualizes the
-    %   joint specification compliance probability from patworks.doe.designSpaceMC
-    %   using Viridis probability contours and a bold Tableau 10 red (#E15759)
-    %   ICH Q8 Design Space boundary at DS.MinProbability.
+    %plotDesignSpace - Map the probability of meeting all specifications over two factors
+    %   Lower-level drawing function; for design points over a fitted
+    %   response surface use patworks.plot.designSpace. [FIG, AX, H] =
+    %   patworks.plotting.plotDesignSpace(DS) draws the joint probability of
+    %   meeting every specification from patworks.doe.designSpaceMC as
+    %   filled contours, with the design-space boundary at DS.MinProbability
+    %   and the most reliable operating point (a line plot for one factor).
     %
     %   Options:
-    %       Axes            - Target axes handle (creates styled figure if empty)
-    %       DesignRuns      - Optional DoE runs table to overlay experimental points
-    %       ShowOptimum     - Mark highest-reliability operating point (default true)
-    %       ShowMetricsBox  - Show QbD compliance summary callout card (default true)
-    %       Title           - Custom axes title
-    %       Visible         - Figure visibility ("on" or "off", default "on")
+    %       DesignRuns     - table of runs to overlay (e.g. plan.PhysicalRuns)
+    %       ShowOptimum    - mark the best operating point (default true)
+    %       ShowMetricsBox - draw the summary box (default true)
+    %       Axes           - axes to draw into (default a new figure)
+    %       Title          - axes title (default automatic)
+    %       Visible        - "on" (default) or "off"
     %
-    %   See also patworks.doe.designSpaceMC, patworks.doe.ResponseSurfaceModel
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+    %       plan = patworks.doe.design(factors, Replicates=2);
+    %       runs = plan.PhysicalRuns;
+    %       y = 2 + 0.05*runs.Temperature - 0.3*runs.pH + 0.1*sin((1:height(runs)).');
+    %       model = patworks.doe.fitResponseSurface(factors, runs, y);
+    %       ds = patworks.doe.designSpaceMC(model, [1 Inf], GridSize=21, NumSimulations=500);
+    %       [fig, ax] = patworks.plotting.plotDesignSpace(ds, DesignRuns=runs, Visible="off");
+    %
+    %   See also patworks.doe.designSpaceMC, patworks.plot.designSpace
 
     arguments
         ds (1,1) struct

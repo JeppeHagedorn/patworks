@@ -1,11 +1,26 @@
 classdef Style
-    %Style - Visual theme, typography, and palette constants for PATworks
-    %   Style centralizes the PATworks visual grammar: tab10 categorical
-    %   colors, Viridis continuous colormaps, Helvetica typography, wide
-    %   landscape proportions for spectral views, and distinct cohort
-    %   markers for calibration, test, and validation splits.
+    %Style - Colors, fonts, marker and figure-size constants of the PATworks style
+    %   S = patworks.plotting.Style holds the constants every PATworks figure
+    %   uses: tab10 categorical colors, Helvetica fonts and sizes, cohort
+    %   colors and markers (calibration, test, validation), the limit color
+    %   and the default figure sizes. Lower-level constants used by the
+    %   plotting classes and the inspectors; docs/VISUAL_STYLE.md is the
+    %   style specification.
     %
-    %   See also BasePlot, setupFigure
+    %   Properties (constant):
+    %       DatasetColors, DatasetMarkers - per cohort (train, test, val)
+    %       CycleMarkers                  - marker sequence for groups
+    %       FontName, AxesFontSize, TitleFontSize, LegendFontSize, ...
+    %       LineWidth, AxesLineWidth, GridAlpha, MarkerSize, MarkerAlpha
+    %       ThresholdColor ("#E15759"), ReferenceColor, ZeroLineColor
+    %       DefaultFigSize, SpectralFigSize, SquareFigSize - inches
+    %
+    %   Example:
+    %       S = patworks.plotting.Style;
+    %       disp(S.ThresholdColor)
+    %       disp(S.DefaultFigSize)
+    %
+    %   See also setupFigure, BasePlot
     properties (Constant)
         DatasetColors = struct('train','#4E79A7','test','#F28E2B','val','#59A14F')
         DatasetMarkers = struct('train','o','test','s','val','^')

@@ -1,11 +1,27 @@
 function [fig,view] = plotPairedModelComparison(result,options)
-    %plotPairedModelComparison - Plot held-out errors for two fitted models
-    %   [FIG,V] = plotPairedModelComparison(R) plots one point per paired
-    %   appearance. A point below the identity line favors model B.
-    %   A second panel shows changes in RMSE by batch, specimen or split.
-    %   Response selects a response by name. Level selects the grouping.
+    %plotPairedModelComparison - Plot the paired held-out errors of two models
+    %   Lower-level drawing function used by the inspectors; for a standard
+    %   figure use patworks.plot.comparison. [FIG, VIEW] = patworks.plotting.
+    %   plotPairedModelComparison(R) draws, for a pairedModelComparison
+    %   result R, the absolute error of model B against model A per held-out
+    %   sample (points below the 1:1 line favour B) and the change in RMSE per
+    %   batch, specimen or split.
     %
-    %   See also patworks.metrics.pairedModelComparison, plotCVSplits
+    %   Options:
+    %       Response - response name (default the first)
+    %       Level    - grouping of the second panel: "auto" (default),
+    %                  "batch", "specimen" or "split"
+    %       Visible  - "on" (default) or "off"
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       folds = mod((0:cal.NumSamples-1).', 5) + 1;
+    %       a = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y, FoldIDs=folds);
+    %       b = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=5), cal.X, cal.Y, FoldIDs=folds);
+    %       r = patworks.metrics.pairedModelComparison(a, b, ModelNames=["3 LV" "5 LV"]);
+    %       [fig, view] = patworks.plotting.plotPairedModelComparison(r, Level="split", Visible="off");
+    %
+    %   See also patworks.plot.comparison, patworks.metrics.pairedModelComparison
     arguments
         result (1,1) struct
         options.Response (1,1) string = ""

@@ -1,10 +1,21 @@
 function handles = annotatePoints(ax,x,y,labels,options)
-    %annotatePoints - Add sample labels at supplied plot coordinates
-    %   H = annotatePoints(AX,X,Y,LABELS) labels corresponding points.
-    %   Like Python zip, labeling stops at the shortest input.
+    %annotatePoints - Write labels next to points on an axes
+    %   H = patworks.plotting.annotatePoints(AX, X, Y, LABELS) writes each
+    %   label at its (X, Y) point and returns the text handles; labelling
+    %   stops at the shortest input. Lower-level helper used by the plotting
+    %   classes and the inspectors.
     %
-    %   H = annotatePoints(...,FontSize=8,Offset=[5 5]) adds a display offset
-    %   in points. Color and FontWeight set native text appearance.
+    %   Options:
+    %       FontSize   - points (default 10)
+    %       Offset     - [dx dy] offset in points (default [0 0])
+    %       Color      - text color (default 'black')
+    %       FontWeight - 'normal' (default) or 'bold'
+    %
+    %   Example:
+    %       [fig, ax] = patworks.plotting.setupFigure(Visible="off");
+    %       scatter(ax, 1:3, [2 1 3]);
+    %       h = patworks.plotting.annotatePoints(ax, 1:3, [2 1 3], ["A" "B" "C"], Offset=[4 4]);
+    %       close(fig);
     %
     %   See also ScoresPlot, DistancesPlot
     arguments

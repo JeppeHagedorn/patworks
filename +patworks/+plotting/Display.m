@@ -1,8 +1,14 @@
 classdef (Abstract, HandleCompatible=true) Display
-    %Display - Interface for native PATworks graphics displays
-    %   Subclasses implement SHOW and render to create a MATLAB figure or
-    %   draw onto supplied axes. isDisplayable also recognizes objects that
-    %   provide both public methods without inheriting this interface.
+    %Display - Interface for objects that draw a figure (show and render)
+    %   Lower-level interface used by the plotting classes and the inspectors;
+    %   for a standard figure use the patworks.plot functions. A class that
+    %   inherits Display must implement show (new figure) and render (draw on
+    %   given axes). isDisplayable also accepts objects that have both
+    %   methods without inheriting Display.
+    %
+    %   Example:
+    %       v = patworks.plotting.ExplainedVariancePlot([0.6 0.3 0.1]);
+    %       isa(v, "patworks.plotting.Display")
     %
     %   See also BasePlot, isDisplayable
     methods (Abstract)

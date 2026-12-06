@@ -1,18 +1,27 @@
 classdef LoadingsPlot < patworks.plotting.BasePlot
-    %LoadingsPlot - Plot selected loading components against feature coordinates
-    %   OBJ = LoadingsPlot(P) displays the first column of P, with variables
-    %   in rows. Default feature coordinates are 1 through size(P,1).
+    %LoadingsPlot - Draw loading vectors against the variable axis
+    %   Lower-level drawing class used by the inspectors; for a standard
+    %   figure use patworks.plot.loadings. OBJ = patworks.plotting.
+    %   LoadingsPlot(P) holds a loading matrix (variables in rows, components
+    %   in columns) and OBJ.show() draws the selected components as lines.
     %
-    %   Components=[I J] selects positive one-based component columns.
-    %   FeatureNames supplies numeric coordinates or text tick labels.
-    %   ComponentLabel="PC" and optional ExplainedVariance=V annotate
-    %   component labels and legend entries with explained variance.
+    %   Options:
+    %       Components        - columns to draw (default 1)
+    %       FeatureNames      - axis values, or text tick labels (default 1..p)
+    %       ComponentLabel    - "PC" (default) or "LV" in the legend
+    %       ExplainedVariance - fraction per component, added to the legend
+    %                           as a percentage
+    %       show/render also take LineWidth (1.5), Alpha (0.88), Color,
+    %       LineStyle, Marker, MarkerSize and the BasePlot options; XLim
+    %       rescales the y axis unless YLim is given
     %
-    %   SHOW and render accept LineWidth=1.5 and Alpha=0.88, plus Color,
-    %   LineStyle, Marker, and MarkerSize. XLim rescales the visible Y range
-    %   unless YLim is supplied.
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       pca = fit(patworks.decomposition.PCA(NumComponents=3), cal.X);
+    %       v = patworks.plotting.LoadingsPlot(pca.XLoadings, Components=1:2, FeatureNames=cal.Axis);
+    %       v.show(Visible="off");
     %
-    %   See also ScoresPlot, ExplainedVariancePlot
+    %   See also patworks.plot.loadings, ScoresPlot, ExplainedVariancePlot
     properties (SetAccess=private)
         Loadings
         FeatureNames

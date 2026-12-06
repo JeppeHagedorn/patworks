@@ -1,32 +1,33 @@
 classdef ResidualDistributionPlot < patworks.plotting.BasePlot
-    %ResidualDistributionPlot - Plot residual histograms and normal density
-    %   OBJ = ResidualDistributionPlot(R) creates a density histogram with
-    %   a fitted normal curve and a distribution statistics text box.
-    %   At least three residual array elements are required.
+    %ResidualDistributionPlot - Draw a histogram of residuals with a normal curve
+    %   Lower-level drawing class used by the inspectors; patworks.plot has no
+    %   histogram view (use patworks.plot.residuals for residual plots).
+    %   OBJ = patworks.plotting.ResidualDistributionPlot(R) draws a density
+    %   histogram of the residuals R (at least three) with the fitted normal
+    %   curve and a box with mean, SD, skewness and kurtosis.
     %
-    %   OBJ = ResidualDistributionPlot(R,TargetIndex=K,Bins=B) selects a
-    %   one-based response column and bin count, edges, or a rule: "auto",
-    %   "fd", "doane", "scott", "rice", "sturges", or "sqrt". Negative
-    %   target indices count from the last column. Vectors are one target.
-    %   Automatic bin edges use the "auto" rule of histogramCounts.
+    %   Options:
+    %       TargetIndex    - response column when R is a matrix (default 1;
+    %                        negative counts from the last column)
+    %       Bins           - number of bins, edges, or a rule: "auto"
+    %                        (default), "fd", "doane", "scott", "rice",
+    %                        "sturges", "sqrt"
+    %       Density        - normalise to a density (default true)
+    %       AddNormalCurve - draw the normal curve (default true)
+    %       AddStats       - draw the statistics box (default true)
+    %       Color ("#4E79A7"), Alpha (0.6) - bar appearance
     %
-    %   OBJ = ResidualDistributionPlot(...,Density=false,AddNormalCurve=false,
-    %   AddStats=false,Color=C,Alpha=A) controls normalization and decoration.
-    %   Density and both decorations default to true. Color defaults to
-    %   "#4E79A7" and Alpha defaults to 0.6. A render Bins option overrides
-    %   the constructor setting without changing the stored plot value.
+    %   Properties:
+    %       Mean, Std (sample SD), Skewness (biased), Kurtosis (excess), and
+    %       the options above
     %
-    %   ResidualDistributionPlot functions:
-    %       show, render - Create or compose native MATLAB graphics
-    %       getData      - Return histogram, normal density, and statistics
+    %   Example:
+    %       r = 0.1*sin((1:60)') + 0.05*cos(3*(1:60)');
+    %       v = patworks.plotting.ResidualDistributionPlot(r, Bins=12);
+    %       v.show(Visible="off");
+    %       disp([v.Mean v.Std])
     %
-    %   ResidualDistributionPlot properties:
-    %       Residuals, TargetIndex, Bins - Data and histogram settings
-    %       Density, AddNormalCurve, AddStats, Color, Alpha - Display settings
-    %       Mean, Std - Mean and sample standard deviation
-    %       Skewness, Kurtosis - Biased skewness and excess kurtosis
-    %
-    %   See also QQPlot, YResidualsPlot, PredictedVsActualPlot
+    %   See also QQPlot, YResidualsPlot, patworks.plot.residuals
 
     properties (SetAccess = private)
         Residuals

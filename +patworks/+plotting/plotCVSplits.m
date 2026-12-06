@@ -1,26 +1,40 @@
 function [fig,view] = plotCVSplits(source,sampleCount,options)
-    %plotCVSplits - Show cross-validation membership and test coverage
-    %   FIG = patworks.plotting.plotCVSplits(SPLITS,N) plots the training,
-    %   test and unused samples in each split of N observations.
+    %plotCVSplits - Show which samples are in training and test in each CV split
+    %   Lower-level drawing function used by the inspectors; for a standard
+    %   figure use patworks.plot.splits (one design) or patworks.plot.
+    %   cvSchemes (several designs). FIG = patworks.plotting.plotCVSplits(
+    %   SPLITS, N) draws a grid of the N samples by split, colored training,
+    %   test or unused, with the test coverage of every sample below.
     %
-    %   FIG = patworks.plotting.plotCVSplits(RESULT) reads the split plan
-    %   stored in a crossValidate or nestedValidate result. InnerOf=J
-    %   shows the inner splits of outer split J on original sample rows.
+    %   Inputs:
+    %       SPLITS - struct array from makeSplits, or a crossValidate /
+    %                nestedValidate result (its stored splits are used)
+    %       N      - number of samples (not needed with a result)
     %
-    %   FIG = patworks.plotting.plotCVSplits(...,Groups=G,Labels=L)
-    %   aligns group and class labels with the role grid. A group counts
-    %   as shared when any of its rows are in training and others in test.
-    %   SampleIDs sets the labels displayed along the original row axis.
+    %   Options:
+    %       InnerOf      - show the inner splits of outer split J of a nested
+    %                      result (default 0: outer splits)
+    %       SplitIndices - splits to draw (default the first 80)
+    %       Groups       - group of each sample (default from the result);
+    %                      a group is "shared" when it is in both training
+    %                      and test of one split
+    %       Labels       - class of each sample, drawn as an extra row
+    %       SampleIDs    - names along the sample axis
+    %       Visible      - "on" (default) or "off"
     %
-    %   [FIG,VIEW] = patworks.plotting.plotCVSplits(...,SplitIndices=I)
-    %   selects the splits to display. By default at most 80 are shown.
-    %   VIEW.SplitSummary and VIEW.TestCounts always cover every split.
-    %   VIEW.RoleCodes contains 0 for unused, 1 for training and 2 for
-    %   test. Code 3 marks an explicit gap in a whole-batch time plan.
-    %   Visible="off" supports export in a batch session.
+    %   Result:
+    %       FIG  - the figure
+    %       VIEW - AssignmentAxes, CoverageAxes, SplitSummary and TestCounts
+    %              (all splits), RoleCodes (0 unused, 1 training, 2 test,
+    %              3 gap in a time plan)
     %
-    %   See also patworks.modelSelection.makeSplits,
-    %       patworks.modelSelection.crossValidate, patworks.modelSelection.nestedValidate
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+    %       [fig, view] = patworks.plotting.plotCVSplits(s, cal.NumSamples, Visible="off");
+    %       view.SplitSummary
+    %
+    %   See also patworks.plot.splits, patworks.plot.cvSchemes, patworks.modelSelection.makeSplits
     arguments
         source struct
         sampleCount = []

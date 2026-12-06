@@ -1,14 +1,23 @@
 classdef ExplainedVariancePlot < patworks.plotting.BasePlot
-    %ExplainedVariancePlot - Display individual and cumulative variance
-    %   OBJ = ExplainedVariancePlot(R) plots ratios R as bars and their
-    %   cumulative sum as a line against component numbers 1 through N.
+    %ExplainedVariancePlot - Draw explained variance per component and cumulated
+    %   Lower-level drawing class used by the inspectors; for a standard
+    %   figure use patworks.plot.scree. OBJ = patworks.plotting.
+    %   ExplainedVariancePlot(R) holds the explained-variance fractions R
+    %   (one per component) and OBJ.show() draws them as bars with the
+    %   cumulative sum as a line.
     %
-    %   Threshold=0.95 adds a horizontal target. Threshold=[] omits it.
-    %   SHOW and render accept BarOptions, LineOptions, and ThresholdOptions
-    %   structs with native Color, Alpha, LineStyle, LineWidth, Marker, and
-    %   MarkerSize fields. BarOptions also supports Width and EdgeColor.
+    %   Options:
+    %       Threshold - horizontal target line on the cumulative curve
+    %                   (default 0.95; [] for none)
+    %       show/render also take BarOptions (with Width, EdgeColor),
+    %       LineOptions and ThresholdOptions structs (Color, Alpha, LineStyle,
+    %       LineWidth, Marker, MarkerSize) and the BasePlot options
     %
-    %   See also ScoresPlot, LoadingsPlot
+    %   Example:
+    %       v = patworks.plotting.ExplainedVariancePlot([0.62 0.21 0.09 0.04], Threshold=0.9);
+    %       v.show(Visible="off");
+    %
+    %   See also patworks.plot.scree, ScoresPlot, LoadingsPlot
     properties (SetAccess=private)
         ExplainedVarianceRatio
         CumulativeVariance

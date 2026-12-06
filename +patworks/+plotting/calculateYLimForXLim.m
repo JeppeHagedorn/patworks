@@ -1,11 +1,23 @@
 function limits = calculateYLimForXLim(x,y,xLimits,options)
-    %calculateYLimForXLim - Find data limits inside a horizontal interval
-    %   LIMITS = calculateYLimForXLim(X,Y,[LOW HIGH]) accepts a spectrum,
-    %   spectra in rows, or component loadings in columns. Columns take
-    %   priority when both dimensions match X, following Python.
+    %calculateYLimForXLim - Y-axis limits that fit the data inside an x range
+    %   LIMITS = patworks.plotting.calculateYLimForXLim(X, Y, [LOW HIGH])
+    %   returns [ymin ymax] of the curves in Y over the part of the axis X
+    %   that lies in [LOW HIGH], with a margin. Use it when zooming a spectral
+    %   plot so the y axis follows. Lower-level helper used by SpectraPlot and
+    %   LoadingsPlot.
     %
-    %   LIMITS = calculateYLimForXLim(...,Margin=F) adds F times the range.
-    %   A constant range receives 0.1 padding; no matching X returns [0 1].
+    %   Inputs:
+    %       X - axis vector
+    %       Y - one spectrum, spectra in rows, or loadings in columns (when
+    %           both sizes match X, rows are read as spectra)
+    %
+    %   Options:
+    %       Margin - fraction of the range added on each side (default 0.05);
+    %                a flat range gets 0.1, no points in range gives [0 1]
+    %
+    %   Example:
+    %       x = 1100:2:1700; Y = sin(x/50) + (1:3)';
+    %       patworks.plotting.calculateYLimForXLim(x, Y, [1200 1300])
     %
     %   See also SpectraPlot, LoadingsPlot
     arguments

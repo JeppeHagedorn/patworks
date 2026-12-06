@@ -1,23 +1,43 @@
 function h=plotBootstrapCI(results,what,components,options)
-    %plotBootstrapCI - Plot pointwise or simultaneous sup-t bootstrap confidence bands
-    %   H = plotBootstrapCI(R) plots the first available quantity from native
-    %   bootstrapPCA/bootstrapPLS results, preferring VIP. H returns native
-    %   figure, axes, estimate-line, interval and threshold-marker handles.
+    %plotBootstrapCI - Plot bootstrap confidence bands of loadings, VIP or coefficients
+    %   Lower-level drawing function used by the inspectors; for a standard
+    %   figure use patworks.plot.bootstrap. H = patworks.plotting.
+    %   plotBootstrapCI(R) plots the estimate and its bootstrap interval for
+    %   one quantity of a bootstrapPLS or bootstrapPCA result R (by default
+    %   the first present of VIP, loadings, scores, coefficients, weights),
+    %   one panel per component.
     %
-    %   H = plotBootstrapCI(R,WHAT,C,BandType="simultaneous") selects
-    %   loadings, weights, reg, vip or scores for columns C using either
-    %   BandType="pointwise" (default Lower/Upper) or BandType="simultaneous"
-    %   (studentized sup-t SimultaneousLower/SimultaneousUpper). Style="band"
-    %   preserves missing-CI gaps; Style="errorbar" plots interval bars.
-    %   VIP defaults to Threshold=1; filled/open markers distinguish lower
-    %   bounds above it from point estimates whose intervals cross it.
+    %   Inputs:
+    %       R    - result of patworks.modelSelection.bootstrapPLS or
+    %              bootstrapPCA
+    %       WHAT - "vip", "loadings", "scores", "reg" (coefficients) or
+    %              "weights" (default "": the first available)
+    %       C    - component (column) numbers (default up to MaxPlots)
     %
-    %   Visible, Figure, XAxis, Color and MaxPlots configure presentation.
-    %   Defaults use local R2026b light theme and tab10/Viridis palettes
-    %   without modifying graphics root. Pooled score percentile limits
-    %   remain descriptive. KU-origin bootstrap lineage retained.
+    %   Options:
+    %       BandType  - "pointwise" (default) or "simultaneous" (studentised
+    %                   sup-t band over all variables)
+    %       Style     - "band" (default; gaps where the interval is missing)
+    %                   or "errorbar"
+    %       Threshold - horizontal reference (default 1 for VIP, else none);
+    %                   VIP markers are filled where the lower bound is above it
+    %       Highlight - mark the variables whose interval excludes zero or
+    %                   the threshold (default true)
+    %       ShowZero  - draw the zero line (default true)
+    %       XAxis     - axis values (default R.XAxis or 1..n)
+    %       Color, LineWidth (1.5), MaxPlots (6) - appearance
+    %       Visible   - "on" (default) or "off"
+    %       Figure    - existing figure to draw into
     %
-    %   See also patworks.modelSelection.bootstrapPCA, patworks.modelSelection.bootstrapPLS
+    %   Result:
+    %       H - struct with Figure, Axes, Lines, Intervals and marker handles
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       result = patworks.modelSelection.bootstrapPLS(4, cal.X, cal.Y, NumBootstraps=100, Metadata=cal.metadata(), NJobs=1);
+    %       h = patworks.plotting.plotBootstrapCI(result, Visible="off");
+    %
+    %   See also patworks.plot.bootstrap, patworks.modelSelection.bootstrapPLS, patworks.modelSelection.bootstrapPCA
     arguments
         results (1,1) {mustBeA(results,'struct')}
         what {mustBeTextScalar}=""

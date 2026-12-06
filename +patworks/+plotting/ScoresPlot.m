@@ -1,18 +1,32 @@
 classdef ScoresPlot < patworks.plotting.BasePlot
-    %ScoresPlot - Display a pair of latent scores with variance & confidence
-    %   OBJ = ScoresPlot(T) plots columns one and two of T with subtle
-    %   origin crosshairs and interactive sample DataTips.
+    %ScoresPlot - Draw a scatter of two score components
+    %   Lower-level drawing class used by the inspectors; for a standard
+    %   figure use patworks.plot.scores. OBJ = patworks.plotting.ScoresPlot(T)
+    %   holds a score matrix (samples in rows) and OBJ.show() draws columns 1
+    %   and 2 with origin lines and data tips.
     %
-    %   Components=[I J] uses positive one-based MATLAB column indices.
-    %   ComponentLabel="PC" (or "LV") and ExplainedVariance=V (and optional
-    %   ExplainedYVariance=VY) format axis labels as e.g. "PC1 (64.2%)" or
-    %   "LV1 (58.4% X, 71.2% Y)". ColorBy, ColorMode, Colormap, SampleIDs,
-    %   and ColorbarLabel control grouping or continuous Viridis scales.
+    %   Options:
+    %       Components         - the two columns to plot (default [1 2])
+    %       ComponentLabel     - "PC" (default) or "LV" in the axis labels
+    %       ExplainedVariance  - fraction per component (0.642 is shown as
+    %                            "PC1 (64.2%)")
+    %       ExplainedYVariance - fraction of Y per component (PLS), shown as
+    %                            "LV1 (58.4% X, 71.2% Y)"
+    %       ConfidenceEllipse  - true for a 95 % ellipse, or a probability
+    %       ColorBy, ColorMode, Colormap, ColorbarLabel ('Value') - group
+    %                            labels or a continuous viridis scale
+    %       SampleIDs          - names shown in data tips
+    %       Annotations        - text written next to each point
+    %       Label ('Data'), Color - legend entry and marker color
+    %       ShowOrigin         - draw the zero lines (default true)
     %
-    %   ConfidenceEllipse=true draws a 95 percent sample covariance ellipse.
-    %   A numeric probability uses that confidence level.
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       pca = fit(patworks.decomposition.PCA(NumComponents=3), cal.X);
+    %       v = patworks.plotting.ScoresPlot(pca.XScores, ExplainedVariance=pca.ExplainedVarianceRatio, ColorBy=cal.Y(:, 1), ConfidenceEllipse=true);
+    %       v.show(Visible="off");
     %
-    %   See also LoadingsPlot, DistancesPlot, addConfidenceEllipse
+    %   See also patworks.plot.scores, LoadingsPlot, addConfidenceEllipse
     properties (SetAccess=private)
         Scores
         Components

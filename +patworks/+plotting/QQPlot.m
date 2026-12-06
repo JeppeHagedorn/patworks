@@ -1,26 +1,30 @@
 classdef QQPlot < patworks.plotting.BasePlot
     %QQPlot - Compare residual quantiles with a normal distribution
-    %   OBJ = QQPlot(R) uses SciPy's Filliben plotting positions and a
-    %   least-squares reference line. At least three residuals are required.
+    %   Lower-level drawing class used by the inspectors; patworks.plot has no
+    %   Q-Q view (use patworks.plot.residuals for residual plots).
+    %   OBJ = patworks.plotting.QQPlot(R) draws the ordered residuals R (at
+    %   least three) against normal quantiles (Filliben plotting positions)
+    %   with a least-squares reference line.
     %
-    %   OBJ = QQPlot(R,TargetIndex=K,Annotations=A,Label=L,Color=C)
-    %   selects a one-based response column and point annotations.
+    %   Options:
+    %       TargetIndex       - response column when R is a matrix (default 1)
+    %       AddReferenceLine  - draw the fitted line (default true)
+    %       AddConfidenceBand - [] (default, none), a probability, or true /
+    %                           false for 95 %
+    %       Annotations       - text written next to each point
+    %       Label ("Residuals"), Color ("#4E79A7") - legend entry and color
     %
-    %   OBJ = QQPlot(...,AddReferenceLine=false,AddConfidenceBand=P)
-    %   controls the fitted line and optional confidence band. Empty P
-    %   disables the band. Either logical value selects 95%, as upstream.
+    %   Properties:
+    %       TheoreticalQuantiles, SampleQuantiles, Slope, Intercept, RValue,
+    %       and the options above
     %
-    %   QQPlot functions:
-    %       show, render - Create or compose native MATLAB graphics
-    %       getData      - Return quantiles, regression and band arrays
+    %   Example:
+    %       r = 0.1*sin((1:40)') + 0.02*(1:40)'/40;
+    %       v = patworks.plotting.QQPlot(r, AddConfidenceBand=0.95);
+    %       v.show(Visible="off");
+    %       disp(v.RValue)
     %
-    %   QQPlot properties:
-    %       Residuals, TargetIndex, Annotations, Label, Color - Input settings
-    %       AddReferenceLine, AddConfidenceBand - Decoration settings
-    %       TheoreticalQuantiles, SampleQuantiles - Ordered quantile values
-    %       Slope, Intercept, RValue - Fitted reference-line statistics
-    %
-    %   See also ResidualDistributionPlot, YResidualsPlot
+    %   See also ResidualDistributionPlot, YResidualsPlot, patworks.plot.residuals
     properties (SetAccess=private)
         Residuals
         TargetIndex = 1

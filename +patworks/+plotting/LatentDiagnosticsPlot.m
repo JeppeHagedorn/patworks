@@ -1,29 +1,41 @@
 classdef LatentDiagnosticsPlot < patworks.plotting.internal.LinkedDiagnosticsView
-    %LatentDiagnosticsPlot - Explore cumulative Q and T2 by component
-    %   OBJ = LatentDiagnosticsPlot(MODEL,XCAL) calculates native diagnostic
-    %   paths from a fitted PCA or PLS-family model. SHOW creates linked
-    %   T2-versus-Q and sample-index panels with component navigation.
-    %   Diagnostics use the first K components together at each count K;
-    %   Q is the cumulative reconstruction residual, not an individual PC.
+    %LatentDiagnosticsPlot - Linked T² and Q views with a component-count selector
+    %   Lower-level interactive view used by the inspectors; for standard
+    %   figures use patworks.plot.outlierMap and patworks.plot.distances.
+    %   OBJ = patworks.plotting.LatentDiagnosticsPlot(MODEL, XCAL) computes
+    %   T² and Q for every component count of a fitted PCA or PLS-family model
+    %   and OBJ.show() draws T² against Q and both against sample number,
+    %   with buttons to change the number of components. At count K the first
+    %   K components are used together; Q is the residual after K components.
+    %   Nothing is refitted.
     %
-    %   OBJ = LatentDiagnosticsPlot(...,XTest=XT,XValidation=XV) adds
-    %   held-out cohorts using calibration geometry and limits. Components
-    %   chooses counts; InitialComponent defaults to the last valid count.
-    %   Metadata, TestMetadata and ValidationMetadata are forwarded to the
-    %   diagnostic calculation. No model or preprocessing is refitted.
+    %   Options:
+    %       XTest, XValidation - further cohorts, scored with the calibration
+    %                            limits
+    %       Components         - component counts offered (default all)
+    %       InitialComponent   - count shown first (default the last valid)
+    %       Confidence         - limit level (default 0.95)
+    %       QLimitMethod, T2LimitMethod - "percentile" (only value)
+    %       Metadata, TestMetadata, ValidationMetadata - passed to the model
+    %       SampleIDs, TestSampleIDs, ValidationSampleIDs - sample names
+    %                            (may repeat)
+    %       OriginalRows, TestOriginalRows, ValidationOriginalRows - source
+    %                            rows, used to tell repeated IDs apart
+    %       Colors             - 3-by-3 RGB for calibration, test, validation
+    %       show also takes Visible, Title and FigSize
     %
-    %   SampleIDs and OriginalRows identify calibration observations.
-    %   Test and Validation prefixes supply their corresponding mappings.
-    %   IDs may repeat; selectSamples(OBJ,COHORT,ROWS) disambiguates them.
-    %   Click selects and Shift-click toggles. Selection persists when the
-    %   component changes. exportSelected returns a table or writes CSV.
+    %   Methods:
+    %       selectSamples(OBJ, COHORT, ROWS), exportSelected (table or CSV),
+    %       setComponent, render (into three axes), closeFigures
     %
-    %   RENDER composes into three supplied axes, retaining caller colors,
-    %   labels, existing graphics and hold states. Colors is an optional
-    %   three-by-three RGB override for calibration, test and validation.
-    %   closeFigures closes only figures created by SHOW.
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
+    %       v = patworks.plotting.LatentDiagnosticsPlot(model, cal.X, XTest=test.X, InitialComponent=3);
+    %       v.show(Visible="off");
+    %       v.closeFigures();
     %
-    %   See also patworks.inspector.latentDiagnostics, RegressionInfluencePlot
+    %   See also patworks.plot.outlierMap, patworks.inspector.latentDiagnostics, RegressionInfluencePlot
     methods
         function obj=LatentDiagnosticsPlot(model,Xcal,options)
             arguments

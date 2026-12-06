@@ -1,21 +1,39 @@
 classdef OutlierTriagePlot < patworks.plotting.Display & handle
-    %OutlierTriagePlot - Linked 2-D / 3-D (Reduced T^2, Reduced Q, Cook's D) PLS outlier triage
-    %   OBJ = OutlierTriagePlot(MODEL, XTRAIN, YTRAIN) computes calibration
-    %   Reduced Hotelling T^2 (T^2 / T^2_lim), Reduced Q (Q / Q_lim), and
-    %   Normalized Cook's Distance (D / (4/N)) for a fitted native PLS model
-    %   or Pipeline, classifying every sample into four chemometric archetypes:
-    %       - "inlier"                    (T^2_r<=1, Q_r<=1, D_r<=1)
-    %       - "good-leverage"             (T^2_r>1,  Q_r<=1, D_r<=1 — valuable anchor)
-    %       - "spectral-residual"         (Q_r>1,    D_r<=1 — unmodeled interferent/scan)
-    %       - "influential-assay-suspect" (D_r>1 — high regression influence / Y-error)
+    %OutlierTriagePlot - Sort PLS calibration samples by T², Q and Cook's distance
+    %   Lower-level interactive view used by the inspectors; for a standard
+    %   figure use patworks.plot.outlierMap. OBJ = patworks.plotting.
+    %   OutlierTriagePlot(MODEL, XCAL, YCAL) scales T² and Q by their limits
+    %   and Cook's distance by 4/N for a fitted PLS model or pipeline, and
+    %   puts every sample in one class: "inlier" (all <= 1), "good-leverage"
+    %   (T² > 1 only), "spectral-residual" (Q > 1) or
+    %   "influential-assay-suspect" (Cook's > 1). OBJ.show() draws them in 2-D
+    %   or 3-D with buttons to switch.
     %
-    %   OBJ = OutlierTriagePlot(..., ViewMode="3d") renders an interactive
-    %   3-D (Reduced T^2 x Reduced Q x Normalized Cook's D) view inspired by
-    %   classical chemometric tri-diagnostic triage, with toggle buttons to
-    %   switch between 2-D and 3-D modes and SelectionLink synchronization.
+    %   Options:
+    %       XTest, YTest       - test cohort (YTest required with XTest)
+    %       Confidence         - T² and Q limit level (default 0.95)
+    %       TargetIndex        - response column (default 1)
+    %       ViewMode           - "2d" (default) or "3d"
+    %       SampleIDs, TestSampleIDs, OriginalRows, TestOriginalRows -
+    %                            sample names and source rows
+    %       Metadata           - passed to the model
+    %       show also takes Visible, FigSize ([9.2 6.4]), Title,
+    %       AnnotateFlagged (label flagged samples, default true) and
+    %       ShowControls (2-D/3-D buttons, default true)
     %
-    %   See also patworks.plotting.SelectionLink, patworks.plotting.InnerRelationsPlot,
-    %       patworks.inspector.PLSInspector
+    %   Properties:
+    %       TriageTable - one row per sample with the scaled statistics and
+    %                     class; Limits; Selection
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration"); test = d.role("test");
+    %       model = fit(patworks.regression.PLS(NumComponents=4), cal.X, cal.Y);
+    %       v = patworks.plotting.OutlierTriagePlot(model, cal.X, cal.Y, XTest=test.X, YTest=test.Y);
+    %       v.show(Visible="off");
+    %       groupcounts(v.TriageTable, "Archetype")
+    %       v.closeFigures();
+    %
+    %   See also patworks.plot.outlierMap, patworks.plot.distances, SelectionLink
 
     properties (SetAccess = private)
         Confidence = 0.95

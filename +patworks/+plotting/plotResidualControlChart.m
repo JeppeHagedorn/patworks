@@ -1,11 +1,24 @@
 function fig = plotResidualControlChart(r,options)
-    %plotResidualControlChart - Plot EWMA and CUSUM for one response
-    %   FIG = plotResidualControlChart(R) displays chronological residuals
-    %   returned by ResidualControlChart.update, their EWMA and limits,
-    %   and signed CUSUM statistics. Circles mark threshold crossings.
-    %   ResponseIndex selects a column. ResponseLabel sets the y label.
+    %plotResidualControlChart - Plot EWMA and CUSUM charts of prediction residuals
+    %   Lower-level drawing function used by the inspectors; for a standard
+    %   figure use patworks.plot.trajectory (Chart="ewma" or "cusum").
+    %   FIG = patworks.plotting.plotResidualControlChart(R) draws the
+    %   residuals returned by ResidualControlChart.update in time order with
+    %   their EWMA and limits, and the two-sided CUSUM; circles mark limit
+    %   crossings.
     %
-    %   See also patworks.monitoring.ResidualControlChart
+    %   Options:
+    %       ResponseIndex - response column (default 1)
+    %       ResponseLabel - y-axis label (default "Prediction residual")
+    %       Visible       - "on" (default) or "off"
+    %
+    %   Example:
+    %       reference = 0.1*sin((1:30)');
+    %       chart = fit(patworks.monitoring.ResidualControlChart(), reference);
+    %       r = update(chart, 0.1*sin((31:60)') + linspace(0, 0.3, 30)');   % slow drift
+    %       fig = patworks.plotting.plotResidualControlChart(r, ResponseLabel="Residual (%)", Visible="off");
+    %
+    %   See also patworks.plot.trajectory, patworks.monitoring.ResidualControlChart
     arguments
         r (1,1) struct
         options.ResponseIndex (1,1) double {mustBeInteger,mustBePositive,mustBeFinite} = 1

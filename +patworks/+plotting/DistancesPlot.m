@@ -1,15 +1,25 @@
 classdef DistancesPlot < patworks.plotting.BasePlot
-    %DistancesPlot - Plot distances against 1-based samples or paired diagnostics
-    %   OBJ = DistancesPlot(Y) uses one-based sample coordinates 1 through N.
-    %   OBJ = DistancesPlot(Y,X=X) displays paired diagnostic coordinates
-    %   (e.g., Q residuals versus Hotelling's T²).
+    %DistancesPlot - Draw a distance per sample, or one distance against another
+    %   Lower-level drawing class used by the inspectors; for a standard
+    %   figure use patworks.plot.distances or patworks.plot.outlierMap.
+    %   OBJ = patworks.plotting.DistancesPlot(D) draws the values D against
+    %   sample number 1..N; DistancesPlot(D, X=E) draws D against E, for
+    %   example Q residuals against Hotelling's T².
     %
-    %   ColorBy, ColorMode, Colormap, ColorbarLabel, SampleIDs, Annotations,
-    %   Color, Label="Data", and Marker="o" control sample presentation.
-    %   ConfidenceLines=[XLIMIT YLIMIT] adds zoom-persistent vertical and
-    %   horizontal tab10-red threshold lines. NaN omits a limit.
+    %   Options:
+    %       X               - values for the horizontal axis (default 1..N)
+    %       ConfidenceLines - [XLIMIT YLIMIT] limit lines (NaN skips one)
+    %       ColorBy, ColorMode, Colormap, ColorbarLabel ('Value') - coloring
+    %       SampleIDs       - names shown in data tips
+    %       Annotations     - text written next to each point
+    %       Label ('Data'), Color, Marker ('o') - legend entry and markers
     %
-    %   See also ScoresPlot, YResidualsPlot
+    %   Example:
+    %       t2 = [1.2 0.8 3.5 0.6 1.1 2.0]; q = [0.4 0.5 2.1 0.3 0.6 0.9];
+    %       v = patworks.plotting.DistancesPlot(q, X=t2, ConfidenceLines=[3 1.5], SampleIDs="S" + (1:6));
+    %       v.show(Visible="off", XLabel="Hotelling T²", YLabel="Q");
+    %
+    %   See also patworks.plot.distances, patworks.plot.outlierMap, ScoresPlot
     properties (SetAccess=private)
         X
         Y

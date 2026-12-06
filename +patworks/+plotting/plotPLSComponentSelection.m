@@ -1,13 +1,28 @@
 function [fig,view] = plotPLSComponentSelection(search,options)
-    %plotPLSComponentSelection - Plot held-out performance by PLS component count
-    %   [FIG,VIEW] = plotPLSComponentSelection(SEARCH) plots one curve per
-    %   preprocessing candidate from a completed plsPathSearch or
-    %   plsdaPathSearch. Gaps identify failed fits. Markers identify the
-    %   numerical optimum and the candidate actually chosen for refitting.
-    %   Supply Names for the legend and ScoreLabel for the metric and units.
-    %   Use Visible="off" to export without opening a visible window.
+    %plotPLSComponentSelection - Plot CV error against the number of PLS components
+    %   Lower-level drawing function used by the inspectors; for a standard
+    %   figure use patworks.plot.cvCurve (one recipe) or patworks.plot.
+    %   candidates (several). [FIG, VIEW] = patworks.plotting.
+    %   plotPLSComponentSelection(SEARCH) draws one curve per preprocessing
+    %   candidate of a plsPathSearch or plsdaPathSearch result, marking the
+    %   best score and the candidate chosen for refitting; gaps are failed
+    %   fits.
     %
-    %   See also patworks.modelSelection.plsPathSearch, plotCVSplits
+    %   Options:
+    %       Names      - legend names, one per candidate
+    %       ScoreLabel - y-axis label, e.g. "RMSECV (%)"
+    %       Visible    - "on" (default) or "off"
+    %
+    %   Result:
+    %       VIEW - Axes, Results, OptimalIndex, SelectedIndex, ...
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
+    %       s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+    %       search = patworks.modelSelection.plsPathSearch(@(~) patworks.preprocessing.SNV(), struct('Name', "SNV"), 1:8, cal.X, cal.Y, Splits=s);
+    %       [fig, view] = patworks.plotting.plotPLSComponentSelection(search, Names="SNV", Visible="off");
+    %
+    %   See also patworks.plot.cvCurve, patworks.plot.candidates, patworks.modelSelection.plsPathSearch
     arguments
         search (1,1) struct
         options.Names string = strings(0,1)

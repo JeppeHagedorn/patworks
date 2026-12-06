@@ -1,14 +1,30 @@
 classdef FeatureSelectionPlot < patworks.plotting.SpectraPlot
-    %FeatureSelectionPlot - Highlight excluded intervals on spectral curves
-    %   OBJ = FeatureSelectionPlot(X,Y,SUPPORT) shades contiguous false
-    %   entries in SUPPORT. Region boundaries use exact X coordinates,
-    %   including decreasing spectral axes and single-point intervals.
+    %FeatureSelectionPlot - Draw spectra with the excluded variable regions shaded
+    %   Lower-level drawing class used by the inspectors; for a standard
+    %   figure use patworks.plot.regions. OBJ = patworks.plotting.
+    %   FeatureSelectionPlot(X, Y, SUPPORT) draws the spectra Y against the
+    %   axis X like SpectraPlot and shades every run of variables where the
+    %   logical mask SUPPORT is false (the excluded regions). Shading follows
+    %   the exact axis values, also on descending axes.
     %
-    %   SelectionColor="#E15759" and SelectionAlpha=0.2 configure shading.
-    %   Labels, ColorBy, Colormap, ColorMode, and ColorbarLabel follow
-    %   SpectraPlot. SUPPORT is converted to a logical mask.
+    %   Inputs:
+    %       X       - axis values
+    %       Y       - spectra, one per row
+    %       SUPPORT - true for kept variables, one per column of Y
     %
-    %   See also SpectraPlot, patworks.featureSelection.VIPSelector
+    %   Options:
+    %       SelectionColor - shading color (default '#E15759')
+    %       SelectionAlpha - shading transparency (default 0.2)
+    %       Labels, ColorBy, Colormap, ColorMode, ColorbarLabel - as in
+    %                        SpectraPlot
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       keep = d.Axis > 1150 & d.Axis < 1300;
+    %       v = patworks.plotting.FeatureSelectionPlot(d.Axis, d.X(1:5, :), keep);
+    %       v.show(Visible="off");
+    %
+    %   See also patworks.plot.regions, SpectraPlot, patworks.featureSelection.VIPSelector
     properties (SetAccess=private)
         Support
         SelectionColor
