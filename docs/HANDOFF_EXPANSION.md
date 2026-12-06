@@ -112,7 +112,7 @@ The report reuses the fitted continuous PLS model/pipeline and exports:
   counts, supplied provenance and an explicitly supplied or pipeline-retained
   feature schema.
 - PNG observed-versus-predicted plots and component inner relations using
-  the new [score definitions](INNER_RELATIONS_MATH.md). Inner-relation lines
+  the new [score definitions](DIAGNOSTICS.md#inner-relation-scores). Inner-relation lines
   are fitted on calibration only and then applied to held-out scores.
 - A readable model description and its SHA256. The description fingerprints
   public fitted numerical factors and preprocessing step types; it is not

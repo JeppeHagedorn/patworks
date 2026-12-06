@@ -1,0 +1,327 @@
+# Validating a calibration: cross-validation, nested CV and test sets
+
+A calibration error is only honest if the samples it is computed on played no
+part in building the model. Cross-validation (CV) refits the whole pipeline
+on part of the calibration set and predicts the rest; a test set is never
+used for any decision. The rule that matters most: **anything that learns
+from data — centering, scaling, scatter correction, variable selection, the
+number of latent variables (LVs) — is fitted inside the training folds**, and
+replicates of one specimen (or scans of one batch) stay in the same fold.
+
+## Which one do I use?
+
+| Design | Use it when | Call |
+| --- | --- | --- |
+| Venetian blinds | Rows are in an arbitrary or sorted-by-response order; every fold should span the range | `makeSplits(n, Method="venetian", NumFolds=5)` |
+| Contiguous blocks | Neighbouring rows are related (acquisition order) and you want whole blocks held out | `makeSplits(n, Method="contiguous", NumFolds=5)` |
+| Random K-fold, repeated | Rows are exchangeable; you want to see the spread over partitions | `makeSplits(n, Method="random", NumFolds=5, Repeats=10, Seed=1)` |
+| Leave-one-out | Very few samples (or few specimens with `Groups`) | `makeSplits(n, Method="loo")` |
+| Grouped | Replicate scans, specimens, batches or runs must stay together | `makeSplits(n, Method="group", Groups=g, NumFolds=5)` |
+| Stratified | Every fold should contain every class | `makeSplits(n, Method="stratified", Labels=c, NumFolds=5)` |
+| Predefined | The study already defines the folds | `makeSplits(n, Method="predefined", FoldIDs=f)` |
+| Forward in time | The model must predict future rows from past rows | `makeSplits(n, Method="time", NumFolds=3, InitialTrainSize=40, TestSize=10, Gap=2)` |
+| Forward in batches | The model must predict future batches | `makeSplits(n, Method="group-time", Groups=b, NumFolds=3, InitialTrainSize=5, TestSize=2, Gap=1)` |
+| Repeated holdout | Monte Carlo CV with a fixed test fraction | `makeSplits(n, Method="holdout", TestFraction=0.2, Repeats=20)` |
+| Nested CV | You need an error estimate for a procedure that also tunes itself | `nestedValidate(searchFcn, X, y, OuterSplits=s)` |
+| Representative test set | You must split one collection into calibration and test | `selectSamples(X, k, Method="kennard-stone")` |
+
+All calls are in `patworks.modelSelection`. Plot a design with
+`patworks.plot.splits` and compare designs with `patworks.plot.cvSchemes`.
+
+## Worked example
+
+Validate a 4-LV PLS model for beer extract with venetian blinds, then report
+RMSEC, RMSECV and RMSEP.
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+test = d.role("test");
+
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+patworks.plot.splits(splits, cal);
+
+template = patworks.Pipeline({patworks.preprocessing.SavGol(Window=11, PolyOrder=2), ...
+    patworks.regression.PLS(NumComponents=4)});
+cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, ...
+    Scoring="rmse", Aggregation="pooled");
+model = fit(template, cal);
+
+patworks.plot.predicted(model, cal, cal, Predictions={[], cv.OutOfFoldPredictions}, ...
+    Names=["calibration" "cross-validation"]);     % RMSEC and RMSECV
+patworks.plot.predicted(model, cal, test);           % RMSEC and RMSEP
+```
+
+The split plot has one row per fold: blue samples train, orange samples are
+predicted. In the predicted plots, RMSEC (the refitted model on its own
+calibration set) is the most optimistic number; RMSECV is the honest estimate
+for the calibration population; RMSEP on the test set is the one to report
+for future samples. A large gap between RMSEC and RMSECV means the model is
+fitting noise.
+
+## Choose a CV design
+
+Choose the unit of independence first, then the fold pattern. Replicate
+scans of one specimen belong in one fold; otherwise the model is tested on a
+sample it has already seen and RMSECV is too low.
+
+```matlab
+g = patworks.datasets.load("glucose");
+patworks.plot.cvSchemes(g, ["venetian" "contiguous" "random" "group"], ...
+    GroupBy="Batch", NumFolds=4);
+```
+
+`cvSchemes` draws one row per design, coloured by the fold in which each
+sample is tested. With `GroupBy`, each row label counts the batches that
+appear in both training and test of some split; for a grouped design that
+count must be zero. Here only `"group"` keeps the runs intact.
+
+- **Groups** are indivisible. Pass the same `Groups` vector to
+  `crossValidate`, `gridSearch` or `nestedValidate` as well: they then reject
+  any split in which a group is on both sides before fitting.
+- **Labels** are strata: the pattern restarts within each class, so every
+  fold contains every class. A group must belong to a single class, and each
+  class needs at least as many units as folds.
+- **FoldIDs** with `Method="predefined"` define the whole plan (text,
+  categorical or numeric; one fold per distinct value, in order of first
+  appearance). With another method, `FoldIDs` locks units to folds: 0 means
+  automatic, 1..K fixes the fold. Locking one replicate locks its whole group.
+- Hold a class out **whole** by using it as a group; keep it **in every
+  fold** by using it as a label.
+
+## Validate on future samples
+
+For process data the question is usually "does a model built on the past
+predict the future?". Sort rows chronologically first, then:
+
+```matlab
+s = patworks.modelSelection.makeSplits(36, Method="time", ...
+    NumFolds=4, InitialTrainSize=12, TestSize=4, Gap=2);
+patworks.plot.splits(s, 36);
+```
+
+Training windows expand and always end before their test block; `Gap` rows
+between them are unused (purple in the plot) so that autocorrelated
+neighbours do not leak. `Method="group-time"` does the same with whole
+batches: start with `InitialTrainSize` batches, skip `Gap` batches, test the
+next `TestSize`. Batches of unequal size are fine; order the rows by
+acquisition. Random CV on time-ordered data answers a different, easier
+question. Repeated time splits are rejected.
+
+## Report RMSEC, RMSECV and RMSEP
+
+| Error | Predictions | What it estimates |
+| --- | --- | --- |
+| RMSEC | Final model on its own calibration samples | Fit quality; always optimistic |
+| RMSECV | Out-of-fold predictions of the calibration samples | Prediction error for the calibration population, *if* nothing outside the folds learned from data |
+| RMSEP | Final model on an independent test set | Prediction error for future samples like the test set |
+
+```matlab
+stats = patworks.metrics.regressionStatistics([cal.Y; cal.Y; test.Y], ...
+    [predict(model, cal); cv.OutOfFoldPredictions; predict(model, test)], ...
+    Cohorts=[repmat("Calibration", cal.NumSamples, 1); ...
+             repmat("CV", cal.NumSamples, 1); repmat("Test", test.NumSamples, 1)]);
+stats.Summary(:, ["Cohort" "N" "RMSE" "SEP" "Bias" "Slope" "R2"])
+```
+
+State which aggregate you report:
+
+- `MeanScore` gives each fold one vote (mean of the fold RMSEs; default
+  `Aggregation="mean-fold"`).
+- `PooledScore` scores all held-out predictions together. Pooled RMSE is the
+  usual RMSECV. With leave-one-out, the mean of single-row RMSEs is the mean
+  absolute error, and R² per singleton fold is undefined, so use `"pooled"`.
+- `Score` is whichever of the two `Aggregation` selects.
+
+`OutOfFoldPredictions` is filled only when every row is tested exactly once.
+For repeated or partial designs use `PooledSampleIndices`, `PooledTruth` and
+`PooledPredictions` (every test appearance), or `SplitPredictions` per split.
+Predictions are never averaged across repeats for you. SEP, slope, Syx and
+bootstrap intervals are in [UNCERTAINTY.md](UNCERTAINTY.md).
+
+## Estimate the error of a tuned model: nested CV
+
+If CV also chose the preprocessing, the variables or the number of LVs, the
+best CV score is a *selection* score: it is optimistically biased (Varma and
+Simon 2006). Nested CV repeats the whole selection inside each outer training
+set and predicts the outer test rows with the model that inner search chose.
+
+```matlab
+search = @(Xt, yt, inner, ctx) patworks.modelSelection.plsPathSearch( ...
+    @(~) patworks.preprocessing.SNV(), struct('Name', "SNV"), 1:8, Xt, yt, ...
+    Splits=inner, Metadata=ctx.Metadata, SampleMetadata=ctx.SampleMetadata, ...
+    SampleWeights=ctx.SampleWeights, NJobs=1);
+outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Repeats=3, Seed=42);
+nested = patworks.modelSelection.nestedValidate(search, cal.X, cal.Y, ...
+    OuterSplits=outer, NumInnerFolds=4, Seed=2300);
+nested.PooledScore                                   % outer RMSE of the procedure
+cellfun(@(s) s.BestNumComponents, nested.Searches)   % LVs chosen per outer split
+patworks.plot.splits(nested, cal);
+```
+
+How to read it:
+
+- Nested CV evaluates the **selection procedure**, not one model. The LV
+  counts chosen per outer split show how stable the choice is; their spread
+  is descriptive.
+- For deployment, run the same search once on all calibration data and use
+  its `BestEstimator`. Do not pick the outer split with the lowest error.
+- Inner `BestScore` and outer `PooledScore` answer different questions.
+  Outer models are trained on fewer rows, so the outer estimate is slightly
+  pessimistic for the final model; it is not a guarantee of future
+  performance.
+- Repeats share samples; their spread shows sensitivity to the partition,
+  not independent replication.
+
+The search callback receives `(Xtrain, ytrain, innerSplits, context)` and
+must return a struct whose `BestEstimator` is fitted on those rows only.
+`context` holds the training slices of `SampleMetadata` and `SampleWeights`,
+static `Metadata`, training `Groups`, the seed and the original training row
+numbers; forward them to the search. Outer test rows are never passed to the
+callback; do not capture them (or anything fitted on all data) in the closure.
+
+Inner designs:
+
+- Default inner folds are deterministic K-folds (`NumInnerFolds`, default 3)
+  that respect `Groups`. They are **not** stratified.
+- `InnerDesign=struct('Method', "venetian", 'NumFolds', 3, ...)` applies any
+  `makeSplits` design inside each outer training set. Supply `Labels` and
+  `FoldIDs` in original row order; they are sliced for you. For future
+  batches use `InnerDesign=struct('Method', "group-time", 'NumFolds', 2,
+  'InitialTrainSize', 3, 'TestSize', 1, 'Gap', 1)` with `Groups=batch` (this
+  needs at least six whole batches in every outer training set) and build
+  the outer splits with `Method="group-time"` too.
+- `InnerSplitsFcn(Xtrain, ytrain, context)` returns custom local indices,
+  for example stratified inner folds for classification:
+  `@(Xt, yt, ctx) patworks.modelSelection.makeSplits(size(Xt, 1), Method="stratified", Labels=yt, Groups=ctx.Groups, NumFolds=3, Seed=ctx.Seed)`.
+- `InnerSplitsOriginal` maps inner training, gap and test rows back to the
+  original rows; `patworks.plot.splits(nested, cal)` shows the outer plan.
+
+Any search that returns `BestEstimator` can be nested: `plsPathSearch`,
+`gridSearch`, `randomSearch`, `intervalPLSSearch`, `multiIntervalPLSSearch`
+or your own function (see [MODEL_SELECTION.md](MODEL_SELECTION.md)).
+
+## Choose a test set
+
+A test set should be independent of everything used for calibration and
+model choice: other specimens, ideally other batches or later production.
+When you must split one collection, `selectSamples` picks a calibration set
+that covers the spectral space and leaves the rest for testing:
+
+```matlab
+[calRows, design] = patworks.modelSelection.selectSamples(d.X, 40, Method="kennard-stone");
+testRows = design.TestIndices;
+```
+
+- `"kennard-stone"` (default) starts with the farthest pair and repeatedly
+  adds the row whose nearest selected neighbour is farthest away. It puts
+  extremes in calibration, so the test set is interpolation only.
+- `"duplex"` alternates the farthest pairs between calibration and test, so
+  both sets span the space.
+- `Groups` makes groups indivisible; the count then counts **groups**, and
+  distances use group centroids. `IncludedRows` restricts the eligible rows
+  without renumbering. `Scale=true` standardises columns first; the default
+  uses raw spectral distances.
+- Ties go to the lowest row; selection never uses the random stream.
+  Indices are returned in original row order; `design.SelectionOrder` keeps
+  the coverage order.
+
+A designed split is not a random prospective sample: report it as such.
+
+## Details
+
+### Split arrays
+
+`makeSplits` returns a struct array with one element per split:
+`TrainIndices`, `TestIndices` and, for time designs, `GapIndices`, plus
+`Repeat` and `Fold` for repeated designs. Indices are original row numbers.
+Any struct array with valid `TrainIndices`/`TestIndices` can be passed as
+`Splits`. Supply either `Splits` or `FoldIDs`, never both; a `FoldIDs` vector
+on its own is a complete fold column (numeric IDs in sorted order, text in
+order of first appearance).
+
+- `contiguous` folds differ in size by at most one unit; training includes
+  the blocks on both sides.
+- `venetian` with `BlockSize=b` tests blocks of b consecutive units: fold 1
+  of 4 with `b=2` tests units 1-2, 9-10, 17-18, ...
+- `loo` tests one row (or one group) per split; explicit LOO plans store a
+  training index vector per split, so memory grows with n².
+- `random`, `kfold`, `stratified`, `group` and `holdout` use a local random
+  stream (`Seed`, default 2300); the global RNG is untouched. `Repeats`
+  applies to randomized designs only.
+- In ordered designs a group's first row decides its position, so
+  interleaved replicates can look non-contiguous on the sample axis.
+- A fold that a lock leaves empty is repaired by moving the last unlocked
+  unit of the most populated eligible fold within the same stratum;
+  contradictory locks raise an error.
+
+### What a CV result holds
+
+`crossValidate` returns the splits, `SplitPredictions`, `TestIndices`,
+`TestCounts`, `FoldScores`, `MeanScore`, `PooledScore`, `Score` and, for a
+complete partition, `OutOfFoldPredictions`. `ReturnModels=true` keeps the
+fitted model per split; `ReturnIndices=true` keeps the indices. Searches keep
+the CV of their winner in `BestCV`. Scoring: `"model"` (the estimator's own
+`score`, the default of `crossValidate`), a named metric (`"rmse"`, `"mae"`,
+`"r2"`, `"accuracy"`, `"balancedAccuracy"`, ...) or a callback
+`@(truth, prediction)` (or with weights). `SampleWeights` affect evaluation
+only. `SampleMetadata` fields are sliced by row for each split; `Metadata`
+is passed unchanged.
+
+### Uncertainty of a CV estimate
+
+There is no unbiased estimator of the variance of K-fold CV (Bengio and
+Grandvalet 2004). Report fold-to-fold or repeat-to-repeat spread as
+descriptive variation, not as a confidence interval. To compare two models,
+compare their paired predictions on the same splits
+([PAIRED_MODEL_COMPARISON.md](PAIRED_MODEL_COMPARISON.md)).
+
+### Execution and reproducibility
+
+Searches and CV default to `NJobs="auto"`: with Parallel Computing Toolbox
+they start or reuse a pool and run candidates or folds in parallel;
+otherwise they run serially. `NJobs=1` (or `[]`) forces serial execution,
+including nested calls. Results, rankings, tie order and fold seeds do not
+depend on the number of workers, and the caller's global RNG state is
+restored. An existing pool is reused, never resized. Callbacks, factories and
+scoring functions must be deterministic and must not share mutable state;
+native augmenters need explicit integer seeds. Small problems are often
+faster in serial. `Execution` in each result records what actually ran. See
+[PARALLEL_EXECUTION.md](PARALLEL_EXECUTION.md).
+
+## References
+
+- Varma, S., Simon, R. (2006). Bias in error estimation when using
+  cross-validation for model selection. *BMC Bioinformatics* 7, 91.
+  [doi:10.1186/1471-2105-7-91](https://doi.org/10.1186/1471-2105-7-91)
+- Filzmoser, P., Liebmann, B., Varmuza, K. (2009). Repeated double cross
+  validation. *Journal of Chemometrics* 23, 160–171.
+  [doi:10.1002/cem.1225](https://doi.org/10.1002/cem.1225)
+- Cawley, G.C., Talbot, N.L.C. (2010). On over-fitting in model selection
+  and subsequent selection bias in performance evaluation. *Journal of
+  Machine Learning Research* 11, 2079–2107.
+  [jmlr.org/papers/v11/cawley10a](https://jmlr.org/papers/v11/cawley10a.html)
+- Bengio, Y., Grandvalet, Y. (2004). No unbiased estimator of the variance
+  of K-fold cross-validation. *Journal of Machine Learning Research* 5,
+  1089–1105. [jmlr.org/papers/v5/grandvalet04a](https://jmlr.org/papers/v5/grandvalet04a.html)
+- Kennard, R.W., Stone, L.A. (1969). Computer aided design of experiments.
+  *Technometrics* 11, 137–148.
+- Snee, R.D. (1977). Validation of regression models: methods and examples.
+  *Technometrics* 19, 415–428.
+
+## See also
+
+- [MODEL_SELECTION.md](MODEL_SELECTION.md) — choosing LVs, preprocessing and
+  variables inside these designs.
+- [UNCERTAINTY.md](UNCERTAINTY.md) — SEP, bias, slope, intervals and method
+  performance.
+- [VALIDATION_REPORTS.md](VALIDATION_REPORTS.md) and
+  [PAIRED_MODEL_COMPARISON.md](PAIRED_MODEL_COMPARISON.md) — HTML reports and
+  paired model comparison.
+- [PARALLEL_EXECUTION.md](PARALLEL_EXECUTION.md) — workers and `Execution`.
+- Learn: [Beer PLS calibration](../examples/learn/beerPLSCalibration.m)
+  (RMSEC, RMSECV and RMSEP), [Beer interval selection](../examples/learn/beerIntervalSelection.m)
+  (nested validation of a whole procedure).
+- Demos: `demoCrossValidationDesigns` (stratified blinds, locks, temporal
+  gaps, pooled error), `demoPLSValidation`, `demoSelectionExpansion`,
+  `demoParallelWorkflows`.

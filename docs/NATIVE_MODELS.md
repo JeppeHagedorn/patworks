@@ -209,7 +209,7 @@ cv = patworks.modelSelection.crossValidate(pipeline,X,Y, ...
 Select component counts inside training folds and keep final model refitting
 separate from outer assessment. Leading X variance need not contain the
 most useful response information; see [Jolliffe (1982)](https://doi.org/10.2307/2348005)
-and [Nested cross-validation](NESTED_CV.md).
+and [Nested cross-validation](VALIDATION.md#estimate-the-error-of-a-tuned-model-nested-cv).
 
 ## SIMCA: class membership and rejection
 

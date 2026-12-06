@@ -8,7 +8,7 @@
 
 ## 0.17.0 (MATLAB R2026b)
 
-- **Monte Carlo, Bayesian Unmixing & Bootstrap Suite:** Adds `bayesianCLS` (`O(K²)` simplex/nonnegative MCMC unmixing with split-$\hat{R}$/ESS diagnostics), `designSpaceMC` & `plotDesignSpace` (joint multi-CQA ICH Q8 compliance maps), `propagateSpectralUncertainty` (pipeline shift/noise/baseline variance budgets), `mccvOutlierMap` & `plotMCCVOutliers`, and expands `bootstrapPLS`, `bootstrapPCA`, and `plotBootstrapCI` with `"moving-block"`, `"wild-rademacher"`, and `"wild-mammen"` resampling, zero-extra-fit simultaneous studentized `sup-t` bands (`BandType="simultaneous"`), and locally adaptive `QueryX` Jackknife+-after-Bootstrap intervals (see `demoBootstrapWorkflows`, `beerBootstrapUncertainty`, and [`docs/BOOTSTRAP.md`](BOOTSTRAP.md)).
+- **Monte Carlo, Bayesian Unmixing & Bootstrap Suite:** Adds `bayesianCLS` (`O(K²)` simplex/nonnegative MCMC unmixing with split-$\hat{R}$/ESS diagnostics), `designSpaceMC` & `plotDesignSpace` (joint multi-CQA ICH Q8 compliance maps), `propagateSpectralUncertainty` (pipeline shift/noise/baseline variance budgets), `mccvOutlierMap` & `plotMCCVOutliers`, and expands `bootstrapPLS`, `bootstrapPCA`, and `plotBootstrapCI` with `"moving-block"`, `"wild-rademacher"`, and `"wild-mammen"` resampling, zero-extra-fit simultaneous studentized `sup-t` bands (`BandType="simultaneous"`), and locally adaptive `QueryX` Jackknife+-after-Bootstrap intervals (see `demoBootstrapWorkflows`, `beerBootstrapUncertainty`, and [`docs/UNCERTAINTY.md`](UNCERTAINTY.md)).
 - **Direct-Scores / SIMPLS Solvers, 3-Way Outlier Triage & Agent Inspection:** Adds native `"simpls"` and `"dspls"` orthonormal-score algorithms in `PLS`, `"direct-scores"` scaling in `plsInnerRelations`, synchronized 2-D/3-D `OutlierTriagePlot`, and JSON-ready `summarizeWorkflow`.
 - **Unified R2026b Visual & Interactive Grammar:** Harmonizes all `BasePlot` classes, diagnostic explorers, standalone `plot*` functions, inspectors, `methodPerformanceApp`, and all four HTML report generators around `Viridis` + `tab10`, `Helvetica` 14 pt typography, wide landscape spectral proportions (`[10.8 4.8]` in, `XLimitMethod="tight"`), 1-based MATLAB coordinates, zoom-persistent `xregion`/`yregion`/`xline`/`yline` decorations, clickable series-toggle legends, rich hover DataTips, and publication model-spec cards (`#LVs`, `RMSEC`/`RMSECV`/`RMSEP`, `R²`, `Bias`, `% variance explained`).
 - **MATLAB R2026b Minimum Release & Code Quality:** Sets `R2026b` as the minimum release, adds `+patworks/Contents.m`, replaces `O(p²)` dense projection matrices in Fearn OSC with factored `O(npq)` projection, fixes `updatecov.m` and `mcdcov.m` numerical/indexing defects, fixes `QQPlot` encoding/aspect-ratio bugs, eliminates `turbo` and factory-color leaks, and resolves R2026b `codeIssues` warnings and deprecated file/Java APIs.
@@ -35,7 +35,7 @@ open `patworks.validation.methodPerformanceApp(d.Study)` after assigning
 `d = demoMethodPerformance;`. The release includes the method assessment,
 HTML/CSV/MAT report export, precision design diagnostics and worked guidance.
 It also packages the reference-run replay, IOT/NAS workflows and normalization report.
-[Method performance](METHOD_PERFORMANCE.md) · [Installer](../release/0.15.0/PATworks_MATLAB_0.15.0.mltbx) · [Verification record](../release/0.15.0/VALIDATION.json)
+[Method performance](UNCERTAINTY.md#assess-an-analytical-procedure) · [Installer](../release/0.15.0/PATworks_MATLAB_0.15.0.mltbx) · [Verification record](../release/0.15.0/VALIDATION.json)
 
 ## 0.14.0 Windows preview
 
@@ -80,7 +80,7 @@ publish the toolbox to the user's account.
   Learn source/live pair, with the PATworks light theme, Viridis continuous
   colors, tab10 cohort colors and red screening lines.
 
-The [outlier diagnostics guide](OUTLIER_DIAGNOSTICS.md) records supported
+The [diagnostics guide](DIAGNOSTICS.md) records supported
 models, component conventions, calibration-only reference percentiles,
 conditional versus refitted influence, undefined cases and the `4/N`
 screening heuristic. These statistics support investigation; selecting a

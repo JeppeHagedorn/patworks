@@ -162,7 +162,7 @@ The component counts must be feasible for each interval and training fold;
 inspect recorded failures when adapting these illustrative values. Parallel
 execution does not make a minimum selection-CV error independent validation.
 Use complete training-only search callbacks in `nestedValidate`, then fit the
-final deployment model separately. See [search execution](SEARCH_EXECUTION.md)
+final deployment model separately. See [search execution](VALIDATION.md#execution-and-reproducibility)
 for component-path behavior and clearly labeled historical timings.
 
 ## Validation scope

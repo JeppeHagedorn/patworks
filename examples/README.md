@@ -41,8 +41,8 @@ section-by-section documents, open the [20 Learn sheets](learn/README.md).
 | --- | --- |
 | [tabletsChemometricWalkthrough](tabletsChemometricWalkthrough.m) | Reference walkthrough on the IDRC 2002 tablets (`datasets.load("tablets")`, `SpectralData`, `patworks.plot`): spectra and SNV, exploratory PCA, LV selection, outlier map and contributions, variable selection, `screenPLS` screening, bootstrap bands and JaB+ intervals, 460-tablet external validation, and SST/EPO transfer to a second instrument. One question, one or two calls per section. |
 | [demoPipelineScreening](demoPipelineScreening.m) | Combinatorial stage-grid expansion (`stepGrid`, `intervalSteps`, `screenPLS`) across Savitzky-Golay sweeps, `+/-` scatter/scaling, and `Full` / `iPLS` / `VIP` / `SR` selection, parsimonious sweet-spot selection on the `RMSECV` vs. `RMSECV/RMSEC` Pareto ratio plot (`ScreeningRatioPlot`) and 3-panel `ScreeningInspector`, plus `<= 1e-13` standalone parity proof via `reconstructScreenedPipeline`. |
-| [demoBootstrapWorkflows](demoBootstrapWorkflows.m) | Simultaneous studentized `sup-t` VIP/coefficient bands (`plotBootstrapCI`), moving-block resampling on autocorrelated PAT streams, cluster-wild Mammen perturbations under heteroscedastic assay noise, and locally adaptive `QueryX` Jackknife+-after-Bootstrap intervals. Open the [bootstrap guide](../docs/BOOTSTRAP.md). |
-| [demoMethodPerformance](demoMethodPerformance.m) | Why an agreement slope of one can hide curvature, how precision changes across four laboratories, and which routine check fails. Open the [worked guide](../docs/METHOD_PERFORMANCE.md) to adapt the study. |
+| [demoBootstrapWorkflows](demoBootstrapWorkflows.m) | Simultaneous studentized `sup-t` VIP/coefficient bands (`plotBootstrapCI`), moving-block resampling on autocorrelated PAT streams, cluster-wild Mammen perturbations under heteroscedastic assay noise, and locally adaptive `QueryX` Jackknife+-after-Bootstrap intervals. Open the [uncertainty guide](../docs/UNCERTAINTY.md). |
+| [demoMethodPerformance](demoMethodPerformance.m) | Why an agreement slope of one can hide curvature, how precision changes across four laboratories, and which routine check fails. Open the [uncertainty guide](../docs/UNCERTAINTY.md#assess-an-analytical-procedure) to adapt the study. |
 | `demoMixtureSelectivity` (development source) | Direct and indirect IOT estimate the fractions of held-out blends. A fitted NAS model scores each spectrum relative to independent blank RMS. |
 | `demoReferenceRun` (development source) | Trace the first prediction after a delayed assay release to its reference, smoothed scan window and calibration members. [Run replay](../docs/REFERENCE_RUN.md) |
 | `demoPairedModelComparison` | Absolute errors of two fixed recipes for each test beer, and the change in RMSE for each specimen |
@@ -73,7 +73,7 @@ d.Metrics
 
 The first figure shows venetian blinds within three material classes, keeping
 each specimen's one or three readings together. The second shows a one-specimen
-gap before each forward test window. [Cross-validation guide](../docs/CROSS_VALIDATION.md)
+gap before each forward test window. [Validation guide](../docs/VALIDATION.md)
 
 Run `result = demoWavelengthSelection` to compare full-spectrum PLS, VIP,
 selectivity ratio and successive projections on identical beer calibration folds.
@@ -94,7 +94,7 @@ This opens cumulative Q/T², calibration Cook's distance and PLS inner
 relations. Cook's distance is in the second figure, alongside residual versus
 leverage. Click or Shift-click samples, change PC/LV count and export the
 selected source identities. The returned `Views` and `SelectionLink` retain
-the interactive objects. See [the diagnostics guide](../docs/OUTLIER_DIAGNOSTICS.md)
+the interactive objects. See [the diagnostics guide](../docs/DIAGNOSTICS.md)
 for supported models and conditional versus deleted-case influence.
 
 `demoPipelineTuning`, `demoPLSValidation` and `demoBeerTuning` plot calibration,

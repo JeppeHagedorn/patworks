@@ -1,0 +1,460 @@
+# Quantifying uncertainty and method performance
+
+A prediction error such as RMSEP is one number from one set of samples. This
+guide covers how certain that number is and what it means for a single
+result: confidence bands on coefficients and VIP, prediction intervals for
+new samples, tests against chance, paired comparison of two models,
+agreement with the reference method, and the precision, bias and linearity
+of an analytical procedure. The rule that matters most: **resample the
+independent unit** — whole specimens, batches or blocks of a time series,
+not individual scans — and make every interval rest on samples that did not
+train the model it describes.
+
+## Which one do I use?
+
+| Question | Method | Call |
+| --- | --- | --- |
+| Which wavelengths matter beyond resampling noise? | Bootstrap bands on coefficients, VIP, loadings | `patworks.modelSelection.bootstrapPLS(template, X, y)` → `patworks.plot.bootstrap` |
+| How wide is an honest interval for a new sample? | Split-conformal interval | `patworks.regression.SplitConformalRegressor(model, Coverage=0.9)` → `patworks.plot.intervals` |
+| The same, without giving up calibration samples | Jackknife+-after-bootstrap (JaB+) | `bootstrapPLS(..., QueryX=Xnew)` → `QueryPrediction` |
+| Is the model better than chance? | Response permutation test | `patworks.modelSelection.permutationTest(workflow, X, y)` → `patworks.plot.permutation` |
+| Is model B really better than model A? | Paired comparison on the same samples | `patworks.metrics.pairedModelComparison(a, b)` → `patworks.plot.comparison` |
+| Does the method agree with the reference? | Bland-Altman limits of agreement | `patworks.plot.blandAltman(model, test)` |
+| Bias, SEP, slope, Syx per cohort, batch or specimen | Regression statistics | `patworks.metrics.regressionStatistics(observed, predicted)` |
+| Repeatability, intermediate precision, accuracy, linearity, DL/QL | Method performance study | `patworks.validation.assessMethodPerformance(T)` |
+| Combine several models | Prediction ensemble | `patworks.regression.PredictionEnsemble(members)` |
+
+## Worked example
+
+Bootstrap a 4-LV PLS model for beer extract, then check prediction intervals
+on the 20 test beers.
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+test = d.role("test");
+model = fit(patworks.regression.PLS(NumComponents=4, Scale=false), cal);
+
+boot = patworks.modelSelection.bootstrapPLS(4, cal.X, cal.Y, NumBootstraps=200, ...
+    QueryX=test.X, Metadata=cal.metadata(), RandomState=1);
+patworks.plot.bootstrap(boot, cal, Quantity="coefficients");
+patworks.plot.intervals(model, test, Lower=boot.QueryPrediction.Lower, ...
+    Upper=boot.QueryPrediction.Upper, Coverage=0.95);
+patworks.plot.blandAltman(model, test);
+```
+
+In the bootstrap plot, the line is the regression vector, the dark band the
+pointwise 95 % interval and the light band the simultaneous band that holds
+for all wavelengths at once; wavelengths whose simultaneous band excludes
+zero carry signal beyond resampling noise. The interval plot reports the
+empirical coverage on the test set against the nominal 95 %: with 20 test
+samples, one or two misses are expected. The Bland-Altman plot shows the
+bias and the 95 % limits of agreement between predicted and reference
+values.
+
+## Put confidence bands on coefficients, VIP and loadings
+
+`bootstrapPLS(template, X, Y)` and `bootstrapPCA(template, X)` refit an
+**unfitted** template (a `PLS`/`PCA`, a `Pipeline` ending in one, or an
+integer: `bootstrapPLS(3, X, Y)` means a centered 3-LV `PLS(Scale=false)`) on
+`NumBootstraps` resamples (default 500, minimum 50). Preprocessing in the
+pipeline is refitted on every draw, so there is no leakage. The second
+output is the template fitted on all data.
+
+```matlab
+plsTemplate = patworks.Pipeline({patworks.preprocessing.SavGol(Derivative=1), ...
+    patworks.regression.PLS(NumComponents=3, Scale=false)});
+boot = patworks.modelSelection.bootstrapPLS(plsTemplate, cal.X, cal.Y, ...
+    Quantities=["reg" "vip"], Method="bca", Metadata=cal.metadata(), RandomState=19);
+patworks.plot.bootstrap(boot, cal, Quantity="vip");   % VIP with the threshold of 1
+```
+
+How to read it:
+
+- **Pointwise** bands (`Lower`, `Upper`) hold for one wavelength at a time.
+  Over hundreds of wavelengths, some exclude zero by chance. The
+  **simultaneous** studentised sup-t band (`SimultaneousLower`,
+  `SimultaneousUpper`) holds for the whole curve at once; use it to claim a
+  region matters. It needs no extra fits.
+- For VIP, `H.Data.Significant` flags wavelengths whose lower bound exceeds
+  the threshold (default 1); for coefficients and loadings, intervals that
+  exclude zero.
+- Bands are conditional on the template: the number of LVs and the
+  preprocessing are fixed, not re-selected per draw.
+
+Choose the resampling unit to match the data (`Resample`):
+
+| `Resample` | Use it when |
+| --- | --- |
+| `"samples"` (default) | Rows are independent |
+| `"groups"` with `Groups=g` | Replicate scans of specimens, vials or batches: whole groups are drawn |
+| `"moving-block"` with `BlockLength=L` | An autocorrelated inline stream; circular blocks of L consecutive scans (default max(2, ⌊n^(1/3)⌋)) |
+| `"wild-rademacher"` (PLS only) | Heteroscedastic, symmetric reference errors; residuals are flipped in sign, X stays fixed; `Groups` gives one multiplier per cluster |
+| `"wild-mammen"` (PLS only) | Heteroscedastic and skewed reference errors (Mammen two-point multipliers) |
+
+Interval methods (`Method`): `"bca"` (default; bias-corrected and
+accelerated, acceleration from a delete-unit jackknife), `"bc"`,
+`"percentile"` and `"basic"`. Quantities: PLS defaults to
+`["loadings" "weights" "reg" "vip"]` (add `"scores"` for sample scores);
+PCA to `["loadings" "scores"]`.
+
+## Give each new prediction an interval
+
+### Split conformal
+
+```matlab
+conformal = patworks.regression.SplitConformalRegressor( ...
+    patworks.regression.PLS(NumComponents=4), Coverage=0.9);
+conformal = conformal.fit(cal.X, cal.Y);
+patworks.plot.intervals(conformal, test);
+[lower, upper, prediction] = conformal.predictInterval(test.X);
+```
+
+The wrapper fits the model on part of the calibration set and uses the rest
+(`CalibrationFraction`, default 0.25) only to measure absolute residuals.
+For m calibration residuals and coverage c, the interval half-width is the
+`ceil((m+1)c)`-th smallest residual. If that rank exceeds m, the interval is
+**unbounded** — here m = 10, so 90 % works and 95 % does not. Read the plot
+for empirical coverage close to nominal and a mean width that is useful
+for the application.
+
+- Put all learned preprocessing **inside** the wrapped model; a step fitted
+  outside would see the calibration residual rows.
+- `GroupField` (a metadata field of replicate or batch labels) keeps groups
+  intact and uses the group maximum residual, so the calibration unit is the
+  group.
+- `fitCalibration(Xtrain, ytrain, Xcal, ycal)` uses an explicit independent
+  calibration set (`CalibrationGroups` for its groups).
+- `Method="marginal"` (default) gives one interval per response;
+  `Method="joint"` uses the maximum standardised residual across responses
+  for simultaneous coverage of the response vector.
+- Coverage holds on average over exchangeable future samples; it is not
+  conditional on a sample's concentration and does not survive a process or
+  instrument change.
+
+### Jackknife+-after-bootstrap
+
+`bootstrapPLS(..., QueryX=Xnew)` returns `QueryPrediction` with JaB+
+intervals (`Lower`, `Upper`, `Nominal`, `BootstrapMean`). For each
+calibration sample it aggregates the predictions of the bootstrap models
+that did not draw that sample, so all calibration samples still train the
+model — useful when n is small. `OOBPrediction` holds out-of-bag predictions
+for the calibration samples and their `RMSE`. Use `Resample="groups"` when
+scans belong to specimens. Not available with the wild bootstraps.
+
+## Test whether the model beats chance
+
+```matlab
+folds = mod((0:cal.NumSamples-1).', 5) + 1;
+workflow = @(X, y) getfield(patworks.modelSelection.crossValidate( ...
+    patworks.regression.PLS(NumComponents=3), X, y, FoldIDs=folds, Scoring="rmse"), 'Score');
+perm = patworks.modelSelection.permutationTest(workflow, cal.X, cal.Y, ...
+    Direction="minimize", NumPermutations=99);
+patworks.plot.permutation(perm, StatisticLabel="RMSECV (% Plato)");
+```
+
+The histogram is the RMSECV with the responses shuffled; the dark line is
+the real RMSECV. A real value far beyond the null distribution means the
+model has learned a genuine X–Y relation. The callback must rerun the
+**complete** workflow — preprocessing, variable selection and LV choice —
+on each permuted response; reusing variables selected on the real responses
+tests a different, optimistic procedure.
+
+- p = (r + 1)/(B + 1), where r of B permutations are at least as extreme
+  (ties count as extreme); it is never zero. With B permutations, p cannot
+  go below 1/(B+1), so 99 permutations cannot reach p < 0.01.
+- `ExchangeabilityBlocks` permutes only within blocks; `Groups` moves
+  equal-sized groups intact. Justify exchangeability for your design; time
+  series are not exchangeable.
+- All response columns move together. Each evaluation starts from the same
+  temporary seed; the caller's global RNG is restored.
+
+## Compare two models fairly
+
+```matlab
+a = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=3), ...
+    cal.X, cal.Y, FoldIDs=folds);
+b = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=5), ...
+    cal.X, cal.Y, FoldIDs=folds);
+r = patworks.metrics.pairedModelComparison(a, b, ModelNames=["3 LV" "5 LV"]);
+patworks.plot.comparison(r, Units="%");
+```
+
+Each point is one held-out sample at (|error A|, |error B|); points below
+the 1:1 line favour B. Because both models predict the same samples, the
+paired difference is far more precise than comparing two RMSEs. Add
+`NumBootstraps` with `BootstrapUnit="specimen"` or `"batch"` for an interval
+on ΔRMSE; `View="groups"` shows the difference per batch or split. Models
+chosen using these same samples need an outer loop or an independent test
+set. Full guide: [PAIRED_MODEL_COMPARISON.md](PAIRED_MODEL_COMPARISON.md).
+
+## Check agreement with the reference method
+
+`patworks.plot.blandAltman(model, test)` plots predicted − reference against
+their mean, with the bias and the 95 % limits of agreement, bias ± 1.96 SD
+(sample SD, n − 1). It accepts precomputed predictions instead of a model,
+e.g. out-of-fold CV predictions. A trend in the cloud means the error
+depends on the level (a slope or curvature problem); a funnel means the
+error grows with concentration. Whether the limits are acceptable is a
+decision about the intended use, not a statistical test.
+`patworks.plot.residuals(model, test, Versus="reference")` shows the same
+residuals against the reference, the prediction, row order or time.
+
+## Report regression statistics
+
+```matlab
+r = patworks.metrics.regressionStatistics(observed, predicted, ...
+    Cohorts=cohort, Batches=batchID, ResponseNames=["potency" "moisture"], ...
+    NumBootstraps=1000, Seed=42);
+r.Summary                                     % one row per cohort and response
+r.ByBatch
+r.Intervals(r.Intervals.Metric == "Bias", :)
+```
+
+`regressionStatistics` uses predictions you supply (it fits nothing). Rows
+are observations, columns responses; rows with NaN in either input are left
+out for that response and counted in `MissingPairs`. `patworks.plot.predicted`
+shows the same numbers on its metrics card (RMSE, SEP, bias, R², slope,
+Syx).
+
+| Statistic | Definition (e = predicted − observed) |
+| --- | --- |
+| N, NumBatches | Usable pairs; batches with at least one pair |
+| Bias | mean(e). Positive means over-prediction |
+| MAE, RMSE | mean(\|e\|), √mean(e²) |
+| SEP | Sample SD of e (n − 1): the bias-corrected error. RMSE² = Bias² + (n−1)/n · SEP² |
+| Slope, Intercept | OLS fit of predicted on observed, with intercept |
+| Syx | SD of predicted about that line, n − 2 degrees of freedom (ASTM E1655) |
+| R² | 1 − Σe² / Σ(observed − mean)² |
+
+SEP needs two pairs and Syx three; a constant reference gives NaN slope,
+intercept, Syx and R². The standalone functions are
+`patworks.metrics.rmse`, `sep`, `syx`, `slope`, `r2` and `evaluate`.
+
+**Specimens and repeatability.** With one row per scan, pass `SpecimenIDs`
+(and `ScanIDs`, `Conditions`, `Batches`). `Summary` weights every scan
+equally; `SpecimenSummary` averages the scans of each specimen and weights
+specimens equally; `SpecimenMeans` lists them. `Repeatability` is the pooled
+within-specimen SD of predictions per cohort, condition and response (a
+replicate set shares specimen, condition and batch; each set of n scans adds
+n − 1 degrees of freedom). For several cohorts pass these as structs with
+one vector per cohort.
+
+**Batch intervals.** `NumBootstraps` (default 0) resamples whole batches
+within each cohort and gives percentile limits in `Intervals` (at least two
+contributing batches and two finite replicates). They are conditional on the
+fitted model: refitting, LV re-selection and repeat-prediction variation are
+separate analyses. A batch should be the real independent unit.
+`PLSInspector.getValidationStatistics(Batches=...)` runs this for an
+inspector's cohorts, and `patworks.plotting.plotRegressionResiduals(r)`
+draws residuals per cohort coloured by batch.
+
+For a CV with repeated or partial coverage, decide whether to analyse every
+test appearance or one prediction per independent sample.
+
+## Assess an analytical procedure
+
+Method validation asks how precise and accurate one **reported result** is.
+A single scan, the mean of three scans of one preparation and the mean of
+three preparations have different precision, so start from the reporting
+protocol.
+
+```matlab
+T = readtable("study.csv", TextType="string");
+mapping = struct('Reference', "HPLC", 'Result', "PAT", 'ReportID', "SampleResult");
+a = patworks.validation.assessMethodPerformance(T, ColumnMap=mapping, ...
+    IndependentUnit="Batch", Units="mg/mL", Scope="intermediate", ...
+    ScansPerResult=3, ErrorLimit=0.8, PrecisionLimit=0.25);
+a.TestedLevels          % which tested levels meet the criteria
+a.Criteria              % evidence and limit behind each decision
+a.Design.Notes          % effects that need another experiment
+patworks.validation.plotMethodPerformance(a);
+r = patworks.validation.writeMethodPerformanceReport(a, "results/study-01");
+```
+
+`demoMethodPerformance` simulates four laboratories at five concentrations:
+the agreement slope is one and the mean error zero, yet the low and high
+levels read high and the centre low — curvature that only the residual plot
+reveals. `patworks.validation.methodPerformanceApp(...)` takes the same
+arguments and lets you change the precision scope and scans per result
+interactively.
+
+Study table columns:
+
+| Column | Meaning |
+| --- | --- |
+| `Result`, `Reference` | One PAT result and accepted reference per row, same units; NaN if missing. Precision-only studies supply `Level` instead of references |
+| `ScanID`, `ReportID` | ScanID unique; scans sharing a ReportID are averaged with equal weight into one reported result |
+| `Preparation`, `Day`, `Analyst`, `Instrument`, `Lab` | The factors that were varied. An ID means the same physical entity throughout; encode nesting explicitly ("LabA-Day1") |
+| `Level`, `Condition` | Common material for precision contrasts (default: matching references); `Condition` separates whole assessments (e.g. static vs moving) |
+| `Role`, `Signal` | `validation` (default), `low-level`, `blank`, `system-check`; optional instrument signal in signal units |
+
+`IndependentUnit` names the column whose units are independent for the claim
+(Batch, Lab, ReportID); the effective evidence is the number of independent
+units, not scans.
+
+### Precision
+
+| Scope | Variation included |
+| --- | --- |
+| Scan | Repeat acquisition of one prepared material |
+| Repeatability | Fresh preparations under the same conditions, plus scan |
+| Intermediate | Repeatability plus the studied day, analyst and instrument changes |
+| Reproducibility | Between laboratories plus the within-laboratory contributions |
+
+Variance components are estimated from pairs of scans of the same material
+and condition: half the expected squared difference equals the scan
+variance plus the variance of every factor whose identity differs. The fit
+is nonnegative least squares weighted by pair counts and works for crossed,
+nested and unbalanced designs; it assumes additive independent effects and
+equal variance within scope. `ScansPerResult` divides **only the scan
+variance**. Confounded factors (analyst always changes with day) still
+contribute to their combined scope but cannot be separated; a one-lab study
+has no reproducibility. A zero component is a boundary estimate; an
+unidentifiable one is NaN. Precision intervals come from a parametric
+bootstrap at the observed design (`NumSimulations`, default 200; 0 for
+point estimates). `PrecisionByLevel=true` estimates precision per level
+instead of assuming constant variance.
+
+### Bias, accuracy and linearity
+
+- **Bias** = result − reference; **recovery** = 100 · mean result /
+  reference (undefined at zero). Relative measures are unstable near zero.
+- **Agreement**: OLS of result on reference (slope, intercept, maximum
+  level-mean departure, residual plot). With replicated levels, a lack-of-fit
+  F test compares level-mean deviations with pure error. `VarianceRatio`
+  (PAT error variance / reference error variance) adds a Deming fit when
+  the reference also has appreciable error.
+- **Confidence intervals** for level bias and OLS coefficients use cluster
+  sums over independent units with a finite-sample sandwich correction and
+  t critical values (at least three independent units).
+- **Individual results**: `FutureLower`/`FutureUpper` are normal-theory
+  prediction intervals including uncertainty in the mean (at least two
+  independent reports per level). `ProjectedLower`/`ProjectedUpper` are
+  plug-in limits — level bias ± coverage factor × SD for the chosen scope
+  and scan count — that omit estimation uncertainty. Neither is a tolerance
+  interval.
+- **Criteria**: `BiasLimit`, `ErrorLimit`, `ProjectedErrorLimit` and
+  `CheckLimit` are symmetric absolute allowances; `PrecisionLimit` a maximum
+  SD; `LinearityLimit` the maximum level-mean departure (three or more
+  levels); `SlopeLimits`, `InterceptLimits` two-sided bounds. An interval
+  overlapping a limit gives "insufficient evidence". Claims apply to the
+  tested levels; extending them requires justification.
+
+### Sensitivity, detection and routine checks
+
+With a `Signal`, `Sensitivity.Slope` is signal per unit concentration. With
+blank reports and a nonzero slope, preliminary DL = 3.3 · SD_blank / |slope|
+and QL = 10 · SD_blank / |slope|; verify the response near the limit and
+inspect `LowLevels`. `SystemChecks` lists every routine check and verdict;
+`SystemSuitability` summarises them per condition, separately from the
+method assessment. For multivariate detection limits see
+[DETECTION_PERFORMANCE.md](DETECTION_PERFORMANCE.md).
+
+## Combine models
+
+```matlab
+members = {patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=3)}), ...
+    patworks.Pipeline({patworks.preprocessing.SavGol(Derivative=1), patworks.regression.PLS(NumComponents=3)})};
+ensemble = patworks.regression.PredictionEnsemble(members, CVWeighting=true).fit(cal.X, cal.Y);
+```
+
+`Method="mean"` averages members (uniform, or fixed `Weights`);
+`Method="median"` takes the member median. `CVWeighting=true` sets
+inverse-error weights from out-of-fold predictions on the training rows
+(`NumWeightFolds`, `Seed`, `GroupField`); `CVErrors` stores the pooled MSE.
+Weights are fixed and global — not local or stacked. Each member is then
+refitted on all training rows; keep each member's learned preprocessing
+inside the member. `predictMembers` shows member disagreement, which is not
+a calibrated interval: wrap the whole ensemble in `SplitConformalRegressor`
+for that.
+
+## Details
+
+- **Reproducibility.** Bootstrap draw b uses an `mrg32k3a` substream of
+  `RandomState` (default 0), so results are identical for any `NJobs`; the
+  global RNG is restored. Permutation and conformal splits use local seeds.
+- **Jackknife.** `Jackknife="auto"` runs delete-one-unit (group, block)
+  fits when there are at most 2000 units; `"off"` turns BCa into BC
+  (`MethodFallback` records it).
+- **Alignment.** Loadings and weights are aligned across draws
+  (`Alignment="correlation"`: matching and sign flips; `"procrustes"`:
+  rotation, `ProcrustesMode`, `AllowReflection`; or `"none"`). Regression
+  coefficients and VIP are taken before alignment, so they are not affected
+  by sign or rotation.
+- **Failures and memory.** Failed draws are counted in `NumValid`,
+  `NumFailed` and `Diagnostics`, never silently replaced; more than 5 %
+  raises the warning `patworks:bootstrap:FailedReplicates`. `MaxMemoryMB`
+  (default 512) bounds the arrays before work starts.
+- **Supported templates.** Pipelines may contain spectral corrections,
+  derivatives, scalers and orthogonal filters (`EPO`, `GLSW`, `OSC`, ...)
+  that keep the variable identity; latent-coordinate steps (PCA, UMAP, t-SNE)
+  and nested pipelines are rejected. `Metadata` is static; `SampleMetadata`
+  is sliced with every draw.
+- **Score limits.** `ScoreGlobalLimits` and `ScoreAsymptoticLimits` from
+  bootstrap scores are descriptive reference limits, not simultaneous score
+  bands.
+- **Coverage claims.** Every interval here assumes the future samples are
+  exchangeable with the calibration units. Report the empirical coverage on
+  real held-out data with its sample size.
+
+The sup-t band: with bootstrap SD σ*_j at variable j over the active set A,
+
+t_max(b) = max_j |θ*_j(b) − θ̂_j| / σ*_j,  c = quantile_(1−α) of t_max,
+band_j = θ̂_j ± c · σ*_j.
+
+## References
+
+- Efron, B. (1987). Better bootstrap confidence intervals. *Journal of the
+  American Statistical Association* 82, 171–185.
+  [doi:10.1080/01621459.1987.10478410](https://doi.org/10.1080/01621459.1987.10478410)
+- Künsch, H.R. (1989). The jackknife and the bootstrap for general
+  stationary observations. *Annals of Statistics* 17, 1217–1241.
+  [doi:10.1214/aos/1176347265](https://doi.org/10.1214/aos/1176347265)
+- Mammen, E. (1993). Bootstrap and wild bootstrap for high dimensional
+  linear models. *Annals of Statistics* 21, 255–285.
+  [doi:10.1214/aos/1176349025](https://doi.org/10.1214/aos/1176349025)
+- Babamoradi, H., van den Berg, F., Rinnan, Å. (2013). Bootstrap based
+  confidence limits in principal component analysis — a case study.
+  *Chemometrics and Intelligent Laboratory Systems* 120, 97–105.
+  [doi:10.1016/j.chemolab.2012.10.007](https://doi.org/10.1016/j.chemolab.2012.10.007)
+- Kim, B., Xu, C., Barber, R.F. (2020). Predictive inference is free with
+  the jackknife+-after-bootstrap. *Advances in Neural Information Processing
+  Systems* 33, 4138–4149.
+- Angelopoulos, A.N., Bates, S. (2021). A gentle introduction to conformal
+  prediction and distribution-free uncertainty quantification.
+  [arXiv:2107.07511](https://arxiv.org/abs/2107.07511)
+- Phipson, B., Smyth, G.K. (2010). Permutation p-values should never be
+  zero. *Statistical Applications in Genetics and Molecular Biology* 9(1),
+  Article 39. [PubMed 21044043](https://pubmed.ncbi.nlm.nih.gov/21044043/)
+- Bland, J.M., Altman, D.G. (1986). Statistical methods for assessing
+  agreement between two methods of clinical measurement. *The Lancet* 327,
+  307–310.
+- ASTM E1655, Standard Practices for Infrared Multivariate Quantitative
+  Analysis.
+- ICH Q2(R2) Validation of Analytical Procedures (2023).
+  [database.ich.org](https://database.ich.org/sites/default/files/ICH_Q2%28R2%29_Guideline_2023_1130_ErrorCorrection_2025.pdf)
+- NIST/SEMATECH e-Handbook of Statistical Methods, measurement process
+  characterization: measurement variability.
+  [itl.nist.gov](https://www.itl.nist.gov/div898/handbook/mpc/section4/mpc44.htm)
+- IUPAC Gold Book, sensitivity.
+  [goldbook.iupac.org](https://goldbook.iupac.org/terms/view/08124)
+
+The bootstrap code keeps the lineage of the University of Copenhagen
+chemometrics group; see the [KU provenance notice](../third_party/KU_PROVENANCE_NOTICE.md).
+
+## See also
+
+- [VALIDATION.md](VALIDATION.md) — RMSEC, RMSECV, RMSEP and nested CV.
+- [MODEL_SELECTION.md](MODEL_SELECTION.md) — selection stability.
+- [PAIRED_MODEL_COMPARISON.md](PAIRED_MODEL_COMPARISON.md) and
+  [VALIDATION_REPORTS.md](VALIDATION_REPORTS.md) — reports.
+- [DETECTION_PERFORMANCE.md](DETECTION_PERFORMANCE.md) — detection limits for
+  multivariate methods.
+- Learn: [Beer prediction intervals](../examples/learn/beerPredictionIntervals.m),
+  [Beer bootstrap uncertainty](../examples/learn/beerBootstrapUncertainty.m),
+  and the [tablets walkthrough](../examples/tabletsChemometricWalkthrough.m)
+  (sections 5, 9 and 10).
+- Demos: `demoBootstrapWorkflows`, `demoSubspaceAndBootstrap`,
+  `demoUncertaintyFusion`, `demoPairedModelComparison`,
+  `demoMethodPerformance`.
