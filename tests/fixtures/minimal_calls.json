@@ -1075,6 +1075,78 @@
       ],
       "extra": [],
       "dummy": false
+    },
+    {
+      "name": "patworks.classification.PLSDA",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.multiway.PARAFAC",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.multiway.Tucker",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.LocallyWeightedPLS",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.KernelPLS",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.decomposition.KernelPCA",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.RandomForest",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.GradientBoosting",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.regression.KNN",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.classification.KNN",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.classification.RandomForest",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.classification.DiscriminantAnalysis",
+      "args": [],
+      "extra": [],
+      "dummy": false
     }
   ],
   "skipped": [],
