@@ -8,6 +8,28 @@ All notable changes to **PATworks** are documented in this file.
 - `io.readMRSpectra` is back (removed in 0.19.0): MRSpectra Raman binaries
   with their JSON sidecar, and `.mrspectra` files in `importSpectra`
   (`Method="mrspectra"`).
+- **Native kernel methods** ([Models](docs/MODELS.md#support-vector-machines)),
+  base MATLAB only:
+  - One SMO solver for the SVM duals (second-order working-set selection,
+    Fan, Chen & Lin 2005; Chang & Lin 2011), used by the formulations below.
+  - `classification.SVMDA`: `Type="nu"` (nu-SVM, `Nu`), kernels
+    `"polynomial"` and `"sigmoid"` (`Degree`, `Coef0`), `Solver`
+    (`"auto"`, `"platt"`, `"wss2"`), and `Probability=true` (`Seed`) for
+    Platt-scaled probabilities from internal CV with pairwise coupling:
+    `predictProba`, `ProbabilityA`/`ProbabilityB`, `diagnostics(...).Probabilities`.
+    `predictProba` without it raises `patworks:classification:NoProbabilityModel`.
+    The default (`Type="c"`, linear or Gaussian kernel) still uses the Platt
+    SMO solver and gives the same results as 0.19.
+  - `regression.SVR`: epsilon- and nu-support vector regression, one model
+    per response, linear-kernel `Coef`/`Intercept`.
+  - `regression.GaussianProcess`: squared exponential and Matérn 3/2, 5/2
+    kernels, optional ARD, hyperparameters by maximising the marginal
+    likelihood (native projected L-BFGS, seeded restarts); `predict` returns
+    the predictive SD, `predictInterval` normal intervals.
+  - `regression.LSSVM`: least-squares SVM (kernel ridge with bias) with
+    exact closed-form leave-one-out residuals (`LOOResiduals`, `RMSELOO`).
+  - `outliers.OneClassSVM`: one-class SVM novelty detector (`Nu`), with the
+    1/-1 `predict` and `scoreSamples` of the other detectors.
 
 ### Changed
 - `tests/AxisAndBugFixesTest` CARS case: the two signal wavelengths carry
