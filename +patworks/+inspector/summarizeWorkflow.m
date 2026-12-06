@@ -20,8 +20,8 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     %       CrossValidation - crossValidate result (or plsPathSearch BestCV)
     %       Groups         - calibration group per sample, counted only
     %       SampleIDs, TestSampleIDs - sample names for the outlier triage
-    %       XAxis, XAxisUnits - spectral axis, also passed to the model as
-    %                        metadata
+    %       Axis, AxisUnits - spectral axis, also passed to the model as
+    %                        metadata (Metadata.XAxis, Metadata.XAxisUnits)
     %       ResponseUnits  - recorded in S.Data
     %       Confidence     - confidence of the T² and Q triage limits (0.95)
     %       Metadata       - metadata passed to the model (struct())
@@ -46,12 +46,14 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     %       ToolboxVersion is read from the installed toolbox (Contents.m). The metrics in S.Performance.Calibration are
     %       in-sample. Guide: docs/REPORTS.md.
     %       CVResult= is a deprecated alias of CrossValidation= (warns once per session).
+    %       XAxis= and XAxisUnits= are deprecated aliases of Axis= and
+    %       AxisUnits= (warn once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration"); test = d.role("test");
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
-    %       [S, json] = patworks.inspector.summarizeWorkflow(model, cal.X, cal.Y, XTest=test.X, YTest=test.Y, XAxis=d.Axis, XAxisUnits="nm");
+    %       [S, json] = patworks.inspector.summarizeWorkflow(model, cal.X, cal.Y, XTest=test.X, YTest=test.Y, Axis=d.Axis, AxisUnits="nm");
     %       disp(S.Performance.ExternalTest), disp({S.Warnings.Code}.')
     %
     %   See also patworks.validation.writeModelReport, patworks.inspector.PLSInspector,
@@ -68,14 +70,18 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
         options.Groups = []
         options.SampleIDs = []
         options.TestSampleIDs = []
-        options.XAxis double {mustBeReal,mustBeFinite} = []
-        options.XAxisUnits (1,1) string = ""
+        options.Axis double {mustBeReal,mustBeFinite} = []
+        options.XAxis double {mustBeReal,mustBeFinite}   % deprecated alias of Axis
+        options.AxisUnits (1,1) string = ""
+        options.XAxisUnits (1,1) string   % deprecated alias of AxisUnits
         options.ResponseUnits (1,1) string = ""
         options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = 0.95
         options.Metadata (1,1) struct = struct()
         options.PrettyJSON (1,1) logical = true
     end
     options = patworks.internal.deprecatedOption(options, "CVResult", "CrossValidation", "patworks.inspector.summarizeWorkflow", []);
+    options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.summarizeWorkflow", []);
+    options = patworks.internal.deprecatedOption(options, "XAxisUnits", "AxisUnits", "patworks.inspector.summarizeWorkflow", "");
 
     if ~isobject(model) || ~isscalar(model) || (isprop(model, 'IsFitted') && ~model.IsFitted)
         error('patworks:inspector:NotFitted', ...
@@ -86,14 +92,14 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     [nCal, pRaw] = size(XTrain);
 
     meta = options.Metadata;
-    if ~isempty(options.XAxis)
-        if numel(options.XAxis) ~= pRaw
-            error('patworks:inspector:AxisMismatch', 'XAxis length (%d) must match XTrain width (%d).', numel(options.XAxis), pRaw);
+    if ~isempty(options.Axis)
+        if numel(options.Axis) ~= pRaw
+            error('patworks:inspector:AxisMismatch', 'Axis length (%d) must match XTrain width (%d).', numel(options.Axis), pRaw);
         end
-        meta.XAxis = reshape(double(options.XAxis), 1, pRaw);
+        meta.XAxis = reshape(double(options.Axis), 1, pRaw);
     end
-    if strlength(options.XAxisUnits) > 0
-        meta.XAxisUnits = options.XAxisUnits;
+    if strlength(options.AxisUnits) > 0
+        meta.XAxisUnits = options.AxisUnits;
     end
 
     % 1. Flatten pipeline steps & audit stochastic augmenters
@@ -198,7 +204,7 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
         'ExternalTestSamples', nTest, ...
         'DistinctCalibrationGroups', nGroups, ...
         'XAxisSpan', axisRange, ...
-        'XAxisUnits', options.XAxisUnits, ...
+        'XAxisUnits', options.AxisUnits, ...
         'ResponseUnits', options.ResponseUnits);
 
     % 3. Performance metrics across Calibration, CV, and External Test

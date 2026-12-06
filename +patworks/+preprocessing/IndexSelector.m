@@ -8,14 +8,17 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
     %   Options:
     %       Features - 1-based indices (negative values count from the end,
     %                  -1 = last), a logical mask, or "all" (default); with
-    %                  XAxis, axis values, each keeping its nearest variable
-    %       XAxis    - axis values, one per variable (default none); not taken
-    %                  from SpectralData, pass XAxis=D.Axis
+    %                  Axis, axis values, each keeping its nearest variable
+    %       Axis     - axis values, one per variable (default none); not taken
+    %                  from SpectralData, pass Axis=D.Axis
     %
     %   Kept variables stay in their original order; repeats count once.
     %   getSupport(FITTED) returns the kept mask (Indices=true: the indices)
     %   and inverseTransform(FITTED,Z) puts the columns back with zeros elsewhere.
     %   A SpectralData input gives a SpectralData on the kept axis values.
+    %
+    %   Notes:
+    %       XAxis (option and property) is a deprecated alias of Axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -27,14 +30,16 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
 
     properties (SetAccess = private)
         Features = "all"
-        XAxis = []
+        Axis = []
     end
     methods
         function obj = IndexSelector(options)
             arguments
                 options.Features = "all"
-                options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite} = []
+                options.Axis {mustBeNumeric,mustBeReal,mustBeFinite} = []
+                options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite}   % deprecated alias of Axis
             end
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.preprocessing.IndexSelector", []);
             f = options.Features;
             if ischar(f) || isstring(f)
                 mustBeTextScalar(f);
@@ -48,11 +53,11 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
                 mustBeReal(f);
                 mustBeFinite(f);
             end
-            if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:preprocessing:InvalidAxis','XAxis must be a vector.');
+            if ~isempty(options.Axis) && ~isvector(options.Axis)
+                error('patworks:preprocessing:InvalidAxis','Axis must be a vector.');
             end
             obj.Features = f;
-            obj.XAxis = reshape(double(options.XAxis),1,[]);
+            obj.Axis = reshape(double(options.Axis),1,[]);
         end
     end
     methods (Access=protected)
@@ -61,12 +66,12 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
             mask = false(1,count);
             if isstring(obj.Features)
                 mask(:) = true;
-            elseif ~isempty(obj.XAxis)
-                if numel(obj.XAxis)~=count
-                    error('patworks:preprocessing:InvalidAxis','XAxis must match the original width.');
+            elseif ~isempty(obj.Axis)
+                if numel(obj.Axis)~=count
+                    error('patworks:preprocessing:InvalidAxis','Axis must match the original width.');
                 end
                 for value = reshape(double(obj.Features),1,[])
-                    [~,index] = min(abs(obj.XAxis-value));
+                    [~,index] = min(abs(obj.Axis-value));
                     mask(index) = true;
                 end
             elseif islogical(obj.Features)
@@ -84,6 +89,21 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
                 mask(indices) = true;
             end
             obj = obj.setMask(mask);
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function obj = set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

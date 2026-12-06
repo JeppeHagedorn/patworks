@@ -17,7 +17,7 @@ classdef BandNormalizer < patworks.Transformer
     %                            axis values when an axis is available, else
     %                            1-based variable indices; "index" indices;
     %                            "axis" axis values (error when there is no axis)
-    %       XAxis              - axis values, one per variable (default none: the
+    %       Axis               - axis values, one per variable (default none: the
     %                            axis of the data at fit, from SpectralData or a
     %                            Pipeline's metadata); Aggregation="area" needs
     %                            an axis
@@ -27,7 +27,7 @@ classdef BandNormalizer < patworks.Transformer
     %
     %   Properties:
     %       Indices    - variables of the fitted band
-    %       FittedAxis - axis used at fit: XAxis, else the data's axis when the
+    %       FittedAxis - axis used at fit: Axis, else the data's axis when the
     %                    limits were axis values; empty otherwise
     %
     %   Notes:
@@ -40,6 +40,7 @@ classdef BandNormalizer < patworks.Transformer
     %       Areas are integrated over increasing axis values, so a descending
     %       axis does not flip the sign. An axis value more than half a step
     %       outside the axis raises patworks:preprocessing:OutsideAxis.
+    %       XAxis (option and property) is a deprecated alias of Axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -53,7 +54,7 @@ classdef BandNormalizer < patworks.Transformer
         Start = []
         End = []
         PositionUnits (1,1) string = "auto"
-        XAxis = []
+        Axis = []
         Aggregation = "mean"
         BaselineCorrection = false
         StartIndex = []
@@ -68,12 +69,14 @@ classdef BandNormalizer < patworks.Transformer
                 options.Start {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.End {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
-                options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite}   % deprecated alias of Axis
                 options.Aggregation {mustBeTextScalar, mustBeMember(options.Aggregation, ["mean", "area"])} = "mean"
                 options.BaselineCorrection (1,1) {mustBeA(options.BaselineCorrection, 'logical')} = false
             end
-            if ~isempty(options.XAxis) && ~isvector(options.XAxis)
-                error('patworks:preprocessing:AxisSize', 'XAxis must be a vector.');
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.preprocessing.BandNormalizer", []);
+            if ~isempty(options.Axis) && ~isvector(options.Axis)
+                error('patworks:preprocessing:AxisSize', 'Axis must be a vector.');
             end
             if ~isempty(options.Start) && ~isscalar(options.Start)
                 error('patworks:preprocessing:InvalidBand', 'Start must be scalar.');
@@ -81,7 +84,7 @@ classdef BandNormalizer < patworks.Transformer
             if ~isempty(options.End) && ~isscalar(options.End)
                 error('patworks:preprocessing:InvalidBand', 'End must be scalar.');
             end
-            obj.XAxis = double(options.XAxis(:).');
+            obj.Axis = double(options.Axis(:).');
             obj.Start = double(options.Start);
             obj.End = double(options.End);
             obj.PositionUnits = string(options.PositionUnits);
@@ -94,12 +97,12 @@ classdef BandNormalizer < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:preprocessing:AxisSize", ...
+                obj.PositionUnits, obj.Axis, metadata, nFeatures, "patworks:preprocessing:AxisSize", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if obj.Aggregation == "area" && isempty(coordinates)
                 error('patworks:preprocessing:AreaRequiresAxis', ...
-                    'Area aggregation needs an axis: give XAxis or fit on SpectralData.');
+                    'Area aggregation needs an axis: give Axis or fit on SpectralData.');
             end
             if useAxis
                 % Inclusive value interval, either order, either axis direction.
@@ -174,6 +177,21 @@ classdef BandNormalizer < patworks.Transformer
                 d.Action(zero) = "use unit divisor";
                 d.Reason(zero) = "zero or near-zero band factor";
             end
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function obj = set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

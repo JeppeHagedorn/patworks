@@ -30,7 +30,7 @@ classdef PlotApiPipelineTest < matlab.unittest.TestCase
             pipe = patworks.Pipeline({ ...
                 patworks.preprocessing.SavGol(Window=7, PolyOrder=2, Derivative=1), ...
                 patworks.preprocessing.SNV(), ...
-                patworks.preprocessing.RangeSelector(Start=1100, End=1390, XAxis=wavelengths), ...
+                patworks.preprocessing.RangeSelector(Start=1100, End=1390, Axis=wavelengths), ...
                 patworks.preprocessing.MeanCenter(), ...
                 patworks.regression.PLS(NumComponents=2)});
             testCase.Model = pipe.fit(cal);
@@ -161,6 +161,22 @@ classdef PlotApiPipelineTest < matlab.unittest.TestCase
             % A test set is labelled RMSEP.
             onTest = patworks.plot.pipeline(testCase.Model, testCase.Data.role("test"), Visible="off");
             testCase.verifyEqual(onTest.Info.Metrics.Name, "RMSEP");
+        end
+
+        function pipelineAndCoefficientsTakeTheResponseByName(testCase)
+            cal = testCase.Data.role("calibration");
+            byIndex = patworks.plot.pipeline(testCase.Model, cal, Response=1, Visible="off");
+            byName = patworks.plot.pipeline(testCase.Model, cal, Response="api", Visible="off");
+            testCase.verifyEqual(byName.Info.Metrics, byIndex.Info.Metrics);
+            testCase.verifyError(@() patworks.plot.pipeline(testCase.Model, cal, ...
+                Response="Moisture", Visible="off"), 'patworks:plot:Response');
+            coefficientsByIndex = patworks.plot.coefficients(testCase.Model, cal, Visible="off");
+            coefficientsByName = patworks.plot.coefficients(testCase.Model, cal, ...
+                Response="API", Visible="off");
+            testCase.verifyEqual(coefficientsByName.Data, coefficientsByIndex.Data);
+            testCase.verifyEqual(coefficientsByName.Info.Response, 1);
+            testCase.verifyError(@() patworks.plot.coefficients(testCase.Model, cal, ...
+                Response="Moisture", Visible="off"), 'patworks:plot:Response');
         end
 
         function pipelineNestedStepsAreInline(testCase)

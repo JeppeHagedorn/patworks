@@ -40,8 +40,8 @@ classdef ContributionsExpansionTest < matlab.unittest.TestCase
                 patworks.preprocessing.IndexSelector(Features=[1 3 5 7]), ...
                 patworks.regression.PLS(NumComponents=2,Scale=true)});
             pipe = pipe.fit(X,y);
-            actual = patworks.inspector.modelContributions(pipe,Xtest,XAxis=100:111);
-            testCase.verifyEqual(actual.XAxis,[100 102 104 106]);
+            actual = patworks.inspector.modelContributions(pipe,Xtest,Axis=100:111);
+            testCase.verifyEqual(actual.Axis,[100 102 104 106]);
             testCase.verifySize(actual.QContributions,[7 4]);
         end
         function unfittedModelIsRejected(testCase)

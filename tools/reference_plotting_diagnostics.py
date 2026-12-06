@@ -152,7 +152,7 @@ def build_fixture():
     add("distribution_count", ResidualDistributionPlot, [residual],
         {"Bins": 5, "Density": False}, {"bins": 5, "density": False})
     add("distribution_edges", ResidualDistributionPlot, [residual],
-        {"Bins": [-2, -.5, 0, .5, 2.5], "AddNormalCurve": False, "AddStats": False},
+        {"Bins": [-2, -.5, 0, .5, 2.5], "AddNormalCurve": False, "ShowMetrics": False},
         {"bins": [-2, -.5, 0, .5, 2.5], "add_normal_curve": False, "add_stats": False})
     add("distribution_multiy", ResidualDistributionPlot, [multi], {"Response": 2}, {"target_index": 1})
     add("distribution_last_target", ResidualDistributionPlot, [multi], {"Response": -1}, {"target_index": -1})

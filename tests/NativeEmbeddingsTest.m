@@ -45,7 +45,7 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
             testCase.verifyError(@() model.fit(embeddingData()),'patworks:decomposition:EmbeddingMemoryLimit');
         end
         function umapGraphHasFuzzyUnionWeightsAndNoSelfEdges(testCase)
-            fitted=patworks.decomposition.UMAP(NumNeighbors=5,MaxEpochs=50,NJobs=1).fit(embeddingData());
+            fitted=patworks.decomposition.UMAP(NumNeighbors=5,MaxIterations=50,NJobs=1).fit(embeddingData());
             graph=fitted.Graph;
             testCase.verifyTrue(issparse(graph));
             testCase.verifyEqual(graph,graph.',AbsTol=1e-14);
@@ -56,7 +56,7 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
         end
         function umapPreservesNeighborhoodsAndTransformsNewRows(testCase)
             X=embeddingData();
-            [Y,fitted]=patworks.decomposition.UMAP(NumNeighbors=6,MaxEpochs=250,TransformEpochs=60,NJobs=1).fitTransform(X);
+            [Y,fitted]=patworks.decomposition.UMAP(NumNeighbors=6,MaxIterations=250,TransformEpochs=60,NJobs=1).fitTransform(X);
             before=fitted.Embedding;
             newRows=X(2:4,:)+.002;
             actual=fitted.transform(newRows);
@@ -70,14 +70,14 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
         end
         function duplicateAndDisconnectedRowsRemainFinite(testCase)
             X=[zeros(6,3);10*ones(6,3);20*ones(6,3)];
-            [first,~]=patworks.decomposition.UMAP(NumNeighbors=4,MaxEpochs=30,NJobs=1).fitTransform(X);
+            [first,~]=patworks.decomposition.UMAP(NumNeighbors=4,MaxIterations=30,NJobs=1).fitTransform(X);
             [second,fitted]=patworks.decomposition.TSNE(Perplexity=3,MaxIterations=40,ExaggerationIterations=10,NJobs=1).fitTransform(X);
             testCase.verifyTrue(all(isfinite(first),'all'));
             testCase.verifyTrue(all(isfinite(second),'all'));
             testCase.verifyFalse(all(fitted.EntropyConverged));
         end
         function embeddingMetadataNamesReplaceSpectralAxes(testCase)
-            fitted=patworks.decomposition.UMAP(NumNeighbors=5,MaxEpochs=20,NJobs=1).fit(embeddingData());
+            fitted=patworks.decomposition.UMAP(NumNeighbors=5,MaxIterations=20,NJobs=1).fit(embeddingData());
             metadata=fitted.transformMetadata(struct('XAxis',1:4,'SampleID',(1:36).'));
             testCase.verifyFalse(isfield(metadata,'XAxis'));
             testCase.verifyEqual(metadata.FeatureNames,["umap0","umap1"]);
@@ -85,7 +85,7 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
         end
         function umapFitsLocallyWithoutMutatingGlobalRandomStream(testCase)
             state=rng;
-            original=patworks.decomposition.UMAP(NumNeighbors=5,MaxEpochs=30,NJobs=1);
+            original=patworks.decomposition.UMAP(NumNeighbors=5,MaxIterations=30,NJobs=1);
             fitted=original.fit(embeddingData());
             repeated=original.fit(embeddingData());
             testCase.verifyFalse(original.IsFitted);
@@ -94,14 +94,14 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
             testCase.verifyEqual(fitted.Execution.Backend,"for");
         end
         function unfittedAndWrongWidthReject(testCase)
-            original=patworks.decomposition.UMAP(NumNeighbors=5,MaxEpochs=10,NJobs=1);
+            original=patworks.decomposition.UMAP(NumNeighbors=5,MaxIterations=10,NJobs=1);
             testCase.verifyError(@() original.transform(ones(2,4)),'patworks:estimator:NotFitted');
             fitted=original.fit(embeddingData());
             testCase.verifyError(@() fitted.transform(ones(2,3)),'patworks:estimator:FeatureMismatch');
         end
         function umapRetainsSmallDistancesAcrossWidelySeparatedClusters(testCase)
             X=[0;1;2;1e9;1e9+1;1e9+2];
-            fitted=patworks.decomposition.UMAP(NumNeighbors=2,MaxEpochs=5,NJobs=1).fit(X);
+            fitted=patworks.decomposition.UMAP(NumNeighbors=2,MaxIterations=5,NJobs=1).fit(X);
             expected=[1 2;1 1;1 2;1 2;1 1;1 2];
             testCase.verifyEqual(fitted.NeighborDistances,expected,AbsTol=1e-12);
         end
@@ -140,8 +140,8 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
         function parallelUmapMatchesSerialFitAndPrediction(testCase)
             testCase.assumeTrue(exist('gcp','file')==2 && license('test','Distrib_Computing_Toolbox'));
             X=embeddingData();
-            serial=patworks.decomposition.UMAP(NumNeighbors=5,MaxEpochs=30,TransformEpochs=10,NJobs=1,BlockSize=12).fit(X);
-            parallel=patworks.decomposition.UMAP(NumNeighbors=5,MaxEpochs=30,TransformEpochs=10,NJobs=6,BlockSize=12).fit(X);
+            serial=patworks.decomposition.UMAP(NumNeighbors=5,MaxIterations=30,TransformEpochs=10,NJobs=1,BlockSize=12).fit(X);
+            parallel=patworks.decomposition.UMAP(NumNeighbors=5,MaxIterations=30,TransformEpochs=10,NJobs=6,BlockSize=12).fit(X);
             query=X([3 15 30],:)+.001;
             testCase.verifyEqual(parallel.Graph,serial.Graph,AbsTol=1e-14);
             testCase.verifyEqual(parallel.Embedding,serial.Embedding,AbsTol=1e-12);

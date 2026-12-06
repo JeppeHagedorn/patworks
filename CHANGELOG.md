@@ -13,6 +13,59 @@ All notable changes to **PATworks** are documented in this file.
 - `tests/AxisAndBugFixesTest` CARS case: the two signal wavelengths carry
   comparable weight, so the test no longer depends on the reweighted
   sampling keeping a weak variable; it again asserts that both survive.
+- **One name for the spectral axis** (docs/design/API_AUDIT.md 1.8, 1.9).
+  Options and properties that hold axis values, their units or their label
+  are now `Axis`, `AxisUnits` and `AxisLabel`, as on `SpectralData`:
+  `RangeSelector`, `IndexSelector`, `PeakNormalizer`, `BandNormalizer`,
+  `ConstantBaseline` and `ReferenceBaseline` (option and property `Axis`);
+  `PLSInspector`, `PCAInspector`, `PreprocessingInspector` and
+  `ScreeningInspector` (option and property `Axis`; `createInfluenceExplorer`
+  `AxisLabel`); `BatchMonitor` (property `Axis`; `compare` also returns
+  `Axis`); `summarizeWorkflow` (`Axis`, `AxisUnits`); `modelContributions`
+  (`Axis`; the result also has `Axis`); `propagateSpectralUncertainty`,
+  `plotBootstrapCI` and `explain.plotImportance` (`Axis`; `plotImportance`
+  data also has `Axis`); `InfluenceExplorer` (`Axis`, `AxisLabel`);
+  `DetectionPerformancePlot` (`Axis`, was `Wavelengths`);
+  `iterativeTargetDetection`, `applyTargetDetection` and `scoreTargetTiles`
+  (`Axis`, `AxisUnits`). The metadata struct keeps its field names
+  (`Metadata.XAxis`, `XAxisUnits`, `XAxisFromData`), and so do result fields
+  that already carried them (`bootstrapPLS`/`bootstrapPCA`, `selectionStability`,
+  `screenPLS`, the target detector's `Model.XAxis`, the readers); see
+  [`docs/DATA.md`](docs/DATA.md). `plot.landscape` keeps `XAxis`/`YAxis`
+  (the two axes of a map) and `XAxisInterpolator` keeps `CommonXAxis`.
+  Results are unchanged.
+- `plot.coefficients` and `plot.pipeline` take `Response` as a column number
+  or a response name, like the other `plot.*` functions (`plot.designSpace`
+  keeps the column number: a response surface has no response names).
+- `iterativeTargetDetection` `QConfidence` → `Confidence` (default still
+  0.999), `UMAP` `MaxEpochs` → `MaxIterations` (option and property), and the
+  metrics-box switches of the legacy plotting views are `ShowMetrics`:
+  `plotMCCVOutliers` and `plotDesignSpace` (was `ShowMetricsBox`),
+  `ResidualDistributionPlot` (was `AddStats`, option and property) and
+  `InnerRelationsPlot.show`/`render` (was `ShowStatistics`). Results are
+  unchanged; `iterativeTargetDetection` keeps `Settings.QConfidence` next to
+  `Settings.Confidence`.
+
+### Deprecated
+Each old name still works, warns `patworks:deprecated:<Old>` once per MATLAB
+session and will be removed in a later release; both names with different
+values raise `patworks:arguments:AliasConflict`. Old property names remain as
+hidden read-only aliases (no warning).
+- `XAxis` → `Axis` (options and properties listed under Changed), `XAxisUnits`
+  → `AxisUnits`, `XAxisLabel` → `AxisLabel`, `DetectionPerformancePlot`
+  `Wavelengths` → `Axis`.
+- `iterativeTargetDetection` `QConfidence` → `Confidence`; `UMAP`
+  `MaxEpochs` → `MaxIterations`; `ShowMetricsBox`, `AddStats` and
+  `ShowStatistics` → `ShowMetrics`.
+
+### Removed
+- **`Axis` meaning a dimension (breaking).** The 0.19 alias `Axis` of
+  `Dimension` in `SavGol`, `ModifiedSincFilter` and `PoissonScaler` (option
+  and property) is gone, so `Axis` always means axis values. Migration:
+  `SavGol(Axis=1)` → `SavGol(Dimension=1)`,
+  `PoissonScaler(Axis="samples")` → `PoissonScaler(Dimension="samples")`,
+  and read `obj.Dimension` instead of `obj.Axis`. The old name now raises
+  MATLAB's unknown-argument error.
 
 ## [0.19.0] - 2026-12-06
 

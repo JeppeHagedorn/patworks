@@ -16,7 +16,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %   Options:
     %       XTest, YTest - test spectra and responses (both, or neither)
     %       XValidation, YValidation - validation spectra and responses
-    %       XAxis        - one coordinate per raw variable, e.g. wavelengths
+    %       Axis         - one coordinate per raw variable, e.g. wavelengths
     %       Confidence   - confidence of the T², Q, leverage and studentized
     %                      residual limits (0.95)
     %       Metadata     - metadata for the fitted preprocessing (struct())
@@ -35,7 +35,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %
     %   Properties: RMSETrain, RMSETest, RMSEVal, R2..., SEP..., Syx...,
     %   Slope... (per dataset), HotellingT2Limit, QResidualsLimit, Model,
-    %   Estimator, Datasets, NumComponents, NumSamples, XAxis.
+    %   Estimator, Datasets, NumComponents, NumSamples, Axis.
     %
     %   Methods (dataset names are "train", "test", "val"):
     %       inspect, inspectSpectra, closeFigures - standard figure sets
@@ -55,12 +55,16 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       TargetIndex= (in every method) is a deprecated alias of Response=.
     %       XVal= is a deprecated alias of XValidation= (warns once per session).
     %       YVal= is a deprecated alias of YValidation= (warns once per session).
+    %       XAxis= is a deprecated alias of Axis= (warns once per session);
+    %       the XAxis property reads Axis.
+    %       XAxisLabel= (createInfluenceExplorer) is a deprecated alias of
+    %       AxisLabel=, the label of the spectral axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration"); test = d.role("test");
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
-    %       inspector = patworks.inspector.PLSInspector(model, cal.X, cal.Y, XTest=test.X, YTest=test.Y, XAxis=d.Axis);
+    %       inspector = patworks.inspector.PLSInspector(model, cal.X, cal.Y, XTest=test.X, YTest=test.Y, Axis=d.Axis);
     %       fprintf("RMSEC %.3f, RMSEP %.3f\n", inspector.RMSETrain, inspector.RMSETest);
     %       figures = inspect(inspector, ["train" "test"], Visible="off");
     %       closeFigures(inspector);
@@ -106,7 +110,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.XVal   % deprecated alias of XValidation
                 options.YValidation = []
                 options.YVal   % deprecated alias of YValidation
-                options.XAxis = []
+                options.Axis = []
+                options.XAxis   % deprecated alias of Axis
                 options.Confidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
                     mustBeGreaterThan(options.Confidence,0), ...
                     mustBeLessThan(options.Confidence,1)} = 0.95
@@ -115,6 +120,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             end
             options = patworks.internal.deprecatedOption(options, "YVal", "YValidation", "patworks.inspector.PLSInspector", []);
             options = patworks.internal.deprecatedOption(options, "XVal", "XValidation", "patworks.inspector.PLSInspector", []);
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.PLSInspector", []);
             obj@patworks.inspector.internal.ModelInspector( ...
                 model,XTrain,YTrain,options,"pls");
             names = fieldnames(obj.Datasets);

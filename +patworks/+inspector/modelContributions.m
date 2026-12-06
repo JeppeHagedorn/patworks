@@ -13,8 +13,8 @@ function result = modelContributions(model,X,options)
     %       X     - numeric spectra in raw units; the pipeline prefix is applied
     %
     %   Options:
-    %       XAxis      - one coordinate per raw variable; passed through the
-    %                    prefix to DATA.XAxis ([] = 0-based indices)
+    %       Axis       - one coordinate per raw variable; passed through the
+    %                    prefix to DATA.Axis ([] = 0-based indices)
     %       Metadata   - metadata for the fitted preprocessing (struct())
     %       Convention - "native" only; "vendor" is retired and errors
     %
@@ -22,7 +22,8 @@ function result = modelContributions(model,X,options)
     %       QContributions, T2Contributions - N-by-P squared amplitudes
     %       QAmplitude, T2Amplitude         - N-by-P signed amplitudes
     %       QResiduals, HotellingT2         - N-by-1 row sums
-    %       XAxis     - model-input axis (after a RangeSelector, the kept window)
+    %       Axis      - model-input axis (after a RangeSelector, the kept
+    %                   window); also as XAxis
     %       Scores, DefinedT2, ValidComponents, Convention, Units
     %
     %   Notes:
@@ -30,15 +31,16 @@ function result = modelContributions(model,X,options)
     %       signed amplitudes before summing. The T² split uses the orthonormal
     %       polar factor of the loadings: one well-defined allocation, not a
     %       unique physical attribution. Guide: docs/DIAGNOSTICS.md.
+    %       XAxis= is a deprecated alias of Axis= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration"); test = d.role("test");
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
-    %       C = patworks.inspector.modelContributions(model, test.X, XAxis=d.Axis);
+    %       C = patworks.inspector.modelContributions(model, test.X, Axis=d.Axis);
     %       [~, worst] = max(C.QResiduals);
     %       [~, where] = max(C.QContributions(worst, :));
-    %       fprintf("Test sample %d: largest Q contribution at %g %s\n", worst, C.XAxis(where), d.AxisUnits);
+    %       fprintf("Test sample %d: largest Q contribution at %g %s\n", worst, C.Axis(where), d.AxisUnits);
     %
     %   See also patworks.plot.contributions, patworks.outliers.QResiduals,
     %   patworks.outliers.HotellingT2, patworks.inspector.latentDiagnostics
@@ -47,8 +49,10 @@ function result = modelContributions(model,X,options)
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         options.Convention {mustBeTextScalar,mustBeMember(options.Convention,["native","vendor"])} = "native"
         options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
-        options.XAxis = []
+        options.Axis = []
+        options.XAxis   % deprecated alias of Axis
     end
+    options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.modelContributions", []);
     if options.Convention~="native"
         error('patworks:inspector:NativeOnly', ...
             'External contribution conventions are retired. Use Convention="native".');
@@ -56,11 +60,11 @@ function result = modelContributions(model,X,options)
     X=patworks.internal.matrix(X);
     [estimator,prefix]=patworks.outliers.internal.extractModel(model);
     metadata=options.Metadata;
-    if ~isempty(options.XAxis)
-        if ~isvector(options.XAxis) || numel(options.XAxis)~=size(X,2)
+    if ~isempty(options.Axis)
+        if ~isvector(options.Axis) || numel(options.Axis)~=size(X,2)
             error('patworks:inspector:InvalidAxis','Supply one coordinate per raw input variable.');
         end
-        metadata.XAxis=reshape(options.XAxis,1,[]);
+        metadata.XAxis=reshape(options.Axis,1,[]);
     end
     for index=1:numel(prefix)
         X=prefix{index}.transform(X,Metadata=metadata);
@@ -108,7 +112,7 @@ function result = modelContributions(model,X,options)
     result=struct('QAmplitude',qAmplitude,'T2Amplitude',tAmplitude, ...
         'QContributions',qAmplitude.^2,'T2Contributions',tAmplitude.^2, ...
         'QResiduals',sum(qAmplitude.^2,2),'HotellingT2',t2, ...
-        'Scores',scores,'XAxis',axis,'Convention',string(options.Convention), ...
+        'Scores',scores,'Axis',axis,'XAxis',axis,'Convention',string(options.Convention), ...
         'DefinedT2',defined,'ValidComponents',valid, ...
         'Units',struct('QAmplitude',qUnits,'T2Amplitude',"dimensionless normalized-score amplitudes"));
 end

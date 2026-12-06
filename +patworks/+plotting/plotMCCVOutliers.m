@@ -11,7 +11,7 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
     %   Options:
     %       Parent          - axes to draw into (default a new figure)
     %       AnnotateFlagged - label flagged samples (default true)
-    %       ShowMetricsBox  - draw the summary box (default true)
+    %       ShowMetrics     - draw the summary box (default true)
     %       Title           - axes title (default automatic)
     %       Visible         - "on" (default) or "off"
     %
@@ -20,6 +20,7 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
     %
     %   Notes:
     %       Axes= is a deprecated alias of Parent= (warns once per session).
+    %       ShowMetricsBox= is a deprecated alias of ShowMetrics= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -33,11 +34,13 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
         options.Parent = []
         options.Axes   % deprecated alias of Parent
         options.AnnotateFlagged (1,1) logical = true
-        options.ShowMetricsBox (1,1) logical = true
+        options.ShowMetrics (1,1) logical = true
+        options.ShowMetricsBox (1,1) logical   % deprecated alias of ShowMetrics
         options.Title string = ""
         options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
     options = patworks.internal.deprecatedOption(options, "Axes", "Parent", "patworks.plotting.plotMCCVOutliers", []);
+    options = patworks.internal.deprecatedOption(options, "ShowMetricsBox", "ShowMetrics", "patworks.plotting.plotMCCVOutliers", true);
     options.Visible = patworks.internal.onOff(options.Visible);
 
     if ~all(isfield(mccv, {'SampleTable','MeanCutoff','SDCutoff','Category'}))
@@ -108,7 +111,7 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
     patworks.plotting.internal.enableInteractiveLegend(lgd);
 
     hBox = gobjects(0);
-    if options.ShowMetricsBox
+    if options.ShowMetrics
         nY = nnz(mccv.Category == "y-error-suspect");
         nLev = nnz(mccv.Category == "leverage-sensitive");
         nJoint = nnz(mccv.Category == "joint-outlier");

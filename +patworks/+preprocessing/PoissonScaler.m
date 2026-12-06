@@ -22,7 +22,6 @@ classdef PoissonScaler < patworks.Transformer
     %   per-spectrum divisors, is needed for Dimension="samples").
     %
     %   Notes:
-    %       Axis (option and property) is a deprecated alias of Dimension.
     %
     %   Example:
     %       level = repmat(linspace(5, 500, 50), 20, 1);
@@ -44,9 +43,7 @@ classdef PoissonScaler < patworks.Transformer
             arguments
                 options.OffsetPercent (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 3
                 options.Dimension (1,1) string {mustBeMember(options.Dimension, ["variables", "samples"])} = "variables"
-                options.Axis (1,1) string {mustBeMember(options.Axis, ["variables", "samples"])}   % deprecated alias of Dimension
             end
-            options = patworks.internal.deprecatedOption(options, "Axis", "Dimension", "patworks.preprocessing.PoissonScaler", "variables");
             obj.OffsetPercent = options.OffsetPercent;
             obj.Dimension = options.Dimension;
         end
@@ -116,7 +113,7 @@ classdef PoissonScaler < patworks.Transformer
         function [Y, d] = normalizeRows(obj, X)
             if obj.Dimension ~= "samples"
                 error('patworks:preprocessing:NormalizationMethod', ...
-                    'Poisson reporting requires Axis="samples".');
+                    'Poisson reporting requires Dimension="samples".');
             end
             [divisor, raw] = poissonDivisors(abs(mean(X, 2)), obj.Offset, false);
             Y = X ./ divisor;
@@ -128,21 +125,6 @@ classdef PoissonScaler < patworks.Transformer
             d.Reason(bad) = "Poisson divisor outside numeric range";
             d.Divisor(bad) = NaN;
             Y(bad, :) = NaN;
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Axis % deprecated: use Dimension
-    end
-
-    methods
-        function value = get.Axis(obj)
-            value = obj.Dimension;
-        end
-
-        function obj = set.Axis(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Dimension = value;
         end
     end
 end

@@ -42,7 +42,7 @@ classdef NormalizationReportTest < matlab.unittest.TestCase
         end
         function baselineCorrectedBandReportsMeasuredAndAppliedDivisors(t)
             axis = [10 12 16 24]; X = [1 5 1 9; 1 2 4 8];
-            f = fit(patworks.preprocessing.BandNormalizer(XAxis=axis,Start=10,End=16, ...
+            f = fit(patworks.preprocessing.BandNormalizer(Axis=axis,Start=10,End=16, ...
                 Aggregation="area",BaselineCorrection=true),X);
             meta = struct('XAxis',axis,'XAxisUnits',"nm",'FeatureNames',["a","b","c","d"]);
             [r,Y] = patworks.preprocessing.normalizationReport(f,X,Metadata=meta);
@@ -119,7 +119,7 @@ classdef NormalizationReportTest < matlab.unittest.TestCase
             t.verifyEqual(Y,pipe.transform(X));
         end
         function rejectsAmbiguousLabelsAndMethods(t)
-            X = [1 2 3]; f = fit(patworks.preprocessing.PeakNormalizer(XAxis=[10 20 30],Point=20),X);
+            X = [1 2 3]; f = fit(patworks.preprocessing.PeakNormalizer(Axis=[10 20 30],Point=20),X);
             t.verifyError(@()patworks.preprocessing.normalizationReport(f,X, ...
                 Metadata=struct('XAxis',[11 20 30])),'patworks:preprocessing:NormalizationAxis');
             t.verifyError(@()patworks.preprocessing.normalizationReport(f,X,ScanIDs=[1 2]), ...

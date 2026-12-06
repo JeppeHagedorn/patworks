@@ -112,7 +112,7 @@ classdef ScalingTest < matlab.unittest.TestCase
 
         function pointUsesNearestAxisCoordinate(testCase)
             model = patworks.preprocessing.PeakNormalizer( ...
-                Point=110.5, XAxis=[100 110 130]);
+                Point=110.5, Axis=[100 110 130]);
 
             [Y, model] = model.fitTransform([2 4 8]);
 
@@ -122,7 +122,7 @@ classdef ScalingTest < matlab.unittest.TestCase
 
         function pointBreaksAxisTiesAtFirstEntry(testCase)
             model = patworks.preprocessing.PeakNormalizer( ...
-                Point=105, XAxis=[100 110 130]);
+                Point=105, Axis=[100 110 130]);
 
             model = model.fit([2 4 8]);
 
@@ -137,7 +137,7 @@ classdef ScalingTest < matlab.unittest.TestCase
         end
 
         function pointRejectsWrongAxisWidth(testCase)
-            model = patworks.preprocessing.PeakNormalizer(XAxis=[100 110]);
+            model = patworks.preprocessing.PeakNormalizer(Axis=[100 110]);
 
             testCase.verifyError(@() model.fit([1 2 3]), ...
                 'patworks:preprocessing:AxisSize');

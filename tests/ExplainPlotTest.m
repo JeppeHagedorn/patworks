@@ -21,9 +21,10 @@ classdef ExplainPlotTest < matlab.unittest.TestCase
         function physicalAxisUsesRawSingletonFeatureCoordinates(testCase)
             result=patworks.explain.permutationImportance(@(X) sum(X,2), ...
                 [(1:6).',sin((1:6).')],(1:6).',NumRepeats=2);
-            [fig,ax,data]=patworks.explain.plotImportance(result,Visible="off",XAxis=[1300 1400]);
+            [fig,ax,data]=patworks.explain.plotImportance(result,Visible="off",Axis=[1300 1400]);
             testCase.addTeardown(@() close(fig));
-            testCase.verifyEqual(data.XAxis,[1300;1400]);
+            testCase.verifyEqual(data.Axis,[1300;1400]);
+            testCase.verifyEqual(data.XAxis,data.Axis);
             testCase.verifyTrue(isgraphics(ax,'axes'));
             testCase.verifySize(colormap(ax),[256 3]);
         end
@@ -40,7 +41,7 @@ classdef ExplainPlotTest < matlab.unittest.TestCase
             result=patworks.explain.permutationImportance(@(X) sum(X,2), ...
                 ones(5,2),ones(5,1),VariableGroups={[1 2]},NumRepeats=2);
             testCase.verifyError(@() patworks.explain.plotImportance( ...
-                result,Visible="off",XAxis=[1300 1400]), ...
+                result,Visible="off",Axis=[1300 1400]), ...
                 'patworks:explain:PlotAxis');
         end
     end

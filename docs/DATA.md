@@ -266,7 +266,7 @@ snv   = patworks.preprocessing.SNV().fitTransform(cal);              % still Spe
   are passed to the steps as metadata, so fitted models remember the axis.
   Steps that take spectral positions (`RangeSelector`, `PeakNormalizer`,
   `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline`) read them on
-  this axis, e.g. `RangeSelector(Start=1100, End=1700)` in nm; no `XAxis=`
+  this axis, e.g. `RangeSelector(Start=1100, End=1700)` in nm; no `Axis=`
   option is needed. Pass `PositionUnits="index"` to give variable indices instead.
 - `transform` returns `SpectralData` when the output columns still follow the
   spectral axis (scatter correction, smoothing, derivatives, baselines) or a
@@ -291,6 +291,15 @@ snv   = patworks.preprocessing.SNV().fitTransform(cal);              % still Spe
   functions with a `Metadata=` option expect, for code that works on
   `cal.X`. The cross-validation functions slice `SampleIDs` (and any column
   vector with one entry per row) to each fold's rows.
+- Names of the axis: options and properties you set are called `Axis`,
+  `AxisUnits` and `AxisLabel`, as on `SpectralData` (`RangeSelector(Axis=wl)`,
+  `PLSInspector(..., Axis=wl)`, `iterativeTargetDetection(..., Axis=wl,
+  AxisUnits="nm")`). The metadata struct that carries the axis between steps
+  keeps its field names `Metadata.XAxis`, `Metadata.XAxisUnits` and
+  `Metadata.XAxisFromData`; they are plumbing, not options. Until 0.20 the
+  options were called `XAxis`, `XAxisUnits`, `XAxisLabel` (and `Wavelengths`
+  in `DetectionPerformancePlot`); the old names still work and warn
+  `patworks:deprecated:<Old>` once per session.
 - Models that guard the feature axis at prediction (`CLS(Algorithm="iot")`,
   `SPORT`, `DomainInvariantPLS`, `BatchMonitor`) build that guard only from an
   axis or feature names you pass explicitly (`Metadata.XAxis`); fitted on a

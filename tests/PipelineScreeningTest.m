@@ -199,7 +199,7 @@ classdef PipelineScreeningTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(lgd);
 
             % 3. Interactive multi-panel ScreeningInspector
-            inspector = patworks.inspector.ScreeningInspector(res, X, y, XAxis=axis);
+            inspector = patworks.inspector.ScreeningInspector(res, X, y, Axis=axis);
             cln = onCleanup(@() inspector.closeFigures());
             fig3 = inspector.inspect(Visible="off");
             testCase.verifyEqual(string(fig3.Theme.BaseColorStyle), "light");

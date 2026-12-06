@@ -39,9 +39,10 @@ function h = pipeline(model, data, options)
     %       Predictions - out-of-fold predictions of D (n-by-q, or a table
     %                     named by response) or a crossValidate result (its
     %                     OutOfFoldPredictions), for RMSECV on the card
-    %       Response    - which response the card reports (default 1); the
-    %                     prediction column is chosen as in predicted (an
-    %                     error, never another response, when it is absent)
+    %       Response    - which response the card reports, by column or name
+    %                     (default 1); the prediction column is chosen as in
+    %                     predicted (an error, never another response, when
+    %                     it is absent)
     %       Title, Subtitle - override the automatic texts
     %       Parent      - existing axes; draws the boxes only (no thumbnails)
     %       Visible     - "on" (default) or "off"
@@ -72,7 +73,7 @@ function h = pipeline(model, data, options)
         options.Orientation (1,1) string {mustBeMember(options.Orientation, ...
             ["auto", "horizontal", "vertical"])} = "auto"
         options.Predictions = []
-        options.Response (1,1) double {mustBeInteger, mustBePositive} = 1
+        options.Response {patworks.plot.internal.mustBeResponse} = 1
         options.Title (1,1) string = "How the model was built"
         options.Subtitle (1,1) string = missing
         options.Parent = []
@@ -101,6 +102,7 @@ function h = pipeline(model, data, options)
                 firstWidth, d.NumVariables);
         end
     end
+    options.Response = patworks.plot.internal.responseIndex(options.Response, d);
     hasModel = flat.IsModel(end);
     numTransforms = numSteps - double(hasModel);
 

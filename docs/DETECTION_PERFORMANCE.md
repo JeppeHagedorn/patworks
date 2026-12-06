@@ -14,7 +14,7 @@ r = patworks.metrics.detectionPerformance([calPositive(:);testPositive(:)], ...
 r.Threshold
 r.Summary
 
-view = patworks.plotting.DetectionPerformancePlot(r,[Xcal;Xtest],Wavelengths=nm);
+view = patworks.plotting.DetectionPerformancePlot(r,[Xcal;Xtest],Axis=nm);
 view.show();
 % Inspect a source row even when two cohorts use the same row numbers.
 firstFP = find(r.Rows.Cohort=="test" & r.Rows.Outcome=="FP",1);

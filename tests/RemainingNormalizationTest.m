@@ -76,7 +76,7 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
         function suppliedAxisDefaultStartIsTheFirstVariable(testCase)
             % An omitted Start is the first variable, never the axis value 0.
             model = patworks.preprocessing.BandNormalizer( ...
-                End=1,XAxis=[0 0.5 1 2]);
+                End=1,Axis=[0 0.5 1 2]);
 
             [actual,fitted] = model.fitTransform([2 4 6 100]);
 
@@ -87,7 +87,7 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
 
         function areaUsesActualNonuniformCoordinates(testCase)
             model = patworks.preprocessing.BandNormalizer( ...
-                Start=100,End=130,XAxis=[100 110 130 160], ...
+                Start=100,End=130,Axis=[100 110 130 160], ...
                 Aggregation="area");
 
             actual = model.fitTransform([2 4 6 100]);
@@ -107,7 +107,7 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
 
         function baselineInterpolationUsesPhysicalCoordinates(testCase)
             model = patworks.preprocessing.BandNormalizer( ...
-                Start=0,End=3,XAxis=[0 1 3 4], ...
+                Start=0,End=3,Axis=[0 1 3 4], ...
                 Aggregation="area",BaselineCorrection=true);
 
             actual = model.fitTransform([2 10 8 100]);
@@ -118,7 +118,7 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
         function bandAxisIntervalKeepsValuesInside(testCase)
             % Axis values select every variable in [105, 145]: 110 and 130.
             model = patworks.preprocessing.BandNormalizer( ...
-                Start=105,End=145,XAxis=[100 110 130 160]);
+                Start=105,End=145,Axis=[100 110 130 160]);
 
             [actual,fitted] = model.fitTransform([2 4 6 100]);
 

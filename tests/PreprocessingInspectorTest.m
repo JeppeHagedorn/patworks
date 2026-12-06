@@ -45,7 +45,7 @@ classdef PreprocessingInspectorTest < matlab.unittest.TestCase
 
             states = inspector.getStepData();
 
-            testCase.verifyEqual(inspector.XAxis,1:4);
+            testCase.verifyEqual(inspector.Axis,1:4);
             testCase.verifyEqual(states(2).XAxis,1:4);
             testCase.verifyEqual(inspector.getPreprocessedXAxis(),[1 2]);
         end
@@ -53,7 +53,7 @@ classdef PreprocessingInspectorTest < matlab.unittest.TestCase
         function explicitAxesAndMetadataFollowSelectorMasks(testCase)
             [pipeline,X] = PreprocessingInspectorTest.example();
             inspector = patworks.inspector.PreprocessingInspector( ...
-                pipeline,X,XAxis=[100 200 300 400],Metadata=struct('Batch',7));
+                pipeline,X,Axis=[100 200 300 400],Metadata=struct('Batch',7));
 
             states = inspector.getStepData();
 
@@ -133,7 +133,7 @@ classdef PreprocessingInspectorTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.inspector.PreprocessingInspector( ...
                 pipeline,X,[1;2]),'patworks:inspector:TargetSize');
             testCase.verifyError(@() patworks.inspector.PreprocessingInspector( ...
-                pipeline,X,XAxis=[100 200]),'patworks:inspector:AxisSize');
+                pipeline,X,Axis=[100 200]),'patworks:inspector:AxisSize');
         end
 
         function distinguishesMissingAndUnknownDatasets(testCase)

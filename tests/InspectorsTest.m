@@ -6,7 +6,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             X = [-2 -1;-2 1;2 -1;2 1];
             model = fit(patworks.decomposition.PCA(NumComponents=1),X);
             inspector = patworks.inspector.PCAInspector(model,X+10, ...
-                XTest=X+20,XAxis=[100 200]);
+                XTest=X+20,Axis=[100 200]);
 
             testCase.verifyEqual(inspector.getScores(),model.transform(X+10),AbsTol=1e-12);
             testCase.verifyEqual(inspector.getScores('test'),model.transform(X+20),AbsTol=1e-12);
@@ -15,7 +15,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             testCase.verifyEqual(inspector.NumSamples,struct('train',4,'test',4));
             testCase.verifyEqual(inspector.NumFeatures,2);
             testCase.verifyEqual(inspector.NumFeaturesIn,2);
-            testCase.verifyEqual(inspector.XAxis,[100 200]);
+            testCase.verifyEqual(inspector.Axis,[100 200]);
             testCase.verifyEmpty(inspector.Transformer);
         end
 
@@ -56,7 +56,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
                 patworks.preprocessing.StandardScaler(), ...
                 patworks.decomposition.PCA(NumComponents=2)}),X);
             inspector = patworks.inspector.PCAInspector(pipeline,X,y, ...
-                XAxis=[100 200 300 400],StepNames=["select" "scale"]);
+                Axis=[100 200 300 400],StepNames=["select" "scale"]);
 
             testCase.verifyEqual(inspector.getPreprocessedXAxis(),[100 300 400]);
             metadata = inspector.getPreprocessedMetadata();
@@ -75,7 +75,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
                 patworks.decomposition.PCA(NumComponents=1)}),X);
             inspector = patworks.inspector.PCAInspector(pipeline,X);
 
-            testCase.verifyEqual(inspector.XAxis,1:4);
+            testCase.verifyEqual(inspector.Axis,1:4);
             testCase.verifyEqual(inspector.getPreprocessedXAxis(),[1 2]);
         end
 
@@ -204,7 +204,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.inspector.PLSInspector( ...
                 model,X,y(1:3)),'patworks:inspector:SampleMismatch');
             testCase.verifyError(@() patworks.inspector.PLSInspector( ...
-                model,X,y,XAxis=[1 2]),'patworks:inspector:InvalidAxis');
+                model,X,y,Axis=[1 2]),'patworks:inspector:InvalidAxis');
         end
 
         function rejectsInvalidTargetAndStepNames(testCase)

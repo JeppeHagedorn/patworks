@@ -18,7 +18,7 @@ classdef UMAP < patworks.Transformer
     %       Standardize        - autoscale variables first (false: centre only)
     %       Initialization     - "spectral" (default) or "random" start
     %       Seed               - seed (0); the same seed gives the same map
-    %       MaxEpochs          - optimisation epochs for the training map (300)
+    %       MaxIterations      - optimisation epochs for the training map (300)
     %       TransformEpochs    - epochs to place new samples (100)
     %       LearningRate       - step size (1)
     %       NegativeSampleRate - non-neighbours sampled per neighbour (5)
@@ -41,6 +41,8 @@ classdef UMAP < patworks.Transformer
     %       Guide: docs/MODELS.md (explore).
     %       RandomState= (option and property) is a deprecated alias of Seed.
     %       ConvergenceStatus (property) is a deprecated alias of TerminationReason.
+    %       MaxEpochs= (option and property) is a deprecated alias of
+    %       MaxIterations, the name every iterative PATworks model uses.
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -56,7 +58,7 @@ classdef UMAP < patworks.Transformer
         MinDist = 0.1
         Spread = 1
         LocalConnectivity = 1
-        MaxEpochs = 300
+        MaxIterations = 300
         TransformEpochs = 100
         LearningRate = 1
         NegativeSampleRate = 5
@@ -92,7 +94,8 @@ classdef UMAP < patworks.Transformer
                 options.MinDist (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = 0.1
                 options.Spread (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1
                 options.LocalConnectivity (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonnegative} = 1
-                options.MaxEpochs (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 300
+                options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 300
+                options.MaxEpochs (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive}   % deprecated alias of MaxIterations
                 options.TransformEpochs (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 100
                 options.LearningRate (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1
                 options.NegativeSampleRate (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 5
@@ -106,6 +109,7 @@ classdef UMAP < patworks.Transformer
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
             end
             options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.UMAP", 0);
+            options = patworks.internal.deprecatedOption(options, "MaxEpochs", "MaxIterations", "patworks.decomposition.UMAP", 300);
             if options.MinDist > options.Spread
                 error('patworks:decomposition:InvalidMinDist', ...
                     'MinDist must not exceed Spread.');
@@ -115,7 +119,7 @@ classdef UMAP < patworks.Transformer
             obj.MinDist = options.MinDist;
             obj.Spread = options.Spread;
             obj.LocalConnectivity = options.LocalConnectivity;
-            obj.MaxEpochs = options.MaxEpochs;
+            obj.MaxIterations = options.MaxIterations;
             obj.TransformEpochs = options.TransformEpochs;
             obj.LearningRate = options.LearningRate;
             obj.NegativeSampleRate = options.NegativeSampleRate;
@@ -196,7 +200,7 @@ classdef UMAP < patworks.Transformer
 
             [head, tail, edgeWeights] = find(graph);
             [Y, layout] = patworks.decomposition.internal.umapOptimize( ...
-                Y, Y, head, tail, edgeWeights, a, b, obj.MaxEpochs, obj.LearningRate, ...
+                Y, Y, head, tail, edgeWeights, a, b, obj.MaxIterations, obj.LearningRate, ...
                 obj.NegativeSampleRate, obj.RepulsionStrength, stream, true);
             Y = Y - mean(Y, 1);
             if any(~isfinite(Y), 'all')
@@ -306,6 +310,21 @@ classdef UMAP < patworks.Transformer
         function obj = set.ConvergenceStatus(obj, value)
             % Lets objects saved before the rename load their value.
             obj.TerminationReason = value;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        MaxEpochs % deprecated: use MaxIterations
+    end
+
+    methods
+        function value = get.MaxEpochs(obj)
+            value = obj.MaxIterations;
+        end
+
+        function obj = set.MaxEpochs(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.MaxIterations = value;
         end
     end
 end

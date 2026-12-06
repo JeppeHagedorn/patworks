@@ -13,12 +13,12 @@ classdef PeakNormalizer < patworks.Transformer
     %               axis is available, else a 1-based variable index; "index"
     %               a variable index; "axis" an axis value (error when there
     %               is no axis)
-    %       XAxis - axis values, one per variable (default none: the axis of
+    %       Axis  - axis values, one per variable (default none: the axis of
     %               the data at fit, from SpectralData or a Pipeline's metadata)
     %
     %   Properties:
     %       PointIndex - the variable used
-    %       FittedAxis - axis used at fit: XAxis, else the data's axis when
+    %       FittedAxis - axis used at fit: Axis, else the data's axis when
     %                    Point was an axis value; empty otherwise
     %
     %   Notes:
@@ -29,6 +29,7 @@ classdef PeakNormalizer < patworks.Transformer
     %       A value at Point that is zero up to round-off relative to the
     %       spectrum (|x_P| <= p*eps(max|x|)) leaves that spectrum unscaled,
     %       with warning patworks:preprocessing:ZeroPeakFactor, instead of Inf/NaN.
+    %       XAxis (option and property) is a deprecated alias of Axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -41,7 +42,7 @@ classdef PeakNormalizer < patworks.Transformer
     properties (SetAccess = private)
         Point = []
         PositionUnits (1,1) string = "auto"
-        XAxis = []
+        Axis = []
         PointIndex = []
         FittedAxis = []
     end
@@ -51,18 +52,20 @@ classdef PeakNormalizer < patworks.Transformer
             arguments
                 options.Point {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
-                options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite}   % deprecated alias of Axis
             end
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.preprocessing.PeakNormalizer", []);
             if ~isempty(options.Point) && ~isscalar(options.Point)
                 error('patworks:preprocessing:PointOutOfRange', 'Point must be scalar.');
             end
-            if ~isempty(options.XAxis) && ~isvector(options.XAxis)
+            if ~isempty(options.Axis) && ~isvector(options.Axis)
                 error('patworks:preprocessing:AxisSize', ...
-                    'XAxis must be a vector or empty.');
+                    'Axis must be a vector or empty.');
             end
             obj.Point = double(options.Point);
             obj.PositionUnits = string(options.PositionUnits);
-            obj.XAxis = double(options.XAxis(:).');
+            obj.Axis = double(options.Axis(:).');
         end
     end
 
@@ -70,7 +73,7 @@ classdef PeakNormalizer < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:preprocessing:AxisSize", obj.Point);
+                obj.PositionUnits, obj.Axis, metadata, nFeatures, "patworks:preprocessing:AxisSize", obj.Point);
             obj.FittedAxis = coordinates;
             if isempty(obj.Point)
                 obj.PointIndex = 1;
@@ -107,6 +110,21 @@ classdef PeakNormalizer < patworks.Transformer
                 d.Action(zero) = "use unit divisor";
                 d.Reason(zero) = "zero or near-zero peak value";
             end
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function obj = set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

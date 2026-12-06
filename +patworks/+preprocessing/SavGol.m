@@ -24,7 +24,6 @@ classdef SavGol < patworks.Transformer
     %       Derivatives are per variable step, not per axis unit; divide by
     %       the axis step to the power D for axis units. An even window with a
     %       derivative is centred half a step to the right.
-    %       Axis (option and property) is a deprecated alias of Dimension.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -50,9 +49,7 @@ classdef SavGol < patworks.Transformer
                 options.Derivative (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 0
                 options.PaddingMode {mustBeTextScalar, mustBeMember(options.PaddingMode, ["nearest", "mirror", "constant", "wrap", "interp"])} = "nearest"
                 options.Dimension (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Dimension, [1 2])} = 2
-                options.Axis (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Axis, [1 2])}   % deprecated alias of Dimension
             end
-            options = patworks.internal.deprecatedOption(options, "Axis", "Dimension", "patworks.preprocessing.SavGol", 2);
             if options.Derivative == 0 && mod(options.Window, 2) == 0
                 error('patworks:preprocessing:InvalidWindowLength', ...
                     'Window must be odd when Derivative is 0.');
@@ -80,21 +77,6 @@ classdef SavGol < patworks.Transformer
             if obj.Dimension == 1
                 Y = Y.';
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Axis % deprecated: use Dimension
-    end
-
-    methods
-        function value = get.Axis(obj)
-            value = obj.Dimension;
-        end
-
-        function obj = set.Axis(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Dimension = value;
         end
     end
 end

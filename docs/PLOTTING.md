@@ -217,7 +217,7 @@ inspectors and HTML reports are in [Visual style](VISUAL_STYLE.md).
 | `ColorBy` | A response name, a `Samples` column (e.g. `"Batch"`), `"role"`, `"y"` (first response) or a vector with one value per sample. Up to ten integer values or text are categories; other numbers are continuous. |
 | `Exclude` | *N*-by-2 axis ranges to shade, e.g. `[1720 1898]` |
 | `Calibration` | Data that set T² and Q limits; default the rows of `d` with Role `"calibration"`, else all of `d` |
-| `Response` | Which response to plot (default 1) |
+| `Response` | Which response to plot, by column number or response name (default 1); `designSpace` takes the column only, since a response surface carries no names |
 | `Title`, `Subtitle` | Override the automatic texts |
 | `Parent` | Existing axes to draw into |
 | `Visible` | `"on"` (default) or `"off"` |

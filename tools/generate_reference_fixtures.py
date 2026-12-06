@@ -231,7 +231,7 @@ def build_fixture() -> dict[str, Any]:
     x_axis = np.linspace(1000.0, 1800.0, grid.size)
     add(
         "point_axis", PointScaler, "patworks.preprocessing.PeakNormalizer",
-        {"point": 1473, "x_axis": x_axis}, {"Point": 1473, "XAxis": x_axis},
+        {"point": 1473, "x_axis": x_axis}, {"Point": 1473, "Axis": x_axis},
     )
     add("minmax_range", MinMaxScaler, "patworks.preprocessing.RangeNormalizer")
     add(
@@ -310,7 +310,7 @@ def build_fixture() -> dict[str, Any]:
     add(
         "constant_axis", ConstantBaselineCorrection, constant_class,
         {"start": 1108, "end": 1322, "x_axis": x_axis},
-        {"Start": 1108, "End": 1322, "XAxis": x_axis},
+        {"Start": 1108, "End": 1322, "Axis": x_axis},
     )
     add("linear", LinearCorrection, "patworks.preprocessing.LinearBaseline")
     add("polynomial_default", PolynomialCorrection, "patworks.preprocessing.PolynomialBaseline")

@@ -13,7 +13,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             d = example();
             step = patworks.preprocessing.RangeSelector(Start=1050, End=1120);
             [out, fitted] = fitTransform(step, d);
-            withAxis = patworks.preprocessing.RangeSelector(Start=1050, End=1120, XAxis=d.Axis);
+            withAxis = patworks.preprocessing.RangeSelector(Start=1050, End=1120, Axis=d.Axis);
             expected = fitTransform(withAxis, d.X);
             testCase.verifyClass(out, 'patworks.SpectralData');
             testCase.verifyEqual(out.X, expected);
@@ -22,7 +22,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(out.Axis, d.Axis(6:13));
             testCase.verifyEqual(getSupport(fitted, Indices=true), 6:13);
             testCase.verifyEqual(fitted.FittedAxis, d.Axis);
-            testCase.verifyEmpty(fitted.XAxis);
+            testCase.verifyEmpty(fitted.Axis);
         end
 
         function rangeIndexUnitsMatchTheMatrixCall(testCase)
@@ -39,7 +39,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             p = d.NumVariables;
             onData = fit(patworks.preprocessing.RangeSelector(), d);
             onMatrix = fit(patworks.preprocessing.RangeSelector(), d.X);
-            withAxis = fit(patworks.preprocessing.RangeSelector(XAxis=d.Axis), d.X);
+            withAxis = fit(patworks.preprocessing.RangeSelector(Axis=d.Axis), d.X);
             testCase.verifyEqual(getSupport(onData, Indices=true), 1:p);
             testCase.verifyEqual(getSupport(onMatrix, Indices=true), 1:p);
             testCase.verifyEqual(getSupport(withAxis, Indices=true), 1:p);
@@ -109,9 +109,9 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
 
         function suppliedAxisOfTheWrongLengthErrors(testCase)
             d = example();
-            rangeStep = patworks.preprocessing.RangeSelector(Start=1050, XAxis=1000:10:1050);
+            rangeStep = patworks.preprocessing.RangeSelector(Start=1050, Axis=1000:10:1050);
             testCase.verifyError(@() fit(rangeStep, d), 'patworks:preprocessing:InvalidAxis');
-            peak = patworks.preprocessing.PeakNormalizer(Point=1050, XAxis=1000:10:1050);
+            peak = patworks.preprocessing.PeakNormalizer(Point=1050, Axis=1000:10:1050);
             testCase.verifyError(@() fit(peak, d), 'patworks:preprocessing:AxisSize');
         end
 
@@ -119,7 +119,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
         function peakReadsTheAxisFromSpectralData(testCase)
             d = example();
             [out, fitted] = fitTransform(patworks.preprocessing.PeakNormalizer(Point=1083), d);
-            withAxis = patworks.preprocessing.PeakNormalizer(Point=1083, XAxis=d.Axis);
+            withAxis = patworks.preprocessing.PeakNormalizer(Point=1083, Axis=d.Axis);
             expected = fitTransform(withAxis, d.X);
             testCase.verifyEqual(fitted.PointIndex, 9);
             testCase.verifyEqual(out.X, expected, AbsTol=1e-14);
@@ -144,7 +144,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             step = patworks.preprocessing.BandNormalizer(Start=1040, End=1100, Aggregation="area");
             [out, fitted] = fitTransform(step, d);
             withAxis = patworks.preprocessing.BandNormalizer(Start=1040, End=1100, ...
-                XAxis=d.Axis, Aggregation="area");
+                Axis=d.Axis, Aggregation="area");
             expected = fitTransform(withAxis, d.X);
             testCase.verifyEqual(fitted.Indices, 5:11);
             testCase.verifyEqual(out.X, expected, AbsTol=1e-14);
@@ -162,7 +162,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             % The default band is the whole spectrum, with or without an axis.
             onData = fit(patworks.preprocessing.BandNormalizer(), d);
             onMatrix = fit(patworks.preprocessing.BandNormalizer(), d.X);
-            withAxis = fit(patworks.preprocessing.BandNormalizer(XAxis=d.Axis), d.X);
+            withAxis = fit(patworks.preprocessing.BandNormalizer(Axis=d.Axis), d.X);
             testCase.verifyEqual(onData.Indices, 1:p);
             testCase.verifyEqual(onMatrix.Indices, 1:p);
             testCase.verifyEqual(withAxis.Indices, 1:p);
@@ -173,7 +173,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             d = example();
             step = patworks.preprocessing.ConstantBaseline(Start=1150, End=1190);
             [out, fitted] = fitTransform(step, d);
-            withAxis = patworks.preprocessing.ConstantBaseline(Start=1150, End=1190, XAxis=d.Axis);
+            withAxis = patworks.preprocessing.ConstantBaseline(Start=1150, End=1190, Axis=d.Axis);
             expected = fitTransform(withAxis, d.X);
             testCase.verifyEqual(fitted.Indices, 16:20);
             testCase.verifyEqual(out.X, expected, AbsTol=1e-14);
@@ -187,7 +187,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(out.X, expected, AbsTol=1e-14);
             onData = fit(patworks.preprocessing.ConstantBaseline(), d);
             onMatrix = fit(patworks.preprocessing.ConstantBaseline(), d.X);
-            withAxis = fit(patworks.preprocessing.ConstantBaseline(XAxis=d.Axis), d.X);
+            withAxis = fit(patworks.preprocessing.ConstantBaseline(Axis=d.Axis), d.X);
             testCase.verifyEqual(onData.Indices, 1:2);
             testCase.verifyEqual(onMatrix.Indices, 1:2);
             testCase.verifyEqual(withAxis.Indices, 1:2);
@@ -201,7 +201,7 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
                 ScaleReference=true, Start=1050, End=1150);
             [out, fitted] = fitTransform(step, d);
             withAxis = patworks.preprocessing.ReferenceBaseline(Reference=background, ...
-                ScaleReference=true, Start=1050, End=1150, XAxis=d.Axis);
+                ScaleReference=true, Start=1050, End=1150, Axis=d.Axis);
             expected = fitTransform(withAxis, d.X);
             testCase.verifyEqual(fitted.ScalingIndices, 6:16);
             testCase.verifyEqual(fitted.ScalingAxis, d.Axis(6:16));

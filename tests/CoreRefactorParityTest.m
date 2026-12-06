@@ -89,7 +89,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
                 patworks.preprocessing.PeakNormalizer(Point=10)
                 patworks.preprocessing.BandNormalizer(Start=5, End=25)
                 patworks.preprocessing.BandNormalizer(Start=axis(5), End=axis(25), ...
-                    XAxis=axis, Aggregation="area", BaselineCorrection=true)
+                    Axis=axis, Aggregation="area", BaselineCorrection=true)
                 patworks.preprocessing.CenteredVectorNormalizer()
                 patworks.preprocessing.PQN()
             };
@@ -262,7 +262,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
                 uveB.getSupport(Indices=true));
 
             rc = patworks.preprocessing.RangeSelector( ...
-                Start=axis(6), End=axis(20), XAxis=axis);
+                Start=axis(6), End=axis(20), Axis=axis);
             [Xrc, rcFit] = rc.fitTransform(X);
             testCase.verifyEqual(Xrc, rcFit.transform(X));
 
@@ -375,7 +375,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
                 "patworks:decomposition:TransductiveEmbedding");
 
             umapProto = patworks.decomposition.UMAP( ...
-                NumComponents=2, NumNeighbors=6, MaxEpochs=50, ...
+                NumComponents=2, NumNeighbors=6, MaxIterations=50, ...
                 TransformEpochs=25, Seed=11, NJobs=1);
             [Yumap, umapFit] = umapProto.fitTransform(X);
             umapFitB = umapProto.fit(X);

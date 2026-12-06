@@ -36,10 +36,10 @@ function output = demoIterativeTargetDetection(options)
         "Use the known target library and keep the detector state for the second acquisition.");
     % @demo 2
     result = patworks.detection.iterativeTargetDetection(cube,library, ...
-        TargetNames=names,ClutterComponents=1,XAxis=wavelength,XAxisUnits="nm");
+        TargetNames=names,ClutterComponents=1,Axis=wavelength,AxisUnits="nm");
     freshCube = makeImage(2791);
     newAcquisition = patworks.detection.applyTargetDetection(result.Model,freshCube, ...
-        XAxis=wavelength,XAxisUnits="nm");
+        Axis=wavelength,AxisUnits="nm");
     % @end
 
     planted = reshape(fractions,[],3)>0;

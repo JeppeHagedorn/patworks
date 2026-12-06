@@ -12,7 +12,7 @@ function [fig,ax,data]=plotImportance(result,options)
     %   Options:
     %       SampleIndex - Shapley only: plot the signed values of query row I,
     %                     with the SD over permutation orders ([] = all rows)
-    %       XAxis       - one coordinate per original column (e.g. d.Axis);
+    %       Axis        - one coordinate per original column (e.g. d.Axis);
     %                     used only when every group is a single column, which
     %                     then gives a line over the spectrum ([] = bars)
     %       Title       - axes title ("" = describes the plotted quantity)
@@ -20,11 +20,12 @@ function [fig,ax,data]=plotImportance(result,options)
     %       Visible     - "on" (default) or "off" for a new figure
     %
     %   DATA (struct): Values, Variability, VariabilityKind, Mode ("global"
-    %   or "local"), XAxis, Groups, Labels, Provenance.
+    %   or "local"), Axis (also as XAxis), Groups, Labels, Provenance.
     %
     %   Notes:
     %       Error bars show spread, not confidence intervals.
     %       Axes= is a deprecated alias of Parent= (warns once per session).
+    %       XAxis= is a deprecated alias of Axis= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -41,13 +42,15 @@ function [fig,ax,data]=plotImportance(result,options)
     arguments
         result (1,1) {mustBeA(result,'struct')}
         options.SampleIndex=[]
-        options.XAxis=[]
+        options.Axis=[]
+        options.XAxis   % deprecated alias of Axis
         options.Visible {patworks.internal.mustBeOnOff} = "on"
         options.Parent = []
         options.Axes   % deprecated alias of Parent
         options.Title {mustBeTextScalar}=""
     end
     options = patworks.internal.deprecatedOption(options, "Axes", "Parent", "patworks.explain.plotImportance", []);
+    options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.explain.plotImportance", []);
     options.Visible = patworks.internal.onOff(options.Visible);
     if ~isfield(result,'Groups') || ~isfield(result,'Provenance')
         error('patworks:explain:PlotResult','Supply a native permutation or Shapley explanation.');
@@ -73,11 +76,11 @@ function [fig,ax,data]=plotImportance(result,options)
         error('patworks:explain:PlotResult','Supply a native permutation or Shapley explanation.');
     end
     axisValues=[];
-    if ~isempty(options.XAxis)
-        rawAxis=options.XAxis;
+    if ~isempty(options.Axis)
+        rawAxis=options.Axis;
         if ~isnumeric(rawAxis) || ~isreal(rawAxis) || ~isvector(rawAxis) || any(~isfinite(rawAxis)) || ...
                 any(cellfun(@numel,result.Groups)~=1) || numel(rawAxis)<max([result.Groups{:}])
-            error('patworks:explain:PlotAxis','Physical XAxis requires one coordinate per original column and singleton groups.');
+            error('patworks:explain:PlotAxis','Physical Axis requires one coordinate per original column and singleton groups.');
         end
         axisValues=reshape(rawAxis([result.Groups{:}]),[],1);
     end
@@ -142,6 +145,6 @@ function [fig,ax,data]=plotImportance(result,options)
     if strlength(titleText)==0, titleText=mode+" explanation ("+replace(kind,"-"," ")+")"; end
     title(ax,titleText,'FontName',S.FontName,'FontWeight','bold','Interpreter','none');
     data=struct('Values',values,'Variability',spread,'VariabilityKind',kind, ...
-        'Mode',mode,'XAxis',axisValues,'Groups',{result.Groups}, ...
+        'Mode',mode,'Axis',axisValues,'XAxis',axisValues,'Groups',{result.Groups}, ...
         'Labels',result.GroupNames,'Provenance',result.Provenance);
 end

@@ -23,7 +23,6 @@ classdef ModifiedSincFilter < patworks.Transformer
     %       Kernel - the normalized smoothing kernel
     %
     %   Notes:
-    %       Axis (option and property) is a deprecated alias of Dimension.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -52,9 +51,7 @@ classdef ModifiedSincFilter < patworks.Transformer
                 options.UseCorrections (1,1) {mustBeA(options.UseCorrections, 'logical')} = true
                 options.PaddingMode {mustBeTextScalar, mustBeMember(options.PaddingMode, ["interp", "nearest", "mirror", "constant", "wrap"])} = "interp"
                 options.Dimension (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Dimension, [1 2])} = 2
-                options.Axis (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeMember(options.Axis, [1 2])}   % deprecated alias of Dimension
             end
-            options = patworks.internal.deprecatedOption(options, "Axis", "Dimension", "patworks.preprocessing.ModifiedSincFilter", 2);
             if mod(options.Window, 2) == 0
                 error('patworks:preprocessing:InvalidWindowLength', ...
                     'Window must be odd for ModifiedSincFilter.');
@@ -119,21 +116,6 @@ classdef ModifiedSincFilter < patworks.Transformer
             if obj.Dimension == 1
                 Y = Y.';
             end
-        end
-    end
-
-    properties (Dependent, Hidden, SetAccess = private)
-        Axis % deprecated: use Dimension
-    end
-
-    methods
-        function value = get.Axis(obj)
-            value = obj.Dimension;
-        end
-
-        function obj = set.Axis(obj, value)
-            % Lets objects saved before the rename load their value.
-            obj.Dimension = value;
         end
     end
 end

@@ -31,7 +31,7 @@ classdef SummarizeWorkflowTest < matlab.unittest.TestCase
                 patworks.regression.PLS(NumComponents=1, Scale=false)}).fit(X, y);
 
             [summary, jsonText] = patworks.inspector.summarizeWorkflow(pipe, X, y, ...
-                XTest=Xte, YTest=yte, XAxis=wn, XAxisUnits="cm^-1", ResponseUnits="% w/w");
+                XTest=Xte, YTest=yte, Axis=wn, AxisUnits="cm^-1", ResponseUnits="% w/w");
 
             testCase.verifyEqual(string(summary.ToolboxVersion), patworks.report.internal.toolboxVersion());
             testCase.verifyEqual(summary.Model.NumSteps, 2);

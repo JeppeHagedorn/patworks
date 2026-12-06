@@ -18,12 +18,16 @@ function out=scoreTargetTiles(model,cube,opts)
     %                           indices and a struct of strip maps; R is then
     %                           an empty struct ([] = collect all maps in R)
     %       Mask              - height-by-width logical mask of pixels to score
-    %       XAxis, XAxisUnits - band coordinates and units checked against the
+    %       Axis, AxisUnits   - band coordinates and units checked against the
     %                           model (as in applyTargetDetection)
     %
     %   Result (struct, without Sink): height-by-width(-by-targets) maps
     %   PixelClass, Classifications, Contributions, Scores, QResiduals,
     %   ClutterMask, plus TargetNames and QLimit.
+    %
+    %   Notes:
+    %       XAxis= and XAxisUnits= are deprecated aliases of Axis= and
+    %       AxisUnits= (warn once per session).
     %
     %   Example:
     %       rng(0); x = linspace(0, 1, 60);
@@ -41,10 +45,14 @@ function out=scoreTargetTiles(model,cube,opts)
         cube {mustBeNumeric,mustBeReal,mustBeNonempty}
         opts.TileHeight (1,1) double {mustBePositive,mustBeInteger}=32
         opts.Mask logical=[]
-        opts.XAxis=[]
-        opts.XAxisUnits (1,1) string=""
+        opts.Axis=[]
+        opts.XAxis   % deprecated alias of Axis
+        opts.AxisUnits (1,1) string=""
+        opts.XAxisUnits (1,1) string   % deprecated alias of AxisUnits
         opts.Sink=[]
     end
+    opts = patworks.internal.deprecatedOption(opts, "XAxis", "Axis", "patworks.detection.scoreTargetTiles", []);
+    opts = patworks.internal.deprecatedOption(opts, "XAxisUnits", "AxisUnits", "patworks.detection.scoreTargetTiles", "");
     if ndims(cube)~=3, error('patworks:detection:Cube','Supply a height-by-width-by-bands cube.'); end
     [h,w,~]=size(cube);
     if ~isempty(opts.Mask) && ~isequal(size(opts.Mask),[h w]), error('patworks:detection:Mask','Mask must match image dimensions.'); end
@@ -53,7 +61,7 @@ function out=scoreTargetTiles(model,cube,opts)
     for first=1:opts.TileHeight:h
         rows=first:min(h,first+opts.TileHeight-1); mask=[];
         if ~isempty(opts.Mask), mask=opts.Mask(rows,:); end
-        r=patworks.detection.applyTargetDetection(model,cube(rows,:,:),Mask=mask,XAxis=opts.XAxis,XAxisUnits=opts.XAxisUnits);
+        r=patworks.detection.applyTargetDetection(model,cube(rows,:,:),Mask=mask,Axis=opts.Axis,AxisUnits=opts.AxisUnits);
         fields=["PixelClass","Classifications","Contributions","Scores","QResiduals","ClutterMask"];
         tile=struct();
         for name=fields

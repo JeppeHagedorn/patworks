@@ -6959,7 +6959,7 @@
           "negativeInfIndices": []
         }
       ],
-      "optionsJson": "{\"AddNormalCurve\": false, \"AddStats\": false, \"Bins\": [-2, -0.5, 0, 0.5, 2.5]}",
+      "optionsJson": "{\"AddNormalCurve\": false, \"Bins\": [-2, -0.5, 0, 0.5, 2.5], \"ShowMetrics\": false}",
       "renderOptionsJson": "{}",
       "data": {
         "Edges": {

@@ -19,7 +19,7 @@ classdef ScreeningInspector < handle
     %                         ([] = the screening's setting)
     %       RMSECVTolerance - pool models within this fraction of the best
     %                         RMSECV ([] = the screening's setting)
-    %       XAxis           - one coordinate per variable ([] = from RESULT, or
+    %       Axis            - one coordinate per variable ([] = from RESULT, or
     %                         1..p)
     %       XTest, YTest    - test data passed on by createPLSInspector
     %       Metadata        - metadata used when refitting a model (struct())
@@ -39,14 +39,17 @@ classdef ScreeningInspector < handle
     %       summary, closeFigures
     %
     %   Properties: SelectedModelID, PoolModelIDs, MaxRatio, RMSECVTolerance,
-    %   ScreeningResult, XTrain, YTrain, XAxis.
+    %   ScreeningResult, XTrain, YTrain, Axis.
+    %
+    %   Notes:
+    %       XAxis (option and property) is a deprecated alias of Axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
     %       stages = {{[], patworks.preprocessing.SNV()}};
     %       result = patworks.modelSelection.screenPLS(stages, 1:5, cal.X, cal.Y, NJobs=1);
-    %       inspector = patworks.inspector.ScreeningInspector(result, cal.X, cal.Y, XAxis=d.Axis);
+    %       inspector = patworks.inspector.ScreeningInspector(result, cal.X, cal.Y, Axis=d.Axis);
     %       fig = inspect(inspector, Visible="off");
     %       info = summary(inspector);
     %       fprintf("Selected model %d: %s, %d LVs\n", info.SelectedModelID, info.SelectedRecipe, info.SelectedLVs);
@@ -61,7 +64,7 @@ classdef ScreeningInspector < handle
         YTrain
         XTest = []
         YTest = []
-        XAxis = []
+        Axis = []
         Metadata = struct()
         MaxRatio = 1.25
         RMSECVTolerance = 0.05
@@ -83,11 +86,13 @@ classdef ScreeningInspector < handle
                 YTrain {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
                 options.XTest = []
                 options.YTest = []
-                options.XAxis = []
+                options.Axis = []
+                options.XAxis   % deprecated alias of Axis
                 options.Metadata (1,1) struct = struct()
                 options.MaxRatio double = []
                 options.RMSECVTolerance double = []
             end
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.ScreeningInspector", []);
             if ~isfield(screeningResult, 'Models') || ~istable(screeningResult.Models)
                 error('patworks:inspector:InvalidScreeningResult', ...
                     'Supply a result struct returned by patworks.modelSelection.screenPLS.');
@@ -100,14 +105,14 @@ classdef ScreeningInspector < handle
             obj.Metadata = options.Metadata;
 
             p = size(obj.XTrain, 2);
-            if ~isempty(options.XAxis)
-                obj.XAxis = reshape(double(options.XAxis), 1, []);
-                obj.Metadata.XAxis = obj.XAxis;
+            if ~isempty(options.Axis)
+                obj.Axis = reshape(double(options.Axis), 1, []);
+                obj.Metadata.XAxis = obj.Axis;
             elseif isfield(screeningResult.Metadata, 'XAxis') && ...
                     numel(screeningResult.Metadata.XAxis) == p
-                obj.XAxis = reshape(double(screeningResult.Metadata.XAxis), 1, []);
+                obj.Axis = reshape(double(screeningResult.Metadata.XAxis), 1, []);
             else
-                obj.XAxis = 1:p;
+                obj.Axis = 1:p;
             end
 
             if ~isempty(options.MaxRatio)
@@ -181,7 +186,7 @@ classdef ScreeningInspector < handle
                 modelID (1,1) double {mustBeInteger, mustBePositive, mustBeFinite} = obj.SelectedModelID
             end
             fitted = obj.fitModel(modelID);
-            nv = {'XAxis', obj.XAxis, 'Metadata', obj.Metadata};
+            nv = {'Axis', obj.Axis, 'Metadata', obj.Metadata};
             if ~isempty(obj.XTest) && ~isempty(obj.YTest)
                 nv = [nv, {'XTest', obj.XTest, 'YTest', obj.YTest}];
             end
@@ -346,7 +351,7 @@ classdef ScreeningInspector < handle
             hold(axCons, 'on');
             ep = obj.ScreeningResult.ElitePool;
             freqPct = 100 * ep.ConsensusFrequency(:).';
-            xCoord = obj.XAxis(:).';
+            xCoord = obj.Axis(:).';
 
             % Mean calibration spectrum scaled to [5, 90]% for physical band context
             meanSpec = mean(obj.XTrain, 1);
@@ -422,6 +427,21 @@ classdef ScreeningInspector < handle
             d2 = ((T.RMSECV(valid) - pt(1)) / xSpan).^2 + ((T.Ratio(valid) - pt(2)) / ySpan).^2;
             [~, nearest] = min(d2);
             obj.selectModel(T.ModelID(valid(nearest)));
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

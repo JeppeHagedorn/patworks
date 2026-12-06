@@ -42,10 +42,10 @@ demo.Metrics
 
 ```matlab
 cal = patworks.detection.iterativeTargetDetection(calibrationCube,library, ...
-    TargetNames=["Material A","Material B"],XAxis=nm,XAxisUnits="nm");
+    TargetNames=["Material A","Material B"],Axis=nm,AxisUnits="nm");
 model = cal.Model;
 fresh = patworks.detection.applyTargetDetection(model,newCube, ...
-    XAxis=nm,XAxisUnits="nm",Mask=measurementROI);
+    Axis=nm,AxisUnits="nm",Mask=measurementROI);
 patworks.plotting.plotTargetDetection(fresh,Target=2);
 ```
 
@@ -80,8 +80,10 @@ Every included pixel and reference must be finite and have positive L1 norm.
 | `ClutterComponents` | 1 | Number of leading background directions. Extra components can absorb target signal. Inspect the singular values in `Model.NetTargetSingularValues` when signatures resemble the background or one another. |
 | `MaxCondition` | 10 | Largest permitted condition number for the weighting covariance. A value of 1 gives equal weights. |
 | `LowThreshold`, `HighThreshold` | 2.5, 5 | One-sided thresholds in clutter standard deviations. They are screening settings. Empirical false-alarm rates require independent blank measurements. |
-| `QConfidence` | 0.999 | Quantile for the Q limit. The default uses the approximate 99.9th percentile. Its operating characteristics depend on the scene. |
+| `Confidence` | 0.999 | Quantile for the Q limit. The default uses the approximate 99.9th percentile. Its operating characteristics depend on the scene. |
 | `MaxIterations` | 10 | Maximum number of clutter-removal passes. |
+
+`Confidence` was called `QConfidence`, and `Axis`/`AxisUnits` were `XAxis`/`XAxisUnits`, before 0.20; the old names still work and warn `patworks:deprecated:<Old>` once per session. The fitted model keeps its axis in `Model.XAxis` and `Model.XAxisUnits`.
 
 For comparison with the presentation, `patworks.detection.spectralSimilarity` returns signed SAM, GSAM or ACE cosines for matrix inputs. For GSAM or ACE, supply the clutter observations used to estimate the covariance. ACE centers spectra on that clutter mean. Zero-norm comparisons return NaN. Each cosine measures similarity to one target independently.
 

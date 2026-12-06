@@ -16,7 +16,7 @@ classdef PreprocessingInspector < handle
     %   Options:
     %       XTest, YTest - test spectra and their colour values
     %       XValidation, YValidation - validation spectra and their colour values
-    %       XAxis        - one coordinate per raw variable ([] = 1..p)
+    %       Axis         - one coordinate per raw variable ([] = 1..p)
     %       Metadata     - metadata for metadata-dependent steps (struct())
     %       StepNames    - one name per pipeline step ([] = class names)
     %   Options of inspect and inspectSpectra:
@@ -35,7 +35,7 @@ classdef PreprocessingInspector < handle
     %
     %   Properties: Pipeline, PreprocessingSteps (Name, Transformer),
     %   Transformer (fitted prefix), Datasets, NumFeaturesIn, NumSamples,
-    %   XAxis, Metadata, StepNames.
+    %   Axis, Metadata, StepNames.
     %
     %   Notes:
     %       After a step that changes the number of variables in another way
@@ -44,13 +44,15 @@ classdef PreprocessingInspector < handle
     %       Guide: docs/PREPROCESSING.md.
     %       XVal= is a deprecated alias of XValidation= (warns once per session).
     %       YVal= is a deprecated alias of YValidation= (warns once per session).
+    %       XAxis= is a deprecated alias of Axis= (warns once per session);
+    %       the XAxis property reads Axis.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
     %       recipe = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol(Window=11, PolyOrder=2), patworks.regression.PLS(NumComponents=4)});
     %       model = fit(recipe, cal);
-    %       inspector = patworks.inspector.PreprocessingInspector(model, cal.X, cal.Y, XAxis=d.Axis);
+    %       inspector = patworks.inspector.PreprocessingInspector(model, cal.X, cal.Y, Axis=d.Axis);
     %       figures = inspect(inspector, Visible="off");
     %       disp(string(fieldnames(figures)).')
     %       closeFigures(inspector);
@@ -63,7 +65,7 @@ classdef PreprocessingInspector < handle
         PreprocessingSteps % Struct array with Name and Transformer fields
         Datasets % Datasets keyed by train, test, and val
         NumFeaturesIn = 0 % Number of raw variables
-        XAxis = [] % Display coordinates for raw spectra
+        Axis = [] % Display coordinates for raw spectra
         FeatureNames = [] % Explicit display axis, or empty
         Metadata = struct() % Metadata passed through fitted preprocessing
         StepNames = strings(1,0) % Original pipeline step names
@@ -94,12 +96,14 @@ classdef PreprocessingInspector < handle
                 options.XVal   % deprecated alias of XValidation
                 options.YValidation = []
                 options.YVal   % deprecated alias of YValidation
-                options.XAxis = []
+                options.Axis = []
+                options.XAxis   % deprecated alias of Axis
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.StepNames = []
             end
             options = patworks.internal.deprecatedOption(options, "YVal", "YValidation", "patworks.inspector.PreprocessingInspector", []);
             options = patworks.internal.deprecatedOption(options, "XVal", "XValidation", "patworks.inspector.PreprocessingInspector", []);
+            options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.PreprocessingInspector", []);
             if ~pipeline.IsFitted
                 error('patworks:inspector:PipelineNotFitted', ...
                     'Fit the pipeline before constructing an inspector.');
@@ -139,17 +143,17 @@ classdef PreprocessingInspector < handle
                     options.XValidation,options.YValidation,obj.NumFeaturesIn);
             end
             obj.Metadata = options.Metadata;
-            if isempty(options.XAxis)
-                obj.XAxis = 1:obj.NumFeaturesIn;
+            if isempty(options.Axis)
+                obj.Axis = 1:obj.NumFeaturesIn;
             else
-                if ~isvector(options.XAxis) || numel(options.XAxis) ~= obj.NumFeaturesIn
+                if ~isvector(options.Axis) || numel(options.Axis) ~= obj.NumFeaturesIn
                     error('patworks:inspector:AxisSize', ...
-                        'XAxis must contain one coordinate per raw variable.');
+                        'Axis must contain one coordinate per raw variable.');
                 end
-                obj.FeatureNames = reshape(options.XAxis,1,[]);
-                obj.XAxis = obj.FeatureNames;
-                if isnumeric(obj.XAxis) && ~isfield(obj.Metadata,'XAxis')
-                    obj.Metadata.XAxis = obj.XAxis;
+                obj.FeatureNames = reshape(options.Axis,1,[]);
+                obj.Axis = obj.FeatureNames;
+                if isnumeric(obj.Axis) && ~isfield(obj.Metadata,'XAxis')
+                    obj.Metadata.XAxis = obj.Axis;
                 end
             end
         end
@@ -194,7 +198,7 @@ classdef PreprocessingInspector < handle
             end
             X = ds.X;
             metadata = obj.Metadata;
-            data = struct('Name',"raw",'X',X,'XAxis',obj.XAxis, ...
+            data = struct('Name',"raw",'X',X,'XAxis',obj.Axis, ...
                 'Metadata',metadata);
             for index = 1:numel(obj.PreprocessingSteps)
                 step = obj.PreprocessingSteps(index).Transformer;
@@ -571,6 +575,21 @@ classdef PreprocessingInspector < handle
                 end
             end
             ds = struct('X',X,'Y',y,'Labels',[],'NumSamples',size(X,1));
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        XAxis % deprecated: use Axis
+    end
+
+    methods
+        function value = get.XAxis(obj)
+            value = obj.Axis;
+        end
+
+        function set.XAxis(obj, value)
+            % Lets objects saved before the rename load their value.
+            obj.Axis = value;
         end
     end
 end

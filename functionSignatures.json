@@ -159,7 +159,7 @@
     "inputs": [
       {"name": "fittedModel", "kind": "required"},
       {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
-      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "NoiseSD", "kind": "namevalue", "type": ["numeric"]},
       {"name": "ShiftSD", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "BaselineOffsetSD", "kind": "namevalue", "type": ["numeric", "scalar"]},
@@ -197,7 +197,7 @@
       {"name": "YTest", "kind": "namevalue"},
       {"name": "XValidation", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "YValidation", "kind": "namevalue"},
-      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "StepNames", "kind": "namevalue"}
@@ -212,7 +212,7 @@
       {"name": "YTest", "kind": "namevalue", "type": ["numeric"]},
       {"name": "XValidation", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "YValidation", "kind": "namevalue", "type": ["numeric"]},
-      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "StepNames", "kind": "namevalue"}
@@ -227,7 +227,7 @@
       {"name": "YTest", "kind": "namevalue"},
       {"name": "XValidation", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "YValidation", "kind": "namevalue"},
-      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "StepNames", "kind": "namevalue"}
     ]
@@ -253,8 +253,8 @@
       {"name": "Groups", "kind": "namevalue"},
       {"name": "SampleIDs", "kind": "namevalue"},
       {"name": "TestSampleIDs", "kind": "namevalue"},
-      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
-      {"name": "XAxisUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "AxisUnits", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "ResponseUnits", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
@@ -390,7 +390,7 @@
       {"name": "BandType", "kind": "namevalue", "type": [["choices={'pointwise','simultaneous'}"]]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"]]},
       {"name": "Parent", "kind": "namevalue"},
-      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "ShowZero", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "Threshold", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "Highlight", "kind": "namevalue", "type": ["logical", "scalar"]},
@@ -465,7 +465,7 @@
       {"name": "YTrain", "kind": "required", "type": ["numeric"]},
       {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "YTest", "kind": "namevalue", "type": ["numeric"]},
-      {"name": "XAxis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "MaxRatio", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "RMSECVTolerance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]}
@@ -481,7 +481,7 @@
       {"name": "MaxSpectra", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Orientation", "kind": "namevalue", "type": [["choices={'auto','horizontal','vertical'}"]]},
       {"name": "Predictions", "kind": "namevalue"},
-      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Response", "kind": "namevalue"},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Parent", "kind": "namevalue"},
@@ -604,7 +604,7 @@
     "inputs": [
       {"name": "model", "kind": "required"},
       {"name": "data", "kind": "ordered"},
-      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Response", "kind": "namevalue"},
       {"name": "Exclude", "kind": "namevalue", "type": ["numeric"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Subtitle", "kind": "namevalue", "type": ["string", "scalar"]},

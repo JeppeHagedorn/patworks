@@ -24,7 +24,7 @@ function h=plotBootstrapCI(results,what,components,options)
     %       Highlight - mark the variables whose interval excludes zero or
     %                   the threshold (default true)
     %       ShowZero  - draw the zero line (default true)
-    %       XAxis     - axis values (default R.XAxis or 1..n)
+    %       Axis      - axis values (default R.XAxis or 1..n)
     %       Color, LineWidth (1.5), MaxPlots (6) - appearance
     %       Visible   - "on" (default) or "off"
     %       Parent    - existing figure to draw into
@@ -34,6 +34,7 @@ function h=plotBootstrapCI(results,what,components,options)
     %
     %   Notes:
     %       Figure= is a deprecated alias of Parent= (warns once per session).
+    %       XAxis= is a deprecated alias of Axis= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -50,7 +51,8 @@ function h=plotBootstrapCI(results,what,components,options)
         options.Visible {patworks.internal.mustBeOnOff} = "on"
         options.Parent = []
         options.Figure   % deprecated alias of Parent
-        options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite}=[]
+        options.Axis {mustBeNumeric,mustBeReal,mustBeFinite}=[]
+        options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite}   % deprecated alias of Axis
         options.ShowZero (1,1) {mustBeA(options.ShowZero,'logical')}=true
         options.Threshold {mustBeNumeric,mustBeReal,mustBeFinite}=[]
         options.Highlight (1,1) {mustBeA(options.Highlight,'logical')}=true
@@ -59,6 +61,7 @@ function h=plotBootstrapCI(results,what,components,options)
         options.MaxPlots (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=6
     end
     options = patworks.internal.deprecatedOption(options, "Figure", "Parent", "patworks.plotting.plotBootstrapCI", []);
+    options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.plotting.plotBootstrapCI", []);
     options.Visible = patworks.internal.onOff(options.Visible);
     names=["VIP","Loadings","Scores","RegressionCoefficients","Weights"];
     available=names(arrayfun(@(name)isfield(results,name),names));
@@ -94,14 +97,14 @@ function h=plotBootstrapCI(results,what,components,options)
     if ~isvector(components) || any(components>count)
         error('patworks:plotting:PlotComponents','Requested components exceed the available quantity columns.');
     end
-    components=reshape(components,1,[]);x=options.XAxis;
+    components=reshape(components,1,[]);x=options.Axis;
     if isempty(x)
         if field=="Scores" && isfield(block,'SampleIndices'),x=block.SampleIndices;
         elseif field~="Scores" && isfield(results,'XAxis') && ~isempty(results.XAxis),x=results.XAxis;
         else,x=1:n;end
     end
     if ~isvector(x) || numel(x)~=n
-        error('patworks:plotting:PlotAxis','XAxis must contain one coordinate per plotted row.');
+        error('patworks:plotting:PlotAxis','Axis must contain one coordinate per plotted row.');
     end
     x=reshape(double(x),1,[]);palette=patworks.plotting.internal.colorMap('tab10');
     color=palette(1,:);if ~isempty(options.Color),color=patworks.plotting.internal.colorRgb(options.Color);end

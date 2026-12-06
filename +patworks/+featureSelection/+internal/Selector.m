@@ -62,8 +62,8 @@ classdef (Abstract) Selector < patworks.Transformer
             requireFitted(obj);
             if isfield(metadata, 'XAxis')
                 metadata.XAxis = selectValues(metadata.XAxis, obj.SupportMask);
-            elseif isprop(obj, 'XAxis') && ~isempty(obj.XAxis)
-                metadata.XAxis = obj.XAxis(obj.SupportMask);
+            elseif isprop(obj, 'Axis') && ~isempty(obj.Axis)
+                metadata.XAxis = obj.Axis(obj.SupportMask);
             end
             if isfield(metadata, 'FeatureNames')
                 metadata.FeatureNames = selectValues(metadata.FeatureNames, obj.SupportMask);

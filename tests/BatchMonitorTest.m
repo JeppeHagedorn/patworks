@@ -65,7 +65,9 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
             monitor=fit(patworks.monitoring.BatchMonitor(NumComponents=1,Preprocessing=prefix), ...
                 data(),Metadata=metadata);
             actual=monitor.compare(data(),Metadata=metadata);
-            testCase.verifyEqual(actual.XAxis,[100 300]);
+            testCase.verifyEqual(actual.Axis,[100 300]);
+            testCase.verifyEqual(actual.XAxis,actual.Axis);
+            testCase.verifyEqual(monitor.Axis,[100 300]);
             testCase.verifyEqual(monitor.Preprocessing.Steps{2}.Mean,mean(X(:,[1 3]),1),AbsTol=1e-12);
         end
         function calibrationThresholdIsStatedOrderStatistic(testCase)
