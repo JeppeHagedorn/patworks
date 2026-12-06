@@ -5,17 +5,21 @@ function result = demoTransferMethods(options)
     %   gain, an offset and a sloped baseline), fits DS, PDS, double-window
     %   PDS, SST and CCA maps on paired standards, scores them on held-out
     %   pairs, and compares the primary model's prediction error after each
-    %   map and after the projection methods TOP and DOP.
+    %   map and after the projection methods TOP and DOP. Step 4 treats
+    %   temperature as a continuous instrument: loading space
+    %   standardization (LSS) converts spectra measured at 20 to 50 degrees
+    %   to the 30 degrees of the calibration.
     %
     %   RESULT = demoTransferMethods(Visible="off") hides the figures.
     %
     %   RESULT holds Figures, Metrics (RMSEP per method) and Table (the
-    %   RMSEP table of step 3).
+    %   RMSEP table of step 3); the RMSEP values of step 4 are in Metrics.
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
     %   See also demoCalibrationTransfer, demoCornDomainTransfer,
-    %       patworks.adaptation.PiecewiseDirectStandardization, patworks.plot.transfer
+    %       patworks.adaptation.PiecewiseDirectStandardization,
+    %       patworks.adaptation.LoadingSpaceStandardization, patworks.plot.transfer
     arguments
         options.Visible {mustBeMember(options.Visible,{'on','off'})} = demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -86,12 +90,37 @@ function result = demoTransferMethods(options)
     demoSupport.observe(mode,performance);
     demoSupport.observe(mode,agreementPlot.Figure);
 
+    demoSupport.reviewStep(mode,4,"Standardise to a reference temperature (LSS)", ...
+        "Temperature acts like a continuous instrument: here every band shifts and changes height with it. The PLS model was built at 30 degrees; 30 test samples arrive at recorded temperatures between 20 and 50 degrees. Loading space standardization learns from six samples measured at 20, 30, 40 and 50 degrees how the loadings move with temperature (no reference values needed) and converts each test spectrum to 30 degrees. How close does it bring the RMSEP to that of the same samples measured at 30 degrees?");
+    % @demo 4
+    t = temperatureStudy(2313);
+    designed = struct('SampleIDs', t.DesignIDs, 'Temperature', t.DesignTemperature);
+    lss = fit(patworks.adaptation.LoadingSpaceStandardization(NumComponents=3, ReferenceTemperature=30), ...
+        t.Design, Metadata=designed);
+    standardized = transform(lss, t.Test, Metadata=struct('Temperature', t.TestTemperature));
+    modelAt30 = fit(patworks.regression.PLS(NumComponents=3, Scale=false), t.Calibration);
+    temperatureRMSEP = [patworks.metrics.rmse(t.Test.Y, predict(modelAt30, t.TestAt30)); ...
+        patworks.metrics.rmse(t.Test.Y, predict(modelAt30, t.Test)); ...
+        patworks.metrics.rmse(t.Test.Y, predict(modelAt30, standardized))];
+    temperatureTable = table(["Measured at 30 degrees"; "Measured at 20 to 50 degrees"; "After LSS"], ...
+        temperatureRMSEP, 'VariableNames', ["TestSpectra", "RMSEP"]);
+    temperaturePlot = patworks.plot.transfer(t.TestAt30, t.Test, standardized, ...
+        Names=["30 degrees" "process temperature"], Title="Held-out spectra before and after LSS", ...
+        Visible=options.Visible);
+    % @end
+    demoSupport.observe(mode,temperatureTable);
+    demoSupport.observe(mode,temperaturePlot.Figure);
+
     metrics = struct('PrimaryRMSEP', rmsep(1), 'UncorrectedRMSEP', rmsep(2), ...
         'DSRMSEP', rmsep(3), 'PDSRMSEP', rmsep(4), 'DWPDSRMSEP', rmsep(5), ...
         'SSTRMSEP', rmsep(6), 'CCARMSEP', rmsep(7), 'TOPRMSEP', rmsep(8), 'DOPRMSEP', rmsep(9), ...
         'BestSpectralMap', mapNames(best), 'SpectralRMSBefore', mapPlot.Info.RMSBefore, ...
         'SpectralRMSAfter', mapPlot.Info.RMSAfter);
-    result = demoSupport.result(mfilename, [differencePlot.Figure, mapPlot.Figure, agreementPlot.Figure], ...
+    metrics.ReferenceTemperatureRMSEP = temperatureRMSEP(1);
+    metrics.TemperatureUncorrectedRMSEP = temperatureRMSEP(2);
+    metrics.LSSRMSEP = temperatureRMSEP(3);
+    result = demoSupport.result(mfilename, ...
+        [differencePlot.Figure, mapPlot.Figure, agreementPlot.Figure, temperaturePlot.Figure], ...
         metrics, ['Maps and projections are fitted on standards or reference samples only and scored on held-out pairs. ' ...
         'The simulated difference is smooth and the standards span the calibration range, which favours every method.']);
     result.Table = performance;
@@ -133,6 +162,47 @@ function [primary, secondary] = drawSamples(stream, count, prefix, primaryBands,
     ids = prefix + string(1:count).';
     primary = spectra(Xp, wavelength, amounts(:, 1), ids);
     secondary = spectra(Xs, wavelength, amounts(:, 1), ids);
+end
+
+function t = temperatureStudy(seed)
+    %temperatureStudy - Seeded spectra whose bands move with temperature
+    %   The three bands of twoInstruments shift by 0.15, -0.05 and 0.10 nm
+    %   and change height by 0.3, 0.1 and -0.2 % per degree away from 30
+    %   degrees. Calibration: 40 samples at 30 degrees. Design: six samples,
+    %   each at 20, 30, 40 and 50 degrees. Test: 30 samples at recorded
+    %   temperatures between 20 and 50 degrees, and the same samples at 30
+    %   degrees. All draws use one local stream.
+    stream = RandStream("mt19937ar", "Seed", seed);
+    wavelength = 1100:4:1696;
+    amounts = rand(stream, 40, 3);
+    t = struct();
+    t.Calibration = spectra(heated(stream, amounts, repmat(30, 40, 1), wavelength), wavelength, ...
+        amounts(:, 1), "C" + string(1:40).');
+    designAmounts = rand(stream, 6, 3);
+    t.DesignIDs = repelem((1:6).', 4);
+    t.DesignTemperature = repmat([20; 30; 40; 50], 6, 1);
+    t.Design = heated(stream, designAmounts(t.DesignIDs, :), t.DesignTemperature, wavelength);
+    testAmounts = rand(stream, 30, 3);
+    t.TestTemperature = 20 + 30*rand(stream, 30, 1);
+    ids = "T" + string(1:30).';
+    t.Test = spectra(heated(stream, testAmounts, t.TestTemperature, wavelength), wavelength, ...
+        testAmounts(:, 1), ids);
+    t.TestAt30 = spectra(heated(stream, testAmounts, repmat(30, 30, 1), wavelength), wavelength, ...
+        testAmounts(:, 1), ids);
+end
+
+function X = heated(stream, amounts, temperature, wavelength)
+    %heated - Mixture spectra of AMOUNTS (rows) measured at one TEMPERATURE per row
+    centers = [1250; 1380; 1500];
+    widths = [30; 45; 25];
+    X = zeros(size(amounts, 1), numel(wavelength));
+    for k = 1:size(amounts, 1)
+        away = temperature(k) - 30;
+        bands = (1 + [0.003; 0.001; -0.002]*away) .* ...
+            exp(-(wavelength - centers - [0.15; -0.05; 0.10]*away).^2 ./ (2*widths.^2));
+        X(k, :) = amounts(k, :)*bands;
+    end
+    X = X + 5e-4*randn(stream, size(X, 1), numel(wavelength));
 end
 
 function data = spectra(X, wavelength, y, ids)
