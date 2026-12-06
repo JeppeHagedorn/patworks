@@ -15,32 +15,55 @@ classdef EMSC < patworks.Transformer
     %       Reference     - your own 1-by-p reference spectrum (overrides Method)
     %       Interferences - k-by-p spectra of known interferents (e.g. water),
     %                       one per row, removed as well (default none)
+    %       InterferentSamples - m-by-p "bad" spectra that show only the
+    %                       unwanted variation (blanks, differences between
+    %                       replicate spectra, the same sample at several
+    %                       temperatures); their first NumInterferentComponents
+    %                       principal components are removed as interferents
+    %                       (default none)
+    %       NumInterferentComponents - components taken from
+    %                       InterferentSamples (default 1; at most their rank)
     %       Weights       - 1-by-p weight of each variable in the fit (default all
     %                       1; 0 leaves a variable out of the fit)
     %
     %   Properties:
     %       ReferenceSpectrum - reference used
-    %       DesignMatrix      - p-by-terms model: polynomial, reference, interferents
+    %       DesignMatrix      - p-by-terms model: polynomial, reference,
+    %                           interferents, interferent components
+    %       InterferentLoadings - p-by-K components from InterferentSamples
     %       FittedWeights     - weights used
     %
     %   Notes:
     %       The polynomial runs over variable position scaled to [-1, 1], not
     %       over axis units. The reference is learned from the calibration
     %       spectra, so fit EMSC inside the training folds (Pipeline).
+    %       InterferentSamples are not centered (the SVD spans the spectra
+    %       themselves); pass differences from a mean to leave it out. They
+    %       must not contain the analyte's variation, or it is removed too.
+    %       Without InterferentSamples the results are those of earlier
+    %       versions. Martens H, Stark E (1991), J. Pharm. Biomed. Anal.
+    %       9:625-635; Martens H, Nielsen JP, Engelsen SB (2003), Anal. Chem.
+    %       75:394-404; Kohler A et al. (2009), Appl. Spectrosc. 63:296-305.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
     %       fitted = fit(patworks.preprocessing.EMSC(Order=2), cal);
     %       patworks.plot.spectra(transform(fitted, d.role("test")));
+    %       bad = cal.X(2:5, :) - cal.X(1, :);            % stand-in for replicate differences
+    %       fitted = fit(patworks.preprocessing.EMSC(InterferentSamples=bad, NumInterferentComponents=2), cal);
+    %       disp(size(fitted.InterferentLoadings))
     %
-    %   See also MSC, SNV, normalizationReport
+    %   See also MSC, SNV, BackgroundFit, normalizationReport
 
     properties (SetAccess = private)
         Method = "mean"
         Order = 2
         Reference = []
         Interferences = []
+        InterferentSamples = []
+        NumInterferentComponents = 1
+        InterferentLoadings = []
         Weights = []
         ReferenceSpectrum = []
         FittedWeights = []
@@ -59,11 +82,15 @@ classdef EMSC < patworks.Transformer
                 options.Reference {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Interferences {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Weights {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.InterferentSamples {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.NumInterferentComponents (1,1) {mustBeNumeric, mustBeReal, mustBeInteger, mustBePositive} = 1
             end
-            if ~ismatrix(options.Interferences)
+            if ~ismatrix(options.Interferences) || ~ismatrix(options.InterferentSamples)
                 error('patworks:preprocessing:InterferenceSize', ...
                     'Interferences must be a two-dimensional matrix.');
             end
+            obj.InterferentSamples = double(options.InterferentSamples);
+            obj.NumInterferentComponents = double(options.NumInterferentComponents);
             obj.Method = string(options.Method);
             obj.Order = double(options.Order);
             obj.Reference = patworks.preprocessing.internal.optionalRowVector(options.Reference, 'Reference');
@@ -89,6 +116,21 @@ classdef EMSC < patworks.Transformer
                         'Interference spectra must match the spectral width.');
                 end
                 obj.DesignMatrix = [obj.DesignMatrix, obj.Interferences.'];
+            end
+            obj.InterferentLoadings = [];
+            if ~isempty(obj.InterferentSamples)
+                if size(obj.InterferentSamples, 2) ~= nFeatures
+                    error('patworks:preprocessing:InterferenceSize', ...
+                        'InterferentSamples must match the spectral width.');
+                end
+                % Interferent subspace: leading right singular vectors of the
+                % "bad" spectra (Martens et al. 2003; Kohler et al. 2009).
+                [~, singularValues, rightVectors] = svd(obj.InterferentSamples, 'econ');
+                singularValues = diag(singularValues);
+                rankTolerance = max(size(obj.InterferentSamples)) * eps(max([singularValues; 0]));
+                nComponents = min(obj.NumInterferentComponents, nnz(singularValues > rankTolerance));
+                obj.InterferentLoadings = rightVectors(:, 1:nComponents);
+                obj.DesignMatrix = [obj.DesignMatrix, obj.InterferentLoadings];
             end
             weightedDesign = obj.DesignMatrix .* obj.FittedWeights(:);
             [leftVectors, singularValues, rightVectors] = svd(weightedDesign, 'econ');
