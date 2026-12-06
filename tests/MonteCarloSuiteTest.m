@@ -8,9 +8,9 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test)
+    methods (Test, TestTags = {'Stochastic'})
         function bayesianCLSRecoversSimplexMixtureWithLinearBaselineDrift(testCase)
-            stream = RandStream('mt19937ar', 'Seed', 3101);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(3101));
             p = 400;
             grid = linspace(-1, 1, p);
             S = [exp(-((grid + 0.4)/0.18).^2); ...
@@ -32,7 +32,7 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
         end
 
         function designSpaceMCAndPlotCaptureJointMultiCQACompliance(testCase)
-            stream = RandStream('mt19937ar', 'Seed', 3102);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(3102));
             schema = patworks.doe.FactorSchema(["Temperature","Speed"], ...
                 Bounds=[50 90; 100 300], Units=["degC","rpm"]);
             [T, Sp] = meshgrid(linspace(50, 90, 5), linspace(100, 300, 5));
@@ -59,7 +59,7 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
         end
 
         function propagateSpectralUncertaintyDecomposesInstrumentSources(testCase)
-            stream = RandStream('mt19937ar', 'Seed', 3103);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(3103));
             wn = linspace(900, 1700, 200);
             c = linspace(1, 10, 40).';
             peak = exp(-((wn - 1300)/45).^2);
@@ -80,7 +80,7 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
         end
 
         function wildMovingBlockSupTAndJackknifePlusBootstrapWorkCleanly(testCase)
-            stream = RandStream('mt19937ar', 'Seed', 3104);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(3104));
             X = randn(stream, 36, 40);
             y = X(:, 1:3) * [2.0; -1.5; 0.8] + 0.1 * randn(stream, 36, 1);
             Xquery = randn(stream, 8, 40);
@@ -115,7 +115,7 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
         end
 
         function mccvOutlierMapSeparatesYAssaySpikeFromInliers(testCase)
-            stream = RandStream('mt19937ar', 'Seed', 3105);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(3105));
             X = randn(stream, 45, 50);
             y = X(:, 1:3) * [1.8; -1.2; 0.9] + 0.05 * randn(stream, 45, 1);
             % Corrupt reference lab value on Sample 2 without corrupting X(2,:)

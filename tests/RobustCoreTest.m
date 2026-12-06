@@ -20,8 +20,11 @@ classdef RobustCoreTest < matlab.unittest.TestCase
             testCase.verifyEqual(patworks.internal.robust.subsetSize(100,3,1),100);
             testCase.verifyEqual(patworks.internal.robust.subsetSize(100,3,.5),52);
         end
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function univariateMcdEqualsBruteForceWindowSearch(testCase)
-            stream=RandStream('mt19937ar','Seed',5);
+            stream=RandStream('mt19937ar','Seed',testSupport.seed(5));
             x=[randn(stream,33,1);12+randn(stream,8,1)];n=numel(x);h=30;
             [location,scale,subset]=patworks.internal.robust.uniMCD(x,h);
             [sorted,order]=sort(x);spread=Inf;best=0;
@@ -39,6 +42,9 @@ classdef RobustCoreTest < matlab.unittest.TestCase
             [~,zeroScale]=patworks.internal.robust.uniMCD([zeros(10,1);(1:3)'],8);
             testCase.verifyEqual(zeroScale,0);
         end
+    end
+
+    methods (Test)
         function fullCoverageFastMcdIsClassical(testCase)
             stream=RandStream('mt19937ar','Seed',6);X=randn(stream,30,3)*[2 0 0;1 1 0;0 .5 3];
             result=patworks.internal.robust.fastMCD(X,30,20,RandStream('mt19937ar','Seed',1));
@@ -75,8 +81,11 @@ classdef RobustCoreTest < matlab.unittest.TestCase
             testCase.verifyEqual(second,first);
             testCase.verifyEqual(rng,before);
         end
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function exactFitIsDetectedWithItsHyperplane(testCase)
-            stream=RandStream('mt19937ar','Seed',10);
+            stream=RandStream('mt19937ar','Seed',testSupport.seed(10));
             plane=randn(stream,85,2);onPlane=[plane,sum(plane,2)];
             offPlane=randn(stream,15,3)+[0 0 6];X=[onPlane;offPlane];
             h=patworks.internal.robust.subsetSize(100,3,.75);
@@ -87,6 +96,9 @@ classdef RobustCoreTest < matlab.unittest.TestCase
             testCase.verifyFalse(any(result.Weights(86:end)));
             testCase.verifyTrue(all(isinf(result.Distances(86:end))));
         end
+    end
+
+    methods (Test)
         function mahalanobisHandlesSingularDirections(testCase)
             E=[1 0;2 1e-3;3 0];S=diag([4 0]);
             d=patworks.internal.robust.mahalanobis(E,S);
@@ -96,8 +108,11 @@ classdef RobustCoreTest < matlab.unittest.TestCase
             full=patworks.internal.robust.mahalanobis([1 2],[2 1;1 2]);
             testCase.verifyEqual(full,sqrt([1 2]/[2 1;1 2]*[1;2]),AbsTol=1e-14);
         end
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function robpcaRecoversSubspaceUnderOrthogonalContamination(testCase)
-            stream=RandStream('mt19937ar','Seed',12);[Q,~]=qr(randn(stream,10));truth=Q(:,1:2);
+            stream=RandStream('mt19937ar','Seed',testSupport.seed(12));[Q,~]=qr(randn(stream,10));truth=Q(:,1:2);
             clean=randn(stream,80,2)*diag([4 2])*truth'+.05*randn(stream,80,10);
             bad=randn(stream,20,2)*truth'+20*Q(:,3)'+.05*randn(stream,20,10);X=[clean;bad];
             for useMCD=[false true]
@@ -109,6 +124,9 @@ classdef RobustCoreTest < matlab.unittest.TestCase
             end
             testCase.verifyEqual(result.Route,"mcd");
         end
+    end
+
+    methods (Test)
         function robpcaFullCoverageIsClassicalPca(testCase)
             stream=RandStream('mt19937ar','Seed',13);X=randn(stream,25,4)*diag([3 2 1 .5]);
             result=patworks.internal.robust.robpca(X,2,1,.975,10,true,RandStream('mt19937ar','Seed',0));

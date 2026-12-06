@@ -130,8 +130,11 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
             testCase.verifyEqual(fitted.CanonicalCorrelations, 1, AbsTol=1e-12);
         end
 
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function ccaWithFullRankReproducesTheStandards(testCase)
-            stream = RandStream("mt19937ar", "Seed", 3);
+            stream = RandStream("mt19937ar", "Seed", testSupport.seed(3));
             X = rand(stream, 6, 20);
             source = rand(stream, 6, 20);
             template = patworks.adaptation.CanonicalCorrelationTransfer(NumComponents=5);
@@ -141,6 +144,9 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
             testCase.verifyEqual(fitted.transform(X), source, AbsTol=1e-10);
             testCase.verifyLessThanOrEqual(fitted.CanonicalCorrelations, 1 + 1e-12);
         end
+    end
+
+    methods (Test)
 
         function ccaLimitsCanonicalPairs(testCase)
             d = testCase.Data;

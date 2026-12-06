@@ -12,6 +12,19 @@ All notable changes to **PATworks** are documented in this file.
   with their JSON sidecar, and `.mrspectra` files in `importSpectra`
   (`Method="mrspectra"`).
 
+- Test robustness: `tests/OptionContractTest` generates invalid values for
+  every typed option in `functionSignatures.json` and checks that each entry
+  rejects them with a validation or `patworks:` identifier;
+  `tests/InvarianceTest` checks row-order, offset and scale invariances of
+  PLS, PCR, MLR, PCA and the row normalizers, leak-free group splits and
+  out-of-fold predictions, Pipeline chaining and SpectralData inputs.
+- CI: weekly workflow (`.github/workflows/weekly.yml`) with the optional
+  toolbox profiles and a seed sweep of the `Stochastic` tests
+  (`tools/seedSweep.m`, `testSupport.seed`); `ciValidate` prints
+  per-namespace coverage and fails the base profile below
+  `tools/coverageFloors.json`; known bugs recorded with
+  `assumeFail("Known bug: ...")` are reported without failing the gate.
+
 ### Changed
 - `tests/AxisAndBugFixesTest` CARS case judges signal recovery over ten
   seeds (both wavelengths kept in at least eight). CARS's reweighted

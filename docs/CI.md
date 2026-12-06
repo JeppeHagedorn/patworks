@@ -121,6 +121,52 @@ the `MLM_LICENSE_TOKEN` secret, and without one the MATLAB jobs are skipped.
 Setup uses the maintained MathWorks actions
 ([setup-matlab](https://github.com/matlab-actions/setup-matlab)).
 
+## Weekly robustness run
+
+A second workflow (`.github/workflows/weekly.yml`) runs every Monday at
+03:17 UTC and on request (**Actions > PATworks weekly > Run workflow**):
+
+- the optional-product profiles `statistics`, `pct` and `pct-statistics` on
+  Windows and Ubuntu (R2026b, `Mode="current"`, products required), with the
+  same `ciValidate` call and reports as the push workflow;
+- a **seed sweep**: `tools/seedSweep.m` reruns every test tagged
+  `Stochastic` with `PATWORKS_TEST_SEED_OFFSET` set to 0..19 and fails when a
+  test fails for any offset. Tagged tests build their data stream as
+  `RandStream('mt19937ar','Seed',testSupport.seed(N))`; the offset is 0
+  unless the variable is set, so ordinary runs see the usual numbers. The
+  summary is uploaded as `artifacts/seed-sweep/summary.json`.
+
+```matlab
+addpath('tools')
+report = seedSweep(Offsets=0:4);   % quick local check
+report.Flaky                        % tests that failed for some offset
+```
+
+Tag a new test `Stochastic` (`methods (Test, TestTags = {'Stochastic'})`)
+when its assertions (tolerances, selections, coverage rates) depend on a
+random draw, and seed its data with `testSupport.seed`.
+
+## Coverage floors
+
+After the tests, `ciValidate` prints the line coverage of each `+patworks`
+namespace (files directly in `+patworks` are `(top-level)`) and compares it
+with `tools/coverageFloors.json`. In the base CI profile (`Mode="base-path"`)
+a namespace below its floor fails the gate with `patworks:ci:CoverageFloor`;
+other profiles print the table only (`CoverageFloors="enforce"` or
+`"report"` overrides this). The floors started at the last base run rounded
+down to an integer percent, minus one. Raise a floor when coverage improves.
+
+## Known bugs and generated option checks
+
+`tests/OptionContractTest.m` generates invalid values for every typed
+name-value option in `functionSignatures.json` and checks that each public
+entry rejects them with an argument-validation or `patworks:` identifier.
+Minimal positional inputs, legitimately accepted values and current gaps are
+listed in `tests/fixtures/minimal_calls.json`. A test that records a known
+bug with `assumeFail("Known bug: ...")` is reported under
+`Tests.KnownBugDetails` in `summary.json` and counted as `KnownBugs`; it does
+not fail the gate. Remove the entry once the bug is fixed.
+
 
 ## Historical baselines
 
