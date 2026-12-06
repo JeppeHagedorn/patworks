@@ -135,11 +135,11 @@ classdef AuditModelFixesTest < matlab.unittest.TestCase
             gram = patworks.regression.internal.FoldGram.fromSplits(X, trainRows, testRows, true);
             gram = gram.setResponse(Y);
             heldOut = gram.press([], 3, false, 3);
-            scale = gram.YY.';
+            heldOutSS = gram.YY.';
 
             testCase.assertSize(heldOut, [4 12]);
             testCase.verifyGreaterThanOrEqual(heldOut, 0);
-            testCase.verifyLessThanOrEqual(heldOut, 1e-9*scale);
+            testCase.verifyLessThanOrEqual(heldOut, 1e-9*heldOutSS);
         end
 
         function permutationTestRecomputesCancelledExactFits(testCase)
@@ -238,12 +238,12 @@ classdef AuditModelFixesTest < matlab.unittest.TestCase
             % variance used to enter twice (SD too small by sqrt(rss/(P-K))).
             P = 40;
             K = 3;
-            grid = linspace(0, 1, P);
-            j = 1:P;
-            S = [exp(-((grid - 0.25)/0.12).^2); exp(-((grid - 0.5)/0.15).^2); ...
-                exp(-((grid - 0.75)/0.1).^2)];
-            X = [[0.2 0.5 0.3]*S + 0.02*sin(37*j.^2*0.01 + 1); ...
-                [0.6 0.1 0.3]*S + 0.05*cos(11.3*j)];
+            position = linspace(0, 1, P);
+            channel = 1:P;
+            S = [exp(-((position - 0.25)/0.12).^2); exp(-((position - 0.5)/0.15).^2); ...
+                exp(-((position - 0.75)/0.1).^2)];
+            X = [[0.2 0.5 0.3]*S + 0.02*sin(37*channel.^2*0.01 + 1); ...
+                [0.6 0.1 0.3]*S + 0.05*cos(11.3*channel)];
 
             result = patworks.regression.bayesianCLS(X, S, Constraint="unconstrained", ...
                 NumDraws=4000, NumChains=4, Seed=5, NJobs=1);
@@ -375,13 +375,13 @@ classdef AuditModelFixesTest < matlab.unittest.TestCase
         function linearPaddingKeepsAShiftedLineStraight(testCase)
             % A straight line shifted by a fraction of a variable stays the
             % same line: the padded ends continue it at k - shift.
-            spectrum = 1:9;
+            ramp = 1:9;
 
-            forward = patworks.augmentation.internal.fractionalShiftRow(spectrum, 1.5, "linear", 0);
-            backward = patworks.augmentation.internal.fractionalShiftRow(spectrum, -2.25, "linear", 0);
+            forward = patworks.augmentation.internal.fractionalShiftRow(ramp, 1.5, "linear", 0);
+            backward = patworks.augmentation.internal.fractionalShiftRow(ramp, -2.25, "linear", 0);
 
-            testCase.verifyEqual(forward, spectrum - 1.5, AbsTol=1e-12);
-            testCase.verifyEqual(backward, spectrum + 2.25, AbsTol=1e-12);
+            testCase.verifyEqual(forward, ramp - 1.5, AbsTol=1e-12);
+            testCase.verifyEqual(backward, ramp + 2.25, AbsTol=1e-12);
         end
 
         function readTableReadsDecimalCommaHeaders(testCase)
