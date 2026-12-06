@@ -507,9 +507,9 @@ function bullets = checks(primary, outliers, outlierProblem, roles, calReference
         rangeText = withUnits(low) + " to " + withUnits(high);
         if count > 0
             bullets(end+1) = "- **Flag:** " + count + " test samples have reference values outside " + ...
-                "the calibration rangeText (" + rangeText + "): their predictions are extrapolations.";
+                "the calibration range (" + rangeText + "): their predictions are extrapolations.";
         else
-            bullets(end+1) = "- All test reference values lie inside the calibration rangeText (" + rangeText + ").";
+            bullets(end+1) = "- All test reference values lie inside the calibration range (" + rangeText + ").";
         end
     end
     bullets = reshape(bullets, [], 1);

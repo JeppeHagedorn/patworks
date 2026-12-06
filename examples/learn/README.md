@@ -51,6 +51,7 @@ open exploreDatasets
 | [Coffee SVM tuning](coffeeSVMTuning.m) | Does a tuned SVM beat PLS-DA, and can the tuning itself be trusted? |
 | [Glucose validation design](glucoseValidationDesign.m) | How much does the cross-validation design change the error you report? |
 | [Beer selection under uncertainty](beerSelectionUnderUncertainty.m) | Is the selected region real, or an artefact of this calibration set? |
+| [Tablets: from model to report](tabletsFromModelToReport.m) | How do you document a calibration so that someone else can check it: step table, pipeline diagram, search path, report and its checks? |
 
 Start with the dataset tour and beer preprocessing and calibration; the other
 lessons stand on their own.

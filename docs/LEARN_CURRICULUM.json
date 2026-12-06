@@ -2,7 +2,7 @@
   "SchemaVersion": 1,
   "Created": "2026-11-14",
   "MinimumMATLABRelease": "R2026b",
-  "NewSheetCount": 22,
+  "NewSheetCount": 23,
   "ExistingSheets": [
     "exploreDatasets",
     "glucoseMonitoring",
@@ -287,6 +287,19 @@
       ],
       "Objective": "Judge a VIP selection by its stability across subsets, simultaneous bootstrap bands, a permutation test of the whole procedure and nested validation against the full spectrum.",
       "File": "examples/learn/beerSelectionUnderUncertainty.m"
+    },
+    {
+      "Number": 23,
+      "Name": "tabletsFromModelToReport",
+      "Title": "Document and review a tablet calibration",
+      "Track": "Tablets",
+      "Dataset": "tablets",
+      "PLSDemos": [
+        "dems/plsdemo.m",
+        "dems/crossvaldemo.m"
+      ],
+      "Objective": "Build a tablet API calibration with a small preprocessing search, read it as a step table, a pipeline diagram and a search path, write the one-call calibration report, verify its slope, bias, T2/Q and range checks by hand, and build a one-page summary with the Report builder.",
+      "File": "examples/learn/tabletsFromModelToReport.m"
     }
   ]
 }

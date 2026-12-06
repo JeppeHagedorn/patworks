@@ -54,6 +54,8 @@ section-by-section documents, open the [20 Learn sheets](learn/README.md).
 | `demoResidualMonitoring` | How EWMA and CUSUM respond to a small persistent change in check-material bias |
 | `demoJointSpectralDrift` | A change in the relationship between two bands and its specimen-level permutation distribution |
 | `demoASCADesign` | Material, temperature and interaction effects along the wavelength axis in a balanced experiment |
+| [demoPipelineAnatomy](demoPipelineAnatomy.m) | A fitted SavGol, SNV, range, centring and PLS pipeline as a step table and a diagram with thumbnails; a `screenPLS` search path; a nested recipe drawn under its bracket |
+| [demoCalibrationReport](demoCalibrationReport.m) | `crossValidate`, then `patworks.report.calibration` to one self-contained HTML file, then a two-section `patworks.report.Report` saved as Markdown and JSON, all under `tempdir` |
 
 ```matlab
 addpath('examples')
