@@ -74,7 +74,7 @@ function result = imputedCrossValidate(template, X, y, options)
     end
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
-        X, y, options.Metadata, options.SampleMetadata);
+        X, y, options.Metadata, options.SampleMetadata, template);
     X = patworks.preprocessing.internal.missingMatrix(X);
     imputer = options.Imputer;
     if ~isa(imputer, 'patworks.preprocessing.FittedImputer') || ~isscalar(imputer)

@@ -1,11 +1,15 @@
-function [X, y, metadata, sampleMetadata, source] = splitRowMetadata(X, y, metadata, sampleMetadata)
+function [X, y, metadata, sampleMetadata, source] = splitRowMetadata(X, y, metadata, sampleMetadata, model)
     %splitRowMetadata - Unwrap SpectralData and route per-row metadata to fold slicing
     %   [X,Y,M,SM,SOURCE] = splitRowMetadata(X,Y,M,SM) is called once at the
     %   entry of every cross-validation, search and resampling engine.
     %
     %   - A SpectralData X is unwrapped (patworks.internal.unwrapData): X
-    %     becomes its matrix, Y its responses when Y is empty, and its axis,
-    %     units and SampleIDs are merged under the explicit metadata M.
+    %     becomes its matrix and its axis, units and SampleIDs are merged
+    %     under the explicit metadata M. An empty Y becomes the class labels
+    %     when MODEL (an unfitted template, optional) is a classifier
+    %     (patworks.internal.dataResponses), else D.Y. Without MODEL, the
+    %     class labels are used only when D has a class column and no
+    %     numeric responses.
     %   - Per-row fields of M (SampleIDs, and any column vector with one
     %     entry per row of X) are moved to SM, the sample metadata that the engines slice
     %     to the training and test rows of each fold or resample. A field
@@ -25,6 +29,14 @@ function [X, y, metadata, sampleMetadata, source] = splitRowMetadata(X, y, metad
         y
         metadata (1,1) struct = struct()
         sampleMetadata (1,1) struct = struct()
+        model = []
+    end
+    if isempty(y) && isa(X, 'patworks.SpectralData')
+        if ~isempty(model)
+            y = patworks.internal.dataResponses(model, X, y);
+        elseif X.NumResponses == 0 && X.hasClassLabels()
+            y = X.classLabels();
+        end
     end
     [X, y, metadata, source] = patworks.internal.unwrapData(X, y, metadata);
     if isempty(X) || ~(isnumeric(X) || islogical(X))

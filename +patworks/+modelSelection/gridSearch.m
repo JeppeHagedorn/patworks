@@ -93,9 +93,13 @@ function result = gridSearch(factory, candidates, X, y, options)
     callerState = callerStream.State;
     restoreCaller = onCleanup(@() restoreCallerStream(callerStream, callerState));
 
+    probe = [];
+    if isempty(y) && isa(X, 'patworks.SpectralData')
+        probe = factory(candidates(1));   % classifier labels or responses
+    end
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
-        X, y, options.Metadata, options.SampleMetadata);
+        X, y, options.Metadata, options.SampleMetadata, probe);
     X = patworks.internal.matrix(X);
     if isempty(options.Splits) == isempty(options.FoldIDs)
         error('patworks:modelSelection:AmbiguousSplits', 'Supply exactly one of Splits/FoldIDs.');

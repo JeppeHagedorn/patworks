@@ -197,7 +197,7 @@ classdef AdvancedTransferTest < matlab.unittest.TestCase
             testCase.verifyEqual(fitted.T(variable-half:variable+half, variable), ...
                 model.Coef(:), AbsTol=1e-10);
             testCase.verifyEqual(fitted.Bias(variable), ...
-                model.Intercept(1) - mean(predictors, 1)*model.Coef(:), AbsTol=1e-10);
+                model.YMean(1) - mean(predictors, 1)*model.Coef(:), AbsTol=1e-10);
         end
 
         function doubleWindowBandStorageMatchesDense(testCase)

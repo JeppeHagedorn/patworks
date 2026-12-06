@@ -237,7 +237,7 @@ function out = runSplitTask(b, X, y, cfg)
                 X(trIdx, :), y(trIdx, :), k, cfg.PLSSpec.Scale, ...
                 cfg.PLSSpec.Algorithm, cfg.PLSSpec.DType, false);
             centeredTest = X(teIdx, :) - double(state.XMean);
-            yhat = centeredTest * double(state.Coef.') + double(state.Intercept);
+            yhat = centeredTest * double(state.Coef.') + double(state.YMean);
         else
             innerScope = patworks.internal.serialExecutionScope(1); %#ok<NASGU>
             fitted = cfg.Estimator.fit(X(trIdx, :), y(trIdx, :), Metadata=cfg.Metadata);

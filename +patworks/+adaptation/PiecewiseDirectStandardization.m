@@ -152,8 +152,7 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
                 if background
                     model = template.fit(predictors, response);
                     coefficients = model.Coef(:);
-                    obj.Bias(variable) = model.Intercept(1) - ...
-                        mean(predictors, 1)*coefficients;
+                    obj.Bias(variable) = model.Intercept(1);   % YMean - XMean*Coef.'
                 else
                     coefficients = patworks.adaptation.internal.uncenteredPLS1( ...
                         predictors, response, obj.NumComponents, obj.Scale);

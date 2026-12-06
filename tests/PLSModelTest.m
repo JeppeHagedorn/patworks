@@ -15,10 +15,11 @@ classdef PLSModelTest < matlab.unittest.TestCase
             fitted = template.fit(X,y);
 
             testCase.verifyEqual(fitted.Coef,2,AbsTol=1e-12);
-            testCase.verifyEqual(fitted.Intercept,8,AbsTol=1e-12);
+            testCase.verifyEqual(fitted.Intercept,3,AbsTol=1e-12);   % y = 2x + 3
+            testCase.verifyEqual(fitted.YMean,8,AbsTol=1e-12);
             testCase.verifyEqual(fitted.predict(5),13,AbsTol=1e-12);
             testCase.verifyEqual(fitted.predict(X), ...
-                (X-fitted.XMean)*fitted.Coef.'+fitted.Intercept,AbsTol=1e-12);
+                X*fitted.Coef.'+fitted.Intercept,AbsTol=1e-12);
             testCase.verifyEqual(fitted.XStd,sqrt(5/3),AbsTol=1e-12);
             testCase.verifyEqual(fitted.YStd,2*sqrt(5/3),AbsTol=1e-12);
             testCase.verifyFalse(template.IsFitted);

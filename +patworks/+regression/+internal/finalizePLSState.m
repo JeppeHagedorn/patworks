@@ -22,7 +22,9 @@ function state = finalizePLSState(state, T, W, P, Q, R, coefficients, allCoeffic
     else
         state.Coef = coefficients.';
     end
-    state.Intercept = state.YMean;
+    % True intercept in original units: y = X*Coef.' + Intercept. Prediction
+    % keeps the centred form (X - XMean)*Coef.' + YMean, which is identical.
+    state.Intercept = state.YMean - state.XMean * state.Coef.';
     state.MaxStableComponents = stable;
     state.NumTargets = size(Q, 1);
 end

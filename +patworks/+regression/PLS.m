@@ -22,7 +22,8 @@ classdef PLS < patworks.Transformer
     %
     %   Properties (after fit):
     %       Coef           - q-by-p regression coefficients in original units
-    %       Intercept      - 1-by-q intercept (y = X*Coef.' + Intercept)
+    %       Intercept      - 1-by-q intercept, y = X*Coef.' + Intercept, i.e.
+    %                        YMean - XMean*Coef.' (before 0.18 it held YMean)
     %       XScores        - n-by-A calibration scores
     %       XLoadings, XWeights - p-by-A loadings and weights
     %       YLoadings      - q-by-A response loadings
@@ -77,7 +78,7 @@ classdef PLS < patworks.Transformer
         YLoadings = [] % Response loadings, targets by components
         XRotations = [] % Predictor rotations, features by components
         Coef = [] % Original-unit coefficients, targets by features
-        Intercept = [] % Training response mean used after X centering
+        Intercept = [] % True intercept: y = X*Coef.' + Intercept (YMean - XMean*Coef.')
         XMean = [] % Training predictor means
         YMean = [] % Training response means
         XStd = [] % Training predictor sample deviations or ones

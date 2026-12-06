@@ -97,9 +97,13 @@ function result = crossValidate(template, X, y, options)
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
     end
+    probe = template;
+    if isa(template, 'function_handle') && isempty(y) && isa(X, 'patworks.SpectralData')
+        probe = template();   % only to tell a classifier (labels) from a regressor
+    end
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
-        X, y, options.Metadata, options.SampleMetadata);
+        X, y, options.Metadata, options.SampleMetadata, probe);
     X = patworks.internal.matrix(X);
     result = patworks.modelSelection.internal.runCVFolds(template, X, y, options, []);
 end

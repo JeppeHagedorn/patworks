@@ -14,7 +14,7 @@ fprintf("Calibration %d tablets, test %d tablets, API %.1f-%.1f mg in calibratio
 %%
 %[text] ## 2. A small, honest preprocessing search
 %[text] Three recipes, each with 1 to 8 latent variables (LVs): SNV alone; a first-derivative Savitzky-Golay filter before SNV; and the same with the spectrum cut at 1700 nm, where the tablets become almost opaque and the signal turns to noise (the cut comes before SNV, so the noise does not enter the mean and standard deviation SNV divides by). Every recipe ends with mean centring. `plsPathSearch` fits each recipe inside every training fold and scores the pooled out-of-fold RMSE (RMSECV). `ScoreTolerance=0.1` picks the fewest LVs whose RMSECV is within 0.1 mg of the best: an absolute tolerance in the response units, because a model with fewer LVs is easier to defend.
-%[text] `Metadata=cal.metadata()` hands the wavelength axis to the steps, so `RangeSelector(End=1700)` reads 1700 as nanometres, not as a column index.
+%[text] Passing `cal` itself (not `cal.X, cal.Y`) hands the wavelength axis to the steps in every fold, so `RangeSelector(End=1700)` reads 1700 as nanometres, not as a column index, exactly as in `fit(model, cal)`.
 sg = patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1);
 snv = patworks.preprocessing.SNV();
 cut = patworks.preprocessing.RangeSelector(End=1700);
@@ -23,8 +23,8 @@ recipes = struct('Name', {"SNV", "SG d1 + SNV", "SG d1 + SNV, to 1700 nm"}, ...
     'Steps', {{snv, mc}, {sg, snv, mc}, {sg, cut, snv, mc}});
 factory = @(recipe) patworks.Pipeline(recipe.Steps);
 
-search = patworks.modelSelection.plsPathSearch(factory, recipes, 1:8, cal.X, cal.Y, ...
-    Splits=splits, ScoreTolerance=0.1, Metadata=cal.metadata(), NJobs=1);
+search = patworks.modelSelection.plsPathSearch(factory, recipes, 1:8, cal, ...
+    Splits=splits, ScoreTolerance=0.1, NJobs=1);
 recipeName = recipes(search.BestPreprocessingIndex).Name;
 numLVs = search.BestNumComponents;
 fprintf("Chosen: %s with %d LVs, RMSECV %.3f mg (lowest of all: %.3f mg with %d LVs)\n", ...
@@ -36,8 +36,8 @@ fprintf("Chosen: %s with %d LVs, RMSECV %.3f mg (lowest of all: %.3f mg with %d 
 model = search.BestEstimator;
 template = patworks.Pipeline({factory(recipes(search.BestPreprocessingIndex)), ...
     patworks.regression.PLS(NumComponents=numLVs)});
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, ...
-    Metadata=cal.metadata(), NJobs=1);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits, ...
+    NJobs=1);
 fprintf("RMSECV from crossValidate %.4f mg, from the search %.4f mg\n", cv.PooledScore, search.BestScore);
 %%
 %[text] ## 4. What does the fitted model contain?

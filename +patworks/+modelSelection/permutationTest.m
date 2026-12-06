@@ -88,6 +88,9 @@ function result = permutationTest(workflow, X, y, options)
         % intact) with the shuffled responses as an explicit Y.
         if isempty(y)
             y = X.Y;
+            if isempty(y) && X.hasClassLabels()
+                y = X.classLabels();
+            end
         end
         n = X.NumSamples;
         workSize = numel(X.X);
