@@ -258,7 +258,10 @@ function fast = batchedFoldPaths(candidate, components, X, y, splits, config, ha
         if A < 1
             return
         end
-        [B, b0, info] = gram.solve(J, A, scale);
+        % a fold whose Gram route is estimated to lose more than the
+        % tolerance (eps * cond of the Lanczos tridiagonal) is refitted
+        [B, b0, info] = gram.solve(J, A, scale, ...
+            patworks.regression.internal.fastPLS1Tuning("GramTolerance"));
         if config.FeatureSliceOnly
             fast.SourceKind = "matrix";
             fast.Source = X(:, J);

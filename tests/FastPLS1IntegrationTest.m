@@ -7,6 +7,13 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
     %   RMSECV must agree to 1e-8 relative, coefficients to 1e-6, selected
     %   variables and component counts exactly. See
     %   docs/design/FAST_PLS1_RESAMPLING.md, section 6.
+    %
+    %   The interval searches and CARSSelector take the fold Gram matrices
+    %   (engine B) only when a cost model predicts a clear win, and refit
+    %   folds whose Gram route is estimated to lose digits. Their tests
+    %   therefore force the route (FoldGramAdvantage = 0) and also run it
+    %   without the accuracy guard (GramTolerance = Inf), so that the Gram
+    %   results themselves are compared with the exact path.
 
     properties (TestParameter)
         scale = struct('centred', false, 'autoscaled', true)
@@ -19,6 +26,10 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
             before = patworks.internal.fastPLS1();
             testCase.addTeardown(@() restoreSwitch(before));
             patworks.internal.fastPLS1("on");
+            names = ["FoldLoopThreshold", "FilterGramPenalty", "FoldGramAdvantage", ...
+                "FoldFitOverhead", "GramTolerance"];
+            saved = arrayfun(@(name) patworks.regression.internal.fastPLS1Tuning(name), names);
+            testCase.addTeardown(@() restoreTuning(names, saved));
         end
     end
 
@@ -181,36 +192,229 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
         function intervalSearchesMatchTheExactPath(testCase, scale)
             [X, y] = study("glucose");
             folds = mod((0:size(X, 1) - 1).', 5) + 1;
-            runCall = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=40, Components=1:8, ...
-                FoldIDs=folds, ModelOptions=struct('Scale', scale), NJobs=1);
-            [fast, exact] = bothPaths(runCall);
-            verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
-            testCase.verifyEqual(fast.SelectedIndices, exact.SelectedIndices);
-            testCase.verifyEqual(fast.BestNumComponents, exact.BestNumComponents);
-            prepared = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=60, Components=1:6, ...
-                FoldIDs=folds, PreprocessingFactory=@(~) patworks.preprocessing.SNV(), NJobs=1);
-            [fast, exact] = bothPaths(prepared);
-            verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
-            testCase.verifyEqual(fast.SelectedIndices, exact.SelectedIndices);
+            forced = patworks.regression.internal.fastPLS1Tuning("FoldGramAdvantage", 0); %#ok<NASGU>
+            for tolerance = [1e-12 Inf]
+                guard = patworks.regression.internal.fastPLS1Tuning("GramTolerance", tolerance); %#ok<NASGU>
+                runCall = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=40, Components=1:8, ...
+                    FoldIDs=folds, ModelOptions=struct('Scale', scale), NJobs=1);
+                [fast, exact] = bothPaths(runCall);
+                verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
+                testCase.verifyEqual(fast.SelectedIndices, exact.SelectedIndices);
+                testCase.verifyEqual(fast.BestNumComponents, exact.BestNumComponents);
+                testCase.verifyEqual(fast.Execution.Reason, "batched-pls1");
+                prepared = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=60, Components=1:6, ...
+                    FoldIDs=folds, PreprocessingFactory=@(~) patworks.preprocessing.SNV(), NJobs=1);
+                [fast, exact] = bothPaths(prepared);
+                verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
+                testCase.verifyEqual(fast.SelectedIndices, exact.SelectedIndices);
+                clear guard
+            end
         end
 
         function multiIntervalSearchMatchesTheExactPath(testCase)
             [X, y] = study("beer");
             folds = mod((0:size(X, 1) - 1).', 5) + 1;
-            runCall = @() patworks.modelSelection.multiIntervalPLSSearch(X, y, Width=93, ...
-                Components=1:5, FoldIDs=folds, Strategy="forward", MaxIntervals=3, NJobs=1);
-            [fast, exact] = bothPaths(runCall);
-            testCase.verifyEqual(fast.SelectedIndices, exact.SelectedIndices);
-            verifyRelative(testCase, fast.BestScore, exact.BestScore, 1e-8);
+            forced = patworks.regression.internal.fastPLS1Tuning("FoldGramAdvantage", 0); %#ok<NASGU>
+            for tolerance = [1e-12 Inf]
+                guard = patworks.regression.internal.fastPLS1Tuning("GramTolerance", tolerance); %#ok<NASGU>
+                runCall = @() patworks.modelSelection.multiIntervalPLSSearch(X, y, Width=93, ...
+                    Components=1:5, FoldIDs=folds, Strategy="forward", MaxIntervals=3, NJobs=1);
+                [fast, exact] = bothPaths(runCall);
+                testCase.verifyEqual(fast.SelectedIndices, exact.SelectedIndices);
+                verifyRelative(testCase, fast.BestScore, exact.BestScore, 1e-8);
+                clear guard
+            end
         end
 
         function carsMatchesTheExactPath(testCase)
             [X, y] = study("tablets");
             selector = patworks.featureSelection.CARSSelector(NumIterations=20, NumComponents=8);
-            [fast, exact] = bothPaths(@() fit(selector, X, y));
-            verifyRelative(testCase, fast.Path.RMSECV, exact.Path.RMSECV, 1e-8);
-            testCase.verifyEqual(fast.BestIteration, exact.BestIteration);
-            testCase.verifyEqual(fast.SupportMask, exact.SupportMask);
+            forced = patworks.regression.internal.fastPLS1Tuning("FoldGramAdvantage", 0); %#ok<NASGU>
+            for tolerance = [1e-12 Inf]
+                guard = patworks.regression.internal.fastPLS1Tuning("GramTolerance", tolerance); %#ok<NASGU>
+                [fast, exact] = bothPaths(@() fit(selector, X, y));
+                verifyRelative(testCase, fast.Path.RMSECV, exact.Path.RMSECV, 1e-8);
+                testCase.verifyEqual(fast.BestIteration, exact.BestIteration);
+                testCase.verifyEqual(fast.SupportMask, exact.SupportMask);
+                clear guard
+            end
+        end
+
+        function engineBIsGatedByTheCostModel(testCase)
+            % Default: ten wide windows of 926 variables on 40 rows do not
+            % earn back the fold Gram matrices, and a fold fit is cheaper
+            % than its overhead: the exact per-fold fits run, as with the
+            % engines off.
+            [X, y] = study("beer");
+            folds = mod((0:size(X, 1) - 1).', 5) + 1;
+            runCall = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=93, Components=1:5, ...
+                FoldIDs=folds, NJobs=1);
+            [gated, exact] = bothPaths(runCall);
+            testCase.verifyNotEqual(gated.Execution.Reason, "batched-pls1");
+            testCase.verifyEqual(gated.Results.SelectionScore, exact.Results.SelectionScore);
+            testCase.verifyEqual(gated.SelectedIndices, exact.SelectedIndices);
+            selector = patworks.featureSelection.CARSSelector(NumIterations=12, NumComponents=4);
+            [gated, exactCars] = bothPaths(@() fit(selector, X, y));
+            testCase.verifyEqual(gated.Path.RMSECV, exactCars.Path.RMSECV);
+            % forced: the Gram route, within the usual tolerance
+            forced = patworks.regression.internal.fastPLS1Tuning("FoldGramAdvantage", 0);
+            viaGram = runCall();
+            clear forced
+            testCase.verifyEqual(viaGram.Execution.Reason, "batched-pls1");
+            verifyRelative(testCase, viaGram.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
+            % no Gram matrices, but fold fits costed above their overhead:
+            % the folds of each window are batched without a Gram matrix
+            cheap = patworks.regression.internal.fastPLS1Tuning("FoldFitOverhead", 0);
+            viaRows = runCall();
+            clear cheap
+            testCase.verifyEqual(viaRows.Execution.Reason, "batched-pls1");
+            verifyRelative(testCase, viaRows.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
+            testCase.verifyEqual(viaRows.SelectedIndices, exact.SelectedIndices);
+        end
+
+        function filterGridIntervalSearchWithAndWithoutTheGramTransform(testCase)
+            % A Savitzky-Golay grid: the fold Gram matrices of the linear
+            % filter settings come from D'*G*D (forced on) or from the
+            % filtered rows (forced off); both must match the exact path.
+            [X, y] = study("corn");
+            X = X(:, 1:2:end);
+            folds = mod((0:size(X, 1) - 1).', 5) + 1;
+            grid = struct('Window', {0, 5, 11, 7}, 'Derivative', {0, 0, 0, 1});
+            runCall = @() patworks.modelSelection.intervalPLSSearch(X, y, Width=50, Components=1:4, ...
+                FoldIDs=folds, PreprocessingFactory=@filterRecipe, PreprocessingCandidates=grid, NJobs=1);
+            multiCall = @() patworks.modelSelection.multiIntervalPLSSearch(X, y, Width=70, ...
+                Components=1:3, FoldIDs=folds, MaxIntervals=2, PreprocessingFactory=@filterRecipe, ...
+                PreprocessingCandidates=grid(1:2), NJobs=1);
+            forced = patworks.regression.internal.fastPLS1Tuning("FoldGramAdvantage", 0); %#ok<NASGU>
+            guard = patworks.regression.internal.fastPLS1Tuning("GramTolerance", Inf); %#ok<NASGU>
+            transform = patworks.regression.internal.fastPLS1Tuning("FilterGramPenalty", 0);
+            withTransform = runCall();
+            multiWith = multiCall();
+            clear transform
+            transform = patworks.regression.internal.fastPLS1Tuning("FilterGramPenalty", Inf);
+            withoutTransform = runCall();
+            multiWithout = multiCall();
+            clear transform
+            scope = patworks.internal.fastPLS1("off");
+            exact = runCall();
+            multiExact = multiCall();
+            clear scope
+            for result = {withTransform, withoutTransform}
+                testCase.verifyEqual(result{1}.Execution.Reason, "batched-pls1");
+                testCase.verifyEqual(result{1}.SelectedIndices, exact.SelectedIndices);
+                testCase.verifyEqual(result{1}.BestNumComponents, exact.BestNumComponents);
+                testCase.verifyEqual(result{1}.BestPreprocessingIndex, exact.BestPreprocessingIndex);
+                verifyRelative(testCase, result{1}.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
+            end
+            for result = {multiWith, multiWithout}
+                testCase.verifyEqual(result{1}.SelectedIndices, multiExact.SelectedIndices);
+                verifyRelative(testCase, result{1}.BestScore, multiExact.BestScore, 1e-8);
+            end
+        end
+
+        function physicalIntervalsReuseTheDowndatedMatrices(testCase)
+            % Axis-range windows have per-fold schema stages but no filter:
+            % their fold Gram matrices are the downdated ones (identity
+            % transform, checked against the cached rows).
+            [X, y] = study("beer");
+            folds = mod((0:size(X, 1) - 1).', 5) + 1;
+            axisInfo = struct('XAxis', 1:size(X, 2), 'XAxisUnits', "channel");
+            runCall = @() patworks.modelSelection.intervalPLSSearch(X, y, ...
+                PhysicalIntervals=[50 250; 300 500; 520 700; 720 900], Components=1:4, ...
+                FoldIDs=folds, Metadata=axisInfo, NJobs=1);
+            forced = patworks.regression.internal.fastPLS1Tuning("FoldGramAdvantage", 0); %#ok<NASGU>
+            guard = patworks.regression.internal.fastPLS1Tuning("GramTolerance", Inf); %#ok<NASGU>
+            [fast, exact] = bothPaths(runCall);
+            testCase.verifyEqual(fast.Execution.Reason, "batched-pls1");
+            testCase.verifyEqual(fast.SelectedIndices, exact.SelectedIndices);
+            testCase.verifyEqual(fast.BestNumComponents, exact.BestNumComponents);
+            verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
+        end
+
+        function selectionStabilityMatchesTheExactPath(testCase, scale)
+            [X, y] = study("corn");
+            for method = ["vip", "sr", "coefficient"]
+                selector = patworks.modelSelection.plsSelectionWorkflow(Method=method, ...
+                    NumComponents=4, Scale=scale, TopK=40);
+                runCall = @() patworks.modelSelection.selectionStability(selector, X, y, ...
+                    NumResamples=20, Seed=5, NJobs=1);
+                [fast, exact] = bothPaths(runCall);
+                testCase.verifyEqual(fast.TrainIndices, exact.TrainIndices);
+                testCase.verifyEqual(fast.Supports, exact.Supports);
+                testCase.verifyEqual(fast.SelectionFrequency, exact.SelectionFrequency);
+                testCase.verifyEqual(fast.ChanceAdjustedStability, exact.ChanceAdjustedStability);
+                testCase.verifyEqual(fast.SelectedCounts, repmat(40, 20, 1));
+                testCase.verifyEqual(fast.Execution.Reason, "batched-pls1");
+                testCase.verifyNotEqual(exact.Execution.Reason, "batched-pls1");
+            end
+        end
+
+        function selectionStabilityGroupsThresholdAndSuppliedSubsamples(testCase)
+            [X, y] = study("glucose");
+            groups = ceil((1:size(X, 1)).' / 3);
+            selector = patworks.modelSelection.plsSelectionWorkflow(NumComponents=5);   % VIP > 1
+            runCall = @() patworks.modelSelection.selectionStability(selector, X, y, ...
+                NumResamples=15, SampleFraction=0.6, Groups=groups, NJobs=1);
+            [fast, exact] = bothPaths(runCall);
+            testCase.verifyEqual(fast.TrainIndices, exact.TrainIndices);
+            testCase.verifyEqual(fast.Supports, exact.Supports);
+            testCase.verifyEqual(fast.Execution.Reason, "batched-pls1");
+            % wide data, leave-one-out subsamples supplied by the caller
+            [X, y] = study("beer");
+            rows = arrayfun(@(k) setdiff((1:40).', k), 1:12, UniformOutput=false);
+            for method = ["sr", "coefficient"]
+                selector = patworks.modelSelection.plsSelectionWorkflow(Method=method, ...
+                    NumComponents=3, TopK=25);
+                runCall = @() patworks.modelSelection.selectionStability(selector, X, y, ...
+                    Resamples=rows, NJobs=1);
+                [fast, exact] = bothPaths(runCall);
+                testCase.verifyEqual(fast.Supports, exact.Supports);
+                testCase.verifyEqual(fast.StableIndices, exact.StableIndices);
+            end
+        end
+
+        function selectionStabilityKeepsOtherSelectorsAndFallsBack(testCase)
+            [X, y] = study("beer");
+            selector = patworks.modelSelection.plsSelectionWorkflow(NumComponents=3, TopK=30);
+            direct = patworks.modelSelection.selectionStability(selector, X, y, NumResamples=8, NJobs=1);
+            testCase.verifyEqual(direct.Execution.Reason, "batched-pls1");
+            % wrapped in another function: an ordinary selector
+            wrapped = @(X, y, context) selector(X, y, context);
+            ordinary = patworks.modelSelection.selectionStability(wrapped, X, y, NumResamples=8, NJobs=1);
+            testCase.verifyNotEqual(ordinary.Execution.Reason, "batched-pls1");
+            testCase.verifyEqual(ordinary.Supports, direct.Supports);
+            % two responses: outside the batched engine
+            both = patworks.modelSelection.selectionStability(selector, X, [y, y.^2], ...
+                NumResamples=4, NJobs=1);
+            testCase.verifyNotEqual(both.Execution.Reason, "batched-pls1");
+            testCase.verifyEqual(both.SuccessfulResamples, 4);
+            % a variable without variance: VIP stays batched, the selectivity
+            % ratio hands every subsample to the exact selector
+            X(:, 5) = 1;
+            for method = ["vip", "sr"]
+                constant = patworks.modelSelection.plsSelectionWorkflow(Method=method, ...
+                    NumComponents=3, TopK=20);
+                [fast, exact] = bothPaths(@() patworks.modelSelection.selectionStability( ...
+                    constant, X, y, NumResamples=6, NJobs=1));
+                testCase.verifyEqual(fast.Supports, exact.Supports);
+                testCase.verifyFalse(any(fast.Supports(:, 5)));
+                testCase.verifyEqual(fast.Execution.Reason, "batched-pls1");
+            end
+        end
+
+        function selectionStabilityErrorsAsTheExactPath(testCase)
+            [X, y] = study("beer");
+            X = X(:, 1:30:end);                           % 31 variables
+            tooMany = patworks.modelSelection.plsSelectionWorkflow(NumComponents=2, TopK=40);
+            for state = ["on", "off"]
+                scope = patworks.internal.fastPLS1(state); %#ok<NASGU>
+                testCase.verifyError(@() patworks.modelSelection.selectionStability(tooMany, X, y, ...
+                    NumResamples=4, NJobs=1), 'patworks:featureSelection:InvalidTopK');
+                testCase.verifyError(@() patworks.modelSelection.selectionStability(tooMany, X, y, ...
+                    NumResamples=4, ErrorAction="record", NJobs=1), ...
+                    'patworks:modelSelection:StabilityNoSuccess');
+                clear scope
+            end
         end
 
         function permutationWorkflowGivesTheSamePValues(testCase, scale)
@@ -322,4 +526,20 @@ end
 function restoreSwitch(state)
     % Restore the batched-engine switch (called as a statement: no scope).
     patworks.internal.fastPLS1(state);
+end
+
+function restoreTuning(names, saved)
+    for index = 1:numel(names)
+        patworks.regression.internal.fastPLS1Tuning(names(index), saved(index));
+    end
+end
+
+function step = filterRecipe(settings)
+    % Savitzky-Golay smoothing or derivative; Window 0 means no filter.
+    if settings.Window == 0
+        step = [];
+    else
+        step = patworks.preprocessing.SavGol(Window=settings.Window, PolyOrder=2, ...
+            Derivative=settings.Derivative);
+    end
 end

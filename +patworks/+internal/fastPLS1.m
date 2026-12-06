@@ -3,8 +3,10 @@ function value = fastPLS1(state)
     %   TF = patworks.internal.fastPLS1() is true when the batched PLS1
     %   engines (docs/PERFORMANCE.md, "Batched PLS1 resampling") may replace
     %   repeated PLS fits in MCUVESelector, mccvOutlierMap, bootstrapPLS,
-    %   the PLS path searches, CARSSelector and permutationTest. They are on
-    %   by default and change results only by round-off.
+    %   the PLS path searches, CARSSelector, permutationTest and
+    %   selectionStability. They are on by default and change results only
+    %   at the level of round-off (docs/PERFORMANCE.md gives the measured
+    %   agreement per engine).
     %
     %   CLEANUP = patworks.internal.fastPLS1("off") switches them off until
     %   CLEANUP is cleared or goes out of scope (the previous setting is then

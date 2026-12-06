@@ -25,8 +25,33 @@ classdef FoldGram
     %   and INFO.Doubtful (M-by-F) are lanczosPLS1's: refit doubtful
     %   problems exactly. Design: docs/design/FAST_PLS1_RESAMPLING.md, 3.
     %
+    %   Accuracy. The Gram matrices are formed explicitly, so a fold's
+    %   solution carries a relative error of about eps * cond(T), T being
+    %   the Lanczos tridiagonal matrix (cond(T) = largest over smallest
+    %   score norm, lanczosPLS1's INFO.Loss): 1e-9 is typical for ten
+    %   components on a narrow window of collinear spectral variables.
+    %   solve(G, J, A, SCALE, TOLERANCE) and press(G, J, A, SCALE, COMPS,
+    %   TOLERANCE) also set INFO.Doubtful where eps * cond(T) exceeds
+    %   TOLERANCE (default Inf: only the rank and stability guards).
+    %
     %   Memory is about (1 + HELDOUT) * F * p^2 doubles; check it first with
     %   FoldGram.bytes(p, F, HELDOUT).
+    %
+    %   The folds are solved in one batched Lanczos run (pagemtimes over the
+    %   folds), or one fold after another with plain matrix products when
+    %   numel(J) * M exceeds fastPLS1Tuning("FoldLoopThreshold") (default
+    %   Inf: always batched; the two paths agree to round-off).
+    %
+    %   [GF, CHECK] = applyLinearFilter(G, D) returns the fold Gram matrices
+    %   of the linearly filtered data X*D (D p-by-q, e.g. a Savitzky-Golay
+    %   filter as a banded sparse matrix, linearFilterMatrix) without
+    %   touching the rows again: D'*Gt*D, D'*St and mean*D per fold.
+    %   [GF, CHECK] = applyLinearFilter(G, D, TRAINX, TRAINY, TOLERANCE)
+    %   takes the cheap O(n*q) terms (means, SDs, X'y) from the filtered
+    %   training rows of every fold and measures how well D'*Gt*D reproduces
+    %   their Gram matrix (CHECK.Error; CHECK.Accepted is false, and GF
+    %   empty, above TOLERANCE): a derivative filter removes most of the
+    %   variance in Gt, so the transform can lose digits by cancellation.
 
     properties (SetAccess = private)
         NumFolds = 0
@@ -199,22 +224,140 @@ classdef FoldGram
             end
         end
 
-        function [B, b0, info] = solve(obj, J, A, scale)
-            %solve - Coefficients and intercepts of every fold and response
-            [B, b0, info] = obj.core(J, A, scale, [], false);
+        function [obj, check] = applyLinearFilter(obj, D, trainX, trainY, tolerance)
+            %applyLinearFilter - Fold Gram matrices of the linearly filtered data X*D
+            %   A linear row-wise filter maps the spectra to X*D with a fixed
+            %   p-by-q matrix D, so the training Gram matrix of the filtered
+            %   fold is D'*Gt*D, its X'y is D'*St and its mean is mean*D. D
+            %   is used as given: sparse (banded filters, O(p*nnz(D)) per
+            %   fold) or full (two BLAS-3 products, O(p^3)).
+            %
+            %   With the filtered training rows TRAINX (cell, one matrix per
+            %   fold) and responses TRAINY, the means, SDs and X'y come from
+            %   those rows exactly as in fromFolds (they cost O(n*q)), and
+            %   CHECK.Error is the largest of
+            %       - the relative difference between each diagonal entry of
+            %         D'*Gt*D and that column's sum of squares in TRAINX, and
+            %       - the relative difference of (D'*Gt*D)*v from Zt'*(Zt*v)
+            %         for v = X'y and v = Zt'*Zt*X'y (the first Krylov steps).
+            %   The first fold whose error exceeds TOLERANCE stops the
+            %   transform: CHECK.Accepted is false and OBJ is returned empty,
+            %   so the caller accumulates the Gram matrices directly.
+            F = obj.NumFolds;
+            q = size(D, 2);
+            fromRows = nargin >= 4;
+            if nargin < 5
+                tolerance = Inf;
+            end
+            check = struct('Accepted', true, 'Error', 0, 'Fold', 0);
+            identity = size(D, 1) == q && isequal(D, speye(q));
+            Dt = D.';
+            M = size(obj.St, 2);
+            if fromRows
+                M = size(trainY{1}, 2);
+            end
+            Gt = zeros(q, q, F);
+            St = zeros(q, M, F);
+            XMean = zeros(q, F);
+            XStd = ones(q, F);
+            YMean = obj.YMean;
+            YStd = obj.YStd;
+            if fromRows
+                YMean = zeros(M, F);
+                YStd = zeros(M, F);
+            end
+            for f = 1:F
+                G = obj.Gt(:, :, f);
+                if ~identity
+                    % D'*G*D as Dt*(Dt*G).' (G is symmetric), symmetrised
+                    product = Dt * G;
+                    G = full(Dt * product.');
+                    G = (G + G.') / 2;
+                end
+                Gt(:, :, f) = G;
+                if fromRows
+                    Xt = double(trainX{f});
+                    yt = double(trainY{f});
+                    xm = mean(Xt, 1);
+                    ym = mean(yt, 1);
+                    Zt = Xt - xm;
+                    S = Zt.' * (yt - ym);
+                    XMean(:, f) = xm.';
+                    [XStd(:, f), flat] = trainingSD(Xt);
+                    YMean(:, f) = ym.';
+                    YStd(:, f) = trainingSD(yt);
+                    St(:, :, f) = S;
+                    check.Error = max(check.Error, transformError(G, Zt, S, flat));
+                    if ~(check.Error <= tolerance)
+                        check.Accepted = false;
+                        check.Fold = f;
+                        obj = [];
+                        return
+                    end
+                else
+                    if ~isempty(obj.St)
+                        St(:, :, f) = Dt * obj.St(:, :, f);
+                    end
+                    XMean(:, f) = Dt * obj.XMean(:, f);
+                    if obj.TrainCount(f) >= 2
+                        sd = sqrt(max(diag(G), 0) / (obj.TrainCount(f) - 1));
+                        sd(sd <= eps) = 1;
+                        XStd(:, f) = sd;
+                    end
+                end
+            end
+            if obj.HeldOut
+                Gh = zeros(q, q, F);
+                Sh = zeros(q, size(obj.Sh, 2), F);
+                for f = 1:F
+                    product = Dt * obj.Gh(:, :, f);
+                    G = full(Dt * product.');
+                    Gh(:, :, f) = (G + G.') / 2;
+                    if ~isempty(obj.Sh)
+                        Sh(:, :, f) = Dt * obj.Sh(:, :, f);
+                    end
+                end
+                obj.Gh = Gh;
+                obj.Sh = Sh;
+            end
+            obj.Gt = Gt;
+            obj.St = St;
+            obj.XMean = XMean;
+            obj.XStd = XStd;
+            obj.YMean = YMean;
+            obj.YStd = YStd;
+            obj.NumFeatures = q;
+            % the row data belong to the unfiltered matrix: setResponse no
+            % longer applies to the result
+            obj.Z = [];
+            obj.GlobalMean = [];
+            obj.TrainRows = {};
+            obj.TestRows = {};
+            obj.TrainMeanZ = [];
         end
 
-        function [value, info] = press(obj, J, A, scale, comps)
+        function [B, b0, info] = solve(obj, J, A, scale, tolerance)
+            %solve - Coefficients and intercepts of every fold and response
+            if nargin < 5
+                tolerance = Inf;
+            end
+            [B, b0, info] = obj.core(J, A, scale, [], false, tolerance);
+        end
+
+        function [value, info] = press(obj, J, A, scale, comps, tolerance)
             %press - Held-out sum of squared errors per fold, response and component
             if nargin < 5 || isempty(comps)
                 comps = 1:A;
             end
-            [~, ~, info, value] = obj.core(J, A, scale, comps, true);
+            if nargin < 6
+                tolerance = Inf;
+            end
+            [~, ~, info, value] = obj.core(J, A, scale, comps, true, tolerance);
         end
     end
 
     methods (Access = private)
-        function [B, b0, info, pressOut] = core(obj, J, A, scale, comps, wantPress)
+        function [B, b0, info, pressOut] = core(obj, J, A, scale, comps, wantPress, tolerance)
             F = obj.NumFolds;
             M = size(obj.St, 2);
             if isempty(J)
@@ -241,29 +384,60 @@ classdef FoldGram
             end
             stable = zeros(M, F);
             doubtful = false(M, F);
+            % One batched Lanczos run over all folds (pagemtimes), or one
+            % fold after another with plain (threaded BLAS) products when
+            % numel(J) * M is large. The threshold is a tuning constant: Inf
+            % (always batch) until MATLAB timings are in; the two paths
+            % differ only in how the same products are evaluated.
+            looped = k * M > patworks.regression.internal.fastPLS1Tuning("FoldLoopThreshold");
             % bound the Lanczos basis (k-by-chunk*F-by-A+1 doubles) to about 64 MB
             chunk = max(1, floor(64e6 / (8 * max(k, 1) * F * (A + 1))));
             for first = 1:chunk:M
                 ms = first:min(first + chunk - 1, M);
                 mc = numel(ms);
                 St3 = obj.St(J, ms, :) .* cs;              % k-by-mc-by-F
-                S = reshape(St3, k, mc * F);
-                sy = 1;
-                if scale
-                    sy = reshape(obj.YStd(ms, :), 1, mc * F);
+                if looped
+                    Bs = zeros(k, mc, F, A);
+                    for f = 1:F
+                        Gf = GtJ(:, :, f);
+                        sy = 1;
+                        if scale
+                            sy = reshape(obj.YStd(ms, f), 1, mc);
+                        end
+                        [Bf, lz] = patworks.regression.internal.lanczosPLS1( ...
+                            @(V) Gf * V, St3(:, :, f), A, sy, false);
+                        stable(ms, f) = lz.Stable(:);
+                        doubtful(ms, f) = lz.Doubtful(:) | eps * lz.Loss(:) > tolerance;
+                        Bs(:, :, f, :) = reshape(Bf, k, mc, 1, A);
+                    end
+                    Bs = Bs .* cs;                         % coefficients in X units
+                else
+                    S = reshape(St3, k, mc * F);
+                    sy = 1;
+                    if scale
+                        sy = reshape(obj.YStd(ms, :), 1, mc * F);
+                    end
+                    matvec = @(V) reshape(pagemtimes(GtJ, reshape(V, k, mc, F)), k, mc * F);
+                    [Bs, lz] = patworks.regression.internal.lanczosPLS1(matvec, S, A, sy, false);
+                    stable(ms, :) = reshape(lz.Stable, mc, F);
+                    doubtful(ms, :) = reshape(lz.Doubtful | eps * lz.Loss > tolerance, mc, F);
+                    Bs = reshape(Bs, k, mc, F, A) .* cs;   % coefficients in X units
                 end
-                matvec = @(V) reshape(pagemtimes(GtJ, reshape(V, k, mc, F)), k, mc * F);
-                [Bs, lz] = patworks.regression.internal.lanczosPLS1(matvec, S, A, sy, false);
-                stable(ms, :) = reshape(lz.Stable, mc, F);
-                doubtful(ms, :) = reshape(lz.Doubtful, mc, F);
-                Bs = reshape(Bs, k, mc, F, A) .* cs;       % coefficients in X units
                 if wantPress
                     Sh3 = obj.Sh(J, ms, :);
                     yy = reshape(obj.YY(ms, :), mc, F);
                     for index = 1:nc
                         b = Bs(:, :, :, comps(index));
                         lin = reshape(sum(Sh3 .* b, 1), mc, F);
-                        quadratic = reshape(sum(b .* pagemtimes(GhJ, b), 1), mc, F);
+                        if looped
+                            quadratic = zeros(mc, F);
+                            for f = 1:F
+                                bf = b(:, :, f);
+                                quadratic(:, f) = sum(bf .* (GhJ(:, :, f) * bf), 1).';
+                            end
+                        else
+                            quadratic = reshape(sum(b .* pagemtimes(GhJ, b), 1), mc, F);
+                        end
                         % The three terms cancel to +/- eps*yy on an exact
                         % fit: a sum of squares is never negative.
                         pressOut(:, ms, index) = max(yy - 2 * lin + quadratic, 0).';
@@ -280,12 +454,46 @@ classdef FoldGram
     end
 end
 
-function sd = trainingSD(X)
-    % std(X, 0, 1) with SDs <= eps set to 1, as preparePLSBlocks
+function value = transformError(G, Zt, S, flat)
+    % How well the transformed Gram matrix G reproduces Zt'*Zt of the
+    % filtered, centred training rows Zt: the per-column relative error of
+    % the diagonal and the relative error of the products with S = Zt'*y
+    % and with Zt'*(Zt*S), the directions PLS1 starts from. A column
+    % without variance (FLAT: SD <= eps, which autoscaling leaves alone,
+    % e.g. the end columns of a mirrored first derivative) holds round-off
+    % only and is compared with the largest sum of squares instead of its
+    % own. No variance at all gives Inf, so the caller rejects the
+    % transform.
+    ss = sum(Zt.^2, 1).';
+    largest = max(ss);
+    if ~(largest > 0)
+        value = Inf;
+        return
+    end
+    reference = ss;
+    reference(flat | ss == 0) = largest;
+    value = max(abs(diag(G) - ss) ./ reference);
+    direction = S;
+    for sweep = 1:2
+        expected = Zt.' * (Zt * direction);
+        magnitude = norm(expected, 'fro');
+        if ~(magnitude > 0)
+            return   % X'y = 0: nothing for PLS1 to start from
+        end
+        value = max(value, norm(G * direction - expected, 'fro') / magnitude);
+        direction = expected / magnitude;
+    end
+end
+
+function [sd, flat] = trainingSD(X)
+    % std(X, 0, 1) with SDs <= eps set to 1, as preparePLSBlocks; FLAT marks
+    % those columns
     if size(X, 1) < 2
         sd = ones(size(X, 2), 1);
+        flat = true(size(X, 2), 1);
         return
     end
     sd = std(X, 0, 1).';
-    sd(sd <= eps) = 1;
+    flat = sd <= eps;
+    sd(flat) = 1;
 end

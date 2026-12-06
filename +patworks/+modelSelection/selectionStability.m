@@ -51,6 +51,10 @@ function result = selectionStability(selector, X, y, options)
     %   Notes:
     %       Subsampling is without replacement, so frequencies are not p-values.
     %       ErrorAction defaults to "error" here (the searches default to "record").
+    %       A SELECTOR made by plsSelectionWorkflow (VIP, selectivity ratio or
+    %       coefficient selection with a plain PLS) is evaluated for all
+    %       subsamples in one batched PLS1 run (serial; the same subsamples
+    %       and selections; docs/PERFORMANCE.md).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -60,8 +64,8 @@ function result = selectionStability(selector, X, y, options)
     %           NumResamples=30, Metadata=cal.metadata(), NJobs=1);
     %       patworks.plot.stability(result, cal);
     %
-    %   See also intervalPLSSearch, nestedValidate, patworks.plot.stability,
-    %       patworks.featureSelection.VIPSelector
+    %   See also plsSelectionWorkflow, intervalPLSSearch, nestedValidate,
+    %       patworks.plot.stability, patworks.featureSelection.VIPSelector
 
     arguments
         selector (1,1) {mustBeA(selector, 'function_handle')}
@@ -114,15 +118,27 @@ function result = selectionStability(selector, X, y, options)
     originalState = originalStream.State;
     cleanup = onCleanup(@() restoreStream(originalStream, originalState));
 
-    execution = patworks.internal.parallelPlan(b, NJobs=options.NJobs, ...
-        WorkEstimate=double(b) * double(numel(X)), TaskName="selection-resamples");
-    shared = patworks.internal.poolConstant( ...
-        struct('X', X, 'Y', {y}, 'Resamples', {resamples}, 'Options', options, ...
-        'SampleNames', {sampleNames}, 'Groups', groups, 'Weights', weights), execution);
-    records = patworks.internal.executeTasks(@(index) evaluateResample( ...
-        index, selector, shared.Value.X, shared.Value.Y, shared.Value.Resamples, ...
-        shared.Value.Options, shared.Value.SampleNames, shared.Value.Groups, ...
-        shared.Value.Weights, p), execution);
+    batched = batchedSelectionPlan(selector, X, y);
+    if batched.Eligible
+        % plsSelectionWorkflow: every subsample from one batched PLS1 solve
+        % (engine A), on the client; the subsamples are the ones drawn above.
+        execution = patworks.internal.parallelPlan(b, NJobs=1, ...
+            WorkEstimate=double(b) * double(numel(X)), TaskName="selection-resamples");
+        execution.NJobsRequested = options.NJobs;
+        execution.Reason = "batched-pls1";
+        records = batchedSelectionRecords(batched.Spec, selector, X, y, resamples, ...
+            options, sampleNames, groups, weights, p);
+    else
+        execution = patworks.internal.parallelPlan(b, NJobs=options.NJobs, ...
+            WorkEstimate=double(b) * double(numel(X)), TaskName="selection-resamples");
+        shared = patworks.internal.poolConstant( ...
+            struct('X', X, 'Y', {y}, 'Resamples', {resamples}, 'Options', options, ...
+            'SampleNames', {sampleNames}, 'Groups', groups, 'Weights', weights), execution);
+        records = patworks.internal.executeTasks(@(index) evaluateResample( ...
+            index, selector, shared.Value.X, shared.Value.Y, shared.Value.Resamples, ...
+            shared.Value.Options, shared.Value.SampleNames, shared.Value.Groups, ...
+            shared.Value.Weights, p), execution);
+    end
 
     supports = false(b, p);
     valid = false(b, 1);
@@ -281,6 +297,66 @@ function record = evaluateResample( ...
             'Message', string(problem.message));
     end
     clear cleanup
+end
+
+function plan = batchedSelectionPlan(selector, X, y)
+    % Recognise a plsSelectionWorkflow called directly and check the guards
+    % of the batched PLS1 engine (docs/PERFORMANCE.md); anything else keeps
+    % the selector calls.
+    plan = struct('Eligible', false, 'Spec', []);
+    info = functions(selector);
+    if ~strcmp(info.type, 'anonymous') || ...
+            ~contains(info.function, 'evaluatePLSSelectionWorkflow') || ...
+            ~isfield(info, 'workspace') || isempty(info.workspace) || ...
+            ~isfield(info.workspace{1}, 'spec')
+        return
+    end
+    spec = info.workspace{1}.spec;
+    if ~isstruct(spec) || ~isscalar(spec) || ~isfield(spec, 'Kind') || ...
+            spec.Kind ~= "patworks.modelSelection.plsSelectionWorkflow"
+        return
+    end
+    pls = patworks.regression.PLS(NumComponents=spec.NumComponents, Scale=spec.Scale);
+    batchPlan = patworks.regression.internal.fastPLS1Template(pls, X, y);
+    plan.Eligible = batchPlan.Eligible;
+    plan.Spec = spec;
+end
+
+function records = batchedSelectionRecords(spec, selector, X, y, resamples, ...
+        options, sampleNames, groups, weights, p)
+    % Variable scores of every subsample from the batched engine, then the
+    % selector's own cut-off (scoreSupportMask). A subsample the engine
+    % cannot vouch for (rank, stability limit, a variable without variance)
+    % is evaluated by calling the selector, exactly as without the engine,
+    % so its errors and warnings are the usual ones, in subsample order.
+    b = numel(resamples);
+    [scores, usable] = patworks.modelSelection.internal.batchedPLSSelection( ...
+        spec, X, y, resamples);
+    records = cell(b, 1);
+    for index = 1:b
+        if ~usable(index)
+            records{index} = evaluateResample(index, selector, X, y, resamples, ...
+                options, sampleNames, groups, weights, p);
+            continue
+        end
+        record = struct( ...
+            'Support', false(1, p), ...
+            'Valid', false, ...
+            'Failure', struct('Identifier', "", 'Message', ""));
+        try
+            record.Support = patworks.featureSelection.internal.scoreSupportMask( ...
+                scores(index, :), spec.Threshold, spec.TopK);
+            record.Valid = true;
+        catch problem
+            if options.ErrorAction == "error"
+                rethrow(problem);
+            end
+            record.Failure = struct( ...
+                'Identifier', string(problem.identifier), ...
+                'Message', string(problem.message));
+        end
+        records{index} = record;
+    end
 end
 
 function mask = supportMask(value, p)

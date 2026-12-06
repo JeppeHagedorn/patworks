@@ -47,8 +47,10 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
     %       Wavelengths are drawn with replacement, so a round can keep fewer
     %       than its target. One response only. MATLAB's global random
     %       stream is not used.
-    %       The round RMSECVs share per-fold Gram matrices (batched PLS1,
-    %       docs/PERFORMANCE.md); results equal per-fold fits to round-off.
+    %       The round RMSECVs share per-fold Gram matrices where the cost
+    %       model of the batched PLS1 engine predicts a clear win
+    %       (docs/PERFORMANCE.md); they then agree with per-fold fits to
+    %       about 1e-12 relative, and collinear rounds are refitted.
     %       Li, Liang, Xu and Cao (2009), Anal. Chim. Acta 648, 77-84.
     %       Guide: docs/MODEL_SELECTION.md.
     %
@@ -195,7 +197,7 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
                 % Every round shares one fold vector: one set of fold Gram
                 % matrices (engine B) serves all of them when the batched
                 % PLS1 engine applies (docs/PERFORMANCE.md).
-                engine = subsetEngine(X, y, folds, obj.NumComponents);
+                engine = subsetEngine(X, y, folds, obj.NumComponents, cellfun(@numel, selected));
                 for k = keepRounds
                     rmsecv(k) = subsetRMSECV(X(:, selected{k}), y, folds, obj.NumComponents, ...
                         engine, selected{k});
@@ -219,10 +221,12 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
     end
 end
 
-function engine = subsetEngine(X, y, folds, maxComponents)
+function engine = subsetEngine(X, y, folds, maxComponents, widths)
     % Fold Gram matrices of all columns for the batched subset RMSECV, or
     % [] when the batched PLS1 engine does not apply (switched off, data not
-    % finite doubles) or the matrices would need more than 512 MiB.
+    % finite doubles), the matrices would need more than 512 MiB, or the
+    % cost model does not predict a clear win over the per-fold fits of the
+    % rounds' subsets (WIDTHS variables each; foldGramWorthwhile).
     engine = [];
     plan = patworks.regression.internal.fastPLS1Template( ...
         patworks.regression.PLS(NumComponents=maxComponents, Scale=false), X, y);
@@ -233,6 +237,11 @@ function engine = subsetEngine(X, y, folds, maxComponents)
     end
     train = arrayfun(@(f) find(folds ~= f), 1:foldCount, UniformOutput=false);
     test = arrayfun(@(f) find(folds == f), 1:foldCount, UniformOutput=false);
+    % the global Gram matrix, one downdate and one held-out matrix per fold
+    if ~patworks.regression.internal.foldGramWorthwhile(cellfun(@numel, train), size(X, 2), ...
+            widths, maxComponents, 3 * size(X, 1), 2 * foldCount)
+        return
+    end
     engine = patworks.regression.internal.FoldGram.fromSplits(X, train, test, true);
     engine = engine.setResponse(y);
 end
@@ -258,7 +267,8 @@ function value = subsetRMSECV(X, y, folds, maxComponents, engine, columns)
     previousState = warning('off', 'patworks:regression:UnstableComponents');
     restoreWarning = onCleanup(@() warning(previousState)); %#ok<NASGU>
     if ~isempty(engine)
-        [press, info] = engine.press(columns, limit, false, 1:limit);
+        [press, info] = engine.press(columns, limit, false, 1:limit, ...
+            patworks.regression.internal.fastPLS1Tuning("GramTolerance"));
         press = reshape(press, foldCount, limit);
         for fold = find(info.Doubtful(:).' | info.Stable(:).' < limit)
             test = folds == fold;

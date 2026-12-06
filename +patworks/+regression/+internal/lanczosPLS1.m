@@ -23,6 +23,12 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
     %                       recurrence broke down, for components 1..A:
     %                       round-off could then make the two algorithms
     %                       disagree, so callers refit such problems exactly
+    %       INFO.Loss     - 1-by-M condition number of the Lanczos tridiagonal
+    %                       matrix: the largest over the smallest score norm
+    %                       t'*t of components 1..A (Inf when one is not
+    %                       positive). A caller whose MATVEC applies a Gram
+    %                       matrix that was formed explicitly loses about
+    %                       eps * Loss in relative accuracy (FoldGram).
     %   With KEEPBASIS true INFO also holds the Lanczos vectors V
     %   (k-by-M-by-A+1), the Cholesky pivots D (A-by-M, t'*t = D.^2), the
     %   off-diagonals E (A-by-M) and ResidualNorm (A-by-M, ||X'y_deflated||
@@ -128,7 +134,10 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
     near = weightRatio <= nearFactor | scoreRatio <= nearFactor | ~aliveAll;
     doubtful = any(near, 1) | A0 < A;
 
-    info = struct('Stable', stable, 'Doubtful', doubtful);
+    pivots = max(tAll, 0);
+    loss = max(pivots, [], 1) ./ min(pivots, [], 1);
+    loss(isnan(loss)) = Inf;
+    info = struct('Stable', stable, 'Doubtful', doubtful, 'Loss', loss);
     if keepBasis
         info.V = V;
         info.D = dAll;

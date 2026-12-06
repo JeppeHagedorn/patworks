@@ -129,7 +129,19 @@ function result = componentPathSearch(prefixFactory, candidates, components, X, 
             foldGrams = options.FoldGrams;
         elseif featureSliceOnly || ~isempty(precomputedFolds)
             foldGrams = patworks.modelSelection.internal.intervalFoldGrams( ...
-                X, y, splits, precomputedFolds);
+                X, y, splits, precomputedFolds, [], intervalWorkload(candidates, components));
+        end
+        if featureSliceOnly && all(cellfun(@isempty, foldGrams)) && isfield(candidates, 'Features')
+            % No fold Gram matrices (not worthwhile, or over the memory
+            % budget): the folds of one window are batched with engine A
+            % only where a fold fit costs more than its fixed overhead
+            % (measured: 1.9 times faster at 786 rows by 68 variables);
+            % smaller windows keep the exact per-fold fits.
+            workload = intervalWorkload(candidates, components);
+            [~, cost] = patworks.regression.internal.foldGramWorthwhile( ...
+                arrayfun(@(s) numel(s.TrainIndices), splits), size(X, 2), ...
+                workload.Widths, workload.MaxComponents, 0, 0);
+            batched = cost.BatchRows;
         end
         if featureSliceOnly || ~isempty(precomputedFolds)
             probeEligible(:) = featureSliceOnly || ~all(cellfun(@isempty, foldGrams));
@@ -500,4 +512,14 @@ function probe = probePrefix(factory, candidate, seed)
     end
     probe.State = stream.State;
     clear restore
+end
+
+function workload = intervalWorkload(candidates, components)
+    % Candidate widths and the deepest model, for the engine B cost model;
+    % [] for candidates that are not variable subsets.
+    workload = [];
+    if isfield(candidates, 'Features')
+        workload = struct('Widths', arrayfun(@(c) numel(c.Features), candidates), ...
+            'MaxComponents', max(components));
+    end
 end
