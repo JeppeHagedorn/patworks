@@ -296,9 +296,10 @@ classdef ModelInspector < handle
                 options.ColorMode=[]
                 options.ColorbarLabel {mustBeTextScalar}="Value"
                 options.XAxisLabel {mustBeTextScalar}="Input feature coordinate"
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}="on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=[12 8]
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             if options.Convention~="native"
                 error('patworks:NativeOnly', ...
                     'External contribution conventions are retired. Use Convention="native".');
@@ -407,9 +408,10 @@ classdef ModelInspector < handle
                 options.TestOriginalRows=[]
                 options.ValidationOriginalRows=[]
                 options.Colors=[]
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}="on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=[12 7]
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             Xtest=[];Xval=[];testIDs=[];valIDs=[];testRows=[];valRows=[];
             testMetadata=struct();valMetadata=struct();
             ids=options.SampleIDs;if isempty(ids),ids=obj.Datasets.train.Labels;end
@@ -448,8 +450,9 @@ classdef ModelInspector < handle
                 obj
                 options.VarianceThreshold (1,1) {mustBeNumeric,mustBeReal,mustBeFinite} = 0.95
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 4]
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             plotObject = patworks.plotting.ExplainedVariancePlot( ...
                 obj.getLatentExplainedVariance(),Threshold=options.VarianceThreshold);
             [figureHandle,axesHandle] = plotObject.render(Visible=options.Visible);
@@ -474,8 +477,9 @@ classdef ModelInspector < handle
                 components = 1
                 options.XLabel {mustBeTextScalar} = ""
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 4]
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             patworks.inspector.internal.selectComponents(obj.getLatentLoadings(),components);
             plotObject = patworks.plotting.LoadingsPlot(obj.getLatentLoadings(), ...
                 FeatureNames=obj.getPreprocessedXAxis(),Components=components, ...
@@ -504,8 +508,9 @@ classdef ModelInspector < handle
                 options.AnnotateBy = []
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 6]
                 options.ColorMode = []
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             names = obj.datasetNames(dataset);
             views = obj.componentViews(components);
             figures = struct();
@@ -532,8 +537,9 @@ classdef ModelInspector < handle
                 options.ColorMode = []
                 options.HotellingDetector = []
                 options.QResidualsDetector = []
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             names = obj.datasetNames(dataset);
             obj.ensureDetectors();
             hotelling = obj.HotellingDetectorCache;
@@ -582,8 +588,9 @@ classdef ModelInspector < handle
                 options.XLim = []
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [12 5]
                 options.ColorMode = []
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             names = obj.datasetNames(dataset);
             figures = struct('raw_spectra',obj.drawSpectra(names,false,options));
             if ~isempty(obj.Preprocessing)

@@ -277,7 +277,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
             %   [FIG,AX] = SHOW(OBJ,Columns=N) sets the overview width.
             arguments
                 obj
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])} = "on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = []
                 options.Title {mustBeTextScalar} = "PLS inner relations"
                 options.Columns (1,1) {mustBeNumeric,mustBeReal,mustBeInteger,mustBeNonnegative} = 0
@@ -286,6 +286,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
                 options.ShareYLim (1,1) {mustBeA(options.ShareYLim,'logical')} = false
                 options.SizeData (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 36
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             columns = options.Columns;
             if columns==0, columns = min(3,ceil(sqrt(numel(obj.Components)))); end
             rows = ceil(numel(obj.Components)/columns);

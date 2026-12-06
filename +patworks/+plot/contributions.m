@@ -58,8 +58,9 @@ function h = contributions(model, data, sample, options)
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data);
     row = sampleRow(d, sample, options.Row);
     [reference, referenceText] = patworks.plot.internal.bReference(d, options.Calibration);

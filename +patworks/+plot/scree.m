@@ -24,8 +24,9 @@ function h = scree(model, options)
         options.Title (1,1) string = "Explained variance"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     [modelText, estimator] = patworks.plot.internal.describeModel(model);
     [xPercent, yPercent, prefix] = patworks.plot.internal.aExplained(estimator);
     if isempty(xPercent)

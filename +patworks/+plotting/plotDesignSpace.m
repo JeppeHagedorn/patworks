@@ -33,8 +33,9 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
         options.ShowOptimum (1,1) logical = true
         options.ShowMetricsBox (1,1) logical = true
         options.Title string = ""
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
 
     if ~all(isfield(ds, {'JointProbability','MinProbability','PlotFactors','Axis1'}))
         error('patworks:plotting:InvalidDesignSpace', ...

@@ -166,8 +166,9 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
                 options.AnnotateBy = []
                 options.PlotConfig = patworks.inspector.InspectorPlotConfig()
                 options.ColorMode {mustBeTextScalar,mustBeMember(options.ColorMode,{'continuous','categorical'})} = 'continuous'
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,{'on','off'})} = 'on'
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             names = obj.datasetNames(dataset);
             colorBy = options.ColorBy;
             if isempty(colorBy) && numel(names) == 1

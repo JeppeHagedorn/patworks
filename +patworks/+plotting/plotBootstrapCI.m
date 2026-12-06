@@ -44,7 +44,7 @@ function h=plotBootstrapCI(results,what,components,options)
         components {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=[]
         options.Style {mustBeTextScalar,mustBeMember(options.Style,["band","errorbar"])}="band"
         options.BandType {mustBeTextScalar,mustBeMember(options.BandType,["pointwise","simultaneous"])}="pointwise"
-        options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}="on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
         options.Figure=[]
         options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite}=[]
         options.ShowZero (1,1) {mustBeA(options.ShowZero,'logical')}=true
@@ -54,6 +54,7 @@ function h=plotBootstrapCI(results,what,components,options)
         options.LineWidth (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=1.5
         options.MaxPlots (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=6
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     names=["VIP","Loadings","Scores","RegressionCoefficients","Weights"];
     available=names(arrayfun(@(name)isfield(results,name),names));
     if isempty(available) || ~isfield(results,'Confidence') || ~isfield(results,'Method')

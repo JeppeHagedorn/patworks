@@ -244,12 +244,13 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
         function [fig, ax] = show(obj, options)
             arguments
                 obj
-                options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.FigSize (1,2) double {mustBePositive,mustBeFinite} = [9.2 6.4]
                 options.Title (1,1) string = "PLS 3-Way Outlier Triage (T^2, Q, Cook's D)"
                 options.AnnotateFlagged (1,1) logical = true
                 options.ShowControls (1,1) logical = true
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             [fig, ax] = patworks.plotting.setupFigure(FigSize=options.FigSize, Visible=options.Visible);
             fig.Name = char(options.Title);
             obj.OwnedFigures(end+1) = fig;

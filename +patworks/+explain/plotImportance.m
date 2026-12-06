@@ -41,10 +41,11 @@ function [fig,ax,data]=plotImportance(result,options)
         result (1,1) {mustBeA(result,'struct')}
         options.SampleIndex=[]
         options.XAxis=[]
-        options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}="on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
         options.Axes=[]
         options.Title {mustBeTextScalar}=""
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if ~isfield(result,'Groups') || ~isfield(result,'Provenance')
         error('patworks:explain:PlotResult','Supply a native permutation or Shapley explanation.');
     end

@@ -31,8 +31,9 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
         options.AnnotateFlagged (1,1) logical = true
         options.ShowMetricsBox (1,1) logical = true
         options.Title string = ""
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
 
     if ~all(isfield(mccv, {'SampleTable','MeanCutoff','SDCutoff','Category'}))
         error('patworks:plotting:InvalidMCCVResult', ...

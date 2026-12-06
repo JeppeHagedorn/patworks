@@ -43,8 +43,9 @@ function [fig,view] = plotCVSplits(source,sampleCount,options)
         options.SampleIDs = []
         options.Groups = savedGroups(source)
         options.Labels = []
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     [splits,n,heading] = readPlan(source,sampleCount,options.InnerOf);
     [splits,testCounts] = patworks.modelSelection.internal.validateSplits(splits,n);
     nSplits = numel(splits);

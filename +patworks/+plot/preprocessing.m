@@ -40,8 +40,9 @@ function h = preprocessing(pipeline, data, options)
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if ~pipeline.IsFitted
         error('patworks:plot:NotFitted', 'Fit the pipeline first and keep the returned value.');
     end

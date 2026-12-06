@@ -40,8 +40,9 @@ function h = screening(result, options)
         options.Title (1,1) string = "Pipeline screening"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if ~isfield(result, 'Models') || ~istable(result.Models) || ...
             ~all(ismember({'ModelID','RMSEC','RMSECV','Ratio'}, result.Models.Properties.VariableNames))
         error('patworks:plot:ScreeningResult', ...

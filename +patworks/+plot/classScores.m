@@ -46,8 +46,9 @@ function h = classScores(model, data, options)
         options.Title (1,1) string = "Class distances"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data);
     [estimator, Xp, modelText, truth] = patworks.plot.internal.cClassifierInput(model, d, options.Truth);
     classes = reshape(string(estimator.Classes), 1, []);

@@ -59,8 +59,9 @@ function h = distances(model, data, options)
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data);
     full = d;
     [reference, referenceText] = patworks.plot.internal.bReference(d, options.Calibration);

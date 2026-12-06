@@ -46,8 +46,9 @@ function h = transfer(primary, secondary, transferred, options)
         options.Title (1,1) string = missing
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     a = patworks.plot.internal.asData(primary);
     [b, pairing] = paired(a, patworks.plot.internal.asData(secondary), "SECONDARY");
     hasAfter = ~isempty(transferred);

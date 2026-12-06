@@ -21,13 +21,14 @@ function [fig,ax] = setupFigure(options)
     %   See also Style, BasePlot
     arguments
         options.FigSize (1,2) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = patworks.plotting.Style.DefaultFigSize
-        options.Visible {mustBeTextScalar} = 'on'
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
         options.Title {mustBeTextScalar} = ''
         options.XLabel {mustBeTextScalar} = ''
         options.YLabel {mustBeTextScalar} = ''
         options.Mode (1,1) string {mustBeMember(options.Mode, ...
             ["default","spectral","scatter","bar","image"])} = "default"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     mustBeMember(string(options.Visible),["on","off"]);
     S = patworks.plotting.Style;
     fig = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...

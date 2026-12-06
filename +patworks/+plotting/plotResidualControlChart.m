@@ -27,8 +27,9 @@ function fig = plotResidualControlChart(r,options)
         options.Response (1,1) double {mustBeInteger,mustBePositive,mustBeFinite} = 1
         options.ResponseIndex (1,1) double {mustBeInteger,mustBePositive,mustBeFinite}   % deprecated alias of Response
         options.ResponseLabel (1,1) string = "Prediction residual"
-        options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     options = patworks.internal.deprecatedOption(options, "ResponseIndex", "Response", "patworks.plotting.plotResidualControlChart", 1);
     j=options.Response;
     if ~all(isfield(r,{'Row','Residual','EWMA','UpperLimit','LowerLimit','Target','CUSUMPositive', ...

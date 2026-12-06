@@ -34,8 +34,9 @@ function h = correlation(data, options)
         options.Title (1,1) string = "Correlation with the response"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data, options.Axis);
     if ~isempty(options.Y)
         d = patworks.SpectralData(d.X, Axis=d.Axis, AxisName=d.AxisName, ...

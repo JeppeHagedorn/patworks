@@ -60,8 +60,9 @@ function h = predicted(model, data, more, options)
         options.Title (1,1) string = "Predicted vs reference"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     sets = {patworks.plot.internal.asData(data)};
     if ~isempty(more)
         sets{end+1} = patworks.plot.internal.asData(more);

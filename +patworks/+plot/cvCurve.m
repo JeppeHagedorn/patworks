@@ -39,8 +39,9 @@ function h = cvCurve(search, data, options)
         options.Title (1,1) string = "Prediction error vs components"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     columns = {'PreprocessingCandidate', 'NumComponents', 'MeanScore', 'Status'};
     if ~all(isfield(search, {'Results', 'BestIndex', 'Scoring'})) || ~istable(search.Results) || ...
             ~all(ismember(columns, search.Results.Properties.VariableNames))

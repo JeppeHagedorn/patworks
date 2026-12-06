@@ -281,9 +281,9 @@ classdef PreprocessingInspector < handle
                 options.XLim = []
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite} = [12 5]
                 options.ColorMode = ""
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible, ...
-                    ["on","off"])} = "on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             names = obj.normalizeDatasets(dataset);
             obj.closeFigures();
             data = cell(1,numel(names));
@@ -323,9 +323,9 @@ classdef PreprocessingInspector < handle
                 options.XLim = []
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite} = [12 5]
                 options.ColorMode = ""
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible, ...
-                    ["on","off"])} = "on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             names = obj.normalizeDatasets(dataset);
             raw = cell(1,numel(names));
             final = cell(1,numel(names));

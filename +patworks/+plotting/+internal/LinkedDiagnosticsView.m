@@ -152,10 +152,11 @@ classdef (Abstract) LinkedDiagnosticsView < handle
             %   Left/right arrows change component; Home/End jump to ends.
             arguments
                 obj
-                options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}="on"
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
                 options.Title {mustBeTextScalar}=""
                 options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=[14 5.6]
             end
+            options.Visible = patworks.internal.onOff(options.Visible);
             if ~isvector(options.FigSize) || numel(options.FigSize)~=2
                 error('patworks:plotting:InvalidFigureSize','FigSize must contain width and height.');
             end

@@ -91,8 +91,9 @@ function h = trajectory(model, data, options)
         options.Title (1,1) string = "Prediction trajectory"
         options.Subtitle (1,1) string = missing
         options.Parent = []
-        options.Visible (1,1) string = "on"
+        options.Visible {patworks.internal.mustBeOnOff} = "on"
     end
+    options.Visible = patworks.internal.onOff(options.Visible);
     if isnumeric(model) && (isempty(data) || (isnumeric(data) && isscalar(data)))
         % Precomputed values without data: plot them against the row order.
         d = patworks.SpectralData(zeros(size(model, 1), 1), AxisName="Value");
