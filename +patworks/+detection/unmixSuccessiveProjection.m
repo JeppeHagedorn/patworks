@@ -48,10 +48,10 @@ function result=unmixSuccessiveProjection(cube,count,opts)
         opts.Tolerance (1,1) double {mustBePositive,mustBeFinite}=1e-8
         opts.TileSize (1,1) double {mustBeInteger,mustBePositive}=8192
     end
-    if ndims(cube)~=3, error('patworks:image:Cube','Supply a height-by-width-by-bands cube.'); end
+    if ndims(cube)~=3, error('patworks:detection:Cube','Supply a height-by-width-by-bands cube.'); end
     [h,w,p]=size(cube); X=reshape(cube,[],p); mask=opts.Mask;
     if isempty(mask), mask=true(h,w); end
-    if ~isequal(size(mask),[h,w]), error('patworks:image:Mask','Mask must match spatial dimensions.'); end
+    if ~isequal(size(mask),[h,w]), error('patworks:detection:Mask','Mask must match spatial dimensions.'); end
     valid=find(mask); n=numel(valid);
     if count>min(n,p), error('patworks:detection:Rank','Too few pixels or bands for the requested endmembers.'); end
     orth=zeros(p,count); chosen=zeros(count,1); peak=0;

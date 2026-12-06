@@ -300,10 +300,10 @@ end
 function ids = sampleIDs(ids)
     if ~(isnumeric(ids) || isstring(ids) || iscellstr(ids) || iscategorical(ids)) || ...
             ~isvector(ids) || isempty(ids)
-        error('patworks:compose:InvalidSampleIDs', 'Use a nonempty numeric or text identifier vector.');
+        error('patworks:regression:InvalidSampleIDs', 'Use a nonempty numeric or text identifier vector.');
     end
     if isnumeric(ids) && (~isreal(ids) || any(~isfinite(ids)))
-        error('patworks:compose:InvalidSampleIDs', 'Numeric sample identifiers must be finite and real.');
+        error('patworks:regression:InvalidSampleIDs', 'Numeric sample identifiers must be finite and real.');
     end
     if isfloat(ids)
         ids = compose('%.17g', double(ids(:)));
@@ -311,10 +311,10 @@ function ids = sampleIDs(ids)
         ids = string(ids(:));
     end
     if any(ismissing(ids) | strlength(ids) == 0)
-        error('patworks:compose:InvalidSampleIDs', 'Sample identifiers must be present.');
+        error('patworks:regression:InvalidSampleIDs', 'Sample identifiers must be present.');
     end
     if numel(unique(ids)) ~= numel(ids)
-        error('patworks:compose:DuplicateSampleIDs', 'Sample identifiers must be unique within each block.');
+        error('patworks:regression:DuplicateSampleIDs', 'Sample identifiers must be unique within each block.');
     end
 end
 

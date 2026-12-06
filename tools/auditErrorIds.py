@@ -114,6 +114,9 @@ REFERENCE_HINTS = re.compile(
     r"warning\(\s*['\"](?:off|on|query|error)['\"]|verify|assume|isequal|==|~=|"
     r"\bcatch\b|matches\(")
 
+# The identifier is the first argument of a raising call on this line.
+RAISE_CALL = re.compile(r"(?<![\w.])(?:error|warning|MException)\(\s*(?:char\(\s*)?['\"]$")
+
 # Old ID -> new Reason where keeping the Reason would merge two different IDs.
 REASON_RENAMES: dict[str, str] = {}
 
@@ -235,6 +238,8 @@ def scan_package() -> list[Hit]:
                 area, reason = split_id(ident)
                 if stripped.startswith("%") or match.start() >= len(code):
                     kind = "help"
+                elif RAISE_CALL.search(code[:match.start()]):
+                    kind = "raise"
                 elif any(r.endswith(f) for f in REFERENCE_FILES) or REFERENCE_HINTS.search(code):
                     kind = "reference"
                 else:

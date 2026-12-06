@@ -51,7 +51,7 @@ function view=readView(folder,state)
     else
         roleName=d.labelname{1,2}; roleLabels=d.label{1,2};
     end
-    if ~strcmpi(strtrim(roleName),'Role'), error('patworks:granules:Role','Expected the named Role label set.'); end
+    if ~strcmpi(strtrim(roleName),'Role'), error('patworks:datasets:Role','Expected the named Role label set.'); end
     roles=string(strtrim(cellstr(roleLabels))); roles=roles(rows);
     tokens=regexp(cellstr(labels),'^(RH[^_]+)_(.+_v[0-9]+)\.([0-9]+)$','tokens','once');
     if any(cellfun(@isempty,tokens)), error('patworks:datasets:Identity','A scan label lacks humidity, vial or replicate identity.'); end

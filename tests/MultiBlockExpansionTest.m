@@ -55,7 +55,7 @@ classdef MultiBlockExpansionTest < matlab.unittest.TestCase
                 blocks,y,SampleIDs=ids);
             testBlocks.raman.SampleIDs(2) = testBlocks.raman.SampleIDs(1);
             testCase.verifyError(@() fitted.predict(testBlocks), ...
-                'patworks:compose:DuplicateSampleIDs');
+                'patworks:regression:DuplicateSampleIDs');
             testCase.verifyError(@() fitted.predict(rmfield(testBlocks,'raman')), ...
                 'patworks:regression:BlockNamesMismatch');
         end
