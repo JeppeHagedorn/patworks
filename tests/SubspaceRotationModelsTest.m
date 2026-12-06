@@ -260,8 +260,8 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(stream.State,state);
         end
         function inputErrorsAreExplicit(testCase)
-            testCase.verifyError(@()patworks.decomposition.orthomax(ones(3),Gamma=-1),'patworks:projection:OrthomaxGamma');
-            testCase.verifyError(@()patworks.decomposition.SparsePCA(L1Bound=.5).fit(pcaFixture()),'patworks:projection:SparseL1Bound');
+            testCase.verifyError(@()patworks.decomposition.orthomax(ones(3),Gamma=-1),'patworks:decomposition:OrthomaxGamma');
+            testCase.verifyError(@()patworks.decomposition.SparsePCA(L1Bound=.5).fit(pcaFixture()),'patworks:decomposition:SparseL1Bound');
             model=patworks.decomposition.SparsePCA();
             testCase.verifyError(@()model.transform(ones(2,4)),'patworks:NotFitted');
         end

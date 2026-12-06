@@ -2,7 +2,7 @@ function estimator = fittedPLS(model)
     %fittedPLS - Extract a fitted native PLS model from a model or pipeline
     if ~isscalar(model) || ~(isa(model,'patworks.regression.PLS') || ...
             isa(model,'patworks.Pipeline'))
-        error('patworks:selection:InvalidModel', ...
+        error('patworks:featureSelection:InvalidModel', ...
             'Supply a native PLS, PLSDA, or a Pipeline ending with one.');
     end
     if ~model.IsFitted
@@ -13,7 +13,7 @@ function estimator = fittedPLS(model)
         estimator = model.Steps{end};
     end
     if patworks.outliers.internal.modelKind(estimator)~="pls"
-        error('patworks:selection:InvalidModel', ...
+        error('patworks:featureSelection:InvalidModel', ...
             'The final pipeline step must be native PLS or PLSDA.');
     end
     if ~estimator.IsFitted

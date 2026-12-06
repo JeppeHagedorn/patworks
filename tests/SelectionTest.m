@@ -27,7 +27,7 @@ classdef SelectionTest < matlab.unittest.TestCase
         function emptyExplicitIndicesSelectNothing(testCase)
             step = fit(patworks.preprocessing.IndexSelector(Features=[]),[1 2;3 4]);
             testCase.verifyEqual(step.getSupport(),false(1,2));
-            testCase.verifyWarning(@()step.transform([1 2;3 4]),'patworks:NoFeaturesSelected');
+            testCase.verifyWarning(@()step.transform([1 2;3 4]),'patworks:featureSelection:NoFeaturesSelected');
         end
         function rangeDefaultKeepsTheFullSpectrum(testCase)
             step = patworks.preprocessing.RangeSelector();

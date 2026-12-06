@@ -54,20 +54,20 @@ classdef CARSSelectorTest < matlab.unittest.TestCase
                 test.verifyNumElements(present,32);
                 test.verifyEqual(rows,find(ismember(group,present)));
             end
-            test.verifyError(@()fit(model,X,y),'patworks:selection:CARSGroups');
+            test.verifyError(@()fit(model,X,y),'patworks:featureSelection:CARSGroups');
         end
 
         function invalidDrawsAndOptionsAreExplicit(test)
             [X,y] = problem();
             model = patworks.featureSelection.CARSSelector();
-            test.verifyError(@()fit(model,X,[y y]),'patworks:selection:CARSResponse');
-            test.verifyError(@()fit(model,X(:,1),y),'patworks:selection:CARSPredictors');
-            test.verifyError(@()fit(model,X,ones(size(y))),'patworks:selection:CARSResponse');
-            test.verifyError(@()fit(model,ones(size(X)),y),'patworks:selection:CARSDraw');
+            test.verifyError(@()fit(model,X,[y y]),'patworks:featureSelection:CARSResponse');
+            test.verifyError(@()fit(model,X(:,1),y),'patworks:featureSelection:CARSPredictors');
+            test.verifyError(@()fit(model,X,ones(size(y))),'patworks:featureSelection:CARSResponse');
+            test.verifyError(@()fit(model,ones(size(X)),y),'patworks:featureSelection:CARSDraw');
             test.verifyError(@()patworks.featureSelection.CARSSelector(NumIterations=5,StopIteration=6), ...
-                'patworks:selection:CARSSchedule');
+                'patworks:featureSelection:CARSSchedule');
             tiny = patworks.featureSelection.CARSSelector(SampleFraction=.01);
-            test.verifyError(@()fit(tiny,X,y),'patworks:selection:CARSSamples');
+            test.verifyError(@()fit(tiny,X,y),'patworks:featureSelection:CARSSamples');
         end
 
         function pipelineCVRelearnsTheSelectorInEachTrainingFold(test)

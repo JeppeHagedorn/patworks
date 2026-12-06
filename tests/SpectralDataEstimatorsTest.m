@@ -72,7 +72,7 @@ classdef SpectralDataEstimatorsTest < matlab.unittest.TestCase
             fromMatrix = patworks.decomposition.MCR(NumComponents=2).fit(d.X);
             testCase.verifyEqual(fromData.predict(d), fromMatrix.predict(d.X), AbsTol=1e-12);
             testCase.verifyError(@() patworks.decomposition.MCR(NumComponents=2).fit(d, d.Y), ...
-                'patworks:regression:UnexpectedResponses');
+                'patworks:decomposition:UnexpectedResponses');
         end
     end
 end

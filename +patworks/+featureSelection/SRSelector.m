@@ -54,7 +54,7 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
                 options.Center (1,1) logical = true
             end
             if isnan(options.Threshold)
-                error('patworks:selection:InvalidThreshold','Threshold must be nonnegative.');
+                error('patworks:featureSelection:InvalidThreshold','Threshold must be nonnegative.');
             end
             obj.Estimator = patworks.featureSelection.internal.fittedPLS(model);
             obj.Model = model;

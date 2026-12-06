@@ -87,15 +87,15 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
                 options.ReturnSamples (1,1) logical = false
             end
             if ~isempty(options.StopIteration) && ~isscalar(options.StopIteration)
-                error('patworks:selection:CARSSchedule', ...
+                error('patworks:featureSelection:CARSSchedule', ...
                     'StopIteration must be empty or one round number.');
             end
             if ~isempty(options.StopIteration) && options.StopIteration > options.NumIterations
-                error('patworks:selection:CARSSchedule', ...
+                error('patworks:featureSelection:CARSSchedule', ...
                     'StopIteration must be at most NumIterations.');
             end
             patworks.featureSelection.internal.resolveGroupUnits( ...
-                0, struct(), options.GroupField, 'patworks:selection:CARSGroups');
+                0, struct(), options.GroupField, 'patworks:featureSelection:CARSGroups');
             obj.NumIterations = options.NumIterations;
             obj.StopIteration = options.StopIteration;
             obj.NumComponents = options.NumComponents;
@@ -112,19 +112,19 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
             [n, p] = size(X);
             y = patworks.regression.internal.responseMatrix(y, n);
             if size(y, 2) ~= 1 || all(y == y(1))
-                error('patworks:selection:CARSResponse', ...
+                error('patworks:featureSelection:CARSResponse', ...
                     'CARS requires one varying calibration response.');
             end
             if p < 2
-                error('patworks:selection:CARSPredictors', ...
+                error('patworks:featureSelection:CARSPredictors', ...
                     'The exponential schedule requires at least two input columns.');
             end
 
             [unit, unitCount] = patworks.featureSelection.internal.resolveGroupUnits( ...
-                n, metadata, obj.GroupField, 'patworks:selection:CARSGroups');
+                n, metadata, obj.GroupField, 'patworks:featureSelection:CARSGroups');
             drawCount = round(unitCount * obj.SampleFraction);
             if drawCount < 2
-                error('patworks:selection:CARSSamples', ...
+                error('patworks:featureSelection:CARSSamples', ...
                     'Each draw requires at least two independent training units.');
             end
 
@@ -156,7 +156,7 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
                     if chooseByCV && k > 1
                         break   % keep the rounds that could be drawn
                     end
-                    error('patworks:selection:CARSDraw', ...
+                    error('patworks:featureSelection:CARSDraw', ...
                         'Round %d has constant predictors or response.', k);
                 end
 
@@ -168,7 +168,7 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
                     if chooseByCV && k > 1
                         break
                     end
-                    error('patworks:selection:CARSDraw', ...
+                    error('patworks:featureSelection:CARSDraw', ...
                         'Round %d has no finite usable slope vector.', k);
                 end
 

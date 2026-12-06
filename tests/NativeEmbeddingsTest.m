@@ -31,7 +31,7 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
             testCase.verifyTrue(fitted.IsFitted);
             testCase.verifyEqual(rng,state);
             testCase.verifyEqual(fitted.transform(embeddingData()),Y);
-            testCase.verifyError(@() fitted.transform(embeddingData()+1e-3),'patworks:projection:TransductiveEmbedding');
+            testCase.verifyError(@() fitted.transform(embeddingData()+1e-3),'patworks:decomposition:TransductiveEmbedding');
         end
         function tsneImprovesLocalNeighborhoods(testCase)
             X=embeddingData();
@@ -42,7 +42,7 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
         end
         function tsneRejectsUnboundedMemoryBeforeAllocation(testCase)
             model=patworks.decomposition.TSNE(Perplexity=3,MaxMemoryMB=.001,NJobs=1);
-            testCase.verifyError(@() model.fit(embeddingData()),'patworks:projection:EmbeddingMemoryLimit');
+            testCase.verifyError(@() model.fit(embeddingData()),'patworks:decomposition:EmbeddingMemoryLimit');
         end
         function umapGraphHasFuzzyUnionWeightsAndNoSelfEdges(testCase)
             fitted=patworks.decomposition.UMAP(NumNeighbors=5,MaxEpochs=50,NJobs=1).fit(embeddingData());
@@ -129,7 +129,7 @@ classdef NativeEmbeddingsTest < matlab.unittest.TestCase
         end
         function umapRejectsGraphMemoryBeforeAllocation(testCase)
             model=patworks.decomposition.UMAP(NumNeighbors=5,MaxMemoryMB=.001,NJobs=1);
-            testCase.verifyError(@() model.fit(embeddingData()),'patworks:projection:EmbeddingMemoryLimit');
+            testCase.verifyError(@() model.fit(embeddingData()),'patworks:decomposition:EmbeddingMemoryLimit');
         end
         function tsneOneDimensionalInputDoesNotBecomeOneSample(testCase)
             fitted=patworks.decomposition.TSNE(NumComponents=1,Perplexity=3,MaxIterations=30,ExaggerationIterations=5,NJobs=1).fit((1:12).');

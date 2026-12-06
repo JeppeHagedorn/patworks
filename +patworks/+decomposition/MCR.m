@@ -129,7 +129,7 @@ classdef MCR
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
             if ~isempty(Y)
-                error('patworks:regression:UnexpectedResponses', ...
+                error('patworks:decomposition:UnexpectedResponses', ...
                     'MCR fits a predictor block without response targets.');
             end
             % Responses stored in a SpectralData are ignored: MCR resolves the
@@ -138,18 +138,18 @@ classdef MCR
             X = patworks.internal.matrix(X);
             obj.IsFitted = false;
             if obj.NumComponents >= min(size(X))
-                error('patworks:regression:TooManyComponents', ...
+                error('patworks:decomposition:TooManyComponents', ...
                     'MCR components must be fewer than samples and variables.');
             end
 
             [cmask, smask, known] = constraints(obj, size(X, 2));
             if ~isempty(obj.InitialSpectra)
                 if ~isequal(size(obj.InitialSpectra), [obj.NumComponents, size(X, 2)])
-                    error('patworks:regression:InitialSpectraSize', ...
+                    error('patworks:decomposition:InitialSpectraSize', ...
                         'InitialSpectra must have NumComponents rows and input width columns.');
                 end
                 if any(obj.InitialSpectra(smask, :) < 0, 'all')
-                    error('patworks:regression:NegativeInitialSpectra', ...
+                    error('patworks:decomposition:NegativeInitialSpectra', ...
                         'Initial spectra violate requested nonnegativity.');
                 end
             end
@@ -290,13 +290,13 @@ function [cmask, smask, known] = constraints(obj, width)
     if ~isempty(obj.KnownSpectra)
         F = obj.KnownSpectra;
         if ~ismatrix(F) || size(F, 1) > obj.NumComponents || size(F, 2) ~= width || any(isinf(F), 'all')
-            error('patworks:regression:KnownSpectraSize', ...
+            error('patworks:decomposition:KnownSpectraSize', ...
                 'KnownSpectra must be finite/NaN with input width and at most NumComponents rows.');
         end
         known(1:size(F, 1), :) = F;
     end
     if any(known(smask, :) < 0, 'all')
-        error('patworks:regression:NegativeFixedSpectra', ...
+        error('patworks:decomposition:NegativeFixedSpectra', ...
             'Known spectra violate requested nonnegativity.');
     end
 end
@@ -307,7 +307,7 @@ function mask = expandMask(mask, count)
     elseif isvector(mask) && numel(mask) == count
         mask = mask(:);
     else
-        error('patworks:regression:ConstraintSize', ...
+        error('patworks:decomposition:ConstraintSize', ...
             'A nonnegativity mask must be scalar or match component count.');
     end
 end
@@ -397,7 +397,7 @@ function [normalized, absolute] = objectiveValue(X, C, S, dataScale, referenceEn
     normalized = sum((residual / dataScale).^2, 'all') / referenceEnergy;
     absolute = sum(residual.^2, 'all');
     if ~isfinite(normalized)
-        error('patworks:regression:NumericalRange', ...
+        error('patworks:decomposition:NumericalRange', ...
             'The normalized MCR objective exceeded floating-point range.');
     end
 end

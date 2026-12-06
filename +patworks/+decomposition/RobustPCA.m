@@ -108,7 +108,7 @@ classdef RobustPCA < patworks.Transformer
             requireFitted(obj);
             T = patworks.internal.matrix(T);
             if size(T, 2) > obj.NumComponentsFitted
-                error('patworks:projection:ScoreSize', 'Too many score columns.');
+                error('patworks:decomposition:ScoreSize', 'Too many score columns.');
             end
             X = T * obj.XLoadings(:, 1:size(T, 2))' + obj.Mean;
         end

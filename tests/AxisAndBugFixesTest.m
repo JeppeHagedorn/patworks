@@ -230,9 +230,9 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
         end
         function foldPLSSelectorNeedsACutOffForSRAndCoefficients(testCase)
             testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector(Method="sr"), ...
-                'patworks:selection:ThresholdRequired');
+                'patworks:featureSelection:ThresholdRequired');
             testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector(Method="coefficient"), ...
-                'patworks:selection:ThresholdRequired');
+                'patworks:featureSelection:ThresholdRequired');
             vip = patworks.featureSelection.FoldPLSSelector();
             testCase.verifyEqual(vip.Threshold, 1);
             sr = patworks.featureSelection.FoldPLSSelector(Method="sr", TopK=3);

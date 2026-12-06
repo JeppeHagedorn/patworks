@@ -104,7 +104,7 @@ classdef RotatedPCA < patworks.Transformer
             obj.requireFitted();
             scores = patworks.internal.matrix(scores);
             if size(scores, 2) ~= obj.NumComponentsFitted
-                error('patworks:projection:ScoreSize', 'Scores have the wrong width.');
+                error('patworks:decomposition:ScoreSize', 'Scores have the wrong width.');
             end
             X = (scores * obj.XLoadings.') .* obj.XScale + obj.Mean;
         end
@@ -143,19 +143,19 @@ classdef RotatedPCA < patworks.Transformer
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
             if ~(isa(base, 'patworks.decomposition.PCA') || isa(base, 'patworks.decomposition.RotatedPCA'))
-                error('patworks:projection:RotationModel', ...
+                error('patworks:decomposition:RotationModel', ...
                     'Supply a fitted native PCA or RotatedPCA.');
             end
             if ~base.IsFitted
                 error('patworks:NotFitted', 'Fit PCA before rotation.');
             end
             if isprop(base, 'Whiten') && base.Whiten
-                error('patworks:projection:RotationWhitening', ...
+                error('patworks:decomposition:RotationWhitening', ...
                     'Rotate an unwhitened PCA model; whitening changes the score convention.');
             end
             k = base.NumComponentsFitted;
             if ~isequal(size(R), [k, k]) || norm(R.' * R - eye(k), 'fro') > 1e-8
-                error('patworks:projection:RotationMatrix', ...
+                error('patworks:decomposition:RotationMatrix', ...
                     'Rotation must be a matching orthogonal matrix.');
             end
 

@@ -10,13 +10,13 @@ function [center, covariance, whitening] = latentScoreMetric(scores, degreesLost
     [n, k] = size(scores);
     rankCutoff = max(n, k) * eps(max(singular));
     if n <= k || numel(singular) < k || any(singular <= rankCutoff)
-        error('patworks:projection:LatentRank', ...
+        error('patworks:decomposition:LatentRank', ...
             'Retained latent scores must have independent positive-variance columns.');
     end
     dof = n - degreesLost;
     variance = (singular.^2) / dof;
     if any(~isfinite(variance)) || any(variance == 0)
-        error('patworks:projection:LatentRange', ...
+        error('patworks:decomposition:LatentRange', ...
             'Score covariance exceeds numeric range; rescale data.');
     end
     covariance = (V .* variance.') * V.';

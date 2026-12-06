@@ -39,9 +39,9 @@ AREA RULE
   RobustPLS) and ``deprecated`` (deprecation warnings; never renamed).
 * Shared helpers in ``+patworks/+internal`` use the area of their concern
   (``FILE_AREA``).
-* An identifier that deliberately repeats another namespace's identifier, so
+* A raise site that deliberately repeats another namespace's identifier, so
   one ``catch`` or ``warning('off', ...)`` covers both, keeps it
-  (``KEEP``).
+  (``SITE_AREA``).
 """
 from __future__ import annotations
 
@@ -85,23 +85,25 @@ FILE_AREA = {
     "+internal/mcmcDiagnostics.m": "regression",  # only bayesianCLS calls it
 }
 
-# Identifiers whose raise sites keep the old area on purpose.
-KEEP = {
-    # componentPathTask/evaluateScreeningUnit record the error a PLS would
-    # raise for too many components, so search tables show one identifier.
-    "patworks:regression:TooManyComponents":
-        "modelSelection searches record the PLS error for an infeasible component count",
-    # PiecewiseDirectStandardization aggregates the PLS warning it silences.
-    "patworks:regression:UnstableComponents":
-        "PiecewiseDirectStandardization re-raises the PLS warning it silences per window",
-}
-
-# Raise sites whose identifier belongs to another namespace's contract
-# (path suffix, Reason) -> area.
+# Raise sites that deliberately use another area: (path suffix, Reason) ->
+# (area, why). These are the documented exceptions to the namespace rule.
 SITE_AREA = {
-    # Transformer.normalizeRows is the default hook behind
-    # preprocessing.normalizationReport.
-    ("+patworks/Transformer.m", "NormalizationMethod"): "preprocessing",
+    ("+patworks/Transformer.m", "NormalizationMethod"): (
+        "preprocessing",
+        "Transformer.normalizeRows is the default hook behind "
+        "preprocessing.normalizationReport"),
+    ("+modelSelection/+internal/componentPathTask.m", "TooManyComponents"): (
+        "regression",
+        "path searches record the error PLS raises for an infeasible "
+        "component count, so result tables show one identifier"),
+    ("+modelSelection/+internal/evaluateScreeningUnit.m", "TooManyComponents"): (
+        "regression",
+        "screenPLS records the error PLS raises for an infeasible component "
+        "count, so result tables show one identifier"),
+    ("+adaptation/PiecewiseDirectStandardization.m", "UnstableComponents"): (
+        "regression",
+        "re-raises, once per fit, the PLS warning it silences per window, so "
+        "one warning('off', ...) covers both"),
 }
 
 # Files that only list identifiers raised elsewhere.
@@ -245,9 +247,7 @@ def target_area(hit: Hit) -> str | None:
     """Area the rule assigns to a raise site (None: leave the identifier)."""
     if hit.area == "deprecated":
         return "deprecated"
-    if hit.ident in KEEP:
-        return hit.area
-    for (suffix, reason), area in SITE_AREA.items():
+    for (suffix, reason), (area, _) in SITE_AREA.items():
         if hit.file.endswith(suffix) and hit.reason == reason:
             return area
     if hit.area == "" and hit.reason in CORE_REASONS:
@@ -319,8 +319,6 @@ def violations(hits):
             continue
         if hit.area == "":
             out.append((hit, "two-part identifier"))
-            continue
-        if hit.area in CROSS_CUTTING or hit.ident in KEEP:
             continue
         expected = target_area(hit)
         if expected is not None and expected != hit.area:

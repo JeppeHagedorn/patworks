@@ -21,7 +21,7 @@ classdef SPASelector < patworks.featureSelection.internal.Selector
     %   Notes:
     %       transform keeps the selected columns in their original order.
     %       A chain that runs out of numerical rank raises
-    %       patworks:selection:ProjectionRank. Tune K with gridSearch.
+    %       patworks:featureSelection:ProjectionRank. Tune K with gridSearch.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -46,7 +46,7 @@ classdef SPASelector < patworks.featureSelection.internal.Selector
                 options.StartIndex double {mustBeInteger, mustBePositive, mustBeFinite} = []
             end
             if ~isempty(options.StartIndex) && ~isscalar(options.StartIndex)
-                error('patworks:selection:ProjectionStart', 'Supply one starting column.');
+                error('patworks:featureSelection:ProjectionStart', 'Supply one starting column.');
             end
             obj.NumVariables = options.NumVariables;
             obj.StartIndex = options.StartIndex;
@@ -57,11 +57,11 @@ classdef SPASelector < patworks.featureSelection.internal.Selector
         function obj = fitCore(obj, X)
             [n, p] = size(X);
             if obj.NumVariables > min(n - 1, p)
-                error('patworks:selection:ProjectionRank', ...
+                error('patworks:featureSelection:ProjectionRank', ...
                     'Requested more columns than the maximum centered rank.');
             end
             if ~isempty(obj.StartIndex) && obj.StartIndex > p
-                error('patworks:selection:ProjectionStart', ...
+                error('patworks:featureSelection:ProjectionStart', ...
                     'Starting column exceeds the predictor width.');
             end
 
@@ -93,7 +93,7 @@ classdef SPASelector < patworks.featureSelection.internal.Selector
                     exactNorm = norm(v);
                 end
                 if exactNorm <= threshold
-                    error('patworks:selection:ProjectionRank', ...
+                    error('patworks:featureSelection:ProjectionRank', ...
                         'The requested chain exceeds the available numerical rank or starts at a constant band.');
                 end
 

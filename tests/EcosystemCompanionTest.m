@@ -285,7 +285,7 @@ classdef EcosystemCompanionTest < matlab.unittest.TestCase
             testCase.verifyEqual(scores,zeros(8,3));
             testCase.verifyEqual(model.inverseTransform(scores),X);
             testCase.verifyError(@() patworks.decomposition.PCA(NumComponents=.9).fit(X), ...
-                'patworks:projection:ZeroVariance');
+                'patworks:decomposition:ZeroVariance');
         end
 
         function persistenceRetainsFittedCompositeAndPCA(testCase)
@@ -307,7 +307,7 @@ classdef EcosystemCompanionTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.compose.FeatureUnion({'a','passthrough';'a','passthrough'}), ...
                 'patworks:compose:InvalidName');
             testCase.verifyError(@() patworks.decomposition.PCA(NumComponents=.9,Solver='randomized'), ...
-                'patworks:projection:InvalidComponentCount');
+                'patworks:decomposition:InvalidComponentCount');
         end
 
         function invalidColumnSelectionsAndEmptyOutputFail(testCase)

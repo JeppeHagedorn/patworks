@@ -16,8 +16,8 @@ classdef Calibration016Test < matlab.unittest.TestCase
         function responseAndRankValidated(t)
             [x,y] = example();
             s = patworks.featureSelection.RecursivePLSSelector();
-            t.verifyError(@()s.fit(x,[y y]),'patworks:rpls:Response');
-            t.verifyError(@()s.fit(x,ones(size(y))),'patworks:rpls:Response');
+            t.verifyError(@()s.fit(x,[y y]),'patworks:featureSelection:Response');
+            t.verifyError(@()s.fit(x,ones(size(y))),'patworks:featureSelection:Response');
             e = patworks.regression.PredictorEnvelope(Dimension=3,NumBasis=3);
             t.verifyError(@()e.fit(x(:,[1 1 1]),y),'patworks:envelope:Rank');
         end

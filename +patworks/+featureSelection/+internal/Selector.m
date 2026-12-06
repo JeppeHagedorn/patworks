@@ -83,7 +83,7 @@ classdef (Abstract) Selector < patworks.Transformer
 
         function Y = transformCore(obj, X)
             if ~any(obj.SupportMask)
-                warning('patworks:NoFeaturesSelected', ...
+                warning('patworks:featureSelection:NoFeaturesSelected', ...
                     'No variables meet the selection criteria.');
             end
             Y = X(:, obj.SupportMask);

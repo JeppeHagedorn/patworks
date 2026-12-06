@@ -40,7 +40,7 @@ classdef ModelSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(tied.NumFeaturesOut,0);
             testCase.verifyEqual(tied.inverseTransform(zeros(3,0)),zeros(3,2));
             testCase.verifyWarning(@() tied.transform(X), ...
-                'patworks:NoFeaturesSelected');
+                'patworks:featureSelection:NoFeaturesSelected');
         end
 
         function selectsFeatureMetadata(testCase,selection)
@@ -84,7 +84,7 @@ classdef ModelSelectionTest < matlab.unittest.TestCase
             constructor = str2func("patworks.featureSelection."+selection.Name);
 
             testCase.verifyError(@() constructor(struct('Coef',[1 2])), ...
-                'patworks:selection:InvalidModel');
+                'patworks:featureSelection:InvalidModel');
         end
 
         function rejectsPipelinesWithoutPLSFinalStep(testCase,selection)
@@ -92,7 +92,7 @@ classdef ModelSelectionTest < matlab.unittest.TestCase
             model = patworks.Pipeline({patworks.preprocessing.StandardScaler}).fit([1 2;3 4]);
 
             testCase.verifyError(@() constructor(model), ...
-                'patworks:selection:InvalidModel');
+                'patworks:featureSelection:InvalidModel');
         end
 
         function requiresFinalModelFeatureWidth(testCase,selection)

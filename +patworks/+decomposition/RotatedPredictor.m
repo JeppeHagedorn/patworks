@@ -79,7 +79,7 @@ classdef RotatedPredictor
                 options.RotationInfo (1,1) {mustBeA(options.RotationInfo, 'struct')} = struct()
             end
             if ~isa(base, 'patworks.regression.PLS') && ~isa(base, 'patworks.regression.PCR')
-                error('patworks:projection:RotationModel', ...
+                error('patworks:decomposition:RotationModel', ...
                     'Supply a fitted native PCR, PLS or PLSDA.');
             end
             if ~base.IsFitted
@@ -87,7 +87,7 @@ classdef RotatedPredictor
             end
             k = base.NumComponents;
             if ~isequal(size(R), [k, k]) || norm(R.' * R - eye(k), 'fro') > 1e-8
-                error('patworks:projection:RotationMatrix', ...
+                error('patworks:decomposition:RotationMatrix', ...
                     'Rotation must match the full retained component count.');
             end
 
@@ -137,7 +137,7 @@ classdef RotatedPredictor
 
         function obj = fit(obj, varargin) %#ok<INUSD>
             %FIT - Reject refitting a fitted rotated model
-            error('patworks:projection:RotatedRefit', ...
+            error('patworks:decomposition:RotatedRefit', ...
                 'Refit the original model before computing a new rotation.');
         end
 
@@ -227,7 +227,7 @@ classdef RotatedPredictor
             %inverseTransform - Reconstruct the unchanged fitted X subspace
             T = patworks.internal.matrix(T);
             if size(T, 2) ~= obj.NumComponents
-                error('patworks:projection:ScoreSize', ...
+                error('patworks:decomposition:ScoreSize', ...
                     'Supply the complete rotated score vector.');
             end
             original = T * obj.RotationMatrix.';

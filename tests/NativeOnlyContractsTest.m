@@ -37,9 +37,9 @@ classdef NativeOnlyContractsTest < matlab.unittest.TestCase
             testCase.verifyError(@()patworks.inspector.plsInnerRelations(foreign,ones(4,3),(1:4).'), ...
                 'patworks:inspector:InvalidModel');
             testCase.verifyError(@()patworks.featureSelection.VIPSelector(foreign), ...
-                'patworks:selection:InvalidModel');
+                'patworks:featureSelection:InvalidModel');
             testCase.verifyError(@()patworks.featureSelection.SRSelector(foreign), ...
-                'patworks:selection:InvalidModel');
+                'patworks:featureSelection:InvalidModel');
         end
         function influenceEntryPointsRejectRetiredConventionsBeforeShowingFigures(testCase)
             X=[1 2 4;2 3 3;3 1 2;4 4 1;5 2 0];

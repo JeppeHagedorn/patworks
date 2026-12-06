@@ -70,7 +70,7 @@ classdef Release013SelectionTest < matlab.unittest.TestCase
             t.verifyEqual(vip.getSupport(Indices=true),sort(v));
             t.verifyEqual(sr.getSupport(Indices=true),sort(s));
             t.verifyError(@()patworks.featureSelection.FoldPLSSelector(TopK=2,Threshold=1), ...
-                'patworks:selection:InvalidTopK');
+                'patworks:featureSelection:InvalidTopK');
         end
         function coefficientScoresMatchOriginalUnitEffects(t)
             [X,y]=calibration();
@@ -92,7 +92,7 @@ classdef Release013SelectionTest < matlab.unittest.TestCase
             t.verifyEqual(stages.OutputWidth,2);
             t.verifyEqual(fit.Steps{2}.predict(Z),fit.predict(X,Metadata=m));
             t.verifyError(@()patworks.featureSelection.SPASelector(NumVariables=2).fit([x x]), ...
-                'patworks:selection:ProjectionRank');
+                'patworks:featureSelection:ProjectionRank');
         end
         function coefficientSelectionAcceptsHuberFit(t)
             [X,y]=calibration();

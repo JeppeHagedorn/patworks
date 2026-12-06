@@ -108,23 +108,23 @@ classdef PCACompanionTest < matlab.unittest.TestCase
             testCase.verifyError(@() model.transform(ones(2,3)), ...
                 'patworks:FeatureMismatch');
             testCase.verifyError(@() model.inverseTransform(ones(2,2)), ...
-                'patworks:projection:ScoreSize');
+                'patworks:decomposition:ScoreSize');
         end
 
         function rejectsTooManyComponentsAndTooFewSamples(testCase)
             model = patworks.decomposition.PCA(NumComponents=3);
 
             testCase.verifyError(@() model.fit(ones(4,2)), ...
-                'patworks:projection:TooManyComponents');
+                'patworks:decomposition:TooManyComponents');
             testCase.verifyError(@() model.fit(ones(1,3)), ...
-                'patworks:projection:TooFewSamples');
+                'patworks:decomposition:TooFewSamples');
         end
 
         function rejectsInvalidComponentOptions(testCase)
             testCase.verifyError(@() patworks.decomposition.PCA(NumComponents=0), ...
-                'patworks:projection:InvalidComponentCount');
+                'patworks:decomposition:InvalidComponentCount');
             testCase.verifyError(@() patworks.decomposition.PCA(NumComponents=1.5), ...
-                'patworks:projection:InvalidComponentCount');
+                'patworks:decomposition:InvalidComponentCount');
         end
     end
 end
