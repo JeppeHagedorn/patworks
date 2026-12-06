@@ -20,7 +20,8 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
     %
     %   Properties (after fit):
     %       CriticalValue - limit, sqrt(F(Confidence; P-A, (N-A-A0)*(P-A)))
-    %                       for P variables, A components, A0 = MeanCentered
+    %                       for P model-input variables, A components,
+    %                       A0 = MeanCentered
     %       TrainSSE      - calibration sum of squared residuals
     %       A0, MeanCentered, NumComponents, NumSamples, Estimator
     %
@@ -28,8 +29,10 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
     %   (DModX values), fitPredict, fitPredictResiduals.
     %
     %   Notes:
-    %       P is the number of raw variables passed to fit, also when the
-    %       pipeline prefix keeps fewer. Guide: docs/DIAGNOSTICS.md.
+    %       P is the number of variables the model sees (after a pipeline
+    %       prefix such as RangeSelector), where the residual lives; up to
+    %       0.18 it was the raw width passed to fit, which gave a wrong limit
+    %       when the prefix kept fewer variables. Guide: docs/DIAGNOSTICS.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -68,7 +71,7 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
             residual = patworks.outliers.internal.residualSpectrum(X,obj.Estimator);
             obj.TrainSSE = sum(residual.^2,'all');
             obj.A0 = double(obj.MeanCentered);
-            variableDegrees = obj.NumFeaturesIn-obj.NumComponents;
+            variableDegrees = obj.NumModelFeatures-obj.NumComponents;
             sampleDegrees = obj.NumSamples-obj.NumComponents-obj.A0;
             obj.CriticalValue = sqrt(patworks.outliers.internal.fQuantile( ...
                 obj.Confidence,variableDegrees,sampleDegrees*variableDegrees));
@@ -76,7 +79,7 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
 
         function values = computeResidualsCore(obj, X, ~)
             residual = patworks.outliers.internal.residualSpectrum(X,obj.Estimator);
-            variableDegrees = obj.NumFeaturesIn-obj.NumComponents;
+            variableDegrees = obj.NumModelFeatures-obj.NumComponents;
             sampleDegrees = obj.NumSamples-obj.NumComponents-obj.A0;
             sampleVariance = sum(residual.^2,2)/variableDegrees;
             modelVariance = obj.TrainSSE/(sampleDegrees*variableDegrees);

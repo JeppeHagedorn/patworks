@@ -31,13 +31,20 @@ function ds = designSpaceMC(models, specs, options)
     %       MarginalProbability - per response
     %       InDesignSpace, DesignSpaceFraction, BestOperatingPoint (table row)
     %       Axis1, Axis2, Grid1, Grid2, GridTable, PlotFactors, PlotFactorUnits
+    %       Feasible            - grid points inside the mixture region (all
+    %                             true without mixture factors)
     %       MeanPredictions, PredictionSD, SummaryTable, Specs, Mode, Seed
     %
     %   Notes:
     %       Draws assume independent Gaussian errors with constant variance
     %       (fiducial draws of the coefficients and residual variance).
-    %       Unvaried mixture factors are set to the middle of their bounds,
-    %       which must then sum to one; pass FixedValues for mixtures.
+    %       Mixtures: in each group the factors that are neither plotted nor in
+    %       FixedValues share 1 - (sum of the others) in proportion to the
+    %       middle of their bounds, so every grid point sums to one. Points
+    %       where that breaks a bound are outside the mixture region: Feasible
+    %       is false there and their probabilities are 0.
+    %       The parameter uncertainty uses the fitted model's QR factor
+    %       (exact inv(X'X)); it is never approximated.
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -173,7 +180,22 @@ function ds = designSpaceMC(models, specs, options)
             end
         end
     end
-    % Enforce exact mixture closure on remaining mixture components if needed
+    % Mixture closure: in each mixture group the factors that are neither
+    % plotted nor fixed share the remainder 1 - (sum of the others) in
+    % proportion to the middle of their bounds. Grid points where that
+    % breaks a bound lie outside the mixture region: they are evaluated at
+    % a feasible placeholder and reported with probability 0.
+    [cols, feasible] = closeMixtures(schema, cols, plotIdx, options.FixedValues, nGrid);
+    if ~any(feasible)
+        error('patworks:doe:InfeasibleMixture', ...
+            'No grid point satisfies the mixture sum and bounds; pass FixedValues for the mixture factors.');
+    end
+    if ~all(feasible)
+        placeholder = find(feasible, 1);
+        for f = 1:nFactors
+            cols{f}(~feasible) = cols{f}(placeholder);
+        end
+    end
     gridTable = table(cols{:}, 'VariableNames', cellstr(factorNames));
 
     B = options.NumSimulations;
@@ -190,19 +212,15 @@ function ds = designSpaceMC(models, specs, options)
         mdl = modelList{mIdx};
         q = size(mdl.Coefficients, 2);
         Xdes = patworks.doe.modelMatrix(mdl.Schema, gridTable, Model=mdl.Model, Terms=mdl.Terms);
-        % Recover R factor from OLS design covariance: leverage_j = ||Xdes_j * R^-1||^2
-        % Reconstruct (X_train' * X_train)^-1 via unit probes on mdl.predict leverage or QR of fitted surface!
-        [~, ~, ~, det] = mdl.predict(gridTable, Alpha=0.05, Interval="mean");
-        % Compute exact inverse Cholesky factor Rinv of design matrix via polarization on p basis probes
+        % The fitted model's own QR factor: inv(X'X) = Rinv*Rinv', so the
+        % leverage of grid row x is ||x*Rinv||^2.
         pTerms = size(Xdes, 2);
-        Rinv = recoverInverseRFactor(mdl, gridTable(1:min(nGrid,1),:), pTerms);
-        projGrid = Xdes * Rinv; % nGrid x pTerms, note sum(projGrid.^2,2) == det.Leverage!
-        % Verify exact leverage match; if rank/basis scale differs, rescale rows to exact leverage
-        levCalc = sum(projGrid.^2, 2);
-        if max(abs(levCalc - det.Leverage)) > 1e-10
-            scaleFix = sqrt(det.Leverage ./ max(levCalc, realmin));
-            projGrid = projGrid .* scaleFix;
+        Rinv = inverseRFactor(mdl);
+        if size(Rinv, 1) ~= pTerms
+            error('patworks:doe:DesignCovariance', ...
+                'The model''s R factor does not match its %d model terms.', pTerms);
         end
+        projGrid = Xdes * Rinv; % nGrid x pTerms
         yHatBase = Xdes * mdl.Coefficients; % nGrid x q
         dof = mdl.DFE;
 
@@ -228,6 +246,10 @@ function ds = designSpaceMC(models, specs, options)
         end
     end
 
+    jointMask(~feasible, :) = false;
+    marginalProb(~feasible, :) = 0;
+    meanPred(~feasible, :) = NaN;
+    sdPred(~feasible, :) = NaN;
     jointProbVec = mean(jointMask, 2);
     inDSVec = jointProbVec >= options.MinProbability;
 
@@ -265,6 +287,7 @@ function ds = designSpaceMC(models, specs, options)
         'Grid1', X1Grid, ...
         'Grid2', X2Grid, ...
         'GridTable', gridTable, ...
+        'Feasible', reshapeGrid(feasible, is2D, G), ...
         'MeanPredictions', meanPred, ...
         'PredictionSD', sdPred, ...
         'BestOperatingPoint', bestPoint, ...
@@ -274,69 +297,57 @@ function ds = designSpaceMC(models, specs, options)
         'Seed', options.Seed);
 end
 
-function Rinv = recoverInverseRFactor(mdl, templateRow, pTerms)
-    % Reconstruct exact Gram inverse (X_train' * X_train)^-1 from quadratic leverage form h(x) = x * Ginv * x'
-    schema = mdl.Schema;
-    nF = numel(schema.Names);
-    nProbe = max(pTerms + 4, ceil((pTerms + 1) * (pTerms + 2) / 2) + 4);
-    probeStream = patworks.internal.mcStreams(9973, 1);
-    cols = cell(1, nF);
-    for f = 1:nF
-        if schema.Types(f) == "categorical"
-            lvls = schema.Levels{f};
-            cols{f} = lvls(randi(probeStream, numel(lvls), nProbe, 1));
-            cols{f} = cols{f}(:);
-        else
-            lo = schema.Bounds(f, 1);
-            hi = schema.Bounds(f, 2);
-            cols{f} = lo + (hi - lo) * rand(probeStream, nProbe, 1);
-        end
-    end
+function [cols, feasible] = closeMixtures(schema, cols, plotIdx, fixedValues, nGrid)
+    % Give the free mixture factors of each group the remainder of the unit
+    % sum, in proportion to the middle of their bounds; flag grid points
+    % where a mixture factor leaves its bounds.
+    feasible = true(nGrid, 1);
+    names = string(schema.Names(:));
     mixIdx = find(schema.Types == "mixture");
-    if ~isempty(mixIdx)
-        uGrp = unique(schema.MixtureGroups(mixIdx), 'stable');
-        for g = 1:numel(uGrp)
-            sub = mixIdx(schema.MixtureGroups(mixIdx) == uGrp(g));
-            M = horzcat(cols{sub});
-            M = M ./ sum(M, 2);
-            for idx = 1:numel(sub)
-                cols{sub(idx)} = M(:, idx);
-            end
-        end
+    if isempty(mixIdx)
+        return
     end
-    probeTbl = table(cols{:}, 'VariableNames', templateRow.Properties.VariableNames);
-    try
-        Xp = patworks.doe.modelMatrix(schema, probeTbl, Model=mdl.Model, Terms=mdl.Terms);
-        [~, ~, ~, det] = mdl.predict(probeTbl);
-        % Solve symmetric quadratic form sum_{i,j} Ginv(i,j) Xp(:,i).*Xp(:,j) = det.Leverage
-        nSym = pTerms * (pTerms + 1) / 2;
-        Phi = zeros(nProbe, nSym);
-        col = 0;
-        for i = 1:pTerms
-            for j = i:pTerms
-                col = col + 1;
-                if i == j
-                    Phi(:, col) = Xp(:, i).^2;
-                else
-                    Phi(:, col) = 2 * Xp(:, i) .* Xp(:, j);
-                end
+    groups = unique(schema.MixtureGroups(mixIdx), 'stable');
+    for g = 1:numel(groups)
+        members = mixIdx(schema.MixtureGroups(mixIdx) == groups(g));
+        isFree = ~ismember(members, plotIdx) & ~isfield(fixedValues, cellstr(names(members)));
+        free = members(isFree);
+        given = members(~isFree);
+        if ~isempty(free)
+            total = zeros(nGrid, 1);
+            for k = given
+                total = total + double(cols{k});
+            end
+            middles = mean(schema.Bounds(free, :), 2).';
+            if sum(middles) > 0
+                weights = middles / sum(middles);
+            else
+                weights = ones(1, numel(free)) / numel(free);
+            end
+            remainder = 1 - total;
+            for idx = 1:numel(free)
+                cols{free(idx)} = remainder * weights(idx);
             end
         end
-        theta = pinv(Phi) * det.Leverage;
-        Ginv = zeros(pTerms);
-        col = 0;
-        for i = 1:pTerms
-            for j = i:pTerms
-                col = col + 1;
-                Ginv(i, j) = theta(col);
-                Ginv(j, i) = theta(col);
-            end
+        tolerance = 1e-10;
+        for k = members
+            value = double(cols{k});
+            feasible = feasible & value >= schema.Bounds(k, 1) - tolerance & ...
+                value <= schema.Bounds(k, 2) + tolerance;
         end
-        [V, D] = eig(0.5*(Ginv + Ginv.'), 'vector');
-        D = max(D, 0);
-        Rinv = V * diag(sqrt(D));
-    catch
-        Rinv = eye(pTerms) * 0.1;
+        groupSum = zeros(nGrid, 1);
+        for k = members
+            groupSum = groupSum + double(cols{k});
+        end
+        feasible = feasible & abs(groupSum - 1) <= tolerance;
+    end
+end
+
+function value = reshapeGrid(vector, is2D, G)
+    if is2D
+        value = reshape(vector, [G, G]);
+    else
+        value = vector;
     end
 end
 

@@ -132,4 +132,19 @@ classdef ResponseSurfaceModel
                 'Assumptions',"Independent homoscedastic Gaussian errors; marginal intervals");
         end
     end
+
+    methods (Hidden)
+        function Rinv = inverseRFactor(obj)
+            %inverseRFactor - Inverse of the fitted design's R factor
+            %   RINV = inverseRFactor(OBJ) returns inv(R) from the QR
+            %   decomposition of the training model matrix, so that
+            %   inv(X'*X) = RINV*RINV' and the leverage of a row x is
+            %   ||x*RINV||^2 (used by designSpaceMC).
+            if isempty(obj.RFactor) || size(obj.RFactor, 1) ~= size(obj.RFactor, 2)
+                error('patworks:doe:MissingRFactor', ...
+                    'The model has no stored R factor; refit it with fitResponseSurface.');
+            end
+            Rinv = obj.RFactor \ eye(size(obj.RFactor));
+        end
+    end
 end

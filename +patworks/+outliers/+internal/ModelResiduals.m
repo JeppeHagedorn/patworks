@@ -131,11 +131,11 @@ classdef (Abstract) ModelResiduals
             arguments
                 obj (1,1) patworks.outliers.internal.ModelResiduals
                 X
-                y = [] %#ok<INUSA>
+                y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
-            obj = obj.fit(X, Metadata=options.Metadata);
-            labels = obj.predict(X, Metadata=options.Metadata);
+            obj = obj.fit(X, y, Metadata=options.Metadata);
+            labels = obj.predict(X, y, Metadata=options.Metadata);
         end
     end
 

@@ -15,9 +15,9 @@ classdef PlottingDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(data.RValue,1,AbsTol=1e-12);
         end
 
-        function qqFalseConfidenceBandStillEnablesSourceDefault(testCase)
+        function qqTrueConfidenceBandUsesTheDefaultLevel(testCase)
             plotObject = patworks.plotting.QQPlot( ...
-                [-1;0;2;3],AddConfidenceBand=false);
+                [-1;0;2;3],AddConfidenceBand=true);
 
             data = plotObject.getData();
 
@@ -28,7 +28,7 @@ classdef PlottingDiagnosticsTest < matlab.unittest.TestCase
 
         function residualBandsUsePopulationRatherThanSampleDeviation(testCase)
             plotObject = patworks.plotting.YResidualsPlot( ...
-                [-1;0;1],AddConfidenceBand=false);
+                [-1;0;1],AddConfidenceBand=true);
 
             data = plotObject.getData();
 

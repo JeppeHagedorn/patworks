@@ -24,7 +24,7 @@ classdef StudentizedResiduals < patworks.outliers.internal.ModelResiduals
     %       NumComponents, NumSamples, Estimator, Preprocessing, IsFitted
     %
     %   Methods: predict (1 / -1 labels), predictResiduals and scoreSamples
-    %   (studentized residuals), fit, fitPredictResiduals.
+    %   (studentized residuals), fit, fitPredict, fitPredictResiduals.
     %
     %   Notes:
     %       The values are signed and the limit is one-sided: only large
@@ -32,7 +32,7 @@ classdef StudentizedResiduals < patworks.outliers.internal.ModelResiduals
     %       abs(predictResiduals(...)) for both sides. The SD and leverage come
     %       from the batch you pass, not from the calibration set. With several
     %       responses the values are ordered sample by sample.
-    %       fitPredict(OBJ,X,Y) drops Y; pass SpectralData that holds Y.
+    %       fitPredict(OBJ,X,Y) fits on X and Y and labels the same samples.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

@@ -9,8 +9,8 @@ classdef QQPlot < patworks.plotting.BasePlot
     %   Options:
     %       TargetIndex       - response column when R is a matrix (default 1)
     %       AddReferenceLine  - draw the fitted line (default true)
-    %       AddConfidenceBand - [] (default, none), a probability, or true /
-    %                           false for 95 %
+    %       AddConfidenceBand - [] or false (default, none), a probability, or
+    %                           true for 95 %
     %       Annotations       - text written next to each point
     %       Label ("Residuals"), Color ("#4E79A7") - legend entry and color
     %
@@ -86,7 +86,8 @@ classdef QQPlot < patworks.plotting.BasePlot
                 'ReferenceX',[min(obj.TheoreticalQuantiles);max(obj.TheoreticalQuantiles)], ...
                 'BandLower',[],'BandUpper',[],'ConfidenceLevel',[]);
             data.ReferenceY = obj.Slope*data.ReferenceX+obj.Intercept;
-            if ~isempty(obj.AddConfidenceBand)
+            % false hides the band like []; up to 0.18 false drew it.
+            if ~isempty(obj.AddConfidenceBand) && ~isequal(obj.AddConfidenceBand, false)
                 level = obj.AddConfidenceBand;
                 if islogical(level)
                     level = .95;

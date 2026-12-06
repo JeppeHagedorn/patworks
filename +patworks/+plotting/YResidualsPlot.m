@@ -9,8 +9,8 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
     %       XValues           - values for the horizontal axis instead
     %       TargetIndex       - response column when R is a matrix (default 1)
     %       AddZeroLine       - draw the zero line (default true)
-    %       AddConfidenceBand - [] (default, none); true or false draws
-    %                           +/- 2 population SD
+    %       AddConfidenceBand - [] or false (default, none); true draws +/- 2
+    %                           population SD, a number K draws +/- K SD
     %       ColorBy, ColorMode, Colormap, ColorbarLabel ("Value") - coloring
     %       Annotations       - text written next to each point
     %       Label ("Residuals"), Color ("#4E79A7") - legend entry and color
@@ -79,7 +79,8 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
         end
         function data = getData(obj)
             data = struct('X',obj.Axis,'Y',obj.Values,'BandLower',[],'BandUpper',[],'NStd',[]);
-            if ~isempty(obj.AddConfidenceBand)
+            % false hides the band like []; up to 0.18 false drew it.
+            if ~isempty(obj.AddConfidenceBand) && ~isequal(obj.AddConfidenceBand, false)
                 multiple = obj.AddConfidenceBand;
                 if islogical(multiple)
                     multiple = 2;

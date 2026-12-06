@@ -33,7 +33,7 @@ classdef SummarizeWorkflowTest < matlab.unittest.TestCase
             [summary, jsonText] = patworks.inspector.summarizeWorkflow(pipe, X, y, ...
                 XTest=Xte, YTest=yte, XAxis=wn, XAxisUnits="cm^-1", ResponseUnits="% w/w");
 
-            testCase.verifyEqual(string(summary.ToolboxVersion), "0.18.0");
+            testCase.verifyEqual(string(summary.ToolboxVersion), patworks.report.internal.toolboxVersion());
             testCase.verifyEqual(summary.Model.NumSteps, 2);
             testCase.verifyEqual(summary.Model.NumComponents, 1);
             testCase.verifyTrue(summary.OutlierTriage.Available);
@@ -42,7 +42,7 @@ classdef SummarizeWorkflowTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:audit:InfluentialAssaySuspects"));
 
             decoded = jsondecode(char(jsonText));
-            testCase.verifyEqual(string(decoded.ToolboxVersion), "0.18.0");
+            testCase.verifyEqual(string(decoded.ToolboxVersion), patworks.report.internal.toolboxVersion());
             testCase.verifyEqual(string(decoded.SchemaVersion), "patworks.workflowSummary.v1");
             testCase.verifyTrue(isfinite(decoded.Performance.ExternalTest.RMSE));
         end

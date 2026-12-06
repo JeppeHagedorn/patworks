@@ -58,6 +58,13 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(detector.NumModelFeatures,entry.numModelFeatures);
             testCase.verifyEqual(detector.NumComponents,entry.numComponents);
             testCase.verifyEqual(detector.NumSamples,entry.numSamples);
+            if strcmp(entry.name,'selected_pca_dmodx_raw_width_dof')
+                % Upstream sets the DModX F limit with the raw width; PATworks
+                % uses the model-input width, where the residual lives. The
+                % statistics do not depend on the width (it cancels).
+                testCase.verifyModelWidthDModX(detector,entry,Xcal,Xtest);
+                return
+            end
             testCase.compare(detector.CriticalValue,entry.criticalValue);
             testCase.compare(detector.predictResiduals(Xcal,ycal),entry.calStats);
             testCase.compare(detector.predictResiduals(Xtest,ytest),entry.testStats);
@@ -81,6 +88,21 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
             if strcmp(entry.modelKind,'pca')
                 testCase.verifyPCA(detector.Estimator,entry);
             end
+        end
+
+        function verifyModelWidthDModX(testCase, detector, entry, Xcal, Xtest)
+            degrees = entry.numModelFeatures - entry.numComponents;
+            sampleDegrees = entry.numSamples - entry.numComponents - detector.A0;
+            expectedLimit = sqrt(patworks.outliers.internal.fQuantile( ...
+                detector.Confidence, degrees, sampleDegrees*degrees));
+            testCase.verifyEqual(detector.CriticalValue, expectedLimit, RelTol=1e-12);
+            testCase.compare(detector.predictResiduals(Xcal),entry.calStats);
+            testCase.compare(detector.predictResiduals(Xtest),entry.testStats);
+            testCase.compare(detector.TrainSSE,entry.trainSSE);
+            statistics = detector.predictResiduals(Xtest);
+            expectedLabels = ones(size(statistics));
+            expectedLabels(statistics > expectedLimit) = -1;
+            testCase.verifyEqual(detector.predict(Xtest), expectedLabels);
         end
 
         function verifyPCA(testCase, model, entry)

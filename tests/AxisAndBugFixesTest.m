@@ -273,5 +273,92 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             testCase.verifyEqual(transform(corrected, newSecondary), truth, AbsTol=1e-10);
             testCase.verifyEqual(transform(corrected, mean(secondary, 1)), mean(primary, 1), AbsTol=1e-12);
         end
+        % ----------------------------------------------------------- outliers
+        function studentizedFitPredictUsesTheResponses(testCase)
+            stream = RandStream("twister", Seed=9);
+            X = randn(stream, 30, 8);
+            y = X(:, 1) + 0.1*randn(stream, 30, 1);
+            model = fit(patworks.regression.PLS(NumComponents=2), X, y);
+            [labels, fitted] = fitPredict(patworks.outliers.StudentizedResiduals(model), X, y);
+            testCase.verifyTrue(fitted.IsFitted);
+            testCase.verifyEqual(labels, predict(fitted, X, y));
+        end
+
+        function dmodxLimitUsesTheModelInputWidth(testCase)
+            stream = RandStream("twister", Seed=10);
+            X = randn(stream, 25, 10);
+            pipe = fit(patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=1:5), ...
+                patworks.decomposition.PCA(NumComponents=2)}), X);
+            detector = fit(patworks.outliers.DModX(pipe), X);
+            testCase.verifyEqual(detector.NumModelFeatures, 5);
+            expected = sqrt(patworks.outliers.internal.fQuantile(0.95, 5 - 2, (25 - 2 - 1)*(5 - 2)));
+            testCase.verifyEqual(detector.CriticalValue, expected, RelTol=1e-12);
+        end
+
+        function summarizeWorkflowReportsATriageFailure(testCase)
+            stream = RandStream("twister", Seed=11);
+            X = randn(stream, 30, 8);
+            y = X(:, 2) + 0.1*randn(stream, 30, 1);
+            model = fit(patworks.regression.PLS(NumComponents=2), X, y);
+            % Two sample IDs for 30 rows make the triage fail.
+            summary = testCase.verifyWarning(@() patworks.inspector.summarizeWorkflow( ...
+                model, X, y, SampleIDs=["a"; "b"]), 'patworks:inspector:TriageFailed');
+            testCase.verifyFalse(summary.OutlierTriage.Available);
+            testCase.verifyNotEmpty(summary.OutlierTriage.Error);
+            testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:audit:TriageFailed"));
+            testCase.verifyEqual(string(summary.ToolboxVersion), patworks.report.internal.toolboxVersion());
+        end
+        % ---------------------------------------------------------------- DOE
+        function designSpaceClosesUnvariedMixtureFactors(testCase)
+            [schema, runs, model] = mixtureModel();
+            ds = patworks.doe.designSpaceMC(model, [1 4], PlotFactors=["A", "T"], ...
+                GridSize=11, NumSimulations=200, Seed=3);
+            settings = ds.GridTable;
+            testCase.verifyEqual(settings.A + settings.B + settings.C, ones(height(settings), 1), AbsTol=1e-12);
+            % B and C (bounds [0 0.3]) share 1 - A equally: feasible for A >= 0.4.
+            a = reshape(ds.Grid1, [], 1);
+            feasible = reshape(ds.Feasible, [], 1);
+            testCase.verifyEqual(feasible, a >= 0.4 - 1e-9);
+            testCase.verifyEqual(settings.B(feasible), (1 - a(feasible))/2, AbsTol=1e-12);
+            joint = reshape(ds.JointProbability, [], 1);
+            testCase.verifyEqual(joint(~feasible), zeros(nnz(~feasible), 1));
+            testCase.verifyFalse(any(reshape(ds.InDesignSpace, [], 1) & ~feasible));
+            testCase.verifyEqual(schema.Names, ["A" "B" "C" "T"]);
+            testCase.verifyEqual(height(runs), 18);
+        end
+
+        function responseSurfaceKeepsItsExactRFactor(testCase)
+            [schema, runs, model] = mixtureModel();
+            Rinv = inverseRFactor(model);
+            X = patworks.doe.modelMatrix(schema, runs, Model=model.Model, Terms=model.Terms);
+            testCase.verifyEqual(Rinv*Rinv.', inv(X.'*X), RelTol=1e-9, AbsTol=1e-12);
+        end
+        % ----------------------------------------------------------- plotting
+        function falseConfidenceBandIsHidden(testCase)
+            qq = getData(patworks.plotting.QQPlot([-1; 0; 2; 3], AddConfidenceBand=false));
+            testCase.verifyEmpty(qq.BandLower);
+            testCase.verifyEmpty(qq.ConfidenceLevel);
+            residuals = getData(patworks.plotting.YResidualsPlot([-1; 0; 1], AddConfidenceBand=false));
+            testCase.verifyEmpty(residuals.BandLower);
+            testCase.verifyEmpty(residuals.NStd);
+            shown = getData(patworks.plotting.YResidualsPlot([-1; 0; 1], AddConfidenceBand=true));
+            testCase.verifyEqual(shown.NStd, 2);
+        end
     end
+end
+
+function [schema, runs, model] = mixtureModel()
+    % Three mixture parts (B and C at most 0.3) and one process factor.
+    schema = patworks.doe.FactorSchema(["A", "B", "C", "T"], ...
+        Types=["mixture", "mixture", "mixture", "continuous"], ...
+        Bounds=[0 1; 0 0.3; 0 0.3; 20 80]);
+    blends = [1 0 0; 0.7 0.3 0; 0.7 0 0.3; 0.4 0.3 0.3; 0.7 0.15 0.15; 0.85 0.15 0];
+    levels = [20; 50; 80];
+    [b, t] = ndgrid(1:size(blends, 1), 1:numel(levels));
+    mix = blends(b(:), :);
+    runs = table(mix(:, 1), mix(:, 2), mix(:, 3), levels(t(:)), ...
+        'VariableNames', {'A', 'B', 'C', 'T'});
+    noise = 0.01*sin(1:height(runs)).';
+    y = 2*runs.A + 3*runs.B + runs.C + 0.01*runs.T + noise;
+    model = patworks.doe.fitResponseSurface(schema, runs, y);
 end
