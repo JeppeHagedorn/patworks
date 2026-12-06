@@ -1,10 +1,31 @@
 classdef NorrisWilliamsDerivative < patworks.Transformer
-    %NorrisWilliamsDerivative - Differentiate spectra using a smoothed gap kernel
-    %   OBJ = NorrisWilliamsDerivative(Window=W, GapSize=G, Derivative=D, PaddingMode=M)
-    %   convolves a W-point uniform smoother with a G-point finite-difference
-    %   kernel of order D in {1, 2} (defaults W=5, G=3, D=1, PaddingMode="nearest").
+    %NorrisWilliamsDerivative - Take gap-segment derivatives of spectra (Norris-Williams)
+    %   OBJ = patworks.preprocessing.NorrisWilliamsDerivative(Window=W, GapSize=G)
+    %   smooths each spectrum with a W-point moving average and takes a
+    %   first or second difference across a gap of G variables (Norris and
+    %   Williams 1984). Use it as the classic NIR derivative; SavGol gives a
+    %   polynomial derivative with comparable smoothing.
     %
-    %   See also SavGol, MeanFilter
+    %   Options:
+    %       Window      - moving-average width in variables, >= 3 (default 5)
+    %       GapSize     - width of the difference kernel in variables (default 3)
+    %       Derivative  - 1 (default) or 2
+    %       PaddingMode - how the ends are extended: "nearest" (default),
+    %                     "constant" (zeros), "reflect", "mirror" or "wrap"
+    %
+    %   Properties:
+    %       Kernel - the combined smoothing and difference kernel
+    %
+    %   Notes:
+    %       Derivatives are per variable step, not per axis unit.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.NorrisWilliamsDerivative(Window=11, GapSize=5), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also SavGol, SIMCADerivative, MeanFilter
 
     properties (SetAccess = private)
         Window = 5

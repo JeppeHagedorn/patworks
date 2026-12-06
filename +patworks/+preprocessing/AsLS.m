@@ -1,10 +1,35 @@
 classdef AsLS < patworks.preprocessing.internal.ReweightedWhittaker
-    %AsLS - Remove a baseline by asymmetric least squares
-    %   OBJ = AsLS(Lambda=L, Penalty=P, MaxIterations=N, MaxIterAfterWarmstart=M, ...)
-    %   removes rowwise baselines assigning weight P in [0, 1] to nonnegative
-    %   residuals and 1 - P to negative residuals (defaults L=1e4, P=0.01).
+    %AsLS - Remove baselines by asymmetric least squares
+    %   OBJ = patworks.preprocessing.AsLS(Lambda=L, Penalty=P) fits a smooth
+    %   Whittaker baseline under each spectrum, giving weight P to points above
+    %   the baseline and 1 - P to points below it, and subtracts it (Eilers and
+    %   Boelens 2005). A small P lets peaks rise above the baseline. Use it as
+    %   a simple, predictable baseline removal; ArPLS and AirPLS choose the
+    %   weights adaptively.
     %
-    %   See also ArPLS, AirPLS
+    %   Options:
+    %       Lambda                - baseline stiffness (default 1e4); larger = smoother
+    %       Penalty               - weight of points above the baseline, 0 to 1
+    %                               (default 0.01; typical 0.001 to 0.05)
+    %       MaxIterations         - reweighting iterations during fit (default 100)
+    %       MaxIterAfterWarmstart - iterations per spectrum in transform (default 20)
+    %       SolverType            - "banded" (Cholesky, default) or "sparse" (LU)
+    %       NJobs                 - workers over spectra: "auto" (default; a
+    %                               thread pool only if Parallel Computing
+    %                               Toolbox is installed), a count, or 1 = serial
+    %
+    %   Notes:
+    %       Each spectrum gets its own baseline. Fit only stores starting
+    %       weights from the first calibration spectrum to speed up transform.
+    %       Lambda acts on variable position, not axis units.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.AsLS(Lambda=1e5, Penalty=0.01), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also ArPLS, AirPLS, WhittakerFilter
 
     properties (SetAccess = private)
         Penalty = 0.01

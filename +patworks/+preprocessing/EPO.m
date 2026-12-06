@@ -1,10 +1,45 @@
 classdef EPO < patworks.Transformer
-    %EPO - External Parameter Orthogonalization against a nuisance subspace
-    %   OBJ = EPO(NumComponents=K) learns up to K nuisance SVD directions
-    %   from Metadata.XExternal (using within-group replicate deviations
-    %   when Metadata.ExternalSampleIDs, or SampleIDs with one label per
-    %   external row, is supplied). Without external calibration
-    %   data, transform acts as identity.
+    %EPO - Project out spectral variation measured for an external factor
+    %   OBJ = patworks.preprocessing.EPO(NumComponents=K) learns the K main
+    %   directions of nuisance variation from extra spectra you supply, for
+    %   example the same samples at several temperatures or on two instruments,
+    %   and projects them out of every spectrum (external parameter
+    %   orthogonalization, Roger et al. 2003). Use it when the nuisance effect
+    %   can be measured directly; GLSW shrinks the same directions instead of
+    %   removing them, and OSC or DirectOrthogonalization learn them from the
+    %   responses.
+    %
+    %   Fit with FITTED = fit(OBJ, X, Y, Metadata=M), where
+    %       M.XExternal         - spectra that show the nuisance effect (same
+    %                             variables as X)
+    %       M.ExternalSampleIDs - optional, one label per row of XExternal. Rows
+    %                             with the same label are the same sample, and
+    %                             only their differences from that sample's mean
+    %                             are used; without labels XExternal is centered.
+    %                             M.SampleIDs is used instead only when it has one
+    %                             label per XExternal row.
+    %
+    %   Options:
+    %       NumComponents - number of directions removed (default 2; fewer if
+    %                       XExternal supports fewer)
+    %
+    %   Properties:
+    %       VExternal - p-by-K removed directions
+    %       MeanX     - calibration mean; the projection is made about it
+    %
+    %   Notes:
+    %       Without M.XExternal, EPO learns nothing and returns spectra unchanged.
+    %       Give the labels as ExternalSampleIDs: a SpectralData X puts its own
+    %       SampleIDs in M, and those are taken as external labels when X and
+    %       XExternal happen to have the same number of rows.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       cal = d.role("calibration");
+    %       tr = d.role("transfer");   % 40 tablets measured on both instruments
+    %       meta = struct("XExternal", tr.X, "ExternalSampleIDs", tr.SampleID);
+    %       fitted = fit(patworks.preprocessing.EPO(NumComponents=2), cal, [], Metadata=meta);
+    %       patworks.plot.spectra(transform(fitted, d.role("test")), ColorBy="Instrument");
     %
     %   See also GLSW, DirectOrthogonalization, OSC
 

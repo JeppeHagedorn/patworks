@@ -1,10 +1,29 @@
 classdef SubsetSNV < patworks.Transformer
-    %SubsetSNV - Normalize using selected-variable moments
-    %   OBJ = SubsetSNV(Variables=I, ZeroScale=Z) centers each spectrum by
-    %   the mean over Variables I (default all) and divides by its sample
-    %   standard deviation over I. ZeroScale is "error" or "zero".
+    %SubsetSNV - SNV with the mean and standard deviation of selected variables
+    %   OBJ = patworks.preprocessing.SubsetSNV(Variables=I) subtracts each
+    %   spectrum's mean over the variables I and divides by its standard
+    %   deviation over I; all variables are transformed. Use it when only some
+    %   regions carry pure scatter information, so bands that follow the
+    %   analyte do not affect the scaling; plain SNV uses all variables.
     %
-    %   See also SNV, VSN
+    %   Options:
+    %       Variables - indices or logical mask (default all); at least two
+    %       ZeroScale - flat spectrum over I: "error" (default) or "zero" (zeros)
+    %
+    %   Properties:
+    %       Indices - the variables used
+    %
+    %   Notes:
+    %       Uses the sample standard deviation (divide by |I| - 1); SNV divides
+    %       by p.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.SubsetSNV(Variables=1:400), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also SNV, RNV, VSN
 
     properties (SetAccess = private)
         Variables = []

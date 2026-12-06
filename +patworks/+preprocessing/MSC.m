@@ -1,10 +1,34 @@
 classdef MSC < patworks.Transformer
-    %MSC - Correct offsets and multiplicative scaling effects
-    %   OBJ = MSC(Method=M, Reference=R, Weights=W) learns a "mean" (default)
-    %   or "median" reference spectrum (or uses R) and removes additive and
-    %   multiplicative scatter with optional Weights.
+    %MSC - Correct offset and scale scatter against a reference spectrum
+    %   OBJ = patworks.preprocessing.MSC() fits each spectrum x as a + b*r by
+    %   least squares, r being a reference spectrum (the calibration mean by
+    %   default), and returns (x - a)/b (multiplicative scatter correction).
+    %   Use it for diffuse reflectance or transmission spectra of powders,
+    %   grains and tablets whose differences are mainly offset and path
+    %   length. SNV gives similar results without a reference; EMSC adds a
+    %   polynomial baseline and known interferents.
     %
-    %   See also SNV, EMSC
+    %   Options:
+    %       Method    - reference from calibration: "mean" (default) or "median"
+    %       Reference - your own 1-by-p reference spectrum (overrides Method)
+    %       Weights   - 1-by-p weight of each variable in the fit (default all 1);
+    %                   0 leaves out a variable, e.g. a band that follows the analyte
+    %
+    %   Properties:
+    %       ReferenceSpectrum - reference used
+    %       FittedWeights     - weights used
+    %
+    %   Notes:
+    %       The reference is learned from the calibration spectra, so fit MSC
+    %       inside the training folds (Pipeline) so test spectra do not shape it.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.MSC(), cal);
+    %       patworks.plot.spectra(transform(fitted, d.role("test")));
+    %
+    %   See also SNV, EMSC, normalizationReport
 
     properties (SetAccess = private)
         Method = "mean"

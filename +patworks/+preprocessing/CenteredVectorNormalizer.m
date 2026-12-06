@@ -1,10 +1,25 @@
 classdef CenteredVectorNormalizer < patworks.Transformer
-    %CenteredVectorNormalizer - Center spectra and normalize selected energy
-    %   OBJ = CenteredVectorNormalizer(Variables=I, ZeroScale=Z) subtracts
-    %   each spectrum's mean over Variables I (default all) and divides by
-    %   its centered Euclidean norm on I. ZeroScale is "error" or "zero".
+    %CenteredVectorNormalizer - Center each spectrum and scale it to unit length
+    %   OBJ = patworks.preprocessing.CenteredVectorNormalizer() subtracts each
+    %   spectrum's mean and divides the result by its Euclidean norm, both over
+    %   the selected variables. On all variables this equals SNV divided by
+    %   sqrt(p), p = number of variables. Use it when you need centered spectra
+    %   of unit length (for example for correlation-like similarity); SNV is
+    %   the usual choice for scatter correction.
     %
-    %   See also VectorNormalizer, SubsetSNV
+    %   Options:
+    %       Variables - indices or logical mask of the variables used for the
+    %                   mean and the norm (default all); every variable is scaled
+    %       ZeroScale - flat spectrum (zero norm): "error" (default) or "zero"
+    %                   (returns zeros)
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.CenteredVectorNormalizer(Variables=1:400), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also VectorNormalizer, SNV, SubsetSNV
 
     properties (SetAccess = private)
         Variables = []

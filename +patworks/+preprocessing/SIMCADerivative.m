@@ -1,9 +1,30 @@
 classdef SIMCADerivative < patworks.Transformer
-    %SIMCADerivative - Apply a quadratic central first-derivative filter
-    %   OBJ = SIMCADerivative(Window=W, PaddingMode=B) fits a local
-    %   quadratic polynomial over W points (default 17, rounding even widths
-    %   up to odd) and evaluates its central first derivative. PaddingMode="crop"
-    %   (default) trims unsupported edges; PaddingMode="nan" pads edges with NaN.
+    %SIMCADerivative - Take a quadratic first derivative as SIMCA does
+    %   OBJ = patworks.preprocessing.SIMCADerivative(Window=W) fits a quadratic
+    %   to each window of W variables and returns its slope at the centre: a
+    %   Savitzky-Golay first derivative with PolyOrder 2, as in SIMCA. An even
+    %   W is rounded up to the next odd number. Use it to reproduce SIMCA
+    %   preprocessing; SavGol offers other orders and derivatives.
+    %
+    %   Options:
+    %       Window      - window width in variables, >= 3 (default 17)
+    %       PaddingMode - "crop" (default): drop (W-1)/2 variables at each end,
+    %                     so the output is narrower and the axis is cropped;
+    %                     "nan": keep the width and set the ends to NaN
+    %
+    %   Properties:
+    %       ActualWindow       - odd window used
+    %       FilterCoefficients - derivative filter
+    %       OutputIndices      - input variables that are kept
+    %
+    %   Notes:
+    %       Derivatives are per variable step, not per axis unit.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.SIMCADerivative(Window=15), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
     %
     %   See also SavGol, NorrisWilliamsDerivative
 

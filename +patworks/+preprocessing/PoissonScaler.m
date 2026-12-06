@@ -1,8 +1,31 @@
 classdef PoissonScaler < patworks.Transformer
-    %PoissonScaler - Divide intensities by the square root of a mean signal
-    %   OBJ = PoissonScaler(OffsetPercent=P, Axis=A) divides along
-    %   Axis="variables" (default) or "samples" by sqrt(|mean| + offset),
-    %   where offset is P percent (default 3) of max(|mean|).
+    %PoissonScaler - Divide by the square root of the mean signal (Poisson scaling)
+    %   OBJ = patworks.preprocessing.PoissonScaler() divides each variable by
+    %   sqrt(|calibration mean| + offset), the offset being OffsetPercent of the
+    %   largest |mean|. For counting data (Raman, MS, photon counts) the noise
+    %   variance grows with the signal, and this gives all variables similar
+    %   noise. Use it before PCA or MCR of count data; for absorbance spectra
+    %   use MeanCenter or ParetoScaler. Nothing is centered.
+    %
+    %   Options:
+    %       OffsetPercent - offset as percent of the largest |mean| (default 3);
+    %                       keeps weak variables from being blown up
+    %       Axis          - "variables" (default): one divisor per variable from
+    %                       calibration; "samples": each spectrum divided by
+    %                       sqrt(|its own mean| + offset), offset from calibration
+    %
+    %   Properties:
+    %       Offset - the fitted offset
+    %       Scale  - divisor of each variable (Axis="variables")
+    %   scaleFactors(FITTED,X) returns the divisors;
+    %   inverseTransform(FITTED,Z,RowFactors=F) undoes the transform (F, the
+    %   per-spectrum divisors, is needed for Axis="samples").
+    %
+    %   Example:
+    %       level = repmat(linspace(5, 500, 50), 20, 1);
+    %       X = level + sqrt(level) .* randn(20, 50);   % noise grows with the signal
+    %       fitted = fit(patworks.preprocessing.PoissonScaler(), X);
+    %       disp(std(transform(fitted, X)))
     %
     %   See also VastScaler, StandardScaler, VectorNormalizer
 

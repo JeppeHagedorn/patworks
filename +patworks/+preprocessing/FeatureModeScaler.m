@@ -1,10 +1,37 @@
 classdef FeatureModeScaler < patworks.Transformer
-    %FeatureModeScaler - Scale tensor levels and center individual fibers
-    %   OBJ = FeatureModeScaler(FeatureShape=S, Mode=M, Center=C, Scaling=SC)
-    %   interprets columns of X as an unfolded tensor of shape S (default
-    %   [size(X, 2)]), scales mode-M levels by "none" (default), "rms",
-    %   "sample-std", or "poisson", and centers fibers by "mean" (default),
-    %   "median", or "none".
+    %FeatureModeScaler - Scale and center unfolded multiway data along one mode
+    %   OBJ = patworks.preprocessing.FeatureModeScaler(FeatureShape=S, Mode=M)
+    %   treats each row of X as one sample's array of size S, unfolded with
+    %   reshape(X, [n S]) (for example S = [emissions excitations] for
+    %   fluorescence landscapes). It divides each level of mode M by a scale
+    %   learned from the calibration data and subtracts, within each sample,
+    %   the mean of every fiber along mode M. Use it before multiway models
+    %   such as NPLS; for ordinary spectra use MeanCenter or VastScaler.
+    %
+    %   Options:
+    %       FeatureShape - sizes of the variable modes, prod(S) = p (default [p])
+    %       Mode         - the mode scaled and centered along (default 1)
+    %       Scaling      - one scale per level of mode M, from calibration: "none"
+    %                      (default), "rms", "sample-std" (N - 1) or "poisson"
+    %                      (square root of the absolute mean)
+    %       Center       - subtract each fiber's own "mean" (default) or "median",
+    %                      or "none"
+    %
+    %   Properties:
+    %       FittedShape - shape used
+    %       Scale       - one divisor per level of mode M
+    %   fiberCenters(FITTED,X) returns the subtracted fiber offsets and
+    %   inverseTransform(FITTED,Z,CENTERS) undoes the transform.
+    %
+    %   Notes:
+    %       Centering uses each sample's own fibers, not a calibration mean, so
+    %       with the default shape it subtracts each spectrum's own mean.
+    %
+    %   Example:
+    %       X = rand(10, 24);            % 10 samples, each a 6-by-4 array
+    %       step = patworks.preprocessing.FeatureModeScaler(FeatureShape=[6 4], Mode=2, Scaling="rms");
+    %       fitted = fit(step, X);
+    %       disp(fitted.Scale.')
     %
     %   See also VastScaler, BlockScaler, patworks.multiway.NPLS
 

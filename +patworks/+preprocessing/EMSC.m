@@ -1,11 +1,40 @@
 classdef EMSC < patworks.Transformer
-    %EMSC - Remove polynomial scatter and optional spectral interferences
-    %   OBJ = EMSC(Method=M, Order=K, ...) fits a degree-K polynomial
-    %   baseline (default K=2), a "mean" (default) or "median" reference
-    %   (or supplied Reference), and optional rowwise Interferences with
-    %   optional wavelength Weights.
+    %EMSC - Correct scatter with a reference spectrum and a polynomial baseline
+    %   OBJ = patworks.preprocessing.EMSC(Name=Value) models each spectrum as
+    %   b * reference + polynomial baseline (+ known interferent spectra) by
+    %   least squares, subtracts the baseline and interferent terms and divides
+    %   by b (extended multiplicative scatter correction, Martens and Stark
+    %   1991). The reference is the calibration mean spectrum unless you give
+    %   one. Use it when scatter adds curved baselines as well as offset and
+    %   scale; MSC is the Order=0 case without interferents, and SNV needs no
+    %   reference at all.
     %
-    %   See also MSC, SNV
+    %   Options:
+    %       Order         - degree of the polynomial baseline (default 2)
+    %       Method        - reference from calibration: "mean" (default) or "median"
+    %       Reference     - your own 1-by-p reference spectrum (overrides Method)
+    %       Interferences - k-by-p spectra of known interferents (e.g. water),
+    %                       one per row, removed as well (default none)
+    %       Weights       - 1-by-p weight of each variable in the fit (default all
+    %                       1; 0 leaves a variable out of the fit)
+    %
+    %   Properties:
+    %       ReferenceSpectrum - reference used
+    %       DesignMatrix      - p-by-terms model: polynomial, reference, interferents
+    %       FittedWeights     - weights used
+    %
+    %   Notes:
+    %       The polynomial runs over variable position scaled to [-1, 1], not
+    %       over axis units. The reference is learned from the calibration
+    %       spectra, so fit EMSC inside the training folds (Pipeline).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.EMSC(Order=2), cal);
+    %       patworks.plot.spectra(transform(fitted, d.role("test")));
+    %
+    %   See also MSC, SNV, normalizationReport
 
     properties (SetAccess = private)
         Method = "mean"

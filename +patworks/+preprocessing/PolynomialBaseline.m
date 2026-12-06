@@ -1,10 +1,29 @@
 classdef PolynomialBaseline < patworks.Transformer
-    %PolynomialBaseline - Subtract a fitted polynomial from each spectrum
-    %   OBJ = PolynomialBaseline(Order=N, Indices=I) fits a degree-N
-    %   polynomial (default Order=1) over 1-based Indices (default all
-    %   variables) and subtracts it from each spectrum.
+    %PolynomialBaseline - Fit and subtract a polynomial baseline from each spectrum
+    %   OBJ = patworks.preprocessing.PolynomialBaseline(Order=K, Indices=I)
+    %   fits a degree-K polynomial to each spectrum at the variables I by least
+    %   squares and subtracts it from the whole spectrum. Choose I in regions
+    %   without absorption. With all variables (default) it removes a trend
+    %   (detrending), including part of the broad bands. Use it for smooth,
+    %   low-order drifts; AsLS, ArPLS and AirPLS need no anchor regions.
     %
-    %   See also LinearBaseline, ConstantBaseline
+    %   Options:
+    %       Order   - polynomial degree (default 1)
+    %       Indices - 1-based variables used for the fit (default all); at least
+    %                 Order + 1 distinct ones
+    %
+    %   Notes:
+    %       The polynomial runs over variable position scaled to [-1, 1], not
+    %       over axis units.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       anchors = [1:50, 400:450];            % regions assumed free of absorption
+    %       fitted = fit(patworks.preprocessing.PolynomialBaseline(Order=2, Indices=anchors), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also LinearBaseline, SplineBaseline, AsLS
 
     properties (SetAccess = private)
         Order (1,1) double = 1

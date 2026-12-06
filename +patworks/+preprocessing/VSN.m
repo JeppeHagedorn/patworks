@@ -1,12 +1,49 @@
 classdef VSN < patworks.Transformer
-    %VSN - Learn native RANSAC Variable Sorting for Normalization channel weights
-    %   OBJ = VSN(NumParameters=K, Tolerance=T, ...) learns unsupervised
-    %   spectral weights from random calibration-spectrum couples using
-    %   minimal-model consensus (K=1 multiplicative, K=2..5 polynomial
-    %   baselines; "auto" selects K and T maximizing inlier probability
-    %   contrast). See Rabatel et al. (2020), J. Chemom. 34:e3164.
+    %VSN - Scatter correction that learns which variables to trust (variable sorting)
+    %   OBJ = patworks.preprocessing.VSN() compares random pairs of calibration
+    %   spectra and learns, per variable, how often it follows a simple
+    %   scatter model (scale plus polynomial baseline). Those probabilities
+    %   become weights, and each spectrum is then corrected by a weighted
+    %   baseline fit and divided by its weighted spread (variable sorting for
+    %   normalization, Rabatel et al. 2020, J. Chemom.). Use it instead of SNV
+    %   when bands that change with the analyte would bias the scaling.
     %
-    %   See also SNV, RNV, patworks.Pipeline
+    %   Options:
+    %       NumParameters - scatter model: 1 = scale only, 2..5 = scale plus a
+    %                       polynomial baseline with NumParameters-1 terms
+    %                       (default 2), or "auto" to choose
+    %       Tolerance     - residual limit for a variable to count as fitting
+    %                       (default "auto": several candidates, best kept)
+    %       NumCouples    - spectrum pairs drawn (default "auto" = 200*log10(n))
+    %       NumIterations - random trials per pair (default "auto" = 100*log10(p))
+    %       RandomState   - seed (default 2300); fits are reproducible
+    %       NJobs         - workers: "auto" (default; a thread pool only if
+    %                       Parallel Computing Toolbox is installed), a count,
+    %                       or 1 = serial; results do not depend on it
+    %       BatchSize     - trials per computing batch (default 64)
+    %       MaxMemoryMB   - fit errors if its planned memory exceeds this (default 128)
+    %       ZeroScale     - spectrum with zero weighted spread: "error" (default)
+    %                       or "zero" (zeros)
+    %
+    %   Properties:
+    %       Weights             - weight of each variable (probability squared)
+    %       InlierProbability   - how often each variable fitted the model
+    %       NumParametersFitted, ToleranceFitted - settings used
+    %       Execution           - how the fit was run (serial or parallel)
+    %   diagnostics(FITTED,X) reports each spectrum's divisor.
+    %
+    %   Notes:
+    %       The weights are learned from the calibration spectra; fit VSN
+    %       inside the training folds (Pipeline). Fitting takes longer than
+    %       SNV; reduce NumCouples and NumIterations for quick trials.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.VSN(NumCouples=50, NumIterations=50), cal);
+    %       patworks.plot.spectra(transform(fitted, d.role("test")));
+    %
+    %   See also SNV, RNV, SubsetSNV, normalizationReport
 
     properties (SetAccess = private)
         NumParameters = 2

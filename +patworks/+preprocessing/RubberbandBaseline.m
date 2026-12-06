@@ -1,9 +1,23 @@
 classdef RubberbandBaseline < patworks.Transformer
     %RubberbandBaseline - Subtract the lower convex hull of each spectrum
-    %   OBJ = RubberbandBaseline(NJobs=J) interpolates and subtracts the
-    %   lower convex hull of each row independently in feature-index space.
+    %   OBJ = patworks.preprocessing.RubberbandBaseline() stretches a "rubber
+    %   band" under each spectrum (its lower convex hull over variable
+    %   position), interpolates it linearly and subtracts it. Each spectrum
+    %   ends up touching zero at its hull points. Use it for convex,
+    %   broad backgrounds in FTIR or Raman when no parameter tuning is wanted;
+    %   a concave background is not removed (use AsLS or ArPLS).
     %
-    %   See also SplineBaseline, PolynomialBaseline
+    %   Options:
+    %       NJobs - workers over spectra: "auto" (default; a thread pool only if
+    %               Parallel Computing Toolbox is installed), a count, or 1 = serial
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.RubberbandBaseline(), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also AsLS, SplineBaseline, PolynomialBaseline
 
     properties (SetAccess = private)
         NJobs = "auto"

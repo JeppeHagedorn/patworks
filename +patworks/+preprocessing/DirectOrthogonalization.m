@@ -1,10 +1,36 @@
 classdef DirectOrthogonalization < patworks.Transformer
-    %DirectOrthogonalization - Remove variation orthogonal to calibration Y
-    %   OBJ = DirectOrthogonalization(NumComponents=K) removes K economy-SVD
-    %   directions from centered X after ordinary least-squares regression on
-    %   centered Y. Prediction needs only X and restores MeanX.
+    %DirectOrthogonalization - Remove the largest spectral variation unrelated to the response
+    %   OBJ = patworks.preprocessing.DirectOrthogonalization(NumComponents=K)
+    %   regresses the centered spectra on the centered responses, takes the K
+    %   main directions of the part the responses do not explain, and removes
+    %   them from every spectrum (direct orthogonalization). Fit needs
+    %   responses; transform needs only spectra. Use it to strip large
+    %   structured variation (temperature, particle size) before PLS; OSC and
+    %   OPLSFilter do the same job with other algorithms.
     %
-    %   See also OPLSFilter, OSC
+    %   Options:
+    %       NumComponents - number of directions removed (default 1)
+    %
+    %   Properties:
+    %       MeanX, MeanY          - calibration means
+    %       XLoadingsOrth         - p-by-K removed directions (XWeightsOrth is equal)
+    %       XScoresOrth           - calibration scores on those directions
+    %       RemovedVarianceRatio  - fraction of centered calibration variance removed
+    %       RetainedVarianceRatio - 1 - RemovedVarianceRatio
+    %
+    %   Notes:
+    %       It learns from the responses: fit it inside the cross-validation
+    %       folds (in a Pipeline), or the CV error is optimistic. Too many
+    %       components also remove response-related variation.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.DirectOrthogonalization(NumComponents=2), cal);
+    %       disp(fitted.RemovedVarianceRatio)
+    %       patworks.plot.spectra(transform(fitted, d.role("test")));
+    %
+    %   See also OSC, OPLSFilter, EPO
 
     properties (SetAccess = private)
         NumComponents = 1

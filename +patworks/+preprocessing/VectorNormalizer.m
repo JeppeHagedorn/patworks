@@ -1,9 +1,22 @@
 classdef VectorNormalizer < patworks.Transformer
     %VectorNormalizer - Divide each spectrum by its vector norm
-    %   OBJ = VectorNormalizer(LNorm=P) divides each row by its positive
-    %   integer Lp vector norm (default LNorm=2).
+    %   OBJ = patworks.preprocessing.VectorNormalizer(LNorm=K) divides each
+    %   spectrum by its L-K norm: the Euclidean length for K = 2 (default),
+    %   the sum of absolute values for K = 1. No centering. Use it when spectra
+    %   differ mainly in overall intensity (amount, path length) without
+    %   offsets; with offsets use SNV or CenteredVectorNormalizer, and PQN when
+    %   a few bands change strongly.
     %
-    %   See also CenteredVectorNormalizer, PeakNormalizer, RangeNormalizer
+    %   Options:
+    %       LNorm - positive integer norm order (default 2)
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.VectorNormalizer(LNorm=1), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also CenteredVectorNormalizer, SNV, PQN, PeakNormalizer
 
     properties (SetAccess = private)
         LNorm = 2

@@ -1,11 +1,43 @@
 classdef SpectralBandFeatures < patworks.Transformer
-    %SpectralBandFeatures - Extract area, height and position by named band
-    %   OBJ = SpectralBandFeatures(Bands=W, BandNames=N, Measures=M, BaselineCorrection=TF)
-    %   extracts "area", "height", and/or "position" over physical intervals
-    %   W = [low, high] using Metadata.XAxis and XAxisUnits. [Z, D] = extract(...)
-    %   returns PeakDefined and AtEdge diagnostics.
+    %SpectralBandFeatures - Measure area, height and peak position of named bands
+    %   OBJ = patworks.preprocessing.SpectralBandFeatures(Bands=W) turns each
+    %   spectrum into a few numbers per band: its area, its maximum height and
+    %   the axis position of the maximum, for each [low high] row of W in axis
+    %   units. Use it when a model should use known band features instead of
+    %   the whole spectrum, or to follow a peak over time.
     %
-    %   See also BandNormalizer, RangeSelector
+    %   The axis and its units come from SpectralData (or Metadata.XAxis and
+    %   Metadata.XAxisUnits) and are required. transform returns a matrix with
+    %   one column per band and measure, named "<band>_<measure>"
+    %   (getFeatureNamesOut).
+    %
+    %   Options:
+    %       Bands              - k-by-2 [low high] axis limits, one band per row
+    %       BandNames          - k distinct names (default "Band1", "Band2", ...)
+    %       Measures           - any of "area", "height" and "position" (default all)
+    %       BaselineCorrection - subtract the straight line between the band
+    %                            limits first (default true)
+    %
+    %   Properties:
+    %       OutputNames, OutputUnits - names and units of the output columns
+    %       InputAxis, AxisUnits     - axis learned at fit
+    %   [Z, DETAILS] = extract(FITTED, X, Metadata=M) also returns
+    %   DETAILS.PeakDefined and DETAILS.AtEdge (maximum at a band limit).
+    %
+    %   Notes:
+    %       Values at the band limits are interpolated. "position" errors when
+    %       a band has no single maximum; find such spectra with extract.
+    %       The axis and units in transform must match those at fit.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       step = patworks.preprocessing.SpectralBandFeatures(Bands=[1150 1250; 1650 1750], Measures=["area" "height"]);
+    %       fitted = fit(step, cal);
+    %       Z = transform(fitted, cal);
+    %       disp(array2table(Z(1:3, :), VariableNames=getFeatureNamesOut(fitted)))
+    %
+    %   See also BandNormalizer, RangeSelector, PeakNormalizer
 
     properties (SetAccess = private)
         Bands = []

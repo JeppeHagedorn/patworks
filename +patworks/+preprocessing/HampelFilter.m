@@ -1,11 +1,30 @@
 classdef HampelFilter < patworks.Transformer
-    %HampelFilter - Replace isolated spectral spikes with a local median
-    %   OBJ = HampelFilter(Window=W, Threshold=T, MinDeviation=A)
-    %   examines an odd window of W channels on each row (defaults W=7, T=3,
-    %   A=0) and replaces points exceeding max(A, T * localMADSigma) from
-    %   the window median. [Z, D] = despike(FITTED, X) also returns details.
+    %HampelFilter - Replace isolated spikes with the local median
+    %   OBJ = patworks.preprocessing.HampelFilter(Window=W, Threshold=T) moves
+    %   a window of W variables along each spectrum and replaces a value by the
+    %   window median when it is more than T robust standard deviations
+    %   (1.4826 times the median absolute deviation in the window) away from
+    %   it. Use it to remove cosmic-ray spikes or single-point detector errors
+    %   while leaving broad bands alone; MedianFilter smooths every point.
     %
-    %   See also MedianFilter, patworks.plotting.SpectraPlot
+    %   Options:
+    %       Window       - odd window width in variables (default 7)
+    %       Threshold    - spike limit in robust standard deviations (default 3)
+    %       MinDeviation - smallest absolute deviation ever replaced (default 0);
+    %                      raise it so flat, noise-free regions are not touched
+    %
+    %   [Z, DETAILS] = despike(FITTED, X) also returns DETAILS.Replaced (mask of
+    %   replaced values), DETAILS.LocalMedian and DETAILS.RobustSigma.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       X = d.X;
+    %       X(3, 300) = X(3, 300) + 1;            % add a spike
+    %       fitted = fit(patworks.preprocessing.HampelFilter(MinDeviation=0.05), X);
+    %       [Z, details] = despike(fitted, X);
+    %       disp(nnz(details.Replaced))
+    %
+    %   See also MedianFilter, SavGol, WhittakerFilter
 
     properties (SetAccess = private)
         Window = 7

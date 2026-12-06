@@ -1,10 +1,24 @@
 classdef MeanFilter < patworks.Transformer
-    %MeanFilter - Smooth each spectrum by a moving arithmetic mean
-    %   OBJ = MeanFilter(Window=N, PaddingMode=M) applies a rowwise moving
-    %   mean with window N (default 3) and boundary mode "nearest"
-    %   (default), "constant", "reflect", "mirror", or "wrap".
+    %MeanFilter - Smooth each spectrum with a moving average
+    %   OBJ = patworks.preprocessing.MeanFilter(Window=N) replaces each value
+    %   by the mean of the N values around it. Use it for quick noise
+    %   reduction; SavGol keeps peak shapes better at the same width and
+    %   MedianFilter resists spikes.
     %
-    %   See also MedianFilter, SavGol
+    %   Options:
+    %       Window      - number of variables averaged (default 3); an even
+    %                     window takes one more value on the left
+    %       PaddingMode - how the ends are extended: "nearest" (default; repeat
+    %                     the end value), "constant" (zeros), "reflect" (edge
+    %                     repeated), "mirror" (edge not repeated) or "wrap"
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.MeanFilter(Window=9), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also SavGol, MedianFilter, WhittakerFilter
 
     properties (SetAccess = private)
         Window = 3

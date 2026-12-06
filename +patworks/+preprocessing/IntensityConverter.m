@@ -1,26 +1,31 @@
 classdef IntensityConverter < patworks.Transformer
-    %IntensityConverter - Convert spectral intensity units
-    %   OBJ = IntensityConverter creates absorbance-to-transmittance
-    %   conversion. Ratios use fractions rather than percentages.
+    %IntensityConverter - Convert between absorbance, transmittance and reflectance units
+    %   OBJ = patworks.preprocessing.IntensityConverter(InputUnit=A, OutputUnit=B)
+    %   converts every value; both directions of each pair are supported:
+    %       absorbance <-> transmittance      T = 10^-A
+    %       reflectance <-> pseudoabsorbance  A = log10(1/R)
+    %       reflectance <-> kubelka_munk      F = (1-R)^2/(2R)
+    %   Transmittance and reflectance are fractions (0 to 1), not percent.
+    %   Use it to bring spectra to a scale where the signal is linear in
+    %   concentration (absorbance or Kubelka-Munk) before modelling. Nothing is
+    %   learned from the data; fit only checks that the pair is supported.
     %
-    %   OBJ = IntensityConverter(InputUnit=A,OutputUnit=B) selects a pair:
-    %   absorbance/transmittance, reflectance/kubelka_munk, or
-    %   reflectance/pseudoabsorbance. Each pair supports both directions.
-    %   Nonphysical inputs warn and retain NumPy's real floating-point
-    %   behavior, including NaN or Inf. Values are not clipped.
+    %   Options:
+    %       InputUnit  - "absorbance" (default), "transmittance", "reflectance",
+    %                    "kubelka_munk" or "pseudoabsorbance"
+    %       OutputUnit - "transmittance" (default) or another unit of a pair above
     %
-    %   IntensityConverter functions:
-    %       fit          - Validate the requested pair and spectral width
-    %       transform    - Convert intensities using the fitted pair
-    %       fitTransform - Fit and convert calibration spectra
+    %   Notes:
+    %       Values outside the physical range (e.g. T <= 0) give a warning and
+    %       become NaN or Inf; nothing is clipped.
     %
-    %   IntensityConverter properties:
-    %       InputUnit     - Original intensity unit
-    %       OutputUnit    - Converted intensity unit
-    %       IsFitted      - Whether calibration has completed
-    %       NumFeaturesIn - Number of input variables
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.IntensityConverter(OutputUnit="transmittance"), cal);
+    %       patworks.plot.spectra(transform(fitted, cal), YLabel="Transmittance");
     %
-    %   See also patworks.Pipeline, RangeNormalizer
+    %   See also NonNegativeClip, patworks.Pipeline
 
     properties (SetAccess = private)
         InputUnit = "absorbance"

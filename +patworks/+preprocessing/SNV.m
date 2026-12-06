@@ -1,9 +1,25 @@
 classdef SNV < patworks.Transformer
-    %SNV - Normalize each spectrum by its population spread
-    %   OBJ = SNV() centers each row by its mean and divides by its
-    %   population standard deviation (1/N normalization).
+    %SNV - Center and scale each spectrum to zero mean and unit standard deviation
+    %   OBJ = patworks.preprocessing.SNV() subtracts each spectrum's own mean
+    %   and divides by its own standard deviation (standard normal variate,
+    %   Barnes et al. 1989). Each spectrum is corrected on its own; nothing is
+    %   learned from the calibration set. Use it as the default scatter
+    %   correction for diffuse reflectance and transmission NIR. Use MSC when
+    %   you prefer a reference spectrum, EMSC for curved baselines or known
+    %   interferents, and RNV or SubsetSNV when strong bands dominate the
+    %   standard deviation.
     %
-    %   See also MSC, SubsetSNV, RNV
+    %   Notes:
+    %       Uses the population standard deviation (divide by p, not p - 1);
+    %       SubsetSNV uses p - 1. A flat spectrum gives NaN, with a warning.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.SNV(), cal);
+    %       patworks.plot.spectra(transform(fitted, d.role("test")));
+    %
+    %   See also MSC, EMSC, RNV, SubsetSNV, normalizationReport
 
     methods (Access = protected)
         function Y = transformCore(obj, X)

@@ -1,10 +1,41 @@
 classdef PQN < patworks.Transformer
-    %PQN - Probabilistic Quotient Normalization to a fitted reference
-    %   OBJ = PQN(InitialNormalization=N, Variables=I, ...) learns a median
-    %   reference spectrum (after optional "l1" pre-scaling) and divides
-    %   each spectrum by its median quotient to that reference.
+    %PQN - Correct dilution by probabilistic quotient normalization
+    %   OBJ = patworks.preprocessing.PQN() learns a median reference spectrum
+    %   from the calibration spectra (each first divided by its sum, by
+    %   default) and divides every spectrum by the median of its ratios to
+    %   that reference (Dieterle et al. 2006, Anal. Chem.). Use it for
+    %   positive spectra whose total intensity changes with dilution or
+    %   sample amount (NMR, MS, Raman); it is less affected by large changes
+    %   in a few bands than VectorNormalizer.
     %
-    %   See also VectorNormalizer, SNV
+    %   Options:
+    %       InitialNormalization - "l1" (default; divide each reference spectrum
+    %                              by its sum of absolute values over Variables) or "none"
+    %       Variables            - indices or logical mask of the variables used
+    %                              (default all); every variable is scaled
+    %       ReferenceSpectrum    - your own 1-by-p reference instead of the
+    %                              calibration median (still L1-scaled with "l1")
+    %       RelativeTolerance    - ignore variables whose reference is at most this
+    %                              fraction of the largest (default sqrt(eps))
+    %
+    %   Properties:
+    %       Reference       - the fitted reference spectrum
+    %       UsableVariables - variables used for the quotients
+    %   dilutionFactors(FITTED,X) returns each spectrum's divisor and
+    %   inverseTransform(FITTED,Z,FACTORS) undoes the correction.
+    %
+    %   Notes:
+    %       Every spectrum needs a positive median quotient, else transform errors.
+    %       With "l1" the output is on the scale of the L1-normalized reference.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.PQN(), cal);
+    %       disp(dilutionFactors(fitted, cal.X).')
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also VectorNormalizer, SNV, normalizationReport
 
     properties (SetAccess = private)
         InitialNormalization

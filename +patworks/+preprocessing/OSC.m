@@ -1,12 +1,40 @@
 classdef OSC < patworks.Transformer
-    %OSC - Remove target-orthogonal spectral components
-    %   OBJ = OSC(NumComponents=K, Method=METHOD) removes K components
-    %   orthogonal to calibration responses Y using "wold", "sjoblom", or
-    %   the noniterative "fearn" algorithm. MaxIterations (default 500) and
-    %   Tolerance (default 1e-6) control iterative convergence; transform
-    %   uses only X and restores MeanX.
+    %OSC - Remove spectral components orthogonal to the response
+    %   OBJ = patworks.preprocessing.OSC(NumComponents=K, Method=M) removes K
+    %   components of the centered spectra that are (nearly) orthogonal to the
+    %   calibration responses (orthogonal signal correction). Fit needs
+    %   responses; transform needs only spectra. Use it to remove large
+    %   variation unrelated to the response before PLS; OPLSFilter and
+    %   DirectOrthogonalization are alternatives.
     %
-    %   See also DirectOrthogonalization, OPLSFilter
+    %   Options:
+    %       NumComponents - components removed (default 2)
+    %       Method        - "wold" (default; Wold et al. 1998), "sjoblom"
+    %                       (Sjoblom et al. 1998) or "fearn" (Fearn 2000,
+    %                       not iterative)
+    %       MaxIterations - iteration limit per component (default 500)
+    %       Tolerance     - convergence tolerance (default 1e-6)
+    %
+    %   Properties:
+    %       MeanX, MeanY          - calibration means
+    %       Weights, Loadings     - p-by-K weights and loadings of removed components
+    %       Scores                - their calibration scores
+    %       Iterations            - iterations used per component
+    %       RemovedVarianceRatio  - fraction of centered calibration variance removed
+    %       RetainedVarianceRatio - 1 - RemovedVarianceRatio
+    %
+    %   Notes:
+    %       It learns from the responses: fit it inside the cross-validation
+    %       folds (in a Pipeline), or the CV error is optimistic.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.OSC(NumComponents=1, Method="fearn"), cal);
+    %       disp(fitted.RemovedVarianceRatio)
+    %       patworks.plot.spectra(transform(fitted, d.role("test")));
+    %
+    %   See also DirectOrthogonalization, OPLSFilter, EPO
 
     properties (SetAccess = private)
         NumComponents = 2

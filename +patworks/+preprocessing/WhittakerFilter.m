@@ -1,11 +1,31 @@
 classdef WhittakerFilter < patworks.Transformer
-    %WhittakerFilter - Smooth spectra with a second difference penalty
-    %   OBJ = WhittakerFilter(Lambda=L, Weights=W, SolverType=S, NJobs=J)
-    %   smooths each row using a penalized least-squares fit with positive
-    %   Lambda (default 1e4), optional nonnegative per-feature Weights, and
-    %   "banded" (default) or "sparse" penalty convention.
+    %WhittakerFilter - Smooth spectra with a Whittaker penalized least squares smoother
+    %   OBJ = patworks.preprocessing.WhittakerFilter(Lambda=L) replaces each
+    %   spectrum by the smooth curve that balances closeness to the data
+    %   against roughness (squared second differences), weighted by Lambda
+    %   (Eilers 2003, Anal. Chem.). Use it for strong smoothing with one
+    %   parameter and no window edge effects; SavGol preserves narrow peaks
+    %   better at light smoothing.
     %
-    %   See also SavGol, AirPLS
+    %   Options:
+    %       Lambda     - smoothness (default 1e4); larger = smoother
+    %       Weights    - 1-by-p non-negative weight of each variable (default
+    %                    all 1); 0 bridges a gap by interpolation
+    %       SolverType - "banded" (Cholesky, default) or "sparse" (LU)
+    %       NJobs      - workers over spectra, used with SolverType="sparse":
+    %                    "auto" (default; a thread pool only if Parallel
+    %                    Computing Toolbox is installed), a count, or 1 = serial
+    %
+    %   Notes:
+    %       Lambda acts on variable position, not axis units.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.WhittakerFilter(Lambda=100), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also SavGol, ModifiedSincFilter, AsLS
 
     properties (SetAccess = private)
         Lambda = 1e4

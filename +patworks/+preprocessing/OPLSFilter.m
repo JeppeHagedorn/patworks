@@ -1,10 +1,38 @@
 classdef OPLSFilter < patworks.Transformer
-    %OPLSFilter - Remove target-orthogonal variation with OPLS
-    %   OBJ = OPLSFilter(NumComponents=K) removes K sequential target-
-    %   orthogonal components via SVD and deflation on centered (X, Y).
-    %   Prediction uses only X and restores MeanX.
+    %OPLSFilter - Remove variation orthogonal to the response with OPLS
+    %   OBJ = patworks.preprocessing.OPLSFilter(NumComponents=K) finds K
+    %   components of the centered spectra that are orthogonal to the
+    %   response, one at a time (orthogonal projections to latent structures,
+    %   Trygg and Wold 2002), and removes them from every spectrum. Fit needs
+    %   responses; transform needs only spectra. Use it before PLS to make
+    %   the model need fewer latent variables and to inspect what was removed;
+    %   DirectOrthogonalization and OSC are alternatives.
     %
-    %   See also DirectOrthogonalization, OSC
+    %   Options:
+    %       NumComponents - orthogonal components removed (default 1); at most
+    %                       min(n - 1, p)
+    %
+    %   Properties:
+    %       MeanX, MeanY          - calibration means
+    %       XWeightsOrth          - p-by-K weights of the removed components
+    %       XLoadingsOrth         - p-by-K loadings of the removed components
+    %       XScoresOrth           - their calibration scores
+    %       XWeights, XLoadings, XScores - the predictive part at each step
+    %       RemovedVarianceRatio  - fraction of centered calibration variance removed
+    %       RetainedVarianceRatio - 1 - RemovedVarianceRatio
+    %
+    %   Notes:
+    %       It learns from the responses: fit it inside the cross-validation
+    %       folds (in a Pipeline), or the CV error is optimistic.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.OPLSFilter(NumComponents=2), cal);
+    %       disp(fitted.RemovedVarianceRatio)
+    %       patworks.plot.spectra(transform(fitted, d.role("test")));
+    %
+    %   See also DirectOrthogonalization, OSC, patworks.regression.PLS
 
     properties (SetAccess = private)
         NumComponents = 1

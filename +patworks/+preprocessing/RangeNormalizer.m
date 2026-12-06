@@ -1,9 +1,21 @@
 classdef RangeNormalizer < patworks.Transformer
-    %RangeNormalizer - Normalize each spectrum by its own range or maximum
-    %   OBJ = RangeNormalizer(UseMin=TF) scales each row to [0, 1] when TF is
-    %   true (default), or divides each row by its maximum when TF is false.
+    %RangeNormalizer - Scale each spectrum to the range 0 to 1, or divide by its maximum
+    %   OBJ = patworks.preprocessing.RangeNormalizer() maps each spectrum to
+    %   [0, 1] using its own minimum and maximum; with UseMin=false it divides
+    %   each spectrum by its maximum only. Use it to compare spectral shapes of
+    %   very different intensity; one spike sets the scale, so remove spikes
+    %   first (HampelFilter). MinMaxScaler scales variables instead of spectra.
     %
-    %   See also MinMaxScaler, VectorNormalizer, StandardScaler
+    %   Options:
+    %       UseMin - subtract the minimum first (default true)
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.RangeNormalizer(), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also MinMaxScaler, VectorNormalizer, SNV
 
     properties (SetAccess = private)
         UseMin (1,1) logical = true

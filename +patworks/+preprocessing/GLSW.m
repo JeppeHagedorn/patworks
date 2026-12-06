@@ -1,11 +1,55 @@
 classdef GLSW < patworks.Transformer
-    %GLSW - Attenuate measured nuisance variation by generalized least squares
-    %   OBJ = GLSW(Alpha=0.02, Mode="single") builds a compact thin-basis
-    %   GLSW filter from X or Metadata.XExternal. Mode="paired" learns from
-    %   nuisance-minus-XReference differences (optional ApplyMean=true), and
-    %   Mode="grouped" uses within-group variation defined by Metadata.SampleIDs.
+    %GLSW - Shrink measured nuisance variation by generalized least squares weighting
+    %   OBJ = patworks.preprocessing.GLSW(Alpha=A, Mode=M) learns the main
+    %   directions of a nuisance covariance (differences between instruments,
+    %   replicates or batches) and shrinks every spectrum along them: the part
+    %   along direction k is multiplied by 1/sqrt(1 + d_k/A^2), d_k being that
+    %   direction's variance (relative to the largest by default). Use it for
+    %   calibration transfer and to suppress replicate or batch variation; EPO
+    %   removes the directions completely instead of shrinking them.
     %
-    %   See also EPO, patworks.Pipeline
+    %   Fit with FITTED = fit(OBJ, X, Y, Metadata=M). The nuisance spectra are
+    %       Mode="single"  - M.XExternal, or X itself when XExternal is absent
+    %       Mode="paired"  - M.XExternal - M.XReference, row by row (for example
+    %                        the same standards on the second and first instrument)
+    %       Mode="grouped" - deviations of M.XExternal from their group means,
+    %                        groups given by M.ExternalSampleIDs (or M.SampleIDs
+    %                        with one label per XExternal row); without
+    %                        XExternal, deviations of X grouped by M.SampleIDs
+    %
+    %   Options:
+    %       Alpha         - shrinkage scale (default 0.02); smaller = stronger
+    %       Mode          - "single" (default), "paired" or "grouped", see above
+    %       Normalization - "relative" (default; variances divided by the
+    %                       largest) or "covariance" (absolute variances)
+    %       Center        - center the nuisance spectra first (default true)
+    %       NumComponents - most directions used (default Inf = all)
+    %       ApplyMean     - Mode="paired" only: also subtract the mean paired
+    %                       difference in transform (default false)
+    %
+    %   Properties:
+    %       Basis        - p-by-k nuisance directions
+    %       Eigenvalues  - their variances
+    %       Attenuations - factor applied along each direction
+    %       Offset       - mean paired difference (Mode="paired")
+    %
+    %   Notes:
+    %       Without M.XExternal in Mode="single", GLSW shrinks the main
+    %       directions of the calibration spectra themselves, which may carry
+    %       the response. A SpectralData X puts its own SampleIDs in M; in
+    %       Mode="grouped" give external labels as ExternalSampleIDs.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       cal = d.role("calibration");
+    %       tr = d.role("transfer");   % the same 40 tablets on both instruments
+    %       primary = tr.where("Instrument", 1);
+    %       secondary = tr.where("Instrument", 2);
+    %       meta = struct("XExternal", secondary.X, "XReference", primary.X);
+    %       fitted = fit(patworks.preprocessing.GLSW(Mode="paired"), cal.X, cal.Y, Metadata=meta);
+    %       patworks.plot.spectra(transform(fitted, d.role("test")), ColorBy="Instrument");
+    %
+    %   See also EPO, patworks.adaptation.DirectStandardization, patworks.Pipeline
 
     properties (SetAccess = private)
         Alpha = 0.02

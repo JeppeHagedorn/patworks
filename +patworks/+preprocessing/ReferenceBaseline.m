@@ -1,11 +1,33 @@
 classdef ReferenceBaseline < patworks.Transformer
-    %ReferenceBaseline - Subtract a supplied reference from each spectrum
-    %   OBJ = ReferenceBaseline(Reference=R, ScaleReference=TF, Start=A, End=B, XAxis=AXIS)
-    %   subtracts vector R from each row. When ScaleReference=true, a
-    %   least-squares scale is estimated per spectrum over 1-based indices
-    %   A:(B-1) (End=-1 includes the last variable) or nearest XAxis points.
+    %ReferenceBaseline - Subtract a reference spectrum, optionally scaled per spectrum
+    %   OBJ = patworks.preprocessing.ReferenceBaseline(Reference=R) subtracts
+    %   the spectrum R (a background, solvent or blank) from every spectrum.
+    %   With ScaleReference=true it subtracts c*R instead, c fitted by least
+    %   squares for each spectrum over a region where R dominates. Use it when
+    %   a measured background must be removed; ConstantBaseline and
+    %   PolynomialBaseline need no reference.
     %
-    %   See also ConstantBaseline, NonNegativeClip
+    %   Options:
+    %       Reference      - 1-by-p reference spectrum (default none: no change)
+    %       ScaleReference - fit a factor per spectrum (default false)
+    %       Start, End     - region for the factor; End is exclusive. Variable
+    %                        indices by default (Start=1, End=-1 = through the
+    %                        last variable); axis values with XAxis (default
+    %                        Start=0), mapped to the nearest variables
+    %       XAxis          - axis values, one per variable (default none); not
+    %                        taken from SpectralData, pass XAxis=D.Axis
+    %
+    %   Properties:
+    %       ScalingIndices - variables used to fit the factor
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       background = cal.X(1, :);             % stand-in for a measured background
+    %       step = patworks.preprocessing.ReferenceBaseline(Reference=background, ScaleReference=true, Start=1400, End=1500, XAxis=cal.Axis);
+    %       patworks.plot.spectra(transform(fit(step, cal), cal));
+    %
+    %   See also ConstantBaseline, NonNegativeClip, PolynomialBaseline
 
     properties (SetAccess = private)
         Reference = []

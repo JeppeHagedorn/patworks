@@ -1,11 +1,30 @@
 classdef FittedImputer < patworks.Transformer
-    %FittedImputer - Fill missing values using calibration statistics
-    %   OBJ = FittedImputer(Strategy=S, AllMissing=A, FillValue=V) fills NaN
-    %   entries using calibration "mean" (default), "median", or "constant" V
-    %   (default 0). AllMissing="error" (default) or "constant" handles
-    %   entirely missing calibration columns.
+    %FittedImputer - Fill missing values with calibration means, medians or a constant
+    %   OBJ = patworks.preprocessing.FittedImputer(Strategy=S) learns one fill
+    %   value per variable from the calibration data, ignoring NaN, and
+    %   replaces the NaN entries of new data with it. Use it as the first
+    %   Pipeline step when some variables have gaps, so the fill values are
+    %   learned inside each training fold.
     %
-    %   See also patworks.modelSelection.imputedCrossValidate
+    %   Options:
+    %       Strategy   - "mean" (default), "median" or "constant" (FillValue)
+    %       FillValue  - the constant fill value (default 0)
+    %       AllMissing - a variable with no calibration values: "error" (default)
+    %                    or "constant" (fill it with FillValue)
+    %
+    %   Properties:
+    %       Statistics     - fill value of each variable
+    %       MissingCounts  - NaN count of each variable in the calibration data
+    %       AllMissingMask - variables with no calibration values
+    %   fit and transform accept Metadata=M like other steps and ignore it.
+    %
+    %   Example:
+    %       X = magic(5);
+    %       X(2, 3) = NaN;
+    %       fitted = fit(patworks.preprocessing.FittedImputer(Strategy="median"), X);
+    %       disp(transform(fitted, X))
+    %
+    %   See also patworks.modelSelection.imputedCrossValidate, patworks.Pipeline
 
     properties (SetAccess = private)
         Strategy = "mean"

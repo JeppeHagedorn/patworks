@@ -1,8 +1,21 @@
 classdef MeanCenter < patworks.preprocessing.internal.ColumnAffine
-    %MeanCenter - Center each variable by its calibration mean
-    %   OBJ = MeanCenter() subtracts the calibration column mean from each
-    %   feature without scaling (Scale = ones(1, p)) and supports
-    %   inverseTransform to restore original variable offsets.
+    %MeanCenter - Subtract the calibration mean spectrum from every spectrum
+    %   OBJ = patworks.preprocessing.MeanCenter() learns the mean of each
+    %   variable over the calibration spectra and subtracts it from new
+    %   spectra. Use it when a later step expects centered data; use
+    %   StandardScaler to also scale every variable to unit variance (rarely
+    %   wanted for spectra) and GroupCenter to center per batch or instrument.
+    %
+    %   Properties:
+    %       Mean       - 1-by-p calibration mean (also in CenterValues)
+    %       NumSamples - number of calibration spectra
+    %   inverseTransform(FITTED,Z) adds the mean back.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.MeanCenter(), cal);
+    %       patworks.plot.spectra(transform(fitted, d.role("test")));
     %
     %   See also StandardScaler, GroupCenter, ParetoScaler
 

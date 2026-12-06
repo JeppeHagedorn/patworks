@@ -1,11 +1,40 @@
 classdef GroupCenter < patworks.Transformer
-    %GroupCenter - Center spectra using known calibration groups
-    %   OBJ = GroupCenter(Mode=M, MetadataField=F, PooledScale=TF, UnseenGroup=U)
-    %   centers rows by group means in Metadata.(F) ("within", default) or
-    %   the equal-group centroid ("centroid"), optionally dividing by pooled
-    %   within-group dispersion.
+    %GroupCenter - Center spectra by the mean spectrum of their known group
+    %   OBJ = patworks.preprocessing.GroupCenter() learns the mean spectrum of
+    %   each calibration group (batch, instrument, day, ...) and subtracts from
+    %   each sample the mean of its own group, which removes offsets between
+    %   groups. Use it when every new sample belongs to a group seen in
+    %   calibration; use MeanCenter for one global mean.
     %
-    %   See also MeanCenter, VastScaler, BlockScaler, patworks.Pipeline
+    %   The groups are passed as metadata, one label (number or text) per row:
+    %   fit(OBJ, X, Y, Metadata=M) and transform(FITTED, X, Metadata=M) with
+    %   M.GroupLabels (or the field named by MetadataField).
+    %
+    %   Options:
+    %       Mode          - "within" (default): subtract the sample's own group
+    %                       mean; "centroid": subtract the average of the group
+    %                       means (labels then only needed for fit)
+    %       MetadataField - metadata field that holds the labels (default "GroupLabels")
+    %       PooledScale   - also divide each variable by its pooled within-group
+    %                       standard deviation (default false)
+    %       UnseenGroup   - label not seen in calibration: "error" (default) or
+    %                       "centroid" (subtract the average of the group means)
+    %
+    %   Properties:
+    %       GroupNames, GroupMeans, GroupCounts - calibration groups, their mean
+    %                       spectra and sizes
+    %       Centroid      - average of the group means (each group weighs equally)
+    %       Scale         - pooled SD per variable (ones if PooledScale=false)
+    %   inverseTransform(FITTED,Z,Metadata=M) adds the group means back.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("corn");   % 80 samples on three instruments
+    %       meta = struct("GroupLabels", d.Samples.Instrument);
+    %       fitted = fit(patworks.preprocessing.GroupCenter(), d, [], Metadata=meta);
+    %       out = transform(fitted, d, Metadata=meta);
+    %       patworks.plot.spectra(out, ColorBy="Instrument");
+    %
+    %   See also MeanCenter, BlockScaler, VastScaler, patworks.Pipeline
 
     properties (SetAccess = private)
         Mode

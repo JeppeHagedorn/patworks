@@ -1,11 +1,49 @@
 function [report, Y] = normalizationReport(fitted, X, options)
-    %normalizationReport - Inspect the normalization of individual spectra
-    %   [R, Y] = patworks.preprocessing.normalizationReport(FITTED, X, ...)
-    %   reports each scan's computed and applied divisor, band set, and QC
-    %   review reason for a fitted row normalizer or Pipeline Step=K.
+    %normalizationReport - Report the divisor each spectrum gets from a normalization step
+    %   [R, Y] = patworks.preprocessing.normalizationReport(FITTED, X) applies
+    %   the fitted normalization step FITTED to the spectra X and reports for
+    %   each spectrum the divisor it computed, the divisor it applied, and why
+    %   the spectrum needs review (zero, non-finite or out-of-limit divisor,
+    %   non-finite input or output). Y is the normalized X. Use it as a quality
+    %   check before normalized spectra go into a model. FITTED is one of SNV,
+    %   SubsetSNV, RNV, MSC, EMSC, VSN, PQN, VectorNormalizer,
+    %   CenteredVectorNormalizer, RangeNormalizer, PeakNormalizer,
+    %   BandNormalizer or PoissonScaler with Axis="samples".
     %
-    %   See also patworks.Pipeline, patworks.preprocessing.BandNormalizer,
-    %       patworks.preprocessing.PQN
+    %   R = normalizationReport(PIPE, X, Step=K) inspects step K of a fitted
+    %   Pipeline; X first passes through steps 1 to K-1.
+    %
+    %   Options:
+    %       Step             - pipeline step to inspect (required for a Pipeline;
+    %                          default 0 = FITTED is the step itself)
+    %       ScanIDs          - one identifier per row of X (default row numbers)
+    %       Metadata         - struct with XAxis (and XAxisUnits, FeatureNames)
+    %                          to label the variables, e.g. D.metadata()
+    %       AbsDivisorLimits - [low high] accepted |divisor| (default [0 Inf]);
+    %                          spectra outside are flagged
+    %
+    %   Result:
+    %       Method, Step - class of the step and its position
+    %       Scans        - table, one row per spectrum: OriginalRow, ScanID,
+    %                      BandSet, RawDivisor, Divisor, Action, NeedsReview,
+    %                      Reason (plus Amplitude and ScaledSpread for
+    %                      two-factor steps such as CenteredVectorNormalizer)
+    %       BandSets     - table of the variables behind each divisor: Indices,
+    %                      Coordinates, FeatureNames, Weights
+    %       XAxisUnits, AbsDivisorLimits - as used
+    %
+    %   Notes:
+    %       X must be a numeric matrix (pass D.X for SpectralData). Rows with
+    %       NaN or Inf are rejected (NaN in Y) instead of stopping the report.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.SNV(), cal);
+    %       report = patworks.preprocessing.normalizationReport(fitted, cal.X, ScanIDs=cal.SampleID, Metadata=cal.metadata());
+    %       disp(head(report.Scans))
+    %
+    %   See also SNV, PQN, BandNormalizer, patworks.Pipeline
     arguments
         fitted
         X {mustBeNumeric, mustBeReal, mustBeNonempty}

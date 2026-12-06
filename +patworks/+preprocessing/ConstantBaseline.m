@@ -1,10 +1,28 @@
 classdef ConstantBaseline < patworks.Transformer
-    %ConstantBaseline - Subtract the mean in a baseline interval
-    %   OBJ = ConstantBaseline(Start=A, End=B, XAxis=AXIS)
-    %   subtracts each spectrum's mean over inclusive 1-based indices A:B
-    %   (defaults Start=1, End=2), or nearest coordinates when XAxis is set.
+    %ConstantBaseline - Subtract each spectrum's mean over a flat region
+    %   OBJ = patworks.preprocessing.ConstantBaseline(Start=A, End=B) subtracts
+    %   from each spectrum its mean over variables A to B (both included). Use
+    %   it to remove a pure offset when a region without absorption exists;
+    %   use LinearBaseline or PolynomialBaseline for sloping baselines and SNV
+    %   or MSC for scatter.
     %
-    %   See also LinearBaseline, PolynomialBaseline
+    %   Options:
+    %       Start, End - region limits, both included. Variable indices by
+    %                    default (Start=1, End=2); axis values when XAxis is
+    %                    given (mapped to the nearest variables)
+    %       XAxis      - axis values, one per variable (default none); not taken
+    %                    from SpectralData, pass XAxis=D.Axis
+    %
+    %   Properties:
+    %       Indices - variables of the fitted region
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       step = patworks.preprocessing.ConstantBaseline(Start=400, End=500, XAxis=cal.Axis);
+    %       patworks.plot.spectra(transform(fit(step, cal), cal));
+    %
+    %   See also LinearBaseline, PolynomialBaseline, ReferenceBaseline
 
     properties (SetAccess = private)
         Start (1,1) double = 1

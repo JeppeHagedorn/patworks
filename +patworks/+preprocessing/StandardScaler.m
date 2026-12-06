@@ -1,10 +1,31 @@
 classdef StandardScaler < patworks.preprocessing.internal.ColumnAffine
-    %StandardScaler - Center and scale variables using calibration statistics
-    %   OBJ = StandardScaler(WithMean=FLAG, WithStd=FLAG) centers and scales
-    %   columns by calibration means and population standard deviations
-    %   (both flags default to true; constant columns use unit scale).
+    %StandardScaler - Center each variable and scale it to unit variance (autoscaling)
+    %   OBJ = patworks.preprocessing.StandardScaler() subtracts the calibration
+    %   mean of each variable and divides by its calibration standard
+    %   deviation. Use it for variables in different units (process data,
+    %   multiblock inputs); for spectra it inflates noise in flat regions, so
+    %   prefer MeanCenter or ParetoScaler there.
     %
-    %   See also MeanCenter, ParetoScaler, MinMaxScaler
+    %   Options:
+    %       WithMean - subtract the mean (default true)
+    %       WithStd  - divide by the standard deviation (default true)
+    %
+    %   Properties:
+    %       Mean          - subtracted means (zeros if WithMean=false)
+    %       Scale         - divisor of each variable
+    %       UnitScaleMask - constant variables, left unscaled
+    %   inverseTransform(FITTED,Z) restores the original units.
+    %
+    %   Notes:
+    %       Uses the population standard deviation (divide by N). Constant
+    %       variables keep a scale of 1.
+    %
+    %   Example:
+    %       X = [1 100; 2 300; 3 200; 4 400];
+    %       fitted = fit(patworks.preprocessing.StandardScaler(), X);
+    %       disp(transform(fitted, X))
+    %
+    %   See also MeanCenter, ParetoScaler, BlockScaler
 
     properties (SetAccess = private)
         WithMean (1,1) logical = true

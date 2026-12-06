@@ -1,11 +1,36 @@
 classdef RangeSelector < patworks.featureSelection.internal.Selector
-    %RangeSelector - Keep a contiguous range with an exclusive end boundary
-    %   OBJ = RangeSelector(Start=A, End=B, XAxis=AXIS) keeps one-based columns
-    %   A:B-1 (negative B counts from the end; default Start=1, End=-1).
-    %   When XAxis is supplied, Start (default 0) and End map to nearest
-    %   spectral coordinates while keeping End exclusive.
+    %RangeSelector - Keep one contiguous range of variables
+    %   OBJ = patworks.preprocessing.RangeSelector(Start=A, End=B) keeps the
+    %   variables from A up to, but not including, B, and drops the rest. Use
+    %   it inside a Pipeline to cut the spectrum to the useful region; use
+    %   IndexSelector for several separate regions and SpectralData.window
+    %   outside a pipeline.
     %
-    %   See also IndexSelector, patworks.Pipeline
+    %   Options:
+    %       Start - first variable kept: 1-based index (default 1), or an axis
+    %               value when XAxis is given (default 0)
+    %       End   - first variable not kept: index (negative counts from the
+    %               end; default -1 stops before the last variable), or an axis
+    %               value when XAxis is given. To keep the last variable, give
+    %               End = p + 1
+    %       XAxis - axis values, one per variable (default none); not taken from
+    %               SpectralData, pass XAxis=D.Axis. Give both Start and End
+    %               with it; values map to the nearest variables
+    %
+    %   getSupport(FITTED) returns the kept mask (Indices=true: the indices).
+    %   A SpectralData input gives a SpectralData on the kept axis values.
+    %
+    %   Notes:
+    %       End is exclusive, as in Python slicing: the default End=-1 drops
+    %       the last variable.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.RangeSelector(Start=1100, End=1700, XAxis=cal.Axis), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also IndexSelector, patworks.SpectralData, patworks.Pipeline
 
     properties (SetAccess = private)
         Start = 1

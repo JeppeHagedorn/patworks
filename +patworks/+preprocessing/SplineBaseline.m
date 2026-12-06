@@ -1,10 +1,22 @@
 classdef SplineBaseline < patworks.Transformer
-    %SplineBaseline - Subtract an interpolated cubic spline baseline
-    %   OBJ = SplineBaseline(Indices=I) interpolates a cubic spline
-    %   through strictly increasing 1-based anchor indices I (default
-    %   endpoints [1, end]) and subtracts it from each spectrum.
+    %SplineBaseline - Subtract a cubic spline drawn through anchor points
+    %   OBJ = patworks.preprocessing.SplineBaseline(Indices=I) draws a cubic
+    %   spline through each spectrum's values at the anchor variables I and
+    %   subtracts it. Use it when you know points where the spectrum should be
+    %   zero and the baseline is too curved for a polynomial; AsLS and ArPLS
+    %   need no anchors.
     %
-    %   See also PolynomialBaseline, LinearBaseline
+    %   Options:
+    %       Indices - strictly increasing 1-based anchor variables (default the
+    %                 first and last variable, which gives a straight line)
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.SplineBaseline(Indices=[1 150 450 700 926]), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also PolynomialBaseline, LinearBaseline, RubberbandBaseline
 
     properties (SetAccess = private)
         Indices = []

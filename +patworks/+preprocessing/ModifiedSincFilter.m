@@ -1,10 +1,34 @@
 classdef ModifiedSincFilter < patworks.Transformer
-    %ModifiedSincFilter - Smooth spectra using a modified sinc kernel
-    %   OBJ = ModifiedSincFilter(Window=W, N=N, Alpha=A, ...) creates
-    %   an odd-length modified sinc smoother (defaults W=21, N=6, Alpha=4,
-    %   UseCorrections=true, PaddingMode="interp", Axis=2).
+    %ModifiedSincFilter - Smooth spectra with a modified sinc kernel
+    %   OBJ = patworks.preprocessing.ModifiedSincFilter(Window=W, N=K) convolves
+    %   each spectrum with a windowed sinc kernel (Schmid, Rath and Diebold
+    %   2022, ACS Meas. Sci. Au). Compared with SavGol of similar resolution it
+    %   suppresses more high-frequency noise and has fewer artefacts. Use it to
+    %   smooth; for derivatives use SavGol or NorrisWilliamsDerivative.
     %
-    %   See also SavGol, WhittakerFilter
+    %   Options:
+    %       Window         - odd kernel width in variables (default 21)
+    %       N              - even kernel order >= 2, like the polynomial degree of
+    %                        SavGol (default 6); higher keeps narrower peaks
+    %       Alpha          - width parameter of the Gaussian-like window (default 4)
+    %       UseCorrections - apply the published passband corrections for N = 6,
+    %                        8 and 10 (default true)
+    %       PaddingMode    - how the ends are extended: "interp" (default; linear
+    %                        extrapolation from the end slope), "nearest",
+    %                        "mirror", "constant" (zeros) or "wrap"
+    %       Axis           - 2 (default) smooths along each spectrum; 1 smooths
+    %                        each variable across samples
+    %
+    %   Properties:
+    %       Kernel - the normalized smoothing kernel
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.ModifiedSincFilter(Window=15), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also SavGol, WhittakerFilter, MeanFilter
 
     properties (SetAccess = private)
         Window = 21

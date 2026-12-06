@@ -1,11 +1,28 @@
 classdef MedianFilter < patworks.Transformer
-    %MedianFilter - Smooth each spectrum by a moving median
-    %   OBJ = MedianFilter(Window=N, PaddingMode=M, NJobs=J) applies a
-    %   rowwise moving median with odd window N >= 3 (default 3) and
-    %   boundary mode "nearest" (default), "constant", "reflect", "mirror",
-    %   "wrap", "grid-constant", "grid-mirror", or "grid-wrap".
+    %MedianFilter - Smooth each spectrum with a moving median
+    %   OBJ = patworks.preprocessing.MedianFilter(Window=N) replaces each value
+    %   by the median of the N values around it. Use it to smooth spectra with
+    %   occasional spikes; HampelFilter replaces only the spikes, and SavGol or
+    %   MeanFilter smooth Gaussian noise with less distortion.
     %
-    %   See also MeanFilter, ModifiedSincFilter
+    %   Options:
+    %       Window      - odd number of variables (default 3)
+    %       PaddingMode - how the ends are extended: "nearest" (default; repeat
+    %                     the end value), "constant" (zeros), "reflect" (edge
+    %                     repeated), "mirror" (edge not repeated), "wrap", or
+    %                     the aliases "grid-constant", "grid-mirror" (= reflect)
+    %                     and "grid-wrap"
+    %       NJobs       - workers over spectra: "auto" (default; a thread pool
+    %                     only if Parallel Computing Toolbox is installed), a
+    %                     count, or 1 = serial
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.MedianFilter(Window=7), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also HampelFilter, MeanFilter, SavGol
 
     properties (SetAccess = private)
         Window = 3

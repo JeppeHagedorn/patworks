@@ -1,12 +1,37 @@
 classdef SavGol < patworks.Transformer
-    %SavGol - Smooth or differentiate spectra with Savitzky-Golay polynomials
-    %   OBJ = SavGol(Window=N, PolyOrder=P, Derivative=D, PaddingMode=M, Axis=A)
-    %   applies local degree-P polynomial smoothing (D=0, default, requiring odd
-    %   Window N >= 3) or order-D differentiation (D >= 1, even or odd Window)
-    %   along dimension A (default 2) with PaddingMode "nearest" (default),
-    %   "mirror", "constant", "wrap", or "interp".
+    %SavGol - Smooth or differentiate spectra with Savitzky-Golay filters
+    %   OBJ = patworks.preprocessing.SavGol(Window=N, PolyOrder=P, Derivative=D)
+    %   fits a degree-P polynomial to each window of N variables and returns
+    %   its value (D = 0, smoothing) or its D-th derivative at the centre
+    %   (Savitzky and Golay 1964). Use it for the usual first or second
+    %   derivative of NIR spectra, which removes offsets (D = 1) and linear
+    %   baselines (D = 2); ModifiedSincFilter smooths with fewer artefacts and
+    %   NorrisWilliamsDerivative is the gap-segment alternative.
     %
-    %   See also WhittakerFilter, NorrisWilliamsDerivative, SIMCADerivative
+    %   Options:
+    %       Window      - window width in variables, >= 3 (default 3); odd when
+    %                     Derivative = 0
+    %       PolyOrder   - polynomial degree, less than Window (default 1)
+    %       Derivative  - derivative order (default 0 = smoothing); above
+    %                     PolyOrder the output is all zeros
+    %       PaddingMode - how the ends are handled: "nearest" (default),
+    %                     "mirror", "constant" (zeros), "wrap", or "interp"
+    %                     (fit the polynomial to the first and last window)
+    %       Axis        - 2 (default) filters along each spectrum; 1 filters
+    %                     each variable across samples
+    %
+    %   Notes:
+    %       Derivatives are per variable step, not per axis unit; divide by
+    %       the axis step to the power D for axis units. An even window with a
+    %       derivative is centred half a step to the right.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also NorrisWilliamsDerivative, SIMCADerivative, ModifiedSincFilter, WhittakerFilter
 
     properties (SetAccess = private)
         Window = 3

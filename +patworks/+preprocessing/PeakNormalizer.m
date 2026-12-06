@@ -1,9 +1,26 @@
 classdef PeakNormalizer < patworks.Transformer
-    %PeakNormalizer - Scale each spectrum by intensity at a selected point
-    %   OBJ = PeakNormalizer(Point=P, XAxis=AXIS) divides each row by intensity
-    %   at 1-based index P (default 1), or nearest XAxis coordinate when set.
+    %PeakNormalizer - Divide each spectrum by its value at one point
+    %   OBJ = patworks.preprocessing.PeakNormalizer(Point=P) divides each
+    %   spectrum by its own value at variable P, for example the top of an
+    %   internal-standard peak. Use it when one peak's intensity should be
+    %   constant; BandNormalizer averages over a band and is less noisy.
     %
-    %   See also BandNormalizer, VectorNormalizer, ParetoScaler
+    %   Options:
+    %       Point - 1-based variable index (default 1), or an axis value when
+    %               XAxis is given (the nearest variable is used)
+    %       XAxis - axis values, one per variable (default none); not taken from
+    %               SpectralData, pass XAxis=D.Axis
+    %
+    %   Properties:
+    %       PointIndex - the variable used
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.PeakNormalizer(Point=1450, XAxis=cal.Axis), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also BandNormalizer, VectorNormalizer, normalizationReport
 
     properties (SetAccess = private)
         Point = 1

@@ -1,10 +1,31 @@
 classdef RNV < patworks.Transformer
-    %RNV - Normalize using a percentile and lower-tail spread
-    %   OBJ = RNV(Percentile=P, Epsilon=E, NJobs=J) centers each spectrum
-    %   by its Pth percentile (default P=25) and divides by lower-tail
-    %   population standard deviation plus E (default E=1e-10).
+    %RNV - Center and scale each spectrum using its lower percentile values
+    %   OBJ = patworks.preprocessing.RNV(Percentile=P) subtracts each
+    %   spectrum's Pth percentile and divides by the standard deviation of the
+    %   values at or below that percentile (robust normal variate, Guo et al.
+    %   1999). Large peaks therefore do not drive the scaling. Use it instead
+    %   of SNV when a few strong bands vary between samples and dominate SNV's
+    %   standard deviation.
     %
-    %   See also SNV, VectorNormalizer
+    %   Options:
+    %       Percentile - percentile of each spectrum used as its level, 0 to 100
+    %                    (default 25)
+    %       Epsilon    - added to the spread to avoid division by zero (default 1e-10)
+    %       NJobs      - workers over spectra: "auto" (default; a thread pool
+    %                    only if Parallel Computing Toolbox is installed), a
+    %                    count, or 1 = serial
+    %
+    %   Notes:
+    %       Uses the population standard deviation (divide by the count). A
+    %       zero spread gives a warning; Epsilon then sets the scale.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.RNV(), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also SNV, SubsetSNV, VSN
 
     properties (SetAccess = private)
         Percentile = 25

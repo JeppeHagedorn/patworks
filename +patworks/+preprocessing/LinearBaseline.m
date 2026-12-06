@@ -1,9 +1,19 @@
 classdef LinearBaseline < patworks.Transformer
-    %LinearBaseline - Subtract a line through each spectrum's endpoints
-    %   OBJ = LinearBaseline() subtracts the line connecting the first and
-    %   last variable of each row. Requires at least two spectral variables.
+    %LinearBaseline - Subtract the straight line through each spectrum's end points
+    %   OBJ = patworks.preprocessing.LinearBaseline() subtracts from each
+    %   spectrum the line that joins its first and last values, so both ends
+    %   become zero. Use it for a linear drift when both ends of the range are
+    %   free of absorption; PolynomialBaseline fits the line (or a curve)
+    %   through more points, ConstantBaseline removes an offset only. No
+    %   options; nothing is learned. Needs at least two variables.
     %
-    %   See also PolynomialBaseline, ConstantBaseline
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.LinearBaseline(), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also PolynomialBaseline, ConstantBaseline, SplineBaseline
 
     methods (Access = protected)
         function obj = fitCore(obj, X)

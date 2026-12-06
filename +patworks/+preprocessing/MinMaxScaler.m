@@ -1,8 +1,29 @@
 classdef MinMaxScaler < patworks.Transformer
-    %MinMaxScaler - Scale columns using calibration minima and maxima
-    %   OBJ = MinMaxScaler(FeatureRange=R, Clip=TF) maps calibration
-    %   columns into R = [low, high] (default [0, 1]), optionally clipping
-    %   out-of-range test samples when Clip=true.
+    %MinMaxScaler - Scale each variable to a fixed range using calibration limits
+    %   OBJ = patworks.preprocessing.MinMaxScaler() maps each variable linearly
+    %   so that its calibration minimum and maximum become the ends of
+    %   FeatureRange. Use it for non-spectral inputs to methods that expect a
+    %   bounded range (neural networks, SVM); for one spectrum at a time use
+    %   RangeNormalizer.
+    %
+    %   Options:
+    %       FeatureRange - [low high] target range (default [0 1])
+    %       Clip         - limit transformed values to FeatureRange (default false)
+    %
+    %   Properties:
+    %       DataMin, DataMax, DataRange - calibration limits of each variable
+    %       Scale, Offset               - transform is X .* Scale + Offset
+    %       NumSamples                  - number of calibration rows
+    %   inverseTransform(FITTED,Z) restores the original units.
+    %
+    %   Notes:
+    %       New values outside the calibration range fall outside FeatureRange
+    %       unless Clip=true. A constant variable is only shifted.
+    %
+    %   Example:
+    %       X = [1 10; 2 20; 3 40];
+    %       fitted = fit(patworks.preprocessing.MinMaxScaler(), X);
+    %       disp(transform(fitted, [2 30; 4 50]))
     %
     %   See also RangeNormalizer, StandardScaler, patworks.Pipeline
 

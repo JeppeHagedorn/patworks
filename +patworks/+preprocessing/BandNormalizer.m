@@ -1,11 +1,35 @@
 classdef BandNormalizer < patworks.Transformer
-    %BandNormalizer - Scale spectra by a band's mean or integrated intensity
-    %   OBJ = BandNormalizer(Start=A, End=B, XAxis=AXIS, Aggregation=M, BaselineCorrection=TF)
-    %   divides each row by the "mean" (default) or trapezoidal "area" over
-    %   1-based Start:(End-1) (End=-1 stops before the final variable) or
-    %   nearest XAxis coordinates, with optional linear endpoint subtraction.
+    %BandNormalizer - Divide each spectrum by the mean or area of one band
+    %   OBJ = patworks.preprocessing.BandNormalizer(Start=A, End=B) divides
+    %   each spectrum by its mean intensity (or integrated area) over one band,
+    %   for example an internal-standard peak. Use it when you know a band
+    %   whose true intensity is constant; prefer PeakNormalizer for a single
+    %   point and VectorNormalizer or SNV when there is no such band.
     %
-    %   See also PeakNormalizer, VectorNormalizer, ConstantBaseline
+    %   Options:
+    %       Start, End         - band limits; End is exclusive. Without XAxis:
+    %                            variable indices Start:End-1 (default Start=1,
+    %                            End=-1, which stops before the last variable).
+    %                            With XAxis: axis values mapped to the nearest
+    %                            variables; give both
+    %       XAxis              - axis values, one per variable (default none);
+    %                            required for Aggregation="area"
+    %       Aggregation        - "mean" (default) or "area" (trapezoidal integral)
+    %       BaselineCorrection - subtract the straight line between the band
+    %                            ends before aggregating (default false)
+    %
+    %   Notes:
+    %       XAxis is not taken from SpectralData; pass XAxis=D.Axis.
+    %       A band factor of (almost) zero leaves that spectrum unscaled, with a
+    %       warning.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       step = patworks.preprocessing.BandNormalizer(Start=1150, End=1250, XAxis=cal.Axis);
+    %       patworks.plot.spectra(transform(fit(step, cal), cal));
+    %
+    %   See also PeakNormalizer, VectorNormalizer, normalizationReport
 
     properties (SetAccess = private)
         Start = 1

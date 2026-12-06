@@ -1,10 +1,35 @@
 classdef ArPLS < patworks.preprocessing.internal.ReweightedWhittaker
-    %ArPLS - Remove a baseline by asymmetrically reweighted least squares
-    %   OBJ = ArPLS(Lambda=L, Ratio=R, MaxIterations=N, MaxIterAfterWarmstart=M, ...)
-    %   removes rowwise baselines using logistic residual weights converged
-    %   to relative threshold R in [0, 1] (defaults L=1e4, R=0.01, N=100, M=20).
+    %ArPLS - Remove baselines by asymmetrically reweighted penalized least squares
+    %   OBJ = patworks.preprocessing.ArPLS(Name=Value) fits a smooth baseline
+    %   under each spectrum with a Whittaker smoother whose weights follow a
+    %   logistic function of the residual, estimated from the points below the
+    %   baseline, then subtracts it (arPLS, Baek et al. 2015, Analyst). Use it
+    %   for noisy spectra with curved backgrounds: it cuts less into noise than
+    %   AsLS and AirPLS. Prefer PolynomialBaseline for gentle low-order drifts.
     %
-    %   See also AsLS, AirPLS
+    %   Options:
+    %       Lambda                - baseline stiffness (default 1e4); larger = smoother
+    %       Ratio                 - stop when the weights change by less than this
+    %                               fraction (default 0.01)
+    %       MaxIterations         - reweighting iterations during fit (default 100)
+    %       MaxIterAfterWarmstart - iterations per spectrum in transform (default 20)
+    %       SolverType            - "banded" (Cholesky, default) or "sparse" (LU)
+    %       NJobs                 - workers over spectra: "auto" (default; a
+    %                               thread pool only if Parallel Computing
+    %                               Toolbox is installed), a count, or 1 = serial
+    %
+    %   Notes:
+    %       Each spectrum gets its own baseline. Fit only stores starting
+    %       weights from the first calibration spectrum to speed up transform.
+    %       Lambda acts on variable position, not axis units.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.ArPLS(Lambda=1e5), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also AsLS, AirPLS, WhittakerFilter
 
     properties (SetAccess = private)
         Ratio = 0.01

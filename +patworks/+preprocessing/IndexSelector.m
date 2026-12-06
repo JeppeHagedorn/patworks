@@ -1,10 +1,29 @@
 classdef IndexSelector < patworks.featureSelection.internal.Selector
-    %IndexSelector - Select variables by indices, mask, or coordinates
-    %   OBJ = IndexSelector(Features=I, XAxis=A) selects one-based column
-    %   indices (negative from end), a logical mask, or "all". When XAxis
-    %   is supplied, numeric Features map to nearest spectral coordinates.
+    %IndexSelector - Keep chosen variables by index, mask or axis value
+    %   OBJ = patworks.preprocessing.IndexSelector(Features=I) keeps the
+    %   variables I and drops the rest. Use it inside a Pipeline to keep known
+    %   bands or drop noisy ones; use RangeSelector for one contiguous range
+    %   and SpectralData.window outside a pipeline.
     %
-    %   See also RangeSelector, patworks.Pipeline
+    %   Options:
+    %       Features - 1-based indices (negative values count from the end,
+    %                  -1 = last), a logical mask, or "all" (default); with
+    %                  XAxis, axis values, each keeping its nearest variable
+    %       XAxis    - axis values, one per variable (default none); not taken
+    %                  from SpectralData, pass XAxis=D.Axis
+    %
+    %   Kept variables stay in their original order; repeats count once.
+    %   getSupport(FITTED) returns the kept mask (Indices=true: the indices)
+    %   and inverseTransform(FITTED,Z) puts the columns back with zeros elsewhere.
+    %   A SpectralData input gives a SpectralData on the kept axis values.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       fitted = fit(patworks.preprocessing.IndexSelector(Features=cal.Axis < 1300), cal);
+    %       patworks.plot.spectra(transform(fitted, cal));
+    %
+    %   See also RangeSelector, patworks.SpectralData, patworks.Pipeline
 
     properties (SetAccess = private)
         Features = "all"
