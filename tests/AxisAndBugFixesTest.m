@@ -130,8 +130,8 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
                 Metadata=struct('XSource', primary));
             direction = mean(primary, 1) - mean(secondary, 1);
             direction = direction.' / norm(direction);
-            testCase.verifySize(fitted.Loadings, [30 1]);
-            testCase.verifyEqual(abs(fitted.Loadings.' * direction), 1, AbsTol=1e-12);
+            testCase.verifySize(fitted.XLoadings, [30 1]);
+            testCase.verifyEqual(abs(fitted.XLoadings.' * direction), 1, AbsTol=1e-12);
             gap = transform(fitted, mean(primary, 1)) - transform(fitted, mean(secondary, 1));
             testCase.verifyLessThan(norm(gap), 1e-12);
             testCase.verifyError(@() fit(patworks.adaptation.TransferOrthogonalProjection( ...
@@ -140,7 +140,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             % The per-sample-difference version is still available.
             differences = fit(patworks.adaptation.TransferOrthogonalProjection( ...
                 Basis="differences"), secondary, Metadata=struct('XSource', primary));
-            testCase.verifySize(differences.Loadings, [30 2]);
+            testCase.verifySize(differences.XLoadings, [30 2]);
         end
 
         function pdsWarnsOncePerFitForUnstableWindows(testCase)

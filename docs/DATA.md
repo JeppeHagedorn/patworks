@@ -104,7 +104,7 @@ matrices.
 samples = table(batch, instrument, 'VariableNames', ["Batch", "Instrument"]);
 d = patworks.SpectralData(X, Axis=wl, AxisName="Wavelength", AxisUnits="nm", ...
     Y=y, ResponseNames="API", ResponseUnits="mg", Samples=samples, ...
-    SampleID=ids, Name="my study");
+    SampleIDs=ids, Name="my study");
 ```
 
 Every option except `X` is optional. `Axis` defaults to `1:p`, `SampleID` to
@@ -259,7 +259,7 @@ snv   = patworks.preprocessing.SNV().fitTransform(cal);              % still Spe
   Steps that take spectral positions (`RangeSelector`, `PeakNormalizer`,
   `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline`) read them on
   this axis, e.g. `RangeSelector(Start=1100, End=1700)` in nm; no `XAxis=`
-  option is needed. Pass `Units="index"` to give variable indices instead.
+  option is needed. Pass `PositionUnits="index"` to give variable indices instead.
 - `transform` returns `SpectralData` when the output columns still follow the
   spectral axis (scatter correction, smoothing, derivatives, baselines) or a
   subset of it (selectors). Projections (PCA, PLS scores) return a numeric
@@ -318,7 +318,7 @@ r = patworks.io.readSPC(["run1.spc", "run2.spc"], SortByTime=true);
 samples = table(r.SampleMetadata.File, r.SampleMetadata.Timestamp, ...
     'VariableNames', ["File", "Time"]);
 d = patworks.SpectralData(r.X, Axis=r.Metadata.XAxis, AxisName=r.Metadata.AxisLabel, ...
-    AxisUnits=r.Metadata.XAxisUnits, SampleID=r.Metadata.SampleIDs, Samples=samples);
+    AxisUnits=r.Metadata.XAxisUnits, SampleIDs=r.Metadata.SampleIDs, Samples=samples);
 
 opus = patworks.io.readOPUS(["s1.0", "s2.0"], Block="a");   % absorbance blocks
 opus.Metadata.AvailableBlocks                                 % what each file holds

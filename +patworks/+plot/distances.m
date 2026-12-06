@@ -23,7 +23,7 @@ function h = distances(model, data, options)
     %       Statistic   - "t2" (default), "q" or "cooks"
     %       Calibration - SpectralData or matrix that sets the limits
     %       Confidence  - T²/Q limit level (default 0.95)
-    %       QMethod     - "jackson-mudholkar" (default), "chi-square" or "percentile"
+    %       QLimitMethod - "jackson-mudholkar" (default), "chi-square" or "percentile"
     %       ColorBy     - response name, Samples column, "role" or vector
     %       NumLabels   - label this many samples above the limit (default 5)
     %       Response    - response for Cook's distance (default 1)
@@ -51,7 +51,7 @@ function h = distances(model, data, options)
         options.Calibration = []
         options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence, 0), ...
             mustBeLessThan(options.Confidence, 1)} = 0.95
-        options.QMethod (1,1) string {mustBeMember(options.QMethod, ...
+        options.QLimitMethod (1,1) string {mustBeMember(options.QLimitMethod, ...
             ["jackson-mudholkar","chi-square","percentile"])} = "jackson-mudholkar"
         options.ColorBy = []
         options.NumLabels (1,1) double {mustBeInteger, mustBeNonnegative} = 5
@@ -86,7 +86,7 @@ function h = distances(model, data, options)
             referenceText = "the plotted calibration samples (n = " + d.NumSamples + ")";
         otherwise
             stats = patworks.plot.internal.bOutlierStats(model, d, reference, ...
-                options.Confidence, options.QMethod);
+                options.Confidence, options.QLimitMethod);
             if options.Statistic == "t2"
                 values = stats.T2; limit = stats.T2Limit;
                 limitMethod = "F distribution, " + level;
@@ -96,7 +96,7 @@ function h = distances(model, data, options)
                     stats.ComponentWord);
             else
                 values = stats.Q; limit = stats.QLimit;
-                limitMethod = options.QMethod + ", " + level;
+                limitMethod = options.QLimitMethod + ", " + level;
                 limitText = "Q " + level;
                 titleText = "Q residuals";
                 yText = "Q residual (sum of squares, model-input units²)";

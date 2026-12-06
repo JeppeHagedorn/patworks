@@ -13,7 +13,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     %               Indices: End is the first variable not kept; a negative
     %               End counts from the end (End=-1 stops before the last
     %               variable) and End = p+1 keeps the last one
-    %       Units - how Start and End are read: "auto" (default) axis values
+    %       PositionUnits - how Start and End are read: "auto" (default) axis values
     %               when an axis is available, else variable indices; "index"
     %               1-based variable indices; "axis" axis values (error when
     %               there is no axis)
@@ -35,7 +35,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     %       Indices keep the exclusive End of Python slicing. Code written
     %       for the old default (End=-1, dropping the last variable) now
     %       keeps it. On SpectralData, positions are axis values; pass
-    %       Units="index" to give variable indices.
+    %       PositionUnits="index" to give variable indices.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -48,7 +48,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     properties (SetAccess = private)
         Start = []
         End = []
-        Units (1,1) string = "auto"
+        PositionUnits (1,1) string = "auto"
         XAxis = []
         FittedAxis = []
     end
@@ -57,7 +57,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
             arguments
                 options.Start {mustBeNumeric,mustBeReal,mustBeFinite} = []
                 options.End {mustBeNumeric,mustBeReal,mustBeFinite} = []
-                options.Units {mustBeTextScalar, mustBeMember(options.Units, ["auto","index","axis"])} = "auto"
+                options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
                 options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite} = []
             end
             if ~isempty(options.Start) && ~isscalar(options.Start)
@@ -71,7 +71,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
             end
             obj.Start = double(options.Start);
             obj.End = double(options.End);
-            obj.Units = string(options.Units);
+            obj.PositionUnits = string(options.PositionUnits);
             obj.XAxis = reshape(double(options.XAxis),1,[]);
         end
 
@@ -91,7 +91,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
         function obj = fitWithContextCore(obj,X,~,metadata)
             count = size(X,2);
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                obj.Units, obj.XAxis, metadata, count, "patworks:selection:InvalidAxis", ...
+                obj.PositionUnits, obj.XAxis, metadata, count, "patworks:selection:InvalidAxis", ...
                 [obj.Start(:); obj.End(:)]);
             obj.FittedAxis = coordinates;
             if useAxis

@@ -65,7 +65,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(h.Graphics.Legend.String), 3);
 
             % The same map as a plain coordinate matrix.
-            plain = patworks.plot.embedding(umap.Embedding, d, ColorBy="Class", Method="Map", ...
+            plain = patworks.plot.embedding(umap.Embedding, d, ColorBy="Class", AxisLabel="Map", ...
                 Visible="off");
             testCase.verifyEqual(string(plain.Axes.XLabel.String), "Map 1");
             testCase.verifyEqual(plain.Info.Purity, expected, AbsTol=1e-12);
@@ -84,7 +84,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             umap = patworks.decomposition.UMAP(NumNeighbors=5, MaxEpochs=60, TransformEpochs=20, ...
                 RandomState=3, NJobs=1).fit(d.X);
             newRows = d.rows(1:4).withX(d.X(1:4, :) + 0.01);
-            h = patworks.plot.embedding(umap, newRows, Reference=true, Visible="off");
+            h = patworks.plot.embedding(umap, newRows, ShowReference=true, Visible="off");
             testCase.verifyFalse(h.Info.IsTraining);
             expected = umap.transform(newRows.X);
             testCase.verifyEqual([h.Data.Coordinate1 h.Data.Coordinate2], expected(:, 1:2), AbsTol=1e-12);
@@ -113,7 +113,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "perplexity 5"));
             testCase.verifyError(@() patworks.plot.embedding(tsne, d.rows(1:5), Visible="off"), ...
                 'patworks:plot:Transductive');
-            testCase.verifyError(@() patworks.plot.embedding(tsne, Reference=true, Components=[1 3], ...
+            testCase.verifyError(@() patworks.plot.embedding(tsne, ShowReference=true, Components=[1 3], ...
                 Visible="off"), 'patworks:plot:Components');
         end
 
@@ -128,7 +128,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
                 'patworks:plot:Embedding');
             testCase.verifyError(@() patworks.plot.embedding(zeros(5, 2), d, Visible="off"), ...
                 'patworks:plot:Data');
-            testCase.verifyError(@() patworks.plot.embedding(zeros(5, 2), Reference=true, ...
+            testCase.verifyError(@() patworks.plot.embedding(zeros(5, 2), ShowReference=true, ...
                 Visible="off"), 'patworks:plot:Reference');
         end
 

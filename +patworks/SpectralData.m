@@ -21,7 +21,8 @@ classdef SpectralData < matlab.mixin.indexing.RedefinesParen
     %       ResponseNames - 1-by-q response names (default "y", or "y1".."yq")
     %       ResponseUnits - 1-by-q response units (default "")
     %       Samples       - n-row table of sample metadata (Role, Batch, ...)
-    %       SampleID      - n sample identifiers (default 1..n); stored in Samples
+    %       SampleIDs     - n sample identifiers (default 1..n); stored in
+    %                       Samples.SampleID. SampleID= is accepted too.
     %       ClassColumn   - Samples column with the class labels (default "":
     %                       a categorical or string column named "Class")
     %       Name          - short dataset name, shown in plot subtitles
@@ -114,6 +115,7 @@ classdef SpectralData < matlab.mixin.indexing.RedefinesParen
                 options.ResponseNames = []
                 options.ResponseUnits = []
                 options.Samples = []
+                options.SampleIDs = []
                 options.SampleID = []
                 options.ClassColumn (1,1) string = ""
                 options.Name (1,1) string = ""
@@ -160,8 +162,15 @@ classdef SpectralData < matlab.mixin.indexing.RedefinesParen
                 error('patworks:data:Samples', ...
                     'Samples must be a table with one row per sample (%d).', n);
             end
+            ids = options.SampleIDs;
             if ~isempty(options.SampleID)
+                if ~isempty(ids) && ~isequal(reshape(ids, [], 1), reshape(options.SampleID, [], 1))
+                    error('patworks:arguments:AliasConflict', ...
+                        'SpectralData: SampleIDs and SampleID were both given with different values; use SampleIDs only.');
+                end
                 ids = options.SampleID;
+            end
+            if ~isempty(ids)
                 if numel(ids) ~= n
                     error('patworks:data:SampleID','Supply one SampleID per sample (%d).', n);
                 end

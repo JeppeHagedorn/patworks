@@ -29,7 +29,7 @@ classdef TransferOrthogonalProjection < patworks.Transformer
     %                       standards; numerically zero directions are dropped)
     %
     %   Properties:
-    %       Loadings       - p-by-K orthonormal between-instrument directions P;
+    %       XLoadings       - p-by-K orthonormal between-instrument directions P;
     %                        transform returns X*(I - P*P')
     %       SingularValues - singular values of the matrix decomposed
     %       SourceProvided - false when fit had no Metadata.XSource (identity)
@@ -61,7 +61,7 @@ classdef TransferOrthogonalProjection < patworks.Transformer
     properties (SetAccess = private)
         NumComponents = [] % Maximum number of projected directions ([] = default)
         Basis = "means" % "means" (Andrew & Fearn 2004) or "differences"
-        Loadings = [] % Orthonormal p-by-K between-instrument directions
+        XLoadings = [] % Orthonormal p-by-K between-instrument directions
         SingularValues = [] % Singular values of the difference matrix
         SourceProvided = false % Whether paired source standards were fitted
     end
@@ -87,7 +87,7 @@ classdef TransferOrthogonalProjection < patworks.Transformer
         function obj = fitWithContextCore(obj, X, ~, metadata)
             source = patworks.adaptation.internal.pairedSource(X, metadata);
             obj.SourceProvided = ~isempty(source);
-            obj.Loadings = zeros(size(X, 2), 0);
+            obj.XLoadings = zeros(size(X, 2), 0);
             obj.SingularValues = zeros(0, 1);
             if ~obj.SourceProvided
                 return
@@ -107,7 +107,7 @@ classdef TransferOrthogonalProjection < patworks.Transformer
                 end
                 means = [mean(source, 1); mean(X, 1)];
                 centred = means - mean(means, 1);
-                [obj.Loadings, obj.SingularValues] = ...
+                [obj.XLoadings, obj.SingularValues] = ...
                     patworks.adaptation.internal.differenceBasis(centred, count);
             else
                 if isempty(count)
@@ -117,14 +117,14 @@ classdef TransferOrthogonalProjection < patworks.Transformer
                     error('patworks:adaptation:TooManyComponents', ...
                         'NumComponents cannot exceed the number of transfer samples.');
                 end
-                [obj.Loadings, obj.SingularValues] = ...
+                [obj.XLoadings, obj.SingularValues] = ...
                     patworks.adaptation.internal.differenceBasis( ...
                     source - X, count);
             end
         end
 
         function Y = transformCore(obj, X)
-            Y = X - (X*obj.Loadings)*obj.Loadings.';
+            Y = X - (X*obj.XLoadings)*obj.XLoadings.';
         end
     end
 end

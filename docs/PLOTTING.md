@@ -49,7 +49,7 @@ function also takes `Title`, `Subtitle`, `Parent` and `Visible`.
 
 | Question | Call | Main options |
 | --- | --- | --- |
-| Which samples are unusual, and how? (the default outlier view) | `outlierMap(model, d)` | `Calibration`, `Confidence`, `QMethod`, `ColorBy`, `NumLabels` |
+| Which samples are unusual, and how? (the default outlier view) | `outlierMap(model, d)` | `Calibration`, `Confidence`, `QLimitMethod`, `ColorBy`, `NumLabels` |
 | By how much does each sample exceed the T², Q or Cook's limit? | `distances(model, d)` | `Statistic="t2"`/`"q"`/`"cooks"`, `Calibration`, `Confidence`, `NumLabels` |
 | Why is this sample unusual, and where in the spectrum? | `contributions(model, d, sample)` | `Row` (a row number instead of a SampleID), `Statistic="q"`/`"t2"`, `Calibration`, `Exclude` |
 
@@ -98,7 +98,7 @@ table (name, non-default settings, variables in and out, what was learned).
 | Question | Call | Main options |
 | --- | --- | --- |
 | Which classes does the classifier confuse? | `confusion(model, d)` | `Truth`, `Classes` |
-| Does a sample belong to class A, B, both or neither (Coomans plot)? | `classScores(model, d)` | `Classes`, `Truth`, `Scale` |
+| Does a sample belong to class A, B, both or neither (Coomans plot)? | `classScores(model, d)` | `Classes`, `Truth`, `LogScale` |
 
 ### Explanation
 

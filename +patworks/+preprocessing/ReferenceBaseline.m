@@ -15,7 +15,7 @@ classdef ReferenceBaseline < patworks.Transformer
     %                        every variable in [min(A,B), max(A,B)], End
     %                        included. Indices: End is exclusive, End=-1 means
     %                        through the last variable
-    %       Units          - how Start and End are read: "auto" (default) axis
+    %       PositionUnits          - how Start and End are read: "auto" (default) axis
     %                        values when an axis is available, else 1-based
     %                        variable indices; "index" indices; "axis" axis
     %                        values (error when there is no axis)
@@ -30,7 +30,7 @@ classdef ReferenceBaseline < patworks.Transformer
     %                        the limits were axis values; empty otherwise
     %
     %   Notes:
-    %       On SpectralData, Start and End are axis values; pass Units="index"
+    %       On SpectralData, Start and End are axis values; pass PositionUnits="index"
     %       to give variable indices. The axis is read only with
     %       ScaleReference=true. An axis value more than half a step outside
     %       the axis raises patworks:preprocessing:OutsideAxis (End=-1 is an
@@ -52,7 +52,7 @@ classdef ReferenceBaseline < patworks.Transformer
         ScaleReference = false
         Start = []
         End = []
-        Units (1,1) string = "auto"
+        PositionUnits (1,1) string = "auto"
         XAxis = []
         StartIndex = []
         EndIndex = []
@@ -69,7 +69,7 @@ classdef ReferenceBaseline < patworks.Transformer
                 options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Start {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.End {mustBeNumeric, mustBeReal, mustBeFinite} = []
-                options.Units {mustBeTextScalar, mustBeMember(options.Units, ["auto","index","axis"])} = "auto"
+                options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
             end
             if ~isempty(options.Reference) && ~isvector(options.Reference)
                 error('patworks:baseline:InvalidReference', ...
@@ -89,7 +89,7 @@ classdef ReferenceBaseline < patworks.Transformer
             obj.XAxis = double(options.XAxis(:).');
             obj.Start = double(options.Start);
             obj.End = double(options.End);
-            obj.Units = string(options.Units);
+            obj.PositionUnits = string(options.PositionUnits);
         end
     end
 
@@ -108,7 +108,7 @@ classdef ReferenceBaseline < patworks.Transformer
 
             if obj.ScaleReference
                 [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
-                    obj.Units, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
+                    obj.PositionUnits, obj.XAxis, metadata, nFeatures, "patworks:baseline:InvalidAxis", ...
                     [obj.Start(:); obj.End(:)]);
                 obj.FittedAxis = coordinates;
                 if useAxis

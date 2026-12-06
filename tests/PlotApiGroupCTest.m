@@ -182,7 +182,7 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Data.ErrorB, abs(b.Predicted - b.Observed), AbsTol=1e-12);
             rmseA = sqrt(mean((a.Predicted - a.Observed).^2));
             rmseB = sqrt(mean((b.Predicted - b.Observed).^2));
-            testCase.verifyEqual(h.Info.RMSE_A, rmseA, RelTol=1e-12);
+            testCase.verifyEqual(h.Info.RMSEA, rmseA, RelTol=1e-12);
             testCase.verifyEqual(h.Info.DeltaRMSE, rmseB - rmseA, RelTol=1e-10);
             row = result.Intervals.Metric == "DeltaRMSE";
             testCase.verifyEqual(h.Info.DeltaRMSELower, result.Intervals.Lower(row));
@@ -268,7 +268,7 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
         function classScoresForSIMCAUseTheDecisionRule(testCase)
             d = testCase.Classes;
             model = fit(patworks.classification.SIMCA(NumComponents=2), testCase.ClassX, testCase.ClassLabels);
-            h = patworks.plot.classScores(model, d, Scale="linear", Visible="off");
+            h = patworks.plot.classScores(model, d, LogScale="none", Visible="off");
             diagnostics = model.diagnostics(testCase.ClassX);
             testCase.verifyEqual(h.Data.DistanceA, ...
                 max(diagnostics.ReducedQ(:, 1), diagnostics.ReducedT2(:, 1)), RelTol=1e-12);
@@ -287,7 +287,7 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
         function classScoresForPLSDAUseCentroidDistances(testCase)
             d = testCase.Classes;
             model = fit(patworks.classification.PLSDA(NumComponents=2), testCase.ClassX, testCase.ClassLabels);
-            h = patworks.plot.classScores(model, d, Classes=["c" "b"], Scale="linear", Visible="off");
+            h = patworks.plot.classScores(model, d, Classes=["c" "b"], LogScale="none", Visible="off");
             T = model.transform(testCase.ClassX);
             centroidC = model.Centroids(model.Classes == "c", :);
             testCase.verifyEqual(h.Data.DistanceA, sqrt(sum((T - centroidC).^2, 2)), AbsTol=1e-10);

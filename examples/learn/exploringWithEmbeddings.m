@@ -53,7 +53,7 @@ end
 table(mapNames, purity, ratio, 'VariableNames', ["Map", "Purity", "DistanceRatio"])
 %[text] Purity, a neighbourhood property, should stay similar across the t-SNE rows; the distance ratio is free to change with the perplexity and the seed, because t-SNE never tried to preserve it. Read cluster *membership* from an embedding, and go back to PCA (or the spectra) for *how different* groups are.
 %[text] Two more practical limits:
-%[text] - **t-SNE is transductive.** It optimises positions for the training samples only and has no way to place a new spectrum: a new sample means a new map. UMAP keeps its neighbour graph and can place new rows (`patworks.plot.embedding(umap, newRows, Reference=true)`).
+%[text] - **t-SNE is transductive.** It optimises positions for the training samples only and has no way to place a new spectrum: a new sample means a new map. UMAP keeps its neighbour graph and can place new rows (`patworks.plot.embedding(umap, newRows, ShowReference=true)`).
 %[text] - **Maps are not models.** An embedding has no residuals, no confidence limits and no loadings to say which wavelengths made two samples neighbours. Use it to look, then confirm with PCA, PLS-DA or the spectra themselves.
 try
     patworks.plot.embedding(tsneLarge, iris.rows(1:10));
@@ -64,7 +64,7 @@ end
 %[text] ## Try this
 %[text] - Run UMAP on SNV-corrected corn spectra (`patworks.Pipeline({patworks.preprocessing.SNV(), patworks.decomposition.UMAP(NumNeighbors=15, RandomState=7, NJobs=1)})`). Does the instrument purity drop, and does the moisture colouring become smoother?
 %[text] - Change `NumNeighbors` to 5 and to 50 for corn. Which setting splits an instrument into islands, and which merges instruments?
-%[text] - Fit UMAP on m5 and mp5 only and place the mp6 spectra on that map with `Reference=true`. Where do the mp6 samples land?
+%[text] - Fit UMAP on m5 and mp5 only and place the mp6 spectra on that map with `ShowReference=true`. Where do the mp6 samples land?
 learnResult = struct('Name', "exploringWithEmbeddings", 'Status', "passed", ...
     'Metrics', struct('CornSamples', corn.NumSamples, 'CornVariables', corn.NumVariables, ...
         'IrisSamples', iris.NumSamples, 'UMAPNeighbors', 15, ...

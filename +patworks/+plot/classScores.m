@@ -22,8 +22,8 @@ function h = classScores(model, data, options)
     %   Options:
     %       Classes - the two classes to compare (default the first two)
     %       Truth   - true labels instead of D's class labels
-    %       Scale   - "auto" (default: log axes when distances exceed 20),
-    %                 "linear" or "log"
+    %       LogScale - "auto" (default: log axes when distances exceed 20),
+    %                 "none" (linear axes) or "all" (log axes)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample (SampleID, Class, DistanceA,
@@ -42,7 +42,7 @@ function h = classScores(model, data, options)
         data
         options.Classes (1,:) string = strings(1, 0)
         options.Truth = []
-        options.Scale (1,1) string {mustBeMember(options.Scale, ["auto","linear","log"])} = "auto"
+        options.LogScale (1,1) string {mustBeMember(options.LogScale, ["auto","none","all"])} = "auto"
         options.Title (1,1) string = "Class distances"
         options.Subtitle (1,1) string = missing
         options.Parent = []
@@ -117,7 +117,7 @@ function h = classScores(model, data, options)
         top = max(top, 1.25);
     end
     top = max(top, eps);
-    useLog = options.Scale == "log" || (options.Scale == "auto" && top > 20);
+    useLog = options.LogScale == "all" || (options.LogScale == "auto" && top > 20);
     if useLog
         positive = distances(distances > 0 & isfinite(distances));
         low = 0.5;
