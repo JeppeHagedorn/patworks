@@ -1,35 +1,34 @@
-# Install PATworks
+# Installing PATworks
 
-## Current release (`0.18.0`, MATLAB R2026b)
+PATworks 0.18.0 needs MATLAB R2026b and nothing else: every serial algorithm
+runs in base MATLAB, and Parallel Computing Toolbox and Statistics and Machine
+Learning Toolbox are optional. You can install the packaged toolbox (an
+`.mltbx` archive) or work from a source checkout. The rule that matters most:
+put only the toolbox root on the path (the installer and `patworks.setup` do
+this); never add `+patworks` folders or use `addpath(genpath(...))`.
 
-PATworks `0.18.0` targets **MATLAB R2026b**. Run `demoBootstrapWorkflows` for
-simultaneous `sup-t` VIP/coefficient bands, moving-block and wild Mammen
-resampling, and `QueryX` Jackknife+-after-Bootstrap intervals; run
-`demoFastHyperspectral` or pass the local folder with the four UCPH files to
-`demoBjerringGranules(folder)`. Run `d = demoMethodPerformance;` and open
-`patworks.validation.methodPerformanceApp(d.Study)` to assess a study.
-Use `demoPairedModelComparison` to compare models on held-out beers,
-`demoWavelengthSelection` to exercise wavelength selection and
-`demoCrossValidationDesigns` to inspect a batch validation plan.
+## Which one do I use?
 
-### Earlier installers
+| Route | Use it when | Do |
+| --- | --- | --- |
+| Packaged toolbox | You want to use PATworks | Open the `.mltbx` file in MATLAB and select **Install** |
+| Source checkout | You want the latest source, the tests or to contribute | `cd` to the checkout root, then `patworks.setup` |
 
-The `0.16.1` Windows preview (`release/0.16.1/PATworks_MATLAB_0.16.1.mltbx`)
-and adjacent `VALIDATION.json` record the prior staged-demo and hyperspectral
-preview snapshot.
+## Worked example
 
-The [0.13.0 release](RELEASE.md#0130-windows-preview) introduced the component selection plot,
-additional wavelength selectors, and scoring with a calibrated detector.
+From a source checkout (after installing the archive, skip the first line):
 
-The historical **0.12.0** installer was distributed separately as
-`PATworks_MATLAB_0.12.0.mltbx`, named **PATworks (Preview)**, adding
-interactive component Q/T² diagnostics, Cook's distance and linked selections
-in the beer inner-relations Learn sheet. Consult its adjacent
-`release/0.12.0/VALIDATION.json` and [release evidence](RELEASE.md) for
-historical snapshot details. Current PATworks `0.18.0` requires MATLAB R2026b.
+```matlab
+patworks.setup                                  % adds the repository root only
+d = patworks.datasets.load("beer");
+model = fit(patworks.regression.PLS(NumComponents=4, Scale=false), d.role("calibration"));
+patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
+which patworks.Pipeline -all                    % which copy is active
+```
 
-Existing sealed installers are unchanged. Building an archive does not
-install it or publish it.
+The plot shows predicted against reference extract for the calibration and
+test beers; if it appears, the toolbox and its bundled data are on the path.
+`which ... -all` should list exactly one copy.
 
 ## Install a completed archive
 
@@ -89,14 +88,16 @@ exist. Statistics and Machine Learning Toolbox enables selected MATLAB
 SVM/tree, experimental-design and explanation interfaces. Ordinary use needs
 neither Python nor network access.
 
-Beer, iris, corn and Dorrit studies are bundled as numeric
-resources accessed with `patworks.datasets.loadStudy`. The coffee and
+The beer, tablets, corn, barley, straw, glucose, iris and Dorrit studies are
+bundled; load them with `patworks.datasets.load` (as `SpectralData`) or
+`patworks.datasets.loadStudy` (the original struct; the only route for the
+three-way Dorrit tensor). The coffee and
 fermentation CSV loaders retain table/matrix outputs. Authors and source
 terms are in [the study notice](../third_party/PUBLIC_STUDIES_NOTICE.md).
 No vendor DataSet classes or external engine source are packaged.
 
 All Learn sheets run without external vendor installations; see
-[Learn status](LEARN_PORT.md).
+[Learn status](history/LEARN_PORT.md).
 
 ## Earlier versions
 
@@ -104,7 +105,15 @@ The sealed 0.11.0 and earlier installers retain their original code and
 scope. The 0.7.0 installer uses `chemotools.*`; the PATworks namespace began
 with 0.8.0. Saved objects with earlier class identities require an explicit
 migration or refitting; an add-on upgrade does not rename serialized classes.
-See [release status](RELEASE.md).
+See [release status](history/RELEASE.md).
+
+Earlier installers are kept unchanged under `release/<version>/`, each with
+its `VALIDATION.json`: the 0.16.1 Windows preview (staged demos and
+hyperspectral preview), the [0.13.0 release](history/RELEASE.md#0130-windows-preview)
+(component selection plot, more wavelength selectors, scoring with a
+calibrated detector) and the 0.12.0 installer `PATworks_MATLAB_0.12.0.mltbx`,
+named **PATworks (Preview)** (interactive Q/T² diagnostics, Cook's distance
+and linked selections). Building an archive does not install or publish it.
 
 Manage or uninstall a completed toolbox through **Home > Add-Ons > Manage
 Add-Ons**. No permanent path or personal agent configuration is changed by

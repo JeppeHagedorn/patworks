@@ -33,7 +33,7 @@ All notable changes to **PATworks** are documented in this file.
 - The `wineregion` study (redistribution terms unverified) with `demoWineRegionTuning`, the `wineClassification` and `wineExplainability` Learn sheets and their helper; the curriculum now has 18 sheets.
 - Credits: `glucose` is the repository owner's own data.
 - An example built on internal data, the PLS_Toolbox catalogue auditor (`tools/auditPLSToolbox.py`), the unused `multiway.internal.vendorScope`, and references to internal tools; vendor timing comparisons removed from `docs/PERFORMANCE.md`.
-- The previous robust-estimator port (`patworks.internal.robustlibra`) and its non-commercial third-party notice; `LICENSE`, `README.md`, `CONTRIBUTING.md`, `docs/ROBUST_MODELS.md` and `third_party/KU_PROVENANCE_NOTICE.md` no longer list non-commercial components.
+- The previous robust-estimator port (`patworks.internal.robustlibra`) and its non-commercial third-party notice; `LICENSE`, `README.md`, `CONTRIBUTING.md`, `docs/MODELS.md` and `third_party/KU_PROVENANCE_NOTICE.md` no longer list non-commercial components.
 
 ## [0.18.0] - 2026-12-02
 

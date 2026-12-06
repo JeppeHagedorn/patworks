@@ -12,9 +12,9 @@ and `.mlx` companions under `examples/learn/`. The extended studies contain
 visible analysis, interpretation and exercises inspired by PLS_Toolbox
 demonstration topics; they do not call vendor demo wrappers.
 
-The [curriculum catalog](LEARN_CURRICULUM.json) records the fifteen extended
+The [curriculum catalog](../LEARN_CURRICULUM.json) records the fifteen extended
 filenames, datasets, objectives and local demonstration topics. Use the
-[opening guide](../examples/learn/README.md) for the complete table.
+[opening guide](../../examples/learn/README.md) for the complete table.
 
 ## Historical 0.11.0 migration baseline
 
@@ -54,7 +54,7 @@ original archive and the user's edited historical sheets are preserved.
 The repaired sheets passed **58 focused checks**, including all fifteen
 independent-scope cases. All fifteen live copies ran before their sources
 and retained the original numerical metrics. The fresh
-[fix1 full profile](../artifacts/ci/R2024b_learn_fix1_full/summary.json)
+[fix1 full profile](../../artifacts/ci/R2024b_learn_fix1_full/summary.json)
 passed **2136/2136 tests from 139 files**, with zero failures or incomplete
 results; runtime line coverage was 90.396%. All 52 saved figure snapshots
 passed the image checks. Forty-nine have exact decoded-pixel equality to
@@ -63,11 +63,11 @@ axes toolbars, were inspected directly and passed.
 
 ## Choose a starting lesson
 
-Start with [beerPLSCalibration](../examples/learn/beerPLSCalibration.mlx)
+Start with [beerPLSCalibration](../../examples/learn/beerPLSCalibration.mlx)
 for a complete calibration workflow,
-[cornCalibrationTransfer](../examples/learn/cornCalibrationTransfer.mlx)
+[cornCalibrationTransfer](../../examples/learn/cornCalibrationTransfer.mlx)
 for paired instrument transfer, or
-[beerInnerRelations](../examples/learn/beerInnerRelations.mlx)
+[beerInnerRelations](../../examples/learn/beerInnerRelations.mlx)
 for corresponding predictor/response scores.
 
 | Learning goal | New sheet names |
@@ -102,14 +102,14 @@ Fourteen extended lessons use the bundled beer, corn or
 Dorrit studies with their original author credit and exact numeric identities.
 The original three also use bundled public data. `loadStudy` returns plain
 numeric/metadata structures; vendor MAT objects and executable providers are
-not needed. See [the public-study notice](../third_party/PUBLIC_STUDIES_NOTICE.md).
+not needed. See [the public-study notice](../../third_party/PUBLIC_STUDIES_NOTICE.md).
 The optional MATLAB wine SVM comparison requires Statistics, while native
 SVM-DA is available separately. The DoE lesson uses explicitly simulated
 responses and native factorial/OLS methods.
 
 Serial teaching searches select `NJobs=1`; Python, network access and PCT are
 unnecessary. Automatic scheduling remains available for larger exercises
-under the [shared policy](PARALLEL_EXECUTION.md).
+under the [shared policy](../PARALLEL_EXECUTION.md).
 
 The fifteen extended distributable MLX files contain no saved execution
 outputs. Development executed copies, HTML, figures and reports remain under
@@ -143,14 +143,14 @@ Preserve the scientific boundaries of each study:
 
 On **14 November 2026**, all **15 source scripts and 15 executed live
 copies passed** on **MATLAB R2024b Update 6**. Source/live metrics matched.
-The completed [execution report](../artifacts/learn_extended/report.json)
+The completed [execution report](../../artifacts/learn_extended/report.json)
 records **31 source figures and 52 saved inline figure snapshots**; some
 figures appear in multiple execution states, so these are different counts.
 All **31 source figures passed visual review**, including regenerated
 category-label and monitoring-legend layouts. The fifteen clean distribution
 copies each retain zero saved figures; licensed-data execution outputs remain
 in the separate local artifacts described above. See the
-[preview index](../artifacts/learn_extended/index.html) for the executed studies.
+[preview index](../../artifacts/learn_extended/index.html) for the executed studies.
 
 The separate **31 final saved-inline figure presentations also passed
 direct visual review** after extraction from the executed MLX files. These
@@ -173,13 +173,13 @@ Base-path CI also completed: **1823 passed, 298 expected optional-dependency
 skips, zero failures and zero unexpected incomplete results**, from the
 same 2121 discovered tests. This profile hid optional providers from the
 MATLAB path; it does not claim physical product absence. The
-[full-profile summary](../artifacts/ci/R2024b_learn_full/summary.json) and
-[base-path summary](../artifacts/ci/R2024b_learn_base/summary.json) retain
+[full-profile summary](../../artifacts/ci/R2024b_learn_full/summary.json) and
+[base-path summary](../../artifacts/ci/R2024b_learn_base/summary.json) retain
 the exact scopes. This course expansion is still an unreleased addition to
 the 0.6 software baseline. The historical evidence below covers only the
 original three walkthroughs.
 
-The developer [extended builder](../tools/buildExtendedLearn.m) creates
+The developer [extended builder](../../tools/buildExtendedLearn.m) creates
 clean distribution copies and executes separate live copies before the
 readable sources, compares metrics and checks saved figures/errors.
 Use a dedicated development MATLAB session for that build. It uses the
@@ -199,12 +199,12 @@ hyperlinks and saved outputs.
 
 | Original use case | MATLAB live script | Main workflow |
 |---|---|---|
-| [Explore our datasets](https://chemotools.org/learn/datasets.html) | [exploreDatasets.mlx](../examples/learn/exploreDatasets.mlx) | Table/matrix outputs, provenance and axes, response alignment, coffee classes, optional DataSet exclusions |
-| [Glucose monitoring with PLS](https://chemotools.org/learn/pls_regression.html) | [glucoseMonitoring.mlx](../examples/learn/glucoseMonitoring.mlx) | Native pipeline, ten-fold component selection, calibration diagnostics, online application, optional vendor comparison |
-| [Classify coffees with PLS-DA](https://chemotools.org/learn/pls_classification.html) | [coffeeClassification.mlx](../examples/learn/coffeeClassification.mlx) | Training-only PCA, source preprocessing recipe, stratified validation, held-out classification and softmax scores |
+| [Explore our datasets](https://chemotools.org/learn/datasets.html) | [exploreDatasets.mlx](../../examples/learn/exploreDatasets.mlx) | Table/matrix outputs, provenance and axes, response alignment, coffee classes, optional DataSet exclusions |
+| [Glucose monitoring with PLS](https://chemotools.org/learn/pls_regression.html) | [glucoseMonitoring.mlx](../../examples/learn/glucoseMonitoring.mlx) | Native pipeline, ten-fold component selection, calibration diagnostics, online application, optional vendor comparison |
+| [Classify coffees with PLS-DA](https://chemotools.org/learn/pls_classification.html) | [coffeeClassification.mlx](../../examples/learn/coffeeClassification.mlx) | Training-only PCA, source preprocessing recipe, stratified validation, held-out classification and softmax scores |
 
-See the [opening and rebuilding instructions](../examples/learn/README.md)
-and [readable source companions](../examples/learn/source/).
+See the [opening and rebuilding instructions](../../examples/learn/README.md)
+and [readable source companions](../../examples/learn/source/).
 
 ## Original-port sources and adaptations
 
@@ -246,7 +246,7 @@ PLS_Toolbox 9.6 sections. Source/live metrics matched. All **10 figures**
 were saved into the live documents and HTML exports and visually reviewed.
 Independent archive inspection verified matching executable code, recorded
 hashes, clickable source attribution and zero saved execution errors; see
-[verification.json](../artifacts/learn/verification.json).
+[verification.json](../../artifacts/learn/verification.json).
 
 | Walkthrough | Recorded observations |
 |---|---|
@@ -259,9 +259,9 @@ final refit, sharing component paths within each fold. Those work counts
 describe reuse, not a timing benchmark. The small dataset and selection/
 holdout qualifications below remain part of the interpretation.
 
-The [developer builder](../tools/buildLearn.m) produces the local
-[execution report](../artifacts/learn/report.json),
-[HTML preview index](../artifacts/learn/index.html), individual HTML exports
+The [developer builder](../../tools/buildLearn.m) produces the local
+[execution report](../../artifacts/learn/report.json),
+[HTML preview index](../../artifacts/learn/index.html), individual HTML exports
 and PNG figures. It validates source execution before creating each live
 document, checks source/live metrics, verifies saved figure counts and
 absence of saved live errors, and records SHA256 hashes of source/live

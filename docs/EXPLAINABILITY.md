@@ -1,11 +1,49 @@
-# Explain the complete fixed prediction procedure
+# Explaining predictions
 
-`patworks.explain` describes predictions from a fitted model, including
-its learned preprocessing, in the original predictor space. It never
-refits the predictive model. Use a scientifically appropriate held-out
-evaluation set for importance and an explicit relevant reference set for
-local explanations. These choices answer different questions from model
-selection, prediction uncertainty, and causal inference.
+`patworks.explain` describes what a fitted model, including its learned
+preprocessing, does with the original spectra: which wavelength regions
+matter for its error, how each region pushes one prediction, and how the
+prediction changes along one variable. It never refits the model. The rule
+that matters most: explain the complete fitted pipeline (not just its last
+step), use held-out data for importance and an explicit, relevant reference
+set for local explanations. These answer different questions from model
+selection, prediction uncertainty and causal inference.
+
+## Which one do I use?
+
+| Question | Method | Call |
+| --- | --- | --- |
+| Which variables does a PLS model weigh? (model-specific, fast) | VIP, selectivity ratio | `patworks.plot.importance(model, cal)` |
+| Which regions does the model need to keep its error low? | Grouped permutation importance | `explain.permutationImportance(gateway, X, y, Groups=bands)` |
+| Why this prediction for this sample? | Group Shapley values against a reference set | `explain.permutationShapley(gateway, x, Xreference, ...)` |
+| How does the prediction change along one variable? | PDP, ICE, ALE | `explain.partialDependence`, `explain.accumulatedLocalEffects` |
+| Compare with MATLAB's SHAP or LIME | Statistics Toolbox bridge | `explain.mathworksExplain` |
+
+All `explain` functions take a `PredictionGateway`, which fixes the model and
+the one output (response or class score) to explain.
+
+## Worked example
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+test = d.role("test");
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)}), cal);
+gateway = patworks.explain.PredictionGateway(model, ...
+    Metadata=struct('XAxis', d.Axis, 'XAxisUnits', "nm"));
+
+edges = round(linspace(1, d.NumVariables + 1, 9));
+bands = arrayfun(@(k) edges(k):edges(k+1)-1, 1:8, UniformOutput=false);
+importance = patworks.explain.permutationImportance(gateway, test.X, test.Y, ...
+    Groups=bands, Metric="rmse", NumRepeats=10, Seed=42);
+patworks.explain.plotImportance(importance);
+```
+
+Each bar is how much the test RMSE grows when one eighth of the spectrum is
+shuffled between test beers: a large positive value means the model relies
+on that region; values near zero mean it does not. With 20 test beers the
+repeats vary, so read differences between bars against their spread.
 
 ## Select one response or actual class score
 

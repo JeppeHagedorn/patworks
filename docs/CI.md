@@ -1,23 +1,37 @@
-# Validation profiles and prepared CI
+# Running the validation gates (CI)
 
-Hosted execution is deferred. The workflow is prepared locally; no repository
-has been created, published, authenticated or modified remotely for this work.
-Only completed local reports establish validation evidence. The 0.11.0 source
-has no external vendor engine/adapter tests in the maintained suite. Windows
-R2026b Update 1 passed 2,330/2,330 cases from 143 files with no failed,
-incomplete or skipped cases. Analysis covered 656 MATLAB files with zero
-errors, 110 warnings and 261 information findings; line coverage was 88.654%.
-A separate 343-case base-path run passed without Java, and two-worker thread
-and process checks passed direct/native outer-parfor/CV comparisons. The
-current full report is `artifacts/ci/r2026b_native_0_11_0/summary.json`; base
-and pool reports are under `artifacts/migration_r2026b/`. All 51 demos and
-all 18 final light-theme Learn source/live pairs also passed. The canonical
-gallery retains a complete run plus focused correction and figure-theme reruns.
-Use [RELEASE.md](RELEASE.md) and [`CHANGELOG.md`](../CHANGELOG.md) for current
-`0.18.0` scope, and the historical `release/*/VALIDATION.json` records for
-sealed archive snapshots. MATLAB R2026b is the required minimum release;
-earlier R2024b and 0.11.0 report counts below are retained as historical
-migration baselines.
+`tools/ciValidate.m` is the one gate that decides whether the toolbox works:
+it runs Code Analyzer on the source, examples, tools and tests, loads every
+test class explicitly, runs all tests and measures line coverage, and writes
+the results for one named profile. The GitHub Actions workflow
+(`.github/workflows/matlab.yml`) runs it on every push and pull request. The
+rule that matters most: a change is verified only when a gate run (on CI, or
+`runPATworksTests` / `reportPATworksTests` in MATLAB) shows it passing.
+
+## Which one do I use?
+
+| Gate | Use it when | Call |
+| --- | --- | --- |
+| Local current path | You changed code and have MATLAB | `ciValidate(Profile="local")` |
+| Local base path | You want to check behaviour without the optional toolboxes on the path | `ciValidate(Profile="local-base", Mode="base-path")` |
+| Hosted CI | Every push and pull request; optional-toolbox profiles on demand | automatic; **Actions > PATworks MATLAB > Run workflow** for the extra profiles |
+| Quick test run | Iterating on one area | `runtests("tests/<Name>Test.m")`, `runPATworksTests` |
+
+## Worked example
+
+From the repository root:
+
+```matlab
+addpath('tools')
+report = ciValidate(Profile="R2026b-local", RequirePCT=false, RequireStatistics=false);
+report.Status
+```
+
+The command prints one line such as `Profile R2026b-local: N passed, 0
+failed, K optional skips; C% line coverage.` and writes its reports to
+`artifacts/ci/R2026b-local/`. A status of `passed-with-optional-skips` means
+some tests needed an optional toolbox that is not installed; they are listed,
+not counted as passing.
 
 ## Local profiles
 
@@ -78,47 +92,39 @@ the removed paths. Session path, default figure visibility, thread limit and
 the original global random stream/state are restored on success or failure.
 Only figures created during validation are closed.
 
-On 2 November 2026, the local Windows/R2024b base-path run discovered all
-**1451 cases in 58 files**: **1328 passed**, **zero failed**, **123 expected
-optional skips**, and **zero unexpected incomplete tests**. Callable PCT,
-Statistics, PLS_Toolbox and DataSet checks were all false.
-Measured line coverage for this restricted profile is recorded in its Cobertura report. Its
-analysis covered 329 files, reporting zero errors, 21 warnings and 74
-informational findings. This broader analysis includes tests and developer
-tools, so its counts differ from the release build's source analysis.
-
-Reports are under `artifacts/ci/R2024b-win-base-path/`; the execution log is
-`artifacts/ci_base_path.log`. The batch exited successfully after separately
-asserting restoration of path, visibility, RNG and thread limit. These are
-completed local observations; hosted profiles remain unexecuted.
-
 The default thread limit is six and can be changed with `Threads`. Local
 execution should use a separate MATLAB batch for a fresh process when testing
 dependency boundaries. Existing shared build/release artifacts are untouched;
 each profile has its own folder.
 
-## Prepared hosted matrix
+## Hosted matrix
 
-The workflow defaults to **R2024b on Windows 2022 and Ubuntu 24.04**, using the
-base-path profile. Manual dispatch can additionally select the latest stable
-release, PCT and/or Statistics:
+The workflow runs **R2026b on Windows 2022 and Ubuntu 24.04** with the
+base-path profile on every push and pull request. Manual dispatch
+(`workflow_dispatch`) can add the latest stable release and the optional
+products:
 
-| Selected products | Profiles prepared per OS/release |
+| Selected products | Profiles per OS and release |
 | --- | --- |
 | Neither | base |
 | PCT | base, pct |
 | Statistics | base, statistics |
 | Both | base, pct, statistics, pct-statistics |
 
-Optional-product profiles require their selected callable/licensed products.
-Every matrix job runs the same explicit suite and retains separate reports,
-including skips for optional MathWorks products absent from a selected
-profile. Jobs use read-only repository permissions and upload artifacts even
-after a failing gate; they do not package, publish or install this toolbox.
+Optional-product profiles require their products to be callable and
+licensed. Every job runs the same explicit suite and uploads its reports
+(`artifacts/ci/<profile>/`, kept 14 days) even after a failing gate; jobs have
+read-only repository permissions and do not package, publish or install the
+toolbox. MathWorks licenses MATLAB automatically for public repositories on
+GitHub-hosted runners; a private repository needs a batch licensing token in
+the `MLM_LICENSE_TOKEN` secret, and without one the MATLAB jobs are skipped.
+Setup uses the maintained MathWorks actions
+([setup-matlab](https://github.com/matlab-actions/setup-matlab)).
 
-MATLAB setup and commands use the maintained MathWorks actions. Product
-installation names and the optional batch-licence-token mechanism follow the
-[official setup action documentation](https://github.com/matlab-actions/setup-matlab).
-Actual hosted execution and any required licensing configuration remain
-deferred with the user's decision to postpone repository setup. Additional
-platform/release compatibility must not be inferred from the prepared matrix.
+
+## Historical baselines
+
+Earlier local runs (for example the R2024b base-path run of 2 November 2026,
+1451 cases, and the R2026b 0.11.0 migration run) are recorded in
+[release history](history/RELEASE.md) and `CHANGELOG.md`. They describe their
+own snapshots, not the current toolbox.

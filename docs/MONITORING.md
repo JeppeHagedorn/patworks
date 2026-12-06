@@ -1,0 +1,340 @@
+# Monitoring a calibration in use
+
+Once a calibration is in routine use, two questions come back with every new
+batch: are the predictions still accurate, and are the new spectra still like
+the calibration spectra? PATworks answers the first with control charts on
+check-sample residuals and the second with distance diagnostics (Hotelling
+T², Q), batch-shift summaries and a two-sample test. It also replays what a
+run could have predicted at each scan time and helps you choose which sample
+to assay next. The rule that matters most: fix the reference (model, limits,
+monitor) on a stable period chosen in advance, then apply it unchanged; never
+refit it on a batch you are still assessing.
+
+## Which one do I use?
+
+| Question | Use it when | Call |
+| --- | --- | --- |
+| How do the predictions evolve during a run? | You have time-ordered spectra (and maybe references) | `patworks.plot.trajectory(model, D, GroupBy="Batch")` |
+| Is a bias developing? | You have check samples with reference values, in time order | `plot.trajectory(residuals, Chart="ewma")`, `monitoring.ResidualControlChart` |
+| Are new spectra inside the model? | Per spectrum, against the calibration | `patworks.plot.outlierMap(model, D, Calibration=cal)` |
+| Has a whole batch shifted? | Per batch: distances, per-variable distribution and mean shifts | `monitoring.BatchMonitor` then `compare` |
+| Has the distribution of spectra changed? | Including changes in the relation between bands | `monitoring.kernelTwoSampleTest` |
+| What did the run predict, and why? | Replaying a run with a reference scan and delayed assays | `monitoring.replayReferenceRun`, `traceRunPrediction` |
+| Which sample should be assayed next? | Building or extending a calibration with few assays | `modelSelection.nextReferenceSample` |
+
+## Worked example
+
+The glucose study has 786 Raman spectra from five bioreactor runs. Runs 1–3
+calibrate the model; runs 4 and 5 play the role of new production runs.
+
+```matlab
+d = patworks.datasets.load("glucose").window(400, 1800);
+cal = d.where("Batch", [1 2 3]);
+newRuns = d.where("Batch", [4 5]);
+
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), ...
+    patworks.preprocessing.SNV(), patworks.preprocessing.MeanCenter(), ...
+    patworks.regression.PLS(NumComponents=6, Scale=false)});
+model = fit(template, cal);
+
+patworks.plot.trajectory(model, newRuns, GroupBy="Batch");
+patworks.plot.outlierMap(model, d, Calibration=cal, ColorBy="Batch");
+```
+
+`plot.trajectory` draws one line of predictions per run against the row order
+(the data have no time column) with the reference values as hollow markers:
+a gap that grows along a run is drift. `plot.outlierMap` plots each spectrum's
+T² against its Q with the 95 % limits set on the calibration runs. New-run
+spectra above the Q limit contain structure the model has not seen; spectra
+above the T² limit are extreme but well modelled.
+
+To chart the residuals, you need a reference period that the model did not
+fit. Here the out-of-fold residuals of the calibration runs (leave one run
+out) are the reference, and the new runs follow:
+
+```matlab
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="loo", Groups=cal.Samples.Batch);
+cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, Aggregation="pooled");
+residuals = [cv.OutOfFoldPredictions - cal.Y; predict(model, newRuns) - newRuns.Y];
+patworks.plot.trajectory(residuals, Chart="ewma", ChartReference=1:cal.NumSamples, ...
+    Target=0, YLabel="Prediction minus reference");
+```
+
+The EWMA line leaves its coral limits when the residuals of the new runs
+settle away from zero; `H.Info.NumAlarms` counts the points outside.
+
+## Chart predictions or residuals over time
+
+`plot.trajectory` takes a fitted model and a `SpectralData`, or precomputed
+values (out-of-fold predictions, or residuals). Time comes from the
+`Samples.Time` column (or `TimeColumn`; datetimes are shown in hours from the
+first sample), otherwise from the row order.
+
+| `Chart` | What it draws |
+| --- | --- |
+| `"ewma"` | EWMA of the values with control limits |
+| `"cusum"` | Marks where a two-sided tabular CUSUM signals |
+| `"shewhart"` | Individuals chart: centre line at the target, limits at target ± `LimitMultiplier` × SD of the reference values |
+
+`ChartReference` picks the rows that set the target and SD (default all rows:
+a Phase I chart, where the reference includes the data you are judging).
+`Target` fixes the centre line, for example 0 for residuals. `Lambda`,
+`LimitMultiplier`, `Allowance` and `DecisionInterval` are passed to
+`ResidualControlChart`. `H.Data` holds, per sample, the plotted value and the
+EWMA, limits, CUSUM sums and alarm flag.
+
+For a chart that runs as data arrive, use the chart object. Residuals are
+prediction minus reference in response units, one row per independent check:
+
+```matlab
+chart = patworks.monitoring.ResidualControlChart(Lambda=0.2, Allowance=0.5, DecisionInterval=5);
+chart = chart.fit(baselineResiduals, Target=0);
+[recent, chart] = chart.update(firstCheckResults);
+[later, chart] = chart.update(nextCheckResults);
+later.EWMAAlarm | later.CUSUMAlarm
+```
+
+Keep the returned chart between chunks: it carries the EWMA and CUSUM state.
+`Target=0` charts the deviation from unbiased prediction; without `Target`
+the chart monitors departures from the baseline mean. Run
+`demoResidualMonitoring` to see both charts react to a planted bias.
+
+## Check new spectra against the calibration
+
+`plot.outlierMap` is the per-spectrum check. Pass the calibration as
+`Calibration` so the limits come from it, and the new data (or both) as `D`.
+The quadrants (`H.Info.Quadrants`) are regular, good leverage (T² high),
+orthogonal outlier (Q high) and bad leverage (both high). See
+[Diagnostics](DIAGNOSTICS.md) for contributions and the limit formulas.
+
+`monitoring.BatchMonitor` summarizes a whole batch against fixed calibration
+quantities:
+
+```matlab
+monitor = fit(patworks.monitoring.BatchMonitor(NumComponents=3, ...
+    Preprocessing=patworks.preprocessing.SNV()), cal);
+report = monitor.compare(newRuns.where("Batch", 4));
+[mean(report.QExceeded), max(report.PSI), report.PSIFlag, report.MeanShiftFlag]
+```
+
+Fitting learns, from the calibration only, an optional preprocessing step,
+per-variable means and SDs, a PCA model of the standardized data, histogram
+bins and the Q and T² thresholds. `compare` applies them unchanged and
+returns per-row `Q`, `T2`, `QExceeded` and `T2Exceeded`; per-variable
+population stability index (`PSI`) and `StandardizedMeanShift`; and the flags
+`PSIFlag` (any PSI above `PSIThreshold`, default 0.2) and `MeanShiftFlag`
+(any |shift| above `MeanShiftThreshold`, default 3). The corn lesson below
+compares three instruments this way.
+
+To test whether the whole distribution of spectra has changed, including
+the relation between bands, use `monitoring.kernelTwoSampleTest`; it is
+described in [Calibration transfer](CALIBRATION_TRANSFER.md#check-whether-two-spectral-populations-differ).
+`demoJointSpectralDrift` shows it on two bands whose correlation changes sign.
+
+## Replay a run and trace a prediction
+
+`monitoring.replayReferenceRun` reconstructs what a monitoring workflow could
+have predicted at each scan time of one run. It uses a reference intensity
+spectrum, a library of constituent spectra (a CLS model), offline assays with
+their sampling and release times, and records every calibration version.
+`traceRunPrediction` then returns, for any prediction, the contributing scans,
+their weights and the assays behind the calibration.
+
+```matlab
+addpath('examples')
+d = demoReferenceRun;
+q = patworks.monitoring.traceRunPrediction(d.Replay, "scan-16", "A");
+q.Prediction(:, ["ScanID","ScanTime","ReferenceScanID","Version","Prediction"])
+q.Calibrations(:, ["Version","Component","Slope","Intercept","AssayIDs"])
+```
+
+In this generated example the second calibration sample is taken at hour 5,
+its result is available at hour 7, and the scan at 7.5 h is the first updated
+prediction. To replay your own run:
+
+```matlab
+r = patworks.monitoring.replayReferenceRun(intensity, scans, library, initial, assays, ...
+    ReferenceScanID=scans.ScanID(1), ScanAxis=wavelength, LibraryAxis=wavelength, ...
+    MinAssays=4, PredictionWindow=1);
+```
+
+| Input | Contents |
+| --- | --- |
+| `intensity`, `scans` | One spectrum per row of `scans`. `ScanID` is unique and `ScanTime` strictly increases (numbers in one unit, durations or datetimes). |
+| `library` | One row per constituent in differential absorbance, optionally with other terms such as scatter. Coefficients are unconstrained. |
+| `initial` | One row per `Analyte`: its library `Component` (1-based), initial `Slope` and `Intercept`. Prediction = `Slope * ComponentScore + Intercept`. |
+| `assays` | One row per result: `AssayID`, `Analyte`, `SampleTime`, `AvailableTime`, `Value`, `Role` (`"calibration"` or `"evaluation"`). IDs are unique per analyte. Use `table()` for no assays. Extra columns are kept. |
+
+Read the details below before relying on the timing rules.
+
+## Choose the next sample to assay
+
+When reference assays are expensive, `modelSelection.nextReferenceSample`
+recommends one specimen from an unassayed pool. The default, improved greedy
+sampling (iGS), scores each candidate by its smallest product of predictor
+distance and response distance to the assayed specimens and picks the
+largest score.
+
+```matlab
+model = fit(patworks.regression.PLS(NumComponents=2), XCal, yCal);
+[rows, query] = patworks.modelSelection.nextReferenceSample(XCal, yCal, XPool, ...
+    predict(model, XPool), CalibrationGroups=calSpecimen, PoolGroups=poolSpecimen);
+query.Ranking(1:min(5, height(query.Ranking)), :)
+query.SelectedID
+```
+
+`XCal` and `XPool` must be in the same fitted predictor or score space. Assay
+`query.SelectedID`, add it to the calibration, remove `rows` from the pool,
+refit, then query again. `Method="gsx"` uses predictor distance only and
+`"gsy"` response distance only. To design the first calibration set before any
+reference results exist, use `modelSelection.selectSamples` (Kennard–Stone or
+DUPLEX). `demoReferenceAcquisition` compares iGS, GSx and random selection on
+the beer spectra: at 20 reference assays the median held-out RMSE was 1.381
+°Plato for iGS, 1.499 for GSx and 1.501 for random selection (eight starting
+panels, the same 20 external beers throughout).
+
+## Check the stability of a variable selection
+
+`modelSelection.selectionStability` runs a complete selector on training
+subsamples drawn without replacement and reports how often each variable is
+selected and how much the selections agree. The callback receives
+`(Xsub, ysub, context)` and returns a mask or indices of original columns, or
+a search result with `SelectedIndices` or `SupportMask`; all preprocessing,
+tuning and selection must happen inside it. `Groups` keeps whole groups
+together (`SampleFraction`, default 0.75, then counts groups), and explicit
+`Resamples` replace random subsampling. `BandGroups` (one region ID per
+variable) adds region-level results. Read `ChanceAdjustedStability`: 1 for
+identical selections, around 0 for agreement no better than chance, possibly
+negative. The [beer selection stability](../examples/learn/beerSelectionStability.m)
+lesson shows it.
+
+## Details
+
+**Residual control charts.** The chart learns the target (mean, or the given
+`Target`) and the **sample** SD of the reference residuals per response; each
+response needs at least two finite reference residuals with positive SD. The
+EWMA weights recent residuals more (`Lambda`, default 0.2). Its SD at the
+first valid check is `Lambda × baselineSD` and grows towards
+`LimitMultiplier × baselineSD × sqrt(Lambda/(2−Lambda))` for the limit
+half-width (`LimitMultiplier` default 3). The two signed CUSUMs accumulate
+standardized residuals beyond `Allowance` (default 0.5); `DecisionInterval`
+(default 5) is in baseline SDs. A missing residual pauses that response's
+chart; an alarm does not reset it. The limits assume a stable reference and
+independent checks; serial correlation, several responses and frequent
+inspection change the real false-alarm rate. The Shewhart option of
+`plot.trajectory` uses the same sample SD.
+
+**BatchMonitor.**
+- Distances use the calibration-standardized output of the preprocessing
+  step; PSI and mean shifts describe the same variables and axis. The mean
+  shift is divided by the calibration **sample** SD, not by a standard error.
+  Constant variables use scale 1. Undefined retained PCA variances give NaN
+  T² and `DefinedT2=false`.
+- `Confidence` (default 0.99) picks the calibration order statistic at
+  `ceil(n*Confidence)` as the Q and T² threshold. This does not guarantee that
+  proportion of future spectra will pass. The PSI and mean-shift thresholds
+  are descriptive settings, not p-values.
+- Histogram bins (`NumBins`, default 10) have unbounded outer edges;
+  `PseudoCount` (default 0.5, in reference-sample units) smooths empty bins
+  in both histograms, so repeating the same distribution does not create PSI
+  drift. PSI still varies with batch size. A constant variable has one bin, so
+  its PSI cannot detect every shift, but its mean shift does.
+- The preprocessing step must be an unfitted, deterministic transformer;
+  augmentation steps are rejected. With an axis or variable names at fit, the
+  monitor checks them at `compare`. Save the fitted monitor with its
+  preprocessing and the provenance of the reference. Drift detection does not
+  correct or update the model.
+
+**Reference run: reference scan and grid.** The reference defaults to the
+first scan; choose another with `ReferenceScanID`. Earlier scans are marked
+`awaiting reference`; the reference is kept for the rest of the run. The
+signal is `-log10(scan intensity / reference intensity)`, channel by channel,
+so the reference itself has zero differential absorbance. A non-positive or
+non-finite reference value on a used channel is an error; an invalid later
+scan gets a missing prediction, with channels listed in
+`Scans.InvalidChannels`. With `SpectralMethod="direct"` the library is fitted
+to differential absorbance over the selected channels. With
+`SpectralMethod="centered-gradient"`, library rows and measured differences
+are mean-centred, optionally LOESS-smoothed (`SpectralWindow` in channels; 1
+disables smoothing), differentiated, cropped and re-centred, using the full
+scan before the crop. `LibraryVariables` maps each library column to an input
+column (default all). With physical axes, both `ScanAxis` and `LibraryAxis`
+are required and must match in order and units; without them the output
+records `Grid.Basis="channel indices only"`, which checks only array sizes.
+
+**Reference run: when an assay is used.**
+1. An assay is matched to the most recent scan at or before its sampling
+   time, or to `AnchorScanID` when given.
+2. A finite calibration result becomes usable on the first scan strictly
+   after both its availability time and its matched scan time; an equal-time
+   result first affects the following scan. Missing availability, unusable
+   matched scans and missing values are recorded separately. Evaluation
+   results never update the calibration.
+3. At each new eligibility, each analyte refits concentration on its matched
+   component score with all eligible results. With fewer than `MinAssays`
+   (default 4) or indistinguishable scores the current coefficients stay;
+   `Updates` records the decision.
+
+A release time inferred from a schedule is an assumption: store its source,
+or leave it missing. Compare `SampleTime` and `MatchedScanTime` to see the gap
+between sample and scan.
+
+**Reference run: reading a prediction.** `Predictions` has one row per scan
+and analyte. Version 0 uses the initial coefficients; later versions are
+numbered per analyte, and each version in `Calibrations` lists its
+`AssayIDs`. `RawPrediction` uses the current scan and version. With an odd
+`PredictionWindow` > 1, `Prediction` is the end point of a straight line
+fitted to the trailing raw predictions, starting after the first assay-based
+calibration once a complete window exists; a smoothed prediction just after an
+update can therefore depend on two versions. The end-point weights can be
+negative and sum to one. For an accuracy check, compare evaluation assays at
+their matched scans and report the version, smoothing and time unit. Repeated
+scans of one run are not independent runs.
+
+**Next sample.** With specimen IDs, predictor rows and predictions are
+averaged per specimen; each calibration specimen needs one reference value,
+and a specimen cannot be in both sets. Without IDs each row is a unit. Ties
+pick the earliest candidate. The score describes coverage only; it is not a
+prediction interval, and response distances are unreliable far outside the
+model's domain. Compare acquisition strategies on an independent test set at
+a fixed assay budget.
+
+**Selection stability.** Failed resamples are excluded from the frequency
+denominator only with `ErrorAction="record"`, and stay visible. Two empty
+selections have Jaccard 1; one successful resample gives a NaN pairwise mean.
+`ChanceAdjustedStability` uses the unbiased sample variance of each selection
+indicator; fewer than two successful resamples, or selecting all or no
+variables, gives NaN. A region counts as selected when any of its variables
+is; wider regions have more chances. These are stability summaries, not
+p-values or performance estimates: validate the whole selection procedure in
+an outer loop. The global random stream is restored afterwards.
+
+## References
+
+- Roberts, S. W. (1959). Control chart tests based on geometric moving
+  averages. *Technometrics*, 1(3), 239–250.
+  [doi:10.1080/00401706.1959.10489860](https://doi.org/10.1080/00401706.1959.10489860)
+- Page, E. S. (1954). Continuous inspection schemes. *Biometrika*, 41(1–2),
+  100–115. [doi:10.1093/biomet/41.1-2.100](https://doi.org/10.1093/biomet/41.1-2.100)
+- Wu, D., Lin, C.-T. and Huang, J. (2019). Active learning for regression
+  using greedy sampling. *Information Sciences*, 474, 90–105.
+  [arXiv:1808.04245](https://arxiv.org/abs/1808.04245)
+- Nogueira, S., Sechidis, K. and Brown, G. (2018). On the stability of feature
+  selection algorithms. *Journal of Machine Learning Research*, 18(174), 1–54
+  (equation 2). [jmlr.org](https://www.jmlr.org/papers/v18/17-514.html)
+- Gretton et al. (2012), kernel two-sample test: see
+  [Calibration transfer](CALIBRATION_TRANSFER.md#references).
+
+## See also
+
+- [Diagnostics](DIAGNOSTICS.md): T², Q, contributions and influence.
+- [Calibration transfer](CALIBRATION_TRANSFER.md): correcting a drift once it
+  is found; the MMD² two-sample test.
+- [Model selection](MODEL_SELECTION.md): variable selection and its validation.
+- Learn: [Glucose monitoring](../examples/learn/glucoseMonitoring.m),
+  [Corn deployment monitoring](../examples/learn/cornDeploymentMonitoring.m),
+  [Beer selection stability](../examples/learn/beerSelectionStability.m).
+- Demos: `demoResidualMonitoring`, `demoFutureBatchMonitoring`,
+  `demoJointSpectralDrift`, `demoReferenceRun`, `demoReferenceAcquisition`,
+  `demoSelectionStability`.

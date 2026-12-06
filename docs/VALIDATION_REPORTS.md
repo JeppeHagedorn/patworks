@@ -1,9 +1,40 @@
-# Reports from completed cross-validation
+# Exporting validation evidence as reports
 
-To compare two completed runs or two sets of external predictions, use
-`patworks.metrics.pairedModelComparison` followed by `patworks.validation.writePairedModelReport`.
-The report links each difference to its scan, specimen and validation appearance.
-[Paired comparison and worked example](PAIRED_MODEL_COMPARISON.md)
+The report writers turn results you have already computed into files someone
+else can check: HTML for reading, CSV and JSON with every number, and plots.
+They never refit a model or call a scoring function, so the report shows
+exactly the predictions you validated. The rule that matters most: report the
+predictions that were made on held-out rows (cross-validation, nested
+validation or an external test set), with the sample and group identities
+that make each number traceable.
+
+## Which one do I use?
+
+| Evidence | Call |
+| --- | --- |
+| A completed cross-validation, nested validation or search | `validation.writeValidationReport(cv, OutputFolder=...)` |
+| A fitted PLS model with calibration and external test predictions (optionally its CV) | `validation.writeModelReport(model, X, y, XTest=..., YTest=...)` |
+| Two models compared on the same samples | `metrics.pairedModelComparison` then `validation.writePairedModelReport` ([Paired comparison](PAIRED_MODEL_COMPARISON.md)) |
+
+## Worked example
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)});
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits);
+report = patworks.validation.writeValidationReport(cv, OutputFolder=tempname, ...
+    Observed=cal.Y, SampleIDs=cal.SampleID);
+web(report.HTMLFile)
+```
+
+The HTML page summarizes the out-of-fold error; `samples.csv` lists every
+beer with how often it was trained on and tested, and the other files (table
+below) hold the per-fold numbers. The output folder must be new or empty.
+
+## Cross-validation reports
 
 `patworks.validation.writeValidationReport` exports existing predictions and split assignments. It accepts results from `crossValidate`, `nestedValidate` and searches that retain `BestCV`. A report on the winning search candidate describes its selection data. A report from nested validation describes predictions made on the independent outer test rows.
 

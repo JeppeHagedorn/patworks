@@ -1,0 +1,697 @@
+# Choosing a model
+
+PATworks has one model family for each common chemometric problem:
+latent-variable regression (PLS, PCR) for spectra with reference values,
+classical least squares and curve resolution when you know or want the pure
+spectra, robust variants when the calibration contains outliers, multiway
+models for excitation–emission or batch-time data, and class models for
+qualitative questions. All of them run in base MATLAB, are value classes
+(`fitted = template.fit(X, y)`) and work as the last step of a
+`patworks.Pipeline`, so cross-validation refits them, with their
+preprocessing, inside every training fold. The rule that matters most: choose
+the model's complexity (latent variables, components, kernel settings) inside
+the training folds, and judge the chosen model on samples that played no part
+in that choice.
+
+## Which one do I use?
+
+| Problem | Model | Call |
+| --- | --- | --- |
+| Predict a property from spectra (the default) | PLS | `regression.PLS(NumComponents=4, Scale=false)` |
+| Same, with the largest-variance directions as regressors | PCR | `regression.PCR(NumComponents=4)` |
+| Few, well-chosen variables (fewer than samples) | MLR | `regression.MLR()` |
+| Known pure-component spectra, or known concentrations of every component | CLS | `regression.CLS(PureSpectra=S)` |
+| Blend composition as fractions that sum to one | CLS with IOT | `regression.CLS(Algorithm="iot", PureSpectra=S)` |
+| Resolve unknown pure spectra and concentrations | MCR-ALS | `decomposition.MCR(NumComponents=2)` |
+| A few reference values are badly wrong | Huber PLS | `regression.HuberPLS(NumComponents=3)` |
+| Outlying spectra and responses | Robust PLS (RSIMPLS), robust PCA (ROBPCA) | `regression.RobustPLS(NumComponents=3)`, `decomposition.RobustPCA` |
+| Two preprocessings carry different information | SPORT | `regression.SPORT({[], preprocessing.SNV()}, Components=[2 2])` |
+| Blocks of variables need different preprocessing | ColumnTransformer, FeatureUnion | `compose.ColumnTransformer({...})` |
+| Three-way data (EEM, batch × time × variable): regression | N-PLS | `multiway.NPLS(NumComponents=2, SampleMode=3)` |
+| Three-way data: decomposition | PARAFAC, Tucker, unfolded PCA | `multiway.PARAFAC(NumComponents=2, SampleMode=3)` |
+| Known measurement uncertainty per entry | MLPCA | `multiway.MLPCA(NumComponents=2)` |
+| Assign a class | PLS-DA | `classification.PLSDA(NumComponents=3)` |
+| Accept or reject membership of each class separately | SIMCA | `classification.SIMCA(NumComponents=2)` |
+| Nonlinear class boundaries | SVM-DA | `classification.SVMDA(Kernel="rbf")` |
+| Explore or visualize | PCA, UMAP, t-SNE | `decomposition.PCA`, `decomposition.UMAP`, `decomposition.TSNE` |
+| Use MATLAB's SVM or tree ensembles | MatlabEstimator (Statistics Toolbox) | `compose.MatlabEstimator(Task="regression", Method="svm")` |
+
+All names are under `patworks.`. Models for calibration transfer
+(`DomainInvariantPLS`, slope/bias correction) are in
+[Calibration transfer](CALIBRATION_TRANSFER.md); interval and conformal
+regressors in [Uncertainty](UNCERTAINTY.md).
+
+## Worked example
+
+Beer extract from NIR spectra (40 calibration and 20 test beers): fit PLS and
+PCR with the same number of components and compare them on the test set.
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+test = d.role("test");
+
+pls = fit(patworks.regression.PLS(NumComponents=4, Scale=false), cal);
+pcr = fit(patworks.regression.PCR(NumComponents=4), cal);
+patworks.plot.predicted(pls, test, test, Predictions={[], predict(pcr, test)}, ...
+    Names=["PLS" "PCR"]);
+```
+
+Both sets are the same 20 test beers; the card gives RMSEP, bias and slope for
+each model. PLS chooses its components for their covariance with the response,
+PCR for their variance in the spectra only, so with the same number of
+components PLS usually predicts at least as well. In practice choose the number
+of components for each by cross-validation ([Model selection](MODEL_SELECTION.md)).
+
+## Predict a property: PLS, PCR and MLR
+
+PLS is the default for spectra. `regression.PLS` fits one or several
+responses with the Improved Kernel PLS algorithm (`Algorithm="ikpls1"`,
+default; `"ikpls2"` uses the variable Gram kernel, `"simpls"` de Jong's
+SIMPLS and `"dspls"` Direct-Scores PLS). **By default it autoscales both X and
+Y** (`Scale=true`, sample SDs); for spectra you usually want `Scale=false`, or
+put the scaling you mean in the pipeline. `DType="single"` computes in single
+precision.
+
+```matlab
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)});
+model = fit(template, cal);
+yHat = predict(model, test);
+```
+
+PCR centres (and with `Scale=true` scales) the predictors on the training
+rows, keeps the leading `NumComponents` principal components (default 2) and
+regresses the responses on their scores. The largest-variance directions need
+not carry the response, which is why PCR is rarely better than PLS (Jolliffe
+1982). `transform` returns the fixed scores; `XScores`, `XLoadings`,
+`ScoreCoefficients` and `ExplainedVarianceRatio` describe the fit.
+
+MLR fits all responses with one rank-aware economy SVD. With more variables
+than samples it returns the minimum-norm solution, which rarely predicts well:
+select variables first. Both MLR and PCR take `FitIntercept=true` (default,
+centring on training means) and `Scale=false` (default; `true` scales by
+training sample SDs, constant variables by 1). `Coef`, `Intercept`, `XMean`,
+`XScale`, `YMean` and `Rank` hold the fit.
+
+## Mixtures: CLS, IOT, MCR and net analyte signal
+
+CLS models a mixture as **X = C·S + E**: each row of `S` is a pure-component
+spectrum, each row of `C` a sample's concentrations. There are two ways to fit
+it. No centring or scaling is applied.
+
+```matlab
+% Known pure spectra: S is fixed.
+model = fit(patworks.regression.CLS(PureSpectra=S, Algorithm="cnnls", NJobs=1), Xcal);
+[C, details] = predict(model, Xtest);
+
+% Known calibration concentrations of every component: estimate S.
+model = fit(patworks.regression.CLS(Algorithm="snnls", NJobs=1), Xcal, Ccal);
+```
+
+| `Algorithm` | Estimating S | Predicting C |
+| --- | --- | --- |
+| `"ls"` | unconstrained | unconstrained |
+| `"snnls"` | nonnegative | unconstrained |
+| `"cnnls"` (default) | unconstrained | nonnegative |
+| `"nnls"` | nonnegative | nonnegative |
+| `"stepwise"` | unconstrained | per-sample forward selection of library spectra, least squares |
+| `"stepwisennls"` | unconstrained | per-sample forward selection, nonnegative |
+| `"iot"` | least squares from known fractions | nonnegative fractions that sum to one |
+
+`NonnegativeComponents` picks which concentration columns the nonnegative
+modes constrain, for example an analyte that must be positive next to a signed
+interferent (`NonnegativeComponents=[true false]`). `details` holds
+`Concentrations`, `Reconstruction`, `Residuals` and `QResiduals`.
+
+**Blend composition (IOT).** Direct IOT uses measured pure spectra; indirect
+IOT estimates them from calibration blends of known composition and keeps
+them. Both solve for nonnegative fractions that sum to one during the fit
+(normalizing an unconstrained fit afterwards gives a different answer).
+
+```matlab
+direct = fit(patworks.regression.CLS(Algorithm="iot", PureSpectra=S, NJobs=1), S);
+[fraction, detail] = predict(direct, Xtest);          % fractions, 0-1
+indirect = fit(patworks.regression.CLS(Algorithm="iot", NJobs=1), Xcal, Ccal);
+```
+
+`Ccal` holds fractions on the 0–1 scale, one complete recipe per row, and its
+design must have full column rank. Closure returns fractions even for a
+material that is not in the library, so inspect `detail.Residuals` and
+`detail.QResiduals` too. Row-wise normalization such as SNV can break the link
+between spectral weights and mass fractions; check it on weighed blends.
+
+**Unknown pure spectra (MCR-ALS).** `decomposition.MCR` estimates both C and S
+by alternating constrained least squares; prediction keeps S fixed.
+
+```matlab
+model = fit(patworks.decomposition.MCR(NumComponents=2, InitialSpectra=S0, ...
+    ConcentrationNonnegative=true, SpectrumNonnegative=true, NumStarts=3, ...
+    RandomState=17, NJobs=1), Xcal);
+[C, details] = predict(model, Xtest);
+```
+
+MCR factors keep scale, rotation and permutation ambiguity. A small residual
+does not prove the resolved spectra are the pure components; known spectra
+(`KnownSpectra`) and physical constraints must justify the interpretation.
+
+**Net analyte signal (NAS).** To ask how much of the analyte signal survives
+the background, fit NAS from an analyte reference, background blanks and
+separate evaluation blanks:
+
+```matlab
+m = patworks.detection.fitNetAnalyteSignal(reference, background, EvaluationBlanks=evaluationBlanks);
+r = patworks.detection.applyNetAnalyteSignal(m, Xtest, ReturnNetSpectra=true);
+table(r.Signal, r.SignalToError, VariableNames=["Signal", "SignalToError"])
+```
+
+The reference gives a signal of 1; `SignalToError` divides each signal by the
+RMS signal of the evaluation blanks. Run `demoMixtureSelectivity` for IOT and
+NAS on the same synthetic blends; [Detection performance](DETECTION_PERFORMANCE.md)
+turns NAS scores into decisions.
+
+## Calibrations with outliers: Huber, RSIMPLS and ROBPCA
+
+Use `regression.HuberPLS` when some reference values may be badly wrong. It
+reweights each sample by its response residual and refits:
+
+```matlab
+model = patworks.regression.HuberPLS(NumComponents=3, Scale=true);
+fitted = model.fit(Xcal, ycal);
+fitted.TrainingWeights                      % small weight = suspect reference
+```
+
+It handles one response. Weights depend on response residuals only, so a
+high-leverage spectrum with a small residual keeps full weight. Use
+`TuningConstant=Inf` to get ordinary PLS1 for comparison.
+
+`regression.RobustPLS` (RSIMPLS) and `decomposition.RobustPCA` (ROBPCA) resist
+outlying spectra and responses together. Both need a fixed `NumComponents`
+(default 2) and take `Alpha` (default 0.75, the fraction of samples the
+estimate relies on), `NumTrials` and `RandomState`:
+
+```matlab
+plsModel = fit(patworks.regression.RobustPLS(NumComponents=3, Alpha=0.75, RandomState=0), Xcal, Ycal);
+Yhat = predict(plsModel, Xtest);
+check = diagnostics(plsModel, Xtest, Ytest);      % score, orthogonal and residual distances
+```
+
+`Alpha=1` gives the classical methods (PCA; SIMPLS followed by least
+squares). Neither model scales X or Y, and RSIMPLS is sensitive to the
+relative units of X and Y; choose scaling deliberately, inside each fold. A
+scaler in front of a robust model is not itself robust. Robust fitting does
+not guarantee better predictions; compare it with PLS on the same outer folds.
+
+## Combine preprocessings or variable blocks
+
+**SPORT** (sequential preprocessing through orthogonalization) fits PLS on the
+first view of the spectra and lets each later view add only what is left after
+projecting out the earlier scores. Raw spectra may keep intensity information
+that SNV removes, for example.
+
+```matlab
+views = {[], patworks.preprocessing.SNV()};      % [] = raw spectra
+f = fit(patworks.regression.SPORT(views, Components=[2 2]), cal);
+[prediction, contribution] = f.predict(test);    % prediction = f.YMean + sum(contribution, 2)
+```
+
+Each view is an unfitted transformer, pipeline or `[]`; all start from the
+same rows and are centred in their own units, without extra scaling. A zero
+count skips a view, and `ComponentsFitted` reports the components actually
+kept. The share given to each view depends on the order. Include the
+single-view alternatives (`[4 0]`, `[0 4]`) in the same grid search. On the
+beer test set `demoBeerSPORT` gave RMSEP 0.655 °Plato for raw PLS, 0.792 for
+SNV PLS and 0.673 for SPORT (all four components): the second view did not
+help there.
+
+**Blocks of variables.** `compose.ColumnTransformer` applies a different
+transformer to each block of columns and concatenates the results;
+`compose.FeatureUnion` applies several transformers to all columns.
+
+```matlab
+branches = patworks.compose.ColumnTransformer({ ...
+    'spectra', patworks.preprocessing.SNV(), 1:512; ...
+    'process', patworks.preprocessing.StandardScaler(), 513:516});
+model = fit(patworks.Pipeline({branches, patworks.regression.PLS(NumComponents=4)}), X, y);
+```
+
+Columns may be indices, a logical mask, variable names from the metadata or
+`"all"`; a branch can be `"passthrough"` or `"drop"`, and
+`Remainder="passthrough"` appends unused columns. Each branch is refitted in
+every fold. For several instruments measured on the same samples see also
+`regression.MultiBlockRegressor` and the
+[corn multiblock fusion](../examples/learn/cornMultiblockFusion.m) lesson.
+
+## Multiway data: PARAFAC, Tucker, N-PLS, MLPCA
+
+Use these when each sample is a matrix, for example an excitation–emission
+landscape or a batch's variable trajectories. `SampleMode` names the sample
+dimension of the tensor; every other dimension must keep its length at
+prediction. Fit them inside the training partition.
+
+```matlab
+s = patworks.datasets.loadStudy("dorrit");
+model = patworks.multiway.PARAFAC(NumComponents=4, SampleMode=s.SampleMode).fit(s.Tensor);
+modes = setdiff(1:3, s.SampleMode);
+patworks.plot.multiwayLoadings(model, Mode=modes(1), Axis=s.Axes{modes(1)}, ...
+    AxisLabel="Wavelength (nm)");
+```
+
+| Model | Use it for | Notes |
+| --- | --- | --- |
+| `multiway.PARAFAC` | Trilinear decomposition (e.g. fluorophores in EEM) | One rank-one term per component; ranks up to the smallest mode |
+| `multiway.Tucker` | Decomposition with a full interaction core | `Ranks=[2 3 2]`, one rank per mode; `Algorithm="hosvd"` or `"hooi"` |
+| `multiway.NPLS` | Regression from tensors | Separate weight vector per mode; several responses |
+| `multiway.MultiwayPCA` | Unfolded (batch-wise) PCA | Ordinary PCA on the unfolded matrix, with Q and T² |
+| `multiway.MLPCA` | PCA weighted by known entrywise uncertainties | Matrix model; no centring |
+
+```matlab
+npls = patworks.multiway.NPLS(NumComponents=2, SampleMode=3).fit(Xcal, Ycal);
+prediction = npls.predict(Xtest);
+
+% The same model inside ordinary cross-validation: one row per sample.
+rows = reshape(permute(X, [3 1 2]), size(X, 3), []);
+cv = patworks.modelSelection.crossValidate(patworks.multiway.NPLS(NumComponents=2, ...
+    FeatureShape=[J K]), rows, Y, FoldIDs=foldIDs, Scoring="rmse");
+
+mlpca = patworks.multiway.MLPCA(NumComponents=2, NJobs=1).fit(Xcal, StandardDeviations=Scal);
+scores = mlpca.transform(Xnew, StandardDeviations=Snew);
+```
+
+`FeatureShape=[J K]` declares that the matrix columns are a J-by-K tensor in
+MATLAB column-major order. Run `demoMultiwayModels` for all four native
+families on generated data, and the
+[fluorescence landscapes](../examples/learn/fluorescenceMultiwayModels.m) lesson
+for PARAFAC, Tucker and unfolded PCA on EEM data.
+
+## Classify samples: PLS-DA, SIMCA, SVM-DA
+
+| Model | Answers | Output |
+| --- | --- | --- |
+| `classification.PLSDA` | Which class is closest? | Always one class: the nearest class centroid in PLS score space |
+| `classification.SIMCA` | Does the sample belong to class A? To class B? | Per-class membership; a sample can be rejected by all or accepted by several |
+| `classification.SVMDA` | Which class, with a linear or Gaussian boundary? | One class; scores are not probabilities |
+
+```matlab
+d = patworks.datasets.load("iris");
+model = fit(patworks.classification.PLSDA(NumComponents=3), d.X, d.Samples.Class);
+patworks.plot.confusion(model, d);
+```
+
+The confusion plot shows true classes in rows and predicted classes in
+columns; here it is a calibration fit, so validate with held-out samples
+(`plsdaPathSearch` chooses the LVs, see [Model selection](MODEL_SELECTION.md)).
+PLS-DA encodes the sorted class labels as indicator responses; `predictProba`
+returns softmax pseudo-probabilities from the centroid distances, not
+calibrated probabilities.
+
+```matlab
+simca = fit(patworks.classification.SIMCA(NumComponents=2, Rule="both", ...
+    Confidence=0.95, PredictionRule="strict", NJobs=1), Xtrain, labels);
+[predicted, membership] = predict(simca, Xtest);
+
+svm = fit(patworks.classification.SVMDA(Kernel="rbf", KernelScale=2, BoxConstraint=1, ...
+    ClassWeights="balanced", NJobs=1), Xtrain, labels);
+[predicted, scores] = predict(svm, Xtest);
+```
+
+SIMCA fits one PCA per class (at least three samples each). `Rule="both"`
+accepts a sample when both its reduced Q and T² are at most 1. Strict
+prediction returns **strings**, with `""` for a rejected or ambiguous sample;
+read `membership.IsRejected` and `membership.IsAmbiguous` to tell them apart.
+`PredictionRule="mostprobable"` always returns the nearest class in the
+original label type. Run the [coffee classification](../examples/learn/coffeeClassification.m)
+lesson for PLS-DA with cross-validation.
+
+## Explore: PCA, UMAP and t-SNE
+
+`decomposition.PCA` centres the data and fits a full SVD. `NumComponents` can
+be a count, empty (all) or a fraction between 0 and 1 (the smallest count
+whose cumulative explained variance exceeds it). `Whiten=true` gives scores
+with unit sample variance. `Solver="randomized"` is an approximate, seeded
+range finder for large data (`RandomState`, `Oversamples`, `PowerIterations`);
+`Solver="covariance_eigh"` diagonalizes the covariance matrix explicitly.
+
+UMAP and t-SNE are for looking at data. Both return `[coordinates, fitted]`
+from `fitTransform`; layouts can differ by rotation, reflection and stochastic
+optimization, and visual separation does not prove classes exist.
+
+```matlab
+[coords, umap] = fitTransform(patworks.decomposition.UMAP(NumNeighbors=15, MinDist=0.1, ...
+    RandomState=17), Xtrain);
+newCoords = transform(umap, Xtest);              % training coordinates stay fixed
+[coords, tsne] = fitTransform(patworks.decomposition.TSNE(Perplexity=20, RandomState=17), Xtrain);
+```
+
+UMAP maps new samples onto the fixed training layout, so it can be a pipeline
+step if it is fitted inside each fold. t-SNE is transductive: it cannot map
+new samples, so never put it in front of a predictive model.
+
+## Use MATLAB's SVM and tree ensembles
+
+`compose.MatlabEstimator` wraps Statistics and Machine Learning Toolbox
+learners so they work in PATworks pipelines, cross-validation and search:
+
+| `Task` | `Method="svm"` | `Method="ensemble"` |
+| --- | --- | --- |
+| `"regression"` | `fitrsvm` | `fitrensemble` (trees) |
+| `"classification"` | `fitcecoc` with SVM learners | `fitcensemble` (trees) |
+
+```matlab
+model = patworks.compose.MatlabEstimator(Task="regression", Method="svm", ...
+    ModelOptions=struct('KernelFunction', 'gaussian', 'KernelScale', 'auto', 'Standardize', true));
+pipeline = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.decomposition.PCA(NumComponents=5), model});
+cv = patworks.modelSelection.crossValidate(pipeline, X, y, Splits=splits, Scoring="rmse");
+```
+
+The toolbox is needed to fit and predict (check with
+`MatlabEstimator.isAvailable()`), not to construct the template.
+`ModelOptions` holds MATLAB's own training options. Ensembles default to
+`Method='Bag'` with `NumLearningCycles=50`; `ModelOptions.TreeOptions`
+configures `templateTree`. `demoMatlabModels` compares SVM and bagged trees.
+
+## Missing values
+
+Models and pipelines need finite data. Impute inside the training folds:
+
+```matlab
+imputer = patworks.preprocessing.FittedImputer(Strategy="mean");
+cv = patworks.modelSelection.imputedCrossValidate(template, XwithNaN, y, ...
+    FoldIDs=foldIDs, Imputer=imputer, Scoring="rmse");
+```
+
+`imputedCrossValidate` fits a fresh imputer on each training subset and
+completes the test rows with those statistics. `Strategy="median"` and a
+constant fill are also available.
+
+## Details
+
+**Common behaviour.**
+- Inputs are dense, finite, real numeric matrices (or `SpectralData`), samples
+  in rows. Fitting a fitted model starts a new calibration. Fitted models save
+  and load as ordinary MATLAB values.
+- `NJobs` (where offered): `"auto"` (default) starts or reuses a pool for
+  independent work and falls back to serial without Parallel Computing
+  Toolbox; `1` or `[]` is serial; an explicit count requires the toolbox.
+  Parallel work is split only where tasks are independent (CLS coefficient
+  chunks, MCR starts, SIMCA classes, SVM class pairs, embedding blocks); calls
+  inside a worker stay serial. See [Parallel execution](PARALLEL_EXECUTION.md).
+- Random starts (MCR, robust models, UMAP, t-SNE, randomized PCA, N-PLS for
+  four-way data, MatlabEstimator with `Seed`, default 2300) use a private
+  stream and leave the caller's random state unchanged.
+
+**CLS.** The nonnegative solves use an active-set method (Lawson and Hanson;
+Bro and De Jong 1997), not truncation of an unconstrained solution.
+`Tolerance` and `MaxIterations` control it; non-convergence is an error. With
+`PureSpectra`, negative spectra are rejected under `snnls`/`nnls`. Stepwise
+modes add a library spectrum when the residual reduction passes an F test at
+`StepwiseConfidence` (default 0.95), keeping at least one residual degree of
+freedom; under nonnegativity the F test is a stopping heuristic, not a
+detection p-value. `details.SelectedComponents` lists the kept spectra. CLS
+does not force concentrations to sum to one (use `"iot"` or MCR `Closure`).
+`score` reports R² averaged over components.
+
+**MCR.** `InitialSpectra` is K-by-P; `KnownSpectra` fixes entries (NaN =
+free). `ConcentrationNonnegative` and `SpectrumNonnegative` take one logical
+or one per component (default `true`). `Closure=true` imposes
+`sum(C,2) = ClosureTotal` (default 1) inside the least-squares step, over all
+components. `NumStarts` compares seeded starts; `ObjectiveHistory`,
+`Converged`, `ConvergenceStatus`, `StartObjectives` and `SelectedStart` report
+the fit. Stopping uses the objective normalized by the training sum of
+squares, so small physical units do not stop it early. An increasing update
+is rejected. Convergence is local, not a global optimum.
+
+**IOT and NAS.** In the Rish et al. study (raw spectra, all 1001
+wavelengths, the study's partitions), RMSEP on high-loading test scans was
+4.74 percentage points for direct IOT, 2.36 for indirect IOT and 2.27 for
+one-component PLS; at low loading 3.65, 4.16 and 1.47. NAS projects the mean
+reference onto the complement of the uncentred background's SVD subspace to
+get the net vector `v`; the regression vector is `b = v'/(v*v')` and each
+signal is `X*b`. The blank error is `sqrt(mean((evaluationBlanks*b).^2))`, so
+it includes blank offset and scatter. `NumBackgroundComponents` fixes the
+background rank (default: all resolved directions). `ReferenceNetFraction`
+is the fraction of the reference norm left after projection. A zero blank RMS
+gives NaN; a reference indistinguishable from the background is an error.
+Turning one signal-to-error value into a detection limit needs a response
+model and its own data.
+
+**HuberPLS.** Each fit uses weighted centring (and weighted SDs with
+`Scale=true`). A sample's weight is 1 when |residual| is below the cutoff and
+cutoff/|residual| otherwise; the cutoff is `TuningConstant` (default 1.345)
+times the residual MAD/0.67448975 (with a fallback for a zero MAD).
+`TrainingWeights`, `ResidualScale`, `Iterations`, `WeightChange` and
+`Converged` describe the fit; at the iteration limit the last model is kept
+with `StopReason="iteration-limit"`.
+
+**RobustPCA (ROBPCA).** The data are first reduced to their row space (rank
+r). If `UseMCD=true`, r ≤ 20 and r < n/5, reweighted FAST-MCD gives the centre
+and loadings directly; otherwise projection pursuit over directions through
+pairs of samples finds the h least outlying rows, the orthogonal-distance
+cutoff (97.5 %, Wilson–Hilferty) refines the subspace and FAST-MCD of the
+scores gives the final estimate. `h = max(floor(Alpha*n), floor((n+k+1)/2))`.
+Loadings are orthonormal.
+
+**RobustPLS (RSIMPLS).** ROBPCA on `[X, Y]` with `RobustComponents`
+components (default `min(rank, max(NumComponents+q, 10), floor(n/2))`) gives
+the robust covariance blocks; SIMPLS builds the directions from them; Y is
+regressed on the scores by reweighted MCD regression. If the robust
+predictive covariance is exhausted early, the shorter model is kept with
+`TerminationReason="predictive-covariance-exhausted"` and
+`NumComponentsFitted` < `NumComponents`. Prediction is
+`(X - XMean)*Coef' + YMean`; `YMean` is the fitted value at `XMean`, not the
+response mean.
+
+**Robust diagnostics.** `diagnostics` returns score and orthogonal distances
+(and, for PLS with Y, response residual distances) with `InlierMask`.
+`Cutoff` (default 0.975) sets the diagnostic cutoffs only; the internal
+reweighting always uses 0.975. Orthogonal cutoffs use a robust normal
+approximation of distance^(2/3). `RobustSubsetSize` reports the actual h.
+Errors: `patworks:robust:TooManyComponents` (above rank, or above
+floor(n/2) for `Alpha<1`), `ZeroRank`, `DegenerateSubset`, `TooFewInliers`,
+`NoPredictiveCovariance`. FAST-MCD uses `NumTrials` random subsets, two
+concentration steps each, and for more than 1500 rows a 1500-row first stage
+(a simplified form of the published nested scheme); the Croux–Haesbroeck
+consistency factor is applied. Results are not bitwise comparable with other
+implementations.
+
+**PARAFAC.** Alternating least squares on the centred tensor (`Center=true`
+learns one mean per non-sample coordinate). Non-sample factor columns are
+normalized and the scale goes into the scores; signs and order of components
+are not identified, so compare reconstructions or aligned factors.
+`Initialization="svd"` (default, deterministic) or `"random"` with `Seed`.
+`ObjectiveHistory`, `NumIterations`, `Converged` (relative objective change)
+and `TerminationReason` describe the fit; CP is nonconvex, so none proves a
+global optimum. Overcomplete and constrained (nonnegative) CP are not
+supported. `transform` returns one score row per new sample;
+`inverseTransform` and `reconstruct(Xnew)` rebuild tensors.
+
+**Tucker.** HOSVD truncates each mode unfolding's singular vectors; HOOI
+refines them iteratively. New samples are scored by least squares against the
+fixed core-times-factor patterns, so `TrainingScores` (that projection) can
+differ from the HOSVD sample factor `Factors{SampleMode}`: `reconstruct()`
+returns the core/factor decomposition, `reconstruct(Xcal)` the projection.
+HOSVD reports `NumIterations=0` and `TerminationReason="hosvd-completed"`.
+
+**N-PLS.** For each component the weight is the best rank-one approximation
+of the covariance tensor `X'*u` (for three-way X the leading singular-vector
+pair; for four-way and more, alternating least squares from an HOSVD start
+and one seeded random start). X is not deflated: scores are `t = X*w` on the
+centred X, and Y is regressed on all scores so far. `Core` is the
+least-squares Tucker core for the fixed scores and weights (Bro, Smilde and de
+Jong 2001). With one feature mode of length one N-PLS equals PLS1. Results
+need not match N-PLS programs that deflate X. Extraction stops early on
+`"response-residual-tolerance"`, `"no-predictive-covariance"` or
+`"dependent-scores"`; `MaxBytes` (default 512 MiB) guards the estimated
+working memory.
+
+**MultiwayPCA.** Mean-centred unfolding PCA: non-sample dimensions keep their
+order when unfolded, and `diagnostics` returns per-sample Q, T² and the folded
+reconstruction. It is not PARAFAC, Tucker or a partial-batch predictor.
+
+**MLPCA.** Minimizes `sum(((X - T*P')./StandardDeviations).^2, 'all')` for
+the independent-error case (Wentzell et al. 1997), alternating weighted
+least-squares row and column projections solved by thin QR until the relative
+objective decrease is below `Tolerance` (default 1e-10; `MaxIterations` 1000).
+Every standard deviation must be finite and positive and new rows need their
+own. Equal uncertainties return the uncentred SVD at once
+(`TerminationReason="uniform-uncertainty-SVD"`). `NumComponents` must be below
+both matrix dimensions. Missing values, zero errors, correlated errors and
+mean estimation are not supported. Heterogeneous fits are local.
+`ExitFlag=0` means converged.
+
+**SPORT.** Each later view is regressed on the earlier training scores; for a
+new spectrum its earlier scores and that regression give its residual block.
+`contribution` columns are in response units.
+
+**PLS-DA, SIMCA and SVM-DA.**
+- SIMCA's `NumComponents` is capped at rank, class size − 2 and variables − 1
+  (`ComponentsFitted`). `Scale=true` scales within each class. Q limits use
+  Jackson–Mudholkar, T² a finite-sample F limit; `Rule="combined"` accepts a
+  reduced Euclidean distance up to √2. Nominal confidence relies on
+  distributional assumptions. `score` counts strict rejections as errors.
+- SVM-DA solves C-SVM by sequential minimal optimization, one-versus-one for
+  several classes. `Standardize=true` (default) uses training means and sample
+  SDs; the RBF kernel is `exp(-d^2/(2*KernelScale^2))`. Check `Converged` and
+  each pair's `Convergence`; `CacheSizeMB` (default 128) bounds the kernel
+  cache. Exact ties go to the first sorted class.
+
+**UMAP and t-SNE.** UMAP uses exact Euclidean neighbours (order N²P work,
+bounded by `BlockSize` and `MaxMemoryMB`), so it suits moderate sample counts;
+`NumNeighbors` must be below the number of training rows. New-sample
+transforms are independent of batch order; the training matrix returns its
+stored embedding. t-SNE is exact (order N² memory and work per iteration, no
+Barnes–Hut); `Perplexity` must be below the number of rows; `KLDivergence` is
+the ordinary KL divergence; `transform` accepts only the training matrix.
+
+**PCA scores.** `XScores`, `transformLatent` and Hotelling T² always use raw
+component units, also when `Whiten=true`; zero-variance components are
+clipped at machine epsilon when whitened. Randomized PCA needs an integer
+count.
+
+**MatlabEstimator.** Regression takes one response. Classification accepts
+numeric, logical, string, cell-string or categorical labels, encodes only the
+classes seen in training (at least two; order in `Classes`) and returns the
+original type. MATLAB's own CV, holdout, hyperparameter optimization, row
+weights, `ClassNames` and parallel options are rejected in `ModelOptions`:
+use PATworks splits and search. Each fit sets `Seed` and restores the
+caller's random state; models can differ across MATLAB releases. Scores are
+MATLAB's, not calibrated probabilities. PATworks latent-variable inspectors
+do not apply.
+
+**ColumnTransformer and FeatureUnion.** Output variable names are prefixed
+`branch__name` (`PrefixFeatureNames=false` turns it off) and metadata holds
+`BranchSlices`. Metadata `XAxis`, `FeatureNames`, `XSource` and `XExternal`
+are sliced per branch; `Metadata.Branches.NAME` overrides a branch's
+metadata. A physical axis is kept only if every branch keeps a compatible
+one. There is no general inverse transform. Cross-validation refuses
+composites holding fitted branches.
+
+**Imputation.** Observed entries are unchanged; Inf is an error, not missing.
+A variable that is missing in all calibration rows is an error unless
+`AllMissing="constant"` uses `FillValue`.
+
+**Column min–max scaling.** `preprocessing.MinMaxScaler(FeatureRange=[0 1])`
+learns per-column minima and maxima on the calibration rows (unlike the
+row-wise `RangeNormalizer`). New values can fall outside the range;
+`Clip=true` bounds them, which `inverseTransform` cannot undo. Constant
+columns use a divisor of 1.
+
+**Q and T² contributions.** `patworks.inspector.modelContributions(model,
+X)` returns signed per-variable amplitudes (`QAmplitude`, `T2Amplitude`),
+their squares (`QContributions`, `T2Contributions`), the row totals
+`QResiduals` and `HotellingT2`, and the scores, after applying any fitted
+preprocessing. Q is in model-input units; T² uses PCA sample variances and
+PLS population score variances. Score amplitudes are spread over variables
+with orthonormalized loadings, which preserves the squared norm for PLS too;
+this is a convention, not a unique causal attribution. See
+[Diagnostics](DIAGNOSTICS.md).
+
+## References
+
+- Wold, S. and Sjöström, M. (1977). SIMCA: a method for analyzing chemical
+  data in terms of similarity and analogy. In *Chemometrics: Theory and
+  Application*, ACS Symposium Series 52, 243–282.
+  [doi:10.1021/bk-1977-0052.ch012](https://doi.org/10.1021/bk-1977-0052.ch012)
+- Jackson, J. E. and Mudholkar, G. S. (1979). Control procedures for residuals
+  associated with principal component analysis. *Technometrics*, 21(3),
+  341–349. [doi:10.1080/00401706.1979.10489779](https://doi.org/10.1080/00401706.1979.10489779)
+- Lawson, C. L. and Hanson, R. J. (1995). *Solving Least Squares Problems*.
+  SIAM. [doi:10.1137/1.9781611971217](https://epubs.siam.org/doi/book/10.1137/1.9781611971217)
+- Bro, R. and De Jong, S. (1997). A fast non-negativity-constrained least
+  squares algorithm. *Journal of Chemometrics*, 11(5), 393–401.
+  [doi:10.1002/(SICI)1099-128X(199709/10)11:5<393::AID-CEM483>3.0.CO;2-L](https://doi.org/10.1002/(SICI)1099-128X(199709/10)11:5%3C393::AID-CEM483%3E3.0.CO;2-L)
+- Eigenvector Research, public documentation of
+  [CLS](https://www.software.eigenvector.com/docarchive/v67/cls.html) and
+  [stepwise CLS](https://www.software.eigenvector.com/docarchive/v78/stepwise_regrcls.html)
+  (algorithm names and the target-selection interface).
+- Tauler, R. (1995). Multivariate curve resolution applied to second order
+  data. *Chemometrics and Intelligent Laboratory Systems*, 30, 133–146.
+  [doi:10.1016/0169-7439(95)00047-X](https://doi.org/10.1016/0169-7439(95)00047-X)
+- Golub, G. H. and Reinsch, C. (1970). Singular value decomposition and least
+  squares solutions. *Numerische Mathematik*, 14, 403–420.
+  [doi:10.1007/BF02163027](https://doi.org/10.1007/BF02163027)
+- Jolliffe, I. T. (1982). A note on the use of principal components in
+  regression. *Applied Statistics*, 31(3), 300–303.
+  [doi:10.2307/2348005](https://doi.org/10.2307/2348005)
+- de Jong, S. (1993). SIMPLS: an alternative approach to partial least squares
+  regression. *Chemometrics and Intelligent Laboratory Systems*, 18, 251–263.
+- Platt, J. (1998). Sequential minimal optimization: a fast algorithm for
+  training support vector machines. Microsoft Research Technical Report
+  MSR-TR-98-14. [PDF](https://www.microsoft.com/en-us/research/wp-content/uploads/1998/04/sequential-minimal-optimization.pdf)
+- McInnes, L., Healy, J. and Melville, J. (2018). UMAP: uniform manifold
+  approximation and projection for dimension reduction.
+  [arXiv:1802.03426](https://arxiv.org/abs/1802.03426v3); new-sample transform:
+  [umap-learn documentation](https://umap-learn.readthedocs.io/en/latest/transform.html).
+- van der Maaten, L. and Hinton, G. (2008). Visualizing data using t-SNE.
+  *Journal of Machine Learning Research*, 9, 2579–2605.
+  [jmlr.org](https://www.jmlr.org/papers/v9/vandermaaten08a.html)
+- Huber, P. J. (1964). Robust estimation of a location parameter. *Annals of
+  Mathematical Statistics*, 35(1), 73–101.
+  [doi:10.1214/aoms/1177703732](https://doi.org/10.1214/aoms/1177703732)
+- Hubert, M., Rousseeuw, P. J. and Vanden Branden, K. (2005). ROBPCA: a new
+  approach to robust principal component analysis. *Technometrics*, 47(1),
+  64–79. [doi:10.1198/004017004000000563](https://doi.org/10.1198/004017004000000563)
+- Hubert, M. and Vanden Branden, K. (2003). Robust methods for partial least
+  squares regression. *Journal of Chemometrics*, 17, 537–549.
+  [doi:10.1002/cem.822](https://doi.org/10.1002/cem.822)
+- Rousseeuw, P. J. and Van Driessen, K. (1999). A fast algorithm for the
+  minimum covariance determinant estimator. *Technometrics*, 41(3), 212–223.
+  [doi:10.1080/00401706.1999.10485670](https://doi.org/10.1080/00401706.1999.10485670)
+- Croux, C. and Haesbroeck, G. (1999). Influence function and efficiency of
+  the minimum covariance determinant scatter matrix estimator. *Journal of
+  Multivariate Analysis*, 71, 161–190.
+- Rousseeuw, P. J., Van Aelst, S., Van Driessen, K. and Agulló, J. (2004).
+  Robust multivariate regression. *Technometrics*, 46(3), 293–305.
+- Hubert, M. and Debruyne, M. (2010). Minimum covariance determinant. *WIREs
+  Computational Statistics*, 2, 36–43.
+- Roger, J.-M., Biancolillo, A. and Marini, F. (2020). Sequential
+  preprocessing through orthogonalization (SPORT) and its application to near
+  infrared spectroscopy. *Chemometrics and Intelligent Laboratory Systems*,
+  199, 103975. [doi:10.1016/j.chemolab.2020.103975](https://doi.org/10.1016/j.chemolab.2020.103975)
+  ([authors' manuscript](https://iris.uniroma1.it/retrieve/5f4db52d-cb30-4c46-b1de-ce487313bf12/Roger_postprint_Sequential%20_2020.pdf))
+- Bro, R. (1996). Multiway calibration. Multilinear PLS. *Journal of
+  Chemometrics*, 10, 47–61.
+  [doi:10.1002/(SICI)1099-128X(199601)10:1<47::AID-CEM400>3.0.CO;2-C](https://doi.org/10.1002/%28SICI%291099-128X%28199601%2910%3A1%3C47%3A%3AAID-CEM400%3E3.0.CO%3B2-C)
+- de Jong, S. (1998). Regression coefficients in multilinear PLS. *Journal of
+  Chemometrics*, 12, 77–81.
+- Bro, R., Smilde, A. K. and de Jong, S. (2001). On the difference between
+  low-rank and subspace approximation: improved model for multi-linear PLS
+  regression. *Chemometrics and Intelligent Laboratory Systems*, 58, 3–13.
+  [doi:10.1016/S0169-7439(01)00134-4](https://doi.org/10.1016/S0169-7439%2801%2900134-4)
+- Wentzell, P. D., Andrews, D. T., Hamilton, D. C., Faber, K. and Kowalski,
+  B. R. (1997). Maximum likelihood principal component analysis. *Journal of
+  Chemometrics*, 11(4), 339–366.
+  [publisher PDF](https://analyticalsciencejournals.onlinelibrary.wiley.com/doi/pdf/10.1002/%28SICI%291099-128X%28199707%2911%3A4%3C339%3A%3AAID-CEM476%3E3.0.CO%3B2-L)
+- Andrews, D. T. and Wentzell, P. D. (1997). Applications of maximum
+  likelihood principal component analysis: incomplete data sets and
+  calibration transfer. *Analytica Chimica Acta*, 350, 341–352.
+  [author manuscript](https://three-mode.leidenuniv.nl/pdf/a/andrewswentzell1997aca.pdf)
+- Rish et al. (2025). *International Journal of Pharmaceutics*, 125419 (direct
+  and indirect IOT, sections 2.1–2.2; study and supplementary data).
+  [doi:10.1016/j.ijpharm.2025.125419](https://doi.org/10.1016/j.ijpharm.2025.125419)
+- Lorber, A., Faber, K. and Kowalski, B. R. (1997). Net analyte signal
+  calculation in multivariate calibration. *Analytical Chemistry*, 69(8),
+  1620–1626. [doi:10.1021/ac960862b](https://doi.org/10.1021/ac960862b)
+- Skibsted, E. T. S. et al. (2004). *Applied Spectroscopy* (the NAS
+  signal-to-error indicator).
+  [doi:10.1366/000370204322886591](https://doi.org/10.1366/000370204322886591)
+- Shi, Z., Hermiller, J. and García Muñoz, S. (2019). *AIChE Journal*
+  (extended IOT, a follow-on when mixture residuals track a process
+  condition). [doi:10.1002/aic.16417](https://doi.org/10.1002/aic.16417)
+
+## See also
+
+- [Model selection](MODEL_SELECTION.md): number of components, preprocessing
+  search, variable selection.
+- [Validation](VALIDATION.md): cross-validation designs and test sets.
+- [Diagnostics](DIAGNOSTICS.md): outliers, influence and contributions.
+- [Calibration transfer](CALIBRATION_TRANSFER.md): di-PLS and slope/bias correction.
+- Learn: [Beer PLS calibration](../examples/learn/beerPLSCalibration.m),
+  [Coffee classification](../examples/learn/coffeeClassification.m),
+  [Fluorescence landscapes](../examples/learn/fluorescenceMultiwayModels.m),
+  [Corn multiblock fusion](../examples/learn/cornMultiblockFusion.m).
+- Demos: `demoNativeModels` (CLS, MCR, MLR, PCR, SIMCA, SVM-DA, UMAP, t-SNE),
+  `demoModelExpansion` (GLSW, contributions, imputation, multiway PCA, CLS,
+  MCR, SIMCA), `demoMultiwayModels`, `demoBeerSPORT`, `demoMixtureSelectivity`,
+  `demoCoffeePLSDA`, `demoEcosystem`, `demoMatlabModels`.

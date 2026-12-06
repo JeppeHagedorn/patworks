@@ -4,11 +4,11 @@
 
 - **Combinatorial Pipeline Screening (`screenPLS`), `SEP`/`Syx`/`Slope` Metrics & Full `ProcessPool` Scaling:** Adds `stepGrid`, `intervalSteps`, `screenPLS`, `reconstructScreenedPipeline`, `ScreeningRatioPlot`, and `ScreeningInspector` (`demoPipelineScreening`), standalone `sep`/`syx`/`slope` metrics across models/inspectors/reports, full 20-worker `Processes` pool scaling with `poolConstant` and LPT straggler elimination, four new bundled public studies (`"tablets"`, `"barley"`, `"straw"`, `"glucose"`), and the executed plain-text R2026b Live Script `examples/tabletsChemometricWalkthrough.m`.
 - **Succinct `chemotools`-Style Core & Unified 18-Package Architecture:** Streamlines the entire `+patworks` codebase while preserving `<= 1e-13` IEEE-754 numerical parity; consolidates baselines, scatter corrections, smoothers, derivatives (`SavGol` with `Window`, `PolyOrder`, `Derivative`, `PaddingMode`), row normalizers (`SNV`, `RNV`, `SubsetSNV`, `MSC`, `EMSC`, `VSN`, `VectorNormalizer`, `RangeNormalizer`, `BandNormalizer`, `PeakNormalizer`, `PQN`, `CenteredVectorNormalizer`), column scalers (`MeanCenter`, `GroupCenter`, `StandardScaler`, `ParetoScaler`, `PoissonScaler`, `VastScaler`, `MinMaxScaler`, `BlockScaler`, `FeatureModeScaler`), clutter filters (`OSC`, `OPLSFilter`, `DirectOrthogonalization`, `EPO`, `GLSW`), `RangeSelector`, `IndexSelector`, and `IntensityConverter` under `patworks.preprocessing.*`; moves latent projections & `MCR` to `patworks.decomposition.*`, wavelength selectors to `patworks.featureSelection.*` (`SPASelector`, `MCUVESelector`), `MatlabEstimator` to `patworks.compose`, `importSpectra`/`FeatureSchema` to `patworks.io`, and report writers to `patworks.validation`; renames `PLS`, `SBC`, `SPORT`, and `PLSInspector`; harmonizes `SampleWeights` and `NumBootstraps`; and removes trailing `_` from public MATLAB properties.
-- **3-Way Cross-Platform Benchmarks ([`docs/PERFORMANCE.md`](PERFORMANCE.md)):** Verifies **`3.63×` overall geomean speedup** vs Python `chemotools 0.5.0 + scikit-learn 1.9.1` (86 matched workloads) and **`12.26×` overall geomean speedup** vs `PLS_Toolbox 9.6` (79 matched workloads).
+- **3-Way Cross-Platform Benchmarks ([`docs/PERFORMANCE.md`](../PERFORMANCE.md)):** Verifies **`3.63×` overall geomean speedup** vs Python `chemotools 0.5.0 + scikit-learn 1.9.1` (86 matched workloads) and **`12.26×` overall geomean speedup** vs `PLS_Toolbox 9.6` (79 matched workloads).
 
 ## 0.17.0 (MATLAB R2026b)
 
-- **Monte Carlo, Bayesian Unmixing & Bootstrap Suite:** Adds `bayesianCLS` (`O(K²)` simplex/nonnegative MCMC unmixing with split-$\hat{R}$/ESS diagnostics), `designSpaceMC` & `plotDesignSpace` (joint multi-CQA ICH Q8 compliance maps), `propagateSpectralUncertainty` (pipeline shift/noise/baseline variance budgets), `mccvOutlierMap` & `plotMCCVOutliers`, and expands `bootstrapPLS`, `bootstrapPCA`, and `plotBootstrapCI` with `"moving-block"`, `"wild-rademacher"`, and `"wild-mammen"` resampling, zero-extra-fit simultaneous studentized `sup-t` bands (`BandType="simultaneous"`), and locally adaptive `QueryX` Jackknife+-after-Bootstrap intervals (see `demoBootstrapWorkflows`, `beerBootstrapUncertainty`, and [`docs/UNCERTAINTY.md`](UNCERTAINTY.md)).
+- **Monte Carlo, Bayesian Unmixing & Bootstrap Suite:** Adds `bayesianCLS` (`O(K²)` simplex/nonnegative MCMC unmixing with split-$\hat{R}$/ESS diagnostics), `designSpaceMC` & `plotDesignSpace` (joint multi-CQA ICH Q8 compliance maps), `propagateSpectralUncertainty` (pipeline shift/noise/baseline variance budgets), `mccvOutlierMap` & `plotMCCVOutliers`, and expands `bootstrapPLS`, `bootstrapPCA`, and `plotBootstrapCI` with `"moving-block"`, `"wild-rademacher"`, and `"wild-mammen"` resampling, zero-extra-fit simultaneous studentized `sup-t` bands (`BandType="simultaneous"`), and locally adaptive `QueryX` Jackknife+-after-Bootstrap intervals (see `demoBootstrapWorkflows`, `beerBootstrapUncertainty`, and [`docs/BOOTSTRAP.md`](../UNCERTAINTY.md)).
 - **Direct-Scores / SIMPLS Solvers, 3-Way Outlier Triage & Agent Inspection:** Adds native `"simpls"` and `"dspls"` orthonormal-score algorithms in `PLS`, `"direct-scores"` scaling in `plsInnerRelations`, synchronized 2-D/3-D `OutlierTriagePlot`, and JSON-ready `summarizeWorkflow`.
 - **Unified R2026b Visual & Interactive Grammar:** Harmonizes all `BasePlot` classes, diagnostic explorers, standalone `plot*` functions, inspectors, `methodPerformanceApp`, and all four HTML report generators around `Viridis` + `tab10`, `Helvetica` 14 pt typography, wide landscape spectral proportions (`[10.8 4.8]` in, `XLimitMethod="tight"`), 1-based MATLAB coordinates, zoom-persistent `xregion`/`yregion`/`xline`/`yline` decorations, clickable series-toggle legends, rich hover DataTips, and publication model-spec cards (`#LVs`, `RMSEC`/`RMSECV`/`RMSEP`, `R²`, `Bias`, `% variance explained`).
 - **MATLAB R2026b Minimum Release & Code Quality:** Sets `R2026b` as the minimum release, adds `+patworks/Contents.m`, replaces `O(p²)` dense projection matrices in Fearn OSC with factored `O(npq)` projection, fixes `updatecov.m` and `mcdcov.m` numerical/indexing defects, fixes `QQPlot` encoding/aspect-ratio bugs, eliminates `turbo` and factory-color leaks, and resolves R2026b `codeIssues` warnings and deprecated file/Java APIs.
@@ -17,7 +17,7 @@
 
 Staged demos pause by default in the MATLAB Command Window and narrate in batch. The pipeline-tuning walkthrough shows the grouped CV scores, the fitted preprocessing stages, and prediction error on held-out specimens. Eligible PATworks operations start or reuse a parallel pool automatically when Parallel Computing Toolbox is available.
 
-[Installer](../release/0.16.1/PATworks_MATLAB_0.16.1.mltbx) · [Verification](../release/0.16.1/VALIDATION.json)
+[Installer](../../release/0.16.1/PATworks_MATLAB_0.16.1.mltbx) · [Verification](../../release/0.16.1/VALIDATION.json)
 
 ## 0.16.0 Windows preview
 
@@ -26,7 +26,7 @@ paired-view and teacher regression, batch assay selection, streaming RX,
 pixel endmembers and tiled calibrated target detection. It also preserves exact
 decimal reference levels when grouping repeated measurements for method
 performance. The granules demo uses the supplied local dataset folder.
-[Installer](../release/0.16.0/PATworks_MATLAB_0.16.0.mltbx) · [Release evidence](../release/0.16.0/VALIDATION.json)
+[Installer](../../release/0.16.0/PATworks_MATLAB_0.16.0.mltbx) · [Release evidence](../../release/0.16.0/VALIDATION.json)
 
 ## 0.15.0 Windows preview
 
@@ -35,15 +35,15 @@ open `patworks.validation.methodPerformanceApp(d.Study)` after assigning
 `d = demoMethodPerformance;`. The release includes the method assessment,
 HTML/CSV/MAT report export, precision design diagnostics and worked guidance.
 It also packages the reference-run replay, IOT/NAS workflows and normalization report.
-[Method performance](UNCERTAINTY.md#assess-an-analytical-procedure) · [Installer](../release/0.15.0/PATworks_MATLAB_0.15.0.mltbx) · [Verification record](../release/0.15.0/VALIDATION.json)
+[Method performance](../UNCERTAINTY.md) · [Installer](../../release/0.15.0/PATworks_MATLAB_0.15.0.mltbx) · [Verification record](../../release/0.15.0/VALIDATION.json)
 
 ## 0.14.0 Windows preview
 
-The [local installer](../release/0.14.0/PATworks_MATLAB_0.14.0.mltbx) includes
+The [local installer](../../release/0.14.0/PATworks_MATLAB_0.14.0.mltbx) includes
 nine new gallery workflows. Start with `demoPairedModelComparison`, then use the
-[methods guide](WORKFLOW_METHODS.md) to choose an acquisition, selection,
+[methods guide](../WORKFLOW_METHODS.md) to choose an acquisition, selection,
 transfer, monitoring or experimental-design example. The
-[validation record](../release/0.14.0/VALIDATION.json) identifies the exact archive and the checks performed.
+[validation record](../../release/0.14.0/VALIDATION.json) identifies the exact archive and the checks performed.
 
 Windows MATLAB R2026b Update 1 passed 2,660 tests from 176 files. The validation
 record includes native-package line coverage. The source gallery passed
@@ -52,17 +52,17 @@ All 84 exported PNGs decoded and resolved from the gallery.
 
 ## 0.13.0 Windows preview
 
-The [local 0.13.0 installer](../release/0.13.0/PATworks_MATLAB_0.13.0.mltbx)
+The [local 0.13.0 installer](../../release/0.13.0/PATworks_MATLAB_0.13.0.mltbx)
 includes the selection, preprocessing, validation and calibrated detection
-workflows in the [README](../README.md#latest-packaged-release). Run
+workflows in the [README](../../README.md#latest-packaged-release). Run
 `demoWavelengthSelection` for the component selection plot. The release
-folder holds the [validation record](../release/0.13.0/VALIDATION.json).
+folder holds the [validation record](../../release/0.13.0/VALIDATION.json).
 
 ## 0.12.0 release
 
 **PATworks (Preview) 0.12.0** is distributed as
-[PATworks_MATLAB_0.12.0.mltbx](../release/0.12.0/PATworks_MATLAB_0.12.0.mltbx).
-The adjacent [VALIDATION.json](../release/0.12.0/VALIDATION.json) is the
+[PATworks_MATLAB_0.12.0.mltbx](../../release/0.12.0/PATworks_MATLAB_0.12.0.mltbx).
+The adjacent [VALIDATION.json](../../release/0.12.0/VALIDATION.json) is the
 authoritative record of its archive SHA256, source snapshot, payload checks
 and temporary isolated registration results. Building does not install or
 publish the toolbox to the user's account.
@@ -80,7 +80,7 @@ publish the toolbox to the user's account.
   Learn source/live pair, with the PATworks light theme, Viridis continuous
   colors, tab10 cohort colors and red screening lines.
 
-The [diagnostics guide](DIAGNOSTICS.md) records supported
+The [outlier diagnostics guide](../DIAGNOSTICS.md) records supported
 models, component conventions, calibration-only reference percentiles,
 conditional versus refitted influence, undefined cases and the `4/N`
 screening heuristic. These statistics support investigation; selecting a
@@ -125,7 +125,7 @@ measured line coverage. Versioned installers are not overwritten.
 
 Open the completed `.mltbx` in MATLAB and select **Install**. The add-on UUID
 is `c34a7296-2a27-41f3-8e54-fa8f047b7224`, preserving the normal MATLAB add-on
-upgrade identity. See [installation](INSTALLATION.md) for path management.
+upgrade identity. See [installation](../INSTALLATION.md) for path management.
 From the installed archive:
 
 ```matlab
@@ -150,7 +150,7 @@ Tests, reference fixtures, generated results, external checkouts and build tools
 The data payload includes six original CSV resources and normalized beer,
 iris, corn and Dorrit studies. Authors, source URLs, exact
 versions, selections and conversion hashes are recorded in
-[the study notice](../third_party/PUBLIC_STUDIES_NOTICE.md) and study catalog.
+[the study notice](../../third_party/PUBLIC_STUDIES_NOTICE.md) and study catalog.
 PLS_Toolbox and DataSet runtime adapters were retired in
 0.11.0; they are unnecessary for ordinary execution. Numeric/table inputs
 and native fitted models replace those external objects. Saved vendor fits
@@ -166,7 +166,7 @@ CV and search refit complete pipelines within each training split. Component
 paths reuse work only within the same fold. `NJobs=1` or `[]` selects serial
 scheduling, including nested callbacks; automatic scheduling uses bounded
 independent tasks when appropriate and reuses caller pools. See
-[parallel execution](PARALLEL_EXECUTION.md) and [model selection](MODEL_SELECTION.md).
+[parallel execution](../PARALLEL_EXECUTION.md) and [model selection](../MODEL_SELECTION.md).
 
 ## Historical evidence
 

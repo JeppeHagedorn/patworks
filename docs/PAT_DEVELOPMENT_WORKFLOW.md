@@ -1,6 +1,14 @@
 # Develop and validate a PAT calibration
 
-PATworks has the pieces to take a spectral calibration from a first fit to an independent evaluation. The analyst supplies the reportable unit, reference assay, representative lots, and criteria for use. Start with a fixed recipe for a quick answer. Use the development route when model settings will be chosen from data or the result will support a process decision.
+PATworks has the pieces to take a spectral calibration from a first fit to an independent evaluation. The analyst supplies the reportable unit, reference assay, representative lots, and criteria for use. Start with a fixed recipe for a quick answer. Use the development route when model settings will be chosen from data or the result will support a process decision. The rule that matters most: choose everything that is tuned (preprocessing, latent variables, wavelengths) on development data only, and judge the final recipe on lots that played no part in those choices.
+
+## Which one do I use?
+
+| Route | Use it when | Start with |
+| --- | --- | --- |
+| Quick fit | A fixed recipe, a first answer on a supplied test set | The example below |
+| Development workflow | Settings are chosen from data, or the result supports a process decision | `demoPATDevelopment`, then [Validation](VALIDATION.md) and [Model selection](MODEL_SELECTION.md) |
+| Handoff | Someone else must trust, reproduce and use the result | [Validation reports](VALIDATION_REPORTS.md), the evidence table below |
 
 ## Fit one model quickly
 
@@ -35,7 +43,7 @@ The demo reveals the intended result and limits, the lot split, the search, the 
 | Which model or preprocessing is justified? | Start with a fixed centering-only PLS or an appropriate known-mixture CLS comparator. Use the same development partitions for all candidates. `plsPathSearch` compares PLS components and preprocessing. `gridSearch` handles other compatible estimators. | Candidate definitions, their errors on the same development observations, the reason for the choice, and relevant spectral diagnostics. [Model selection](MODEL_SELECTION.md) |
 | How does it perform on the next physical unit? | Use whole-lot forward splits when future lots are the target. Reserve external lots to evaluate the selected pipeline. If comparing complete tuning procedures without such a holdout, use `nestedValidate` with an explicit inner design. | Exact train, validation, gap, and external identities. Retain bias, prediction error and coverage by lot and level in reportable units. [Validation](VALIDATION.md) · [Nested validation](VALIDATION.md#estimate-the-error-of-a-tuned-model-nested-cv) |
 | Is the procedure suitable for the decision? | Use `assessMethodPerformance` for a planned precision, agreement or routine-check study. Use detection operating points for threshold or no-call decisions. | Predefined limits, observed performance, independent-unit counts, reportable range, exclusions and the action for failed criteria. [Method performance](UNCERTAINTY.md#assess-an-analytical-procedure) · [Detection](DETECTION_PERFORMANCE.md) |
-| Can someone reproduce and monitor the result? | Save the fitted pipeline and metadata. Export the completed validation with `writeValidationReport` and keep the external predictions separately. Use `replayReferenceRun` or a calibrated monitor when the use case calls for it. | Exact source or installer identity, MATLAB release, inputs, settings, seeds, splits, model and a stored reference prediction. [Evidence export](VALIDATION_REPORTS.md) · [Run replay](REFERENCE_RUN.md) |
+| Can someone reproduce and monitor the result? | Save the fitted pipeline and metadata. Export the completed validation with `writeValidationReport` and keep the external predictions separately. Use `replayReferenceRun` or a calibrated monitor when the use case calls for it. | Exact source or installer identity, MATLAB release, inputs, settings, seeds, splits, model and a stored reference prediction. [Evidence export](VALIDATION_REPORTS.md) · [Run replay](MONITORING.md#replay-a-run-and-trace-a-prediction) |
 
 For a future-lot assessment, select and fit the pipeline before examining the external results. A failed or out-of-scope lot can motivate the next experiment. Evaluate any revised recipe against newly reserved evidence. For a model-building procedure assessed by nested validation, refit the deployment recipe separately on the allowed development data and record its lineage.
 

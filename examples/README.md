@@ -22,7 +22,7 @@ r = demoSNV;
 `PauseBetweenSteps=false` skips the prompts. The preprocessing pipeline, PLS
 validation, CV design and method performance walkthroughs also accept
 `CreateFigures=false`. The 20 Live Editor lessons use **Run Section**.
-[Walkthrough and gallery guide](../docs/DEMO_PLAN.md)
+[Demo and lesson review (history)](../docs/history/DEMO_PLAN.md)
 
 For the study-specific comparison run `demoBjerringGranules(folder)` on the
 four original UCPH MAT files. Its worked example reports both assay budgets,
@@ -44,7 +44,7 @@ section-by-section documents, open the [20 Learn sheets](learn/README.md).
 | [demoBootstrapWorkflows](demoBootstrapWorkflows.m) | Simultaneous studentized `sup-t` VIP/coefficient bands (`plotBootstrapCI`), moving-block resampling on autocorrelated PAT streams, cluster-wild Mammen perturbations under heteroscedastic assay noise, and locally adaptive `QueryX` Jackknife+-after-Bootstrap intervals. Open the [uncertainty guide](../docs/UNCERTAINTY.md). |
 | [demoMethodPerformance](demoMethodPerformance.m) | Why an agreement slope of one can hide curvature, how precision changes across four laboratories, and which routine check fails. Open the [uncertainty guide](../docs/UNCERTAINTY.md#assess-an-analytical-procedure) to adapt the study. |
 | `demoMixtureSelectivity` (development source) | Direct and indirect IOT estimate the fractions of held-out blends. A fitted NAS model scores each spectrum relative to independent blank RMS. |
-| `demoReferenceRun` (development source) | Trace the first prediction after a delayed assay release to its reference, smoothed scan window and calibration members. [Run replay](../docs/REFERENCE_RUN.md) |
+| `demoReferenceRun` (development source) | Trace the first prediction after a delayed assay release to its reference, smoothed scan window and calibration members. [Run replay](../docs/MONITORING.md#replay-a-run-and-trace-a-prediction) |
 | `demoPairedModelComparison` | Absolute errors of two fixed recipes for each test beer, and the change in RMSE for each specimen |
 | `demoCARSSelection` | How many wavelengths survive CARS and how its external predictions compare with full-spectrum PLS |
 | `demoCovSelSelection` | Which wavelengths cover four corn analytes and what the smaller panel costs each response |
@@ -213,4 +213,4 @@ illustrative component counts and holdouts are not deployment claims.
 
 The source targets MATLAB R2026b. Historical release records describe the
 published demos. The revised walkthroughs need a fresh desktop and batch run.
-[Release records](../docs/RELEASE.md)
+[Release records](../docs/history/RELEASE.md)

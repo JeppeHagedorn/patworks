@@ -1,8 +1,8 @@
 # Compare two models on the same observations
 
-Use this workflow to decide whether changing preprocessing, wavelengths or the regressor improves predictions on the materials you care about. Keep the fitted predictions from both alternatives. Use a separate evaluation cohort or matching outer validation splits if you selected either recipe using data.
+Use this workflow to decide whether changing preprocessing, wavelengths or the regressor improves predictions on the materials you care about. Keep the fitted predictions from both alternatives. Use a separate evaluation cohort or matching outer validation splits if you selected either recipe using data. The rule that matters most: compare the two models sample by sample on the same observations, and resample by the independent unit (specimen or batch), not by scan.
 
-## Start with the beer study
+## Worked example
 
 ```matlab
 addpath('examples')
@@ -16,7 +16,7 @@ web(report.HTMLFile)
 
 Both recipes smooth the spectra and use three PLS components. The second adds a training-only selectivity-ratio selector with 12 channels. The demo compares the same five calibration folds, refits each recipe on all 40 calibration beers and evaluates both on the supplied 20 test beers. The test table for model B is deliberately reversed. Each numerical pair in the report still belongs to the same beer.
 
-## Match the comparison to the experiment
+## Which one do I use? Match the comparison to the experiment
 
 | Existing evidence | What to supply |
 | --- | --- |

@@ -1,4 +1,33 @@
-# Performance and validation
+# Measuring speed
+
+This page records how fast PATworks runs, measured against Python
+(`chemotools` and `scikit-learn`) on matched workloads with
+numerical agreement checked alongside each timing, and explains how to time
+your own workflow. The rule that matters most: a speed number means something
+only for the stated data size, MATLAB release, hardware, thread count and
+warm-up, and only when the faster result also agrees numerically with the
+reference. The tables below are measurements from December 2026 and earlier;
+later sections are historical baselines, kept for comparison.
+
+## Worked example: time your own workflow
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)}), cal);
+one = cal.X(1, :);
+predict(model, one);                               % warm up
+secondsPerSpectrum = timeit(@() predict(model, one))
+```
+
+`timeit` repeats the call and returns a robust estimate in seconds; warm up
+first so that the first-call cost (loading code, starting a pool) is not
+counted. Time batch fitting, single-spectrum prediction and cross-validation
+separately: they scale differently. The benchmark scripts in `tools/`
+(`benchmarkPort.m`, `benchmarkNativeModels.m`, `benchmarkSearchExecution.m`,
+`benchmarkPython.py` and others; see [tools/README.md](../tools/README.md))
+reproduce the tables below.
 
 ## Cross-Platform Benchmark (`PATworks v0.18.0` R2026b vs Python `chemotools 0.5.0` / `scikit-learn 1.9.1`)
 

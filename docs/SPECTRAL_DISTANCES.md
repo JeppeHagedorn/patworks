@@ -1,6 +1,8 @@
-# Distances between spectra
+# Measuring the distance between spectra
 
-`patworks.metrics.spectralDistance(X,Y)` returns one row per observation in `X` and one column per reference spectrum in `Y`. Both finite numeric matrices must contain the same bands in the same order and physical units. Choose preprocessing on calibration data and apply that fitted preprocessing to both matrices. The distance calculation is available in base MATLAB.
+`patworks.metrics.spectralDistance(X,Y)` returns one row per observation in `X` and one column per reference spectrum in `Y`. Both finite numeric matrices must contain the same bands in the same order and physical units. Choose preprocessing on calibration data and apply that fitted preprocessing to both matrices. The distance calculation is available in base MATLAB. The rule that matters most: the distance is only as meaningful as the preprocessing, so fit it once on calibration data and apply the same fitted preprocessing to both sets.
+
+## Which one do I use?
 
 | Method | Interpretation |
 | --- | --- |
@@ -10,6 +12,29 @@
 | `"correlation"` | One minus Pearson correlation across bands, between 0 and 2. Removes each spectrum's own offset and is invariant to positive rescaling. |
 | `"spectral-angle"` | Angle between the signed spectral vectors, in radians from 0 to π. Opposite directions are π apart. |
 | `"mahalanobis"` | Square root of the quadratic form of the spectral difference using the inverse calibration sample covariance. The result is expressed in calibration standard-deviation units. |
+
+## Worked example
+
+Which calibration beer is each test beer most similar to?
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+test = d.role("test");
+snv = patworks.preprocessing.SNV();
+r = patworks.metrics.spectralDistance(snv.fitTransform(test.X), snv.fitTransform(cal.X), ...
+    Method="correlation");
+[nearest, which] = min(r, [], 2);
+table(test.SampleID, cal.SampleID(which), nearest, ...
+    VariableNames=["Test", "NearestCalibration", "Distance"])
+```
+
+`r` has one row per test beer and one column per calibration beer. A
+correlation distance near 0 means the two spectra have nearly the same shape
+after SNV; a test beer whose nearest distance is much larger than the others
+lies outside the calibration set.
+
+## Nearest library spectrum and Mahalanobis distance
 
 ```matlab
 angle = patworks.metrics.spectralDistance(measured,library,Method="spectral-angle");

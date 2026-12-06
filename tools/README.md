@@ -8,7 +8,7 @@ needs no Python. Tools and tests are excluded from the installed toolbox.
 
 Windows MATLAB R2026b is the required minimum release and active validation
 target. All 70 registered gallery demos and all 19 light-theme Learn
-source/live pairs target R2026b. Consult [release status](../docs/RELEASE.md)
+source/live pairs target R2026b. Consult [release status](../docs/history/RELEASE.md)
 and [`CHANGELOG.md`](../CHANGELOG.md) for current scope, and per-release
 `VALIDATION.json` files for historical archive snapshots.
 
@@ -179,7 +179,7 @@ The optional `benchmarkNativeModels(Reference=true)` reference is MATLAB's
 Statistics SVM implementation; retired external engine adapters are not used.
 Exact embedding workloads also report quality rather than assuming coordinate
 identity. Historical [performance](../docs/PERFORMANCE.md) and
-[native benchmark](../docs/NATIVE_MODEL_BENCHMARKS.md) reports retain their
+[native benchmark](../docs/history/NATIVE_MODEL_BENCHMARKS.md) reports retain their
 original runtime and reference conditions.
 
 Warmup, profiling, fitting and prediction have separate roles. Data generation,

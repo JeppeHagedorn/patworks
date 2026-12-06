@@ -1,11 +1,33 @@
-# Automatic parallel execution
+# Running work in parallel
 
-PATworks starts a local thread pool when an operation has independent
-tasks and Parallel Computing Toolbox (PCT) is available. It reuses an open
-pool. Call model selection, validation, or parallel-capable preprocessing
-directly.
+Cross-validation, searches, resampling and some models consist of many
+independent fits. When Parallel Computing Toolbox (PCT) is available,
+PATworks runs these on a local pool: it reuses an open pool, or starts a
+small `Threads` pool when none is open, and falls back to serial execution
+without PCT. You control it with one option, `NJobs`. The rule that matters
+most: parallel and serial runs give the same results (to rounding) for the same seeds, so
+choose `NJobs` for speed only, and read `result.Execution` to see what
+actually ran.
 
-## Choose an execution policy
+## Worked example
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)});
+cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, NJobs="auto");
+cv.Execution
+serialCV = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, NJobs=1);
+```
+
+`cv.Execution.Method` says whether the folds ran in parallel and
+`cv.Execution.Reason` why (for example `parallel-unavailable` without PCT, or
+`automatic-parallel`). The out-of-fold predictions of `cv` and `serialCV` are
+the same to rounding.
+
+## Which one do I use? (the NJobs policy)
 
 The following model-selection APIs default to `NJobs="auto"`:
 `gridSearch`, `randomSearch`, `crossValidate`, `imputedCrossValidate`,
@@ -196,7 +218,7 @@ with PCT available does not emulate a missing product. Caller path and random
 state were restored. All 51 demos and 18 final Learn source/live pairs also
 passed; the gallery retains its full run plus focused correction and figure-theme
 reruns. Archive-specific evidence is recorded in the release-adjacent
-`VALIDATION.json`; see [RELEASE.md](RELEASE.md).
+`VALIDATION.json`; see [RELEASE.md](history/RELEASE.md).
 
 ## Measured workloads
 

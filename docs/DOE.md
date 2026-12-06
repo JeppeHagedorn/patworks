@@ -1,4 +1,44 @@
-# Experimental design and response surfaces
+# Planning experiments and analysing designed spectra
+
+`patworks.doe` plans controlled experiments (factorial, Latin hypercube,
+mixture, central composite, Box–Behnken and D-optimal designs), writes the run
+sheet, fits response surfaces with intervals, ranks candidate settings and
+joins the measured spectra to the plan. `patworks.doe.asca` shows which
+wavelengths respond to each factor of a balanced spectral experiment. The rule
+that matters most: declare the factors, their physical bounds and the total
+run budget before generating the plan, and analyse the runs that were actually
+made, in the order they were made.
+
+## Which one do I use?
+
+| Task | Use it when | Call |
+| --- | --- | --- |
+| Screen or map continuous and categorical factors | A few factors, all combinations affordable | `doe.design(factors, Family="full-factorial")` |
+| Fill a continuous space evenly | Many continuous factors, fixed budget | `doe.design(factors, Family="latin-hypercube", NumRuns=N)` |
+| Vary a formulation that sums to one | Mixture components (with process factors) | `doe.design(factors, Family="mixture")` |
+| Fewer runs, known confounding; curvature | Statistics Toolbox installed | `Family="fractional-factorial"`, `"central-composite"`, `"box-behnken"` |
+| Best runs for a stated model and candidate set | Constrained or irregular regions (Statistics Toolbox) | `Family="d-optimal", NumRuns=N` |
+| Fit and predict a response surface | After the runs | `doe.fitResponseSurface(schema, runs, y, Model="linear")` |
+| Which wavelengths respond to a factor? | Balanced factorial spectral study | `doe.asca(X, design)` |
+| Choose rows from existing samples (not new experiments) | Coverage of a sample pool | `modelSelection.selectSamples` (Kennard–Stone, DUPLEX) |
+
+## Worked example
+
+```matlab
+factors = patworks.doe.FactorSchema(["Temperature","pH"], ...
+    Bounds=[20 80; 4 8], Units=["degC",""]);
+plan = patworks.doe.design(factors, Family="full-factorial", ...
+    Replicates=2, Randomize=true, Seed=42);
+sheet = patworks.doe.planRunSheet(plan)
+```
+
+`sheet` lists every run in execution order with its run ID and physical
+settings. Run the experiments in that order, record the responses against
+the run IDs, then fit the surface with `fitResponseSurface(plan.Schema,
+plan.PhysicalRuns, y)`, with `y` in the row order of `plan.PhysicalRuns`
+(`sheet.StandardOrder` maps execution order to that order). The [experimental design](../examples/learn/experimentalDesignPlanning.m)
+lesson and `demoExperimentalDesign` go through the whole loop; `demoASCADesign`
+shows ASCA.
 
 ## Which wavelengths respond to a process factor?
 
@@ -14,12 +54,10 @@ reconstructed = r.GrandMean + sum(cat(3,r.Effects.Matrix),3).*r.Scale;
 
 Each observed row must belong to one complete factorial cell, with equal replication in every cell. Numeric factor entries denote discrete levels. `Scale=true` gives each nonconstant spectral variable unit sample variance before decomposition. The retained component count controls score/loading summaries only. The full effect matrices reconstruct the input at either scale. An unreplicated two-factor design has no residual degrees of freedom. Interpret effect fractions as descriptive variance allocation. The procedure supplies no randomization test or repeated-measures error model. [Smilde et al., ASCA](https://doi.org/10.1093/bioinformatics/bti476)
 
-`patworks.doe` plans new controlled experiments. It differs from
-`modelSelection.selectSamples`, which designs coverage over existing sample
-rows using Kennard-Stone or duplex geometry. D-optimality requires an explicit
-response model and a feasible candidate set.
+## Toolboxes
 
-The native core uses base MATLAB: factor declarations, full factorials, Latin
+D-optimality requires an explicit response model and a feasible candidate
+set. The native core uses base MATLAB: factor declarations, full factorials, Latin
 hypercubes, constrained simplex lattices, run-sheet identity, diagnostics,
 ordinary least squares and exports. Fractional factorials, face-centered CCD,
 Box-Behnken and D-optimal row exchange use the installed Statistics and Machine

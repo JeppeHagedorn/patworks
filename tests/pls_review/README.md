@@ -48,6 +48,6 @@ reports retain their original source identities and measured results.
 
 Current native GLSW, mixtures, contributions, interval selection,
 robust models, N-PLS and MLPCA have separate implementation/test guides; see
-[release status](../../docs/RELEASE.md). Historical external-engine parity does
+[release status](../../docs/history/RELEASE.md). Historical external-engine parity does
 not establish the current native algorithm's numerical behavior, convergence
 or held-out performance.

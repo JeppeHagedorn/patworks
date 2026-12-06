@@ -1,6 +1,8 @@
-# Detection thresholds and linked spectra
+# Choosing and checking a detection threshold
 
-Use `patworks.metrics.detectionPerformance` with one binary truth value and one continuous score per observation. Larger scores must favor the positive material or class. The function chooses a threshold from the designated calibration cohort and applies it unchanged to every other cohort. For an independent evaluation, fit the model on separate training data and select the threshold using validation or out-of-fold scores. Keep acquisition batches and specimens intact when making those splits.
+Use `patworks.metrics.detectionPerformance` with one binary truth value and one continuous score per observation. Larger scores must favor the positive material or class. The function chooses a threshold from the designated calibration cohort and applies it unchanged to every other cohort. For an independent evaluation, fit the model on separate training data and select the threshold using validation or out-of-fold scores. Keep acquisition batches and specimens intact when making those splits. The rule that matters most: choose the threshold on calibration or validation scores only, then report its sensitivity and false-positive rate on a separate cohort. The three ways to set the threshold are listed under [Choose and reuse an operating point](#choose-and-reuse-an-operating-point).
+
+## Worked example
 
 ```matlab
 % Separate calibration and test measurements from the same scoring model.
@@ -57,7 +59,7 @@ operatingPoint = patworks.metrics.detectionPerformance(isPositive,scores.SignalT
     NoCall=~isfinite(scores.SignalToError),MaxFalsePositiveRate=0.05);
 ```
 
-This specimen-level rule uses the largest callable scan score per preparation. Fix the scan count and sampling protocol when using that rule. The target calibration false-positive rate and the held-out performance are reported separately. [NAS score construction and blank roles](MIXTURE_SELECTIVITY.md)
+This specimen-level rule uses the largest callable scan score per preparation. Fix the scan count and sampling protocol when using that rule. The target calibration false-positive rate and the held-out performance are reported separately. [NAS score construction and blank roles](MODELS.md#mixtures-cls-iot-mcr-and-net-analyte-signal)
 
 ## Ties, no-calls and missing classes
 

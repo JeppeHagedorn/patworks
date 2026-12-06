@@ -70,4 +70,4 @@ remain in the local artifacts for this measurement.
 UMAP uses exact neighbor search and t-SNE uses an exact quadratic objective.
 Their timings do not establish scalability parity with approximate-neighbor,
 Barnes-Hut, FFT or compiled implementations. See the implementation and
-memory boundaries in [Native models](NATIVE_MODELS.md).
+memory boundaries in [Native models](../MODELS.md).

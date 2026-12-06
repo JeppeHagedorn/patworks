@@ -43,8 +43,8 @@ the figure or table is ready for inspection. Pass the figure before the next
 step updates its axes. The final figures are recorded by `runDemos`.
 
 The four gallery workflows listed above also accept `CreateFigures=false`
-for numerical checks. The [19 Learn lessons](../examples/learn/README.md)
-use Run Section. The [examples index](../examples/README.md) lists the
+for numerical checks. The [19 Learn lessons](../../examples/learn/README.md)
+use Run Section. The [examples index](../../examples/README.md) lists the
 callable walkthroughs.
 
 ## Follow-up for comparing transformations

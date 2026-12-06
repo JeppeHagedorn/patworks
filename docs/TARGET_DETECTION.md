@@ -1,6 +1,21 @@
-# Iterative target detection in reflectance images
+# Finding a known material in a spectral image
 
-Use iterative target detection (ITD) to search a spectral image for a known material mixed with its surroundings. Each target needs a reference spectrum on the same bands and in the same physical units as the image. The fit uses the image or a supplied region to learn its background. It works best when the background dominates and the reference library captures the target variability.
+Use iterative target detection (ITD) to search a spectral image for a known material mixed with its surroundings. Each target needs a reference spectrum on the same bands and in the same physical units as the image. The fit uses the image or a supplied region to learn its background. It works best when the background dominates and the reference library captures the target variability. The rule that matters most: fix the detector and its decision thresholds on
+calibration scenes, then check performance on physical specimens and
+acquisition batches kept apart from that fitting.
+
+## Which one do I use?
+
+| Task | Use it when | Call |
+| --- | --- | --- |
+| Find known targets in a scene | You have reference spectra of the targets | `detection.iterativeTargetDetection(cube, library)` |
+| Score a new acquisition with a fitted detector | The detector was calibrated earlier | `detection.applyTargetDetection(model, newCube)` |
+| Score a large image in bounded memory | Image does not fit in memory at once | `detection.scoreTargetTiles(model, ...)` |
+| Compare spectra with targets (SAM, GSAM, ACE) | One similarity score per spectrum and target | `detection.spectralSimilarity(X, targets)` |
+| Flag anything unusual, no target known | Line-scan imaging | `detection.StreamingRX` |
+| Find pure pixels and fractions | No library; endmembers are in the image | `detection.unmixSuccessiveProjection(X, K)` |
+
+## Worked example
 
 ```matlab
 % cube is height by width by bands. library is materials by bands.
