@@ -29,7 +29,7 @@ working. Messages and behaviour are unchanged.
    | `arguments` | generic argument validators and option aliases | `AliasConflict`, `OnOff`, `InvalidMatrix` |
    | `parallel` | `NJobs` validation and pool planning | `InvalidNJobs`, `InvalidPoolKind`, `ParallelUnavailable`, `ParallelPoolUnavailable` |
    | `robust` | the clean-room robust kernels in `+patworks/+internal/+robust` shared by `RobustPCA` and `RobustPLS` | e.g. `TooFewSamples`, `DegenerateSubset` |
-   | `missing` | projection of rows with missing X (`MissingX="tsr"`/`"pmp"`) in PCA, PLS and PLSDA, shared solver `+patworks/+internal/missingScores` | `AllVariablesMissing`, `CovarianceNotStored`, `IllConditioned` |
+   | `missing` | missing X: projection of rows with gaps (`MissingX="tsr"`/`"pmp"`, shared solver `+patworks/+internal/missingScores`) and fitting with imputation (`MissingX="em"`, `+patworks/+internal/missingStart`) in PCA, PLS, PLSDA, PARAFAC and Tucker | `AllVariablesMissing`, `AllSamplesMissing`, `CovarianceNotStored`, `IllConditioned`, `TooManyComponents`, `NotConverged` (warning) |
    | `deprecated` | deprecation warnings, `patworks:deprecated:<OldName>` | never renamed |
 
    A namespace may still raise its own variant (`patworks:inspector:NotFitted`)
@@ -112,7 +112,7 @@ Shared `+<ns>/+internal` helpers (raise their home area for every caller):
 - `+plotting/+internal/colorMap` (home `plotting`), reached from explain, inspector, internal, plot, plotting, validation
 - `+plotting/+internal/lightFigure` (home `plotting`), reached from inspector, internal, plotting, validation
 - `+preprocessing/+internal/ColumnAffine` (home `preprocessing`), reached from plot, preprocessing, root:Pipeline
-- `+preprocessing/+internal/missingMatrix` (home `preprocessing`), reached from modelSelection, preprocessing
+- `+preprocessing/+internal/missingMatrix` (home `preprocessing`), reached from decomposition, modelSelection, preprocessing, regression, root:Pipeline, root:Transformer
 - `+regression/+internal/finalizePLSState` (home `regression`), reached from modelSelection, outliers, regression
 - `+regression/+internal/mixtureBlock` (home `regression`), reached from decomposition, detection, regression
 - `+regression/+internal/responseMatrix` (home `regression`), reached from featureSelection, inspector, modelSelection, multiway, outliers, plotting, regression, root:Pipeline

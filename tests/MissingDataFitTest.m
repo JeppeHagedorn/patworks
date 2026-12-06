@@ -1,0 +1,359 @@
+classdef MissingDataFitTest < matlab.unittest.TestCase
+    %MissingDataFitTest - Fitting PCA, PLS, PLSDA, PARAFAC and Tucker with missing X
+    %   Covers MissingX="em" (iterative imputation with the model itself;
+    %   Walczak & Massart 2001, Tomasi & Bro 2005): exact recovery of gaps
+    %   in noise-free data of exact rank, bit-identity with the default path
+    %   on complete data, fold safety in crossValidate and Pipeline, error
+    %   identifiers and convergence reporting.
+
+    methods (TestClassSetup)
+        function addProject(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (Test)
+        % ---- (a) EM-PCA recovers exact low-rank data
+        function emPcaRecoversExactLowRankData(testCase)
+            [X, ~, ~, loadings] = lowRankData(0);
+            gaps = mcarMask(size(X), 0.1, 7);
+            gapped = X;
+            gapped(gaps) = NaN;
+            model = fit(patworks.decomposition.PCA(NumComponents=3, MissingX="em", ...
+                Tolerance=1e-13, MaxIterations=20000), gapped);
+            testCase.verifyEqual(model.MissingIndices, find(gaps));
+            testCase.verifyEqual(model.NumMissing, nnz(gaps));
+            testCase.verifyEqual(model.MissingFraction, nnz(gaps) / numel(gaps), AbsTol=1e-15);
+            testCase.verifyEqual(model.ImputedValues, X(gaps), AbsTol=1e-6);
+            testCase.verifyLessThan(subspace(model.XLoadings, loadings), 1e-6);
+            reference = fit(patworks.decomposition.PCA(NumComponents=3), X);
+            testCase.verifyEqual(model.Mean, reference.Mean, AbsTol=1e-6);
+            testCase.verifyEqual(model.ExplainedVariance, reference.ExplainedVariance, RelTol=1e-6);
+            testCase.verifyNotEmpty(model.CovarianceFactor);
+        end
+
+        % ---- (b) complete data: MissingX="em" is the default model exactly
+        function emOnCompleteDataIsBitIdentical(testCase)
+            [X, Xnew, y] = lowRankData(0.05);
+            pcaDefault = fit(patworks.decomposition.PCA(NumComponents=3), X);
+            pcaEm = fit(patworks.decomposition.PCA(NumComponents=3, MissingX="em"), X);
+            testCase.verifyEqual(pcaEm.Components, pcaDefault.Components);
+            testCase.verifyEqual(pcaEm.XScores, pcaDefault.XScores);
+            testCase.verifyEqual(pcaEm.Mean, pcaDefault.Mean);
+            testCase.verifyEqual(pcaEm.ExplainedVariance, pcaDefault.ExplainedVariance);
+            testCase.verifyEqual(transform(pcaEm, Xnew), transform(pcaDefault, Xnew));
+            testCase.verifyEqual(pcaEm.NumIterations, 0);
+            testCase.verifyEqual(pcaEm.TerminationReason, "complete-data");
+            testCase.verifyEqual(pcaDefault.TerminationReason, "complete-data");
+
+            plsDefault = fit(patworks.regression.PLS(NumComponents=3), X, y);
+            plsEm = fit(patworks.regression.PLS(NumComponents=3, MissingX="em"), X, y);
+            testCase.verifyEqual(plsEm.Coef, plsDefault.Coef);
+            testCase.verifyEqual(plsEm.Intercept, plsDefault.Intercept);
+            testCase.verifyEqual(plsEm.XScores, plsDefault.XScores);
+            testCase.verifyEqual(predict(plsEm, Xnew), predict(plsDefault, Xnew));
+            testCase.verifyEqual(plsEm.NumMissing, 0);
+            testCase.verifyEmpty(plsEm.ImputedValues);
+
+            tensor = trilinearTensor();
+            parafacDefault = fit(patworks.multiway.PARAFAC(NumComponents=3), tensor);
+            parafacEm = fit(patworks.multiway.PARAFAC(NumComponents=3, MissingX="em"), tensor);
+            testCase.verifyEqual(parafacEm.Factors, parafacDefault.Factors);
+            testCase.verifyEqual(parafacEm.ObjectiveHistory, parafacDefault.ObjectiveHistory);
+            tuckerDefault = fit(patworks.multiway.Tucker(Ranks=[3 3 3]), tensor);
+            tuckerEm = fit(patworks.multiway.Tucker(Ranks=[3 3 3], MissingX="em"), tensor);
+            testCase.verifyEqual(tuckerEm.Core, tuckerDefault.Core);
+            testCase.verifyEqual(tuckerEm.TrainingScores, tuckerDefault.TrainingScores);
+        end
+
+        % ---- (c) EM-PLS on exact low-rank data predicts like the complete model
+        function emPlsMatchesTheCompleteDataModel(testCase)
+            [X, Xnew, y] = lowRankData(0);
+            gaps = mcarMask(size(X), 0.1, 11);
+            gapped = X;
+            gapped(gaps) = NaN;
+            model = fit(patworks.regression.PLS(NumComponents=3, MissingX="em", ...
+                Tolerance=1e-13, MaxIterations=20000), gapped, y);
+            reference = fit(patworks.regression.PLS(NumComponents=3), X, y);
+            testCase.verifyEqual(predict(model, Xnew), predict(reference, Xnew), AbsTol=1e-6);
+            testCase.verifyEqual(model.ImputedValues, X(gaps), AbsTol=1e-5);
+            % Gapped rows default to TSR, the same as asking for it.
+            testGaps = Xnew;
+            testGaps(1, [2 5]) = NaN;
+            testCase.verifyEqual(predict(model, testGaps), ...
+                predict(model, testGaps, MissingX="tsr"));
+            testCase.verifyEqual(predict(model, testGaps), predict(reference, Xnew), AbsTol=1e-6);
+        end
+
+        function emPlsMapsIndicesThroughOmittedResponses(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            y([4 9]) = NaN;
+            gapped = X;
+            gapped(2, 3) = NaN;
+            gapped(10, [1 6]) = NaN;
+            model = fit(patworks.regression.PLS(NumComponents=2, MissingX="em", ...
+                MissingY="omit"), gapped, y);
+            testCase.verifyEqual(model.NumOmittedRows, 2);
+            testCase.verifyEqual(model.MissingIndices, find(isnan(gapped)));
+            testCase.verifyEqual(numel(model.ImputedValues), 3);
+        end
+
+        function emPlsdaFitsAndPredictsWithGaps(testCase)
+            [X, Xnew] = lowRankData(0.05);
+            labels = 1 + (X(:, 1) > median(X(:, 1)));
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 5)) = NaN;
+            model = fit(patworks.classification.PLSDA(NumComponents=3, MissingX="em"), ...
+                gapped, labels);
+            testCase.verifyTrue(all(isfinite(model.Centroids), 'all'));
+            testGaps = Xnew;
+            testGaps(2, 4:6) = NaN;
+            testCase.verifyEqual(predict(model, testGaps), predict(model, testGaps, MissingX="tsr"));
+            complete = [1 3 4 5 6];
+            predicted = predict(model, testGaps);
+            testCase.verifyEqual(predicted(complete), predict(model, Xnew(complete, :)));
+        end
+
+        % ---- (d) crossValidate keeps the imputation inside the training folds
+        function crossValidateImputesInsideTrainingFolds(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 3)) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 4) + 1;
+            pls = patworks.regression.PLS(NumComponents=3, MissingX="em", MaxIterations=5000);
+            template = patworks.Pipeline({pls});
+            cv = patworks.modelSelection.crossValidate(template, gapped, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1, ReturnModels=true);
+            expected = zeros(size(y));
+            for fold = 1:4
+                trainRows = folds ~= fold;
+                fitted = fit(pls, gapped(trainRows, :), y(trainRows));
+                expected(~trainRows) = predict(fitted, gapped(~trainRows, :));
+                testCase.verifyEqual(cv.FittedModels{fold}.Steps{1}.NumMissing, ...
+                    nnz(isnan(gapped(trainRows, :))));
+            end
+            testCase.verifyEqual(cv.OutOfFoldPredictions, expected, AbsTol=1e-12);
+            testCase.verifyTrue(all(isfinite(cv.OutOfFoldPredictions)));
+            testCase.verifyEqual(cv.Score, sqrt(mean((y - expected).^2)), AbsTol=1e-12);
+            % A bare model works the same way.
+            bare = patworks.modelSelection.crossValidate(pls, gapped, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1);
+            testCase.verifyEqual(bare.OutOfFoldPredictions, expected, AbsTol=1e-12);
+        end
+
+        function testRowsDoNotChangeTheTrainingImputation(testCase)
+            % Changing the observed values of the test rows of a fold leaves
+            % the predictions of the other test rows unchanged.
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 3)) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 3) + 1;
+            pls = patworks.regression.PLS(NumComponents=2, MissingX="em", MaxIterations=5000);
+            base = patworks.modelSelection.crossValidate(pls, gapped, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1);
+            changed = gapped;
+            row = find(folds == 1, 1);
+            changed(row, :) = changed(row, :) + 100;
+            moved = patworks.modelSelection.crossValidate(pls, changed, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1);
+            others = folds == 1;
+            others(row) = false;
+            testCase.verifyEqual(moved.OutOfFoldPredictions(others), ...
+                base.OutOfFoldPredictions(others), AbsTol=1e-12);
+        end
+
+        function pipelineStartingWithAnImputerAcceptsNaN(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 9)) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 3) + 1;
+            pipe = patworks.Pipeline({patworks.preprocessing.FittedImputer(), ...
+                patworks.regression.PLS(NumComponents=2)});
+            cv = patworks.modelSelection.crossValidate(pipe, gapped, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1);
+            expected = zeros(size(y));
+            for fold = 1:3
+                trainRows = folds ~= fold;
+                fitted = fit(pipe, gapped(trainRows, :), y(trainRows));
+                expected(~trainRows) = predict(fitted, gapped(~trainRows, :));
+            end
+            testCase.verifyEqual(cv.OutOfFoldPredictions, expected, AbsTol=1e-12);
+        end
+
+        function crossValidateStillRejectsNaNForOtherModels(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            X(3, 4) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 3) + 1;
+            testCase.verifyError(@() patworks.modelSelection.crossValidate( ...
+                patworks.regression.PLS(NumComponents=2), X, y, FoldIDs=folds, NJobs=1), ...
+                'MATLAB:validators:mustBeFinite');
+            pipe = patworks.Pipeline({patworks.preprocessing.StandardScaler(), ...
+                patworks.regression.PLS(NumComponents=2, MissingX="em")});
+            testCase.verifyError(@() patworks.modelSelection.crossValidate( ...
+                pipe, X, y, FoldIDs=folds, NJobs=1), 'MATLAB:validators:mustBeFinite');
+        end
+
+        % ---- (e) PARAFAC and Tucker with missing cells
+        function emParafacRecoversExactTrilinearTensor(testCase)
+            tensor = trilinearTensor();
+            gaps = mcarMask(size(tensor), 0.1, 13);
+            gapped = tensor;
+            gapped(gaps) = NaN;
+            model = fit(patworks.multiway.PARAFAC(NumComponents=3, MissingX="em", ...
+                MaxIterations=20000, Tolerance=1e-12), gapped);
+            testCase.verifyEqual(model.MissingIndices, find(gaps));
+            testCase.verifyEqual(model.NumMissing, nnz(gaps));
+            testCase.verifyEqual(model.ImputedValues, tensor(gaps), AbsTol=1e-6);
+            rebuilt = reconstruct(model);
+            testCase.verifyEqual(rebuilt, tensor, AbsTol=1e-6);
+        end
+
+        function emParafacEstimatesVariablesMissingInEverySample(testCase)
+            tensor = trilinearTensor();
+            gapped = tensor;
+            gapped(:, 2, 3) = NaN;          % one cell missing in every sample
+            gapped(1, 5:6, 7) = NaN;
+            model = fit(patworks.multiway.PARAFAC(NumComponents=3, MissingX="em", ...
+                MaxIterations=20000, Tolerance=1e-12), gapped);
+            testCase.verifyEqual(model.ImputedValues, tensor(isnan(gapped)), AbsTol=1e-5);
+        end
+
+        function emTuckerImprovesOnTheMeanFill(testCase)
+            tensor = trilinearTensor();
+            gaps = mcarMask(size(tensor), 0.1, 17);
+            gapped = tensor;
+            gapped(gaps) = NaN;
+            model = fit(patworks.multiway.Tucker(Ranks=[3 3 3], Center=false, ...
+                MissingX="em", MaxIterations=2000, Tolerance=1e-12), gapped);
+            unfolded = reshape(gapped, size(gapped, 1), []);
+            means = mean(unfolded, 1, 'omitnan');
+            meanFill = repmat(means, size(gapped, 1), 1);
+            meanFill = reshape(meanFill, size(gapped));
+            initialError = norm(meanFill(gaps) - tensor(gaps));
+            finalError = norm(model.ImputedValues - tensor(gaps));
+            testCase.verifyLessThan(finalError, 1e-2 * initialError);
+            testCase.verifyEqual(model.NumMissing, nnz(gaps));
+        end
+
+        % ---- (f) errors
+        function defaultFitStillRejectsNaN(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            X(2, 3) = NaN;
+            testCase.verifyError(@() fit(patworks.decomposition.PCA(NumComponents=2), X), ...
+                'MATLAB:validators:mustBeFinite');
+            testCase.verifyError(@() fit(patworks.regression.PLS(NumComponents=2), X, y), ...
+                'MATLAB:validators:mustBeFinite');
+            tensor = trilinearTensor();
+            tensor(1, 1, 1) = NaN;
+            testCase.verifyError(@() fit(patworks.multiway.PARAFAC(NumComponents=2), tensor), ...
+                'patworks:multiway:TensorShape');
+        end
+
+        function allMissingRowOrColumnIsAnError(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            column = X;
+            column(:, 4) = NaN;
+            testCase.verifyError(@() fit(patworks.decomposition.PCA(NumComponents=2, ...
+                MissingX="em"), column), 'patworks:missing:AllSamplesMissing');
+            testCase.verifyError(@() fit(patworks.regression.PLS(NumComponents=2, ...
+                MissingX="em"), column, y), 'patworks:missing:AllSamplesMissing');
+            row = X;
+            row(5, :) = NaN;
+            testCase.verifyError(@() fit(patworks.decomposition.PCA(NumComponents=2, ...
+                MissingX="em"), row), 'patworks:missing:AllVariablesMissing');
+            testCase.verifyError(@() fit(patworks.regression.PLS(NumComponents=2, ...
+                MissingX="em"), row, y), 'patworks:missing:AllVariablesMissing');
+            tensor = trilinearTensor();
+            tensor(2, :, :) = NaN;
+            testCase.verifyError(@() fit(patworks.multiway.PARAFAC(NumComponents=2, ...
+                MissingX="em"), tensor), 'patworks:missing:AllVariablesMissing');
+        end
+
+        function allComponentsCannotImpute(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            X(2, 3) = NaN;
+            testCase.verifyError(@() fit(patworks.decomposition.PCA(MissingX="em"), X), ...
+                'patworks:missing:TooManyComponents');
+            testCase.verifyError(@() fit(patworks.regression.PLS(NumComponents=12, ...
+                MissingX="em"), X, y), 'patworks:missing:TooManyComponents');
+        end
+
+        % ---- (g) convergence reporting
+        function convergenceIsReported(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 21)) = NaN;
+            model = fit(patworks.decomposition.PCA(NumComponents=3, MissingX="em", ...
+                MaxIterations=5000), gapped);
+            testCase.verifyEqual(model.TerminationReason, "relative-change");
+            testCase.verifyGreaterThan(model.NumIterations, 1);
+            testCase.verifyLessThan(model.NumIterations, 5000);
+            limited = testCase.verifyWarning(@() fit(patworks.regression.PLS(NumComponents=3, ...
+                MissingX="em", MaxIterations=2), gapped, y), 'patworks:missing:NotConverged');
+            testCase.verifyEqual(limited.NumIterations, 2);
+            testCase.verifyEqual(limited.TerminationReason, "maximum-iterations");
+            tensor = trilinearTensor(0.05);
+            tensor(1, 2, 3) = NaN;
+            short = fit(patworks.multiway.PARAFAC(NumComponents=3, MissingX="em", ...
+                MaxIterations=3), tensor);
+            testCase.verifyEqual(short.NumIterations, 3);
+            testCase.verifyFalse(short.Converged);
+            testCase.verifyEqual(short.TerminationReason, "maximum-iterations");
+            testCase.verifyEqual(numel(short.ObjectiveHistory), 4);
+        end
+
+        function emModelDiagnosticsUseObservedVariables(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 2)) = NaN;
+            model = fit(patworks.regression.PLS(NumComponents=3, MissingX="em", ...
+                MaxIterations=5000), gapped, y);
+            data = diagnostics(model, gapped, y);
+            reference = diagnostics(model, gapped, y, MissingX="tsr");
+            testCase.verifyEqual(data.QResiduals, reference.QResiduals);
+            testCase.verifyTrue(all(isfinite(data.QResiduals)));
+        end
+    end
+end
+
+function [X, Xnew, y, loadings] = lowRankData(noise)
+    % Calibration and new data of rank 3 plus optional noise, with an offset.
+    stream = RandStream('mt19937ar', 'Seed', 42);
+    p = 12;
+    loadings = randn(stream, p, 3);
+    offset = 10 + randn(stream, 1, p);
+    scales = [5 3 2];
+    T = randn(stream, 30, 3) .* scales;
+    Tnew = randn(stream, 6, 3) .* scales;
+    X = T * loadings.' + offset + noise * randn(stream, 30, p);
+    Xnew = Tnew * loadings.' + offset + noise * randn(stream, 6, p);
+    y = T * [1; -0.5; 0.25] + noise * randn(stream, 30, 1);
+end
+
+function gaps = mcarMask(sizes, fraction, seed)
+    % Missing completely at random; every sample keeps an observed entry and,
+    % for matrices, every variable too.
+    stream = RandStream('mt19937ar', 'Seed', seed);
+    gaps = rand(stream, sizes) < fraction;
+    rows = reshape(gaps, sizes(1), []);
+    rows(all(rows, 2), 1) = false;
+    rows(1, all(rows, 1)) = false;
+    gaps = reshape(rows, sizes);
+end
+
+function tensor = trilinearTensor(noise)
+    % Rank-3 trilinear array, 8 samples x 10 x 9, exact unless NOISE > 0
+    if nargin < 1
+        noise = 0;
+    end
+    stream = RandStream('mt19937ar', 'Seed', 5);
+    A = 1 + rand(stream, 8, 3);
+    B = rand(stream, 10, 3);
+    C = rand(stream, 9, 3);
+    kr = zeros(10 * 9, 3);
+    for r = 1:3
+        kr(:, r) = kron(C(:, r), B(:, r));
+    end
+    tensor = reshape(A * kr.', 8, 10, 9) + noise * randn(stream, 8, 10, 9);
+end

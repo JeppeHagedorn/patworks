@@ -316,6 +316,35 @@ Default folds: `makeSplits` and `plot.cvSchemes` make 5 folds; inner folds of
 only search with an implicit design (5 venetian folds); every other search
 needs `Splits` or `FoldIDs`.
 
+### Missing predictor values
+
+`crossValidate` rejects `NaN` in X (`MATLAB:validators:mustBeFinite`)
+unless the template fits with missing values itself:
+
+- `PLS` or `PLSDA` with `MissingX="em"` (iterative imputation with the
+  model; [MODELS.md](MODELS.md#gaps-in-the-calibration-data-em-imputation)),
+  or a factory returning one;
+- a `Pipeline` whose first step is such a model, a `PCA(MissingX="em")`, or
+  a `FittedImputer`. Later steps receive what the first step returns, so a
+  step that needs finite data cannot come before it.
+
+The imputation is part of the fitted model, so it is learned on each
+training fold only: the test rows of a fold never enter its imputation,
+centring or loadings. The test rows with gaps are then predicted by
+trimmed score regression from the fold's model (the default of a model
+fitted with `MissingX="em"`), complete test rows by the ordinary
+prediction. The result is the same as a manual loop of `fit` on the
+training rows and `predict` on the test rows.
+
+```matlab
+pls = patworks.regression.PLS(NumComponents=3, MissingX="em");
+cv = patworks.modelSelection.crossValidate(pls, XwithNaN, y, FoldIDs=folds, NJobs=1);
+```
+
+`imputedCrossValidate` (any model, a `FittedImputer` refitted per fold) is
+the alternative for models that cannot fit with gaps. The searches
+(`plsPathSearch`, `gridSearch`, `nestedValidate`, ...) still need finite X.
+
 ### Uncertainty of a CV estimate
 
 There is no unbiased estimator of the variance of K-fold CV (Bengio and

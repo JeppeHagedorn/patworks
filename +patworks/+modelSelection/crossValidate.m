@@ -75,6 +75,12 @@ function result = crossValidate(template, X, y, options)
     %       (PLS, or a Pipeline ending in one, with MissingY="omit"): those
     %       rows are left out of every training fit and every score, but
     %       still get an out-of-fold prediction from their spectra.
+    %       X may contain NaN only when the model fits with missing
+    %       predictors: PCA, PLS or PLSDA with MissingX="em", or a Pipeline
+    %       whose first step is such a model or a FittedImputer. The
+    %       imputation is then learned on each training fold only, and the
+    %       held-out rows with gaps are predicted by trimmed score regression
+    %       (MissingX="tsr") from the fold's model. See docs/VALIDATION.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -112,6 +118,25 @@ function result = crossValidate(template, X, y, options)
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
         X, y, options.Metadata, options.SampleMetadata, probe);
-    X = patworks.internal.matrix(X);
+    X = predictorMatrix(template, X);
     result = patworks.modelSelection.internal.runCVFolds(template, X, y, options, []);
+end
+
+function X = predictorMatrix(template, X)
+    % NaN predictors pass only to a model that fits with them itself
+    % (MissingX="em", or a Pipeline starting with an imputer); otherwise the
+    % usual finite-matrix check reports them.
+    if isnumeric(X) && any(isnan(X), 'all') && acceptsMissingPredictors(template)
+        X = patworks.preprocessing.internal.missingMatrix(X);
+    else
+        X = patworks.internal.matrix(X);
+    end
+end
+
+function tf = acceptsMissingPredictors(template)
+    model = template;
+    if isa(template, 'function_handle')
+        model = template();
+    end
+    tf = isa(model, 'patworks.Transformer') && isscalar(model) && model.acceptsMissingX();
 end

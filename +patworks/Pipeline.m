@@ -32,6 +32,11 @@ classdef Pipeline < patworks.Transformer
     %       NumFeaturesIn  - number of input variables
     %       NumFeaturesOut - number of variables after the last step (0 if unknown)
     %
+    %   Missing values (NaN) pass through fit, predict and crossValidate
+    %   only when the first step accepts them: a FittedImputer, or a PCA,
+    %   PLS or PLSDA fitted with MissingX="em" (docs/MODELS.md, Missing
+    %   values). Other steps reject NaN.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
@@ -83,7 +88,11 @@ classdef Pipeline < patworks.Transformer
             end
             y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadata, source] = patworks.internal.unwrapData(X, y, options.Metadata);
-            Y = patworks.internal.matrix(X);
+            if obj.acceptsMissingX()
+                Y = patworks.preprocessing.internal.missingMatrix(X);
+            else
+                Y = patworks.internal.matrix(X);
+            end
             obj.IsFitted = false;
             obj.NumFeaturesIn = size(Y, 2);
             for k = 1:numel(obj.Steps)
@@ -365,7 +374,34 @@ classdef Pipeline < patworks.Transformer
         end
     end
 
+    methods (Hidden)
+        function tf = acceptsMissingX(obj)
+            %acceptsMissingX - True when the first step fits on data with NaN
+            %   (FittedImputer, or PCA/PLS/PLSDA with MissingX="em"). Later
+            %   steps see what the first one returns.
+            first = obj.Steps{1};
+            tf = isa(first, 'patworks.Transformer') && first.acceptsMissingX();
+        end
+    end
+
     methods (Access = protected)
+        function X = validateTransformInput(obj, X)
+            if ~obj.acceptsMissingX()
+                X = validateTransformInput@patworks.Transformer(obj, X);
+                return
+            end
+            X = patworks.preprocessing.internal.missingMatrix(X);
+            if ~obj.IsFitted
+                error('patworks:estimator:NotFitted', ...
+                    'Call fit or fitTransform and retain the returned object.');
+            end
+            if size(X, 2) ~= obj.NumFeaturesIn
+                error('patworks:estimator:FeatureMismatch', ...
+                    'Expected %d variables, received %d.', ...
+                    obj.NumFeaturesIn, size(X, 2));
+            end
+        end
+
         function obj = fitWithContextCore(obj, X, y, metadata)
             for k = 1:numel(obj.Steps) - 1
                 [X, obj.Steps{k}] = obj.Steps{k}.fitTransform(X, y, Metadata=metadata);

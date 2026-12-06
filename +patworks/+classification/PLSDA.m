@@ -17,6 +17,12 @@ classdef PLSDA < patworks.regression.PLS
     %                       every variable, as in PLS
     %       Algorithm     - 1 (default) or 2, as in PLS
     %       DType         - "double" (default) or "single"
+    %       MissingX      - calibration spectra with missing values (NaN):
+    %                       "error" (default) or "em" (iterative imputation
+    %                       with the PLS X model, as in PLS)
+    %       MaxIterations - imputation iterations of MissingX="em" (500)
+    %       Tolerance     - relative change of the imputed values that
+    %                       stops MissingX="em" (1e-8)
     %       Copy          - kept for compatibility; no effect (true)
     %
     %   Properties (after fit):
@@ -36,8 +42,11 @@ classdef PLSDA < patworks.regression.PLS
     %   Methods take SpectralData or a matrix; Metadata=M is passed through.
     %   transform, predict, predictProba, decisionFunction and diagnostics
     %   take MissingX="error" (default), "tsr" or "pmp" for new samples with
-    %   missing variables (NaN), as in PLS; "tsr" needs a model fitted with
-    %   StoreCovariance=true, which PLSDA does not expose, so use "pmp".
+    %   missing variables (NaN), as in PLS; "tsr" needs the calibration
+    %   covariance, which PLSDA stores only when fitted with MissingX="em"
+    %   (otherwise use "pmp"). A model fitted with MissingX="em" (gaps in the
+    %   calibration spectra imputed as in PLS; class centroids from the
+    %   scores of the completed data) defaults to "tsr" for input with NaN.
     %
     %   Notes:
     %       With SpectralData D and no LABELS, fit and score take the labels
@@ -73,10 +82,15 @@ classdef PLSDA < patworks.regression.PLS
                 options.Algorithm (1,1) {mustBeNumeric,mustBeReal,mustBeMember(options.Algorithm,[1 2])} = 1
                 options.Copy (1,1) {mustBeA(options.Copy,'logical')}   % deprecated: no effect
                 options.DType {mustBeTextScalar,mustBeMember(options.DType,["double","single"])} = "double"
+                options.MissingX {mustBeTextScalar,mustBeMember(options.MissingX,["error","em"])} = "error"
+                options.MaxIterations (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 500
+                options.Tolerance (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 1e-8
             end
             obj@patworks.regression.PLS( ...
                 NumComponents=options.NumComponents, Scale=options.Scale, ...
-                Algorithm=options.Algorithm, DType=options.DType);
+                Algorithm=options.Algorithm, DType=options.DType, ...
+                MissingX=options.MissingX, MaxIterations=options.MaxIterations, ...
+                Tolerance=options.Tolerance);
             if isfield(options, 'Copy')
                 patworks.internal.deprecationWarning("patworks.classification.PLSDA", "Copy", "no option (it has no effect)");
             end
@@ -90,14 +104,15 @@ classdef PLSDA < patworks.regression.PLS
                 y = [] %#ok<INUSA>
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.MissingX {mustBeTextScalar, ...
-                    mustBeMember(options.MissingX,["error","tsr","pmp"])} = "error"
+                    mustBeMember(options.MissingX,["error","tsr","pmp"])}
             end
             [X, ~, metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
-            if string(options.MissingX) == "error"
+            method = obj.missingMethod(options, X);
+            if method == "error"
                 mustBeFinite(X);
             end
             T = transform@patworks.regression.PLS(obj, X, Metadata=metadata, ...
-                MissingX=options.MissingX);
+                MissingX=method);
         end
 
         function [T, obj] = fitTransform(obj, X, y, options)
@@ -110,7 +125,9 @@ classdef PLSDA < patworks.regression.PLS
             end
             y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
-            mustBeFinite(X);
+            if obj.MissingX ~= "em"
+                mustBeFinite(X);
+            end
             obj = obj.fit(X, y, Metadata=metadata);
             T = obj.transform(X, Metadata=metadata);
         end
@@ -122,13 +139,14 @@ classdef PLSDA < patworks.regression.PLS
                 X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
                 options.MissingX {mustBeTextScalar, ...
-                    mustBeMember(options.MissingX,["error","tsr","pmp"])} = "error"
+                    mustBeMember(options.MissingX,["error","tsr","pmp"])}
             end
             X = patworks.internal.unwrapData(X);
-            if string(options.MissingX) == "error"
+            method = obj.missingMethod(options, X);
+            if method == "error"
                 mustBeFinite(X);
             end
-            scores = obj.transform(X, MissingX=options.MissingX);
+            scores = obj.transform(X, MissingX=method);
             [~, indices] = min(scoreDistances(scores, obj.Centroids), [], 2);
             labels = obj.Classes(indices);
         end
@@ -140,13 +158,14 @@ classdef PLSDA < patworks.regression.PLS
                 X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
                 options.MissingX {mustBeTextScalar, ...
-                    mustBeMember(options.MissingX,["error","tsr","pmp"])} = "error"
+                    mustBeMember(options.MissingX,["error","tsr","pmp"])}
             end
             X = patworks.internal.unwrapData(X);
-            if string(options.MissingX) == "error"
+            method = obj.missingMethod(options, X);
+            if method == "error"
                 mustBeFinite(X);
             end
-            scores = obj.transform(X, MissingX=options.MissingX);
+            scores = obj.transform(X, MissingX=method);
             probabilities = distancesToProba(scoreDistances(scores, obj.Centroids));
         end
 
@@ -188,13 +207,14 @@ classdef PLSDA < patworks.regression.PLS
                 X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
                 options.MissingX {mustBeTextScalar, ...
-                    mustBeMember(options.MissingX,["error","tsr","pmp"])} = "error"
+                    mustBeMember(options.MissingX,["error","tsr","pmp"])}
             end
             X = patworks.internal.unwrapData(X);
-            if string(options.MissingX) == "error"
+            method = obj.missingMethod(options, X);
+            if method == "error"
                 mustBeFinite(X);
             end
-            distances = scoreDistances(obj.transform(X, MissingX=options.MissingX), obj.Centroids);
+            distances = scoreDistances(obj.transform(X, MissingX=method), obj.Centroids);
             scores = distancesToDecision(distances, numel(obj.Classes));
         end
 
@@ -208,7 +228,9 @@ classdef PLSDA < patworks.regression.PLS
             end
             y = patworks.internal.dataResponses(obj, X, y);
             [X, y] = patworks.internal.unwrapData(X, y);
-            mustBeFinite(X);
+            if obj.MissingX ~= "em"
+                mustBeFinite(X);
+            end
             if isempty(y)
                 error('patworks:estimator:MissingResponses', 'Supply responses Y (or a SpectralData with responses).');
             end
@@ -233,11 +255,11 @@ classdef PLSDA < patworks.regression.PLS
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.MissingX {mustBeTextScalar, ...
-                    mustBeMember(options.MissingX,["error","tsr","pmp"])} = "error"
+                    mustBeMember(options.MissingX,["error","tsr","pmp"])}
             end
             X = patworks.internal.unwrapData(X);
             data = diagnostics@patworks.regression.PLS(obj, X, y, Metadata=options.Metadata, ...
-                MissingX=options.MissingX);
+                MissingX=obj.missingMethod(options, X));
         end
 
         function names = getFeatureNamesOut(obj, inputFeatures)

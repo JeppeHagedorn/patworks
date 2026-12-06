@@ -36,7 +36,8 @@ AREA RULE
   unwrapping and spectral-axis checks), ``arguments`` (generic argument
   validators and alias conflicts), ``parallel`` (``NJobs`` and pool
   planning), ``robust`` (shared robust kernels used by RobustPCA and
-  RobustPLS) and ``deprecated`` (deprecation warnings; never renamed).
+  RobustPLS), ``missing`` (fitting and projection with missing X in PCA,
+  PLS, PLSDA and the multiway models) and ``deprecated`` (deprecation warnings; never renamed).
 * Shared helpers in ``+patworks/+internal`` use the area of their concern
   (``FILE_AREA``).
 * A raise site that deliberately repeats another namespace's identifier, so
@@ -57,7 +58,7 @@ PACKAGE = ROOT / "+patworks"
 
 ID_RE = re.compile(r"(?<![\w:])patworks:([A-Za-z]\w*)(?::([A-Za-z]\w*))?(?![\w:])")
 
-CROSS_CUTTING = {"estimator", "data", "arguments", "parallel", "robust", "deprecated"}
+CROSS_CUTTING = {"estimator", "data", "arguments", "parallel", "robust", "missing", "deprecated"}
 
 # Bare two-part identifiers of the shared fit contract.
 CORE_REASONS = {"NotFitted", "FeatureMismatch", "MissingResponses"}

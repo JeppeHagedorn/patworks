@@ -68,7 +68,11 @@ classdef (Abstract) Transformer
             end
             y = patworks.internal.dataResponses(obj, X, y);
             [X, y, metadata] = patworks.internal.unwrapData(X, y, options.Metadata);
-            X = patworks.internal.matrix(X);
+            if obj.acceptsMissingX()
+                X = patworks.preprocessing.internal.missingMatrix(X);
+            else
+                X = patworks.internal.matrix(X);
+            end
             obj.IsFitted = false;
             obj.NumFeaturesIn = size(X, 2);
             obj.NumFeaturesOut = size(X, 2);
@@ -127,10 +131,12 @@ classdef (Abstract) Transformer
                 y = []
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
             end
-            if isnumeric(X)
-                mustBeFinite(X);
-            else
-                mustBeFinite(X.X);
+            if ~obj.acceptsMissingX()
+                if isnumeric(X)
+                    mustBeFinite(X);
+                else
+                    mustBeFinite(X.X);
+                end
             end
             obj = obj.fit(X,y,Metadata=options.Metadata);
             Y = obj.transform(X,Metadata=options.Metadata);
@@ -181,6 +187,15 @@ classdef (Abstract) Transformer
     end
 
     methods (Hidden)
+        function tf = acceptsMissingX(~)
+            %acceptsMissingX - True when fit accepts NaN (missing) predictors
+            %   Steps that fit on data with missing values (FittedImputer,
+            %   PCA and PLS with MissingX="em", a Pipeline whose first step
+            %   accepts them) return true; fit and crossValidate then let
+            %   NaN through instead of rejecting it.
+            tf = false;
+        end
+
         function [Y,details] = normalizeRows(~,~) %#ok<STOUT>
             %normalizeRows - Optional row-normalization reporting hook
             error('patworks:preprocessing:NormalizationMethod', ...

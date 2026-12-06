@@ -28,6 +28,9 @@ classdef FittedImputer < patworks.Transformer
     %   variable index 1..p.
     %
     %   Notes:
+    %       As the first step of a Pipeline it lets the Pipeline fit,
+    %       predict and cross-validate data with NaN (crossValidate refits
+    %       it on each training fold).
     %       "interpolate" fills a row from that row only, so it cannot leak
     %       information between samples; it suits spectra with a few missing
     %       or removed channels (spikes, detector gaps). Variables must be in
@@ -140,6 +143,13 @@ classdef FittedImputer < patworks.Transformer
             end
             obj = obj.fit(X, y, Metadata=options.Metadata);
             Y = obj.transform(X, Metadata=options.Metadata);
+        end
+    end
+
+    methods (Hidden)
+        function tf = acceptsMissingX(~)
+            %acceptsMissingX - An imputer always fits on data with NaN
+            tf = true;
         end
     end
 

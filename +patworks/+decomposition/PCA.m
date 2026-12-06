@@ -24,6 +24,12 @@ classdef PCA < patworks.Transformer
     %       StoreCovariance - keep a compact factor of the calibration
     %                         covariance (CovarianceFactor), needed by
     %                         MissingX="tsr" (false)
+    %       MissingX        - calibration data with missing values (NaN):
+    %                         "error" (default; NaN is an error, as before)
+    %                         or "em" (iterative imputation, see below)
+    %       MaxIterations   - imputation iterations of MissingX="em" (500)
+    %       Tolerance       - MissingX="em" stops when the imputed values
+    %                         change by less than this, relative (1e-8)
     %
     %   Properties (after fit):
     %       XScores                - n-by-A calibration scores (never whitened)
@@ -33,8 +39,17 @@ classdef PCA < patworks.Transformer
     %       SingularValues, Mean, NoiseVariance (mean discarded variance),
     %       NumComponentsFitted, SolverFitted
     %       CovarianceFactor       - p-by-r F with F*F' the covariance of the
-    %                                centred calibration X (StoreCovariance=true;
-    %                                r <= min(n-1,p)), else []
+    %                                centred calibration X (StoreCovariance=true
+    %                                or MissingX="em"; r <= min(n-1,p)), else []
+    %       NumIterations, TerminationReason - imputation iterations and why
+    %                                they stopped ("relative-change",
+    %                                "maximum-iterations", or "complete-data"
+    %                                when the calibration X had no NaN)
+    %       NumMissing, MissingFraction - count and share of NaN entries in
+    %                                the calibration X
+    %       MissingIndices, ImputedValues - linear indices of those entries
+    %                                and their imputed values: X(MissingIndices)
+    %                                = ImputedValues gives the completed data
     %
     %   Methods: transform (scores; whitened when Whiten=true),
     %   transformLatent (raw scores), inverseTransform (rebuild spectra from
@@ -43,9 +58,12 @@ classdef PCA < patworks.Transformer
     %   transform takes Metadata=M like other steps.
     %   transform, transformLatent and diagnostics take MissingX=M for new
     %   samples with missing variables (NaN):
-    %       "error" - (default) NaN is an error, as before
+    %       "error" - (default, unless fitted with MissingX="em") NaN is an
+    %                 error, as before
     %       "tsr"   - trimmed score regression (Arteaga & Ferrer 2002;
-    %                 recommended); needs StoreCovariance=true at fit
+    %                 recommended; the default for input with NaN when the
+    %                 model was fitted with MissingX="em"); needs
+    %                 StoreCovariance=true (or MissingX="em") at fit
     %       "pmp"   - projection to the model plane: least-squares fit of the
     %                 observed variables to the loadings (Nelson et al. 1996)
     %   Rows without NaN give exactly the scores of MissingX="error". A row
@@ -55,6 +73,25 @@ classdef PCA < patworks.Transformer
     %   Q is smaller than for a complete row), fills Reconstruction at the
     %   missing variables from the model, leaves Residuals NaN there, and
     %   computes HotellingT2 from the estimated scores.
+    %
+    %   Missing calibration values: with MissingX="em", fit accepts NaN in X
+    %   and imputes it by iterative PCA (EM-PCA; Walczak and Massart 2001):
+    %   gaps start at their column means, then a model with NumComponents
+    %   components is fitted to the completed data (centring re-estimated
+    %   each time) and the gaps are replaced by its reconstruction, until the
+    %   imputed values change by less than Tolerance or MaxIterations is
+    %   reached (warning patworks:missing:NotConverged). The stored model
+    %   (scores, loadings, variances) is the fit to the converged completed
+    %   data. NumComponents must leave fewer than min(n-1,p) components
+    %   (patworks:missing:TooManyComponents); a variable missing in every
+    %   sample (patworks:missing:AllSamplesMissing) or a sample with every
+    %   variable missing (patworks:missing:AllVariablesMissing) is an error.
+    %   Data without NaN give exactly the MissingX="error" model. The
+    %   covariance factor of the completed data is always stored, and
+    %   transform, transformLatent and diagnostics of such a model default
+    %   to MissingX="tsr" for input with NaN; diagnostics of calibration rows
+    %   with gaps therefore re-estimate their scores by TSR and sum Q over
+    %   the observed variables only, as for new samples.
     %
     %   Notes:
     %       PCA centres internally but does not scale; put a StandardScaler
@@ -73,6 +110,10 @@ classdef PCA < patworks.Transformer
     %       X = X(1:5, :);
     %       X(2, 10:40) = NaN;                       % a gap in one spectrum
     %       t = transform(model, X, MissingX="pmp");  % scores of all 5 rows
+    %       Xcal = cal.X;
+    %       Xcal(3:5, 100:120) = NaN;                 % gaps in the calibration
+    %       em = fit(patworks.decomposition.PCA(NumComponents=4, MissingX="em"), Xcal);
+    %       fprintf("%d iterations (%s)\n", em.NumIterations, em.TerminationReason);
     %
     %   See also patworks.decomposition.RobustPCA, patworks.decomposition.SparsePCA,
     %   patworks.regression.PCR, patworks.plot.scores, patworks.plot.scree
@@ -96,6 +137,15 @@ classdef PCA < patworks.Transformer
         PowerIterations = 2
         StoreCovariance = false
         CovarianceFactor = []
+        MissingX = "error"
+        MaxIterations = 500
+        Tolerance = 1e-8
+        NumIterations = 0
+        TerminationReason = "unfitted"
+        NumMissing = 0
+        MissingFraction = 0
+        MissingIndices = zeros(0, 1)
+        ImputedValues = zeros(0, 1)
     end
 
     properties (Dependent, SetAccess = private)
@@ -113,6 +163,9 @@ classdef PCA < patworks.Transformer
                 options.Oversamples (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 10
                 options.PowerIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 2
                 options.StoreCovariance (1,1) {mustBeA(options.StoreCovariance, 'logical')} = false
+                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "em"])} = "error"
+                options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 500
+                options.Tolerance (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1e-8
             end
             options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.PCA", 0);
             count = options.NumComponents;
@@ -138,6 +191,9 @@ classdef PCA < patworks.Transformer
             obj.Oversamples = double(options.Oversamples);
             obj.PowerIterations = double(options.PowerIterations);
             obj.StoreCovariance = options.StoreCovariance;
+            obj.MissingX = string(options.MissingX);
+            obj.MaxIterations = double(options.MaxIterations);
+            obj.Tolerance = double(options.Tolerance);
         end
 
         function Y = transform(obj, X, options)
@@ -146,14 +202,15 @@ classdef PCA < patworks.Transformer
                 obj (1,1) patworks.decomposition.PCA
                 X {patworks.internal.mustBeDataInput}
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
-                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "tsr", "pmp"])} = "error"
+                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "tsr", "pmp"])}
             end
-            if string(options.MissingX) == "error"
+            method = obj.missingMethod(options, X);
+            if method == "error"
                 Y = transform@patworks.Transformer(obj, X, Metadata=options.Metadata);
                 return
             end
             [X, ~, metadata, source] = patworks.internal.unwrapData(X, [], options.Metadata);
-            Y = obj.latentWithMissing(X, string(options.MissingX));
+            Y = obj.latentWithMissing(X, method);
             if obj.Whiten
                 scales = max(sqrt(obj.ExplainedVariance), eps);
                 Y = Y ./ scales.';
@@ -188,18 +245,19 @@ classdef PCA < patworks.Transformer
 
         function scores = transformLatent(obj, X, options)
             %transformLatent - Project raw scores independently of whitening
-            %   Takes MissingX="error" (default), "tsr" or "pmp" as transform.
+            %   Takes MissingX="error", "tsr" or "pmp" as transform.
             arguments
                 obj (1,1) patworks.decomposition.PCA
                 X {mustBeNumeric, mustBeReal, mustBeNonempty}
-                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "tsr", "pmp"])} = "error"
+                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "tsr", "pmp"])}
             end
-            if string(options.MissingX) == "error"
+            method = obj.missingMethod(options, X);
+            if method == "error"
                 mustBeFinite(X);
                 X = obj.validateTransformInput(X);
                 scores = X * obj.Components.' - obj.Mean * obj.Components.';
             else
-                scores = obj.latentWithMissing(X, string(options.MissingX));
+                scores = obj.latentWithMissing(X, method);
             end
         end
 
@@ -212,10 +270,10 @@ classdef PCA < patworks.Transformer
             arguments
                 obj (1,1) patworks.decomposition.PCA
                 X {patworks.internal.mustBeDataInput}
-                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "tsr", "pmp"])} = "error"
+                options.MissingX {mustBeTextScalar, mustBeMember(options.MissingX, ["error", "tsr", "pmp"])}
             end
             X = patworks.internal.unwrapData(X);
-            method = string(options.MissingX);
+            method = obj.missingMethod(options, X);
             if method == "error"
                 X = obj.validateTransformInput(X);
                 scores = X * obj.Components.' - obj.Mean * obj.Components.';
@@ -255,8 +313,86 @@ classdef PCA < patworks.Transformer
         end
     end
 
+    methods (Hidden)
+        function tf = acceptsMissingX(obj)
+            %acceptsMissingX - True when fit imputes NaN (MissingX="em")
+            tf = obj.MissingX == "em";
+        end
+    end
+
     methods (Access = protected)
         function obj = fitCore(obj, X)
+            obj.NumIterations = 0;
+            obj.TerminationReason = "complete-data";
+            obj.NumMissing = 0;
+            obj.MissingFraction = 0;
+            obj.MissingIndices = zeros(0, 1);
+            obj.ImputedValues = zeros(0, 1);
+            if obj.MissingX == "em"
+                gaps = isnan(X);
+                if any(gaps, 'all')
+                    [X, iterations, reason] = obj.imputeCalibration(X);
+                    obj.NumIterations = iterations;
+                    obj.TerminationReason = reason;
+                    obj.NumMissing = nnz(gaps);
+                    obj.MissingFraction = nnz(gaps) / numel(gaps);
+                    obj.MissingIndices = find(gaps);
+                    obj.ImputedValues = X(gaps);
+                end
+            end
+            obj = obj.fitComplete(X);
+        end
+
+        function scores = transformCore(obj, X)
+            scores = X * obj.Components.' - obj.Mean * obj.Components.';
+            if obj.Whiten
+                scales = max(sqrt(obj.ExplainedVariance), eps);
+                scores = scores ./ scales.';
+            end
+        end
+    end
+
+    methods (Access = private)
+        function [filled, iterations, reason] = imputeCalibration(obj, X)
+            % EM-PCA (Walczak and Massart 2001): alternate an A-component fit
+            % of the completed data and replacing the gaps by its
+            % reconstruction, until the imputed values stop changing.
+            [n, p] = size(X);
+            [filled, gaps] = patworks.internal.missingStart(X);
+            work = obj;
+            work.MissingX = "error";
+            work.StoreCovariance = false;
+            previous = filled(gaps);
+            reason = "maximum-iterations";
+            iterations = 0;
+            for iteration = 1:obj.MaxIterations
+                work = work.fitComplete(filled);
+                if iteration == 1 && work.NumComponentsFitted >= min(n - 1, p)
+                    error('patworks:missing:TooManyComponents', ...
+                        ['MissingX="em" needs fewer than min(samples-1, variables) = %d ' ...
+                         'components; with %d the model reproduces the mean-filled ' ...
+                         'data and cannot impute.'], min(n - 1, p), work.NumComponentsFitted);
+                end
+                rebuilt = work.XScores * work.Components + work.Mean;
+                current = rebuilt(gaps);
+                change = norm(current - previous) / max(norm(current), realmin);
+                filled(gaps) = current;
+                previous = current;
+                iterations = iteration;
+                if change <= obj.Tolerance
+                    reason = "relative-change";
+                    break
+                end
+            end
+            if reason == "maximum-iterations"
+                warning('patworks:missing:NotConverged', ...
+                    ['The imputation of the missing calibration values did not ' ...
+                     'converge in %d iterations; raise MaxIterations or Tolerance.'], ...
+                    obj.MaxIterations);
+            end
+        end
+
+        function obj = fitComplete(obj, X)
             [n, p] = size(X);
             if n < 2
                 error('patworks:decomposition:TooFewSamples', ...
@@ -304,7 +440,7 @@ classdef PCA < patworks.Transformer
             obj.ExplainedVarianceRatio = variances(1:count) / totalVariance;
 
             obj.CovarianceFactor = [];
-            if obj.StoreCovariance
+            if obj.StoreCovariance || obj.MissingX == "em"
                 if obj.Solver == "randomized"
                     obj.CovarianceFactor = patworks.internal.covarianceFactor(centered);
                 else
@@ -327,16 +463,25 @@ classdef PCA < patworks.Transformer
             end
         end
 
-        function scores = transformCore(obj, X)
-            scores = X * obj.Components.' - obj.Mean * obj.Components.';
-            if obj.Whiten
-                scales = max(sqrt(obj.ExplainedVariance), eps);
-                scores = scores ./ scales.';
+        function method = missingMethod(obj, options, X)
+            % MissingX of transform, transformLatent and diagnostics: as
+            % given, else "tsr" for input with NaN and a model fitted with
+            % MissingX="em", else "error".
+            if isfield(options, 'MissingX')
+                method = string(options.MissingX);
+                return
+            end
+            method = "error";
+            if obj.MissingX == "em"
+                if isa(X, 'patworks.SpectralData')
+                    X = X.X;
+                end
+                if isnumeric(X) && any(isnan(X), 'all')
+                    method = "tsr";
+                end
             end
         end
-    end
 
-    methods (Access = private)
         function [scores, X] = latentWithMissing(obj, X, method)
             % Raw scores of rows that may contain NaN. Complete rows go
             % through the ordinary projection on a matrix of the same size

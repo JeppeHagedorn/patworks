@@ -72,7 +72,10 @@
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
       {"name": "Oversamples", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
       {"name": "PowerIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
-      {"name": "StoreCovariance", "kind": "namevalue", "type": ["logical", "scalar"]}
+      {"name": "StoreCovariance", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','em'}"]]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
     ]
   },
   "patworks.decomposition.PCA.transform": {
@@ -97,7 +100,44 @@
       {"name": "Algorithm", "kind": "namevalue", "type": [["numeric", "scalar"], ["choices={'ikpls1','ikpls2','simpls','dspls'}"]]},
       {"name": "DType", "kind": "namevalue", "type": [["choices={'double','single'}"]]},
       {"name": "MissingY", "kind": "namevalue", "type": [["choices={'error','omit'}"]]},
-      {"name": "StoreCovariance", "kind": "namevalue", "type": ["logical", "scalar"]}
+      {"name": "StoreCovariance", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','em'}"]]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+    ]
+  },
+  "patworks.classification.PLSDA": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Scale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Algorithm", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "DType", "kind": "namevalue", "type": [["choices={'double','single'}"]]},
+      {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','em'}"]]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+    ]
+  },
+  "patworks.multiway.PARAFAC": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "SampleMode", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Center", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Initialization", "kind": "namevalue", "type": [["choices={'svd','random'}"]]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','em'}"]]}
+    ]
+  },
+  "patworks.multiway.Tucker": {
+    "inputs": [
+      {"name": "Ranks", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "SampleMode", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Center", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Algorithm", "kind": "namevalue", "type": [["choices={'hosvd','hooi'}"]]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "MissingX", "kind": "namevalue", "type": [["choices={'error','em'}"]]}
     ]
   },
   "patworks.regression.PLS.predict": {

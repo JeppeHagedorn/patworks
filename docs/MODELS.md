@@ -468,7 +468,10 @@ configures `templateTree`. `demoMatlabModels` compares SVM and bagged trees.
 
 ## Missing values
 
-Models and pipelines need finite data. Impute inside the training folds:
+Most models and pipelines need finite data. `PCA`, `PLS`, `PLSDA`,
+`PARAFAC` and `Tucker` can instead be fitted on data with gaps
+(`MissingX="em"`, [below](#gaps-in-the-calibration-data-em-imputation)).
+Otherwise impute inside the training folds:
 
 ```matlab
 imputer = patworks.preprocessing.FittedImputer(Strategy="mean");
@@ -489,7 +492,9 @@ value at the ends) and learns nothing from other samples; see
 | Same, without the stored covariance | projection to the model plane | `predict(model, X, MissingX="pmp")` |
 | A few dead channels in spectra, before any model | interpolation along the axis | `FittedImputer(Strategy="interpolate")` |
 | Calibration samples without a reference value | drop them from the PLS fit | `PLS(MissingY="omit")` |
-| Gaps in calibration X | impute inside the folds | `imputedCrossValidate` |
+| Gaps in calibration X, PCA/PLS/PLS-DA model | iterative (EM) imputation with the model itself | `PLS(MissingX="em")`, `PCA(MissingX="em")` |
+| Gaps in a three-way array | imputation inside the ALS iterations | `PARAFAC(MissingX="em")`, `Tucker(MissingX="em")` |
+| Gaps in calibration X, any model | impute inside the folds | `imputedCrossValidate`, or a `Pipeline` starting with `FittedImputer` |
 
 ### Missing variables in new samples (PCA, PLS, PLS-DA)
 
@@ -549,8 +554,9 @@ estimated scores. `Reconstruction` fills the missing variables from the
 model (a model-based imputation); `PCA.diagnostics` leaves `Residuals`
 `NaN` there.
 
-`MissingX` is an option of the model methods; a `Pipeline` still needs
-finite data (put a `FittedImputer` first).
+`MissingX` is an option of the model methods. A `Pipeline` passes `NaN`
+only when its first step accepts it: a `FittedImputer`, or a model fitted
+with `MissingX="em"` (whose methods then default to `"tsr"`, see below).
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -561,6 +567,105 @@ X(1:3, 100:140) = NaN;                 % a detector gap in three spectra
 yTsr = predict(model, X, MissingX="tsr");
 yPmp = predict(model, X, MissingX="pmp");
 ```
+
+### Gaps in the calibration data (EM imputation)
+
+`PCA`, `PLS` and `PLSDA` take the constructor option `MissingX="error"`
+(default, unchanged: `NaN` in the calibration X raises
+`MATLAB:validators:mustBeFinite`) or `"em"`. Like `MissingY`, it is a
+property of the model, so it travels with the template into
+`crossValidate` and `Pipeline`. The constructor option `MissingX` (how to
+*fit*: `"error"` or `"em"`) is distinct from the method option `MissingX`
+(how to *project* a new row: `"error"`, `"tsr"`, `"pmp"`).
+
+With `MissingX="em"` the gaps are imputed by the model itself (iterative
+or EM imputation; Walczak & Massart 2001; background: Grung & Manne 1998,
+Nelson et al. 1996):
+
+1. each gap starts at the mean of its column (observed values only);
+2. a model with `NumComponents` components is fitted to the completed data,
+   re-estimating the centring (and scaling, `PLS(Scale=true)`) every time;
+3. the gaps are replaced by the model's reconstruction of X: `T·P' + mean`
+   for PCA, the PLS X model `T·P'` (unscaled, plus the mean) for PLS;
+4. steps 2–3 repeat until the imputed values change by less than
+   `Tolerance` (default `1e-8`, relative: `‖x_k − x_(k−1)‖ / ‖x_k‖`) or
+   `MaxIterations` (default `500`) is reached, which warns
+   `patworks:missing:NotConverged`.
+
+The stored model (scores, loadings, coefficients, explained variance) is the
+fit to the converged completed data. For data of exact rank A the
+iteration recovers the missing entries; with noise the imputed values are
+the model's best rank-A estimate, and the number of components matters
+(choose it by cross-validation, as below). PLS imputes with the X
+reconstruction of the PLS model, so its imputation also depends on Y; the
+responses must be complete, or dropped first with `MissingY="omit"`.
+
+| Stored after fit | Meaning |
+| --- | --- |
+| `NumIterations`, `TerminationReason` | imputation iterations and why they stopped: `"relative-change"`, `"maximum-iterations"`, or `"complete-data"` (no `NaN`; also for `MissingX="error"`) |
+| `NumMissing`, `MissingFraction` | count and share of `NaN` entries in the calibration X |
+| `MissingIndices`, `ImputedValues` | linear indices of those entries (in the X given to `fit`) and their imputed values, so `X(m.MissingIndices) = m.ImputedValues` rebuilds the completed calibration data |
+| `CovarianceFactor` | factor of the covariance of the completed calibration X, always kept with `MissingX="em"` |
+
+Only the imputed entries are kept, not the completed n-by-p matrix (it
+costs one value per gap instead of a copy of the data).
+
+**Rules.** Data without `NaN` give exactly (bit for bit) the
+`MissingX="error"` model, apart from the stored `CovarianceFactor`. A
+variable missing in every sample raises `patworks:missing:AllSamplesMissing`
+and a sample with every variable missing
+`patworks:missing:AllVariablesMissing`; remove them first. With
+`min(n−1, p)` or more components (PCA's default `NumComponents=[]`, all
+components) the model reproduces the mean-filled data and cannot impute:
+`patworks:missing:TooManyComponents`.
+
+**Prediction and diagnostics.** A model fitted with `MissingX="em"` keeps
+the covariance factor of the completed data, and its `predict`,
+`transform`, `diagnostics`, ... default to `MissingX="tsr"` for input that
+contains `NaN` (input without `NaN` takes the ordinary path). So gapped
+test rows are projected by trimmed score regression without further
+options; pass `MissingX="pmp"` or `"error"` to override. In particular,
+`diagnostics` of the calibration data re-estimates the scores of the rows
+with gaps by TSR (close to, but not the same as, their `XScores` from the
+completed data) and sums `QResiduals` over their observed variables only,
+as for new samples; Hotelling T² uses those scores. Rows without gaps get
+the ordinary Q and T² of the completed-data model.
+
+```matlab
+d = patworks.datasets.load("beer"); cal = d.role("calibration");
+X = cal.X;
+X(2:6, 200:230) = NaN;                       % gaps in five calibration spectra
+model = fit(patworks.regression.PLS(NumComponents=4, MissingX="em"), X, cal.Y);
+fprintf("%d iterations (%s), %.1f%% missing\n", model.NumIterations, ...
+    model.TerminationReason, 100 * model.MissingFraction);
+yhat = predict(model, X);                    % gapped rows by TSR
+```
+
+`PLSDA(MissingX="em")` fits the indicator PLS model in the same way; the
+class centroids are the mean scores of the completed data.
+
+**Cross-validation.** `crossValidate` accepts `NaN` in X when the template
+fits with missing values: `PLS`/`PLSDA` with `MissingX="em"`, or a
+`Pipeline` whose first step is such a model (or a `FittedImputer`). Each
+training fold runs its own imputation; the held-out rows are never used
+for it and are predicted by TSR from the fold's model. See
+[`VALIDATION.md`](VALIDATION.md#missing-predictor-values).
+
+**Multiway arrays.** `PARAFAC(MissingX="em")` and `Tucker(MissingX="em")`
+impute inside the alternating least squares (Tomasi & Bro 2005, single
+imputation): every iteration fits the completed array (one ALS sweep for
+PARAFAC; an HOSVD, or one HOOI sweep with `Algorithm="hooi"`, for Tucker)
+and replaces the missing cells by the model. Cells start at the mean of
+their variable over the samples; a variable missing in every sample (for
+example a scatter region cut out of every EEM) starts at the mean of all
+observed cells and is still estimated, because the multilinear model ties it
+to the other cells. `ObjectiveHistory` and the convergence test use the
+observed cells only; `MaxIterations` and `Tolerance` are the usual options
+(imputation converges more slowly than complete-data ALS, so raise
+`MaxIterations`). The models store the same `NumMissing`,
+`MissingFraction`, `MissingIndices` and `ImputedValues`; `transform` of new
+samples still needs complete data. `NPLS` and `MultiwayPCA` do not fit
+with missing values.
 
 ### Samples without a reference value (missing responses)
 
@@ -828,6 +933,12 @@ this is a convention, not a unique causal attribution. See
 - Arteaga, F. and Ferrer, A. (2002). Dealing with missing data in MSPC:
   several methods, different interpretations, some examples. *Journal of
   Chemometrics*, 16, 408–418. [doi:10.1002/cem.750](https://doi.org/10.1002/cem.750)
+- Grung, B. and Manne, R. (1998). Missing values in principal component
+  analysis. *Chemometrics and Intelligent Laboratory Systems*, 42, 125–139.
+- Walczak, B. and Massart, D. L. (2001). Dealing with missing data: Part I.
+  *Chemometrics and Intelligent Laboratory Systems*, 58, 15–27.
+- Tomasi, G. and Bro, R. (2005). PARAFAC and missing values. *Chemometrics
+  and Intelligent Laboratory Systems*, 75, 163–180.
 - Platt, J. (1998). Sequential minimal optimization: a fast algorithm for
   training support vector machines. Microsoft Research Technical Report
   MSR-TR-98-14. [PDF](https://www.microsoft.com/en-us/research/wp-content/uploads/1998/04/sequential-minimal-optimization.pdf)
