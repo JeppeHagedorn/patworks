@@ -49,7 +49,7 @@ function result = demoPlotGallery(options)
     % @demo 3
     recipe = @(~) patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.MeanCenter()});
     search = patworks.modelSelection.plsPathSearch(recipe, struct('Name', "SNV + MC"), 1:8, ...
-        cal.X, cal.Y, Splits=splits, Aggregation="pooled", ModelOptions=struct('Scale', false));
+        cal, Splits=splits, Aggregation="pooled", ModelOptions=struct('Scale', false));
     plots{end+1} = patworks.plot.cvCurve(search, cal, Visible=show);
     prep = recipe([]);
     model = fit(patworks.Pipeline([prep.Steps, ...
@@ -86,8 +86,8 @@ function result = demoPlotGallery(options)
     demoSupport.reviewStep(options.PauseBetweenSteps,6,"Select wavelength regions", ...
         "Interval PLS on 40-channel windows, cross-validated on the same folds, shown on the mean spectrum.");
     % @demo 6
-    intervals = patworks.modelSelection.intervalPLSSearch(cal.X, cal.Y, Width=40, Components=1:6, ...
-        Splits=splits, Aggregation="pooled", Metadata=cal.metadata());
+    intervals = patworks.modelSelection.intervalPLSSearch(cal, Width=40, Components=1:6, ...
+        Splits=splits, Aggregation="pooled");
     plots{end+1} = patworks.plot.regions(intervals, cal, Visible=show);
     % @end
     demoSupport.observe(options.PauseBetweenSteps,plots{end}.Figure);

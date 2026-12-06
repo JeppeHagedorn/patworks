@@ -45,8 +45,8 @@ function result = demoPipelineAnatomy(options)
         {[], patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1), ...
             patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=2)}, ...
         {[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()}};
-    screen = patworks.modelSelection.screenPLS(stages, 1:5, data.X, data.Y, Splits=splits, ...
-        Metadata=data.metadata(), NJobs=1);
+    screen = patworks.modelSelection.screenPLS(stages, 1:5, data, Splits=splits, ...
+        NJobs=1);
     searchPlot = patworks.plot.searchPath(screen, Units="% w/w", Visible=options.Visible);
     % @end
     demoSupport.observe(options.PauseBetweenSteps,searchPlot.Figure);
@@ -56,8 +56,8 @@ function result = demoPipelineAnatomy(options)
         "A component-path search whose recipes are pipelines returns Pipeline({recipe, PLS}). The diagram draws the recipe's steps inline under a faint bracket named after it, so the model reads the same as a flat pipeline.");
     % @demo 3
     recipes = struct('Name', {"SNV + MC", "SG d1 + SNV + MC"});
-    nested = patworks.modelSelection.plsPathSearch(@recipeSteps, recipes, 1:5, data.X, data.Y, ...
-        Splits=splits, Metadata=data.metadata(), NJobs=1);
+    nested = patworks.modelSelection.plsPathSearch(@recipeSteps, recipes, 1:5, data, ...
+        Splits=splits, NJobs=1);
     bracket = patworks.plot.pipeline(nested.BestEstimator, data, Visible=options.Visible);
     % @end
     demoSupport.observe(options.PauseBetweenSteps,bracket.Figure);

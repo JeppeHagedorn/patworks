@@ -51,7 +51,7 @@ Cross-validate the whole pipeline. Preprocessing is refit inside every training 
 
 ```matlab
 splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=42);
-cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, ...
+cv = patworks.modelSelection.crossValidate(template, cal, ...
     Splits=splits, Scoring="rmse");
 yhatCV = cv.OutOfFoldPredictions;          % out-of-fold predictions
 ```

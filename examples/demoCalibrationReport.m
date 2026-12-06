@@ -31,8 +31,8 @@ function result = demoCalibrationReport(options)
         patworks.preprocessing.MeanCenter(), patworks.regression.PLS(NumComponents=3)});
     model = fit(template, cal);
     splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
-    cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, ...
-        Metadata=cal.metadata(), NJobs=1);
+    cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits, ...
+        NJobs=1);
     fitPlot = patworks.plot.predicted(model, cal, cal, Predictions={[], cv.OutOfFoldPredictions}, ...
         Names=["calibration", "cross-validation"], Visible=options.Visible);
     % @end
