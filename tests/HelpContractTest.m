@@ -4,10 +4,11 @@ classdef HelpContractTest < matlab.unittest.TestCase
     %   (H1 line, Example, See also, every option named) and every Example
     %   block in them must run headless. Other namespaces are reported in
     %   artifacts/help-contract.txt without failing. Add a namespace to the
-    %   gate when its help has been rewritten (docs/design/HELP_PLAN.md).
+    %   gate when its help has been rewritten (docs/design/HELP_PLAN.md);
+    %   "patworks" gates the root files (SpectralData, Pipeline, ...).
 
     properties (Constant)
-        GatedNamespaces = "plot"
+        GatedNamespaces = ["patworks" "plot" "datasets" "preprocessing"]
     end
 
     properties (TestParameter)
@@ -70,7 +71,13 @@ classdef HelpContractTest < matlab.unittest.TestCase
             root = fileparts(fileparts(mfilename('fullpath')));
             paths = strings(0, 1);
             for ns = HelpContractTest.GatedNamespaces
-                listing = dir(fullfile(root, '+patworks', "+" + ns, '*.m'));
+                if ns == "patworks"
+                    % Root classes and functions (helpContract's "patworks" namespace).
+                    listing = dir(fullfile(root, '+patworks', '*.m'));
+                    listing = listing(~strcmp({listing.name}, 'Contents.m'));
+                else
+                    listing = dir(fullfile(root, '+patworks', "+" + ns, '*.m'));
+                end
                 paths = [paths; string(fullfile({listing.folder}, {listing.name})).']; %#ok<AGROW>
             end
             names = matlab.lang.makeValidName(erase(paths, [root filesep]));

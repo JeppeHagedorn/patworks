@@ -5,11 +5,11 @@
 % analytical method performance, and interactive R2026b diagnostics.
 %
 % Core Workflow & Composition
-%   patworks.setup                  - Add the PATworks package root to the MATLAB path
-%   patworks.GettingStarted         - Run the introductory native model selection workflow
-%   patworks.Transformer            - Base value class for fitted spectral transformers
-%   patworks.Pipeline               - Sequential preprocessing and estimator pipeline
-%   patworks.SpectralData           - Spectra with axis, responses and sample metadata
+%   patworks.setup                  - Add PATworks to the MATLAB path for this session
+%   patworks.GettingStarted         - Run the introductory preprocessing and PLS selection walkthrough
+%   patworks.Transformer            - Base class for preprocessing steps: fit once, then transform
+%   patworks.Pipeline               - Chain preprocessing steps and an optional final model
+%   patworks.SpectralData           - Spectra with their axis, responses and sample metadata
 %   patworks.plot                   - One-call plots with a standard look and output (spectra, scores, predicted, ...)
 %   patworks.compose                - ColumnTransformer, FeatureUnion, and MatlabEstimator
 %
@@ -39,5 +39,5 @@
 %   patworks.monitoring             - BatchMonitor, ResidualControlChart, kernelTwoSampleTest, and replayReferenceRun
 %   patworks.doe                    - Factorial/response-surface/D-optimal design, fitResponseSurface, designSpaceMC QbD compliance, desirability, and asca
 %   patworks.io                     - Native OPUS, Galactic SPC, and MRSpectra readers, importSpectra, and FeatureSchema
-%   patworks.datasets               - load (SpectralData) and loadStudy (struct): bundled beer, corn, tablets, barley, straw, glucose, Dorrit, Iris, granules, coffee, and fermentation datasets
+%   patworks.datasets               - Load a bundled study as SpectralData (load) or plain arrays (loadStudy): beer, corn, tablets, barley, straw, glucose, dorrit, iris; coffee, fermentation and local granule loaders
 %   patworks.utils                  - Deterministic catalog discovery (allEstimators, allDisplays, allFunctions)
