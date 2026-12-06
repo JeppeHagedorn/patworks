@@ -27,7 +27,8 @@ function result=instrumentRead(files,maxBytes,parser,format)
         if index>1
             if ~isequal(part.Metadata.XAxis,parts{1}.Metadata.XAxis) || ...
                     part.Metadata.AxisUnit~=parts{1}.Metadata.AxisUnit
-                error('patworks:io:AxisMismatch','All stacked spectra must have identical coordinates and axis units.');
+                error('patworks:io:AxisMismatch', ...
+                    'All stacked spectra must have identical coordinates and axis units. Read the files separately and resample them onto a common axis (patworks.adaptation.XAxisInterpolator).');
             end
             if isfield(part,'BlockKey') && part.BlockKey~=parts{1}.BlockKey
                 error('patworks:io:BlockMismatch','Automatic OPUS selection resolved different named blocks across files; select Block explicitly.');
