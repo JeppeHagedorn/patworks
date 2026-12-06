@@ -68,11 +68,11 @@ for none); do not include the PLS model. Each recipe is fitted once per
 training fold and one PLS fit with the largest feasible LV count supplies
 all smaller counts, so the search is fast. Nothing fitted is shared between
 folds. `ModelOptions` passes PLS settings (`Scale`, `Algorithm`, `DType`).
-The search PLS centers but does **not** autoscale (`Scale=false`, as in
-`screenPLS` and `bootstrapPLS`), unlike `PLS()` built directly, which
-defaults to `Scale=true`; pass `ModelOptions=struct('Scale', true)` or put a
-`StandardScaler` in the recipe to autoscale. The same holds for
-`intervalPLSSearch` and `multiIntervalPLSSearch`. A separate `MeanCenter` is
+The search PLS centers but does **not** autoscale (`Scale=false`, the `PLS`
+default, as in `screenPLS` and `bootstrapPLS`); pass
+`ModelOptions=struct('Scale', true)` or put a `StandardScaler` in the recipe
+to autoscale. The same holds for `intervalPLSSearch`,
+`multiIntervalPLSSearch` and (with `PLSDA`) `plsdaPathSearch`. A separate `MeanCenter` is
 optional. Scores are pooled over all held-out predictions (the classical
 RMSECV) unless you pass `Aggregation="mean-fold"`.
 
@@ -346,10 +346,10 @@ nor prediction accuracy.
   default; `Aggregation="mean-fold"` ranks by the mean of the fold scores
   (the earlier default). See
   [VALIDATION.md](VALIDATION.md#report-rmsec-rmsecv-and-rmsep).
-- **Defaults that changed.** Path and interval searches build PLS with
-  `Scale=false` (earlier: `Scale=true`; pass `ModelOptions=struct('Scale',
-  true)` for the old models) and pool the CV predictions (earlier:
-  `Aggregation="mean-fold"`). `gridSearch` and `randomSearch` default to
+- **Defaults that changed.** Path and interval searches build PLS and
+  PLS-DA with `Scale=false`, following the model defaults (earlier:
+  `Scale=true`; pass `ModelOptions=struct('Scale', true)` for the old
+  models), and pool the CV predictions (earlier: `Aggregation="mean-fold"`). `gridSearch` and `randomSearch` default to
   `Scoring="auto"` (RMSE or accuracy); they used `"rmse"` for every model.
 - **Timing fields.** `Seconds` in path searches is the group time divided
   across component counts (`SharedGroupSeconds` holds the total); it is not

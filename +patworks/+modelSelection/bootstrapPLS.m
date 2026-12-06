@@ -56,7 +56,7 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %       NumValid, NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time
     %
     %   Notes:
-    %       A numeric TEMPLATE gives an unscaled PLS (Scale=false), unlike
+    %       A numeric TEMPLATE gives an unscaled PLS (Scale=false), as
     %       PLS()'s default. Resample whole specimens or batches (Groups) when
     %       rows are replicates. Pointwise intervals are not simultaneous: across
     %       hundreds of variables some exclude zero by chance; use the

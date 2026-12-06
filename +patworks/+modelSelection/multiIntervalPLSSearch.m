@@ -42,9 +42,9 @@ function result = multiIntervalPLSSearch(X, y, options)
     %       Direction         - "auto" (default), "minimize" or "maximize"
     %       Aggregation       - "pooled" (default: one score over all held-out
     %                           predictions) or "mean-fold" (mean of fold scores)
-    %       ModelOptions      - struct of PLS options (not NumComponents); Scale
-    %                           defaults to false here (struct('Scale', true)
-    %                           autoscales, as PLS() on its own does)
+    %       ModelOptions      - struct of PLS options (not NumComponents), e.g.
+    %                           struct('Scale', true) to autoscale (default:
+    %                           the PLS defaults, Scale=false)
     %       Refit             - refit the chosen model on all rows (default true)
     %       ErrorAction       - "record" (default) or "error"
     %       Groups            - group per row; error if a fold splits a group
@@ -123,7 +123,6 @@ function result = multiIntervalPLSSearch(X, y, options)
 
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
     X = patworks.internal.matrix(X);
-    options.ModelOptions = patworks.modelSelection.internal.searchModelOptions(options.ModelOptions);
     [n, p] = size(X);
     options.ImprovementTolerance = double(options.ImprovementTolerance);
 

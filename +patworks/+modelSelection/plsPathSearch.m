@@ -33,9 +33,9 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %       Aggregation      - "pooled" (default: one score over all held-out
     %                        predictions, the classical RMSECV) or "mean-fold"
     %                        (mean of the fold scores)
-    %       ModelOptions     - struct of PLS options (not NumComponents); Scale
-    %                        defaults to false here, struct('Scale', true)
-    %                        autoscales
+    %       ModelOptions     - struct of PLS options (not NumComponents), e.g.
+    %                        struct('Scale', true) to autoscale (default: the
+    %                        PLS defaults, Scale=false)
     %       Refit            - refit the chosen model on all rows (default true)
     %       ErrorAction      - "record" (default: failed rows are marked and
     %                        skipped) or "error"
@@ -60,10 +60,9 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     %       BestIndex, BestParameters, Direction, Work, Execution
     %
     %   Notes:
-    %       The search PLS does not scale the variables (Scale=false, as in
-    %       screenPLS and bootstrapPLS), while PLS() on its own autoscales
-    %       (Scale=true); put scaling in FACTORY or pass ModelOptions=
-    %       struct('Scale', true). screenPLS's RMSECVTolerance
+    %       The search PLS centres but does not scale the variables (Scale=false,
+    %       as PLS(), screenPLS and bootstrapPLS); put scaling in FACTORY or
+    %       pass ModelOptions=struct('Scale', true). screenPLS's RMSECVTolerance
     %       is a fraction of the best RMSECV, while ScoreTolerance here is an
     %       absolute difference. LV counts larger than a training fold allows
     %       are recorded as failed. BestScore is optimistic; use nestedValidate
@@ -104,7 +103,6 @@ function result = plsPathSearch(prefixFactory, candidates, components, X, y, opt
     end
     X = patworks.internal.matrix(X);
     y = patworks.regression.internal.responseMatrix(y, size(X, 1));
-    options.ModelOptions = patworks.modelSelection.internal.searchModelOptions(options.ModelOptions);
     result = patworks.modelSelection.internal.componentPathSearch( ...
         prefixFactory, candidates, components, X, y, options, ...
         @patworks.regression.PLS, "plsPathSearch");
