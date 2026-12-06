@@ -28,7 +28,10 @@ def append_cases(add, x_train, x_test, grid):
                       SpectralSpaceTransform):
         matlab_class = f"patworks.adaptation.{estimator.__name__}"
         add(f"adaptation_{estimator.__name__}_identity", estimator, matlab_class)
-        add(f"adaptation_{estimator.__name__}_default", estimator, matlab_class, **paired)
+        # PATworks PDS defaults to Scale=false; the upstream default autoscales.
+        upstream = {"Scale": True} if estimator is PiecewiseDirectStandardization else None
+        add(f"adaptation_{estimator.__name__}_default", estimator, matlab_class,
+            None, upstream, **paired)
     pds_class = "patworks.adaptation.PiecewiseDirectStandardization"
     for storage in ("dense", "band"):
         for scale in (True, False):
@@ -41,12 +44,12 @@ def append_cases(add, x_train, x_test, grid):
             )
     add(
         "adaptation_pds_band_oversized_window", PiecewiseDirectStandardization,
-        pds_class, {"storage": "band"}, {"Storage": "band"}, **paired,
+        pds_class, {"storage": "band"}, {"Storage": "band", "Scale": True}, **paired,
     )
     add(
         "adaptation_pds_one_component", PiecewiseDirectStandardization,
         pds_class, {"window_length": 1, "n_components": 1},
-        {"WindowLength": 1, "NumComponents": 1}, **paired,
+        {"WindowLength": 1, "NumComponents": 1, "Scale": True}, **paired,
     )
     sst_class = "patworks.adaptation.SpectralSpaceTransform"
     for with_mean, with_std in ((True, True), (False, False), (False, True)):

@@ -60873,7 +60873,9 @@
     {
       "name": "adaptation_PiecewiseDirectStandardization_default",
       "matlabClass": "patworks.adaptation.PiecewiseDirectStandardization",
-      "options": {},
+      "options": {
+        "Scale": true
+      },
       "pythonClass": "chemotools.adaptation._piecewise_direct_standardization.PiecewiseDirectStandardization",
       "pythonOptions": {},
       "Xtrain": [
@@ -63383,7 +63385,8 @@
       "name": "adaptation_pds_band_oversized_window",
       "matlabClass": "patworks.adaptation.PiecewiseDirectStandardization",
       "options": {
-        "Storage": "band"
+        "Storage": "band",
+        "Scale": true
       },
       "pythonClass": "chemotools.adaptation._piecewise_direct_standardization.PiecewiseDirectStandardization",
       "pythonOptions": {
@@ -63752,7 +63755,8 @@
       "matlabClass": "patworks.adaptation.PiecewiseDirectStandardization",
       "options": {
         "WindowLength": 1,
-        "NumComponents": 1
+        "NumComponents": 1,
+        "Scale": true
       },
       "pythonClass": "chemotools.adaptation._piecewise_direct_standardization.PiecewiseDirectStandardization",
       "pythonOptions": {
