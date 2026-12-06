@@ -1,10 +1,47 @@
 classdef HuberPLS < patworks.Transformer
-    %HuberPLS - Fit single-response PLS with Huber residual weights
-    %   MODEL = patworks.regression.HuberPLS(NumComponents=A,Scale=true,TuningConstant=K)
-    %   fits iteratively reweighted PLS1 using Huber residual weights
-    %   (default K = 1.345; K = Inf fits once with equal weights).
+    %HuberPLS - PLS for one response that down-weights samples with large residuals
+    %   OBJ = patworks.regression.HuberPLS(NumComponents=A) creates an
+    %   unfitted model; FITTED = fit(OBJ,X,y) (or fit(OBJ,D)) fits PLS
+    %   repeatedly, each time giving samples with large response residuals a
+    %   smaller weight (Huber weights), until the weights settle. Use it when
+    %   a few reference values may be wrong but the spectra are fine; use
+    %   RobustPLS when whole samples (spectra too) may be outliers, and PLS
+    %   when the calibration set is clean.
     %
-    %   See also patworks.regression.PLS, patworks.regression.RobustPLS
+    %   Options:
+    %       NumComponents  - number of LVs (2)
+    %       Scale          - divide each variable by its weighted standard
+    %                        deviation (false: centring only)
+    %       TuningConstant - residuals beyond K robust SDs are down-weighted
+    %                        (1.345; Inf gives ordinary, unweighted PLS)
+    %       MaxIterations  - reweighting passes (100)
+    %       Tolerance      - stop when no weight changes by more (1e-6)
+    %
+    %   Properties (after fit):
+    %       Coef, Intercept   - 1-by-p coefficients and intercept, original units
+    %       TrainingWeights   - n-by-1 sample weights of the final fit (1 = full)
+    %       ResidualScale     - robust (MAD) standard deviation of the residuals
+    %       XRotations        - p-by-A map from centred X to scores
+    %       Iterations, Converged, StopReason ("weights-stable" or
+    %       "iteration-limit"), WeightChange, NumComponentsFitted, XMean, YMean
+    %
+    %   Methods: predict, transform (scores), diagnostics(X,y) (predictions,
+    %   residuals, metrics), score(X,y,SampleWeights=W) (R²). Metadata=M is
+    %   accepted from pipelines and ignored.
+    %
+    %   Notes:
+    %       Scale defaults to false here, unlike PLS (true).
+    %       One response only. Centring uses the weighted mean, done internally.
+    %       Guide: docs/MODELS.md (robust models).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.HuberPLS(NumComponents=4), d.role("calibration"));
+    %       fprintf("%d samples down-weighted\n", nnz(model.TrainingWeights < 1));
+    %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
+    %
+    %   See also patworks.regression.RobustPLS, patworks.regression.PLS,
+    %   patworks.outliers.StudentizedResiduals
 
     properties (SetAccess = private)
         NumComponents = 2

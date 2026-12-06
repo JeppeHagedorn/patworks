@@ -1,12 +1,49 @@
 classdef PredictionEnsemble
-    %PredictionEnsemble - Fit and combine independent regression members
-    %   OBJ = PredictionEnsemble(MEMBERS,Method="mean"|"median",Weights=W,CVWeighting=TF)
-    %   fits unfitted value estimators in MEMBERS and combines their
-    %   predictions via fixed weights, out-of-fold inverse-MSE weights, or
-    %   unweighted median.
+    %PredictionEnsemble - Average the predictions of several regression models
+    %   OBJ = patworks.regression.PredictionEnsemble(MEMBERS) takes a cell of
+    %   two or more unfitted regressors or pipelines; FITTED = fit(OBJ,X,Y)
+    %   fits each on the same calibration data and predict(FITTED,X) returns
+    %   their mean, weighted mean or median. Use it when several reasonable
+    %   models (other preprocessings, LV counts) disagree and you prefer not
+    %   to bet on one; use a single model chosen by cross-validation
+    %   (gridSearch) when one is clearly best.
     %
-    %   See also SplitConformalRegressor,
-    %       patworks.modelSelection.crossValidate
+    %   Options:
+    %       Method         - "mean" (default) or "median"
+    %       Weights        - fixed nonnegative weight per member ([] = equal)
+    %       CVWeighting    - weight members by 1/MSE of their out-of-fold
+    %                        predictions on the calibration set (false)
+    %       NumWeightFolds - folds for CVWeighting (3)
+    %       Seed           - seed of the fold assignment (2300)
+    %       GroupField     - metadata field with groups kept together in the
+    %                        weighting folds ("" = none)
+    %       SampleMetadataFields - Metadata fields that hold one row per
+    %                        sample and must be subset with the rows
+    %   fit(OBJ,X,Y,Metadata=M,SampleMetadata=S) passes metadata (axis,
+    %   groups) to members and to the weighting folds.
+    %
+    %   Properties (after fit):
+    %       FittedMembers - cell of fitted members
+    %       MemberWeights - weight used for each member (sum 1)
+    %       CVErrors      - out-of-fold MSE per member (CVWeighting only)
+    %       WeightSplits  - folds used for the weights
+    %
+    %   Methods: predict, predictMembers (n-by-q-by-members predictions),
+    %   score(X,Y,SampleWeights=W) (R²). All accept SpectralData.
+    %
+    %   Notes:
+    %       Median combines without weights; Weights and CVWeighting cannot
+    %       be combined with each other or with Method="median".
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       members = {patworks.regression.PLS(NumComponents=3, Scale=false), patworks.regression.PLS(NumComponents=5, Scale=false), patworks.regression.PCR(NumComponents=6)};
+    %       model = fit(patworks.regression.PredictionEnsemble(members, CVWeighting=true), d.role("calibration"));
+    %       disp(model.MemberWeights.')
+    %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
+    %
+    %   See also patworks.regression.SplitConformalRegressor,
+    %   patworks.modelSelection.crossValidate, patworks.modelSelection.gridSearch
 
     properties (SetAccess = private)
         Members

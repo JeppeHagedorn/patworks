@@ -1,14 +1,47 @@
 classdef PCR < patworks.regression.internal.LinearRegressor
-    %PCR - Fit native principal component regression with an economy SVD
-    %   OBJ = PCR() creates an unfitted value estimator. FIT(OBJ,X,Y)
-    %   regresses responses on the leading NumComponents calibration score
-    %   columns; PREDICT applies calibrated original-unit coefficients.
+    %PCR - Principal component regression of responses on spectra
+    %   OBJ = patworks.regression.PCR(NumComponents=A) creates an unfitted
+    %   model; FITTED = fit(OBJ,X,Y) (or fit(OBJ,D) for SpectralData D) finds
+    %   the A principal components of the calibration spectra and regresses
+    %   the responses on their scores; predict(FITTED,XNEW) returns predicted
+    %   responses. Use it when you want components that describe X
+    %   regardless of the response (for example to compare with a PCA you
+    %   already trust); PLS usually needs fewer components for the same error.
+    %   Use MLR when there are only a few, uncorrelated variables.
     %
-    %   OBJ = PCR(NumComponents=A,FitIntercept=false,Scale=true,NJobs=J)
-    %   configures the retained component count, centering/scaling, and
-    %   parallel prediction chunks following Jolliffe (1982).
+    %   Options:
+    %       NumComponents - number of principal components (2); at most the
+    %                       rank of the centred calibration spectra
+    %       FitIntercept  - centre X and Y on the calibration means (true)
+    %       Scale         - also divide each variable by its standard
+    %                       deviation (false: centring only)
+    %       NJobs         - parallel workers for predicting many rows ("auto")
     %
-    %   See also patworks.regression.MLR, patworks.Pipeline
+    %   Properties (after fit):
+    %       Coef, Intercept        - q-by-p coefficients and 1-by-q intercept
+    %                                in original units
+    %       XScores, XLoadings     - n-by-A scores and p-by-A loadings
+    %       ExplainedVarianceRatio - A-by-1 share of X variance per component
+    %       ExplainedVariance      - A-by-1 score variances
+    %       ScoreCoefficients      - A-by-q regression of Y on the scores
+    %       Rank, XMean, XScale, YMean, NumComponentsFitted
+    %
+    %   Methods: predict, transform (scores of new samples), diagnostics(X,Y)
+    %   (predictions, residuals, metrics), score(X,Y,SampleWeights=W) (R²).
+    %   fit and transform take Metadata=M from a pipeline and ignore it.
+    %
+    %   Notes:
+    %       Components are ranked by X variance, not by relevance to Y, so a
+    %       small but predictive component can come late.
+    %       Guide: docs/MODELS.md (PLS, PCR and MLR).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.PCR(NumComponents=6), d.role("calibration"));
+    %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
+    %
+    %   See also patworks.regression.PLS, patworks.regression.MLR,
+    %   patworks.decomposition.PCA, patworks.Pipeline
 
     properties (SetAccess = private)
         NumComponents = 2

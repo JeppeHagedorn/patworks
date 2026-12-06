@@ -1,9 +1,35 @@
 function [model, statistics] = correctBias(estimator, X, Y, options)
-    %correctBias - Estimate a slope and offset correction for a prediction model
-    %   [MODEL,STATISTICS] = correctBias(ESTIMATOR,X,Y) wraps a fitted value
-    %   ESTIMATOR and learns an output correction from separate reference rows.
+    %correctBias - Fit a slope and bias correction to a fitted model in one call
+    %   [MODEL,STATS] = patworks.regression.correctBias(ESTIMATOR,X,Y) wraps
+    %   the fitted ESTIMATOR in a BiasCorrectedRegressor and fits the
+    %   correction on the reference samples X, Y (ESTIMATOR is not refitted).
+    %   MODEL predicts corrected responses; STATS is MODEL.Statistics. Use it
+    %   when a few new reference samples show that predictions are offset
+    %   (new instrument, raw-material lot); see BiasCorrectedRegressor.
     %
-    %   See also BiasCorrectedRegressor, patworks.metrics.limitOfDetection
+    %   Options:
+    %       UseSlope      - fit slope and bias (true); false fits bias only
+    %       Method        - "least-squares" (default) or "robust" (bisquare)
+    %       MinSamples    - warn when the slope rests on fewer samples (3)
+    %       MaxIterations - robust reweighting iterations (100)
+    %       Tolerance     - robust convergence tolerance (1e-10)
+    %       Input         - "predictors" (default; X are spectra) or
+    %                       "predictions" (X are ESTIMATOR predictions)
+    %       Metadata      - metadata struct passed to ESTIMATOR (struct())
+    %
+    %   Result (STATS):
+    %       Intercept, Slope    - prediction = Intercept + Slope*reference
+    %       CalibrationRMSEBefore, CalibrationRMSEAfter - on X, Y (optimistic)
+    %       Weights, Residuals, UsedSlope, Iterations, Converged
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       pls = fit(patworks.regression.PLS(NumComponents=5, Scale=false), d.role("calibration"));
+    %       [model, stats] = patworks.regression.correctBias(pls, d.role("transfer").where("Instrument", 2), []);
+    %       disp([stats.CalibrationRMSEBefore, stats.CalibrationRMSEAfter])
+    %
+    %   See also patworks.regression.BiasCorrectedRegressor,
+    %   patworks.regression.DomainInvariantPLS
     arguments
         estimator
         X

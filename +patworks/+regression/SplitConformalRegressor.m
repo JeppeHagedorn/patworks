@@ -1,11 +1,59 @@
 classdef SplitConformalRegressor
-    %SplitConformalRegressor - Calibrate independent prediction intervals
-    %   OBJ = SplitConformalRegressor(ESTIMATOR,Coverage=0.95,Method="marginal"|"joint")
-    %   wraps an unfitted value regression estimator and calibrates
-    %   finite-sample prediction intervals on disjoint proper-training and
-    %   calibration subsets (or explicit fitCalibration blocks).
+    %SplitConformalRegressor - Prediction intervals with guaranteed coverage (split conformal)
+    %   OBJ = patworks.regression.SplitConformalRegressor(ESTIMATOR) wraps an
+    %   unfitted regressor or Pipeline. FITTED = fit(OBJ,X,Y) holds out a
+    %   random CalibrationFraction of the rows, fits ESTIMATOR on the rest and
+    %   stores the absolute residuals of the held-out rows; [LO,HI,P] =
+    %   predictInterval(FITTED,XNEW) returns intervals that contain the true
+    %   value with probability Coverage for new samples from the same
+    %   population. Use it when you need an honest interval without
+    %   distributional assumptions; use patworks.modelSelection.bootstrapPLS
+    %   for PLS-specific intervals that also use all samples to fit.
     %
-    %   See also PredictionEnsemble, patworks.modelSelection.nestedValidate
+    %   Options:
+    %       Coverage            - target coverage of the intervals (0.95)
+    %       Method              - "marginal" (default; one interval per
+    %                             response) or "joint" (all responses covered
+    %                             together, widths scaled by response SD)
+    %       CalibrationFraction - share of rows held out to calibrate (0.25)
+    %       Seed                - seed of the hold-out split (2300)
+    %       GroupField          - metadata field whose groups (batches,
+    %                             replicates) stay on one side of the split ("")
+    %       SampleMetadataFields - Metadata fields with one row per sample
+    %   fit(OBJ,X,Y,Metadata=M,SampleMetadata=S) passes metadata.
+    %   fitCalibration(OBJ,XTRAIN,YTRAIN,XCAL,YCAL,Metadata=M,
+    %   CalibrationMetadata=MC,CalibrationGroups=G) uses your own split.
+    %   predictInterval(FITTED,X,Coverage=C) changes the coverage after fit.
+    %
+    %   Properties (after fit):
+    %       FittedEstimator    - point model, fitted on the training part only
+    %       CalibrationScores  - sorted held-out residuals (in SD units for "joint")
+    %       CalibrationCount   - number of calibration rows (or groups)
+    %       TrainingIndices, CalibrationIndices - the split used by fit
+    %       ResponseScale, CalibrationUnit, NumTrainingRows, NumCalibrationRows
+    %
+    %   Methods: predict (point predictions), predictInterval (fourth
+    %   output: quantile and rank used), score(X,Y,SampleWeights=W) (R²).
+    %
+    %   Notes:
+    %       The interval is unbounded (Inf) unless there are at least
+    %       ceil(Coverage/(1-Coverage)) calibration rows: 19 for 0.95, so about
+    %       80 calibration samples with the default fraction.
+    %       The point model sees only 1 - CalibrationFraction of the data.
+    %       Intervals have the same width for every sample.
+    %       The default ESTIMATOR is PLS() with two LVs and autoscaling.
+    %       Guide: docs/UNCERTAINTY.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       pls = patworks.regression.PLS(NumComponents=5, Scale=false);
+    %       model = fit(patworks.regression.SplitConformalRegressor(pls, Coverage=0.9), d.role("calibration"));
+    %       test = d.role("test").where("Instrument", 1);
+    %       [lo, hi] = predictInterval(model, test);
+    %       fprintf("Test coverage %.2f, width %.1f mg\n", mean(test.Y >= lo & test.Y <= hi), mean(hi - lo));
+    %
+    %   See also patworks.regression.PredictionEnsemble,
+    %   patworks.modelSelection.bootstrapPLS, patworks.modelSelection.nestedValidate
 
     properties (SetAccess = private)
         Estimator

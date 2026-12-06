@@ -1,15 +1,59 @@
 classdef SBC
-    %SBC - Calibrate unit analyte response from noise
-    %   MODEL = FIT(SBC(AnalyteSpectrum=G),XNOISE)
-    %   estimates covariance from noise/interferent spectra without analyte
-    %   variation via b = S^+ g / (g' S^+ g) following Marbach (2005).
+    %SBC - Calibrate one analyte from its pure spectrum and noise spectra only
+    %   OBJ = patworks.regression.SBC(AnalyteSpectrum=G) sets the 1-by-p
+    %   spectral response G of one unit of analyte concentration. FITTED =
+    %   fit(OBJ,XNOISE) learns the covariance of spectra in which the analyte
+    %   does not vary (interferents, baseline, instrument noise) and builds the
+    %   regression vector b = S^+ G' / (G S^+ G'), so that G*b = 1 while
+    %   noise is suppressed (science-based calibration, Marbach 2005);
+    %   predict(FITTED,X) returns concentrations. Use it when reference values
+    %   are scarce or expensive but the analyte spectrum is known; use PLS when
+    %   you have a calibration set with reference values, CLS when you know the
+    %   pure spectrum of every component.
     %
-    %   Center=true subtracts the fitted noise mean. Scale=true scales noise
-    %   and analyte spectrum consistently. ConcentrationOffset sets the
-    %   baseline concentration. NumNoiseComponents>0 restricts S^+ to leading
-    %   SVD directions; Ridge>0 adds Ridge*trace(S)/P.
+    %   Options:
+    %       AnalyteSpectrum     - 1-by-p response per unit concentration (required)
+    %       NumNoiseComponents  - keep only the leading noise directions in S^+
+    %                             (0 = all numerically stable directions)
+    %       Ridge               - add Ridge*trace(S)/p to the noise covariance (0)
+    %       Center              - subtract the mean noise spectrum (true)
+    %       Scale               - scale noise and G by the noise standard
+    %                             deviation of each variable (false)
+    %       ConcentrationOffset - concentration of the noise spectra, added to
+    %                             every prediction (0)
+    %       NJobs               - parallel workers for many spectra ("auto")
     %
-    %   See also MLR, CLS, patworks.Pipeline
+    %   Properties (after fit):
+    %       Coef, Intercept        - p-by-1 regression vector and intercept
+    %       UnitResponse           - G*Coef, 1 by construction
+    %       NoiseStandardDeviation - predicted-concentration noise from the
+    %                                noise spectra (NoiseVariance its square)
+    %       Sensitivity            - 1/norm(Coef)
+    %       NoiseLoadings, NoiseEigenvalues, NoiseRank, NumNoiseComponentsFitted,
+    %       ExplainedNoiseVarianceFraction, ConditionNumber, CovarianceMode
+    %
+    %   Methods: predict (second output: unit response, noise SD, Execution),
+    %   diagnostics(X,Y) (predictions, residuals, metrics),
+    %   score(X,Y,SampleWeights=W) (R²). fit takes Metadata=M and ignores it.
+    %
+    %   Notes:
+    %       fit takes no responses: noise spectra must not contain analyte
+    %       variation, or the regression vector cancels the analyte itself.
+    %       Responses stored in a SpectralData passed to fit are ignored.
+    %       Guide: docs/MODELS.md (calibration-free and minimal-calibration methods).
+    %
+    %   Example:
+    %       x = linspace(0, 1, 100);
+    %       g = exp(-((x - 0.5)/0.05).^2);           % unit analyte response
+    %       interferent = exp(-((x - 0.45)/0.1).^2);
+    %       noise = randn(30, 1)*interferent + 0.01*randn(30, 100);
+    %       model = fit(patworks.regression.SBC(AnalyteSpectrum=g), noise);
+    %       c = [0.5; 1; 2];
+    %       X = c*g + randn(3, 1)*interferent + 0.01*randn(3, 100);
+    %       disp([c, predict(model, X)])
+    %
+    %   See also patworks.regression.CLS, patworks.regression.PLS,
+    %   patworks.regression.MLR
 
     properties (SetAccess = private)
         AnalyteSpectrum = []

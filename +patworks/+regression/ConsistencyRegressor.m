@@ -1,9 +1,51 @@
 classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
-    %ConsistencyRegressor - Semi-supervised regression on weak/strong views.
-    %   M.fitPaired(WEAK,STRONG,Y) uses NaN for unassayed specimens.
-    %   Method="paired" penalizes predicted differences between views;
-    %   Method="teacher" trains on accepted weak-view pseudo-labels with
-    %   optional adversarial score-space augmentation (SyntheticCount).
+    %ConsistencyRegressor - Linear regression that also learns from unassayed paired spectra
+    %   OBJ = patworks.regression.ConsistencyRegressor() creates an unfitted
+    %   model. FITTED = fitPaired(OBJ,X1,X2,Y) takes two views of the same
+    %   specimens (rows paired: two instruments, two humidity states) and a
+    %   response with NaN for specimens without a reference value. It fits a
+    %   ridge regression on the assayed rows and uses every pair to make
+    %   predictions agree between the views (semi-supervised).
+    %   predict(FITTED,X) predicts either view. Use it when many specimens
+    %   are measured in both views but few are assayed; use PLS when all
+    %   specimens have references, and PairedBarlowRegressor for a learned
+    %   low-dimensional encoder.
+    %
+    %   Options:
+    %       Method            - "paired" (default): penalise differences
+    %                           between view predictions; "teacher": refit on
+    %                           pseudo-labels predicted from the first view
+    %       Ridge             - ridge penalty on the coefficients (1e-4)
+    %       ConsistencyWeight - weight of the agreement term (1; 0 = ridge only)
+    %       TeacherUpdates    - pseudo-label rounds, "teacher" only (8)
+    %       MaxDisagreement   - accept a pseudo-label only when the views
+    %                           agree within this, in response units (Inf)
+    %       SyntheticCount    - extra synthetic pairs from a small generative
+    %                           adversarial network, "teacher" only (0)
+    %       GANEpochs         - training epochs of that network (100)
+    %       Seed              - random seed for the synthetic pairs (271)
+    %
+    %   Properties (after fit):
+    %       Coefficients, Intercept, Center - y = Intercept + (X - Center)*Coefficients
+    %       LabeledCount, PairCount - assayed and total pairs
+    %       PseudoLabelCounts       - accepted pseudo-labels per round ("teacher")
+    %       SyntheticCountUsed
+    %
+    %   Notes:
+    %       One response only; X is centred on the assayed rows, not scaled.
+    %       Not a Pipeline step for fitting: call fitPaired, not fit.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       a = d.role("test").where("Instrument", 1);
+    %       b = d.role("test").where("Instrument", 2);   % same tablets, same order
+    %       y = a.Y;
+    %       y(41:end) = NaN;                             % only 40 tablets assayed
+    %       model = fitPaired(patworks.regression.ConsistencyRegressor(), a.X, b.X, y);
+    %       fprintf("RMSEP %.2f mg\n", patworks.metrics.rmse(b.Y(41:end), predict(model, b.X(41:end, :))));
+    %
+    %   See also patworks.regression.PairedBarlowRegressor, patworks.regression.PLS,
+    %   patworks.regression.DomainInvariantPLS
 
     properties (SetAccess = private)
         Ridge

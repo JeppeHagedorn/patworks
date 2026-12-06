@@ -1,11 +1,48 @@
 classdef SPORT
-    %SPORT - Combine ordered spectral preprocessings by SO-PLS
-    %   M = SPORT(VIEWS,Components=A) specifies one nonnegative
-    %   PLS component count per view ([] for raw spectra or an unfitted
-    %   transformer). FIT learns complementary score subspaces sequentially;
-    %   PREDICT returns total predictions and per-view additive contributions.
+    %SPORT - Regression that combines several preprocessings of the same spectra
+    %   OBJ = patworks.regression.SPORT(VIEWS,Components=A) takes a cell of
+    %   preprocessing views ([] for the raw spectra, or an unfitted
+    %   preprocessing step or Pipeline) and one LV count per view. FITTED =
+    %   fit(OBJ,X,y) fits PLS on the first view, then on each next view only
+    %   what the earlier views did not explain (sequential preprocessing
+    %   through orthogonalization; Roger, Biancolillo and Marini 2020);
+    %   predict returns the prediction and each view's additive
+    %   contribution. Use it when no single preprocessing is clearly best
+    %   and you want to see what each adds; use PLS on one Pipeline when one
+    %   preprocessing suffices, and MultiBlockRegressor for different
+    %   measurements (blocks of variables).
     %
-    %   See also PLS, MultiBlockRegressor, patworks.Pipeline
+    %   Options:
+    %       Components - nonnegative LV count per view (default 1 each); 0
+    %                    skips a view
+    %
+    %   Properties (after fit):
+    %       ComponentsFitted - LVs kept per view (fewer when a view adds nothing)
+    %       Models           - fitted PLS model per view ({} when skipped)
+    %       FittedViews      - fitted preprocessing per view
+    %       YMean            - intercept shared by all views
+    %       BlockMeans, PriorScoreCoefficients - centring and orthogonalisation
+    %
+    %   Methods: [y,C] = predict(FITTED,X) (C is n-by-views contributions),
+    %   diagnostics(X,y) (predictions, contributions, residuals, metrics),
+    %   score(X,y,SampleWeights=W) (R²). All accept Metadata=M (axis
+    %   metadata for the views) and SpectralData.
+    %
+    %   Notes:
+    %       The order of VIEWS matters: earlier views take the shared variation.
+    %       Each view is centred internally and fitted with PLS(Scale=false).
+    %       One response only. Filters must run along wavelengths (Axis=2).
+    %       Guide: docs/MODELS.md (combining blocks).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       views = {[], patworks.preprocessing.SNV()};      % [] = raw spectra
+    %       model = fit(patworks.regression.SPORT(views, Components=[2 2]), d.role("calibration"));
+    %       disp(model.ComponentsFitted)
+    %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
+    %
+    %   See also patworks.regression.MultiBlockRegressor, patworks.regression.PLS,
+    %   patworks.Pipeline
 
     properties (SetAccess = private)
         Views = {}                % Unfitted preprocessing specifications

@@ -1,16 +1,51 @@
 classdef DomainInvariantPLS
-    %DomainInvariantPLS - Transfer a PLS1 calibration to an unlabeled domain
-    %   M = DomainInvariantPLS(NumComponents=A,Regularization=G,Preprocessing=P)
-    %   implements the DIPALS algorithm of Nikzad-Langerodi et al. (2020),
-    %   penalizing covariance differences between source and target domains.
+    %DomainInvariantPLS - PLS that also fits a new instrument or condition without its references
+    %   OBJ = patworks.regression.DomainInvariantPLS(NumComponents=A) creates
+    %   an unfitted model. FITTED = fit(OBJ,XSOURCE,Y,XTARGET) fits PLS on the
+    %   labelled source spectra while penalising directions whose variance
+    %   differs between source and the unlabelled target spectra (di-PLS,
+    %   Nikzad-Langerodi et al. 2020); predict(FITTED,X) predicts target
+    %   spectra. Use it when you have spectra from the new domain (another
+    %   instrument, season, plant) but no reference values for them; use
+    %   patworks.adaptation (e.g. DirectStandardization) when you have paired
+    %   transfer samples, and PLS when there is no domain shift.
     %
-    %   F = M.fit(XSOURCE,Y,XTARGET,Metadata=S,TargetMetadata=T) learns from
-    %   labeled source specimens and an unlabeled target adaptation set.
-    %   F.predict(XNEW,Domain="target"|"source") predicts on either domain.
-    %   XSOURCE and XTARGET may be patworks.SpectralData; pass Y=[] to use
-    %   the responses stored in XSOURCE.
+    %   Options:
+    %       NumComponents  - number of LVs (2)
+    %       Regularization - strength of the domain penalty, >= 0 (1), in
+    %                        the units of the data; 0 = PLS with each domain
+    %                        centred on its own mean (compare against it)
+    %       Preprocessing  - unfitted step or Pipeline fitted on the source
+    %                        and applied to both domains ([] = none)
     %
-    %   See also PLS, patworks.adaptation.DirectStandardization
+    %   fit(OBJ,XSOURCE,Y,XTARGET,Metadata=S,TargetMetadata=T) takes
+    %   SpectralData or matrices; pass Y=[] to use the responses of XSOURCE.
+    %   predict(FITTED,X,Domain="target") centres on the target mean
+    %   (default); Domain="source" predicts source-domain spectra.
+    %   diagnostics(FITTED,X,Y,Domain=...) adds residuals and metrics.
+    %
+    %   Properties (after fit):
+    %       Coef           - 1-by-p regression vector (after Preprocessing)
+    %       SourceMean, TargetMean, YMean - centring per domain
+    %       SourceScoreVariance, TargetScoreVariance - score variance per LV
+    %                        in each domain (similar values = aligned domains)
+    %       NumComponentsFitted, FittedPreprocessing
+    %
+    %   Notes:
+    %       Predictions for the target domain use the target mean, so the
+    %       target adaptation set should cover the expected response range.
+    %       One response only; X is centred internally, not scaled.
+    %       Guide: docs/CALIBRATION_TRANSFER.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       target = d.role("transfer").where("Instrument", 2);
+    %       model = patworks.regression.DomainInvariantPLS(NumComponents=5);
+    %       model = fit(model, d.role("calibration"), [], target);
+    %       patworks.plot.predicted(model, d.role("test").where("Instrument", 2));
+    %
+    %   See also patworks.regression.PLS, patworks.adaptation.DirectStandardization,
+    %   patworks.regression.ConsistencyRegressor
 
     properties (SetAccess = private)
         NumComponents = 2

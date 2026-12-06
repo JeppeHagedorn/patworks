@@ -1,15 +1,41 @@
 classdef MLR < patworks.regression.internal.LinearRegressor
-    %MLR - Fit native multiple linear regression with a rank-aware SVD
-    %   OBJ = MLR() creates an unfitted value estimator. FIT(OBJ,X,Y)
-    %   learns only the supplied rows; PREDICT applies calibrated coefficients.
-    %   Responses may have multiple columns.
+    %MLR - Ordinary least-squares regression on a few variables
+    %   OBJ = patworks.regression.MLR() creates an unfitted multiple linear
+    %   regression; FITTED = fit(OBJ,X,Y) (or fit(OBJ,D) for SpectralData D)
+    %   solves Y = X*B + b0 by least squares and predict(FITTED,XNEW) returns
+    %   predicted responses. Use it when you have fewer variables than samples
+    %   and they are not strongly correlated (selected wavelengths, process
+    %   variables); use PLS or PCR for full spectra.
     %
-    %   OBJ = MLR(FitIntercept=false,Scale=true,NJobs=J) controls fitted
-    %   centering, predictor scaling, and parallel prediction chunks.
-    %   Rank-deficient designs use the minimum-norm SVD solution following
-    %   Golub and Reinsch (1970).
+    %   Options:
+    %       FitIntercept - centre X and Y on the calibration means (true)
+    %       Scale        - also divide each variable by its standard
+    %                      deviation (false); predictions do not change
+    %       NJobs        - parallel workers for predicting many rows ("auto")
     %
-    %   See also patworks.regression.PCR, patworks.Pipeline
+    %   Properties (after fit):
+    %       Coef, Intercept - q-by-p coefficients and 1-by-q intercept in
+    %                         original units
+    %       Rank            - numerical rank of the centred calibration X
+    %       XMean, XScale, YMean, NumSamples, NumTargets
+    %
+    %   Methods: predict, diagnostics(X,Y) (predictions, residuals, metrics),
+    %   score(X,Y,SampleWeights=W) (R²). fit takes Metadata=M from a pipeline
+    %   and ignores it.
+    %
+    %   Notes:
+    %       With more variables than samples (or collinear variables) the
+    %       solution is the minimum-norm SVD solution (Golub and Reinsch 1970):
+    %       it fits the calibration set exactly and predicts new samples badly.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       few = d.select(':', round(linspace(1, d.NumVariables, 6)));
+    %       model = fit(patworks.regression.MLR(), few.role("calibration"));
+    %       patworks.plot.predicted(model, few.role("calibration"), few.role("test"));
+    %
+    %   See also patworks.regression.PLS, patworks.regression.PCR,
+    %   patworks.featureSelection.SPASelector
 
     methods
         function obj = MLR(options)

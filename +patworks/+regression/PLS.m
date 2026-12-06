@@ -1,18 +1,65 @@
 classdef PLS < patworks.Transformer
-    %PLS - Fit native Improved Kernel Partial Least Squares
-    %   OBJ = PLS() creates an unfitted two-component IKPLS model.
-    %   Both data blocks are centered and scaled by sample deviations.
+    %PLS - Partial least squares regression of responses on spectra
+    %   OBJ = patworks.regression.PLS(NumComponents=A) creates an unfitted
+    %   PLS model; FITTED = fit(OBJ,X,Y) (or fit(OBJ,D) for SpectralData D)
+    %   finds A latent variables (LVs) that best explain the responses, and
+    %   predict(FITTED,XNEW) returns predicted responses. Use it as the default
+    %   calibration model for spectra (many correlated variables, few samples).
+    %   Use PCR when you want components chosen from X alone, MLR for a few
+    %   uncorrelated variables, and RobustPLS or HuberPLS when the calibration
+    %   set contains outliers.
     %
-    %   OBJ = PLS(NumComponents=A,Scale=false,Algorithm=K)
-    %   sets the component count, disables scaling, and selects the solver:
-    %   1 or "ikpls1" (default), 2 or "ikpls2" (feature Gram kernel),
-    %   "simpls" (de Jong 1993 undeflated-X subspace), or "dspls"
-    %   (Andersson 2009 orthonormal Direct-Scores PLS).
+    %   Options:
+    %       NumComponents - number of LVs (2); choose it by cross-validation
+    %       Scale         - true (default): autoscale, i.e. centre and divide
+    %                       every variable and response by its standard
+    %                       deviation; false: centre only
+    %       Algorithm     - 1 or "ikpls1" (default), 2 or "ikpls2" (forms
+    %                       X'X; faster when samples far outnumber variables),
+    %                       "simpls" (de Jong 1993) or "dspls" (Andersson 2009)
+    %       DType         - "double" (default) or "single" precision
+    %       Copy          - kept for compatibility; no effect (true)
     %
-    %   OBJ = PLS(...,DType="single",Copy=false) chooses single
-    %   precision. Copy is retained for API compatibility.
+    %   Properties (after fit):
+    %       Coef           - q-by-p regression coefficients in original units
+    %       Intercept      - 1-by-q intercept (y = X*Coef.' + Intercept)
+    %       XScores        - n-by-A calibration scores
+    %       XLoadings, XWeights - p-by-A loadings and weights
+    %       YLoadings      - q-by-A response loadings
+    %       XRotations     - p-by-A map from scaled X to scores
+    %       ExplainedXVarianceRatio, ExplainedYVarianceRatio - 1-by-A share of
+    %                        X and response variance explained by each LV
+    %       XMean, XStd, YMean, YStd - centring and scaling used (Std is ones
+    %                        when Scale=false)
+    %       MaxStableComponents - LVs that could be extracted before the
+    %                        data ran out of rank
     %
-    %   See also patworks.classification.PLSDA, patworks.Pipeline
+    %   Methods:
+    %       predict(FITTED,X)    - predicted responses with all A LVs
+    %       predictAllComponents - A-by-n-by-q predictions with 1..A LVs
+    %       transform(FITTED,X)  - scores of new samples
+    %       diagnostics(FITTED,X,Y) - scores, predictions, Q residuals, metrics
+    %       score(FITTED,X,Y,SampleWeights=W) - R² averaged over responses
+    %   All methods take SpectralData or a matrix; Metadata=M passes pipeline
+    %   metadata and is otherwise ignored.
+    %
+    %   Notes:
+    %       Scale defaults to true (autoscaling), which gives noisy, low-signal
+    %       wavelengths the same weight as strong bands. For spectra in the same
+    %       units pass Scale=false (mean centring only), the usual choice in
+    %       NIR; keep true when variables have different units.
+    %       Centring is done internally; do not add a centring step before PLS.
+    %       Guide: docs/MODELS.md (PLS, PCR and MLR).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = patworks.regression.PLS(NumComponents=4, Scale=false);
+    %       model = fit(model, d.role("calibration"));
+    %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
+    %
+    %   See also patworks.regression.PCR, patworks.regression.MLR,
+    %   patworks.regression.RobustPLS, patworks.classification.PLSDA,
+    %   patworks.modelSelection.plsPathSearch
 
     properties (SetAccess = private)
         NumComponents = 2 % Requested number of latent components

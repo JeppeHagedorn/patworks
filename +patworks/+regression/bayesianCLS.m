@@ -1,16 +1,52 @@
 function result = bayesianCLS(X, pureSpectra, options)
-    %bayesianCLS - Bayesian mixture unmixing via O(K^2) sufficient-statistic MCMC
-    %   R = patworks.regression.bayesianCLS(X, S) infers posterior mixture
-    %   concentrations C in X = C*S + B(lambda) + E for N query spectra X
-    %   (N-by-P) and K pure reference spectra S (K-by-P).
+    %bayesianCLS - Mixture fractions with credible intervals from pure spectra (Bayesian CLS)
+    %   R = patworks.regression.bayesianCLS(X,S) estimates, for each N-by-P
+    %   spectrum in X, the concentrations C in X = C*S + baseline + noise
+    %   from the K-by-P pure spectra S, and returns their posterior mean and
+    %   credible interval by Markov chain Monte Carlo (MCMC) sampling. By
+    %   default the concentrations are fractions that sum to one. Use it when
+    %   you need an uncertainty for each estimated fraction; use CLS (or CLS
+    %   with Algorithm="iot") when a point estimate is enough, and PACLS when
+    %   the library misses some components.
     %
-    %   Compresses P spectral channels once to K-by-K Gram sufficient
-    %   statistics after optional polynomial baseline projection so each
-    %   MCMC transition evaluates the exact marginal Student-t log-posterior
-    %   in O(K^2) operations.
+    %   Options:
+    %       Constraint     - "simplex" (default; nonnegative, sum to one),
+    %                        "nonnegative" or "unconstrained"
+    %       BaselineOrder  - polynomial baseline removed from X and S before
+    %                        unmixing, 0..4 (-1 = none, default)
+    %       Confidence     - credible-interval level (0.95)
+    %       NumDraws       - kept draws per chain (1000)
+    %       NumWarmup      - discarded warm-up draws per chain (400)
+    %       NumChains      - independent chains (4)
+    %       PriorAlpha     - Dirichlet prior for "simplex", scalar or 1-by-K (1 = flat)
+    %       PriorPrecision - Gaussian shrinkage of C towards 0 (0 = none)
+    %       KeepDraws      - also return all draws in R.Draws (false)
+    %       Seed           - random seed (2300); global rng is restored
+    %       NJobs          - parallel workers over spectra ("auto")
     %
-    %   See also patworks.regression.CLS, patworks.internal.mcmcDiagnostics
-
+    %   Result (struct R, N rows, K columns):
+    %       PosteriorMean, PosteriorMedian, PosteriorSD, MAP - estimates
+    %       CredibleLower, CredibleUpper - interval at Confidence
+    %       PosteriorCorrelation - K-by-K-by-N correlation between components
+    %       NoiseSigmaMean       - posterior mean noise SD per spectrum
+    %       Diagnostics          - ESS, SplitRHat (should be near 1), MCSE,
+    %                              AcceptanceRate
+    %       Draws                - (NumDraws*NumChains)-by-K-by-N, with KeepDraws
+    %
+    %   Notes:
+    %       Noise is assumed equal on every variable; the interval does not
+    %       cover a missing component or a wrong pure spectrum.
+    %       Guide: docs/MODELS.md (calibration-free and minimal-calibration methods).
+    %
+    %   Example:
+    %       x = linspace(1000, 1600, 301);
+    %       S = [exp(-((x-1150)/60).^2); exp(-((x-1300)/80).^2); exp(-((x-1450)/70).^2)];
+    %       X = [0.2 0.5 0.3; 0.6 0.1 0.3]*S + 0.01*randn(2, 301);
+    %       R = patworks.regression.bayesianCLS(X, S, NumDraws=200, NumWarmup=100, NumChains=2, NJobs=1);
+    %       disp([R.PosteriorMean; R.CredibleLower; R.CredibleUpper])
+    %
+    %   See also patworks.regression.CLS, patworks.regression.PACLS,
+    %   patworks.decomposition.MCR
     arguments
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         pureSpectra {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}

@@ -1,20 +1,54 @@
 classdef RobustPLS < patworks.Transformer
-    %RobustPLS - Fit the RSIMPLS robust partial least squares model
-    %   OBJ = RobustPLS(NumComponents=A,Alpha=0.75) creates an unfitted
-    %   value model implementing RSIMPLS (Hubert and Vanden Branden, 2003,
-    %   DOI 10.1002/cem.822): ROBPCA of [X Y] gives robust covariances,
-    %   SIMPLS (de Jong, 1993) builds the directions from them, and a
-    %   reweighted MCD regression (Rousseeuw et al., 2004) of Y on the
-    %   scores gives the coefficients. Native implementation written from
-    %   the published papers.
+    %RobustPLS - PLS that resists outlying samples in spectra and responses (RSIMPLS)
+    %   OBJ = patworks.regression.RobustPLS(NumComponents=A) creates an
+    %   unfitted model; FITTED = fit(OBJ,X,Y) (or fit(OBJ,D)) estimates
+    %   centre and covariance of [X Y] from the most consistent part of the
+    %   calibration set (ROBPCA), builds PLS directions from them and
+    %   regresses Y on the scores robustly (RSIMPLS, Hubert and Vanden
+    %   Branden 2003). Use it when some calibration samples may be outliers
+    %   in X, in Y or both; use HuberPLS when only reference values are
+    %   suspect, and PLS for clean data (RobustPLS is slower and noisier).
     %
-    %   OBJ = RobustPLS(...,RobustComponents=R,NumTrials=250,RandomState=0,Cutoff=0.975)
-    %   configures the ROBPCA subspace dimension, FAST-MCD random starts
-    %   (from a private RandStream seeded by RandomState) and diagnostic
-    %   outlier cutoffs.
+    %   Options:
+    %       NumComponents    - number of LVs (2)
+    %       Alpha            - share of samples assumed clean, 0.5..1 (0.75);
+    %                          1 gives a classical, non-robust fit
+    %       RobustComponents - dimension of the robust [X Y] subspace ([] =
+    %                          max(A, min(rank, max(A+q, 10), n/2)))
+    %       Cutoff           - chi-square level of the outlier limits (0.975)
+    %       NumTrials        - random starts of the FAST-MCD search (250)
+    %       RandomState      - seed of the private random stream (0); fits are
+    %                          reproducible and global rng is untouched
     %
-    %   See also patworks.regression.PLS,
-    %       patworks.decomposition.RobustPCA, patworks.modelSelection.crossValidate
+    %   Properties (after fit):
+    %       Coef, Intercept  - q-by-p coefficients and 1-by-q intercept
+    %       XScores, XLoadings, XRotations - scores and p-by-A loadings, rotations
+    %       InlierMask       - n-by-1 true for samples within the orthogonal
+    %                          and response distance limits
+    %       TrainingWeights  - n-by-1, 1 for samples used in the final robust
+    %                          regression, 0 otherwise
+    %       ScoreCutoff, OrthogonalCutoff, ResponseCutoff - outlier limits
+    %       XMean, YMean     - robust centres; NumComponentsFitted,
+    %       RobustComponentsFitted, TerminationReason, Metadata, Execution
+    %
+    %   Methods: predict, transform (scores), inverseTransform and
+    %   reconstruct (rebuild X from scores), diagnostics(X,Y) (score,
+    %   orthogonal and response distances against the limits, metrics),
+    %   score(X,Y,SampleWeights=W) (R²). Metadata=M is accepted and ignored.
+    %
+    %   Notes:
+    %       Centring is robust and internal; there is no scaling option.
+    %       Needs at least four calibration samples.
+    %       Guide: docs/MODELS.md (robust models).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.RobustPLS(NumComponents=4), d.role("calibration"));
+    %       fprintf("%d of %d samples flagged\n", nnz(~model.InlierMask), numel(model.InlierMask));
+    %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
+    %
+    %   See also patworks.regression.HuberPLS, patworks.regression.PLS,
+    %   patworks.decomposition.RobustPCA
 
     properties (SetAccess = private)
         NumComponents = 2

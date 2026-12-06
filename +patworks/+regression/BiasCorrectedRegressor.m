@@ -1,11 +1,50 @@
 classdef BiasCorrectedRegressor
-    %BiasCorrectedRegressor - Fit an output correction to a prediction model
-    %   OBJ = BiasCorrectedRegressor(MODEL,UseSlope=true,Method="least-squares")
-    %   wraps a fitted value regression model. FIT(OBJ,XCAL,YCAL) estimates an
-    %   output offset and slope from separate correction samples without
-    %   refitting MODEL ("robust" uses bisquare IRLS).
+    %BiasCorrectedRegressor - Correct a fitted model's predictions for slope and bias
+    %   OBJ = patworks.regression.BiasCorrectedRegressor(MODEL) wraps a fitted
+    %   regressor or Pipeline. FITTED = fit(OBJ,X,Y) predicts reference
+    %   samples X with MODEL (not refitted), fits the line
+    %   prediction = Intercept + Slope*reference per response, and
+    %   predict(FITTED,XNEW) returns (MODEL prediction - Intercept)/Slope.
+    %   Use it when a calibration moves to another instrument, batch of
+    %   raw material or season and a few new reference samples show a
+    %   constant or proportional offset; use DomainInvariantPLS or
+    %   patworks.adaptation when the spectra themselves change shape.
     %
-    %   See also correctBias, SplitConformalRegressor
+    %   Options:
+    %       UseSlope      - fit slope and bias (true); false fits bias only
+    %       Method        - "least-squares" (default) or "robust" (bisquare
+    %                       reweighting, resists a wrong reference value)
+    %       MinSamples    - warn when the slope rests on fewer samples (3)
+    %       MaxIterations - robust reweighting iterations (100)
+    %       Tolerance     - robust convergence tolerance (1e-10)
+    %   fit(FITTED,X,Y,Input="predictions") takes MODEL predictions in X
+    %   instead of spectra (default Input="predictors"); Metadata=M is
+    %   passed to MODEL.
+    %
+    %   Properties (after fit):
+    %       Intercept, Slope - 1-by-q correction per response
+    %       Statistics       - Weights, Residuals, CalibrationRMSEBefore and
+    %                          CalibrationRMSEAfter, UsedSlope, Iterations,
+    %                          Converged
+    %       Model            - the wrapped model, unchanged
+    %
+    %   Methods: predict, diagnostics(X,Y) (predictions, residuals,
+    %   metrics), score(X,Y,SampleWeights=W) (R²). All accept SpectralData.
+    %
+    %   Notes:
+    %       Fit the correction on samples not used to fit MODEL, and validate
+    %       on yet other samples; CalibrationRMSEAfter is optimistic.
+    %       A response whose references are all equal gets a bias only.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       pls = fit(patworks.regression.PLS(NumComponents=5, Scale=false), d.role("calibration"));
+    %       model = fit(patworks.regression.BiasCorrectedRegressor(pls), d.role("transfer").where("Instrument", 2));
+    %       disp([model.Intercept, model.Slope])
+    %       patworks.plot.predicted(model, d.role("test").where("Instrument", 2));
+    %
+    %   See also patworks.regression.correctBias, patworks.regression.DomainInvariantPLS,
+    %   patworks.adaptation.DirectStandardization
 
     properties (SetAccess = private)
         Model

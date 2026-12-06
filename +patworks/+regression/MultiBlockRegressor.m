@@ -1,11 +1,57 @@
 classdef MultiBlockRegressor
-    %MultiBlockRegressor - Align and model independent spectral blocks
-    %   OBJ = MultiBlockRegressor(Estimator=MODEL,Preprocessing=P,Join=J,BlockScaling=S)
-    %   aligns named spectral blocks (each with Data and unique SampleIDs),
-    %   fits per-block preprocessing (default mean-centering), optionally
-    %   scales blocks to unit variance, and fits the terminal Estimator.
+    %MultiBlockRegressor - One regression model on several blocks measured on the same samples
+    %   OBJ = patworks.regression.MultiBlockRegressor(Estimator=MODEL) creates
+    %   an unfitted model. FITTED = fit(OBJ,BLOCKS,Y) takes BLOCKS, a struct
+    %   with one field per block (e.g. BLOCKS.nir, BLOCKS.raman), each a
+    %   struct with Data (rows = samples) and SampleIDs; rows are matched by
+    %   SampleIDs, each block is preprocessed on its own, the blocks are
+    %   joined side by side and MODEL is fitted to the result.
+    %   predict(FITTED,BLOCKS) returns predictions (second output: the
+    %   matched sample IDs). Use it when two instruments or sensors measured
+    %   the same samples; use SPORT for several preprocessings of one
+    %   spectrum, and compose.ColumnTransformer for blocks that are already
+    %   columns of one matrix.
     %
-    %   See also PLS, patworks.compose.FeatureUnion
+    %   Options:
+    %       Estimator     - unfitted regressor for the joined blocks (PLS())
+    %       Preprocessing - struct of unfitted steps by block name; blocks not
+    %                       named are mean-centred (StandardScaler(WithStd=false))
+    %       Join          - "strict" (default; every block must hold the same
+    %                       samples) or "inner" (use the samples in all blocks)
+    %       BlockScaling  - "none" (default) or "unit-variance": divide each
+    %                       block by its total standard deviation so that
+    %                       large blocks do not dominate
+    %   Each block may also carry Metadata (axis) and SampleMetadata fields.
+    %   fit, diagnostics and score take SampleIDs=IDS, the IDs of the rows of
+    %   Y (default: the first block's SampleIDs).
+    %
+    %   Properties (after fit):
+    %       Model               - the fitted Estimator on the joined blocks
+    %       FittedPreprocessing - struct of fitted steps by block name
+    %       BlockNames, BlockWidths, BlockScale - layout of the joined matrix
+    %       TrainingSampleIDs   - samples used in the fit
+    %
+    %   Methods: transform (the joined, preprocessed matrix), predict,
+    %   diagnostics(BLOCKS,Y) (predictions, IDs, residuals, metrics),
+    %   score(BLOCKS,Y) (R²).
+    %
+    %   Notes:
+    %       The default Estimator PLS() autoscales every column (Scale=true),
+    %       which undoes BlockScaling; pass PLS(Scale=false) with it.
+    %       Guide: docs/MODELS.md (combining blocks).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("corn");
+    %       a = d.where("Instrument", "m5");
+    %       b = d.where("Instrument", "mp6");
+    %       blocks = @(r) struct('m5', struct('Data', a.X(r, :), 'SampleIDs', a.SampleID(r)), 'mp6', struct('Data', b.X(r, :), 'SampleIDs', b.SampleID(r)));
+    %       pls = patworks.regression.PLS(NumComponents=6, Scale=false);
+    %       model = patworks.regression.MultiBlockRegressor(Estimator=pls, BlockScaling="unit-variance");
+    %       model = fit(model, blocks(1:60), a.Y(1:60, 1));
+    %       fprintf("RMSEP %.3f\n", patworks.metrics.rmse(a.Y(61:80, 1), predict(model, blocks(61:80))));
+    %
+    %   See also patworks.regression.SPORT, patworks.compose.ColumnTransformer,
+    %   patworks.compose.FeatureUnion, patworks.regression.PLS
 
     properties (SetAccess = private)
         Estimator

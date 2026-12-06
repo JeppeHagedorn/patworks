@@ -1,8 +1,44 @@
 classdef PairedBarlowRegressor < patworks.regression.internal.PairedRegressor
-    %PairedBarlowRegressor - Learn a shared linear Barlow Twins encoder.
-    %   M = fitPaired(M,X1,X2,Y) uses paired specimen views. NaN targets
-    %   enter the cross-correlation loss only; assayed pairs also supervise
-    %   a ridge-regularized linear head.
+    %PairedBarlowRegressor - Regression on an encoder learned from paired spectra
+    %   OBJ = patworks.regression.PairedBarlowRegressor(Dimension=D) creates
+    %   an unfitted model. FITTED = fitPaired(OBJ,X1,X2,Y) takes two views of
+    %   the same specimens (rows paired) and a response with NaN for
+    %   specimens without a reference. It learns a linear map to D
+    %   variables on which the two views of a specimen agree and that are
+    %   uncorrelated with each other (Barlow Twins loss, Zbontar et al.
+    %   2021), plus a regression on them from the assayed pairs.
+    %   predict(FITTED,X) predicts either view. Use it when many specimens
+    %   are measured in both views but few are assayed; ConsistencyRegressor
+    %   is simpler and faster, PLS needs every specimen assayed.
+    %
+    %   Options:
+    %       Dimension        - size of the learned encoding (5)
+    %       NumBasis         - leading principal components of both views fed
+    %                          to the encoder (24)
+    %       Epochs           - gradient steps (80)
+    %       Redundancy       - weight on decorrelating the encoding (0.05)
+    %       SupervisedWeight - weight of the regression loss on assayed
+    %                          pairs (1)
+    %
+    %   Properties (after fit):
+    %       Coefficients, Intercept, Center - y = Intercept + (X - Center)*Coefficients
+    %       Encoder       - p-by-D map from centred spectra to the encoding
+    %       Loss          - loss after each accepted step
+    %       LabeledCount, PairCount
+    %
+    %   Notes:
+    %       One response only. Call fitPaired, not fit.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("tablets");
+    %       a = d.role("test").where("Instrument", 1);
+    %       b = d.role("test").where("Instrument", 2);   % same tablets, same order
+    %       y = a.Y;
+    %       y(41:end) = NaN;                             % only 40 tablets assayed
+    %       model = fitPaired(patworks.regression.PairedBarlowRegressor(), a.X, b.X, y);
+    %       fprintf("RMSEP %.2f mg\n", patworks.metrics.rmse(b.Y(41:end), predict(model, b.X(41:end, :))));
+    %
+    %   See also patworks.regression.ConsistencyRegressor, patworks.regression.PLS
 
     properties (SetAccess = private)
         Dimension

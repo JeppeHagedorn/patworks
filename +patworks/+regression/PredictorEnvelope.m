@@ -1,8 +1,40 @@
 classdef PredictorEnvelope < patworks.Transformer
-    %PredictorEnvelope - Fit a Cook predictor envelope for a scalar response.
-    %   M = PredictorEnvelope(Dimension=2,NumBasis=24) represents spectra
-    %   on an orthonormal cosine basis, removes numerical null directions,
-    %   and minimizes Gaussian envelope likelihood in the retained space.
+    %PredictorEnvelope - Envelope regression of one response on smoothed spectra
+    %   OBJ = patworks.regression.PredictorEnvelope(Dimension=U) creates an
+    %   unfitted model; FITTED = fit(OBJ,X,y) (or fit(OBJ,D)) projects the
+    %   spectra on NumBasis smooth cosine functions, then finds the
+    %   U-dimensional subspace of that space that holds all the information
+    %   about y (the predictor envelope, Cook, Helland and Su 2013) by
+    %   maximum likelihood, and regresses y on it. Use it as an alternative
+    %   to PLS for one response when spectra are smooth and samples are
+    %   few; PLS is faster and the usual first choice.
+    %
+    %   Options:
+    %       Dimension     - envelope dimension U, like the number of LVs (2)
+    %       NumBasis      - cosine basis functions used to represent each
+    %                       spectrum (24); limits resolution along the axis
+    %       MaxIterations - gradient steps of the likelihood search (100)
+    %
+    %   Properties (after fit):
+    %       Coefficients  - p-by-1 regression vector; y = Intercept +
+    %                       (X - Center)*Coefficients
+    %       Intercept, Center - calibration means of y and X
+    %       Basis         - p-by-U envelope basis in spectral space
+    %       TrainingRank  - numerical rank kept from the basis scores
+    %       ObjectivePath - negative log-likelihood per iteration
+    %
+    %   Methods: predict(FITTED,X) (Metadata=M accepted and ignored),
+    %   transform(FITTED,X) (n-by-U envelope scores).
+    %
+    %   Notes:
+    %       One response only. X is centred internally, not scaled.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       model = fit(patworks.regression.PredictorEnvelope(Dimension=3), d.role("calibration"));
+    %       patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
+    %
+    %   See also patworks.regression.PLS, patworks.regression.PCR
 
     properties (SetAccess = private)
         Dimension
