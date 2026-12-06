@@ -171,5 +171,11 @@
          <source>examples/demoNonlinearModels</source>
          <file>examples/demoNonlinearModels.m</file>
       </demoitem>
+      <demoitem>
+         <label>Neural Networks: MLP, 1-D CNN &amp; Autoencoder Novelty</label>
+         <type>M-file</type>
+         <source>examples/demoNeuralNetworks</source>
+         <file>examples/demoNeuralNetworks.m</file>
+      </demoitem>
    </demosection>
 </demos>

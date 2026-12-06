@@ -5,6 +5,49 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Neural networks, native in base MATLAB with an optional Deep Learning
+  Toolbox backend. See [`docs/MODELS.md`](docs/MODELS.md#neural-networks).
+  - `regression.MLP` and `classification.MLP` (multilayer perceptrons;
+    `HiddenLayerSizes`, `Activation` relu/leakyrelu/elu/tanh/sigmoid/linear,
+    `Dropout`, `BatchNorm`; regression standardises the responses, fits
+    several together, `Loss="mse"|"huber"`; classification has a softmax
+    output, `predictProba` and `ClassWeights=[]|"balanced"|weights`).
+  - `regression.CNN1D` and `classification.CNN1D` (1-D convolutional networks
+    for spectra after Cui & Fearn 2018 and Acquarelli et al. 2017):
+    `ConvFilters`, `KernelSizes`, `PoolSizes`, `Pooling`, `GlobalPooling`,
+    `DenseSizes`; default two blocks (8 and 16 filters of length 15, batch
+    normalisation, relu, max pooling by 4), a 32-unit dense layer, dropout 0.2.
+  - `decomposition.Autoencoder` (a Transformer): `EncoderSizes`,
+    `DecoderSizes` (symmetric by default), `LatentDimension`, `Denoising`
+    (denoising autoencoder, Vincent et al. 2008); `transform` returns latent
+    codes `latent1..`, `reconstruct` and `reconstructionError` (per sample,
+    for anomaly limits), `CalibrationError`.
+  - Shared training options: `Optimizer="adam"|"adamw"|"sgdm"`,
+    `LearningRate`, `LearningRateSchedule="constant"|"step"|"cosine"`
+    (`LearningRateDropFactor`, `LearningRateDropPeriod`), `MaxEpochs`,
+    `MiniBatchSize`, `WeightDecay`, early stopping on `ValidationFraction`
+    with `Patience` (best weights restored), `Scale`, `Seed`, `Backend`,
+    `Verbose`; fitted `TrainingHistory` (Epoch, TrainingLoss, ValidationLoss,
+    LearningRate), `NumEpochsTrained`, `BestEpoch`, `TerminationReason`,
+    `ValidationRows`, `BackendUsed`. Seeded mrg32k3a substreams; the global
+    random state is not touched.
+  - Core (`+patworks/+internal/+nn`): dense, 1-D convolution (im2col, stride,
+    `"same"`/`"valid"` padding, dilation), max/average/global pooling,
+    flatten, batch normalisation, inverted dropout and activations with
+    hand-written backward passes vectorised over the mini-batch; MSE, Huber
+    and cross-entropy; He/Glorot initialisation.
+  - `Backend="auto"` (default) uses Deep Learning Toolbox when it is installed
+    and licensed: the same forward function runs on `dlarray` (`dlconv`,
+    `dlgradient`, GPU when usable) and the native optimiser applies the
+    update, so both backends train the same model up to rounding and the
+    stored network never needs the toolbox. `Backend="dlt"` without it raises
+    `patworks:<namespace>:BackendUnavailable`. New errors
+    `patworks:<namespace>:Architecture`, `ValidationFraction`, `Patience`,
+    `patworks:classification:TooFewClasses`,
+    `patworks:decomposition:DecoderSizes`; warning
+    `patworks:<namespace>:Diverged`.
+  - `demoNeuralNetworks`; tests `NeuralNetworkCoreTest` (finite-difference
+    gradient checks of every layer and loss) and `NeuralNetworkModelsTest`.
 - Fitting with missing X. `PCA`, `PLS` and `PLSDA` take the constructor option `MissingX="error"` (default, unchanged: `NaN` in the calibration X raises `MATLAB:validators:mustBeFinite`) | `"em"`: the gaps are imputed by the model itself (iterative/EM imputation; Walczak & Massart 2001): column means first, then an A-component fit of the completed data (centring and scaling re-estimated) and replacement of the gaps by its X reconstruction (`T·P'` for PCA and for the PLS X model), until the imputed values change by less than `Tolerance` (default `1e-8`, relative) or `MaxIterations` (default `500`; warning `patworks:missing:NotConverged`). New properties `MissingX`, `MaxIterations`, `Tolerance`, `NumIterations`, `TerminationReason` (`"relative-change"`, `"maximum-iterations"`, `"complete-data"`), `NumMissing`, `MissingFraction`, `MissingIndices` and `ImputedValues` (only the imputed entries are stored, not the completed matrix). The stored model is the fit to the converged completed data; data without `NaN` give exactly the `MissingX="error"` model. Such a model always keeps `CovarianceFactor`, and its `predict`/`transform`/`diagnostics`/... default to `MissingX="tsr"` for input with `NaN` (Q of gapped rows from the observed variables only, as in 0.19). New errors `patworks:missing:AllSamplesMissing` (a variable missing in every sample), `patworks:missing:TooManyComponents` (`min(n-1,p)` or more components cannot impute); a calibration sample with every variable missing raises `patworks:missing:AllVariablesMissing`.
 - `PARAFAC` and `Tucker` take `MissingX="error"` (default) | `"em"`: missing cells are imputed inside the ALS iterations (single imputation; Tomasi & Bro 2005); variables missing in every sample (e.g. a removed scatter region) are estimated from the multilinear model; the objective and convergence use the observed cells only; same `NumMissing`, `MissingFraction`, `MissingIndices`, `ImputedValues`. `NPLS` and `MultiwayPCA` still need complete arrays.
 - `crossValidate` accepts `NaN` in X when the template fits with missing values: `PLS`/`PLSDA` with `MissingX="em"`, or a `Pipeline` whose first step is such a model, a `PCA(MissingX="em")` or a `FittedImputer`. Imputation is learned on each training fold only; gapped test rows are predicted by TSR from the fold's model. `Pipeline` `fit`/`predict` pass `NaN` under the same rule (a `Pipeline` starting with a `FittedImputer` now fits data with `NaN` directly). Other templates and the searches still reject `NaN` X. See [`docs/MODELS.md`](docs/MODELS.md#gaps-in-the-calibration-data-em-imputation), [`docs/VALIDATION.md`](docs/VALIDATION.md#missing-predictor-values) and `tests/MissingDataFitTest.m`.
