@@ -50,7 +50,13 @@ fprintf("Chosen: %d LVs, cross-validated balanced accuracy %.2f\n", search.BestN
 model = fit(patworks.Pipeline([prep.Steps, ...
     {patworks.classification.PLSDA(NumComponents=search.BestNumComponents, Scale=false)}]), ...
     trainSet, trainSet.Samples.Class);
-patworks.plot.scores(model, trainSet, ColorBy="Class", Ellipse=false, Title="PLS-DA scores of the training set");
+% A score plot needs two latent variables; if one LV was chosen, show a 2-LV view of the same pipeline.
+view = model;
+if search.BestNumComponents < 2
+    view = fit(patworks.Pipeline([prep.Steps, {patworks.classification.PLSDA(NumComponents=2, Scale=false)}]), ...
+        trainSet, trainSet.Samples.Class);
+end
+patworks.plot.scores(view, trainSet, ColorBy="Class", Ellipse=false, Title="PLS-DA scores of the training set");
 %%
 %[text] ## 6. One look at the test set
 %[text] The 12 test spectra now meet the fitted model for the first time. Rows of the confusion matrix are the true origins, columns the predicted ones; the diagonal holds the correct assignments.

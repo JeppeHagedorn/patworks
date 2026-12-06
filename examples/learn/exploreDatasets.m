@@ -21,7 +21,7 @@ for k = 1:n
     sampleColumns(k) = strjoin(setdiff(string(s.Samples.Properties.VariableNames), "SampleID", "stable"), ", ");
 end
 table(names.', spectra, variables, axisRange, response, sampleColumns, 'VariableNames', ...
-    ["Study", "Spectra", "Variables", "Axis", "Response", "SampleColumns"])
+    ["Study", "Spectra", "NumVariables", "Axis", "Response", "SampleColumns"])
 %%
 %[text] ## 2. Anatomy of a SpectralData
 %[text] Displaying a `SpectralData` gives a one-paragraph summary. The beer study has 40 calibration and 20 test beers in a `Role` column; the reference is original extract in % Plato. `Provenance` keeps the citation, so credit travels with the data.
@@ -38,7 +38,7 @@ nir = cal.window(1100, 1300);
 table(["calibration"; "strong beers"; "1100-1300 nm"], ...
     [cal.NumSamples; strong.NumSamples; nir.NumSamples], ...
     [cal.NumVariables; strong.NumVariables; nir.NumVariables], ...
-    'VariableNames', ["Subset", "Spectra", "Variables"])
+    'VariableNames', ["Subset", "Spectra", "NumVariables"])
 %[text] Plots read labels and units from the object. `ColorBy` takes a response name, a `Samples` column or `"role"`.
 patworks.plot.spectra(cal, ColorBy=cal.ResponseNames(1), Title="Beer calibration spectra");
 patworks.plot.spectra(beer, ColorBy="role", Summary="mean", Title="Beer: calibration and test sets");
