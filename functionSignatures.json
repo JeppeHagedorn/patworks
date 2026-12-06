@@ -33,6 +33,8 @@
       {"name": "Order", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
       {"name": "Reference", "kind": "namevalue", "type": ["numeric"]},
       {"name": "Interferences", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "InterferentSamples", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "NumInterferentComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Weights", "kind": "namevalue", "type": ["numeric", "vector"]}
     ]
   },
@@ -62,6 +64,114 @@
       {"name": "MaxIterationsAfterWarmStart", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
       {"name": "Solver", "kind": "namevalue", "type": [["choices={'banded','sparse'}"]]},
       {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.preprocessing.WhittakerFilter": {
+    "inputs": [
+      {"name": "Lambda", "kind": "namevalue", "type": [["numeric", "scalar", ">=0"], ["choices={'gcv','cv'}"]]},
+      {"name": "LambdaGrid", "kind": "namevalue", "type": ["numeric", "vector", "positive"]},
+      {"name": "LambdaScope", "kind": "namevalue", "type": [["choices={'spectrum','calibration'}"]]},
+      {"name": "Weights", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Solver", "kind": "namevalue", "type": [["choices={'banded','sparse'}"]]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.preprocessing.PSplineSmoother": {
+    "inputs": [
+      {"name": "NumKnots", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "Degree", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Order", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Lambda", "kind": "namevalue", "type": [["numeric", "scalar", ">=0"], ["choices={'gcv','cv'}"]]},
+      {"name": "LambdaGrid", "kind": "namevalue", "type": ["numeric", "vector", "positive"]},
+      {"name": "LambdaScope", "kind": "namevalue", "type": [["choices={'spectrum','calibration'}"]]},
+      {"name": "PositionUnits", "kind": "namevalue", "type": [["choices={'auto','index','axis'}"]]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]}
+    ]
+  },
+  "patworks.preprocessing.WaveletDenoiser": {
+    "inputs": [
+      {"name": "Wavelet", "kind": "namevalue", "type": [["choices={'sym8','sym7','sym6','sym5','sym4','sym3','sym2','db1','db2','db3','db4','db5','db6','db7','db8','haar'}"]]},
+      {"name": "Level", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Threshold", "kind": "namevalue", "type": [["choices={'sure','visu'}"]]},
+      {"name": "ThresholdRule", "kind": "namevalue", "type": [["choices={'soft','hard'}"]]},
+      {"name": "Extension", "kind": "namevalue", "type": [["choices={'symmetric','periodic'}"]]},
+      {"name": "NoiseEstimate", "kind": "namevalue", "type": [["choices={'finest','level'}"]]}
+    ]
+  },
+  "patworks.preprocessing.LOWESSSmoother": {
+    "inputs": [
+      {"name": "Span", "kind": "namevalue", "type": ["numeric", "scalar", "positive", "<=1"]},
+      {"name": "RobustIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "PositionUnits", "kind": "namevalue", "type": [["choices={'auto','index','axis'}"]]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]}
+    ]
+  },
+  "patworks.preprocessing.GaussianSmoother": {
+    "inputs": [
+      {"name": "Sigma", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Truncate", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "PositionUnits", "kind": "namevalue", "type": [["choices={'auto','index','axis'}"]]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]}
+    ]
+  },
+  "patworks.preprocessing.BackgroundFit": {
+    "inputs": [
+      {"name": "Background", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "Baseline", "kind": "namevalue", "type": [["choices={'polynomial','whittaker','none'}"]]},
+      {"name": "Order", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Lambda", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Asymmetry", "kind": "namevalue", "type": ["numeric", "scalar", ">=0", "<=1"]},
+      {"name": "NonNegativeScale", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "RemoveBaseline", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.preprocessing.SNIPBaseline": {
+    "inputs": [
+      {"name": "MaxHalfWidth", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Decreasing", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Transform", "kind": "namevalue", "type": [["choices={'none','lls'}"]]},
+      {"name": "PositionUnits", "kind": "namevalue", "type": [["choices={'auto','index','axis'}"]]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]}
+    ]
+  },
+  "patworks.preprocessing.TopHatBaseline": {
+    "inputs": [
+      {"name": "HalfWidth", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "SmoothBaseline", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "PositionUnits", "kind": "namevalue", "type": [["choices={'auto','index','axis'}"]]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]}
+    ]
+  },
+  "patworks.preprocessing.IModPolyBaseline": {
+    "inputs": [
+      {"name": "Order", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.preprocessing.BEADS": {
+    "inputs": [
+      {"name": "Cutoff", "kind": "namevalue", "type": ["numeric", "scalar", "positive", "<0.5"]},
+      {"name": "FilterOrder", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Asymmetry", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Lambdas", "kind": "namevalue", "type": ["numeric", "vector", "numel=3", ">=0"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Padding", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Output", "kind": "namevalue", "type": [["choices={'corrected','denoised'}"]]}
+    ]
+  },
+  "patworks.preprocessing.OPLEC": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.preprocessing.EISC": {
+    "inputs": [
+      {"name": "Order", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Method", "kind": "namevalue", "type": [["choices={'mean','median'}"]]},
+      {"name": "Reference", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "ConstituentSpectra", "kind": "namevalue", "type": ["numeric"]}
     ]
   },
   "patworks.decomposition.PCA": {
