@@ -1,24 +1,43 @@
 classdef Pipeline < patworks.Transformer
-    %Pipeline - Fit spectral preprocessing steps in sequence
-    %   OBJ = Pipeline(STEPS) creates a pipeline from a nonempty cell vector
-    %   of Transformer values. Every step is refitted during calibration.
+    %Pipeline - Chain preprocessing steps and an optional final model
+    %   PIPE = patworks.Pipeline(STEPS) chains a cell array of steps: any
+    %   number of preprocessing steps (Transformers) and, optionally, a final
+    %   model with fit and predict (PLS, PCA, PLSDA, ...). fit(PIPE,CAL) fits
+    %   each step on the output of the one before; predict(FITTED,TEST) sends
+    %   new spectra through the fitted steps and the model. Use it whenever
+    %   preprocessing feeds a model, and always inside cross-validation
+    %   (crossValidate, plsPathSearch), so that every step is refitted on the
+    %   training folds only.
     %
-    %   Pipeline functions:
-    %       fit               - Fit every step on the preceding step's output
-    %       transform         - Apply the fitted sequence
-    %       transformThrough  - Inspect outputs and metadata at a fitted step
-    %       fitTransform      - Fit and transform calibration spectra
-    %       predict           - Predict using a final fitted model
-    %       score             - Score a final model after preprocessing
-    %       transformMetadata - Propagate spectral metadata through the steps
+    %   Methods:
+    %       fit(PIPE,X,Y)           - fit every step in order (X matrix or SpectralData)
+    %       transform(FITTED,X)     - apply the fitted steps (all must transform)
+    %       fitTransform(PIPE,X,Y)  - fit and transform: [OUT,FITTED]
+    %       predict(FITTED,X)       - transform, then predict with the final model
+    %       score(FITTED,X,Y)       - the final model's score; SampleWeights=W optional
+    %       diagnostics(FITTED,X,Y) - the final model's diagnostics after preprocessing
+    %       transformThrough(FITTED,X,K) - spectra after the first K steps
+    %       patworks.Pipeline.fromFittedSteps(STEPS) - assemble already fitted
+    %                                 steps without refitting
+    %   Each method accepts Metadata=M (a struct, e.g. XAxis or SampleIDs),
+    %   which is passed on to the steps.
     %
-    %   Pipeline properties:
-    %       Steps          - Ordered transformer values
-    %       IsFitted       - Whether calibration has completed
-    %       NumFeaturesIn  - Number of input variables
-    %       NumFeaturesOut - Number of output variables
+    %   Properties:
+    %       Steps          - cell array of steps (fitted after fit)
+    %       IsFitted       - true once fit has run
+    %       NumFeaturesIn  - number of input variables
+    %       NumFeaturesOut - number of variables after the last step (0 if unknown)
     %
-    %   See also Transformer, patworks.modelSelection.crossValidate
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       sg = patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1);
+    %       pls = patworks.regression.PLS(NumComponents=3);
+    %       model = fit(patworks.Pipeline({sg, patworks.preprocessing.SNV(), pls}), cal);
+    %       patworks.plot.predicted(model, cal, d.role("test"));
+    %
+    %   See also patworks.Transformer, patworks.modelSelection.crossValidate,
+    %       patworks.plot.preprocessing
 
     properties (SetAccess = private)
         Steps cell

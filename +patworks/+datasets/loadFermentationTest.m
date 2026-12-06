@@ -1,18 +1,27 @@
 function [X,Y,info] = loadFermentationTest(options)
-    %loadFermentationTest - Load online fermentation spectra and HPLC data
-    %   X = loadFermentationTest returns 1629 spectra with 1047 variables.
+    %loadFermentationTest - Load online fermentation spectra and HPLC reference data
+    %   X = patworks.datasets.loadFermentationTest returns a 1629-by-1047 table
+    %   of spectra recorded during one fermentation (example data of the
+    %   chemotools project). [X,Y] = ... also returns 34 HPLC samples: time
+    %   and five analytes (glucose, xylose, acetic acid, ethanol, furfural),
+    %   and [X,Y,INFO] adds the axis (INFO.Axis) and provenance. Use it as an
+    %   independent test run for a model calibrated with loadFermentationTrain.
     %
-    %   [X,Y] = loadFermentationTest also returns 34 HPLC rows, including
-    %   time and five analytes. These rows are measured at different times
-    %   from the spectra and are not paired row-for-row.
+    %   Options:
+    %       Output - "table" (default) or "matrix" (numeric X and Y).
+    %                "dataset" is retired and errors with patworks:NativeOnly.
     %
-    %   [X,Y,INFO] = loadFermentationTest also returns axis/provenance data.
+    %   Notes:
+    %       The HPLC samples were taken at other times than the spectra, so Y
+    %       is not paired row by row with X (INFO.ResponseAligned is false);
+    %       match them by time.
     %
-    %   [...] = loadFermentationTest(Output=FORMAT) selects "table"
-    %   (default) or "matrix". Matrix output returns numeric responses.
-    %   The retired "dataset" output raises patworks:NativeOnly.
+    %   Example:
+    %       [X, Y, info] = patworks.datasets.loadFermentationTest(Output="matrix");
+    %       disp(size(Y))
+    %       patworks.plot.spectra(X(1:100:end, :), Axis=info.Axis);
     %
-    %   See also loadCoffee, loadFermentationTrain
+    %   See also patworks.datasets.loadFermentationTrain, patworks.datasets.loadCoffee
     arguments
         options.Output {mustBeTextScalar,mustBeMember(options.Output,["table","matrix","dataset"])} = "table"
     end

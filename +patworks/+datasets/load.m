@@ -1,31 +1,34 @@
 function data = load(name)
-    %load - Load a bundled study as patworks.SpectralData
-    %   D = patworks.datasets.load(NAME) returns the study as one
-    %   SpectralData object with its axis, responses and sample metadata.
-    %   NAME is "beer", "corn", "tablets", "barley", "straw", "glucose" or
-    %   "iris". Study splits are in D.Samples.Role; select them with
-    %   D.role("calibration"), D.role("test") and so on.
+    %load - Load a bundled study as SpectralData
+    %   D = patworks.datasets.load(NAME) returns a bundled public study as one
+    %   patworks.SpectralData with its axis, responses and sample table. The
+    %   study's own split is in D.Samples.Role; select it with
+    %   D.role("calibration"), D.role("test") and so on. Use it for examples,
+    %   teaching and method comparisons; use loadStudy for the original
+    %   numeric struct and for the three-way "dorrit" study.
     %
-    %       beer     Role calibration (40) and test (20)
-    %       tablets  Role calibration (195, instrument 1), test (460 per
-    %                instrument), transfer (40 per instrument); Instrument,
-    %                Weight and Hardness columns; Info.ReferenceUncertainty
-    %       corn     80 samples on Instrument m5, mp5 and mp6; 4 responses
+    %   Studies (NAME):
+    %       beer     Vis-NIR 400-2250 nm; Role calibration (40) and test (20);
+    %                response original extract (% Plato)
+    %       tablets  NIR 600-1898 nm; Role calibration (195, instrument 1),
+    %                test (460 per instrument), transfer (40 per instrument);
+    %                Instrument, Weight and Hardness columns; response API (mg);
+    %                Info.ReferenceUncertainty
+    %       corn     NIR; 80 samples on instruments m5, mp5 and mp6 (Instrument
+    %                column); 4 responses
     %       barley   Role calibration (308, assayed) and unassayed (80, Y NaN);
     %                GrowthLocation column
     %       straw    Role calibration (909) and unassayed (203, Y NaN)
-    %       glucose  786 spectra from 5 runs (Batch column)
+    %       glucose  786 spectra from 5 bioreactor runs (Batch column)
     %       iris     150 samples, 4 measured features, Class column
-    %
-    %   The multiway "dorrit" study is a tensor; use loadStudy("dorrit").
-    %   loadStudy(NAME) still returns the original struct.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
+    %       disp(d)
     %       cal = d.role("calibration");
-    %       test = d.role("test").where("Instrument", 1);
+    %       patworks.plot.spectra(cal, ColorBy="API");
     %
-    %   See also patworks.SpectralData, patworks.datasets.loadStudy
+    %   See also patworks.datasets.loadStudy, patworks.SpectralData, patworks.plot.spectra
     arguments
         name {mustBeTextScalar}
     end

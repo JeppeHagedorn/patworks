@@ -1,42 +1,51 @@
 classdef SpectralData
     %SpectralData - Spectra with their axis, responses and sample metadata
-    %   D = patworks.SpectralData(X) wraps an n-by-p numeric matrix (samples
-    %   in rows). The matrix is stored unchanged, so models run on it at full
-    %   speed, while the axis, responses and sample information travel with
-    %   it through subsetting, preprocessing and plotting.
+    %   D = patworks.SpectralData(X) wraps an n-by-p matrix of spectra (samples
+    %   in rows). The matrix is stored unchanged; the axis, responses and
+    %   sample table travel with it through subsetting, preprocessing, models
+    %   and plots. Use it as the input to fit, transform, predict and
+    %   patworks.plot so the axis and responses never have to be passed by
+    %   hand; plain matrices still work everywhere.
     %
-    %   D = patworks.SpectralData(X,Name=Value) also sets:
-    %       Axis          - 1-by-p spectral coordinates (default 1:p)
-    %       AxisName      - e.g. "Wavelength" (default "Variable")
-    %       AxisUnits     - e.g. "nm" (default "")
+    %   D = patworks.SpectralData(X,Name=Value) also sets the options below.
+    %   Preprocessing steps, pipelines and models accept D wherever they accept
+    %   a matrix and take the responses and axis from it when not given.
+    %
+    %   Options:
+    %       Axis          - 1-by-p axis values, e.g. wavelengths (default 1:p)
+    %       AxisName      - axis name, e.g. "Wavelength" (default "Variable")
+    %       AxisUnits     - axis units, e.g. "nm" (default "")
     %       Y             - n-by-q reference responses (default empty)
-    %       ResponseNames - 1-by-q names (default "y" or "y1".."yq")
-    %       ResponseUnits - 1-by-q units (default "")
+    %       ResponseNames - 1-by-q response names (default "y", or "y1".."yq")
+    %       ResponseUnits - 1-by-q response units (default "")
     %       Samples       - n-row table of sample metadata (Role, Batch, ...)
-    %       SampleID      - n identifiers (default 1..n); stored in Samples
-    %       Name          - short dataset name used in plot subtitles
+    %       SampleID      - n sample identifiers (default 1..n); stored in Samples
+    %       Name          - short dataset name, shown in plot subtitles
     %       Info          - struct of study notes (e.g. reference precision)
     %       Provenance    - struct of source, citation and terms
     %
-    %   Estimators, pipelines and preprocessing accept D wherever they accept
-    %   a matrix; Y and the axis are taken from D when not given explicitly.
+    %   Properties:
+    %       X, Axis, Y, Samples, ... - the values set above (read-only)
+    %       NumSamples, NumVariables, NumResponses - sizes
+    %       SampleID      - Samples.SampleID
     %
-    %   SpectralData functions:
-    %       rows     - Keep the given rows (logical or numeric index)
-    %       role     - Keep rows whose Samples.Role matches
-    %       where    - Keep rows whose Samples column equals a value
-    %       window   - Keep columns whose axis value lies in [low, high]
-    %       select   - Keep given rows and columns
-    %       withX    - Replace the spectra (and optionally the axis)
-    %       double   - The numeric matrix X
-    %       metadata - Metadata struct used by estimators and FeatureSchema
+    %   Methods (each returns a new SpectralData):
+    %       rows(D,I)          - keep rows I (logical mask or indices)
+    %       role(D,NAMES)      - keep rows whose Samples.Role is in NAMES (any case)
+    %       where(D,COL,VALUE) - keep rows whose Samples.(COL) equals VALUE
+    %       window(D,LOW,HIGH) - keep columns with LOW <= axis value <= HIGH
+    %       select(D,I,J)      - keep rows I and columns J (':' keeps all)
+    %       withX(D,X2,AXIS)   - same samples and responses with new spectra
+    %   double(D) returns X; metadata(D) returns the struct (XAxis, XAxisUnits,
+    %   SampleIDs) that steps and models receive.
     %
     %   Example:
-    %       d = patworks.datasets.loadStudy("tablets");
+    %       d = patworks.datasets.load("tablets");
     %       cal = d.role("calibration").window(600, 1700);
-    %       model = fit(patworks.regression.PLS(NumComponents=5), cal);
+    %       disp(cal)
+    %       patworks.plot.spectra(cal, ColorBy="API");
     %
-    %   See also patworks.datasets.loadStudy, patworks.Pipeline
+    %   See also patworks.datasets.load, patworks.Pipeline, patworks.plot.spectra
 
     properties (SetAccess = private)
         X double = zeros(0,0)

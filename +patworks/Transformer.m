@@ -1,21 +1,41 @@
 classdef (Abstract) Transformer
-    %Transformer - Base class for fitted spectral preprocessing
-    %   Subclasses implement a transformation on samples-by-features matrices.
-    %   Instances are values: retain the object returned by FIT.
+    %Transformer - Base class for preprocessing steps: fit once, then transform
+    %   Every step in patworks.preprocessing is a Transformer. FITTED =
+    %   fit(STEP,CAL) learns the step's parameters from calibration spectra
+    %   (a matrix or SpectralData) and OUT = transform(FITTED,NEW) applies them
+    %   unchanged to new spectra. Transformers are values: keep the object fit
+    %   returns; STEP itself is not changed. Use the subclasses directly or
+    %   chain them with patworks.Pipeline; derive from Transformer only to
+    %   write a new step (implement transformCore, and fitCore if it learns).
     %
-    %   Transformer functions:
-    %       fit          - Fit parameters using calibration samples
-    %       transform    - Apply fitted parameters to new samples
-    %       fitTransform - Fit and return transformed calibration samples
-    %       transformMetadata - Propagate spectral axis metadata
-    %       getFeatureNamesOut - Return original input feature labels
+    %   Methods:
+    %       fit(STEP,X)            - learn the parameters from X
+    %       fit(STEP,X,Y,Metadata=M) - also pass responses Y and a metadata
+    %                                struct M (XAxis, SampleIDs, ...) to steps
+    %                                that use them; others ignore them
+    %       transform(FITTED,X)    - apply the fitted step; a SpectralData input
+    %                                gives a SpectralData when the columns
+    %                                still follow its axis, else a matrix
+    %       fitTransform(STEP,X)   - fit and transform in one call: [OUT,FITTED]
+    %       transformMetadata      - update axis metadata (selectors, crops)
+    %       getFeatureNamesOut     - names of the output variables
     %
-    %   Transformer properties:
-    %       IsFitted      - Whether calibration has completed
-    %       NumFeaturesIn - Number of calibration variables
-    %       NumFeaturesOut - Number of output variables when known
+    %   Properties:
+    %       IsFitted       - true once fit has run
+    %       NumFeaturesIn  - number of calibration variables
+    %       NumFeaturesOut - number of output variables
     %
-    %   See also Pipeline, patworks.preprocessing.StandardScaler
+    %   Notes:
+    %       Fit on calibration data only and transform test data with the
+    %       fitted object; fitting on test data leaks information into the test.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       [cal, fitted] = fitTransform(patworks.preprocessing.MSC(), d.role("calibration"));
+    %       test = transform(fitted, d.role("test"));   % uses the calibration reference
+    %       patworks.plot.spectra(test);
+    %
+    %   See also patworks.Pipeline, patworks.SpectralData, patworks.preprocessing.SNV
 
     properties (SetAccess = protected)
         IsFitted (1,1) logical = false

@@ -1,9 +1,33 @@
 function study=loadBjerringGranules(folder)
-%loadBjerringGranules - Pair ambient and conditioned spectra from local MAT files.
-%   D = loadBjerringGranules(FOLDER) reads Mathias Bjerring's UCPH granules.
-%   Each row of Ambient and Controlled is the mean of three scans on one
-%   vial. Vials holds the specimen key, supplied Cal/Test role and reference
-%   in % w/w. Input files remain at their original location.
+%loadBjerringGranules - Pair ambient and humidity-controlled granule spectra from MAT files
+%   STUDY = patworks.datasets.loadBjerringGranules(FOLDER) reads Mathias
+%   Bjerring's UCPH granule NIR study from four MAT files in FOLDER:
+%   Granules_NIR_data_<state>.mat and Granules_API_reference_<state>.mat for
+%   the states ambient_moisture and moisture_controlled. The files are not
+%   bundled with PATworks and are read in place. Use it to compare a model
+%   on the same vials measured at ambient and at controlled humidity.
+%
+%   Result:
+%       Vials        - table: ID, Role ("Cal"/"Test", as supplied),
+%                      Reference (API, % w/w) and HumidityCode
+%       Ambient      - vial-by-variable spectra at ambient humidity
+%       Controlled   - the same vials at controlled humidity
+%       Wavenumber   - axis values
+%       ScansPerVial - 3; each row is the mean of a vial's three scans
+%       SourceFolder - FOLDER
+%
+%   Notes:
+%       Both states must hold the same vials, references and axis, and each
+%       vial exactly three scans; otherwise the loader errors.
+%
+%   Example:
+%       folder = fullfile(tempdir, "granules");   % folder with the four study files
+%       if isfile(fullfile(folder, "Granules_NIR_data_ambient_moisture.mat"))
+%           study = patworks.datasets.loadBjerringGranules(folder);
+%           disp(head(study.Vials))
+%       end
+%
+%   See also patworks.datasets.load, patworks.datasets.loadStudy
     arguments
         folder (1,1) string
     end

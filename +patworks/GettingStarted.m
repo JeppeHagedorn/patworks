@@ -1,16 +1,31 @@
 function result = GettingStarted
-    %GettingStarted - Run the introductory native model selection workflow
-    %   RESULT = patworks.GettingStarted compares preprocessing and PLS
-    %   candidates using grouped calibration folds, then evaluates separate
-    %   test groups. No Python or optional toolbox is required.
+    %GettingStarted - Run the introductory preprocessing and PLS selection walkthrough
+    %   RESULT = patworks.GettingStarted runs a short walkthrough on simulated
+    %   spectra: it compares six preprocessing recipes (none, Savitzky-Golay,
+    %   SNV or EMSC with Savitzky-Golay, Whittaker smoothing) with 2 and 4
+    %   PLS components in grouped cross-validation, refits the best
+    %   combination and evaluates it once on separate test groups. Use it as
+    %   a first tour of PATworks; the guides in docs/ and the
+    %   examples/demo*.m files go further.
     %
-    %   The workflow runs from its own examples folder to avoid same-name
-    %   files in the caller's folder. The caller's folder and path are
-    %   restored on return and on error. Figures are visible in desktop
-    %   MATLAB and hidden in batch. The result retains their handles.
-    %   The walkthrough pauses interactively and narrates in batch.
+    %   RESULT has fields Name, Status, Figures (handles), Metrics, Note,
+    %   Search (the plsPathSearch result), RegressionStatistics and Influence.
+    %   It runs from the examples folder and restores your current folder and
+    %   path afterwards, also after an error. Base MATLAB only.
     %
-    %   See also patworks.setup, patworks.Pipeline
+    %   Notes:
+    %       In desktop MATLAB the walkthrough pauses between steps. Set the
+    %       environment variable PATWORKS_DEMO_STEPS to "echo" to narrate
+    %       without pausing (as in batch mode) or to "off" to run silently.
+    %
+    %   Example:
+    %       previous = getenv("PATWORKS_DEMO_STEPS");
+    %       setenv("PATWORKS_DEMO_STEPS", "off");
+    %       result = patworks.GettingStarted;
+    %       setenv("PATWORKS_DEMO_STEPS", previous);
+    %       disp(result.Search.BestScore)
+    %
+    %   See also patworks.setup, patworks.Pipeline, patworks.modelSelection.plsPathSearch
     root = fileparts(fileparts(mfilename('fullpath')));
     originalPath = path;
     originalFolder = pwd;

@@ -1,17 +1,21 @@
 function [X,Y,info] = loadFermentationTrain(options)
-    %loadFermentationTrain - Load synthetic fermentation calibration data
-    %   X = loadFermentationTrain returns a table of 21 spectra with
-    %   1047 variables. Column names preserve the original spectral axis.
+    %loadFermentationTrain - Load synthetic fermentation calibration spectra and glucose
+    %   X = patworks.datasets.loadFermentationTrain returns a 21-by-1047 table
+    %   of synthetic spectra (example data of the chemotools project; column
+    %   names are the axis values). [X,Y] = ... also returns the glucose
+    %   reference, one row per spectrum, and [X,Y,INFO] adds the axis
+    %   (INFO.Axis) and provenance. Use it with loadFermentationTest to
+    %   calibrate on synthetic spectra and test on a real fermentation run.
     %
-    %   [X,Y] = loadFermentationTrain also returns the glucose table.
+    %   Options:
+    %       Output - "table" (default) or "matrix" (numeric X and Y).
+    %                "dataset" is retired and errors with patworks:NativeOnly.
     %
-    %   [X,Y,INFO] = loadFermentationTrain also returns axis/provenance data.
+    %   Example:
+    %       [X, Y, info] = patworks.datasets.loadFermentationTrain(Output="matrix");
+    %       patworks.plot.spectra(X, Axis=info.Axis, ColorBy=Y);
     %
-    %   [...] = loadFermentationTrain(Output=FORMAT) selects "table"
-    %   (default) or "matrix". Matrix output returns numeric responses.
-    %   The retired "dataset" output raises patworks:NativeOnly.
-    %
-    %   See also loadCoffee, loadFermentationTest
+    %   See also patworks.datasets.loadFermentationTest, patworks.datasets.loadCoffee
     arguments
         options.Output {mustBeTextScalar,mustBeMember(options.Output,["table","matrix","dataset"])} = "table"
     end

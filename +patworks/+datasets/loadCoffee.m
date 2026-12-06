@@ -1,16 +1,23 @@
 function [X,Y,info] = loadCoffee(options)
-    %loadCoffee - Load the upstream coffee spectra and origin labels
-    %   X = loadCoffee returns a table of 60 spectra with 1841 variables.
+    %loadCoffee - Load the coffee spectra and their origin labels
+    %   X = patworks.datasets.loadCoffee returns a 60-by-1841 table of spectra
+    %   (example data of the chemotools project; column names are the
+    %   variable positions). [X,Y] = loadCoffee(...) also returns the country
+    %   of origin of each spectrum (table with variable "labels") and
+    %   [X,Y,INFO] adds the axis (INFO.Axis) and source provenance. Use it for
+    %   classification examples; for regression studies use
+    %   patworks.datasets.load.
     %
-    %   [X,Y] = loadCoffee also returns the table of coffee origin labels.
+    %   Options:
+    %       Output - "table" (default) or "matrix" (numeric X, string labels Y).
+    %                "dataset" is retired and errors with patworks:NativeOnly.
     %
-    %   [X,Y,INFO] = loadCoffee also returns axis and provenance metadata.
+    %   Example:
+    %       [X, Y, info] = patworks.datasets.loadCoffee(Output="matrix");
+    %       disp(unique(Y).')
+    %       patworks.plot.spectra(X, Axis=info.Axis);
     %
-    %   [...] = loadCoffee(Output=FORMAT) selects "table" (default),
-    %   or "matrix". Matrix output returns labels as strings. The retired
-    %   "dataset" output raises patworks:NativeOnly.
-    %
-    %   See also loadFermentationTrain, loadFermentationTest
+    %   See also patworks.datasets.load, patworks.datasets.loadFermentationTrain
     arguments
         options.Output {mustBeTextScalar,mustBeMember(options.Output,["table","matrix","dataset"])} = "table"
     end

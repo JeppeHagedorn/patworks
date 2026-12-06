@@ -1,34 +1,42 @@
 function data=loadStudy(name)
-    %loadStudy - Load credited public chemometric studies as numeric arrays
-    %   DATA = loadStudy(NAME) reads the bundled "beer", "iris",
-    %   "corn", "dorrit", "tablets", "barley", "straw", or
-    %   "glucose" study without external toolboxes.
-    %   The returned struct includes numeric observations, responses,
-    %   coordinates, author credits and source provenance.
+    %loadStudy - Load a bundled public study as a struct of plain arrays
+    %   S = patworks.datasets.loadStudy(NAME) returns the study NAME ("beer",
+    %   "iris", "corn", "dorrit", "tablets", "barley", "straw" or "glucose")
+    %   as a struct of numeric arrays in the original layout, with author
+    %   credit and provenance. Use it for the three-way "dorrit" tensor or when
+    %   you need the original arrays; otherwise use patworks.datasets.load,
+    %   which returns SpectralData with the split in Samples.Role.
     %
-    %   Tablets retains the 195-row calibration set (X, y) and 460-row
-    %   external test set on Primary Instrument 1 (XTest, yTest) and Secondary
-    %   Instrument 2 (XTest2), plus 40 paired calibration-transfer standards
-    %   (TransferStandards.Primary/Secondary), +/- 1.3 mg reference assay
-    %   precision, weight/hardness/assay matrices, and dual-spectrometer Blocks.
-    %   Barley, straw, and glucose retain their documented sample codes,
-    %   growth/location notes, and bioreactor BatchID groupings.
+    %   Fields of every two-way study:
+    %       X, y          - calibration spectra (rows = samples) and responses
+    %       XTest, yTest  - the supplied test set (beer, tablets), else empty
+    %       XAxis         - axis values, one per column of X
+    %       Name, Task    - study name; "regression" or "classification"
+    %       Authors, Citation, SourceURL, Provenance - data credit and terms
+    %       SourceFile, ResourceSHA256 - bundled MAT file and its checksum
+    %       OriginalRows, SampleIDs - which source rows were kept, and their IDs
+    %   Study-specific fields:
+    %       tablets  XTest2 (test set on instrument 2), TransferStandards
+    %                (40 paired Primary/Secondary standards), Responses
+    %                (weight, hardness, assay), ReferenceUncertainty (1.3 mg)
+    %       corn     Blocks (m5, mp5, mp6), Responses (4); y is moisture
+    %       barley, straw  XUnassayed, SampleIDs; barley GrowthLocation
+    %       glucose  BatchID (5 runs)
+    %       iris     ClassValues, ClassNames, FeatureNames
+    %       dorrit   Task "multiway": Tensor, SampleMode, Axes and Responses
+    %                (23 included samples)
     %
-    %   Beer retains its supplied 40-row calibration and 20-row test split
-    %   in X, y, XTest and yTest. Classification studies provide ClassValues
-    %   and ClassNames. Construct a holdout before selecting model settings.
+    %   Notes:
+    %       Source terms and conversions are in third_party/PUBLIC_STUDIES_NOTICE.md.
+    %       No vendor objects or downloaded code are executed.
     %
-    %   Corn provides three aligned instrument Blocks, all four Responses
-    %   and moisture as y. Dorrit provides Tensor, SampleMode, Axes and
-    %   Responses for the 23 included samples. OriginalRows and SampleIDs
-    %   preserve the documented study selection.
+    %   Example:
+    %       s = patworks.datasets.loadStudy("dorrit");
+    %       disp(size(s.Tensor))
+    %       b = patworks.datasets.loadStudy("beer");
+    %       disp([size(b.X, 1), size(b.XTest, 1)])
     %
-    %   SourceFile identifies the bundled numeric MAT resource. Authors,
-    %   Citation, SourceURL and Provenance retain the original data credit.
-    %   The accompanying PUBLIC_STUDIES notice records source terms and
-    %   any conversion. No vendor objects or downloaded code are executed.
-    %
-    %   See also patworks.datasets.loadCoffee,
+    %   See also patworks.datasets.load, patworks.datasets.loadCoffee,
     %       patworks.datasets.loadFermentationTrain
     arguments
         name {mustBeTextScalar}
