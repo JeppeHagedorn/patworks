@@ -12,7 +12,11 @@ classdef ScoresPlot < patworks.plotting.BasePlot
     %                            "PC1 (64.2%)")
     %       ExplainedYVariance - fraction of Y per component (PLS), shown as
     %                            "LV1 (58.4% X, 71.2% Y)"
-    %       ConfidenceEllipse  - true for a 95 % ellipse, or a probability
+    %       ConfidenceEllipse  - true for a 95 % ellipse, or a probability.
+    %                            It is the data ellipse of the plotted
+    %                            points (addConfidenceEllipse), slightly
+    %                            narrower than the Hotelling T2 limit of
+    %                            patworks.plot.scores and the inspectors
     %       ColorBy, ColorMode, Colormap, ColorbarLabel ('Value') - group
     %                            labels or a continuous viridis scale
     %       SampleIDs          - names shown in data tips
