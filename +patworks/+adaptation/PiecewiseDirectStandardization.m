@@ -145,7 +145,7 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
             % once per fit instead of once per window.
             unstableID = 'patworks:regression:UnstableComponents';
             previousState = warning('off', unstableID);
-            restoreWarning = onCleanup(@() warning(previousState));
+            restoreWarning = onCleanup(@() warning(previousState)); %#ok<NASGU>
             unstable = 0;
             fewestStable = obj.NumComponents;
             for variable = 1:count

@@ -22,7 +22,7 @@ whole procedure with nested CV or an independent test set
 | Interval PLS (iPLS) | Is one spectral window enough? | `intervalPLSSearch(X, y, Width=50, Components=1:6, Splits=s)` |
 | Multi-interval PLS | Which combination of windows? | `multiIntervalPLSSearch(X, y, Width=50, Strategy="forward", Splits=s)` |
 | Fold-local VIP / SR / coefficient | Keep variables important to a PLS model, refitted in every fold | `featureSelection.FoldPLSSelector(Method="vip", Threshold=1)` |
-| CARS | Few wavelengths may carry the signal (one response) | `featureSelection.CARSSelector(NumIterations=20, StopIteration=8)` |
+| CARS | Few wavelengths may carry the signal (one response) | `featureSelection.CARSSelector(NumIterations=20)` |
 | CovSel | One wavelength panel for several responses | `featureSelection.CovSelSelector(TopK=12)` |
 | SPA | Variables with little collinearity | `featureSelection.SPASelector(NumVariables=12)` |
 | MC-UVE | Variables with stable regression coefficients | `featureSelection.MCUVESelector(TopK=12)` |
@@ -255,7 +255,7 @@ therefore rejected by CV and searches; use `FoldPLSSelector`.
 
 | Selector | What decides the kept variables |
 | --- | --- |
-| `FoldPLSSelector(Method="vip")` | VIP of a PLS model fitted on the training fold; keeps scores strictly above `Threshold` (default 1) or the `TopK` best |
+| `FoldPLSSelector(Method="vip")` | VIP of a PLS model fitted on the training fold; keeps scores strictly above `Threshold` (default 1) or the `TopK` best. `Method="sr"` and `"coefficient"` have no standard cut-off and need `Threshold` or `TopK` (`patworks:selection:ThresholdRequired`) |
 | `FoldPLSSelector(Method="sr")` | Selectivity ratio (explained / residual variance per variable) of the fold model |
 | `FoldPLSSelector(Method="coefficient")` | Norm across responses of regression coefficients scaled by training predictor and response SDs; also accepts `RobustPLS`/`HuberPLS` support models |
 | `CARSSelector` | Competitive adaptive reweighted sampling (below) |
@@ -278,10 +278,17 @@ default 0.8, at least two units), fits a mean-centered PLS1 model
 |coefficient|. Round k of N keeps at most `round(p*(2/p)^((k-1)/(N-1)))`
 wavelengths, then draws p wavelengths **with replacement** with probability
 proportional to |coefficient|; those drawn at least once survive. The model
-can therefore end with fewer wavelengths than scheduled. `StopIteration=K`
-returns the mask after round K of `NumIterations` (default 50); the same
-seed gives the same first K rounds, so K is a tunable setting rather than a
-CV choice made on the full data. `Path` records the target, eligible and
+can therefore end with fewer wavelengths than scheduled. By default
+(`StopIteration=[]`) all `NumIterations` rounds (default 50) are run and the
+subset with the lowest RMSECV is returned, as in Li et al. (2009): an
+internal `NumFolds`-fold (default 5, venetian blinds over rows or groups) CV
+of mean-centred PLS with 1..`NumComponents` LVs, on the data given to `fit`
+only, so the choice is relearned inside every outer training fold.
+`BestIteration` is the round returned and `Path.RMSECV` the curve.
+`StopIteration=K` skips the internal CV and returns the mask after round K;
+the same seed gives the same first K rounds, so K can be tuned with
+`gridSearch` instead (up to 0.18 the default was `StopIteration=1`, which
+kept most wavelengths). `Path` records the target, eligible and
 surviving counts, the PLS rank and the indices per round. One response only;
 scale in an earlier step if units require it.
 

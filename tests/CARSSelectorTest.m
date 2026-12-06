@@ -16,7 +16,7 @@ classdef CARSSelectorTest < matlab.unittest.TestCase
             upper = cumsum(magnitude)/sum(magnitude);
             draws = rand(stream,1,p);
             picked = arrayfun(@(u)columns(find(upper>=u,1)),draws);
-            fitted = fit(patworks.featureSelection.CARSSelector(Seed=155,ReturnSamples=true),X,y);
+            fitted = fit(patworks.featureSelection.CARSSelector(Seed=155,StopIteration=1,ReturnSamples=true),X,y);
             test.verifyEqual(fitted.SampleRows{1},rows);
             test.verifyEqual(fitted.getSupport(Indices=true),unique(picked));
             test.verifyLessThan(fitted.Path.NumSelected,p);

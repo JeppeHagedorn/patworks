@@ -9,25 +9,30 @@ classdef XAxisInterpolator < patworks.Transformer
     %   correct a shift, and patworks.preprocessing.RangeSelector to cut a range.
     %
     %   Options:
-    %       CommonXAxis - output axis, at least two strictly increasing values (required)
+    %       CommonXAxis - output axis, at least two strictly increasing or strictly
+    %                     decreasing values (required); output columns follow
+    %                     its order
     %       Method      - "cubic" (default; not-a-knot spline), "pchip" (no
     %                     overshoot near sharp bands) or "linear"
-    %       Left, Right - value outside the input axis on each side (default NaN;
-    %                     [] repeats the spectrum's first or last value)
-    %       NJobs       - "auto" (default: parallel row chunks when Parallel
-    %                     Computing Toolbox is available), 1 or [] for serial, or
-    %                     a worker count (negative counts back from the CPU count)
+    %       Left, Right - value below the lowest / above the highest input axis
+    %                     value (default NaN; [] repeats the spectrum's value at
+    %                     that end of the axis)
+    %       NJobs       - "auto" (default: serial, except parallel row chunks for
+    %                     at least 500 spectra with one axis per spectrum when
+    %                     Parallel Computing Toolbox is available), 1 or [] for
+    %                     serial, or a worker count (negative counts back from
+    %                     the CPU count)
     %
     %   Properties:
     %       CommonXAxis, Method, Left, Right, NJobs - the settings
     %       NumFeaturesOut - number of grid points
     %
     %   Notes:
-    %       fit learns nothing from the spectra. The input axis must be strictly
-    %       increasing; flip descending (wavenumber) axes first.
-    %       NJobs="auto" starts a thread pool on first use when Parallel
-    %       Computing Toolbox is installed, even for a few spectra; pass NJobs=1
-    %       for small data.
+    %       fit learns nothing from the spectra. Each input axis must be
+    %       strictly monotonic: descending (wavenumber) axes are sorted
+    %       internally, so no flipping is needed.
+    %       A shared axis is one vectorized call and is never sent to a pool
+    %       with NJobs="auto"; no pool is started for small transforms.
     %       A SpectralData input returns SpectralData on GRID; output variables
     %       are named x_<value>.
     %
@@ -99,10 +104,11 @@ classdef XAxisInterpolator < patworks.Transformer
 
     methods (Access = protected)
         function obj = fitCore(obj, ~)
+            steps = diff(obj.CommonXAxis(:));
             if ~isvector(obj.CommonXAxis) || numel(obj.CommonXAxis) < 2 || ...
-                    any(diff(obj.CommonXAxis(:)) <= 0)
+                    ~(all(steps > 0) || all(steps < 0))
                 error('patworks:adaptation:InvalidAxis', ...
-                    'CommonXAxis needs at least two strictly increasing coordinates.');
+                    'CommonXAxis needs at least two strictly monotonic coordinates.');
             end
             obj.CommonXAxis = obj.CommonXAxis(:).';
             obj.NumFeaturesOut = numel(obj.CommonXAxis);
@@ -127,11 +133,22 @@ classdef XAxisInterpolator < patworks.Transformer
                 error('patworks:adaptation:AxisSize', ...
                     'XAxis must be a spectral vector or a matrix the same size as X.');
             end
-            if any(diff(coordinates, 1, 2) <= 0, 'all')
+            % Descending axes (wavenumbers): sort each spectrum's axis and
+            % values ascending; the output follows CommonXAxis.
+            steps = diff(coordinates, 1, 2);
+            descending = all(steps < 0, 2);
+            if any(~(all(steps > 0, 2) | descending))
                 error('patworks:adaptation:InvalidAxis', ...
-                    'XAxis must be strictly increasing along each spectrum.');
+                    'XAxis must be strictly monotonic along each spectrum.');
             end
-            if ~isempty(obj.NJobs) && ~(isnumeric(obj.NJobs) && obj.NJobs==1)
+            if shared && descending
+                coordinates = fliplr(coordinates);
+                X = fliplr(X);
+            elseif ~shared && any(descending)
+                coordinates(descending, :) = fliplr(coordinates(descending, :));
+                X(descending, :) = fliplr(X(descending, :));
+            end
+            if usePool(obj.NJobs, shared, size(X, 1))
                 Y = patworks.internal.parallelRows(size(X,1),obj.NJobs, ...
                     @(first,last) obj.interpolateBlock( ...
                     X(first:last,:),coordinates,shared,first,last));
@@ -162,21 +179,22 @@ classdef XAxisInterpolator < patworks.Transformer
         end
 
         function Y = interpolateRows(obj, coordinates, X)
-            %interpolateRows - Resample rows sharing an axis and apply fills
+            %interpolateRows - Resample rows sharing an ascending axis and apply fills
+            outputAxis = obj.CommonXAxis;
             if isscalar(coordinates) && obj.Method == "linear"
                 Y = repmat(X(:, 1), 1, obj.NumFeaturesOut);
             else
                 switch obj.Method
                     case "linear"
-                        Y = interp1(coordinates, X.', obj.CommonXAxis.', 'linear').';
+                        Y = interp1(coordinates, X.', outputAxis.', 'linear').';
                     case "cubic"
-                        Y = spline(coordinates, X, obj.CommonXAxis);
+                        Y = spline(coordinates, X, outputAxis);
                     case "pchip"
-                        Y = pchip(coordinates, X, obj.CommonXAxis);
+                        Y = pchip(coordinates, X, outputAxis);
                 end
             end
-            before = obj.CommonXAxis < coordinates(1);
-            after = obj.CommonXAxis > coordinates(end);
+            before = outputAxis < coordinates(1);
+            after = outputAxis > coordinates(end);
             if isempty(obj.Left)
                 Y(:, before) = repmat(X(:, 1), 1, nnz(before));
             else
@@ -195,5 +213,18 @@ classdef XAxisInterpolator < patworks.Transformer
                     'Fit the interpolator before requesting output metadata.');
             end
         end
+    end
+end
+
+function parallel = usePool(jobs, shared, rows)
+    % NJobs="auto" stays serial for a shared axis (one vectorized call) and
+    % for fewer than 500 spectra, so small transforms never start a pool.
+    % An explicit worker count is honoured.
+    if isempty(jobs) || (isnumeric(jobs) && jobs == 1)
+        parallel = false;
+    elseif isnumeric(jobs)
+        parallel = true;
+    else
+        parallel = ~shared && rows >= 500;
     end
 end

@@ -238,7 +238,8 @@ classdef AdaptationTest < matlab.unittest.TestCase
         end
 
         function interpolationRejectsInvalidCommonGrid(testCase)
-            template = patworks.adaptation.XAxisInterpolator(CommonXAxis=[2 1]);
+            % Descending grids are allowed; repeated values are not.
+            template = patworks.adaptation.XAxisInterpolator(CommonXAxis=[1 2 2]);
 
             testCase.verifyError(@() template.fit([1 4 9]), ...
                 'patworks:adaptation:InvalidAxis');

@@ -194,5 +194,84 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             testCase.verifyEqual(std(noisy, 0, 'all'), 0.3, RelTol=0.02);
             testCase.verifyGreaterThanOrEqual(min(noisy, [], 'all'), -0.3);
         end
+        % ------------------------------------------------- feature selection
+        function carsDefaultReturnsTheLowestRMSECVRound(testCase)
+            stream = RandStream('mt19937ar', 'Seed', 113);
+            X = randn(stream, 60, 12);
+            y = 5*X(:, 4) + 2*X(:, 9) + 0.05*randn(stream, 60, 1);
+            fitted = fit(patworks.featureSelection.CARSSelector(NumIterations=10), X, y);
+            testCase.verifyEqual(height(fitted.Path), 10);
+            [lowest, best] = min(fitted.Path.RMSECV);
+            testCase.verifyEqual(fitted.BestIteration, best);
+            testCase.verifyEqual(fitted.getSupport(Indices=true), fitted.Path.SelectedIndices{best});
+            % Independent RMSECV of the chosen subset: venetian 5-fold, 1..2 LVs.
+            keep = fitted.Path.SelectedIndices{best};
+            folds = mod((1:60).' - 1, 5) + 1;
+            errors = zeros(1, 2);
+            for lv = 1:min(2, numel(keep))
+                predicted = zeros(60, 1);
+                for fold = 1:5
+                    test = folds == fold;
+                    model = fit(patworks.regression.PLS(NumComponents=lv), X(~test, keep), y(~test));
+                    predicted(test) = predict(model, X(test, keep));
+                end
+                errors(lv) = sqrt(mean((predicted - y).^2));
+            end
+            errors(errors == 0) = Inf;
+            testCase.verifyEqual(lowest, min(errors), RelTol=1e-10);
+            % The signal wavelengths survive and far fewer than 12 are kept.
+            testCase.verifyTrue(all(ismember([4 9], keep)));
+            % StopIteration keeps the old meaning (no internal CV).
+            staged = fit(patworks.featureSelection.CARSSelector(NumIterations=10, StopIteration=3), X, y);
+            testCase.verifyEqual(staged.BestIteration, 3);
+            testCase.verifyTrue(all(isnan(staged.Path.RMSECV)));
+        end
+        function foldPLSSelectorNeedsACutOffForSRAndCoefficients(testCase)
+            testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector(Method="sr"), ...
+                'patworks:selection:ThresholdRequired');
+            testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector(Method="coefficient"), ...
+                'patworks:selection:ThresholdRequired');
+            vip = patworks.featureSelection.FoldPLSSelector();
+            testCase.verifyEqual(vip.Threshold, 1);
+            sr = patworks.featureSelection.FoldPLSSelector(Method="sr", TopK=3);
+            testCase.verifyEqual(sr.TopK, 3);
+        end
+
+        % ---------------------------------------------------- axis resampling
+        function interpolatorAcceptsDescendingAxes(testCase)
+            wavenumbers = 4000:-100:3000;
+            X = [sin(wavenumbers/300); cos(wavenumbers/250)];
+            target = 3050:100:3950;
+            step = patworks.adaptation.XAxisInterpolator(CommonXAxis=target, Method="linear");
+            fitted = fit(step, X);
+            descending = transform(fitted, X, Metadata=struct('XAxis', wavenumbers));
+            ascending = transform(fitted, fliplr(X), Metadata=struct('XAxis', fliplr(wavenumbers)));
+            testCase.verifyEqual(descending, ascending, AbsTol=1e-14);
+            expected = interp1(fliplr(wavenumbers), fliplr(X).', target).';
+            testCase.verifyEqual(descending, expected, AbsTol=1e-12);
+            % A descending output grid gives the columns in its own order.
+            reversed = fit(patworks.adaptation.XAxisInterpolator( ...
+                CommonXAxis=fliplr(target), Method="linear"), X);
+            testCase.verifyEqual(transform(reversed, X, Metadata=struct('XAxis', wavenumbers)), ...
+                fliplr(expected), AbsTol=1e-12);
+        end
+
+        % ------------------------------------------------ direct standardization
+        function directStandardizationBackgroundTermCarriesTheOffset(testCase)
+            stream = RandStream("twister", Seed=7);
+            secondary = rand(stream, 12, 5);
+            primary = secondary * (eye(5) + 0.05*rand(stream, 5)) + 0.3;
+            plain = fit(patworks.adaptation.DirectStandardization(), secondary, ...
+                Metadata=struct('XSource', primary));
+            testCase.verifyEqual(plain.Bias, zeros(1, 5));
+            corrected = fit(patworks.adaptation.DirectStandardization(BackgroundCorrection=true), ...
+                secondary, Metadata=struct('XSource', primary));
+            % More standards than variables: the affine map is recovered exactly.
+            newSecondary = rand(stream, 4, 5);
+            transferMap = (secondary - mean(secondary, 1)) \ (primary - mean(primary, 1));
+            truth = (newSecondary - mean(secondary, 1)) * transferMap + mean(primary, 1);
+            testCase.verifyEqual(transform(corrected, newSecondary), truth, AbsTol=1e-10);
+            testCase.verifyEqual(transform(corrected, mean(secondary, 1)), mean(primary, 1), AbsTol=1e-12);
+        end
     end
 end

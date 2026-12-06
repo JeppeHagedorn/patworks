@@ -13,8 +13,9 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
     %       Method       - "vip" (default), "sr" (selectivity ratio) or
     %                      "coefficient" (norm over responses of coefficients times
     %                      predictor SD over response SD)
-    %       Threshold    - keep scores strictly above it (default 1 when TopK is
-    %                      empty); give Threshold or TopK, not both
+    %       Threshold    - keep scores strictly above it (default 1 for "vip"
+    %                      when TopK is empty; required, or TopK, for "sr"
+    %                      and "coefficient"); give Threshold or TopK, not both
     %       TopK         - keep the K best variables (default [])
     %       ModelFactory - @() returning an unfitted PLS or PLSDA (default
     %                      @() patworks.regression.PLS(): 2 LVs, Scale=false);
@@ -26,8 +27,11 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
     %       SupportMask   - kept variables; getSupport(FITTED) returns it
     %
     %   Notes:
-    %       Threshold=1 is the usual rule for VIP; for "sr" and "coefficient" set
-    %       TopK or a threshold that suits those scores. "sr" centres the data
+    %       Threshold=1 is the usual rule for VIP (scores average 1 in square).
+    %       Selectivity ratios and scaled coefficients have no such scale, so
+    %       Method="sr" or "coefficient" without Threshold or TopK raises
+    %       patworks:selection:ThresholdRequired (up to 0.18 they silently
+    %       used 1). "sr" centres the data
     %       first (see SRSelector). An empty selection makes
     %       transform warn (patworks:NoFeaturesSelected) and the next step fail.
     %       Guide: docs/MODEL_SELECTION.md.
@@ -76,6 +80,11 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
             if ~isempty(options.TopK) && (~isscalar(options.TopK) || ~isempty(options.Threshold))
                 error('patworks:selection:InvalidTopK', ...
                     'Choose one TopK value or one threshold.');
+            end
+            if options.Method ~= "vip" && isempty(options.Threshold) && isempty(options.TopK)
+                error('patworks:selection:ThresholdRequired', ...
+                    ['Method="%s" has no standard cut-off: give Threshold (e.g. an ' ...
+                    'F-test limit for selectivity ratios) or TopK.'], options.Method);
             end
             obj.Method = string(options.Method);
             obj.TopK = options.TopK;

@@ -338,6 +338,11 @@ they assume column *j* is the same wavelength on both. Use
 
 - All transfer classes are value classes: `fitted = template.fit(...)`.
   A `patworks.SpectralData` input returns `SpectralData` with its axis kept.
+- DS fits `X1 = X2*F` through the origin by default. `BackgroundCorrection=true`
+  adds the additive background term of Wang, Veltkamp and Kowalski (1991):
+  both standard sets are centred, `F` is fitted on the centred spectra and
+  `Bias = mean(X1) - mean(X2)*F`, so a constant instrument offset is carried
+  by the intercept (PDS does this per window by default).
 - Mapping methods and TOP without `Metadata.XSource` warn
   (`patworks:adaptation:MissingSource`) and act as the identity. `XSource`
   must have the same size as `X` (`patworks:adaptation:SourceSize`).

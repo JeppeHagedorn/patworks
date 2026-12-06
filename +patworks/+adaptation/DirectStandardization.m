@@ -13,16 +13,27 @@ classdef DirectStandardization < patworks.Transformer
     %   CanonicalCorrelationTransfer when you have few standards.
     %
     %   Options:
-    %       none; the map is the minimum-norm least-squares solution from a thin
-    %       SVD of the secondary standards (tiny singular values are dropped)
+    %       BackgroundCorrection - false (default): X2*V*B, no intercept, nothing
+    %                              centred; true: the additive background term
+    %                              of Wang et al. (1991): both standard sets are
+    %                              centred, the map is fitted on the centred
+    %                              spectra and Bias = mean(STD1) - mean(STD2)*V*B
+    %   The map is the minimum-norm least-squares solution from a thin SVD of
+    %   the (centred) secondary standards; tiny singular values are dropped.
     %
     %   Properties:
     %       V              - p-by-r right singular vectors of the secondary standards
-    %       B              - r-by-p primary standards in that basis; the map is X2*V*B
+    %       B              - r-by-p primary standards in that basis; the map is
+    %                        X2*V*B + Bias
+    %       Bias           - 1-by-p background term (zeros unless
+    %                        BackgroundCorrection=true)
     %       SourceProvided - false when fit had no Metadata.XSource (identity)
     %
     %   Notes:
-    %       The map has no intercept: nothing is centred.
+    %       By default the map has no intercept, as before; a constant offset
+    %       between the instruments must then be carried by V*B. With
+    %       BackgroundCorrection=true the offset goes into Bias (Wang,
+    %       Veltkamp and Kowalski 1991, Anal. Chem. 63, 2750-2756).
     %       Without Metadata.XSource, fit warns (patworks:adaptation:MissingSource)
     %       and the step returns spectra unchanged; XSource must have the size of X.
     %       With fewer standards than variables the map reproduces the standards
@@ -45,17 +56,35 @@ classdef DirectStandardization < patworks.Transformer
     properties (SetAccess = private)
         V = [] % Right singular vectors of target standards
         B = [] % Source coefficients in the singular basis
+        Bias = [] % Additive background term, 1-by-p
+        BackgroundCorrection = false % Whether the map carries a background term
         SourceProvided = false % Whether paired source standards were fitted
+    end
+
+    methods
+        function obj = DirectStandardization(options)
+            arguments
+                options.BackgroundCorrection (1,1) {mustBeA(options.BackgroundCorrection, 'logical')} = false
+            end
+            obj.BackgroundCorrection = options.BackgroundCorrection;
+        end
     end
 
     methods (Access = protected)
         function obj = fitWithContextCore(obj, X, ~, metadata)
             source = patworks.adaptation.internal.pairedSource(X, metadata);
             obj.SourceProvided = ~isempty(source);
+            obj.Bias = zeros(1, size(X, 2));
             if ~obj.SourceProvided
                 obj.V = zeros(size(X, 2), 0);
                 obj.B = zeros(0, size(X, 2));
                 return
+            end
+            if obj.BackgroundCorrection
+                secondaryMean = mean(X, 1);
+                primaryMean = mean(source, 1);
+                X = X - secondaryMean;
+                source = source - primaryMean;
             end
             [left, singular, obj.V] = ...
                 patworks.adaptation.internal.thinSvd(X);
@@ -64,11 +93,14 @@ classdef DirectStandardization < patworks.Transformer
             keep = singular > tolerance;
             inverse(keep) = 1 ./ singular(keep);
             obj.B = inverse .* (left.'*source);
+            if obj.BackgroundCorrection
+                obj.Bias = primaryMean - (secondaryMean*obj.V)*obj.B;
+            end
         end
 
         function Y = transformCore(obj, X)
             if obj.SourceProvided
-                Y = (X*obj.V)*obj.B;
+                Y = (X*obj.V)*obj.B + obj.Bias;
             else
                 Y = X;
             end
