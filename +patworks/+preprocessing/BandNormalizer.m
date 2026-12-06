@@ -7,12 +7,11 @@ classdef BandNormalizer < patworks.Transformer
     %   point and VectorNormalizer or SNV when there is no such band.
     %
     %   Options:
-    %       Start, End         - band limits; End is exclusive. Defaults: Start
-    %                            the first variable, End the last variable, so
-    %                            the default band stops before the last
-    %                            variable. In index units End=-1 is the same as
-    %                            the default; axis values map to the nearest
-    %                            variables
+    %       Start, End         - band limits; End is exclusive. Defaults: the
+    %                            whole spectrum (first through last variable).
+    %                            In index units End=-1 stops before the last
+    %                            variable (as in RangeSelector); axis values
+    %                            map to the nearest variables
     %       Units              - how Start and End are read: "auto" (default)
     %                            axis values when an axis is available, else
     %                            1-based variable indices; "index" indices;
@@ -158,8 +157,8 @@ classdef BandNormalizer < patworks.Transformer
 end
 
 function [startIdx, endIdx] = resolveBandBounds(startVal, endVal, coordinates, useAxis, nFeatures)
-    % Defaults (empty) mean the first variable and, exclusive, the last
-    % variable in any units, so a default is never read as an axis value.
+    % Defaults (empty) mean the whole spectrum in any units, so a default
+    % is never read as an axis value. endIdx is exclusive.
     if isempty(startVal)
         startIdx = 1;
     elseif useAxis
@@ -172,7 +171,7 @@ function [startIdx, endIdx] = resolveBandBounds(startVal, endVal, coordinates, u
         startIdx = startVal;
     end
     if isempty(endVal)
-        endIdx = nFeatures;
+        endIdx = nFeatures + 1;
     elseif useAxis
         [~, endIdx] = min(abs(coordinates - endVal));
         if startIdx >= endIdx

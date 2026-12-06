@@ -35,7 +35,7 @@ def append_cases(add, x_train, x_test, grid):
     )
 
     band_class = "patworks.preprocessing.BandNormalizer"
-    add("band_default_excludes_last", BandScaler, band_class)
+    add("band_default_excludes_last", BandScaler, band_class, {}, {"End": -1})
     add(
         "band_exclusive_indices", BandScaler, band_class,
         {"start": 2, "end": 9}, {"Start": 3, "End": 10},

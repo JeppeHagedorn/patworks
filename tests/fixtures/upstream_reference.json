@@ -46083,7 +46083,9 @@
     {
       "name": "band_default_excludes_last",
       "matlabClass": "patworks.preprocessing.BandNormalizer",
-      "options": {},
+      "options": {
+        "End": -1
+      },
       "pythonClass": "chemotools.scale._band_scaler.BandScaler",
       "pythonOptions": {},
       "Xtrain": [

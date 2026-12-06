@@ -158,13 +158,13 @@ classdef AxisFromDataTest < matlab.unittest.TestCase
             expected = fitTransform(patworks.preprocessing.BandNormalizer(Start=2, End=6), d.X);
             testCase.verifyEqual(out.X, expected, AbsTol=1e-14);
             testCase.verifyEqual(out.X, d.X ./ mean(d.X(:, 2:5), 2), AbsTol=1e-14);
-            % The default band stops before the last variable, with or without an axis.
+            % The default band is the whole spectrum, with or without an axis.
             onData = fit(patworks.preprocessing.BandNormalizer(), d);
             onMatrix = fit(patworks.preprocessing.BandNormalizer(), d.X);
             withAxis = fit(patworks.preprocessing.BandNormalizer(XAxis=d.Axis), d.X);
-            testCase.verifyEqual(onData.Indices, 1:p-1);
-            testCase.verifyEqual(onMatrix.Indices, 1:p-1);
-            testCase.verifyEqual(withAxis.Indices, 1:p-1);
+            testCase.verifyEqual(onData.Indices, 1:p);
+            testCase.verifyEqual(onMatrix.Indices, 1:p);
+            testCase.verifyEqual(withAxis.Indices, 1:p);
         end
 
         % --------------------------------------------------- ConstantBaseline

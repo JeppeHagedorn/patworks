@@ -48,12 +48,12 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
             testCase.verifyFalse(model.IsFitted);
         end
 
-        function bandDefaultExcludesLastVariable(testCase)
-            model = patworks.preprocessing.BandNormalizer();
-
-            actual = model.fitTransform([2 4 6 100]);
-
-            testCase.verifyEqual(actual,[0.5 1 1.5 25],AbsTol=1e-12);
+        function bandDefaultIsTheWholeSpectrum(testCase)
+            actual = patworks.preprocessing.BandNormalizer().fitTransform([2 4 6 100]);
+            testCase.verifyEqual(actual,[2 4 6 100]/28,AbsTol=1e-12);
+            % End=-1 keeps the old band that stops before the last variable.
+            old = patworks.preprocessing.BandNormalizer(End=-1).fitTransform([2 4 6 100]);
+            testCase.verifyEqual(old,[0.5 1 1.5 25],AbsTol=1e-12);
         end
 
         function bandPositiveEndIsExclusive(testCase)
@@ -124,7 +124,7 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
         end
 
         function zeroBandFactorsWarnInsteadOfScaling(testCase)
-            model = patworks.preprocessing.BandNormalizer();
+            model = patworks.preprocessing.BandNormalizer(End=-1);
 
             testCase.verifyWarning(@() model.fitTransform([0 0 10]), ...
                 'patworks:scale:ZeroBandFactor');
@@ -145,7 +145,7 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
         end
 
         function bandFactorsAreRecalculatedForFutureRows(testCase)
-            model = patworks.preprocessing.BandNormalizer();
+            model = patworks.preprocessing.BandNormalizer(End=-1);
             fitted = model.fit([2 4 6 100]);
 
             actual = fitted.transform([4 8 12 200]);
