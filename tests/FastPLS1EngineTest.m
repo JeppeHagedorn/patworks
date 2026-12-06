@@ -227,7 +227,7 @@ classdef FastPLS1EngineTest < matlab.unittest.TestCase
 
         function switchIsScopedAndRestored(testCase)
             before = patworks.internal.fastPLS1();
-            testCase.addTeardown(@() patworks.internal.fastPLS1(before));
+            testCase.addTeardown(@() restoreSwitch(before));
             scope = patworks.internal.fastPLS1("off");
             testCase.verifyFalse(patworks.internal.fastPLS1());
             testCase.verifyFalse(eligible(patworks.regression.PLS(NumComponents=2), ...
@@ -239,7 +239,7 @@ classdef FastPLS1EngineTest < matlab.unittest.TestCase
 
         function templateGuardsAcceptOnlyPlainPLS1(testCase)
             before = patworks.internal.fastPLS1();
-            testCase.addTeardown(@() patworks.internal.fastPLS1(before));
+            testCase.addTeardown(@() restoreSwitch(before));
             patworks.internal.fastPLS1("on");
             X = randn(12, 6);
             y = randn(12, 1);
@@ -325,4 +325,9 @@ function [B, b0] = nipalsPLS1(X, y, A, scale)
         B(:, a) = (rotations * q(1:a)) ./ sx.' * sy;
         b0(a) = ym - xm * B(:, a);
     end
+end
+
+function restoreSwitch(state)
+    % Restore the batched-engine switch (called as a statement: no scope).
+    patworks.internal.fastPLS1(state);
 end

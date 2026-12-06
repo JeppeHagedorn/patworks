@@ -176,7 +176,14 @@ benchmarkPort('native',Profile=true)
 benchmarkVSN('native')
 benchmarkModelExpansion
 benchmarkNativeModels(Name="native_current",Reference=false,Profile=true)
+benchmarkFastPLS1(Quick=true)
 ```
+
+`benchmarkFastPLS1` times every call site of the batched PLS1 resampling
+engines (MC-UVE, MCCV, bootstrap, LOO and repeated-CV path searches, interval
+search, CARS, permutation test) with the engines on and with
+`patworks.internal.fastPLS1("off")`, and prints the speed-up and the largest
+relative difference; it writes `artifacts/benchmarkFastPLS1.csv`.
 
 `benchmarkVSN` measures native learning and application, checking the latter
 against an independent weighted correction equation. It needs no external VSN

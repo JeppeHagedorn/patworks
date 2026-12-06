@@ -17,7 +17,7 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
             root = fileparts(fileparts(mfilename('fullpath')));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
             before = patworks.internal.fastPLS1();
-            testCase.addTeardown(@() patworks.internal.fastPLS1(before));
+            testCase.addTeardown(@() restoreSwitch(before));
             patworks.internal.fastPLS1("on");
         end
     end
@@ -317,4 +317,9 @@ function prefix = recipe(settings)
         otherwise
             prefix = [];
     end
+end
+
+function restoreSwitch(state)
+    % Restore the batched-engine switch (called as a statement: no scope).
+    patworks.internal.fastPLS1(state);
 end

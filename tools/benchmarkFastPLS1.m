@@ -36,7 +36,7 @@ function report = benchmarkFastPLS1(options)
         cases = allCases;
     end
     before = patworks.internal.fastPLS1();
-    restore = onCleanup(@() patworks.internal.fastPLS1(before));
+    restore = onCleanup(@() restoreSwitch(before));
     warningState = warning('off', 'patworks:regression:UnstableComponents');
     restoreWarnings = onCleanup(@() warning(warningState));
 
@@ -140,4 +140,9 @@ function [X, y] = studyData(name)
             X = d.X;
             y = d.Y(:, 1);
     end
+end
+
+function restoreSwitch(state)
+    % Restore the batched-engine switch (called as a statement: no scope).
+    patworks.internal.fastPLS1(state);
 end
