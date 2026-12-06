@@ -1,11 +1,40 @@
 classdef VIPSelector < patworks.featureSelection.internal.Selector
-    %VIPSelector - Select variables by PLS importance in projection
-    %   OBJ = VIPSelector(MODEL, Threshold=1) computes Variable Importance
-    %   in Projection (VIP) from a fitted native PLS, PLSDA, or Pipeline
-    %   ending in one, selecting scores strictly above Threshold without
-    %   refitting MODEL. Use FoldPLSSelector inside CV pipelines.
+    %VIPSelector - Keep the variables with high VIP in an already fitted PLS model
+    %   OBJ = patworks.featureSelection.VIPSelector(MODEL,Threshold=T) computes
+    %   the Variable Importance in Projection (VIP) of every variable from the
+    %   fitted PLS or PLSDA MODEL (or a Pipeline ending in one), without
+    %   refitting it, and keeps the variables with VIP above T.
+    %   FITTED = fit(OBJ,X) computes the scores; transform(FITTED,X) keeps the
+    %   selected columns. Use it to inspect or reuse the selection of a final
+    %   model; use FoldPLSSelector inside a Pipeline that is cross-validated or
+    %   searched, so that the selection is refitted on every training fold.
     %
-    %   See also SRSelector, FoldPLSSelector, patworks.regression.PLS
+    %   Options:
+    %       Threshold - keep variables with VIP strictly above it (default 1, the
+    %                   usual "above average" rule)
+    %
+    %   Properties:
+    %       FeatureScores - 1-by-p VIP of each variable
+    %       Model         - MODEL as given; Estimator - its final PLS step
+    %       SupportMask   - kept variables; getSupport(FITTED) returns it
+    %                       (Indices=true: the variable numbers)
+    %
+    %   Notes:
+    %       X must have the width of the data the final PLS saw (after the
+    %       pipeline's preprocessing); VIP itself uses only the model.
+    %       MODEL was fitted on all its data, so CV of a pipeline containing
+    %       this selector leaks; searches reject it.
+    %       transform warns (patworks:NoFeaturesSelected) when nothing is kept.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       model = fit(patworks.regression.PLS(NumComponents=3), cal);
+    %       vip = fit(patworks.featureSelection.VIPSelector(model), cal);
+    %       patworks.plot.regions(vip, cal);
+    %
+    %   See also FoldPLSSelector, SRSelector, patworks.plot.importance,
+    %   patworks.plot.regions
 
     properties (SetAccess = private)
         Model

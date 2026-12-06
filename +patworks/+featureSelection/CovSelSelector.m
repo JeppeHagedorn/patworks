@@ -1,11 +1,39 @@
 classdef CovSelSelector < patworks.featureSelection.internal.Selector
-    %CovSelSelector - Select wavelengths by covariance with multiple responses
-    %   S = CovSelSelector(TopK=K, ScaleResponses=true, ResponseWeights=W)
-    %   greedily selects K wavelengths maximizing weighted squared sample
-    %   covariance with residual responses, projecting each chosen direction
-    %   out of both X and Y.
+    %CovSelSelector - Pick one wavelength panel for several responses by covariance (CovSel)
+    %   OBJ = patworks.featureSelection.CovSelSelector(TopK=K) selects exactly K
+    %   wavelengths. FITTED = fit(OBJ,X,Y) centres X and Y and, at each step,
+    %   picks the wavelength with the largest sum of squared covariances with
+    %   the responses, then projects that wavelength out of all predictors and
+    %   responses before the next step. Use it when one panel must serve
+    %   several responses; use SPASelector when responses play no role, and
+    %   FoldPLSSelector or CARSSelector for one response.
     %
-    %   See also SPASelector, CARSSelector
+    %   Options:
+    %       TopK            - number of wavelengths (default 1; at most min(p, n-1))
+    %       ScaleResponses  - divide each centred response by its training SD, so
+    %                         units do not decide the balance (default true)
+    %       ResponseWeights - weight per response on its squared covariance
+    %                         (default []: all 1; 0 leaves a response out)
+    %
+    %   Properties:
+    %       SelectionOrder - the K wavelengths, in the order chosen
+    %       Contributions  - K-by-q squared covariance with each response at each step
+    %       ResponseScale  - SDs used for the responses (ones when not scaled)
+    %       SupportMask    - kept wavelengths; getSupport(FITTED) returns it
+    %
+    %   Notes:
+    %       A shared panel can help some responses and hurt others; check each.
+    %       Roger, Palagos, Bertrand and Fernandez-Ahumada (2011), Chemom. Intell.
+    %       Lab. Syst. 106, 216-223. Guide: docs/MODEL_SELECTION.md.
+    %
+    %   Example:
+    %       corn = patworks.datasets.load("corn");
+    %       m5 = corn.where("Instrument", "m5");          % 80 samples, 4 responses
+    %       cs = fit(patworks.featureSelection.CovSelSelector(TopK=10), m5);
+    %       cs.SelectionOrder
+    %       patworks.plot.regions(cs, m5);
+    %
+    %   See also SPASelector, CARSSelector, FoldPLSSelector
 
     properties (SetAccess = private)
         TopK

@@ -1,15 +1,28 @@
 function estimators = allEstimators(typeFilter)
-    %allEstimators - List native counterparts of public Python estimators
-    %   E = allEstimators returns a sorted N-by-2 cell array of class names
-    %   and constructor handles. Discovery does not instantiate the classes.
+    %allEstimators - List the estimator classes ported from chemotools, by type
+    %   E = patworks.utils.allEstimators() returns an N-by-2 cell array, sorted
+    %   by name: the class name and a handle to its constructor, for every
+    %   PATworks estimator that corresponds to a public estimator of the
+    %   chemotools Python package. No class is instantiated. Use it to check
+    %   which chemotools estimators have a PATworks counterpart, or to loop over
+    %   them in tests; the Contents listing (help patworks) covers the whole
+    %   toolbox.
     %
-    %   E = allEstimators(TYPE) filters by classifier, regressor, cluster,
-    %   transformer, selector, or outlier. A string vector or cell array of
-    %   character vectors matches any requested type. Empty means no filter.
-    %   Native companions such as PCA and Pipeline are not source estimators
-    %   and are excluded. Type memberships follow the pinned Python mixins.
+    %   Inputs:
+    %       TYPE - optional filter: "classifier", "regressor", "cluster",
+    %              "transformer", "selector" or "outlier", or several of them
+    %              (any match); [] (default) lists all
     %
-    %   See also allDisplays, allFunctions
+    %   Notes:
+    %       PATworks-only classes (PCA, Pipeline, SpectralData, ...) are not
+    %       listed. Types follow the chemotools classes.
+    %
+    %   Example:
+    %       selectors = patworks.utils.allEstimators("selector");
+    %       selectors(:, 1)
+    %       make = selectors{1, 2};   % constructor handle
+    %
+    %   See also allFunctions, allDisplays
     arguments
         typeFilter = []
     end

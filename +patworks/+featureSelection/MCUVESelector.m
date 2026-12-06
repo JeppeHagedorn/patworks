@@ -1,11 +1,47 @@
 classdef MCUVESelector < patworks.featureSelection.internal.Selector
-    %MCUVESelector - Rank wavelengths by Monte Carlo UVE stability of PLS slopes
-    %   OBJ = MCUVESelector(TopK=K | Threshold=T) repeatedly subsamples
-    %   training rows (or Metadata.(GroupField) physical groups) without
-    %   replacement, fits PLS, and ranks nonconstant wavelengths by
-    %   |mean(slope)| / std(slope) across resamples. The PLS models are
-    %   mean-centred only (Scale=false, the default); pass Scale=true to
-    %   autoscale them (the default up to 0.18).
+    %MCUVESelector - Keep wavelengths whose PLS coefficients are stable over resamples (MC-UVE)
+    %   OBJ = patworks.featureSelection.MCUVESelector(TopK=K) fits a PLS model on
+    %   many random subsets of the training samples (Monte Carlo uninformative
+    %   variable elimination) and scores each wavelength by |mean coefficient|
+    %   / SD of the coefficient over the subsets; FITTED = fit(OBJ,X,Y) keeps the
+    %   K best (or those above Threshold). Use it to drop wavelengths whose
+    %   contribution is unstable; use CARSSelector for an aggressive reduction
+    %   and FoldPLSSelector for a single-fit importance.
+    %
+    %   Options:
+    %       TopK           - keep the K best wavelengths (default []: use Threshold)
+    %       Threshold      - keep scores strictly above it (default 1 when TopK is
+    %                        empty); give TopK or Threshold, not both
+    %       NumComponents  - LVs of each PLS model (default 2)
+    %       Scale          - autoscale each PLS model (default false, like PLS;
+    %                        true was the default up to 0.18)
+    %       NumResamples   - number of subsets (default 100, at least 2)
+    %       SampleFraction - share of samples (or groups) per subset (default 0.75,
+    %                        below 1)
+    %       Seed           - seed of the private random stream (default 2300)
+    %       GroupField     - Metadata field with a group per row (default "": rows);
+    %                        draws whole groups, e.g. replicate scans of one specimen
+    %       ReturnSamples  - keep the rows of each subset (default false)
+    %
+    %   Properties:
+    %       FeatureScores   - 1-by-p score (maximum over responses)
+    %       ResponseScores  - q-by-p score per response
+    %       CoefficientMean, CoefficientSD - q-by-p coefficient mean and sample SD
+    %       SampleRows      - rows of each subset (ReturnSamples=true)
+    %       SupportMask     - kept wavelengths; getSupport(FITTED) returns it
+    %
+    %   Notes:
+    %       Constant wavelengths are never kept. A nonzero coefficient that never
+    %       varies scores Inf. No artificial noise variables are added. An empty
+    %       selection raises patworks:selection:MonteCarloEmpty.
+    %       MATLAB's global random stream is not used.
+    %       Guide: docs/MODEL_SELECTION.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       uve = fit(patworks.featureSelection.MCUVESelector(TopK=40, NumResamples=50), cal);
+    %       patworks.plot.regions(uve, cal);
     %
     %   See also CARSSelector, FoldPLSSelector, SPASelector
 

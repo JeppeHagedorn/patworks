@@ -1,10 +1,36 @@
 classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
     %RecursivePLSSelector - Select wavelengths by recursive PLS reweighting
-    %   S = RecursivePLSSelector(NumComponents=2, Iterations=8, Threshold=0.01)
-    %   fits unscaled, mean-centered PLS iteratively, updating cumulative
-    %   column weights normalized to unit peak and keeping weights >= Threshold.
+    %   OBJ = patworks.featureSelection.RecursivePLSSelector(NumComponents=A)
+    %   repeatedly fits a mean-centred PLS model to the weighted spectra,
+    %   multiplies each wavelength's weight by its absolute coefficient and
+    %   rescales the weights to a maximum of 1. FITTED = fit(OBJ,X,Y) keeps the
+    %   wavelengths whose final weight is at least Threshold. Use it to
+    %   concentrate on a few strongly predictive regions of one response; use
+    %   CARSSelector or MCUVESelector for resampling-based selection.
     %
-    %   See also CARSSelector, FoldPLSSelector
+    %   Options:
+    %       NumComponents - LVs of each PLS model (default 2)
+    %       Iterations    - maximum number of reweighting rounds (default 8)
+    %       Threshold     - keep weights at or above it, in (0,1] (default 0.01)
+    %       Tolerance     - stop early when no weight changes by more (default 1e-8)
+    %
+    %   Properties:
+    %       WeightPath     - (rounds+1)-by-p weights, starting at all ones
+    %       ComponentsUsed - LVs actually used per round
+    %       Converged      - true when it stopped on Tolerance
+    %       SupportMask    - kept wavelengths; getSupport(FITTED) returns it
+    %
+    %   Notes:
+    %       One response, which must vary. More rounds usually keep fewer
+    %       wavelengths; tune Iterations and Threshold inside CV.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       rpls = fit(patworks.featureSelection.RecursivePLSSelector(Iterations=4), cal);
+    %       patworks.plot.regions(rpls, cal);
+    %
+    %   See also CARSSelector, MCUVESelector, FoldPLSSelector
 
     properties (SetAccess = private)
         NumComponents

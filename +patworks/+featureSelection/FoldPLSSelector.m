@@ -1,12 +1,49 @@
 classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
-    %FoldPLSSelector - Select variables using a training-fold PLS model
-    %   OBJ = FoldPLSSelector(Method="vip"|"sr"|"coefficient", Threshold=T,
-    %   TopK=K, ModelFactory=F) constructs and fits a fresh supporting PLS
-    %   model via zero-input F() inside every fit(OBJ, X, Y) call so CV and
-    %   grid searches remain leakage-free. Method="coefficient" also accepts
-    %   RobustPLS and HuberPLS supporting models.
+    %FoldPLSSelector - Keep the variables most important to a PLS model fitted on the same data
+    %   OBJ = patworks.featureSelection.FoldPLSSelector(Method=M,ModelFactory=F)
+    %   fits a fresh supporting PLS model F() on the data it is fitted on, scores
+    %   every variable with that model (VIP, selectivity ratio or scaled
+    %   coefficient) and keeps the variables above Threshold or the TopK best.
+    %   Put it in a Pipeline before the final model: in crossValidate and the
+    %   searches it is then refitted on every training fold, so the selection
+    %   never sees the held-out samples. Use it instead of VIPSelector or
+    %   SRSelector, which reuse a model fitted on all data.
     %
-    %   See also VIPSelector, SRSelector, patworks.Pipeline
+    %   Options:
+    %       Method       - "vip" (default), "sr" (selectivity ratio) or
+    %                      "coefficient" (norm over responses of coefficients times
+    %                      predictor SD over response SD)
+    %       Threshold    - keep scores strictly above it (default 1 when TopK is
+    %                      empty); give Threshold or TopK, not both
+    %       TopK         - keep the K best variables (default [])
+    %       ModelFactory - @() returning an unfitted PLS or PLSDA (default
+    %                      @() patworks.regression.PLS(): 2 LVs, Scale=false);
+    %                      RobustPLS and HuberPLS are accepted with "coefficient"
+    %
+    %   Properties:
+    %       Model         - the supporting model fitted on the last fit's data
+    %       FeatureScores - 1-by-p scores
+    %       SupportMask   - kept variables; getSupport(FITTED) returns it
+    %
+    %   Notes:
+    %       Threshold=1 is the usual rule for VIP; for "sr" and "coefficient" set
+    %       TopK or a threshold that suits those scores. "sr" uses the data as
+    %       given, without centring (see SRSelector). An empty selection makes
+    %       transform warn (patworks:NoFeaturesSelected) and the next step fail.
+    %       Guide: docs/MODEL_SELECTION.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       support = @() patworks.regression.PLS(NumComponents=3);
+    %       template = patworks.Pipeline({patworks.featureSelection.FoldPLSSelector(ModelFactory=support), patworks.regression.PLS(NumComponents=3)});
+    %       splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+    %       cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, NJobs=1);
+    %       rmsecv = cv.Score
+    %       patworks.plot.regions(fit(template, cal), cal);
+    %
+    %   See also VIPSelector, SRSelector, patworks.Pipeline,
+    %   patworks.modelSelection.crossValidate
 
     properties (SetAccess = private)
         Method = "vip"

@@ -1,12 +1,19 @@
 function displays = allDisplays()
-    %allDisplays - List concrete native PATworks plot constructors
-    %   D = allDisplays returns a sorted N-by-2 cell array of class names
-    %   and constructor handles for the ten concrete native plot classes.
+    %allDisplays - List the plot classes that correspond to chemotools displays
+    %   D = patworks.utils.allDisplays() returns an N-by-2 cell array, sorted by
+    %   name: the class name and a handle to its constructor for each concrete
+    %   patworks.plotting plot class (DistancesPlot, ScoresPlot, ...). Use it
+    %   to check what has a chemotools counterpart; for new figures use the
+    %   patworks.plot functions instead.
     %
-    %   This native discovery adapts an upstream naming quirk: Python tests
-    %   the suffix "Display" and returns only the abstract Display protocol.
-    %   Native discovery returns usable implementations of that protocol.
+    %   Notes:
+    %       chemotools itself lists only its abstract Display protocol; the
+    %       classes returned here are the usable implementations.
     %
-    %   See also allEstimators, allFunctions, patworks.plotting.Display
+    %   Example:
+    %       displays = patworks.utils.allDisplays();
+    %       displays(:, 1)
+    %
+    %   See also allEstimators, allFunctions, patworks.plot.spectra
     displays = patworks.utils.internal.discover('displays');
 end

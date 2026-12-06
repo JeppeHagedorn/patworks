@@ -1,11 +1,36 @@
 classdef SPASelector < patworks.featureSelection.internal.Selector
-    %SPASelector - Select nonredundant calibration columns via SPA
-    %   FITTED = fit(SPASelector(NumVariables=K), X) builds a successive-
-    %   projections chain on centered training data, starting at StartIndex
-    %   (or largest column norm) and selecting maximum orthogonal residual
-    %   norms at each step.
+    %SPASelector - Pick a few variables with as little collinearity as possible (SPA)
+    %   OBJ = patworks.featureSelection.SPASelector(NumVariables=K) selects K
+    %   variables by the successive projections algorithm (SPA). FITTED =
+    %   fit(OBJ,X) centres X, starts at the variable with the largest norm (or
+    %   StartIndex) and then repeatedly adds the variable with the largest part
+    %   not explained by those already chosen. Responses are not used. Use it
+    %   for a small, non-redundant wavelength set (for MLR or a filter
+    %   instrument); use CovSelSelector to choose by covariance with the
+    %   responses, and FoldPLSSelector for importance in a PLS model.
     %
-    %   See also CovSelSelector, FoldPLSSelector, patworks.modelSelection.gridSearch
+    %   Options:
+    %       NumVariables - number of variables K (default 2; at most min(n-1, p))
+    %       StartIndex   - first variable (default []: largest centred norm)
+    %
+    %   Properties:
+    %       ProjectionOrder - the K chosen variables, in the order chosen
+    %       ResidualNorms   - norm of each one after projecting out earlier choices
+    %       SupportMask     - kept variables; getSupport(FITTED) returns it
+    %
+    %   Notes:
+    %       transform keeps the selected columns in their original order.
+    %       A chain that runs out of numerical rank raises
+    %       patworks:selection:ProjectionRank. Tune K with gridSearch.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       cal = d.role("calibration");
+    %       spa = fit(patworks.featureSelection.SPASelector(NumVariables=8), cal);
+    %       patworks.plot.regions(spa, cal);
+    %
+    %   See also CovSelSelector, CARSSelector, FoldPLSSelector,
+    %   patworks.modelSelection.gridSearch
 
     properties (SetAccess = private)
         NumVariables = 2
