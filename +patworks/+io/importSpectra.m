@@ -104,11 +104,22 @@ function [result,data]=importSpectra(file,options)
                 % readTable always takes the first row as the header.
                 result=fromSpectralData(patworks.io.readTable(file));
             else
-                imported=readtable(file,TextType="string",VariableNamingRule="preserve");
                 reader="text";
-                if options.Method=="auto" && any(isNumberName(imported.Properties.VariableNames))
+                % A header with axis values ("1100","1102",...) marks a tidy
+                % table. readtable alone may take such a numeric header row
+                % for data, so look at the first row itself.
+                tidy=false;
+                if options.Method=="auto"
+                    header=isNumberName(headerCells(file,extension));
+                    tidy=any(header) && ~all(header);
+                end
+                if ~tidy
+                    imported=readtable(file,TextType="string",VariableNamingRule="preserve");
+                    tidy=options.Method=="auto" && any(isNumberName(imported.Properties.VariableNames));
+                end
+                if tidy
                     reader="table";
-                    result=fromSpectralData(patworks.io.readTable(imported));
+                    result=fromSpectralData(patworks.io.readTable(file));
                 else
                     result=fromMatrix(imported);
                 end
@@ -135,6 +146,29 @@ function [result,data]=importSpectra(file,options)
     if nargout>1
         data=patworks.io.internal.spectralData(result);
     end
+end
+
+function names=headerCells(file,extension)
+    % Text of the first row: the header of a tidy table, if there is one.
+    names=strings(1,0);
+    if ismember(extension,[".xlsx",".xls",".xlsm"])
+        firstRow=readcell(file,Range="1:1");
+        keep=cellfun(@(v) ~(isnumeric(v) && isempty(v)) && ~(ismissing(string(v))),firstRow);
+        names=string(firstRow(keep));
+        return
+    end
+    fid=fopen(file,'r');
+    if fid<0
+        return
+    end
+    closer=onCleanup(@() fclose(fid)); %#ok<NASGU>
+    firstLine=fgetl(fid);
+    if ~ischar(firstLine)
+        return
+    end
+    firstLine(firstLine==char(65279))=[];   % byte-order mark
+    names=strtrim(string(strsplit(firstLine,{',',';',char(9)})));
+    names=strip(names,'"');
 end
 
 function value=isNumberName(names)

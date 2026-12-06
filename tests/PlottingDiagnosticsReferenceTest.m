@@ -76,6 +76,13 @@ classdef PlottingDiagnosticsReferenceTest < matlab.unittest.TestCase
                     continue
                 end
                 packed = entry.data.(name);
+                if endsWith(entry.name,'boolean_false_band') && ...
+                        any(strcmp(name,{'BandLower','BandUpper','NStd','ConfidenceLevel'}))
+                    % Deliberate deviation since 0.19: AddConfidenceBand=false
+                    % hides the band (the upstream source drew it for false).
+                    testCase.verifyEmpty(actual.(name));
+                    continue
+                end
                 if strcmp(entry.className,'YResidualsPlot') && strcmp(name,'X') && ~isfield(options,'XValues')
                     expectedX = PlottingDiagnosticsReferenceTest.unpack(packed) + 1;
                     testCase.verifyEqual(double(actual.X),expectedX,AbsTol=2e-12,RelTol=2e-12);

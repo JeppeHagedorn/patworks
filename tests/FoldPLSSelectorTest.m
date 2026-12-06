@@ -45,7 +45,7 @@ classdef FoldPLSSelectorTest < matlab.unittest.TestCase
         function selectsNamesAxesAndInverseColumns(testCase,method)
             X = [-1 0;0 -1;1 0;0 1];
             fitted = patworks.featureSelection.FoldPLSSelector( ...
-                Method=method,ModelFactory=@() ...
+                Method=method,Threshold=1,ModelFactory=@() ...
                 patworks.regression.PLS(NumComponents=1,Scale=false));
             fitted = fitted.fit(X,2*X(:,1));
             metadata = fitted.transformMetadata(struct('XAxis',[900 1200], ...
@@ -274,8 +274,9 @@ function model = supportModel()
 end
 
 function selector = foldSelector(method)
+    % Threshold=1 is VIP's default; "sr" has no default cut-off.
     selector = patworks.featureSelection.FoldPLSSelector( ...
-        Method=method,ModelFactory=@supportModel);
+        Method=method,Threshold=1,ModelFactory=@supportModel);
 end
 
 function selector = originalSelector(method,model,threshold)

@@ -154,12 +154,12 @@ classdef ReportReviewFixesTest < matlab.unittest.TestCase
         % ------------------------------------------------------------- M9
         function plotBugsAreNotHidden(testCase)
             testCase.verifyError(@() patworks.report.internal.tryPlot( ...
-                @() error('patworks:plot:SomeBug', 'index out of range')), 'patworks:plot:SomeBug');
+                @() raiseFromPlot('patworks:plot:SomeBug', 'index out of range')), 'patworks:plot:SomeBug');
             outOfRange = @() subsref(1:2, substruct('()', {3}));
             testCase.verifyError(@() patworks.report.internal.tryPlot(outOfRange), ...
                 'MATLAB:badsubscript');
             [h, message] = patworks.report.internal.tryPlot( ...
-                @() error('patworks:plot:NoScores', 'The model has no scores.'));
+                @() raiseFromPlot('patworks:plot:NoScores', 'The model has no scores.'));
             testCase.verifyEmpty(h);
             testCase.verifyEqual(message, "The model has no scores.");
             [~, ids] = patworks.report.internal.notApplicable(MException('a:b', 'c'));
@@ -239,4 +239,10 @@ function bytes = readBytes(file)
     fid = fopen(file, 'r');
     closer = onCleanup(@() fclose(fid));
     bytes = fread(fid, Inf, '*uint8').';
+end
+
+function h = raiseFromPlot(id, message)
+    % A plot function that fails: it has an output, as tryPlot calls h = draw().
+    h = [];
+    error(id, message);
 end

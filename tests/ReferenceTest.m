@@ -46,9 +46,9 @@ classdef ReferenceTest < matlab.unittest.TestCase
             optionArguments = namedargs2cell(options);
             template = constructor(optionArguments{:});
             [actualTrain, fitted] = template.fitTransform(referenceCase.Xtrain, ...
-                referenceCase.trainResponse,Metadata=referenceCase.matlabMetadata);
+                referenceCase.trainResponse,Metadata=externalLabels(referenceCase.matlabMetadata));
             actualTest = fitted.transform(referenceCase.Xtest, ...
-                Metadata=referenceCase.predictionMetadata);
+                Metadata=externalLabels(referenceCase.predictionMetadata));
 
             testCase.verifyEqual(actualTrain, referenceCase.expectedTrain, ...
                 AbsTol=referenceCase.tolerance, RelTol=1e-8);
@@ -59,6 +59,17 @@ classdef ReferenceTest < matlab.unittest.TestCase
     end
 end
 
+function metadata = externalLabels(metadata)
+    % The fixtures label the external rows of EPO/GLSW with SampleIDs. Since
+    % 0.19 SampleIDs with one entry per fitted spectrum describe those
+    % spectra, so the labels are passed as ExternalSampleIDs.
+    if isstruct(metadata) && isfield(metadata, 'XExternal') && ...
+            isfield(metadata, 'SampleIDs') && ~isfield(metadata, 'ExternalSampleIDs')
+        metadata.ExternalSampleIDs = metadata.SampleIDs;
+        metadata = rmfield(metadata, 'SampleIDs');
+    end
+end
+
 function options = chemotoolsPositions(className, options)
     % chemotools maps axis positions to the nearest variable and then applies
     % its index rules. PATworks reads axis positions as an inclusive value
@@ -66,7 +77,12 @@ function options = chemotoolsPositions(className, options)
     % the nearest variables as indices; the fixture numbers are unchanged.
     steps = "patworks.preprocessing." + ["RangeSelector", "BandNormalizer", ...
         "PeakNormalizer", "ConstantBaseline", "ReferenceBaseline"];
-    if ~any(string(className) == steps) || ~isfield(options, 'XAxis')
+    if ~any(string(className) == steps)
+        return
+    end
+    if ~isfield(options, 'XAxis')
+        % chemotools index positions, clipped at the end (index rules).
+        options.Units = "index";
         return
     end
     coordinates = reshape(double(options.XAxis), 1, []);

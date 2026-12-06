@@ -309,8 +309,12 @@ function [cols, feasible] = closeMixtures(schema, cols, plotIdx, fixedValues, nG
     end
     groups = unique(schema.MixtureGroups(mixIdx), 'stable');
     for g = 1:numel(groups)
-        members = mixIdx(schema.MixtureGroups(mixIdx) == groups(g));
-        isFree = ~ismember(members, plotIdx) & ~isfield(fixedValues, cellstr(names(members)));
+        members = reshape(mixIdx(schema.MixtureGroups(mixIdx) == groups(g)), 1, []);
+        isFixed = false(1, numel(members));
+        if isstruct(fixedValues)
+            isFixed = reshape(isfield(fixedValues, cellstr(names(members))), 1, []);
+        end
+        isFree = ~ismember(members, plotIdx) & ~isFixed;
         free = members(isFree);
         given = members(~isFree);
         if ~isempty(free)
