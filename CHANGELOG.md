@@ -4,479 +4,560 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Highlights
+- Neural networks in base MATLAB: MLP, 1-D CNN and two autoencoders.
+- Native SVR, Gaussian process, LS-SVM, LW-PLS, k-NN, forests and boosting.
+- PCA, PLS, PARAFAC and Tucker fit calibration data with gaps (EM imputation).
+- PLS1 resampling in one batched run: 1.8 to 24 times faster on bundled data.
+- Reports for any model, also without a test set, names, units or an axis.
+- Blend end point by moving-block SD, and the variogram of sampling theory.
+- Preprocessing: background fit, more baselines and smoothers, LSS.
+- Breaking: the aliases deprecated in 0.19 are removed (see Upgrading).
+
+### Upgrading from 0.19
+Code that uses a name removed in this release stops with an error; replace it
+with the new name. Details are in the sections below.
+- The aliases deprecated in 0.19 are removed: an old option name is rejected as
+  an unknown name-value argument and an old property no longer exists. The old →
+  new table is in
+  [`docs/INSTALLATION.md`](docs/INSTALLATION.md#upgrading-from-019); see also
+  Removed.
+- `Axis` no longer means a dimension in `SavGol`, `ModifiedSincFilter` and
+  `PoissonScaler`: use `Dimension`.
+- `XAxis`, `XAxisUnits` and `XAxisLabel` options are now `Axis`, `AxisUnits` and
+  `AxisLabel`; a few more options were renamed. These old names still work and
+  warn `patworks:deprecated:<Old>` once per session (see Deprecated).
+- Resampling of a PLS1 model is batched: results agree with 0.19 to about 1e-12
+  relative, not bit for bit, and `NJobs` is not used there.
+  `patworks.internal.fastPLS1("off")` restores the separate fits.
+- `regression.PLS` raises `patworks:regression:InvalidResponses` for non-numeric
+  responses (it was a MATLAB validation error), and some invalid inputs are now
+  rejected (see Changed and Fixed).
+- Numbers change where a defect was fixed (Q limits, `bayesianCLS` intervals,
+  `screenPLS` with repeated CV, T² with null components): see Fixed.
+
 ### Added
-- `report.calibration` and `report.classification` now produce a complete
-  report from whatever the data and the model offer. Without names, units,
-  an axis or sample IDs they say "Response 1", no units, "Variable index"
-  and the row numbers; without a test set, reference values,
-  cross-validation, `Search` or `Bootstrap` one sentence says what is missing
-  and how to supply it. Unnamed calibration responses are matched to the
-  test responses by position. Models without T²/Q, a regression vector, VIP,
-  loadings or scores (SVR, random forest, k-NN, MLP, Gaussian process, ...)
-  get the largest prediction errors and permutation importance instead, and
-  the reading hints describe only what is shown. New option `GroupColumn`
-  (default: `Samples.Batch`, `BatchID` or `Group`, else repeated sample IDs):
-  the checks state how batches or replicate scans are spread over
-  calibration, test and the cross-validation folds (flag when a fold splits
-  a group), with samples and errors per group; `Samples.Time` adds residuals
-  against time. The classification report scores a test set only where it
-  has true classes, flags test classes the model was not trained on and
-  counts the samples a strict SIMCA model assigns to no class or to several.
-  A failing plot or table no longer stops a report: it is replaced by a line
-  with the error identifier, listed in the new `Report.NotShown` table
-  (`Expected` false) and reported by the warning
-  `patworks:report:BlockFailed`. `Report.addNotShown` adds such a line to
-  your own report. Numbers that are not finite are written as "–" with a
-  one-line explanation, never as `NaN`. See
-  [Reports](docs/REPORTS.md#what-the-report-needs-and-what-it-does-without-it).
-- `modelSelection.plsSelectionWorkflow(Method="vip"|"sr"|"coefficient",
-  NumComponents=A, Threshold=T | TopK=K)`: a PLS variable selection (the one
-  of `FoldPLSSelector`) that works as any `@(X, y)` selector and that
-  `selectionStability` scores for all subsamples in one batched PLS1 run
-  (same subsamples, `Groups`, `Resamples` and `Seed`; same selections). See
-  [`docs/MODEL_SELECTION.md`](docs/MODEL_SELECTION.md#check-selection-stability).
-- `monitoring.movingBlockSD(X, BlockSize=B, Threshold=T, Consecutive=C)`:
-  moving-block standard deviation of time-ordered blender scans (Sekulic et
-  al. 1996) with the end point (first scan after `C` blocks in a row below
-  `T`); `Statistic` mean/pooled/max, per-variable SDs, `Relative=true` for the
-  % RSD of predicted contents, numeric/datetime/duration `Time`.
-- `monitoring.variogram(series)`: process variogram of the theory of sampling
-  (Gy; Esbensen) with the nugget `V(0)`, sill, range and the sampling-error
-  variances of systematic, stratified-random and random selection per lag
-  (exact integrals of the piecewise-linear variogram); relative or absolute
-  units, increment `Mass`, `NumIncrements`, one variogram per column. See
-  [`docs/MONITORING.md`](docs/MONITORING.md).
-- `metrics.randomizationTest(y, predA, predB)`: paired randomisation test
-  for the difference in prediction error of two models on the same held-out
-  samples (van der Voet 1994). Sign-flips the per-sample differences in
-  squared (or absolute) error, all scans of a `Groups` unit together;
-  enumerates every sign pattern for few units (exact p-value), otherwise
-  `NumPermutations` random patterns from a seeded local stream. One- or
-  two-sided, one test per response column. See
-  [`docs/UNCERTAINTY.md`](docs/UNCERTAINTY.md).
-- `classification.GradientBoosting`: gradient boosting for class labels
-  (Friedman 2001, K-class TreeBoost on the multinomial deviance). Per stage
-  one shallow regression tree per class is fitted to the class indicator
-  minus the current probability and its leaves get one-step Newton values;
-  two classes use one tree per stage. Same options as
-  `regression.GradientBoosting` (`NumTrees`, `LearningRate`, `MaxDepth`,
-  `Subsample`, `NumBins`, `ValidationFraction` with
-  `NumIterationsNoChange`, `Seed`); `predictProba`, `decisionFunction`,
-  `predictStages`, `TrainLoss`/`ValidationLoss` (cross-entropy per stage)
-  and `ImpurityImportance` over the kept trees. See
-  [`docs/MODELS.md`](docs/MODELS.md#gradient-boosting-for-classification).
-- `adaptation.LoadingSpaceStandardization`: loading space standardization
-  (LSS; Chen, Morris and Martin 2005, Anal. Chem. 77, 1376–1384) converts a
-  spectrum measured at a known temperature (or another measured continuous
-  variable) into the spectrum at a reference temperature. Fitted from a
-  designed set of the same samples at several temperature levels, given as
-  `Metadata.XExternal` with `ExternalSampleIDs` and `ExternalTemperature`
-  (or as the fitted spectra with `SampleIDs` and `Temperature`); transform
-  reads `Metadata.Temperature`, one value per spectrum. Options
-  `NumComponents`, `PolynomialOrder`, `ReferenceTemperature` (default: the
-  median level), `TemperatureField`, `Extrapolation` (outside the designed
-  range: `"error"` by default) and `LevelTolerance`. Works as a `Pipeline`
-  step and in `crossValidate`; metadata fields named `External...` now
-  reach every fold whole. Verified against an independent NumPy port. See
-  [`docs/CALIBRATION_TRANSFER.md`](docs/CALIBRATION_TRANSFER.md#standardise-to-a-reference-temperature-lss)
-  and [`docs/PREPROCESSING.md`](docs/PREPROCESSING.md#matrix-and-path-length-effects).
-- `decomposition.ConvAutoencoder`: a 1-D convolutional autoencoder for
-  spectra (a Transformer; Masci et al. 2011). The encoder is the convolution
-  part of `CNN1D` (`ConvFilters`, `KernelSizes`, `PoolSizes`, `Pooling`,
-  optional `DenseSizes`) ending in `LatentDimension` linear codes; the
-  decoder mirrors it with a resize of the axis (`Upsampling="linear"` or
-  `"nearest"`) followed by a stride-1 convolution at every stage
-  (resize-convolution, Odena et al. 2016, instead of transposed
-  convolutions). Same interface as `decomposition.Autoencoder`: `transform`
-  (codes `latent1..`), `reconstruct`, `reconstructionError`,
-  `CalibrationError`, `Denoising`, the shared training options, `Seed` and
-  `Backend`; in addition `inverseTransform(model, codes)` decodes codes and
-  `AxisLengths` reports the axis length after each block. Any number of
-  variables p ≥ `prod(PoolSizes)` is reconstructed with p variables (each
-  decoder stage resizes to the exact length of its encoder block); fewer
-  raise `patworks:decomposition:Architecture`. Inputs are centred and
-  divided by one pooled SD. New core layers in `+patworks/+internal/+nn`:
-  `"upsample1d"` (`upsample1dGeometry`, `upsample1dForward`,
-  `upsample1dBackward`) and `"unflatten"`, usable on `dlarray` like the other
-  layers; existing networks are unchanged. Guide:
-  [`docs/MODELS.md`](docs/MODELS.md#neural-networks) (when it is worth it
-  compared with PCA Q residuals and the dense autoencoder); tests
-  `ConvAutoencoderTest`.
-- Batched PLS1 resampling engines: loops that refit one PLS1 model many
-  times now solve all models in one Lanczos (Krylov) run with exact
-  per-resample centring and scaling, with the same selections and results
-  that agree with the refits to about 1e-12 relative (measured). A
-  weight-matrix engine serves `MCUVESelector`, `outliers.mccvOutlierMap`,
-  `bootstrapPLS` (coefficients, VIP, X weights and loadings, out-of-bag and
-  query predictions; jackknife) and the fold loop of `plsPathSearch`
-  (leave-one-out, repeated K-fold): 1.8 to 13 times faster on the bundled
-  studies. Per-fold Gram matrices serve `permutationTest` (2 to 24 times
-  faster). `intervalPLSSearch`, `multiIntervalPLSSearch` and the RMSECV of
-  `CARSSelector` can use them too, but they were not faster on the bundled
-  studies (0.55 to 2.0 times), so a cost model takes that route only where
-  it predicts a clear win and the per-fold fits run otherwise; folds whose
-  Gram solution is estimated to lose more than 1e-12 are refitted. Taken
-  only for one response, double data, `PLS` with `Algorithm=1` and no fitted
-  preprocessing ahead of it (row-wise stateless steps are applied once);
-  resamples near a rank or stability limit are refitted exactly.
-  `patworks.internal.fastPLS1("off")` (or `PATWORKS_FAST_PLS1=off`) restores
-  the per-resample fits; `tools/benchmarkFastPLS1.m` times both. See
-  [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md#batched-pls1-resampling) and
-  [`docs/design/FAST_PLS1_RESAMPLING.md`](docs/design/FAST_PLS1_RESAMPLING.md).
-- `modelSelection.plsCVWorkflow(NumComponents=A, Splits=S)`: a
-  cross-validation workflow of a plain PLS (`Scale`, `Scoring` rmse/mse/r2,
-  `Aggregation`) that works as any `@(X, Y)` workflow and that
-  `permutationTest` evaluates from per-fold Gram matrices (same row orders,
-  `ExchangeabilityBlocks`, `Groups` and `Permutations`, same p-value).
-- Three loading views in `patworks.plot` (see the "Loadings: line, heatmap,
-  biplot or correlation loadings?" table in [`docs/PLOTTING.md`](docs/PLOTTING.md)):
-  - `plot.biplot(model, d)`: scores and X loadings of two components in one
-    view (Gabriel 1971); `Scaling="symmetric"` (α = 0.5), `"scores"`
-    (row-principal, keeps sample distances) or `"loadings"` (column-principal,
-    keeps variable SDs and correlations); `ColorBy`, `Labels`,
-    `VariableLabels`, `MaxVariables` (30 largest loadings, or `"all"`),
-    `ShowArrows`. Point · arrow reproduces the rank-2 approximation of the
-    centred X.
-  - `plot.correlationLoadings(model, d)`: correlation of every variable with
-    two component scores inside the unit circle, with the 50 % (sqrt(0.5)) and
-    100 % circles (Martens & Martens 2001); `Highlight`, `VariableLabels`,
-    `ColorBy="explained"|"none"`, `ShowResponses` (PLS responses, PLS-DA
-    class indicators).
-  - `plot.loadingsHeatmap(model, d)`: variables × components on a diverging
-    scale centred at zero with symmetric limits; `Kind`, `Components` (all,
-    up to 10), `Normalize="component"`.
-  All accept a fitted PCA, PLS, PLSDA or a pipeline ending in one.
-- Neural networks, native in base MATLAB with an optional Deep Learning
-  Toolbox backend. See [`docs/MODELS.md`](docs/MODELS.md#neural-networks).
-  - `regression.MLP` and `classification.MLP` (multilayer perceptrons;
-    `HiddenLayerSizes`, `Activation` relu/leakyrelu/elu/tanh/sigmoid/linear,
-    `Dropout`, `BatchNorm`; regression standardises the responses, fits
-    several together, `Loss="mse"|"huber"`; classification has a softmax
-    output, `predictProba` and `ClassWeights=[]|"balanced"|weights`).
-  - `regression.CNN1D` and `classification.CNN1D` (1-D convolutional networks
-    for spectra after Cui & Fearn 2018 and Acquarelli et al. 2017):
-    `ConvFilters`, `KernelSizes`, `PoolSizes`, `Pooling`, `GlobalPooling`,
-    `DenseSizes`; default two blocks (8 and 16 filters of length 15, batch
-    normalisation, relu, max pooling by 4), a 32-unit dense layer, dropout 0.2.
-  - `decomposition.Autoencoder` (a Transformer): `EncoderSizes`,
-    `DecoderSizes` (symmetric by default), `LatentDimension`, `Denoising`
-    (denoising autoencoder, Vincent et al. 2008); `transform` returns latent
-    codes `latent1..`, `reconstruct` and `reconstructionError` (per sample,
-    for anomaly limits), `CalibrationError`.
-  - Shared training options: `Optimizer="adam"|"adamw"|"sgdm"`,
+- Neural networks, native in base MATLAB with an optional Deep Learning Toolbox
+  backend ([`docs/MODELS.md`](docs/MODELS.md#neural-networks)):
+  - `regression.MLP` and `classification.MLP`: multilayer perceptrons
+    (`HiddenLayerSizes`, `Activation` relu/leakyrelu/elu/tanh/sigmoid/linear,
+    `Dropout`, `BatchNorm`). Regression standardises the responses, fits several
+    together and takes `Loss="mse"|"huber"`; classification has a softmax
+    output, `predictProba` and `ClassWeights=[]|"balanced"|weights`.
+  - `regression.CNN1D` and `classification.CNN1D`: 1-D convolutional networks
+    for spectra (Cui & Fearn 2018; Acquarelli et al. 2017) with `ConvFilters`,
+    `KernelSizes`, `PoolSizes`, `Pooling`, `GlobalPooling`, `DenseSizes`.
+    Default: two blocks (8 and 16 filters of length 15, batch normalisation,
+    relu, max pooling by 4), a 32-unit dense layer, dropout 0.2.
+  - `decomposition.Autoencoder` (a Transformer): `EncoderSizes`, `DecoderSizes`
+    (symmetric by default), `LatentDimension`, `Denoising` (denoising
+    autoencoder, Vincent et al. 2008). `transform` returns the latent codes
+    `latent1..`; `reconstruct`, `reconstructionError` (per sample, for anomaly
+    limits), `CalibrationError`.
+  - `decomposition.ConvAutoencoder`: 1-D convolutional autoencoder for spectra
+    (a Transformer; Masci et al. 2011). The encoder is the convolution part of
+    `CNN1D` (`ConvFilters`, `KernelSizes`, `PoolSizes`, `Pooling`, optional
+    `DenseSizes`) ending in `LatentDimension` linear codes. The decoder mirrors
+    it: each stage resizes the axis (`Upsampling="linear"` or `"nearest"`) and
+    applies a stride-1 convolution (resize-convolution, Odena et al. 2016,
+    instead of transposed convolutions).
+  - `ConvAutoencoder` has the interface of `Autoencoder` (`transform`,
+    `reconstruct`, `reconstructionError`, `CalibrationError`, `Denoising`) plus
+    `inverseTransform(model, codes)`, which decodes codes, and `AxisLengths`,
+    the axis length after each block. Any number of variables p ≥
+    `prod(PoolSizes)` is reconstructed with p variables; fewer raise
+    `patworks:decomposition:Architecture`. Inputs are centred and divided by one
+    pooled SD. When it is worth it compared with PCA Q residuals and the dense
+    autoencoder:
+    [`docs/MODELS.md`](docs/MODELS.md#anomaly-detection-with-the-autoencoders).
+  - Training options shared by all of them: `Optimizer="adam"|"adamw"|"sgdm"`,
     `LearningRate`, `LearningRateSchedule="constant"|"step"|"cosine"`
     (`LearningRateDropFactor`, `LearningRateDropPeriod`), `MaxEpochs`,
-    `MiniBatchSize`, `WeightDecay`, early stopping on `ValidationFraction`
-    with `Patience` (best weights restored), `Scale`, `Seed`, `Backend`,
-    `Verbose`; fitted `TrainingHistory` (Epoch, TrainingLoss, ValidationLoss,
+    `MiniBatchSize`, `WeightDecay`, early stopping on `ValidationFraction` with
+    `Patience` (best weights restored), `Scale`, `Seed`, `Backend`, `Verbose`.
+  - Fitted properties: `TrainingHistory` (Epoch, TrainingLoss, ValidationLoss,
     LearningRate), `NumEpochsTrained`, `BestEpoch`, `TerminationReason`,
-    `ValidationRows`, `BackendUsed`. Seeded mrg32k3a substreams; the global
-    random state is not touched.
-  - Core (`+patworks/+internal/+nn`): dense, 1-D convolution (im2col, stride,
-    `"same"`/`"valid"` padding, dilation), max/average/global pooling,
-    flatten, batch normalisation, inverted dropout and activations with
-    hand-written backward passes vectorised over the mini-batch; MSE, Huber
-    and cross-entropy; He/Glorot initialisation.
+    `ValidationRows`, `BackendUsed`. Training draws from seeded mrg32k3a
+    substreams; the global random state is not touched.
   - `Backend="auto"` (default) uses Deep Learning Toolbox when it is installed
     and licensed: the same forward function runs on `dlarray` (`dlconv`,
-    `dlgradient`, GPU when usable) and the native optimiser applies the
-    update, so both backends train the same model up to rounding and the
-    stored network never needs the toolbox. `Backend="dlt"` without it raises
-    `patworks:<namespace>:BackendUnavailable`. New errors
-    `patworks:<namespace>:Architecture`, `ValidationFraction`, `Patience`,
-    `patworks:classification:TooFewClasses`,
+    `dlgradient`, GPU when usable) and the native optimiser applies the update.
+    Both backends train the same model up to rounding, and the stored network
+    never needs the toolbox. `Backend="dlt"` without it raises
+    `patworks:<namespace>:BackendUnavailable`.
+  - The native backend has dense, 1-D convolution (stride, `"same"`/`"valid"`
+    padding, dilation), max/average/global pooling, batch normalisation,
+    inverted dropout and resize layers with hand-written gradients; MSE, Huber
+    and cross-entropy losses; He/Glorot initialisation.
+  - Errors `patworks:<namespace>:Architecture` (it also says when the inputs are
+    named features without a spectral axis, such as PCA or PLS scores from an
+    earlier pipeline step, which a convolutional network cannot use),
+    `ValidationFraction`, `Patience`, `patworks:classification:TooFewClasses`,
     `patworks:decomposition:DecoderSizes`; warning
     `patworks:<namespace>:Diverged`.
-  - `demoNeuralNetworks`; tests `NeuralNetworkCoreTest` (finite-difference
-    gradient checks of every layer and loss) and `NeuralNetworkModelsTest`.
-- Nonlinear models behind a compression step (PCA or PLS scores).
-  - `Pipeline.predictProba` and `Pipeline.decisionFunction` send X through
-    the fitted steps and call the final classifier, so a classifier behind
-    `PCA` or `PLSDA` gives class probabilities and decision values;
-    `patworks:pipeline:NoPredictor` when the final step has no such method.
-  - Guide: "Compress first: PCA or PLS scores in front of a nonlinear model"
-    in [`docs/MODELS.md`](docs/MODELS.md#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model):
-    which step, why it belongs inside every fold, tuning the number of
-    scores with the model, scaling of scores, and which models take spectra.
-  - Learn lesson `tabletsNeuralNetworks`: PLS scores into an MLP and an SVR
-    in one pipeline, the leak when scores are computed first, joint tuning
-    of scores and network, PLS, PCA and autoencoder compression, a CNN on
-    the spectra, training history, seed spread and one look at the test set.
-  - Tests `CompressionPipelineTest` (PCA, whitened PCA and PLS in front of
-    MLP, SVR, LSSVM, GaussianProcess, KNN, RandomForest, GradientBoosting and
-    KernelPLS; PCA and PLSDA in front of the classifiers; fold-wise refit
-    against hand-computed scores; joint grid search) and
-    `LearnNeuralNetworkSheetsTest`.
-- Fitting with missing X. `PCA`, `PLS` and `PLSDA` take the constructor option `MissingX="error"` (default, unchanged: `NaN` in the calibration X raises `MATLAB:validators:mustBeFinite`) | `"em"`: the gaps are imputed by the model itself (iterative/EM imputation; Walczak & Massart 2001): column means first, then an A-component fit of the completed data (centring and scaling re-estimated) and replacement of the gaps by its X reconstruction (`T·P'` for PCA and for the PLS X model), until the imputed values change by less than `Tolerance` (default `1e-8`, relative) or `MaxIterations` (default `500`; warning `patworks:missing:NotConverged`). New properties `MissingX`, `MaxIterations`, `Tolerance`, `NumIterations`, `TerminationReason` (`"relative-change"`, `"maximum-iterations"`, `"complete-data"`), `NumMissing`, `MissingFraction`, `MissingIndices` and `ImputedValues` (only the imputed entries are stored, not the completed matrix). The stored model is the fit to the converged completed data; data without `NaN` give exactly the `MissingX="error"` model. Such a model always keeps `CovarianceFactor`, and its `predict`/`transform`/`diagnostics`/... default to `MissingX="tsr"` for input with `NaN` (Q of gapped rows from the observed variables only, as in 0.19). New errors `patworks:missing:AllSamplesMissing` (a variable missing in every sample), `patworks:missing:TooManyComponents` (`min(n-1,p)` or more components cannot impute); a calibration sample with every variable missing raises `patworks:missing:AllVariablesMissing`.
-- `PARAFAC` and `Tucker` take `MissingX="error"` (default) | `"em"`: missing cells are imputed inside the ALS iterations (single imputation; Tomasi & Bro 2005); variables missing in every sample (e.g. a removed scatter region) are estimated from the multilinear model; the objective and convergence use the observed cells only; same `NumMissing`, `MissingFraction`, `MissingIndices`, `ImputedValues`. `NPLS` and `MultiwayPCA` still need complete arrays.
-- `crossValidate` accepts `NaN` in X when the template fits with missing values: `PLS`/`PLSDA` with `MissingX="em"`, or a `Pipeline` whose first step is such a model, a `PCA(MissingX="em")` or a `FittedImputer`. Imputation is learned on each training fold only; gapped test rows are predicted by TSR from the fold's model. `Pipeline` `fit`/`predict` pass `NaN` under the same rule (a `Pipeline` starting with a `FittedImputer` now fits data with `NaN` directly). Other templates and the searches still reject `NaN` X. See [`docs/MODELS.md`](docs/MODELS.md#gaps-in-the-calibration-data-em-imputation), [`docs/VALIDATION.md`](docs/VALIDATION.md#missing-predictor-values) and `tests/MissingDataFitTest.m`.
-- `io.readMRSpectra` is back (removed in 0.19.0): MRSpectra Raman binaries
-  with their JSON sidecar, and `.mrspectra` files in `importSpectra`
-  (`Method="mrspectra"`).
-- Native local, kernel and tree models (base MATLAB only; no Statistics
-  Toolbox). See [`docs/MODELS.md`](docs/MODELS.md#local-and-kernel-models).
-  - `regression.LocallyWeightedPLS` (LW-PLS; Kim et al. 2011/2013, Naes et
-    al. 1990): a weighted PLS model per new sample, weights
+- Support vector machines, Gaussian process and LS-SVM, base MATLAB only
+  ([`docs/MODELS.md`](docs/MODELS.md#support-vector-machines)). One SMO solver
+  with second-order working-set selection (Fan, Chen & Lin 2005; Chang & Lin
+  2011) serves the SVM formulations:
+  - `classification.SVMDA`: `Type="nu"` (nu-SVM, `Nu`), kernels `"polynomial"`
+    and `"sigmoid"` (`Degree`, `Coef0`) and `Solver` (`"auto"`, `"platt"`,
+    `"wss2"`). The default (`Type="c"`, linear or Gaussian kernel) still uses
+    the Platt SMO solver and gives the same results as 0.19.
+  - `SVMDA` `Probability=true` (`Seed`): Platt-scaled probabilities from
+    internal CV with pairwise coupling, in `predictProba`,
+    `ProbabilityA`/`ProbabilityB` and `diagnostics(...).Probabilities`.
+    `predictProba` without it raises
+    `patworks:classification:NoProbabilityModel`.
+  - `regression.SVR`: epsilon- and nu-support vector regression, one model per
+    response, linear-kernel `Coef`/`Intercept`.
+  - `regression.GaussianProcess`: squared exponential and Matérn 3/2, 5/2
+    kernels, optional ARD, hyperparameters by maximising the marginal likelihood
+    (native projected L-BFGS, seeded restarts); `predict` returns the predictive
+    SD, `predictInterval` normal intervals.
+  - `regression.LSSVM`: least-squares SVM (kernel ridge with bias) with exact
+    closed-form leave-one-out residuals (`LOOResiduals`, `RMSELOO`).
+  - `outliers.OneClassSVM`: one-class SVM novelty detector (`Nu`), with the 1/-1
+    `predict` and `scoreSamples` of the other detectors.
+- Local, kernel and tree models, base MATLAB only, no Statistics Toolbox
+  ([`docs/MODELS.md`](docs/MODELS.md#local-and-kernel-models)):
+  - `regression.LocallyWeightedPLS` (LW-PLS; Kim et al. 2011/2013, Naes et al.
+    1990): a weighted PLS model per new sample, weights
     `exp(-d/(std(d)*Localization))` on distances in global PLS scores
     (`DistanceSpace="scores"`, default) or spectra (`"x"`), Euclidean or
-    Mahalanobis (`Distance`); `NumNeighbors`, `NumGlobalComponents`, `NJobs`
-    over blocks of new samples; `[Y,DETAILS] = predict(...)` returns
+    Mahalanobis (`Distance`).
+  - `LocallyWeightedPLS` options `NumNeighbors`, `NumGlobalComponents` and
+    `NJobs` (over blocks of new samples); `[Y,DETAILS] = predict(...)` returns
     neighbours, weights and effective neighbour counts.
   - `regression.KernelPLS` (kernel NIPALS PLS, Rosipal & Trejo 2001) and
-    `decomposition.KernelPCA` (Scholkopf, Smola & Muller 1998) with
-    `Kernel="rbf"|"polynomial"|"linear"`, `KernelScale="auto"` (median
-    heuristic as in `SVMDA`), `Degree`, `Offset`, `Scale`; feature-space
-    centring of new samples. A linear kernel reproduces PLS predictions and
-    PCA scores.
-  - Trees: a native CART core (`+patworks/+internal/+trees`, squared error,
-    Gini or entropy; split search vectorised over the sampled variables on
-    quantile-binned predictors, `NumBins=256`, `Inf` = exact) behind
-    `regression.RandomForest` and `classification.RandomForest` (Breiman
-    2001: bootstrap, `NumPredictorsToSample`, out-of-bag predictions and
-    error, impurity and OOB permutation importance; tree t uses substream t
-    of `Seed`, so results do not depend on `NJobs`) and
-    `regression.GradientBoosting` (least-squares boosting with
-    `LearningRate`, `Subsample` for stochastic boosting, early stopping on
-    `ValidationFraction`, `predictStages`). Tree models fit one response;
-    boosting for classification is not included.
-  - `classification.KNN` and `regression.KNN` (Euclidean, cosine or shrunk
-    Mahalanobis distances, `DistanceWeight`, documented tie rule).
+    `decomposition.KernelPCA` (Scholkopf, Smola & Muller 1998):
+    `Kernel="rbf"|"polynomial"|"linear"`, `KernelScale="auto"` (median heuristic
+    as in `SVMDA`), `Degree`, `Offset`, `Scale`; feature-space centring of new
+    samples. A linear kernel reproduces PLS predictions and PCA scores.
+  - `regression.RandomForest` and `classification.RandomForest` (Breiman 2001):
+    bootstrap, `NumPredictorsToSample`, out-of-bag predictions and error,
+    impurity and OOB permutation importance. Tree t uses substream t of `Seed`,
+    so results do not depend on `NJobs`.
+  - `regression.GradientBoosting`: least-squares boosting with `LearningRate`,
+    `Subsample` for stochastic boosting, early stopping on `ValidationFraction`,
+    `predictStages`, and `ImpurityImportance` over the trees kept after early
+    stopping.
+  - `classification.GradientBoosting`: gradient boosting for class labels
+    (Friedman 2001, K-class TreeBoost on the multinomial deviance). Per stage
+    one shallow regression tree per class is fitted to the class indicator minus
+    the current probability, with one-step Newton leaf values; two classes use
+    one tree per stage. See
+    [`docs/MODELS.md`](docs/MODELS.md#gradient-boosting-for-classification).
+  - `classification.GradientBoosting` has the options of
+    `regression.GradientBoosting` (`NumTrees`, `LearningRate`, `MaxDepth`,
+    `Subsample`, `NumBins`, `ValidationFraction` with `NumIterationsNoChange`,
+    `Seed`); `predictProba`, `decisionFunction`, `predictStages`,
+    `TrainLoss`/`ValidationLoss` (cross-entropy per stage) and
+    `ImpurityImportance` over the kept trees.
+  - All tree models share a native CART core (squared error, Gini or entropy)
+    whose split search is vectorised over the sampled variables on
+    quantile-binned predictors (`NumBins=256`; `Inf` = exact). The regression
+    forest and boosting fit one response.
+  - `classification.KNN` and `regression.KNN`: Euclidean, cosine or shrunk
+    Mahalanobis distances, `DistanceWeight`, documented tie rule.
   - `classification.DiscriminantAnalysis`: LDA (`Type="linear"`), QDA
     (`"quadratic"`) and Friedman's regularised DA (`Pooling` = lambda,
-    `Regularization` = gamma), `Priors`, `predictProba`; singular
-    covariances are shrunk automatically (`AppliedRegularization`).
-  - Shared helpers `internal.kernelMatrix`, `kernelScale`, `centerKernel`,
-    `shrinkCovariance`, `neighborSearch`, `neighborSpace`. Tests:
-    `tests/LocalKernelModelsTest.m`, `tests/TreeModelsTest.m`,
-    `tests/KNNAndDiscriminantTest.m`.
-
-- Test robustness: `tests/OptionContractTest` generates invalid values for
-  every typed option in `functionSignatures.json` and checks that each entry
-  rejects them with a validation or `patworks:` identifier;
-  `tests/InvarianceTest` checks row-order, offset and scale invariances of
-  PLS, PCR, MLR, PCA and the row normalizers, leak-free group splits and
-  out-of-fold predictions, Pipeline chaining and SpectralData inputs.
-- Conformance suite (`tests/ConformanceTest.m`, in the spirit of
-  scikit-learn's `check_estimator`): every concrete estimator, transformer,
-  selector and detector with a public `fit` (found by scanning `+patworks`)
-  is checked for value semantics, SpectralData = matrix input, the
-  wrong-width error, non-finite X and y, degenerate shapes (one or two
-  samples, one variable, n < p, too many components, constant column or
-  response, row-vector y, unused or one-member classes), save/load,
-  determinism and the global random stream, figures and anonymous warnings,
-  and output sizes. Construction recipes, exclusions and skips (with
-  reasons) are in `tests/fixtures/conformance_recipes.json`; see
-  CONTRIBUTING.md. `testSupport.isCleanError` holds the shared rule of what
-  error may reach a user (`patworks:*` or argument validation), also used by
-  `OptionContractTest`.
-- CI: weekly workflow (`.github/workflows/weekly.yml`) with the optional
-  toolbox profiles and a seed sweep of the `Stochastic` tests
-  (`tools/seedSweep.m`, `testSupport.seed`); `ciValidate` prints
-  per-namespace coverage and fails the base profile below
-  `tools/coverageFloors.json`; known bugs recorded with
-  `assumeFail("Known bug: ...")` are reported without failing the gate.
-- **Native kernel methods** ([Models](docs/MODELS.md#support-vector-machines)),
-  base MATLAB only:
-  - One SMO solver for the SVM duals (second-order working-set selection,
-    Fan, Chen & Lin 2005; Chang & Lin 2011), used by the formulations below.
-  - `classification.SVMDA`: `Type="nu"` (nu-SVM, `Nu`), kernels
-    `"polynomial"` and `"sigmoid"` (`Degree`, `Coef0`), `Solver`
-    (`"auto"`, `"platt"`, `"wss2"`), and `Probability=true` (`Seed`) for
-    Platt-scaled probabilities from internal CV with pairwise coupling:
-    `predictProba`, `ProbabilityA`/`ProbabilityB`, `diagnostics(...).Probabilities`.
-    `predictProba` without it raises `patworks:classification:NoProbabilityModel`.
-    The default (`Type="c"`, linear or Gaussian kernel) still uses the Platt
-    SMO solver and gives the same results as 0.19.
-  - `regression.SVR`: epsilon- and nu-support vector regression, one model
-    per response, linear-kernel `Coef`/`Intercept`.
-  - `regression.GaussianProcess`: squared exponential and Matérn 3/2, 5/2
-    kernels, optional ARD, hyperparameters by maximising the marginal
-    likelihood (native projected L-BFGS, seeded restarts); `predict` returns
-    the predictive SD, `predictInterval` normal intervals.
-  - `regression.LSSVM`: least-squares SVM (kernel ridge with bias) with
-    exact closed-form leave-one-out residuals (`LOOResiduals`, `RMSELOO`).
-  - `outliers.OneClassSVM`: one-class SVM novelty detector (`Nu`), with the
-    1/-1 `predict` and `scoreSamples` of the other detectors.
+    `Regularization` = gamma), `Priors`, `predictProba`; singular covariances
+    are shrunk automatically (`AppliedRegularization`).
+- Nonlinear models behind a compression step (PCA or PLS scores):
+  - `Pipeline.predictProba` and `Pipeline.decisionFunction` send X through the
+    fitted steps and call the final classifier, so a classifier behind `PCA` or
+    `PLSDA` gives class probabilities and decision values;
+    `patworks:pipeline:NoPredictor` when the final step has no such method.
+  - Guide "Compress first: PCA or PLS scores in front of a nonlinear model" in
+    [`docs/MODELS.md`](docs/MODELS.md#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model):
+    which step, why it belongs inside every fold, tuning the number of scores
+    with the model, scaling of scores, and which models take spectra.
+  - Learn lesson `tabletsNeuralNetworks`: PLS scores into an MLP and an SVR in
+    one pipeline, the leak when scores are computed first, joint tuning of
+    scores and network, PLS, PCA and autoencoder compression, a CNN on the
+    spectra, training history, seed spread and one look at the test set.
+- Calibration data with gaps in X
+  ([`docs/MODELS.md`](docs/MODELS.md#gaps-in-the-calibration-data-em-imputation),
+  [`docs/VALIDATION.md`](docs/VALIDATION.md#missing-predictor-values)):
+  - `PCA`, `PLS` and `PLSDA` take the constructor option `MissingX="error"`
+    (default, unchanged: `NaN` in the calibration X raises
+    `MATLAB:validators:mustBeFinite`) or `"em"`: the model imputes the gaps
+    itself (iterative/EM imputation; Walczak & Massart 2001).
+  - The EM fit starts from column means, then alternates an A-component fit of
+    the completed data (centring and scaling re-estimated) with replacing the
+    gaps by its X reconstruction (`T·P'` for PCA and for the PLS X model), until
+    the imputed values change by less than `Tolerance` (default `1e-8`,
+    relative) or `MaxIterations` (default `500`; warning
+    `patworks:missing:NotConverged`).
+  - New properties `MissingX`, `MaxIterations`, `Tolerance`, `NumIterations`,
+    `TerminationReason` (`"relative-change"`, `"maximum-iterations"`,
+    `"complete-data"`), `NumMissing`, `MissingFraction`, `MissingIndices` and
+    `ImputedValues` (only the imputed entries are stored, not the completed
+    matrix).
+  - The stored model is the fit to the converged completed data; data without
+    `NaN` give exactly the `MissingX="error"` model. Such a model always keeps
+    `CovarianceFactor`, and its `predict`/`transform`/`diagnostics`/... default
+    to `MissingX="tsr"` for input with `NaN` (Q of gapped rows from the observed
+    variables only, as in 0.19).
+  - New errors: `patworks:missing:AllSamplesMissing` (a variable missing in
+    every sample), `patworks:missing:TooManyComponents` (`min(n-1,p)` or more
+    components cannot impute) and `patworks:missing:AllVariablesMissing` (a
+    calibration sample with every variable missing).
+  - `PARAFAC` and `Tucker` take `MissingX="error"` (default) or `"em"`: missing
+    cells are imputed inside the ALS iterations (single imputation; Tomasi & Bro
+    2005), and the objective and convergence use the observed cells only.
+    Variables missing in every sample (e.g. a removed scatter region) are
+    estimated from the multilinear model. Same `NumMissing`, `MissingFraction`,
+    `MissingIndices`, `ImputedValues`. `NPLS` and `MultiwayPCA` still need
+    complete arrays.
+  - `crossValidate` accepts `NaN` in X when the template fits with missing
+    values: `PLS`/`PLSDA` with `MissingX="em"`, or a `Pipeline` whose first step
+    is such a model, a `PCA(MissingX="em")` or a `FittedImputer`. Imputation is
+    learned on each training fold only; gapped test rows are predicted by TSR
+    from the fold's model.
+  - `Pipeline` `fit`/`predict` pass `NaN` under the same rule, so a `Pipeline`
+    starting with a `FittedImputer` now fits data with `NaN` directly. Other
+    templates and the searches still reject `NaN` X.
 - Background and matrix-effect removal in `patworks.preprocessing`
   ([`docs/PREPROCESSING.md`](docs/PREPROCESSING.md)):
-  `BackgroundFit` (measured glass, container or solvent spectra fitted per
-  spectrum with a polynomial or Whittaker baseline, asymmetric weights and
-  non-negative amounts; `decompose` returns the amounts), `SNIPBaseline`,
-  `TopHatBaseline`, `IModPolyBaseline`, `BEADS` (baseline estimation and
-  denoising with sparsity), `EISC` (extended inverted signal correction) and
-  `OPLEC` (optical path-length estimation and correction as a supervised
-  step in front of PLS; `pathLengths` returns the factors).
+  - `BackgroundFit`: measured glass, container or solvent spectra fitted per
+    spectrum with a polynomial or Whittaker baseline, asymmetric weights and
+    non-negative amounts; `decompose` returns the amounts.
+  - Baselines `SNIPBaseline`, `TopHatBaseline`, `IModPolyBaseline` and `BEADS`
+    (baseline estimation and denoising with sparsity).
+  - `EISC` (extended inverted signal correction) and `OPLEC` (optical
+    path-length estimation and correction as a supervised step in front of PLS;
+    `pathLengths` returns the factors).
 - `EMSC` options `InterferentSamples` and `NumInterferentComponents`: the
-  leading principal components of "bad" spectra (blanks, replicate
-  differences) join the model as interferents (property
-  `InterferentLoadings`). Without them results are unchanged.
-- Smoothing: `WhittakerFilter` chooses `Lambda` by generalized
-  cross-validation (`Lambda="gcv"`) or leave-one-out CV (`"cv"`) over
-  `LambdaGrid`, per spectrum or once at fit (`LambdaScope`), with the
-  hat-matrix diagonal from the banded Cholesky factor; `selectLambda` shows
-  the choice. A numeric `Lambda` gives the earlier results bit for bit, and
-  `FittedLambda` reports the lambda in use. New `PSplineSmoother` (penalized
-  B-splines on the axis, with GCV/CV), `WaveletDenoiser` (native
-  Daubechies/symlet DWT, SureShrink or VisuShrink, soft or hard thresholds;
-  no Wavelet Toolbox), `LOWESSSmoother` (with robustness iterations) and
-  `GaussianSmoother` (width in axis units or variables).
-- The preprocessing guide's note on loading space standardization (LSS) for
-  temperature now describes the implemented step (see the
-  `LoadingSpaceStandardization` entry above); its reference was corrected
-  from Wülfert et al. (2000) to Chen, Morris and Martin (2005).
+  leading principal components of "bad" spectra (blanks, replicate differences)
+  join the model as interferents (property `InterferentLoadings`). Without them
+  results are unchanged.
+- `WhittakerFilter` chooses `Lambda` by generalized cross-validation
+  (`Lambda="gcv"`) or leave-one-out CV (`"cv"`) over `LambdaGrid`, per spectrum
+  or once at fit (`LambdaScope`), with the hat-matrix diagonal from the banded
+  Cholesky factor; `selectLambda` shows the choice. A numeric `Lambda` gives the
+  earlier results bit for bit, and `FittedLambda` reports the lambda in use.
+- New smoothers: `PSplineSmoother` (penalized B-splines on the axis, with
+  GCV/CV), `WaveletDenoiser` (native Daubechies/symlet DWT, SureShrink or
+  VisuShrink, soft or hard thresholds; no Wavelet Toolbox), `LOWESSSmoother`
+  (with robustness iterations, `RobustIterations`) and `GaussianSmoother` (width
+  in axis units or variables).
+- `adaptation.LoadingSpaceStandardization`: loading space standardization (LSS;
+  Chen, Morris and Martin 2005, Anal. Chem. 77, 1376–1384) converts a spectrum
+  measured at a known temperature (or another measured continuous variable) into
+  the spectrum at a reference temperature. It works as a `Pipeline` step and in
+  `crossValidate`. See
+  [`docs/CALIBRATION_TRANSFER.md`](docs/CALIBRATION_TRANSFER.md#standardise-to-a-reference-temperature-lss)
+  and
+  [`docs/PREPROCESSING.md`](docs/PREPROCESSING.md#matrix-and-path-length-effects).
+  - It is fitted from a designed set of the same samples at several temperature
+    levels, given as `Metadata.XExternal` with `ExternalSampleIDs` and
+    `ExternalTemperature` (or as the fitted spectra with `SampleIDs` and
+    `Temperature`); `transform` reads `Metadata.Temperature`, one value per
+    spectrum. Metadata fields named `External...` now reach every fold whole.
+  - Options `NumComponents`, `PolynomialOrder`, `ReferenceTemperature` (default:
+    the median level), `TemperatureField`, `Extrapolation` (outside the designed
+    range: `"error"` by default) and `LevelTolerance`.
+  - The LSS note of the preprocessing guide now describes this step; its
+    reference was corrected from Wülfert et al. (2000) to Chen, Morris and
+    Martin (2005).
+- `monitoring.movingBlockSD(X, BlockSize=B, Threshold=T, Consecutive=C)`:
+  moving-block standard deviation of time-ordered blender scans (Sekulic et al.
+  1996) with the end point (first scan after `C` blocks in a row below `T`);
+  `Statistic` mean/pooled/max, per-variable SDs, `Relative=true` for the % RSD
+  of predicted contents, numeric/datetime/duration `Time`. See
+  [`docs/MONITORING.md`](docs/MONITORING.md#find-a-blend-end-point).
+- `monitoring.variogram(series)`: process variogram of the theory of sampling
+  (Gy; Esbensen) with the nugget `V(0)`, sill, range and the sampling-error
+  variances of systematic, stratified-random and random selection per lag (exact
+  integrals of the piecewise-linear variogram); relative or absolute units,
+  increment `Mass`, `NumIncrements`, one variogram per column. See
+  [`docs/MONITORING.md`](docs/MONITORING.md#characterise-a-process-with-a-variogram).
+- `metrics.randomizationTest(y, predA, predB)`: paired randomisation test for
+  the difference in prediction error of two models on the same held-out samples
+  (van der Voet 1994). It sign-flips the per-sample differences in squared (or
+  absolute) error, all scans of a `Groups` unit together; one- or two-sided, one
+  test per response column. See
+  [`docs/UNCERTAINTY.md`](docs/UNCERTAINTY.md#compare-two-models-fairly).
+  - Few units: every sign pattern is enumerated (exact p-value). Otherwise
+    `NumPermutations` random patterns are drawn from a seeded local stream.
+- Batched PLS1 resampling: functions that refit one PLS1 model many times now
+  solve all fits in one Lanczos (Krylov) run with exact per-resample centring
+  and scaling. Selections are the same and results agree with the separate fits
+  to about 1e-12 relative (measured). Guide:
+  [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md#batched-pls1-resampling); design:
+  [`docs/design/FAST_PLS1_RESAMPLING.md`](docs/design/FAST_PLS1_RESAMPLING.md).
+  - `MCUVESelector`, `outliers.mccvOutlierMap`, `bootstrapPLS` (coefficients,
+    VIP, X weights and loadings, out-of-bag and query predictions; jackknife)
+    and the fold loop of `plsPathSearch` (leave-one-out, repeated K-fold): 1.8
+    to 13 times faster on the bundled studies.
+  - `permutationTest` with the new
+    `modelSelection.plsCVWorkflow(NumComponents=A, Splits=S)`: 2 to 24 times
+    faster. The workflow is a cross-validation of a plain PLS (`Scale`,
+    `Scoring` rmse/mse/r2, `Aggregation`) that works as any `@(X, Y)` workflow
+    and is evaluated from per-fold Gram matrices (same row orders,
+    `ExchangeabilityBlocks`, `Groups` and `Permutations`, same p-value).
+  - `selectionStability` with the new `modelSelection.plsSelectionWorkflow`
+    (`Method="vip"|"sr"|"coefficient"`, `NumComponents=A`, `Threshold=T` or
+    `TopK=K`): the PLS variable selection of `FoldPLSSelector` as an `@(X, y)`
+    selector, scored for all subsamples in one run (same subsamples, `Groups`,
+    `Resamples` and `Seed`; same selections). See
+    [`docs/MODEL_SELECTION.md`](docs/MODEL_SELECTION.md#check-selection-stability).
+  - `intervalPLSSearch`, `multiIntervalPLSSearch` and the RMSECV of
+    `CARSSelector` have a fold-Gram route that was not faster on the bundled
+    studies (0.55 to 2.0 times), so it is off by default: a cost model takes it
+    only where it predicts a clear win. A fold is refitted exactly when the
+    estimated error of that route exceeds 1e-12. The cost-model constants ship
+    as set from timings on the bundled studies in December 2026.
+  - Conditions: one response, double data, `PLS` with `Algorithm=1` and no
+    fitted preprocessing ahead of it (row-wise stateless steps are applied
+    once). Resamples near a rank or stability limit are refitted exactly.
+  - `patworks.internal.fastPLS1("off")` (or `PATWORKS_FAST_PLS1=off`) restores
+    the per-resample fits; `tools/benchmarkFastPLS1.m` times both.
+- Three loading views in `patworks.plot` for a fitted PCA, PLS, PLSDA or a
+  pipeline ending in one; see the table "Loadings: line, heatmap, biplot or
+  correlation loadings?" in [`docs/PLOTTING.md`](docs/PLOTTING.md):
+  - `plot.biplot(model, d)`: scores and X loadings of two components in one view
+    (Gabriel 1971); `Scaling="symmetric"` (α = 0.5), `"scores"` (row-principal,
+    keeps sample distances) or `"loadings"` (column-principal, keeps variable
+    SDs and correlations); `ColorBy`, `Labels`, `VariableLabels`, `MaxVariables`
+    (30 largest loadings, or `"all"`), `ShowArrows`. Point · arrow reproduces
+    the rank-2 approximation of the centred X.
+  - `plot.correlationLoadings(model, d)`: correlation of every variable with two
+    component scores inside the unit circle, with the 50 % (sqrt(0.5)) and 100 %
+    circles (Martens & Martens 2001); `Highlight`, `VariableLabels`,
+    `ColorBy="explained"|"none"`, `ShowResponses` (PLS responses, PLS-DA class
+    indicators).
+  - `plot.loadingsHeatmap(model, d)`: variables × components on a diverging
+    scale centred at zero with symmetric limits; `Kind`, `Components` (all, up
+    to 10), `Normalize="component"`.
+- `report.calibration` and `report.classification` now produce a complete report
+  from whatever the data and the model offer; see
+  [Reports](docs/REPORTS.md#what-the-report-needs-and-what-it-does-without-it).
+  - Without names, units, an axis or sample IDs they say "Response 1", no units,
+    "Variable index" and the row numbers. Without a test set, reference values,
+    cross-validation, `Search` or `Bootstrap` one sentence says what is missing
+    and how to supply it. Unnamed calibration responses are matched to the test
+    responses by position.
+  - Models without T²/Q, a regression vector, VIP, loadings or scores (SVR,
+    random forest, k-NN, MLP, Gaussian process, ...) get the largest prediction
+    errors and permutation importance instead, and the reading hints describe
+    only what is shown.
+  - New option `GroupColumn` (default: `Samples.Batch`, `BatchID` or `Group`,
+    else repeated sample IDs): the checks state how batches or replicate scans
+    are spread over calibration, test and the cross-validation folds (flag when
+    a fold splits a group), with samples and errors per group. `Samples.Time`
+    adds residuals against time.
+  - The classification report scores a test set only where it has true classes,
+    flags test classes the model was not trained on and counts the samples a
+    strict SIMCA model assigns to no class or to several.
+  - A failing plot or table no longer stops a report: it is replaced by a line
+    with the error identifier, listed in the new `Report.NotShown` table
+    (`Expected` false) and reported by the warning
+    `patworks:report:BlockFailed`. `Report.addNotShown` adds such a line to your
+    own report.
+  - Numbers that are not finite are written as "–" with a one-line explanation,
+    never as `NaN`.
+- `io.readMRSpectra` is back (removed in 0.19.0): MRSpectra Raman binaries with
+  their JSON sidecar, and `.mrspectra` files in `importSpectra`
+  (`Method="mrspectra"`).
+- Demos:
+  - New: `demoNeuralNetworks` (PLS against an MLP and a CNN, training history,
+    autoencoder and convolutional autoencoder novelty scores),
+    `demoKernelMethods` (SVR, LS-SVM, Gaussian process, SVM-DA probabilities,
+    one-class SVM), `demoNonlinearModels` (PLS against LW-PLS, random forest and
+    boosting) and `demoBlendMonitoring` (blend end point by moving-block SD of
+    NIR scans, predicted content with block RSD, variograms with nugget and
+    sill).
+  - New steps: gradient-boosting classification with class probabilities
+    (`demoCoffeePLSDA`), loading space standardization for temperature
+    (`demoTransferMethods`), batched `plsSelectionWorkflow`/`plsCVWorkflow` with
+    `selectionStability` and `permutationTest` (`demoSelectionStability`), and
+    the randomisation test for two models (`demoPairedModelComparison`).
+- Developer tooling: `tools/reference_gradient_boosting_classifier.py`,
+  `tools/reference_loading_space_standardization.py` and
+  `tools/reference_conv_autoencoder.py` are independent NumPy ports that
+  reproduce the numbers pinned in the MATLAB tests;
+  `tests/python/test_reference_scripts.py` compares them with the test sources.
 
 ### Changed
-- `PLSInspector.inspect` and `PCAInspector.inspect` figures: every figure
-  has a title; the scores ellipse is drawn as a line (its legend entry is
-  the dashed curve, "95% Hotelling T² ellipse") at the Hotelling T² limit
-  for a new sample, 2(n² − 1)/(n(n − 2)) · F(Confidence; 2, n − 2), as
-  `patworks.plot.scores` (it was the χ² contour of the calibration scores,
-  so the ellipse is slightly larger); scores figures get a menu per axis and
-  Previous/Next buttons to step through the components
-  (`ShowControls`, and `setScoreComponents(inspector, fig, [a b])` from
-  code); weights, rotations and coefficients are labelled "X weight",
-  "X rotation" and "Regression coefficient" instead of "Loading"
-  (`LoadingsPlot(..., ValueLabel=...)`), and the coefficient legend names
-  responses; `x_vs_y_scores_k` is drawn by `InnerRelationsPlot` (all selected
-  sets, calibration line, r and RMSE) with explained variance in its axis
-  labels; new figure `distances_cooks` (Cook's distance per calibration
-  sample with the 4/N line; left out where `regressionInfluence` does not
-  apply); limit lines no longer appear in legends as "data1". See
-  [`docs/DIAGNOSTICS.md`](docs/DIAGNOSTICS.md#explore-interactively) and
-  `tests/InspectorPolishTest.m`.
+- `PLSInspector.inspect` and `PCAInspector.inspect` figures
+  ([`docs/DIAGNOSTICS.md`](docs/DIAGNOSTICS.md#explore-interactively)):
+  - Every figure has a title, and limit lines no longer appear in legends as
+    "data1".
+  - The scores ellipse is drawn as a line (its legend entry is the dashed curve,
+    "95% Hotelling T² ellipse") at the Hotelling T² limit for a new sample,
+    `2(n² − 1)/(n(n − 2)) · F(Confidence; 2, n − 2)`, as `patworks.plot.scores`.
+    It was the χ² contour of the calibration scores, so the ellipse is slightly
+    larger.
+  - Scores figures get a menu per axis and Previous/Next buttons to step through
+    the components (`ShowControls`, and
+    `setScoreComponents(inspector, fig, [a b])` from code).
+  - Weights, rotations and coefficients are labelled "X weight", "X rotation"
+    and "Regression coefficient" instead of "Loading"
+    (`LoadingsPlot(..., ValueLabel=...)`), and the coefficient legend names
+    responses.
+  - `x_vs_y_scores_k` is drawn by `InnerRelationsPlot` (all selected sets,
+    calibration line, r and RMSE) with explained variance in its axis labels.
+  - New figure `distances_cooks`: Cook's distance per calibration sample with
+    the 4/N line; left out where `regressionInfluence` does not apply.
 - When the batched PLS1 engine runs, `MCUVESelector`, `mccvOutlierMap`,
   `bootstrapPLS`, the path and interval searches and `permutationTest` run
-  serially on the client (multithreaded matrix products) whatever `NJobs`
-  says; `Execution.Reason` is `"batched-pls1"`. `plsPathSearch` counts a
-  row-wise stateless recipe (e.g. SNV) once in `Work.PreprocessingFitCalls`
-  instead of once per fold. Results agree with the earlier per-resample fits
-  to round-off (1e-8 relative on predictions and RMSECV in the tests).
-- Stricter option checks found by the new generated option tests:
-  `ScreeningInspector` (`XTest`, `YTest`, `Axis` size, `MaxRatio`,
-  `RMSECVTolerance`), `ScreeningRatioPlot` (`MaxRatio`, `RMSECVLimit`,
-  `SelectedModelID`), `bootstrapPLS`/`bootstrapPCA` `Quantities`,
+  serially on the client (multithreaded matrix products) whatever `NJobs` says;
+  `Execution.Reason` is `"batched-pls1"`. `plsPathSearch` counts a row-wise
+  stateless recipe (e.g. SNV) once in `Work.PreprocessingFitCalls` instead of
+  once per fold.
+- Stricter option checks: `ScreeningInspector` (`XTest`, `YTest`, `Axis` size,
+  `MaxRatio`, `RMSECVTolerance`), `ScreeningRatioPlot` (`MaxRatio`,
+  `RMSECVLimit`, `SelectedModelID`), `bootstrapPLS`/`bootstrapPCA` `Quantities`,
   `summarizeWorkflow` `CrossValidation`, `screenPLS` `MaxPipelines` and
   `plot.searchPath` `Chosen` reject invalid values with a validation error
   instead of failing later (or silently using the first element).
-- `tests/AxisAndBugFixesTest` CARS case judges signal recovery over ten
-  seeds (both wavelengths kept in at least eight). CARS's reweighted
-  sampling draws p variables with replacement (Li et al. 2009; libPLS), so a
-  strong variable can be lost in an early round by chance; a single-seed
-  assertion was fragile, not a defect in the selector.
-- **One name for the spectral axis** (docs/design/API_AUDIT.md 1.8, 1.9).
-  Options and properties that hold axis values, their units or their label
-  are now `Axis`, `AxisUnits` and `AxisLabel`, as on `SpectralData`:
-  `RangeSelector`, `IndexSelector`, `PeakNormalizer`, `BandNormalizer`,
-  `ConstantBaseline` and `ReferenceBaseline` (option and property `Axis`);
-  `PLSInspector`, `PCAInspector`, `PreprocessingInspector` and
-  `ScreeningInspector` (option and property `Axis`; `createInfluenceExplorer`
-  `AxisLabel`); `BatchMonitor` (property `Axis`; `compare` also returns
-  `Axis`); `summarizeWorkflow` (`Axis`, `AxisUnits`); `modelContributions`
-  (`Axis`; the result also has `Axis`); `propagateSpectralUncertainty`,
-  `plotBootstrapCI` and `explain.plotImportance` (`Axis`; `plotImportance`
-  data also has `Axis`); `InfluenceExplorer` (`Axis`, `AxisLabel`);
-  `DetectionPerformancePlot` (`Axis`, was `Wavelengths`);
-  `iterativeTargetDetection`, `applyTargetDetection` and `scoreTargetTiles`
-  (`Axis`, `AxisUnits`). The metadata struct keeps its field names
-  (`Metadata.XAxis`, `XAxisUnits`, `XAxisFromData`), and so do result fields
-  that already carried them (`bootstrapPLS`/`bootstrapPCA`, `selectionStability`,
-  `screenPLS`, the target detector's `Model.XAxis`, the readers); see
-  [`docs/DATA.md`](docs/DATA.md). `plot.landscape` keeps `XAxis`/`YAxis`
-  (the two axes of a map) and `XAxisInterpolator` keeps `CommonXAxis`.
-  Results are unchanged.
-- `plot.coefficients` and `plot.pipeline` take `Response` as a column number
-  or a response name, like the other `plot.*` functions (`plot.designSpace`
-  keeps the column number: a response surface has no response names).
-- `iterativeTargetDetection` `QConfidence` → `Confidence` (default still
-  0.999), `UMAP` `MaxEpochs` → `MaxIterations` (option and property), and the
-  metrics-box switches of the legacy plotting views are `ShowMetrics`:
-  `plotMCCVOutliers` and `plotDesignSpace` (was `ShowMetricsBox`),
-  `ResidualDistributionPlot` (was `AddStats`, option and property) and
-  `InnerRelationsPlot.show`/`render` (was `ShowStatistics`). Results are
+- **One name for the spectral axis.** Options and properties that hold axis
+  values, their units or their label are now `Axis`, `AxisUnits` and
+  `AxisLabel`, as on `SpectralData`. Results are unchanged; the old names are
+  deprecated (see Deprecated). See [`docs/DATA.md`](docs/DATA.md).
+  - Preprocessing (option and property `Axis`): `RangeSelector`,
+    `IndexSelector`, `PeakNormalizer`, `BandNormalizer`, `ConstantBaseline` and
+    `ReferenceBaseline`.
+  - Inspectors: `PLSInspector`, `PCAInspector`, `PreprocessingInspector` and
+    `ScreeningInspector` (option and property `Axis`; `createInfluenceExplorer`
+    `AxisLabel`); `InfluenceExplorer` (`Axis`, `AxisLabel`); `summarizeWorkflow`
+    (`Axis`, `AxisUnits`).
+  - Monitoring and explanation: `BatchMonitor` (property `Axis`; `compare` also
+    returns `Axis`); `modelContributions` (`Axis`; the result also has `Axis`);
+    `propagateSpectralUncertainty`, `plotBootstrapCI` and
+    `explain.plotImportance` (`Axis`; `plotImportance` data also has `Axis`).
+  - Detection: `DetectionPerformancePlot` (`Axis`, was `Wavelengths`);
+    `iterativeTargetDetection`, `applyTargetDetection` and `scoreTargetTiles`
+    (`Axis`, `AxisUnits`).
+  - Unchanged: the metadata struct keeps its field names (`Metadata.XAxis`,
+    `XAxisUnits`, `XAxisFromData`), and so do result fields that already carried
+    them (`bootstrapPLS`/`bootstrapPCA`, `selectionStability`, `screenPLS`, the
+    target detector's `Model.XAxis`, the readers). `plot.landscape` keeps
+    `XAxis`/`YAxis` (the two axes of a map) and `XAxisInterpolator` keeps
+    `CommonXAxis`.
+- `plot.coefficients` and `plot.pipeline` take `Response` as a column number or
+  a response name, like the other `plot.*` functions (`plot.designSpace` keeps
+  the column number: a response surface has no response names).
+- `iterativeTargetDetection` `QConfidence` → `Confidence` (default still 0.999)
+  and `UMAP` `MaxEpochs` → `MaxIterations` (option and property). Results are
   unchanged; `iterativeTargetDetection` keeps `Settings.QConfidence` next to
   `Settings.Confidence`.
+- The metrics-box switches of the legacy plotting views are `ShowMetrics`:
+  `plotMCCVOutliers` and `plotDesignSpace` (was `ShowMetricsBox`),
+  `ResidualDistributionPlot` (was `AddStats`, option and property) and
+  `InnerRelationsPlot.show`/`render` (was `ShowStatistics`).
 - `regression.PLS` rejects non-numeric responses at fit with
-  `patworks:regression:InvalidResponses` and points to
-  `classification.PLSDA` (it was a MATLAB validation error); `PLSDA` is the
-  supervised compression step for class labels.
-- The `patworks:<namespace>:Architecture` error of `CNN1D` and
-  `ConvAutoencoder` says when the inputs are named features without a
-  spectral axis (PCA or PLS scores from an earlier pipeline step), which a
-  convolutional network cannot use.
+  `patworks:regression:InvalidResponses` and points to `classification.PLSDA`
+  (it was a MATLAB validation error); `PLSDA` is the supervised compression step
+  for class labels.
+- [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) is now a user guide; the
+  benchmark records moved to
+  [`docs/history/PERFORMANCE_BENCHMARKS.md`](docs/history/PERFORMANCE_BENCHMARKS.md).
+- `demos.xml` lists every lesson. The usage skill (`skills/patworks-matlab`)
+  names the capabilities added in this release.
+- Tests and CI: a conformance suite (`tests/ConformanceTest.m`) checks every
+  class with a public `fit`, generated tests check that every typed option in
+  `functionSignatures.json` rejects invalid values, a weekly workflow runs the
+  optional-toolbox profiles and a seed sweep, and CI enforces per-namespace
+  coverage floors (see CONTRIBUTING.md). The CARS recovery test judges ten
+  seeds: its sampling with replacement can lose a strong variable by chance.
 
 ### Deprecated
 Each old name still works, warns `patworks:deprecated:<Old>` once per MATLAB
-session and will be removed in a later release; both names with different
-values raise `patworks:arguments:AliasConflict`. Old property names remain as
-hidden read-only aliases (no warning).
-- `XAxis` → `Axis` (options and properties listed under Changed), `XAxisUnits`
-  → `AxisUnits`, `XAxisLabel` → `AxisLabel`, `DetectionPerformancePlot`
+session and will be removed in a later release; both names with different values
+raise `patworks:arguments:AliasConflict`. Old property names remain as hidden
+read-only aliases (no warning).
+- `XAxis` → `Axis` (options and properties listed under Changed), `XAxisUnits` →
+  `AxisUnits`, `XAxisLabel` → `AxisLabel`, `DetectionPerformancePlot`
   `Wavelengths` → `Axis`.
-- `iterativeTargetDetection` `QConfidence` → `Confidence`; `UMAP`
-  `MaxEpochs` → `MaxIterations`; `ShowMetricsBox`, `AddStats` and
-  `ShowStatistics` → `ShowMetrics`.
+- `iterativeTargetDetection` `QConfidence` → `Confidence`; `UMAP` `MaxEpochs` →
+  `MaxIterations`; `ShowMetricsBox`, `AddStats` and `ShowStatistics` →
+  `ShowMetrics`.
 
 ### Removed
 - **`Axis` meaning a dimension (breaking).** The 0.19 alias `Axis` of
-  `Dimension` in `SavGol`, `ModifiedSincFilter` and `PoissonScaler` (option
-  and property) is gone, so `Axis` always means axis values. Migration:
-  `SavGol(Axis=1)` → `SavGol(Dimension=1)`,
-  `PoissonScaler(Axis="samples")` → `PoissonScaler(Dimension="samples")`,
-  and read `obj.Dimension` instead of `obj.Axis`. The old name now raises
-  MATLAB's unknown-argument error.
+  `Dimension` in `SavGol`, `ModifiedSincFilter` and `PoissonScaler` (option and
+  property) is gone, so `Axis` always means axis values. Migration:
+  `SavGol(Axis=1)` → `SavGol(Dimension=1)`, `PoissonScaler(Axis="samples")` →
+  `PoissonScaler(Dimension="samples")`, and read `obj.Dimension` instead of
+  `obj.Axis`. The old name now raises MATLAB's unknown-argument error.
+- The aliases deprecated in 0.19 are removed; the full old → new table is in
+  [`docs/INSTALLATION.md`](docs/INSTALLATION.md#upgrading-from-019) (Upgrading
+  from 0.19). Result-struct fields with the old names are kept.
+  - Seeds: `RandomState` → `Seed`.
+  - Responses: `TargetIndex`, `ResponseIndex`, `YColumns` → `Response`.
+  - Validation and test sets: `XVal`/`YVal` → `XValidation`/`YValidation`;
+    `InnerRelationsPlot` `XValScores`, `YValScores`, `ValColorBy`,
+    `ValAnnotations`, `ValSampleIDs`, `ValOriginalRows` → `Validation…`;
+    `TestSpectra`/`TestResponses` → `XTest`/`YTest`; `ValidationResult`,
+    `CVResult` → `CrossValidation`.
+  - Variable groups: `Groups` → `VariableGroups`; `GroupNames` →
+    `VariableGroupNames`.
+  - Scaling and regularisation: `SVMDA` `Standardize` → `Scale`; `Ridge` →
+    `Regularization`.
+  - Model settings: `SPORT` `Components` → `NumComponents`; `Cutoff` →
+    `Confidence`; `RecursivePLSSelector` `Iterations` → `MaxIterations`;
+    `MetadataFunctionTransformer` `Metadata` → `MetadataFields`; `PLS`/`PLSDA`
+    `Copy` (no replacement); `permutationImportance` `Metric` → `Scoring`;
+    `kernelTwoSampleTest` `Bandwidth` → `KernelScale`.
+  - Preprocessing: `AsLS` `Penalty` → `Asymmetry`; `ArPLS` `Ratio` →
+    `Tolerance`; `SolverType` → `Solver`; `MaxIterAfterWarmstart` →
+    `MaxIterationsAfterWarmStart`; `PQN` `ReferenceSpectrum=` → `Reference=`;
+    `VSN` `Tolerance` → `ResidualTolerance`.
+  - Resampling and design: `mccvOutlierMap` `NumIterations`/`TrainFraction` →
+    `NumResamples`/`SampleFraction`; `makeSplits` `Repeats` → `NumRepeats`;
+    `doe.design` `NumTries` → `NumStarts`; `ResponseSurfaceModel.predict`
+    `Alpha` → `Confidence` (= 1 − Alpha).
+  - Plot targets: `Axes`, `Figure` → `Parent`.
+  - Fitted properties: `NumTargets` → `NumResponses`; `Iterations` →
+    `NumIterations`; `StopReason`, `ConvergenceStatus` → `TerminationReason`;
+    `ComponentsFitted` → `NumComponentsFitted`; `QThreshold`/`T2Threshold` →
+    `QLimit`/`T2Limit`.
 
 ### Fixed
 - `plot.predicted` failed with `MATLAB:string:MissingNotSupported` when a
-  statistic of a set was not defined: one or two samples (no SEP, R², slope
-  or Syx) or a constant reference (no slope). Cards and labels now read
-  "n/a" for such a value, without a unit (`plot.internal.formatValue` never
-  returns a missing string; infinite values read "∞"), and a single sample
-  predicted exactly still gets axis limits. A bias that is zero up to
-  rounding reads 0 on the cards of `plot.predicted` and `plot.residuals`.
+  statistic of a set was not defined: one or two samples (no SEP, R², slope or
+  Syx) or a constant reference (no slope). Cards and labels now read "n/a" for
+  such a value, without a unit (infinite values read "∞"), and a single sample
+  predicted exactly still gets axis limits.
+- A bias that is zero up to rounding reads 0 on the cards of `plot.predicted`
+  and `plot.residuals`.
 - Reports (`report.calibration`, `report.classification`):
-  - captions, reading hints and checks name only the sets the report has
-    (no "calibration and test samples" or "RMSEP on the test set" without
-    a test set; no Bland-Altman sentence without test reference values);
-  - counts agree with their nouns and verbs ("1 test sample has", "1 of 75
-    test samples has no true class"), and when no test sample is outside
-    the T² or Q limits the sentence no longer gives a probability for
-    "0 or more";
+  - captions, reading hints and checks name only the sets the report has (no
+    "calibration and test samples" or "RMSEP on the test set" without a test
+    set; no Bland-Altman sentence without test reference values);
+  - counts agree with their nouns and verbs ("1 test sample has", "1 of 75 test
+    samples has no true class"), and when no test sample is outside the T² or Q
+    limits the sentence no longer gives a probability for "0 or more";
   - errors that are zero up to rounding (the calibration bias of a centred
-    model, printed as `3.331e-16`) are 0 on the card, in the metrics table
-    and in the checks: magnitude below 1e-12 times the largest reference
-    value;
-  - the two T² limits are linked: the Summary check and the caption of the
-    table under Diagnostics each give both values and say which samples
-    each limit is applied to;
-  - Provenance lists the constructor options of every step with their
-    values and nothing a fit produces (it listed every short public
-    property, including `YMean`, `IsFitted` and `NumIterations`);
-  - a SIMCA model, which has one PCA per class, gets a line that says so
-    and points to the class distances instead of "must be a fitted
-    latent-variable model with XScores";
-  - a note that replaces a failed item never shows MATLAB's `<missing>` or
-    `<undefined>` placeholder;
-  - in the HTML a figure is shown at the width it has at 150 dpi whatever
-    its capture resolution, in a frame as wide as the image, so a
-    low-resolution capture is no longer a small picture in a wide frame.
-- `Pipeline.summary` and `plot.pipeline` no longer error for a final step
-  that records no `NumFeaturesOut` (`BiasCorrectedRegressor`,
+    model, printed as `3.331e-16`) are 0 on the card, in the metrics table and
+    in the checks: magnitude below 1e-12 times the largest reference value;
+  - the two T² limits are linked: the Summary check and the caption of the table
+    under Diagnostics each give both values and say which samples each limit is
+    applied to;
+  - Provenance lists the constructor options of every step with their values and
+    nothing a fit produces (it listed every short public property, including
+    `YMean`, `IsFitted` and `NumIterations`);
+  - a SIMCA model, which has one PCA per class, gets a line that says so and
+    points to the class distances instead of "must be a fitted latent-variable
+    model with XScores";
+  - a note that stands in for an item that is not shown never contains MATLAB's
+    `<missing>` or `<undefined>` placeholder;
+  - in the HTML a figure is shown at the width it has at 150 dpi whatever its
+    capture resolution, in a frame as wide as the image, so a low-resolution
+    capture is no longer a small picture in a wide frame.
+- `Pipeline.summary` and `plot.pipeline` no longer error for a final step that
+  records no `NumFeaturesOut` (`BiasCorrectedRegressor`,
   `SplitConformalRegressor`); the width is left empty.
-- PCR components are labelled "PC" (not "LV") in model descriptions, scores
-  and explained-variance labels, as in the pipeline diagram.
-- `plot.preprocessing` labels the signal axis "Preprocessed signal" without
-  the invented unit "(a.u.)".
-- `CARSSelector` on the fold-Gram route (engine B; off by default, taken only
-  when the cost model predicts a clear win) evaluated PRESS as
-  `yy - 2b'sh + b'Gh b` without checking the cancellation of that expression:
-  forced on the corn study it differed from the exact RMSECV path by 8.1e-11
-  although the accuracy guard was set to 1e-12. `FoldGram.press` now also
-  reports a fold doubtful when `eps·(Σ|b_j|·sqrt(Gh_jj) + sqrt(yy))²` exceeds
-  the tolerance times PRESS, and such folds are refitted on their rows
-  (`docs/design/FAST_PLS1_RESAMPLING.md`). Default results are unchanged.
+- PCR components are labelled "PC" (not "LV") in model descriptions, scores and
+  explained-variance labels, as in the pipeline diagram.
+- `plot.preprocessing` labels the signal axis "Preprocessed signal" without the
+  invented unit "(a.u.)".
 - Demos showed no figures in MATLAB Online: `demoSupport.defaultVisibility`
-  asked whether a local desktop was in use, which MATLAB Online does not
-  have. Figures are now hidden only when MATLAB was started with `-batch`;
+  asked whether a local desktop was in use, which MATLAB Online does not have.
+  Figures are now hidden only when MATLAB was started with `-batch`;
   `Visible="off"` still hides them on request.
 - `preprocessing.SNV` and `preprocessing.RangeNormalizer` (with `UseMin=true`)
   reject a single variable at fit (`patworks:preprocessing:TooFewFeatures`)
@@ -485,70 +566,66 @@ hidden read-only aliases (no warning).
   for a spectrum with zero range (or zero maximum), as `SNV` does, instead of
   returning `NaN`/`Inf` silently.
 - `preprocessing.OPLSFilter` raises `patworks:preprocessing:ZeroNorm` when no
-  variation orthogonal to the response is left for a component (for example
-  with one variable) instead of normalising a zero weight to `NaN`.
+  variation orthogonal to the response is left for a component (for example with
+  one variable) instead of normalising a zero weight to `NaN`.
 - `regression.PredictorEnvelope` and the paired regressors
-  (`ConsistencyRegressor`, `PairedBarlowRegressor`): `getFeatureNamesOut`
-  names the columns `transform` returns (`envelope0..`, `prediction`)
-  instead of the input variables.
-- `regression.BiasCorrectedRegressor` accepts a row vector of reference
-  values, like the other regressors.
-- Code audit of every namespace (regression tests in
-  `tests/Audit*FixesTest.m`). Results that were silently wrong:
-  - `outliers.QResiduals` (Jackson-Mudholkar): the limit fell below the mean
-    of Q when the shape parameter `h0` is negative (one dominant residual
-    direction plus a long noise tail), flagging in-control samples; the
-    normal deviate now takes the sign of `h0`. The eigenvalue cutoff is
-    relative to the variance of X, so small-amplitude spectra no longer give
-    a NaN limit.
+  (`ConsistencyRegressor`, `PairedBarlowRegressor`): `getFeatureNamesOut` names
+  the columns `transform` returns (`envelope0..`, `prediction`) instead of the
+  input variables.
+- `regression.BiasCorrectedRegressor` accepts a row vector of reference values,
+  like the other regressors, and `score(model, X, y)` of the regressors accepts
+  a row-vector `y`.
+- `diagnostics` of a `Pipeline` ending in `classification.SVMDA` failed behind
+  any step that hands on metadata (PCA, PLSDA, a selector) and whenever labels
+  were passed, because `SVMDA.diagnostics` took neither labels nor `Metadata`;
+  it accepts both and ignores them.
+- Defects found in a code audit of every namespace (silently wrong results
+  unless stated otherwise):
+  - `outliers.QResiduals` (Jackson-Mudholkar): the limit fell below the mean of
+    Q when the shape parameter `h0` is negative (one dominant residual direction
+    plus a long noise tail), flagging in-control samples; the normal deviate now
+    takes the sign of `h0`. The eigenvalue cutoff is relative to the variance of
+    X, so small-amplitude spectra no longer give a NaN limit.
   - `regression.bayesianCLS`: the unconstrained sampler counted the noise
-    variance twice, so `PosteriorSD` and credible intervals were off by about
-    a factor of the noise SD.
+    variance twice, so `PosteriorSD` and credible intervals were off by about a
+    factor of the noise SD.
   - `modelSelection.screenPLS`: repeated CV designs pooled only part of the
     out-of-fold predictions; multi-response RMSEC/RMSECV now average the
     per-response RMSE like the other metrics.
   - `decomposition.PCA`: Hotelling T2 and whitened scores ignore numerically
     null components (the default keeps `min(n, p)`, one more than `n` rows
-    support), which gave values of 1e15 and beyond for new samples; the same
-    in `outliers.HotellingT2`.
-  - `preprocessing.EPO` removes only directions the external spectra support
-    (no arbitrary null-space direction beyond their rank).
-    `preprocessing.IndexSelector` reads a logical mask as a mask when `Axis`
-    is set, and rejects values off the axis. `LOWESSSmoother` with
-    `RobustIterations` no longer returns 0 where all robustness weights of a
-    window are zero. `OSC` zero-norm checks are relative to the size of X.
+    support), which gave values of 1e15 and beyond for new samples; the same in
+    `outliers.HotellingT2`.
+  - `preprocessing.EPO` removes only directions the external spectra support (no
+    arbitrary null-space direction beyond their rank).
+    `preprocessing.IndexSelector` reads a logical mask as a mask when `Axis` is
+    set, and rejects values off the axis. `OSC` zero-norm checks are relative to
+    the size of X.
   - `featureSelection.SRSelector` scores are scale-invariant.
-    `GradientBoosting.ImpurityImportance` counts only the trees kept after
-    early stopping. Histogram bins of the tree learners use quantile cuts.
-    `score(model, X, y)` accepts a row-vector `y`.
-  - `adaptation.SpectralRegistration` no longer fails with
-    `NoSpectralStructure` from a rounding error at `-MaxShift`;
-    `CanonicalCorrelationTransfer` handles unequal component counts.
-    `augmentation.FractionalShift` evaluates "linear" padding at the
-    fractional positions. `io.readTable` reads decimal-comma column names
-    ("1100,5") as 1100.5 instead of 11005.
+  - `adaptation.SpectralRegistration` no longer fails with `NoSpectralStructure`
+    from a rounding error at `-MaxShift`; `CanonicalCorrelationTransfer` handles
+    unequal component counts. `augmentation.FractionalShift` evaluates "linear"
+    padding at the fractional positions.
+  - `io.readTable` reads decimal-comma column names ("1100,5") as 1100.5 instead
+    of 11005.
   - `plot.scores` on a whitened PCA model, `plot.transfer` pairing of
-    TRANSFERRED, `plot.cvCurve` for maximised metrics, `plot.predicted`
-    with duplicate set names, grey for missing `ColorBy` values, Markdown
-    image links with spaces in `report.Report`.
+    TRANSFERRED, `plot.cvCurve` for maximised metrics, `plot.predicted` with
+    duplicate set names, grey for missing `ColorBy` values, Markdown image links
+    with spaces in `report.Report`.
   - `inspector.summarizeWorkflow` RPD per response; inspector feature axes
-    behind a width-changing step; `QQPlot` annotations follow the sorted
-    points; titles for a negative `Response`; cellstr labels in
-    `InnerRelationsPlot` and the inspectors; legends built by the caller are
-    click-to-toggle again; `plotBootstrapCI` marks intervals that exclude
-    zero when no threshold is given.
-  Inputs that are now rejected with an error instead of giving a wrong or
-  empty result: `NorrisWilliamsDerivative(Derivative=2)` with an even
-  `GapSize` or one below 3 (`patworks:preprocessing:InvalidGapSize`), an
-  empty index band in `BandNormalizer`, too few samples for the model in
-  `outliers.mccvOutlierMap` (`patworks:outliers:TooFewSamples`). Selectors
-  carry `Metadata.XExternal`/`XSource` to later pipeline steps. Integer-class
-  options of `RobustPCA`, `UMAP`, `TSNE`, `SparsePCA` and `RotatedPCA` are
-  stored as doubles.
-- `diagnostics` of a `Pipeline` ending in `classification.SVMDA` failed
-  behind any step that hands on metadata (PCA, PLSDA, a selector) and
-  whenever labels were passed, because `SVMDA.diagnostics` took neither
-  labels nor `Metadata`; it accepts both and ignores them.
+    behind a width-changing step; `QQPlot` annotations follow the sorted points;
+    titles for a negative `Response`; cellstr labels in `InnerRelationsPlot` and
+    the inspectors; legends built by the caller are click-to-toggle again;
+    `plotBootstrapCI` marks intervals that exclude zero when no threshold is
+    given.
+- Inputs that are now rejected with an error instead of giving a wrong or empty
+  result: `NorrisWilliamsDerivative(Derivative=2)` with an even `GapSize` or one
+  below 3 (`patworks:preprocessing:InvalidGapSize`), an empty index band in
+  `BandNormalizer`, too few samples for the model in `outliers.mccvOutlierMap`
+  (`patworks:outliers:TooFewSamples`).
+- Selectors carry `Metadata.XExternal`/`XSource` to later pipeline steps.
+  Integer-class options of `RobustPCA`, `UMAP`, `TSNE`, `SparsePCA` and
+  `RotatedPCA` are stored as doubles.
 
 ## [0.19.0] - 2026-12-06
 
