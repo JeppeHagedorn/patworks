@@ -272,7 +272,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Info.Ranges, abs(beta(3)) * (max(pdp.Grid) - min(pdp.Grid)), ...
                 AbsTol=1e-12);
             rugX = h.Graphics.Rug.XData;
-            testCase.verifyEqual(unique(rugX(isfinite(rugX))).', unique(X(:, 3)).', AbsTol=1e-12);
+            testCase.verifyEqual(reshape(unique(rugX(isfinite(rugX))), [], 1), unique(X(:, 3)), AbsTol=1e-12);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Value of variable 3 (Wavelength 1020 nm)");
             testCase.verifyEqual(string(h.Axes.YLabel.String), "Predicted API (mg)");
             testCase.verifyEqual(string(h.Axes.Title.String), "Partial dependence");
