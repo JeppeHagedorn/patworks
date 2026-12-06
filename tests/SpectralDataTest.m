@@ -108,7 +108,8 @@ classdef SpectralDataTest < matlab.unittest.TestCase
 
         function selectionSubsetsTheAxis(testCase)
             d = example();
-            selected = patworks.preprocessing.RangeSelector(Start=2, End=5).fitTransform(d);
+            % Positions are axis values (nm) on SpectralData; End is exclusive.
+            selected = patworks.preprocessing.RangeSelector(Start=1100, End=1400).fitTransform(d);
             testCase.verifyClass(selected, 'patworks.SpectralData');
             testCase.verifyEqual(selected.X, d.X(:,2:4));
             testCase.verifyEqual(selected.Axis, d.Axis(2:4));

@@ -25551,6 +25551,7 @@
           2.3225961054260837
         ],
         "ScaleReference": true,
+        "Start": 0,
         "XAxis": [
           -5.0,
           -4.0,
@@ -58650,7 +58651,9 @@
     {
       "name": "select_range_default",
       "matlabClass": "patworks.preprocessing.RangeSelector",
-      "options": {},
+      "options": {
+        "End": -1
+      },
       "pythonClass": "chemotools.feature_selection._range_cut.RangeCut",
       "pythonOptions": {},
       "Xtrain": [

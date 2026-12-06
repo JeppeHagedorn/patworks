@@ -111,7 +111,8 @@ function label = formatShortLabel(step, short, metadata)
                 label = "IndexSel";
             end
         case "RangeSelector"
-            label = sprintf("Range[%.4g..%.4g]", step.Start, step.End);
+            label = sprintf("Range[%s..%s]", boundText(step.Start, "first"), ...
+                boundText(step.End, "end"));
         case "FoldPLSSelector"
             if ~isempty(step.TopK)
                 label = sprintf("%s(TopK=%d)", upper(step.Method), step.TopK);
@@ -138,5 +139,14 @@ function label = formatShortLabel(step, short, metadata)
             label = sprintf("GLSW(a=%.2g)", step.Alpha);
         otherwise
             label = short;
+    end
+end
+
+function text = boundText(value, fallback)
+    % An omitted RangeSelector limit is shown by name, e.g. Range[1100..end].
+    if isempty(value)
+        text = fallback;
+    else
+        text = sprintf("%.4g", value);
     end
 end

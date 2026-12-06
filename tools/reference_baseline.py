@@ -112,7 +112,9 @@ def append_cases(add, x_train, x_test, grid):
     add(
         "subtract_reference_axis_default_start", SubtractReference, subtract_class,
         {"reference": reference, "scale_reference": True, "x_axis": zero_axis},
-        {"Reference": reference, "ScaleReference": True, "XAxis": zero_axis},
+        # Upstream reads its default start=0 as a coordinate; an omitted Start
+        # is the first variable in PATworks, so pass the coordinate explicitly.
+        {"Reference": reference, "ScaleReference": True, "Start": 0, "XAxis": zero_axis},
     )
     add(
         "subtract_reference_axis_default_end", SubtractReference, subtract_class,

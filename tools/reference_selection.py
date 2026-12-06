@@ -17,7 +17,9 @@ def append_cases(add, x_train, x_test, grid):
         {"features":[1010,902,1088],"x_axis":axis},
         {"Features":[1010,902,1088],"XAxis":axis})
     cls = "patworks.preprocessing.RangeSelector"
-    add("select_range_default",RangeCut,cls)
+    # RangeCut drops the last variable by default; RangeSelector keeps it, so
+    # the upstream default is reproduced with an explicit End=-1.
+    add("select_range_default",RangeCut,cls,{},{"End":-1})
     add("select_range_exclusive",RangeCut,cls,
         {"start":2,"end":9},{"Start":3,"End":10})
     add("select_range_negative_end",RangeCut,cls,

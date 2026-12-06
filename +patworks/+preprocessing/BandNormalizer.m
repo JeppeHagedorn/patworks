@@ -7,46 +7,62 @@ classdef BandNormalizer < patworks.Transformer
     %   point and VectorNormalizer or SNV when there is no such band.
     %
     %   Options:
-    %       Start, End         - band limits; End is exclusive. Without XAxis:
-    %                            variable indices Start:End-1 (default Start=1,
-    %                            End=-1, which stops before the last variable).
-    %                            With XAxis: axis values mapped to the nearest
-    %                            variables; give both
-    %       XAxis              - axis values, one per variable (default none);
-    %                            required for Aggregation="area"
+    %       Start, End         - band limits; End is exclusive. Defaults: Start
+    %                            the first variable, End the last variable, so
+    %                            the default band stops before the last
+    %                            variable. In index units End=-1 is the same as
+    %                            the default; axis values map to the nearest
+    %                            variables
+    %       Units              - how Start and End are read: "auto" (default)
+    %                            axis values when an axis is available, else
+    %                            1-based variable indices; "index" indices;
+    %                            "axis" axis values (error when there is no axis)
+    %       XAxis              - axis values, one per variable (default none: the
+    %                            axis of the data at fit, from SpectralData or a
+    %                            Pipeline's metadata); Aggregation="area" needs
+    %                            an axis
     %       Aggregation        - "mean" (default) or "area" (trapezoidal integral)
     %       BaselineCorrection - subtract the straight line between the band
     %                            ends before aggregating (default false)
     %
+    %   Properties:
+    %       Indices    - variables of the fitted band
+    %       FittedAxis - axis used at fit: XAxis, else the data's axis when the
+    %                    limits were axis values; empty otherwise
+    %
     %   Notes:
-    %       XAxis is not taken from SpectralData; pass XAxis=D.Axis.
+    %       On SpectralData, Start and End are axis values; pass Units="index"
+    %       to give variable indices.
     %       A band factor of (almost) zero leaves that spectrum unscaled, with a
     %       warning.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       step = patworks.preprocessing.BandNormalizer(Start=1150, End=1250, XAxis=cal.Axis);
+    %       step = patworks.preprocessing.BandNormalizer(Start=1150, End=1250);
     %       patworks.plot.spectra(transform(fit(step, cal), cal));
     %
     %   See also PeakNormalizer, VectorNormalizer, normalizationReport
 
     properties (SetAccess = private)
-        Start = 1
-        End = -1
+        Start = []
+        End = []
+        Units (1,1) string = "auto"
         XAxis = []
         Aggregation = "mean"
         BaselineCorrection = false
         StartIndex = []
         EndIndex = []
         Indices = []
+        FittedAxis = []
     end
 
     methods
         function obj = BandNormalizer(options)
             arguments
                 options.Start {mustBeNumeric, mustBeReal, mustBeFinite} = []
-                options.End (1,1) {mustBeNumeric, mustBeReal, mustBeFinite} = -1
+                options.End {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Units {mustBeTextScalar, mustBeMember(options.Units, ["auto","index","axis"])} = "auto"
                 options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Aggregation {mustBeTextScalar, mustBeMember(options.Aggregation, ["mean", "area"])} = "mean"
                 options.BaselineCorrection (1,1) {mustBeA(options.BaselineCorrection, 'logical')} = false
@@ -57,28 +73,29 @@ classdef BandNormalizer < patworks.Transformer
             if ~isempty(options.Start) && ~isscalar(options.Start)
                 error('patworks:scale:InvalidBand', 'Start must be scalar.');
             end
-            obj.XAxis = double(options.XAxis(:).');
-            if isempty(options.Start)
-                obj.Start = double(isempty(obj.XAxis));
-            else
-                obj.Start = double(options.Start);
+            if ~isempty(options.End) && ~isscalar(options.End)
+                error('patworks:scale:InvalidBand', 'End must be scalar.');
             end
+            obj.XAxis = double(options.XAxis(:).');
+            obj.Start = double(options.Start);
             obj.End = double(options.End);
+            obj.Units = string(options.Units);
             obj.Aggregation = string(options.Aggregation);
             obj.BaselineCorrection = options.BaselineCorrection;
-
-            validateBandOptions(obj.Start, obj.End, obj.XAxis);
         end
     end
 
     methods (Access = protected)
-        function obj = fitCore(obj, X)
+        function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
+            [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
+                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize");
             [obj.StartIndex, obj.EndIndex] = resolveBandBounds( ...
-                obj.Start, obj.End, obj.XAxis, nFeatures);
-            if obj.Aggregation == "area" && isempty(obj.XAxis)
+                obj.Start, obj.End, coordinates, useAxis, nFeatures);
+            obj.FittedAxis = coordinates;
+            if obj.Aggregation == "area" && isempty(coordinates)
                 error('patworks:scale:AreaRequiresAxis', ...
-                    'XAxis is required for area aggregation.');
+                    'Area aggregation needs an axis: give XAxis or fit on SpectralData.');
             end
             obj.Indices = obj.StartIndex:min(nFeatures, obj.EndIndex - 1);
         end
@@ -92,8 +109,8 @@ classdef BandNormalizer < patworks.Transformer
         function [Y, d] = normalizeRows(obj, X)
             band = X(:, obj.Indices);
             coordinates = [];
-            if ~isempty(obj.XAxis)
-                coordinates = obj.XAxis(obj.Indices);
+            if ~isempty(obj.FittedAxis)
+                coordinates = obj.FittedAxis(obj.Indices);
             end
 
             if obj.BaselineCorrection
@@ -140,41 +157,39 @@ classdef BandNormalizer < patworks.Transformer
     end
 end
 
-function validateBandOptions(startVal, endVal, axis)
-    if isempty(axis)
-        validStart = startVal >= 1 && fix(startVal) == startVal;
-        validEnd = endVal == -1 || (endVal >= 1 && fix(endVal) == endVal);
-        if ~validStart || ~validEnd
+function [startIdx, endIdx] = resolveBandBounds(startVal, endVal, coordinates, useAxis, nFeatures)
+    % Defaults (empty) mean the first variable and, exclusive, the last
+    % variable in any units, so a default is never read as an axis value.
+    if isempty(startVal)
+        startIdx = 1;
+    elseif useAxis
+        [~, startIdx] = min(abs(coordinates - startVal));
+    else
+        if startVal < 1 || fix(startVal) ~= startVal
             error('patworks:scale:InvalidBand', ...
                 'Use positive integer indices, or End=-1.');
         end
-    elseif startVal < 0 || endVal < -1
-        error('patworks:scale:InvalidBand', ...
-            'Start must be nonnegative and End at least -1.');
-    end
-end
-
-function [startIdx, endIdx] = resolveBandBounds(startVal, endVal, axis, nFeatures)
-    if isempty(axis)
         startIdx = startVal;
-        endIdx = endVal;
-        if endIdx ~= -1 && startIdx >= endIdx
-            error('patworks:scale:InvalidBand', ...
-                'Start must precede the exclusive End boundary.');
-        end
-        if endIdx == -1
-            endIdx = nFeatures;
-        end
-    else
-        if numel(axis) ~= nFeatures
-            error('patworks:scale:AxisSize', ...
-                'XAxis must contain one value per spectral variable.');
-        end
-        [~, startIdx] = min(abs(axis - startVal));
-        [~, endIdx] = min(abs(axis - endVal));
+    end
+    if isempty(endVal)
+        endIdx = nFeatures;
+    elseif useAxis
+        [~, endIdx] = min(abs(coordinates - endVal));
         if startIdx >= endIdx
             error('patworks:scale:InvalidBand', ...
                 'The mapped start must precede the mapped end.');
+        end
+    elseif endVal == -1
+        endIdx = nFeatures;
+    else
+        if endVal < 1 || fix(endVal) ~= endVal
+            error('patworks:scale:InvalidBand', ...
+                'Use positive integer indices, or End=-1.');
+        end
+        endIdx = endVal;
+        if startIdx >= endIdx
+            error('patworks:scale:InvalidBand', ...
+                'Start must precede the exclusive End boundary.');
         end
     end
 end

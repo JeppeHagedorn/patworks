@@ -209,15 +209,27 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
             testCase.verifyEqual(Y, [7 0 6 5], AbsTol=1e-12);
         end
 
-        function defaultCoordinateStartMatchesUpstreamZero(testCase)
+        function explicitZeroStartIsACoordinate(testCase)
             template = patworks.preprocessing.ReferenceBaseline( ...
-                Reference=ones(1, 4), ScaleReference=true, XAxis=[-2 -1 0 1]);
+                Reference=ones(1, 4), ScaleReference=true, Start=0, XAxis=[-2 -1 0 1]);
 
             [Y, fitted] = template.fitTransform([9 9 2 2]);
 
             testCase.verifyEqual(fitted.Start, 0);
             testCase.verifyEqual(fitted.StartIndex, 3);
             testCase.verifyEqual(Y, [7 7 0 0], AbsTol=1e-12);
+        end
+
+        function defaultStartIsTheFirstVariableOnAnAxis(testCase)
+            % An omitted Start is the first variable, never the axis value 0.
+            template = patworks.preprocessing.ReferenceBaseline( ...
+                Reference=ones(1, 4), ScaleReference=true, XAxis=[-2 -1 0 1]);
+
+            [Y, fitted] = template.fitTransform([9 9 2 2]);
+
+            testCase.verifyEqual(fitted.StartIndex, 1);
+            testCase.verifyEqual(fitted.ScalingIndices, 1:4);
+            testCase.verifyEqual(Y, [3.5 3.5 -3.5 -3.5], AbsTol=1e-12);
         end
 
         function scalingSupportsDescendingAxis(testCase)

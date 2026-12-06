@@ -73,13 +73,15 @@ classdef RemainingNormalizationTest < matlab.unittest.TestCase
             testCase.verifyEqual(actual,[0.5 1 1.5],AbsTol=1e-12);
         end
 
-        function suppliedAxisKeepsTheDefaultZeroCoordinate(testCase)
+        function suppliedAxisDefaultStartIsTheFirstVariable(testCase)
+            % An omitted Start is the first variable, never the axis value 0.
             model = patworks.preprocessing.BandNormalizer( ...
                 End=2,XAxis=[0 0.5 1 2]);
 
             [actual,fitted] = model.fitTransform([2 4 6 100]);
 
-            testCase.verifyEqual(fitted.Start,0,AbsTol=eps);
+            testCase.verifyEmpty(fitted.Start);
+            testCase.verifyEqual(fitted.StartIndex,1);
             testCase.verifyEqual(actual,[0.5 1 1.5 25],AbsTol=1e-12);
         end
 

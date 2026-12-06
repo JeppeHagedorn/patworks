@@ -227,7 +227,26 @@ T = array2table(features, 'VariableNames', fitted.OutputNames);
   unscaled); `UnitScaleMask` records where. Fitted `CenterValues` and `Scale`
   are exposed, and `inverseTransform` restores column units.
 - `RangeSelector` keeps `[Start, End)`: the end is exclusive.
-  `SpectralData.window(low, high)` includes both ends.
+  `SpectralData.window(low, high)` includes both ends. `RangeSelector()`
+  without `End` keeps the full spectrum (earlier versions dropped the last
+  variable; pass `End=-1` with index positions for the old result).
+- Steps that take spectral positions (`RangeSelector`, `PeakNormalizer`,
+  `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline`) read them as
+  **axis values** when an axis is available: their `XAxis` option, or the
+  axis of the data at fit (a `SpectralData`, or `Metadata.XAxis` routed by a
+  `Pipeline`). Without an axis they are 1-based variable indices. Set
+  `Units="index"` to give indices on `SpectralData`, or `Units="axis"` to
+  require an axis (error `patworks:preprocessing:NoAxis`). Omitted positions
+  always mean the documented variables (e.g. the first one), never an axis
+  value. Axis values map to the nearest variable.
+
+  ```matlab
+  d = patworks.datasets.load("beer");
+  cal = d.role("calibration");
+  pipe = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+      patworks.preprocessing.RangeSelector(Start=1100, End=1700)});   % nm
+  out = fitTransform(pipe, cal);
+  ```
 
 ### Column scalers (`VastScaler`)
 

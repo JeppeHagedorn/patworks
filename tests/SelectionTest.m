@@ -29,8 +29,11 @@ classdef SelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(step.getSupport(),false(1,2));
             testCase.verifyWarning(@()step.transform([1 2;3 4]),'patworks:NoFeaturesSelected');
         end
-        function rangeDefaultExcludesTheLastVariable(testCase)
+        function rangeDefaultKeepsTheFullSpectrum(testCase)
             step = patworks.preprocessing.RangeSelector();
+            testCase.verifyEqual(step.fitTransform([1 2 3 4]),[1 2 3 4],AbsTol=eps);
+            % The former default, End=-1, still drops the last variable.
+            step = patworks.preprocessing.RangeSelector(End=-1);
             testCase.verifyEqual(step.fitTransform([1 2 3 4]),[1 2 3],AbsTol=eps);
         end
         function rangeEndIsExclusiveAndClipsBounds(testCase)

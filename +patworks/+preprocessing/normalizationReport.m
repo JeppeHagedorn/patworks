@@ -185,12 +185,18 @@ function [axis, names, units] = bandMetadata(meta, fitted, width)
         validateattributes(meta.XAxis, {'numeric'}, {'real', 'finite', 'vector', 'numel', width});
         axis = reshape(double(meta.XAxis), 1, []);
     end
-    if isprop(fitted, 'XAxis') && ~isempty(fitted.XAxis)
-        if ~isempty(axis) && ~isequal(axis, fitted.XAxis)
+    fittedAxis = [];
+    if isprop(fitted, 'FittedAxis') && ~isempty(fitted.FittedAxis)
+        fittedAxis = fitted.FittedAxis;   % XAxis, or the axis read from the data
+    elseif isprop(fitted, 'XAxis') && ~isempty(fitted.XAxis)
+        fittedAxis = fitted.XAxis;
+    end
+    if ~isempty(fittedAxis)
+        if ~isempty(axis) && ~isequal(axis, fittedAxis)
             error('patworks:scale:NormalizationAxis', ...
                 'The supplied axis differs from the fitted axis.');
         end
-        axis = fitted.XAxis;
+        axis = fittedAxis;
     end
     if isfield(meta, 'FeatureNames') && ~isempty(meta.FeatureNames)
         names = reshape(string(meta.FeatureNames), 1, []);

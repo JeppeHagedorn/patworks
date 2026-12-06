@@ -112,6 +112,10 @@ snv   = patworks.preprocessing.SNV().fitTransform(cal);              % still Spe
 - `fit`, `fitTransform`, `transform`, `predict` and `score` accept
   `SpectralData`. `y` defaults to `d.Y`; the axis, its units and the sample IDs
   are passed to the steps as metadata, so fitted models remember the axis.
+  Steps that take spectral positions (`RangeSelector`, `PeakNormalizer`,
+  `BandNormalizer`, `ConstantBaseline`, `ReferenceBaseline`) read them on
+  this axis, e.g. `RangeSelector(Start=1100, End=1700)` in nm; no `XAxis=`
+  option is needed. Pass `Units="index"` to give variable indices instead.
 - `transform` returns `SpectralData` when the output columns still follow the
   spectral axis (scatter correction, smoothing, derivatives, baselines) or a
   subset of it (selectors). Projections (PCA, PLS scores) return a numeric

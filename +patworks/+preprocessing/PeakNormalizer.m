@@ -1,67 +1,81 @@
 classdef PeakNormalizer < patworks.Transformer
     %PeakNormalizer - Divide each spectrum by its value at one point
     %   OBJ = patworks.preprocessing.PeakNormalizer(Point=P) divides each
-    %   spectrum by its own value at variable P, for example the top of an
+    %   spectrum by its own value at P, for example the top of an
     %   internal-standard peak. Use it when one peak's intensity should be
     %   constant; BandNormalizer averages over a band and is less noisy.
     %
     %   Options:
-    %       Point - 1-based variable index (default 1), or an axis value when
-    %               XAxis is given (the nearest variable is used)
-    %       XAxis - axis values, one per variable (default none); not taken from
-    %               SpectralData, pass XAxis=D.Axis
+    %       Point - the point (default: the first variable); an axis value
+    %               maps to the nearest variable
+    %       Units - how Point is read: "auto" (default) an axis value when an
+    %               axis is available, else a 1-based variable index; "index"
+    %               a variable index; "axis" an axis value (error when there
+    %               is no axis)
+    %       XAxis - axis values, one per variable (default none: the axis of
+    %               the data at fit, from SpectralData or a Pipeline's metadata)
     %
     %   Properties:
     %       PointIndex - the variable used
+    %       FittedAxis - axis used at fit: XAxis, else the data's axis when
+    %                    Point was an axis value; empty otherwise
+    %
+    %   Notes:
+    %       On SpectralData, Point is an axis value; pass Units="index" to
+    %       give a variable index.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       fitted = fit(patworks.preprocessing.PeakNormalizer(Point=1450, XAxis=cal.Axis), cal);
+    %       fitted = fit(patworks.preprocessing.PeakNormalizer(Point=1450), cal);
     %       patworks.plot.spectra(transform(fitted, cal));
     %
     %   See also BandNormalizer, VectorNormalizer, normalizationReport
 
     properties (SetAccess = private)
-        Point = 1
+        Point = []
+        Units (1,1) string = "auto"
         XAxis = []
         PointIndex = []
+        FittedAxis = []
     end
 
     methods
         function obj = PeakNormalizer(options)
             arguments
-                options.Point (1,1) {mustBeNumeric, mustBeReal, mustBeFinite} = 1
+                options.Point {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Units {mustBeTextScalar, mustBeMember(options.Units, ["auto","index","axis"])} = "auto"
                 options.XAxis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+            end
+            if ~isempty(options.Point) && ~isscalar(options.Point)
+                error('patworks:scale:PointOutOfRange', 'Point must be scalar.');
             end
             if ~isempty(options.XAxis) && ~isvector(options.XAxis)
                 error('patworks:scale:AxisSize', ...
                     'XAxis must be a vector or empty.');
             end
-            if isempty(options.XAxis)
-                mustBeInteger(options.Point);
-                mustBePositive(options.Point);
-            end
             obj.Point = double(options.Point);
+            obj.Units = string(options.Units);
             obj.XAxis = double(options.XAxis(:).');
         end
     end
 
     methods (Access = protected)
-        function obj = fitCore(obj, X)
+        function obj = fitWithContextCore(obj, X, ~, metadata)
             nFeatures = size(X, 2);
-            if isempty(obj.XAxis)
-                if obj.Point > nFeatures
+            [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
+                obj.Units, obj.XAxis, metadata, nFeatures, "patworks:scale:AxisSize");
+            obj.FittedAxis = coordinates;
+            if isempty(obj.Point)
+                obj.PointIndex = 1;
+            elseif useAxis
+                [~, obj.PointIndex] = min(abs(coordinates - obj.Point));
+            else
+                if obj.Point < 1 || fix(obj.Point) ~= obj.Point || obj.Point > nFeatures
                     error('patworks:scale:PointOutOfRange', ...
                         'Point must be a one-based index within the spectral width.');
                 end
                 obj.PointIndex = obj.Point;
-            else
-                if numel(obj.XAxis) ~= nFeatures
-                    error('patworks:scale:AxisSize', ...
-                        'XAxis must contain one value per spectral variable.');
-                end
-                [~, obj.PointIndex] = min(abs(obj.XAxis - obj.Point));
             end
         end
 
