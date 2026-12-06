@@ -1,10 +1,53 @@
 classdef PLSDA < patworks.regression.PLS
-    %PLSDA - Classify spectra by nearest centroid in IKPLS score space
-    %   OBJ = PLSDA(NumComponents=A,Scale=FLAG,Algorithm=K,Copy=TF,DType=DT)
-    %   encodes sorted class labels as indicator responses, fits PLS
-    %   regression, and learns each class centroid in predictor-score space.
+    %PLSDA - Assign each sample to the nearest class in PLS score space (PLS-DA)
+    %   OBJ = patworks.classification.PLSDA(NumComponents=A) creates an
+    %   unfitted classifier; FITTED = fit(OBJ,X,LABELS) codes the classes as
+    %   0/1 indicator responses, fits PLS to them and stores each class's
+    %   mean score (centroid); predict(FITTED,XNEW) returns the class whose
+    %   centroid is nearest. Use it to discriminate between known classes,
+    %   every sample getting exactly one; use SIMCA when a sample may belong
+    %   to no class (or several) and new classes may appear, and SVMDA for
+    %   nonlinear boundaries.
     %
-    %   See also patworks.regression.PLS, patworks.Pipeline
+    %   Options:
+    %       NumComponents - number of LVs (2); choose by cross-validation
+    %                       (patworks.modelSelection.plsdaPathSearch)
+    %       Scale         - autoscale variables (true); false centres only
+    %       Algorithm     - 1 (default) or 2, as in PLS
+    %       DType         - "double" (default) or "single"
+    %       Copy          - kept for compatibility; no effect (true)
+    %
+    %   Properties (after fit):
+    %       Classes   - sorted class labels, in the type of LABELS
+    %       Centroids - classes-by-A mean scores per class
+    %       XScores, XLoadings, ExplainedXVarianceRatio, ... - as in PLS
+    %
+    %   Methods:
+    %       predict(FITTED,X)          - class labels
+    %       predictProba(FITTED,X)     - softmax of minus the centroid
+    %                                    distances (not calibrated probabilities)
+    %       decisionFunction(FITTED,X) - minus the distances (two classes:
+    %                                    distance to class 1 minus class 2)
+    %       predictClassPath(FITTED,X) - labels for 1..A LVs, one column each
+    %       score(FITTED,X,LABELS,SampleWeights=W) - accuracy
+    %       transform, diagnostics     - scores and Q residuals, as in PLS
+    %   Methods take SpectralData or a matrix; Metadata=M is passed through.
+    %
+    %   Notes:
+    %       Pass the labels explicitly (e.g. D.Samples.Class): fit(OBJ,D)
+    %       would use the numeric responses D.Y as labels.
+    %       Scale defaults to true (autoscaling); for spectra in common units
+    %       Scale=false is usually better, as for PLS.
+    %       Guide: docs/MODELS.md (classification).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("iris");
+    %       model = fit(patworks.classification.PLSDA(NumComponents=3), d.X, d.Samples.Class);
+    %       patworks.plot.confusion(model, d);
+    %
+    %   See also patworks.classification.SIMCA, patworks.classification.SVMDA,
+    %   patworks.regression.PLS, patworks.modelSelection.plsdaPathSearch,
+    %   patworks.plot.confusion
 
     properties (SetAccess = private)
         Classes = []   % Sorted distinct class labels in their original type

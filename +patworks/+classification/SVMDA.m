@@ -1,13 +1,57 @@
 classdef SVMDA
-    %SVMDA - Classify with native linear or Gaussian C-support vectors
-    %   OBJ = SVMDA(Kernel="linear"|"rbf",KernelScale=S,BoxConstraint=C)
-    %   fits independent one-versus-one binary C-SVM models via deterministic
-    %   SMO following Platt (MSR-TR-98-14, 1998).
+    %SVMDA - Classify samples with support vector machines (linear or Gaussian)
+    %   OBJ = patworks.classification.SVMDA(Kernel="rbf") creates an unfitted
+    %   classifier; FITTED = fit(OBJ,X,LABELS) trains one support vector
+    %   machine (C-SVM, SMO solver, Platt 1998) for every pair of classes,
+    %   and [LABELS,SCORES] = predict(FITTED,XNEW) returns the class with
+    %   most pairwise votes. Use it when class boundaries are not linear in
+    %   the scores (Kernel="rbf") or classes are very unbalanced
+    %   (ClassWeights="balanced"); use PLSDA for a simpler linear model with
+    %   interpretable loadings, and SIMCA when a sample may belong to no class.
     %
-    %   [LABELS,SCORES] = PREDICT(FITTED,X) preserves label types and returns
-    %   pairwise vote scores with bounded-margin tie-breaking.
+    %   Options:
+    %       Kernel        - "linear" (default) or "rbf" (Gaussian:
+    %                       exp(-|x-z|²/(2*KernelScale²)) on standardized X)
+    %       KernelScale   - width of the Gaussian kernel (1)
+    %       BoxConstraint - penalty C on margin violations (1); larger fits
+    %                       the calibration set more tightly
+    %       Standardize   - autoscale variables before training (true)
+    %       ClassWeights  - [] (equal), "balanced" (inverse class frequency)
+    %                       or one positive weight per sorted class
+    %       Tolerance     - SMO convergence tolerance (1e-3)
+    %       MaxIterations - SMO iteration limit per class pair (100000)
+    %       CacheSizeMB   - kernel cache memory (128)
+    %       NJobs         - parallel workers over class pairs ("auto")
     %
-    %   See also SIMCA, PLSDA, patworks.modelSelection.crossValidate
+    %   Properties (after fit):
+    %       Classes           - sorted class labels
+    %       ClassPairs        - pairs of class indices, one row per machine
+    %       BinaryModels      - one struct per pair (support vectors, bias)
+    %       PairwiseWeights, PairwiseIntercept - linear kernel only: p-by-pairs
+    %                           weights in original units
+    %       Converged, Convergence - solver status per pair
+    %       XMean, XScale     - standardization used
+    %
+    %   Methods: [LABELS,SCORES] = predict(FITTED,X); decisionFunction (the
+    %   SCORES); diagnostics (Votes, PairwiseMargins); score(X,LABELS,
+    %   SampleWeights=W) (accuracy). Methods take SpectralData or a matrix;
+    %   fit accepts Metadata=M and ignores it.
+    %
+    %   Notes:
+    %       SCORES are votes plus a tie-break from the margins, not
+    %       probabilities.
+    %       The kernel works on standardized variables, so squared distances
+    %       grow with the number of variables p; for spectra start with
+    %       KernelScale near sqrt(p) and tune it by cross-validation.
+    %       Guide: docs/MODELS.md (classification).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("iris");
+    %       model = fit(patworks.classification.SVMDA(Kernel="rbf", KernelScale=2), d.X, d.Samples.Class);
+    %       patworks.plot.confusion(model, d);
+    %
+    %   See also patworks.classification.PLSDA, patworks.classification.SIMCA,
+    %   patworks.compose.MatlabEstimator, patworks.plot.confusion
 
     properties (SetAccess = private)
         Kernel = "linear"

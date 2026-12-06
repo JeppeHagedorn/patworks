@@ -1,14 +1,60 @@
 classdef SIMCA
-    %SIMCA - Qualify samples with independent native class PCA models
-    %   FITTED = FIT(SIMCA(NumComponents=K,Scale=TF,Confidence=C),X,Y)
-    %   learns an independent PCA subspace per observed class following Wold
-    %   and Sjostrom (1977), with Jackson-Mudholkar (1979) Q limits and
-    %   finite-sample F-distributed T2 limits.
+    %SIMCA - Accept or reject membership of each class with one PCA per class
+    %   OBJ = patworks.classification.SIMCA(NumComponents=A) creates an
+    %   unfitted classifier; FITTED = fit(OBJ,X,LABELS) fits a separate PCA
+    %   to each class with limits on its Q residual and Hotelling T²
+    %   (soft independent modelling of class analogy, Wold and Sjostrom
+    %   1977). predict(FITTED,XNEW) accepts a sample into every class whose
+    %   limits it meets, so a sample can fit one class, several or none. Use
+    %   it for authentication and when unknown classes may appear; use PLSDA
+    %   or SVMDA when every sample belongs to one of the known classes.
     %
-    %   Rule ("both"|"q"|"t2"|"combined") defines class acceptance;
-    %   PredictionRule ("strict"|"mostprobable") controls open-set rejection.
+    %   Options:
+    %       NumComponents  - PCA components per class (2), a scalar or one
+    %                        count per class (in sorted class order)
+    %       Scale          - autoscale within each class (false: centre only)
+    %       Confidence     - level of the Q and T² limits (0.95)
+    %       Rule           - acceptance: "both" (default; Q and T² within
+    %                        limits), "q", "t2", or "combined"
+    %                        (sqrt((Q/Qlim)² + (T²/T²lim)²) <= sqrt(2))
+    %       PredictionRule - "strict" (default): a string label, "" when no
+    %                        class or several accept; "mostprobable": always
+    %                        the nearest class, in the original label type
+    %       NJobs          - parallel workers over classes ("auto")
     %
-    %   See also SVMDA, PLSDA, patworks.modelSelection.crossValidate
+    %   Properties (after fit):
+    %       Classes          - sorted class labels
+    %       ClassModels      - one struct per class: Mean, Scale, Loadings,
+    %                          Eigenvalues, QLimit, T2Limit, XScores, TrainingQ
+    %       ComponentsFitted - components kept per class
+    %
+    %   Methods:
+    %       [LABELS,D] = predict(FITTED,X) - labels; D as from diagnostics
+    %       diagnostics(FITTED,X) - Membership (n-by-classes logical),
+    %                     IsRejected, IsAmbiguous, QResiduals, HotellingT2,
+    %                     ReducedQ and ReducedT2 (value/limit), NearestClass
+    %       score(FITTED,X,LABELS,SampleWeights=W) - accuracy; a rejected
+    %                     sample counts as wrong
+    %   Methods take SpectralData or a matrix; fit accepts Metadata=M and
+    %   ignores it.
+    %
+    %   Notes:
+    %       With the strict rule a sample can be assigned to no class: it
+    %       gets "" (read IsRejected and IsAmbiguous to tell why).
+    %       At 95 % confidence about 5 % of true members are rejected.
+    %       Each class needs at least three samples; components are capped
+    %       at the class rank, n-2 and p-1.
+    %       Guide: docs/MODELS.md (classification).
+    %
+    %   Example:
+    %       d = patworks.datasets.load("iris");
+    %       model = fit(patworks.classification.SIMCA(NumComponents=2), d.X, d.Samples.Class);
+    %       labels = predict(model, d.X);
+    %       fprintf("%d of %d samples not assigned\n", nnz(labels == ""), numel(labels));
+    %       patworks.plot.classScores(model, d, Classes=["versicolor" "virginica"]);
+    %
+    %   See also patworks.classification.PLSDA, patworks.classification.SVMDA,
+    %   patworks.decomposition.PCA, patworks.plot.classScores
 
     properties (SetAccess = private)
         NumComponents = 2
