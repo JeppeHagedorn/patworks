@@ -138,13 +138,81 @@ def rel(path: Path) -> str:
     return path.relative_to(ROOT).as_posix()
 
 
-def namespace_of(path: Path) -> str:
+def home_namespace(path: Path) -> str:
     parts = path.relative_to(PACKAGE).parts
     if len(parts) == 1:
         return "root:" + Path(parts[0]).stem
     if parts[0] == "+internal":
         return "internal"
     return parts[0].lstrip("+")
+
+
+_HELPER_USERS: dict[str, set[str]] | None = None
+CALL_RE = re.compile(r"patworks\.([A-Za-z]\w*)\.internal\.([A-Za-z]\w*)")
+
+
+def helper_users() -> dict[str, set[str]]:
+    """Public namespaces that reach each +<ns>/+internal helper (transitively)."""
+    global _HELPER_USERS
+    if _HELPER_USERS is not None:
+        return _HELPER_USERS
+    callers: dict[str, set[str]] = defaultdict(set)
+    for path in PACKAGE.rglob("*.m"):
+        text = path.read_text(encoding="utf-8")
+        for ns, name in set(CALL_RE.findall(text)):
+            key = f"+patworks/+{ns}/+internal/{name}"
+            callers[key].add(rel(path))
+    memo: dict[str, set[str]] = {}
+
+    def users(key, seen):
+        if key in memo:
+            return memo[key]
+        found = set()
+        for caller in callers.get(key, ()):
+            parts = caller.split("/")
+            if len(parts) >= 4 and parts[2] == "+internal" and parts[1] != "+internal":
+                inner = "/".join(parts[:3]) + "/" + Path(parts[3]).stem
+                if inner not in seen:
+                    found |= users(inner, seen | {inner})
+            else:
+                found.add(home_namespace(ROOT / caller))
+        memo[key] = found
+        return found
+
+    _HELPER_USERS = {key: users(key, {key}) for key in callers}
+    return _HELPER_USERS
+
+
+def namespace_of(path: Path) -> str:
+    """Namespace whose area a file raises.
+
+    A helper in +<ns>/+internal that only one other public namespace reaches
+    raises that namespace's area; a helper reached from its own namespace or
+    from several keeps its home namespace (see shared_helpers()).
+    """
+    home = home_namespace(path)
+    parts = path.relative_to(PACKAGE).parts
+    if len(parts) >= 3 and parts[1] == "+internal" and home != "internal":
+        key = f"+patworks/{parts[0]}/+internal/{Path(parts[2]).stem}"
+        users = {u for u in helper_users().get(key, set()) if u != "internal"}
+        if len(users) == 1:
+            only = next(iter(users))
+            if not only.startswith("root:"):
+                return only
+    return home
+
+
+def shared_helpers() -> dict[str, set[str]]:
+    """+<ns>/+internal helpers reached from more than one public namespace."""
+    out = {}
+    for key, users in helper_users().items():
+        home = key.split("/")[1].lstrip("+")
+        if home == "internal":
+            continue
+        others = {u for u in users if u != home and u != "internal"}
+        if others:
+            out[key] = users
+    return out
 
 
 def split_id(ident: str) -> tuple[str, str]:
