@@ -28,8 +28,8 @@ For the study-specific comparison run `demoBjerringGranules(folder)` on the
 four original UCPH MAT files. Its worked example reports both assay budgets,
 the untouched test vials and the paired differences against PLS.
 
-PATworks 0.18.0 registers its demos in `demoSupport.registeredDemos` (run them all with `runDemos`) (plus standalone
-`demoPATDevelopment` and `demoBjerringGranules`), including
+PATworks 0.18.0 lists its demos in `demoSupport.registeredDemos` and runs them all
+with `runDemos` (`demoPATDevelopment` and `demoBjerringGranules` are standalone). They include
 `demoPipelineScreening`, `demoBootstrapWorkflows` and `demoFastHyperspectral`. They use native
 `patworks.*` interfaces, generated spectra or bundled credited public
 studies. PLS_Toolbox and DataSet are unnecessary. For longer
