@@ -1351,6 +1351,22 @@
       ],
       "extra": [],
       "dummy": false
+    },
+    {
+      "name": "patworks.monitoring.movingBlockSD",
+      "args": [
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.monitoring.variogram",
+      "args": [
+        "ctx.y"
+      ],
+      "extra": [],
+      "dummy": false
     }
   ],
   "skipped": [],

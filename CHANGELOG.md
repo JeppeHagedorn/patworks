@@ -5,6 +5,17 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `monitoring.movingBlockSD(X, BlockSize=B, Threshold=T, Consecutive=C)`:
+  moving-block standard deviation of time-ordered blender scans (Sekulic et
+  al. 1996) with the end point (first scan after `C` blocks in a row below
+  `T`); `Statistic` mean/pooled/max, per-variable SDs, `Relative=true` for the
+  % RSD of predicted contents, numeric/datetime/duration `Time`.
+- `monitoring.variogram(series)`: process variogram of the theory of sampling
+  (Gy; Esbensen) with the nugget `V(0)`, sill, range and the sampling-error
+  variances of systematic, stratified-random and random selection per lag
+  (exact integrals of the piecewise-linear variogram); relative or absolute
+  units, increment `Mass`, `NumIncrements`, one variogram per column. See
+  [`docs/MONITORING.md`](docs/MONITORING.md).
 - Batched PLS1 resampling engines: loops that refit one PLS1 model many
   times now solve all models in one Lanczos (Krylov) run with exact
   per-resample centring and scaling, agreeing with the refits to round-off.

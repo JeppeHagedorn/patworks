@@ -1952,5 +1952,27 @@
       {"name": "Info", "kind": "namevalue", "type": ["struct"]},
       {"name": "Provenance", "kind": "namevalue", "type": ["struct"]}
     ]
+  },
+  "patworks.monitoring.movingBlockSD": {
+    "inputs": [
+      {"name": "X", "kind": "required"},
+      {"name": "BlockSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "Statistic", "kind": "namevalue", "type": [["choices={'mean','pooled','max'}"]]},
+      {"name": "Relative", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Threshold", "kind": "namevalue", "type": ["numeric", "positive"]},
+      {"name": "Consecutive", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Time", "kind": "namevalue"}
+    ]
+  },
+  "patworks.monitoring.variogram": {
+    "inputs": [
+      {"name": "series", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "MaxLag", "kind": "namevalue", "type": ["numeric", "integer", "positive"]},
+      {"name": "Relative", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Mass", "kind": "namevalue", "type": ["numeric", "vector", "positive"]},
+      {"name": "NuggetLags", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "Spacing", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "NumIncrements", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
   }
 }

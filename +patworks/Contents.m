@@ -36,7 +36,7 @@
 %   patworks.inspector              - Explore fitted models in linked figures (PCAInspector, PLSInspector, PreprocessingInspector, ScreeningInspector); Q/T2 contributions and paths, inner relations, Cook's distance, workflow summary
 %   patworks.explain                - Explain a fitted model: permutation importance, Shapley values, PDP/ICE and ALE, MATLAB shapley/lime bridge
 %   patworks.detection              - Find known materials in spectral images (iterativeTargetDetection), net analyte signal, SAM/GSAM/ACE similarity, streaming RX anomalies, pure-pixel unmixing
-%   patworks.monitoring             - Watch a running model: EWMA/CUSUM residual charts, batch-shift checks (BatchMonitor), two-sample MMD test, replay and trace reference-scan runs
+%   patworks.monitoring             - Watch a running model: EWMA/CUSUM residual charts, batch-shift checks (BatchMonitor), two-sample MMD test, blend end point (movingBlockSD), process variogram and sampling error (variogram), replay and trace reference-scan runs
 %   patworks.plotting               - Lower-level plot classes used by the inspectors (use patworks.plot for figures); linked interactive views (InfluenceExplorer, LatentDiagnosticsPlot, OutlierTriagePlot, SelectionLink); designSpaceMC, MCCV and target-detection maps
 %   patworks.doe                    - Plan experiments (design, FactorSchema, run sheets), fit response surfaces, rank candidates by desirability, map the design space (designSpaceMC), ASCA
 %   patworks.io                     - Read spectra from JCAMP-DX, SPC, OPUS, MRSpectra, tidy-table and text files (importSpectra, readJCAMP, readTable, readSPC, readOPUS, readMRSpectra); check axis and units at prediction (FeatureSchema)

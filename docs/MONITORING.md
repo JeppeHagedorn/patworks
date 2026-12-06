@@ -21,6 +21,8 @@ refit it on a batch you are still assessing.
 | Has the distribution of spectra changed? | Including changes in the relation between bands | `monitoring.kernelTwoSampleTest` |
 | What did the run predict, and why? | Replaying a run with a reference scan and delayed assays | `monitoring.replayReferenceRun`, `traceRunPrediction` |
 | Which sample should be assayed next? | Building or extending a calibration with few assays | `modelSelection.nextReferenceSample` |
+| Has the blend stopped changing? | Time-ordered scans of a blender (or their predicted contents) | `monitoring.movingBlockSD` |
+| How variable is the process between samples, and how often must I sample? | A series of 60 or more equally spaced values | `monitoring.variogram` |
 
 ## Worked example
 
@@ -174,6 +176,67 @@ r = patworks.monitoring.replayReferenceRun(intensity, scans, library, initial, a
 | `assays` | One row per result: `AssayID`, `Analyte`, `SampleTime`, `AvailableTime`, `Value`, `Role` (`"calibration"` or `"evaluation"`). IDs are unique per analyte. Use `table()` for no assays. Extra columns are kept. |
 
 Read the details below before relying on the timing rules.
+
+## Find a blend end point
+
+`monitoring.movingBlockSD` takes the scans of a blender in time order and
+computes, for every block of `BlockSize` consecutive scans, the standard
+deviation of each variable across the block; the mean over variables is the
+moving-block standard deviation (Sekulic et al. 1996). It is high while
+successive scans still differ and falls to the noise of repeated scans when
+they no longer do. With `Threshold` it reports the end point: the first scan
+at which the value has stayed below the limit for `Consecutive` blocks.
+
+```matlab
+pre = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1)}), scans);
+r = patworks.monitoring.movingBlockSD(transform(pre, scans), BlockSize=10, ...
+    Threshold=limit, Consecutive=5, Time=scanTime);
+plot(r.Time, r.Value); yline(r.Threshold); xline(r.EndPointTime)
+```
+
+Use row-wise, stateless preprocessing only (SNV, derivatives): anything fitted
+on the whole run would use scans from after the end point. Take `Threshold`
+from blends known to be uniform or from repeated scans of a static sample,
+with the same preprocessing, block size and statistic. `Statistic="pooled"` is
+the root mean variance and `"max"` follows the slowest variable;
+`r.VariableSD` shows which bands are still changing. For one column of
+predicted contents, `Relative=true` gives the moving-block % RSD. Blocks
+overlap, so `Consecutive` counts strongly correlated values, and a flat trace
+shows that the scans stopped changing, not that the composition is on target
+(a segregated or dead zone in front of the probe also gives a flat trace):
+confirm the content with a calibration.
+
+## Characterise a process with a variogram
+
+`monitoring.variogram` describes how values of a series depend on their
+distance in time. For lag `j`, `V(j)` is half the mean squared difference
+between values `j` steps apart (by default relative to the mean, so a square
+root times 100 reads as % RSD). It is the tool of the theory of sampling (Gy;
+Esbensen) for process sampling and PAT measurement systems:
+
+```matlab
+r = patworks.monitoring.variogram(predictedContent, Spacing=0.5);   % one value every 0.5 min
+plot(r.Distance, r.V, "o-"); yline(r.Sill, "--"); yline(r.Nugget, ":")
+100 * sqrt(r.Nugget)            % % RSD that no sampling scheme removes
+100 * sqrt(r.Systematic(10))    % % RSD of one increment every 10 steps
+```
+
+| Output | Reading |
+| --- | --- |
+| `Nugget` | `V(0)`, extrapolated from the first `NuggetLags` lags: measurement and sampling error of a single value (the minimum possible error). A nugget close to the sill means the measurement system, not the process, dominates. |
+| `Sill`, `Range` | The overall variance, and the first distance at which `V` reaches it. Values further apart than the range are unrelated. |
+| Shape | Rising: a trend. Rising and falling: a cycle; its period is the lag of the first minimum. Flat: no autocorrelation. |
+| `Systematic`, `Stratified`, `Random` | Sampling-error variance of one increment per `Lag` steps taken at fixed intervals, at random within each interval, or at random overall. Divided by `NumIncrements` for a composite sample. |
+
+The error variances integrate the variogram joined by straight lines from the
+nugget at lag zero (Gy's auxiliary functions `w` and `w'`, evaluated exactly
+for that line). Lags near `MaxLag` rest on few pairs, so the default stops at
+half the series, and about 60 values are needed for a stable picture.
+Systematic sampling at the period of a cycle returns a small error variance
+because it always hits the same phase: read the variogram before choosing an
+interval. `Mass` weights increments of unequal mass or flow, and a matrix
+input gives one variogram per column (for example PCA scores).
 
 ## Choose the next sample to assay
 
@@ -330,6 +393,15 @@ an outer loop. The global random stream is restored afterwards.
 - Nogueira, S., Sechidis, K. and Brown, G. (2018). On the stability of feature
   selection algorithms. *Journal of Machine Learning Research*, 18(174), 1–54
   (equation 2). [jmlr.org](https://www.jmlr.org/papers/v18/17-514.html)
+- Sekulic, S. S. et al. (1996). On-line monitoring of powder blend homogeneity
+  by near-infrared spectroscopy. *Analytical Chemistry*, 68(3), 509–513.
+  [doi:10.1021/ac950964m](https://doi.org/10.1021/ac950964m)
+- Gy, P. (1998). *Sampling for Analytical Purposes*. Wiley.
+- Esbensen, K. H., Friis-Petersen, H. H., Petersen, L., Holm-Nielsen, J. B. and
+  Mortensen, P. P. (2007). Representative process sampling — in practice:
+  variographic analysis and estimation of total sampling errors (TSE).
+  *Chemometrics and Intelligent Laboratory Systems*, 88(1), 41–59.
+  [doi:10.1016/j.chemolab.2006.09.011](https://doi.org/10.1016/j.chemolab.2006.09.011)
 - Gretton et al. (2012), kernel two-sample test: see
   [Calibration transfer](CALIBRATION_TRANSFER.md#references).
 
