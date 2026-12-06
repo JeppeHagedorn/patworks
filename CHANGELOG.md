@@ -347,6 +347,10 @@ hidden read-only aliases (no warning).
   MATLAB's unknown-argument error.
 
 ### Fixed
+- Demos showed no figures in MATLAB Online: `demoSupport.defaultVisibility`
+  asked whether a local desktop was in use, which MATLAB Online does not
+  have. Figures are now hidden only when MATLAB was started with `-batch`;
+  `Visible="off"` still hides them on request.
 - `preprocessing.SNV` and `preprocessing.RangeNormalizer` (with `UseMin=true`)
   reject a single variable at fit (`patworks:preprocessing:TooFewFeatures`)
   instead of returning `NaN` for every sample.
