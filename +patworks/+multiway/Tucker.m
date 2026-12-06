@@ -1,16 +1,52 @@
 classdef Tucker
-    %Tucker - Fit a native orthogonal Tucker HOSVD or HOOI tensor model
-    %   MODEL = Tucker(Ranks=R).FIT(X) retains one rank per tensor mode
-    %   with samples in SampleMode (default 3). Center=true learns feature
-    %   means across training samples only.
+    %Tucker - Compress a three-way array to a small core with a basis per mode
+    %   OBJ = patworks.multiway.Tucker(Ranks=[R1 R2 R3],SampleMode=M) creates
+    %   an unfitted model; FITTED = fit(OBJ,X) finds an orthonormal basis of
+    %   Rk columns for every mode k and a core array that says how the
+    %   bases combine (Tucker3; HOSVD, optionally refined by HOOI).
+    %   transform(FITTED,XNEW) gives the scores of new samples. Use it when
+    %   the modes interact (a component in one mode pairs with several in
+    %   another), or to compress a large array; use PARAFAC when one profile
+    %   per mode and component is expected (more interpretable, unique), and
+    %   MultiwayPCA for a plain unfolded PCA.
     %
-    %   Algorithm="hosvd" uses truncated mode singular vectors; "hooi"
-    %   refines orthonormal factors by higher-order orthogonal iteration.
+    %   Options:
+    %       Ranks         - one rank per mode, e.g. [3 3 3] (required); the
+    %                       sample-mode rank must be below the number of
+    %                       samples when centring
+    %       SampleMode    - which dimension of X holds the samples (3)
+    %       Center        - subtract the mean sample (true)
+    %       Algorithm     - "hosvd" (default; truncated SVD of each
+    %                       unfolding, no iteration) or "hooi" (iterative
+    %                       refinement, lower error)
+    %       MaxIterations - HOOI iterations (100)
+    %       Tolerance     - HOOI relative change of the fit to stop (1e-8)
     %
-    %   T = TRANSFORM(MODEL, XNEW) projects onto fitted core/non-sample
-    %   patterns; inverseTransform and reconstruct restore sample tensors.
+    %   Properties (after fit):
+    %       Factors        - one orthonormal size(X,k)-by-Rk basis per mode
+    %       Core           - R1-by-R2-by-R3 core array
+    %       TrainingScores - samples-by-R(SampleMode) scores
+    %       Mean, FeatureBasis, ModeSizes, ObjectiveHistory, NumIterations,
+    %       Converged, TerminationReason
     %
-    %   See also PARAFAC, MultiwayPCA
+    %   Methods: transform, inverseTransform, reconstruct (the fitted
+    %   decomposition, or of new samples), diagnostics(X) (QResiduals,
+    %   RelativeReconstructionError).
+    %
+    %   Notes:
+    %       The bases are unique only up to rotation within each mode: read
+    %       the subspace, not single columns, as spectra.
+    %       SampleMode defaults to 3; dorrit has samples in mode 1.
+    %       Guide: docs/MODELS.md (multiway).
+    %
+    %   Example:
+    %       s = patworks.datasets.loadStudy("dorrit");
+    %       model = patworks.multiway.Tucker(Ranks=[3 3 3], SampleMode=s.SampleMode, Algorithm="hooi");
+    %       model = fit(model, s.Tensor);
+    %       patworks.plot.multiwayLoadings(model, Mode=3, Axis=s.Axes{3}, AxisLabel="Excitation (nm)");
+    %
+    %   See also patworks.multiway.PARAFAC, patworks.multiway.MultiwayPCA,
+    %   patworks.plot.multiwayLoadings
 
     properties (SetAccess = private)
         Ranks = []

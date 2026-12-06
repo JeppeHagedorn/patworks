@@ -1,28 +1,53 @@
 classdef MLPCA
-    %MLPCA - Fit an uncentered entrywise uncertainty-weighted PCA subspace
-    %   MODEL = patworks.multiway.MLPCA(NumComponents=R).fit(X,
-    %   StandardDeviations=S) minimizes sum(((X - T*V') ./ S).^2, 'all')
-    %   over rank-R reconstructed matrices: maximum-likelihood PCA for
-    %   independent Gaussian errors with known standard deviations. The fit
-    %   starts at the uncentered SVD and alternates weighted least-squares
-    %   row and column sweeps (thin QR solves) until the relative decrease
-    %   of the weighted objective reaches Tolerance. Equal uncertainties
-    %   return the exact uncentered SVD optimum without iterating.
+    %MLPCA - PCA that weights each entry by its known measurement uncertainty
+    %   OBJ = patworks.multiway.MLPCA(NumComponents=R) creates an unfitted
+    %   model; FITTED = fit(OBJ,X,StandardDeviations=S) finds the rank-R
+    %   model T*Loadings' that minimises sum(((X - T*Loadings')./S).^2),
+    %   so noisy entries count less (maximum likelihood PCA, Wentzell et al.
+    %   1997). transform(FITTED,XNEW,StandardDeviations=SNEW) gives scores of
+    %   new rows. Use it when the noise differs strongly between entries
+    %   (detector-dependent, signal-proportional) and you know it; use PCA
+    %   when the noise is about the same everywhere (MLPCA then equals an
+    %   uncentred PCA).
     %
-    %   T = MODEL.transform(XNEW, StandardDeviations=SNEW) solves each new
-    %   row's independent-error weighted least-squares projection.
-    %   MODEL.inverseTransform(T) restores T*Loadings'; MODEL.reconstruct()
-    %   returns the training or newly projected matrix.
+    %   Options:
+    %       NumComponents - rank R (2), smaller than both matrix dimensions
+    %       MaxIterations - alternating weighted least-squares sweeps (1000)
+    %       Tolerance     - relative decrease of the objective to stop (1e-10)
+    %       NJobs         - parallel workers for row and column solves ("auto")
+    %   StandardDeviations (an argument of fit, transform, fitTransform,
+    %   reconstruct and diagnostics) is required: one positive value per
+    %   entry of X.
+    %
+    %   Properties (after fit):
+    %       Loadings          - p-by-R loadings
+    %       TrainingScores    - n-by-R scores
+    %       Objective         - final weighted sum of squares
+    %       Converged, TerminationReason, NumIterations, ObjectiveHistory,
+    %       SingularValues, InputRank, Execution
+    %
+    %   Methods: transform ([T,DETAILS]), fitTransform, inverseTransform
+    %   (T*Loadings'), reconstruct (training rows, or new rows with their
+    %   StandardDeviations), diagnostics (WeightedResiduals per row).
+    %
+    %   Notes:
+    %       No centring: the model passes through zero. Subtracting a mean
+    %       first changes the error structure; see the references.
+    %       Guide: docs/MODELS.md (multiway).
+    %
+    %   Example:
+    %       X = rand(20, 2)*rand(2, 50);
+    %       S = 0.01 + 0.05*X;                      % noise grows with signal
+    %       model = fit(patworks.multiway.MLPCA(NumComponents=2, NJobs=1), X + S.*randn(20, 50), StandardDeviations=S);
+    %       fprintf("Relative error %.3f\n", norm(X - reconstruct(model), "fro")/norm(X, "fro"));
     %
     %   References:
-    %   Wentzell, P.D., Andrews, D.T., Hamilton, D.C., Faber, K. & Kowalski,
-    %   B.R. (1997) Maximum likelihood principal component analysis,
-    %   J. Chemometrics 11, 339-366.
-    %   Andrews, D.T. & Wentzell, P.D. (1997) Applications of maximum
-    %   likelihood principal component analysis: incomplete data sets and
-    %   calibration transfer, Anal. Chim. Acta 350, 341-352.
+    %       Wentzell, P.D., Andrews, D.T., Hamilton, D.C., Faber, K. and
+    %       Kowalski, B.R. (1997) J. Chemometrics 11, 339-366.
+    %       Andrews, D.T. and Wentzell, P.D. (1997) Anal. Chim. Acta 350, 341-352.
     %
-    %   See also patworks.decomposition.PCA, MultiwayPCA, PARAFAC, Tucker
+    %   See also patworks.decomposition.PCA, patworks.multiway.MultiwayPCA,
+    %   patworks.multiway.PARAFAC
 
     properties (SetAccess = private)
         NumComponents = 2

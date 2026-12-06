@@ -1,18 +1,63 @@
 classdef PARAFAC
-    %PARAFAC - Fit a native CP tensor model by alternating least squares
-    %   MODEL = PARAFAC(NumComponents=R).FIT(X) decomposes a tensor with
-    %   samples in SampleMode (default 3). Center=true learns feature
-    %   means over training samples only.
+    %PARAFAC - Split a three-way array into components with one profile per mode
+    %   OBJ = patworks.multiway.PARAFAC(NumComponents=R,SampleMode=M) creates
+    %   an unfitted model; FITTED = fit(OBJ,X) decomposes the array X (for
+    %   example samples x emission x excitation) into R components, each the
+    %   product of one profile per mode (PARAFAC/CP, fitted by alternating
+    %   least squares). For fluorescence landscapes each component can be
+    %   read as one fluorophore: its emission and excitation spectra and its
+    %   amount in every sample. transform(FITTED,XNEW) gives the amounts in
+    %   new samples. Use it when the data are close to trilinear (EEM
+    %   fluorescence, chromatography with spectral detection); use Tucker
+    %   when modes interact, MultiwayPCA for a plain unfolded PCA, and NPLS
+    %   to predict a response.
     %
-    %   T = TRANSFORM(MODEL, XNEW) projects complete new batches against
-    %   fitted non-sample factors; inverseTransform restores tensor shape,
-    %   and reconstruct(XNEW) reconstructs training or new samples.
+    %   Options:
+    %       NumComponents  - number of components R (2); at most the
+    %                        smallest mode size (and fewer than samples
+    %                        when centring)
+    %       SampleMode     - which dimension of X holds the samples (3)
+    %       Center         - subtract the mean sample (true)
+    %       Initialization - "svd" (default; deterministic) or "random"
+    %       Seed           - seed of the random start (2300)
+    %       MaxIterations  - ALS iterations (200)
+    %       Tolerance      - relative change of the fit to stop (1e-8)
     %
-    %   Initialization="svd" is deterministic; "random" uses a private
-    %   Seed-controlled stream. ObjectiveHistory records training squared
-    %   errors and Converged reflects relative objective change.
+    %   Properties (after fit):
+    %       Factors          - one matrix per mode, size(X,mode)-by-R; the
+    %                          sample-mode factor holds the scores
+    %       TrainingScores   - samples-by-R scores (amounts)
+    %       Mean             - mean sample, unfolded (zeros if Center=false)
+    %       Converged, TerminationReason, NumIterations, ObjectiveHistory
+    %       ModeSizes, FeatureBasis
     %
-    %   See also Tucker, MultiwayPCA
+    %   Methods: transform (scores of new samples; every non-sample mode
+    %   must keep its size), inverseTransform (array from scores),
+    %   reconstruct, diagnostics(X) (QResiduals per sample,
+    %   RelativeReconstructionError).
+    %
+    %   Notes:
+    %       SampleMode defaults to 3; the bundled dorrit study has samples in
+    %       mode 1 (pass SampleMode=s.SampleMode).
+    %       Components are only defined up to scale, sign and order. Here
+    %       each non-sample profile has unit length with its largest entry
+    %       positive, the scale goes into the scores, and components are
+    %       sorted by score size; a profile can still come out mirrored in
+    %       two modes.
+    %       Center=true (the default) is not the usual choice for
+    %       fluorescence: centred profiles mix compounds; pass Center=false
+    %       to read the profiles as spectra. No nonnegativity is imposed.
+    %       Rayleigh scatter is not trilinear; remove it before fitting.
+    %       Guide: docs/MODELS.md (multiway).
+    %
+    %   Example:
+    %       s = patworks.datasets.loadStudy("dorrit");
+    %       model = patworks.multiway.PARAFAC(NumComponents=4, SampleMode=s.SampleMode, Center=false);
+    %       model = fit(model, s.Tensor);
+    %       patworks.plot.multiwayLoadings(model, Mode=2, Axis=s.Axes{2}, AxisLabel="Emission (nm)");
+    %
+    %   See also patworks.multiway.Tucker, patworks.multiway.NPLS,
+    %   patworks.multiway.MultiwayPCA, patworks.plot.multiwayLoadings
 
     properties (SetAccess = private)
         NumComponents = 2

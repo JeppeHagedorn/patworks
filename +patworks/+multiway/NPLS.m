@@ -1,25 +1,60 @@
 classdef NPLS
-    %NPLS - Fit native multilinear partial least squares regression
-    %   MODEL = NPLS(NumComponents=A).FIT(X, Y) learns multilinear covariance
-    %   weights with one factor for each non-sample mode of X (SampleMode=3
-    %   by default). Center=true stores training means and restores YMean
-    %   on prediction. FeatureShape=[J K] accepts sample-by-J*K matrices in
-    %   column-major tensor order for pipeline and cross-validation use.
-    %   With FeatureShape set, X may also be a patworks.SpectralData holding
-    %   that unfolded matrix; Y then defaults to its responses.
+    %NPLS - Predict responses from three-way data with multilinear PLS (N-PLS)
+    %   OBJ = patworks.multiway.NPLS(NumComponents=A,SampleMode=M) creates an
+    %   unfitted model; FITTED = fit(OBJ,X,Y) finds A latent variables, each
+    %   with one weight vector per non-sample mode (for EEM data an emission
+    %   and an excitation profile), that best explain the responses Y (Bro
+    %   1996); predict(FITTED,XNEW) returns predicted responses. Use it to
+    %   calibrate concentrations from fluorescence landscapes or batch
+    %   trajectories; use PLS on the unfolded rows when the three-way
+    %   structure does not hold, and PARAFAC to explore without a response.
     %
-    %   Weights maximise covariance under the multilinear restriction of
-    %   Bro (1996). Scores are linear in the centred X, so prediction uses a
-    %   single regression map (de Jong, 1998), and X is reconstructed with
-    %   the least-squares Tucker core of Bro, Smilde and de Jong (2001).
+    %   Options:
+    %       NumComponents - number of LVs (2)
+    %       SampleMode    - which dimension of X holds the samples (3)
+    %       Center        - centre X and Y on the calibration means (true)
+    %       FeatureShape  - [J K]: accept an n-by-(J*K) matrix (or
+    %                       SpectralData) whose rows are column-major unfolded
+    %                       J-by-K samples, for pipelines and crossValidate ([])
+    %       MaxIterations - iterations per weight vector (200)
+    %       Tolerance     - convergence tolerance of the weights (1e-8)
+    %       Seed          - random start, used for four or more modes (2300)
+    %       MaxBytes      - memory limit of the dense workspace (512 MB)
+    %
+    %   Properties (after fit):
+    %       Weights            - cell, one J-by-A weight matrix per non-sample mode
+    %       XScores            - n-by-A calibration scores
+    %       ScoreCoefficients  - A-by-q regression of Y on the scores
+    %       FeatureWeights     - (J*K)-by-A map from centred rows to scores
+    %       Core               - Tucker core used to rebuild X
+    %       YResidualSumSquares, XResidualSumSquares - per number of LVs
+    %       Mean, YMean, Factors, Converged, TerminationReason, NumComponentsFitted
+    %
+    %   Methods: predict, transform (scores), fitTransform, inverseTransform,
+    %   reconstruct, diagnostics(X,Y) (predictions, QResiduals, metrics),
+    %   score(X,Y,SampleWeights=W) (R²). fit, predict and transform take
+    %   Metadata=M.
+    %
+    %   Notes:
+    %       Centred but not scaled. SampleMode defaults to 3; dorrit has
+    %       samples in mode 1.
+    %       Guide: docs/MODELS.md (multiway).
+    %
+    %   Example:
+    %       s = patworks.datasets.loadStudy("dorrit");    % samples in mode 1
+    %       model = patworks.multiway.NPLS(NumComponents=3, SampleMode=1);
+    %       model = fit(model, s.Tensor(1:17, :, :), s.Responses(1:17, 1));
+    %       predicted = predict(model, s.Tensor(18:23, :, :));
+    %       disp([s.Responses(18:23, 1), predicted])
     %
     %   References:
-    %   Bro, R. (1996) J. Chemometrics 10, 47-61.
-    %   de Jong, S. (1998) J. Chemometrics 12, 77-81.
-    %   Bro, R., Smilde, A.K. & de Jong, S. (2001) Chemometr. Intell. Lab.
-    %       Syst. 58, 3-13.
+    %       Bro, R. (1996) J. Chemometrics 10, 47-61.
+    %       de Jong, S. (1998) J. Chemometrics 12, 77-81.
+    %       Bro, R., Smilde, A.K. and de Jong, S. (2001) Chemometr. Intell.
+    %       Lab. Syst. 58, 3-13.
     %
-    %   See also PARAFAC, Tucker, patworks.modelSelection.crossValidate
+    %   See also patworks.multiway.PARAFAC, patworks.multiway.Tucker,
+    %   patworks.regression.PLS, patworks.modelSelection.crossValidate
 
     properties (SetAccess = private)
         NumComponents = 2

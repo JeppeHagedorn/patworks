@@ -1,11 +1,39 @@
 classdef MultiwayPCA
-    %MultiwayPCA - Apply native PCA through an explicit tensor unfolding
-    %   OBJ = MultiwayPCA(NumComponents=K, SampleMode=3) unfolds N-way
-    %   arrays with samples along SampleMode and fits mean-centered PCA.
-    %   transform returns per-sample scores; inverseTransform folds
-    %   reconstructed features back into the original tensor mode order.
+    %MultiwayPCA - PCA of three-way data after unfolding each sample into one row
+    %   OBJ = patworks.multiway.MultiwayPCA(NumComponents=A,SampleMode=M)
+    %   creates an unfitted model; FITTED = fit(OBJ,X) unfolds the array X so
+    %   that each sample (a batch, a landscape) becomes one long row, and fits
+    %   a centred PCA. transform(FITTED,XNEW) returns scores of new samples.
+    %   Use it for batch process monitoring (batch x variable x time) and as
+    %   a flexible baseline for EEM data; use PARAFAC or Tucker when the
+    %   three-way structure should be kept (fewer parameters, interpretable
+    %   profiles).
     %
-    %   See also patworks.decomposition.PCA, PARAFAC, Tucker
+    %   Options:
+    %       NumComponents - number of components (2)
+    %       SampleMode    - which dimension of X holds the samples (3)
+    %
+    %   Properties (after fit):
+    %       Loadings               - (unfolded variables)-by-A loadings
+    %       ExplainedVarianceRatio - share of variance per component
+    %       ExplainedVariance, Mean, FeatureShape (size of one sample),
+    %       ModeOrder, MatrixModel (the underlying PCA)
+    %
+    %   Methods: transform (scores), inverseTransform (array from scores),
+    %   diagnostics(X) (Scores, QResiduals, HotellingT2, Reconstruction).
+    %
+    %   Notes:
+    %       Centred, not scaled; every non-sample mode must keep its size.
+    %       SampleMode defaults to 3; dorrit has samples in mode 1.
+    %       Guide: docs/MODELS.md (multiway).
+    %
+    %   Example:
+    %       s = patworks.datasets.loadStudy("dorrit");
+    %       model = fit(patworks.multiway.MultiwayPCA(NumComponents=3, SampleMode=s.SampleMode), s.Tensor);
+    %       disp(model.ExplainedVarianceRatio)
+    %
+    %   See also patworks.multiway.PARAFAC, patworks.multiway.Tucker,
+    %   patworks.decomposition.PCA
 
     properties (SetAccess = private)
         NumComponents = 2
