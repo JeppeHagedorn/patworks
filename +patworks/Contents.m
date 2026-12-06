@@ -40,5 +40,13 @@
 %   patworks.monitoring             - Watch a running model: EWMA/CUSUM residual charts, batch-shift checks (BatchMonitor), two-sample MMD test, replay and trace reference-scan runs
 %   patworks.doe                    - Factorial/response-surface/D-optimal design, fitResponseSurface, designSpaceMC QbD compliance, desirability, and asca
 %   patworks.io                     - Native OPUS, Galactic SPC, and MRSpectra readers, importSpectra, and FeatureSchema
+%   patworks.outliers               - HotellingT2, QResiduals, Leverage, StudentizedResiduals, CooksDistance, DModX, and mccvOutlierMap
+%   patworks.inspector              - PCAInspector, PLSInspector, PreprocessingInspector, ScreeningInspector, summarizeWorkflow, plsInnerRelations, regressionInfluence, latentDiagnostics, and modelContributions
+%   patworks.plotting               - Lower-level plot classes used by the inspectors (use patworks.plot for figures); linked interactive views (InfluenceExplorer, LatentDiagnosticsPlot, OutlierTriagePlot, SelectionLink); designSpaceMC, MCCV and target-detection maps
+%   patworks.explain                - Grouped permutationImportance, permutationShapley, partialDependence, accumulatedLocalEffects, and MathWorks XAI bridges
+%   patworks.detection              - iterativeTargetDetection, fitNetAnalyteSignal, spectralSimilarity, unmixSuccessiveProjection, and StreamingRX
+%   patworks.monitoring             - BatchMonitor, ResidualControlChart, kernelTwoSampleTest, and replayReferenceRun
+%   patworks.doe                    - Plan experiments (design, FactorSchema, run sheets), fit response surfaces, rank candidates by desirability, map the design space (designSpaceMC), ASCA
+%   patworks.io                     - Read spectra from text, SPC, OPUS and MRSpectra files (importSpectra, readSPC, readOPUS, readMRSpectra); check axis and units at prediction (FeatureSchema)
 %   patworks.datasets               - Load a bundled study as SpectralData (load) or plain arrays (loadStudy): beer, corn, tablets, barley, straw, glucose, dorrit, iris; coffee, fermentation and local granule loaders
 %   patworks.utils                  - List what has a chemotools counterpart (allEstimators, allFunctions, allDisplays)
