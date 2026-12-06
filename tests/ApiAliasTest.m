@@ -257,13 +257,13 @@ classdef ApiAliasTest < matlab.unittest.TestCase
                 @(a) patworks.plotting.plotResidualControlChart(struct(), Visible="off", a{:}), ...
                 "ResponseIndex", "Response", 1, 2, []);
             cases.limitOfDetection_YColumns = ApiAliasTest.option( ...
-                @(a) patworks.metrics.limitOfDetection(ApiAliasTest.pls(), X, y, a{:}), ...
+                @(a) patworks.metrics.limitOfDetection(ApiAliasTest.fittedPLS(), X, y, a{:}), ...
                 "YColumns", "Response", 1, 2, @(r) r.LODMin);
             cases.limitOfDetection_TestSpectra = ApiAliasTest.option( ...
-                @(a) patworks.metrics.limitOfDetection(ApiAliasTest.pls(), X, y, YTest=y(1:4), a{:}), ...
+                @(a) patworks.metrics.limitOfDetection(ApiAliasTest.fittedPLS(), X, y, YTest=y(1:4), a{:}), ...
                 "TestSpectra", "XTest", X(1:4, :), X(5:8, :), @(r) r.TestPseudounivariateLOD);
             cases.limitOfDetection_TestResponses = ApiAliasTest.option( ...
-                @(a) patworks.metrics.limitOfDetection(ApiAliasTest.pls(), X, y, XTest=X(1:4, :), a{:}), ...
+                @(a) patworks.metrics.limitOfDetection(ApiAliasTest.fittedPLS(), X, y, XTest=X(1:4, :), a{:}), ...
                 "TestResponses", "YTest", y(1:4), y(5:8), @(r) r.TestPseudounivariateLOD);
 
             % ---- explanation
@@ -314,9 +314,9 @@ classdef ApiAliasTest < matlab.unittest.TestCase
 
             % ---- validation/test sets and inspectors
             inspectors = {
-                'PLSInspector', @(a) patworks.inspector.PLSInspector(ApiAliasTest.pls(), X, y, a{:})
-                'PCAInspector', @(a) patworks.inspector.PCAInspector(ApiAliasTest.pca(), X, [], a{:})
-                'PreprocessingInspector', @(a) patworks.inspector.PreprocessingInspector(ApiAliasTest.snv(), X, [], a{:})};
+                'PLSInspector', @(a) patworks.inspector.PLSInspector(ApiAliasTest.fittedPLS(), X, y, a{:})
+                'PCAInspector', @(a) patworks.inspector.PCAInspector(ApiAliasTest.fittedPCA(), X, [], a{:})
+                'PreprocessingInspector', @(a) patworks.inspector.PreprocessingInspector(ApiAliasTest.fittedSNV(), X, [], a{:})};
             for k = 1:size(inspectors, 1)
                 make = inspectors{k, 2};
                 cases.([inspectors{k, 1} '_XVal']) = ApiAliasTest.option(make, ...
@@ -326,7 +326,7 @@ classdef ApiAliasTest < matlab.unittest.TestCase
                     "YVal", "YValidation", y(1:3), y(4:6), @(o) o.Datasets.val.Y);
             end
             cases.PLSInspector_TargetIndex = ApiAliasTest.option( ...
-                @(a) getRegressionStats(patworks.inspector.PLSInspector(ApiAliasTest.pls(), X, y), "train", a{:}), ...
+                @(a) getRegressionStats(patworks.inspector.PLSInspector(ApiAliasTest.fittedPLS(), X, y), "train", a{:}), ...
                 "TargetIndex", "Response", 1, 2, @(s) s.YPred);
             T = X(:, 1:2);
             U = [y, X(:, 3)];
@@ -451,17 +451,17 @@ classdef ApiAliasTest < matlab.unittest.TestCase
                 'Value', {value}, 'Other', {other}, 'Result', {result});
         end
 
-        function model = pls()
+        function model = fittedPLS()
             [X, y] = ApiAliasTest.data();
             model = fit(patworks.regression.PLS(NumComponents=2), X, y);
         end
 
-        function model = pca()
+        function model = fittedPCA()
             [X, ~] = ApiAliasTest.data();
             model = fit(patworks.decomposition.PCA(NumComponents=2), X);
         end
 
-        function pipeline = snv()
+        function pipeline = fittedSNV()
             [X, ~] = ApiAliasTest.data();
             pipeline = fit(patworks.Pipeline({patworks.preprocessing.SNV()}), X);
         end
