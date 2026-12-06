@@ -174,6 +174,16 @@
       {"name": "ConstituentSpectra", "kind": "namevalue", "type": ["numeric"]}
     ]
   },
+  "patworks.adaptation.LoadingSpaceStandardization": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "PolynomialOrder", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "ReferenceTemperature", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "TemperatureField", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Extrapolation", "kind": "namevalue", "type": [["choices={'error','warn','allow'}"]]},
+      {"name": "LevelTolerance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]}
+    ]
+  },
   "patworks.decomposition.PCA": {
     "inputs": [
       {"name": "NumComponents", "kind": "namevalue", "type": ["numeric"]},

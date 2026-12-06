@@ -5,6 +5,21 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `adaptation.LoadingSpaceStandardization`: loading space standardization
+  (LSS; Chen, Morris and Martin 2005, Anal. Chem. 77, 1376–1384) converts a
+  spectrum measured at a known temperature (or another measured continuous
+  variable) into the spectrum at a reference temperature. Fitted from a
+  designed set of the same samples at several temperature levels, given as
+  `Metadata.XExternal` with `ExternalSampleIDs` and `ExternalTemperature`
+  (or as the fitted spectra with `SampleIDs` and `Temperature`); transform
+  reads `Metadata.Temperature`, one value per spectrum. Options
+  `NumComponents`, `PolynomialOrder`, `ReferenceTemperature` (default: the
+  median level), `TemperatureField`, `Extrapolation` (outside the designed
+  range: `"error"` by default) and `LevelTolerance`. Works as a `Pipeline`
+  step and in `crossValidate`; metadata fields named `External...` now
+  reach every fold whole. Verified against an independent NumPy port. See
+  [`docs/CALIBRATION_TRANSFER.md`](docs/CALIBRATION_TRANSFER.md#standardise-to-a-reference-temperature-lss)
+  and [`docs/PREPROCESSING.md`](docs/PREPROCESSING.md#matrix-and-path-length-effects).
 - Batched PLS1 resampling engines: loops that refit one PLS1 model many
   times now solve all models in one Lanczos (Krylov) run with exact
   per-resample centring and scaling, agreeing with the refits to round-off.
@@ -200,9 +215,10 @@ All notable changes to **PATworks** are documented in this file.
   Daubechies/symlet DWT, SureShrink or VisuShrink, soft or hard thresholds;
   no Wavelet Toolbox), `LOWESSSmoother` (with robustness iterations) and
   `GaussianSmoother` (width in axis units or variables).
-- Loading-space standardization (LSS) for temperature is documented as not
-  implemented (it needs a designed multi-temperature set with sample
-  identities, not one metadata column).
+- The preprocessing guide's note on loading space standardization (LSS) for
+  temperature now describes the implemented step (see the
+  `LoadingSpaceStandardization` entry above); its reference was corrected
+  from Wülfert et al. (2000) to Chen, Morris and Martin (2005).
 
 ### Changed
 - When the batched PLS1 engine runs, `MCUVESelector`, `mccvOutlierMap`,

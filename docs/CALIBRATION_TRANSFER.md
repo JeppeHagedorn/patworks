@@ -22,6 +22,7 @@ the training part of any split.
 | TOP (transfer by orthogonal projection) | Refit the model so it ignores the between-instrument directions | Transfer samples on both instruments | `adaptation.TransferOrthogonalProjection()` (paper: mean spectra) or `(Basis="differences", NumComponents=3)` |
 | EPO | As TOP, from any nuisance spectra (instrument differences, temperature, replicate scatter) | Nuisance spectra (or paired differences) | `preprocessing.EPO(NumComponents=2)` |
 | GLSW | As EPO, but shrinks nuisance directions instead of removing them | Nuisance spectra, pairs or replicate groups | `preprocessing.GLSW(Alpha=0.02)` |
+| LSS (loading space standardization) | The spectra change with a measured temperature (or another measured continuous variable) | The same samples at several temperatures, and the temperature of every spectrum | `adaptation.LoadingSpaceStandardization(NumComponents=3)` |
 | DOP (dynamic orthogonal projection) | No sample was measured on both instruments | Secondary samples with reference values, plus the primary calibration | `adaptation.DynamicOrthogonalProjection(NumComponents=4)` |
 | di-PLS (domain-invariant PLS) | You have only unlabelled secondary spectra | Unlabelled secondary spectra, plus the primary calibration | `regression.DomainInvariantPLS(NumComponents=4)` |
 
@@ -29,7 +30,9 @@ The `adaptation` and `preprocessing` names are under `patworks.`. There are
 two kinds of spectral method:
 
 - **Mapping methods** (DS, PDS, SST, CCA) convert secondary spectra into the
-  primary instrument's space, so the primary model is used unchanged.
+  primary instrument's space, so the primary model is used unchanged. LSS is
+  the mapping method for a continuous condition: it converts a spectrum
+  measured at any temperature into the spectrum at a reference temperature.
 - **Projection methods** (TOP, DOP, EPO, GLSW) remove or shrink the
   between-instrument directions in every spectrum, from either instrument,
   and the model is refitted on the projected primary calibration.
@@ -195,6 +198,79 @@ nuisance block with no variation gives the identity.
 `Center=true` removes the nuisance mean when finding directions; it does not
 centre future spectra.
 
+## Standardise to a reference temperature (LSS)
+
+Temperature shifts and broadens bands, so a calibration built at one
+temperature is biased at another. Loading space standardization (Chen, Morris
+and Martin 2005) treats temperature as a continuous "instrument": from a
+designed set of the same samples measured at several temperature levels it
+learns how the spectral loadings change with temperature, and converts a
+spectrum measured at a known temperature into the spectrum at a reference
+temperature. Any measured continuous variable (pressure, flow) can take the
+place of temperature.
+
+```matlab
+% designed set: every sample at every level; no reference values needed
+design = struct('SampleIDs', designIDs, 'Temperature', designTemperature);
+lss = patworks.adaptation.LoadingSpaceStandardization(NumComponents=3, ReferenceTemperature=30);
+lss = fit(lss, designX, Metadata=design);
+
+% the calibration model was built at 30 degrees; process spectra arrive at TNew
+yHat = predict(model30, transform(lss, XNew, Metadata=struct('Temperature', TNew)));
+```
+
+Fitted this way (the designed set is the fitted `X`, as the standards are
+for DS and PDS) the step corrects spectra for an existing model. As a
+`Pipeline` step in front of a model, the calibration spectra are `X` and
+the designed set goes in `Metadata.XExternal`, as for EPO:
+
+```matlab
+meta = struct('XExternal', designX, 'ExternalSampleIDs', designIDs, ...
+    'ExternalTemperature', designTemperature, 'Temperature', calTemperature);
+pipe = patworks.Pipeline({patworks.adaptation.LoadingSpaceStandardization(NumComponents=3), ...
+    patworks.regression.PLS(NumComponents=3)});
+cv = patworks.modelSelection.crossValidate(pipe, calX, calY, Splits=splits, Metadata=meta);
+model = fit(pipe, calX, calY, Metadata=meta);
+yHat = predict(model, XNew, Metadata=struct('Temperature', TNew));
+```
+
+`Metadata.Temperature` holds one value per row of the spectra being fitted or
+predicted (one value may stand for all rows); cross-validation slices it to
+each fold, while `XExternal`, `ExternalSampleIDs` and `ExternalTemperature`
+reach every fold whole. A SpectralData does not pass its `Samples` columns
+to steps: give `Metadata=struct('Temperature', d.Samples.Temperature)`.
+
+- **Algorithm** (Chen, Morris and Martin 2005, as restated by Chen and
+  Martin 2007, eqs 5-8). With `X(t_k)` the designed samples at level `k`:
+  the mean over the levels is decomposed by an uncentred SVD,
+  `Xmean = T*P'`, keeping `NumComponents` factors; the loadings at each level
+  are `P(t_k)' = pinv(T)*X(t_k)`; a polynomial of order `PolynomialOrder`
+  (default 2) in temperature is fitted to every loading element. A spectrum
+  `x` at temperature `t` gets scores `s = x*pinv(P(t)')` and becomes
+  `x + s*(P(t_ref) - P(t))'`. The polynomials are fitted in the centred and
+  scaled temperature and stored in `Coefficients`.
+- **PATworks choices where the restatement leaves room.** `P(t_ref)` is
+  taken from the fitted polynomials (not from the level itself), so a
+  spectrum at the reference temperature is returned unchanged and the
+  reference need not be a designed level. Replicates of a sample at a level
+  are averaged; `LevelTolerance` groups measured temperatures that scatter
+  around a set point into one level at their mean.
+- **Design.** Every sample at every level, at least `PolynomialOrder`+1
+  levels and at least `NumComponents` samples of different composition; the
+  levels should cover the temperatures met in use. Nothing is centred, so
+  the mean spectrum counts as one component. A temperature-dependent
+  background common to all samples is handled the same way.
+- **Reference and range.** `ReferenceTemperature` defaults to the median
+  designed level; a mid-range reference keeps the corrections small.
+  Temperatures outside the designed range raise
+  `patworks:adaptation:TemperatureOutOfRange`; `Extrapolation="warn"` or
+  `"allow"` extrapolates the polynomials instead.
+- **When not to use it.** When the calibration set itself spans the
+  temperatures, a global model is simpler and was as good or better in the
+  comparison of Chen and Martin (2007). When no temperature reading comes
+  with future spectra, use EPO or GLSW with the designed spectra as
+  `XExternal`. See [Preprocessing](PREPROCESSING.md#matrix-and-path-length-effects).
+
 ## Transfer without paired standards (DOP)
 
 DOP needs no sample measured on both instruments. Measure a few samples on the
@@ -359,6 +435,13 @@ they assume column *j* is the same wavelength on both. Use
   learned subspace. DOP decomposes the uncentred differences between the new
   spectra and their virtual standards: their mean, a systematic offset
   between the conditions, is part of the removed subspace.
+- LSS raises `patworks:adaptation:IncompleteDesign` when a designed sample
+  lacks a temperature level, `TooFewLevels` for fewer than
+  `PolynomialOrder`+1 levels, `TooManyComponents` when `NumComponents`
+  exceeds the number or the rank of the designed samples' mean spectra, and
+  `MissingTemperature` when a call brings no temperature. The scores are
+  computed with a pseudoinverse, so loadings that become collinear at some
+  temperature give the minimum-norm scores instead of an error.
 - EPO and GLSW raise `patworks:preprocessing:ExternalWidth` when the nuisance
   spectra have a different width from `X`. GLSW paired mode without
   `XReference` raises `patworks:preprocessing:PairedReferenceRequired`.
@@ -408,6 +491,14 @@ they assume column *j* is the same wavelength on both. Use
 - Zeaiter, M., Roger, J.-M. and Bellon-Maurel, V. (2006). Dynamic orthogonal
   projection. *Chemometrics and Intelligent Laboratory Systems*, 80(2),
   227–235.
+- Chen, Z.-P., Morris, J. and Martin, E. (2005). Correction of
+  temperature-induced spectral variations by loading space standardization.
+  *Analytical Chemistry*, 77(5), 1376–1384.
+  [doi:10.1021/ac040119g](https://doi.org/10.1021/ac040119g)
+- Chen, T. and Martin, E. (2007). The impact of temperature variations on
+  spectroscopic calibration modelling: a comparative study. *Journal of
+  Chemometrics*, 21(5-6), 198–207. (Restates the LSS equations implemented
+  here; compares LSS, CPDS and global models.)
 - Nikzad-Langerodi, R., Zellinger, W., Saminger-Platz, S. and Moser, B. A.
   (2020). Domain adaptation for regression under Beer–Lambert's law.
   *Knowledge-Based Systems*, 210, 106447.

@@ -17,6 +17,9 @@ function [X, y, metadata, sampleMetadata, source] = splitRowMetadata(X, y, metad
     %   - Per-variable and external fields (XAxis, XAxisUnits, FeatureNames,
     %     FeatureUnits, XExternal, ExternalSampleIDs, XSource, YSource,
     %     XReference, ...) and matrices stay in M and reach every fold whole.
+    %     So does every field whose name starts with "External" (the labels
+    %     and temperatures of the XExternal rows, e.g. ExternalTemperature),
+    %     even when the external block happens to have as many rows as X.
     %
     %   This keeps axis-unit preprocessing (RangeSelector, PeakNormalizer, ...)
     %   identical between fit(pipe, D) and crossValidate(pipe, D), and
@@ -68,7 +71,7 @@ function tf = isRowField(name, value, rows)
             "XSource", "YSource", "XReference", "SourceMetadata", "SourceShapes", ...
             "PairedView", "Branches", "BranchSlices"];
     end
-    if any(name == wholeFields) || rows < 2
+    if any(name == wholeFields) || startsWith(name, "External") || rows < 2
         tf = false;
     elseif name == "SampleIDs"
         tf = isvector(value) && numel(value) == rows;
