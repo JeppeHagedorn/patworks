@@ -82,6 +82,9 @@ classdef OutliersTest < matlab.unittest.TestCase
             testCase.verifyEqual(values,[1.8;0.2;0.2;1.8],AbsTol=1e-12);
         end
 
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function hotellingLimitsHoldTheirFalseAlarmRate(testCase)
             % Multivariate normal data and as many components as variables:
             % T² is then the Mahalanobis distance and the exact limits hold.
@@ -89,7 +92,7 @@ classdef OutliersTest < matlab.unittest.TestCase
             % (Tracy, Young & Mason 1992) and about 5 % of new samples exceed
             % PredictionLimit (Jackson 1991), for PCA (n-1 score variances)
             % and PLS (n divisor, scaled by n/(n-1)).
-            stream = RandStream('mt19937ar','Seed',2027);
+            stream = RandStream('mt19937ar','Seed',testSupport.seed(2027));
             p = 3; n = 40; reps = 60; numNew = 200;
             mixing = [1 0 0;0.6 0.8 0;0.3 -0.2 0.9];
             rates = zeros(reps,4);
@@ -117,6 +120,9 @@ classdef OutliersTest < matlab.unittest.TestCase
             testCase.verifyEqual(b.PredictionLimit,n/(n-1)*a.PredictionLimit,RelTol=1e-10);
             testCase.verifyEqual(a.CriticalValue,p*(n-1)/(n-p)*F,RelTol=1e-10);
         end
+    end
+
+    methods (Test)
 
         function leverageIsRecomputedForEachPredictionBatch(testCase)
             [X,model] = OutliersTest.pcaExample();

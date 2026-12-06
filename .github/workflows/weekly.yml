@@ -1,0 +1,142 @@
+name: PATworks weekly
+
+# Weekly robustness run: the optional-toolbox profiles that push CI only runs
+# on request (statistics, pct, pct-statistics) and a seed sweep of the tests
+# tagged 'Stochastic' (tools/seedSweep.m). Also runnable from the Actions tab.
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'   # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: matlab-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Same licence check as matlab.yml: public repositories are licensed
+  # automatically; a private one needs the MLM_LICENSE_TOKEN secret.
+  licence:
+    name: MATLAB licence available
+    runs-on: ubuntu-24.04
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+      token: ${{ steps.check.outputs.token }}
+    steps:
+      - id: check
+        env:
+          TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "token=true" >> "$GITHUB_OUTPUT"; else echo "token=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$TOKEN" ] || [ "$PRIVATE" = "false" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=MATLAB skipped::Private repository without an MLM_LICENSE_TOKEN secret."
+          fi
+
+  optional-profiles:
+    needs: licence
+    if: needs.licence.outputs.available == 'true'
+    name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+        release: [R2026b]
+        profile: [statistics, pct, pct-statistics]
+    env:
+      PATWORKS_CI_PROFILE: weekly-${{ matrix.release }}-${{ matrix.os }}-${{ matrix.profile }}
+      PATWORKS_CI_MODE: current
+      PATWORKS_CI_REQUIRE_PCT: ${{ contains(matrix.profile, 'pct') }}
+      PATWORKS_CI_REQUIRE_STATISTICS: ${{ contains(matrix.profile, 'statistics') }}
+    steps:
+      - name: Check out source and reference fixtures
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up MATLAB and selected optional products
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: ${{ matrix.release }}
+          products: ${{ matrix.profile == 'pct-statistics' && 'Parallel_Computing_Toolbox Statistics_and_Machine_Learning_Toolbox' || matrix.profile == 'pct' && 'Parallel_Computing_Toolbox' || 'Statistics_and_Machine_Learning_Toolbox' }}
+
+      - name: Analyze and run every explicit test class (batch licence token)
+        if: needs.licence.outputs.token == 'true'
+        uses: matlab-actions/run-command@v2
+        env:
+          MLM_LICENSE_TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
+        with:
+          command: >-
+            addpath('tools');
+            ciValidate(Profile=getenv('PATWORKS_CI_PROFILE'),
+            Mode=getenv('PATWORKS_CI_MODE'),
+            RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
+            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'));
+
+      - name: Analyze and run every explicit test class (public repository licence)
+        if: needs.licence.outputs.token != 'true'
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath('tools');
+            ciValidate(Profile=getenv('PATWORKS_CI_PROFILE'),
+            Mode=getenv('PATWORKS_CI_MODE'),
+            RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
+            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'));
+
+      - name: Upload JUnit, coverage, analysis and environment reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matlab-${{ env.PATWORKS_CI_PROFILE }}
+          path: artifacts/ci/${{ env.PATWORKS_CI_PROFILE }}/
+          if-no-files-found: warn
+          retention-days: 14
+
+  seed-sweep:
+    needs: licence
+    if: needs.licence.outputs.available == 'true'
+    name: R2026b / ubuntu-24.04 / seed sweep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+
+      - name: Rerun the Stochastic tests with seed offsets 0..19 (batch licence token)
+        if: needs.licence.outputs.token == 'true'
+        uses: matlab-actions/run-command@v2
+        env:
+          MLM_LICENSE_TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
+        with:
+          command: addpath('tools'); seedSweep(Offsets=0:19);
+
+      - name: Rerun the Stochastic tests with seed offsets 0..19 (public repository licence)
+        if: needs.licence.outputs.token != 'true'
+        uses: matlab-actions/run-command@v2
+        with:
+          command: addpath('tools'); seedSweep(Offsets=0:19);
+
+      - name: Upload the seed-sweep summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seed-sweep
+          path: artifacts/seed-sweep/
+          if-no-files-found: warn
+          retention-days: 30

@@ -47,13 +47,16 @@ classdef MixtureCalibrationFreeTest < matlab.unittest.TestCase
             testCase.verifyEqual(predict(iot, d.X), d.C, AbsTol=1e-11);
         end
 
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function iotActiveSetMatchesExhaustiveSupportSearch(testCase)
             d = mixtureSystem(14, 0.02, 14);
             C = d.C;
             C(1:5, 1) = 0;
             C(6:8, [2 4]) = 0;
             C = C ./ sum(C, 2);
-            stream = RandStream('mt19937ar', 'Seed', 140);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(140));
             X = C*d.S + 0.02*randn(stream, size(C, 1), size(d.S, 2));
             X(end+1, :) = -0.3*d.S(1, :) + 0.8*d.S(2, :) + 0.5*d.S(3, :);
             model = fit(patworks.regression.CLS(Algorithm="iot", PureSpectra=d.S, NJobs=1), d.S);
@@ -62,6 +65,9 @@ classdef MixtureCalibrationFreeTest < matlab.unittest.TestCase
             testCase.verifyGreaterThanOrEqual(min(actual, [], 'all'), 0);
             testCase.verifyEqual(sum(actual, 2), ones(size(X, 1), 1), AbsTol=1e-12);
         end
+    end
+
+    methods (Test)
 
         function closureDoesNotRemoveAPathlengthFactorButEstimateScaleDoes(testCase)
             d = mixtureSystem(10, 0, 15, 0.2);
@@ -164,10 +170,13 @@ classdef MixtureCalibrationFreeTest < matlab.unittest.TestCase
             testCase.verifyLessThan(rms(predict(model, d.Xtest, Augmentation=d.q) - d.Ctest, 'all'), 1e-3);
         end
 
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function repeatDriftIsReducedToItsSubspace(testCase)
             d = interferentSystem(21);
             drift = [d.band(1100, 300); linspace(-1, 1, numel(d.axis))];
-            stream = RandStream('mt19937ar', 'Seed', 210);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(210));
             repeats = rand(stream, 10, 2) * drift;
             X = d.Ctest * d.S + rand(stream, size(d.Ctest, 1), 2) * drift;
             reduced = fit(patworks.regression.PACLS(PureSpectra=d.S, ...
@@ -176,6 +185,9 @@ classdef MixtureCalibrationFreeTest < matlab.unittest.TestCase
             testCase.verifyEqual(predict(reduced, X), predict(direct, X), AbsTol=1e-9);
             testCase.verifyEqual(predict(direct, X), d.Ctest, AbsTol=1e-9);
         end
+    end
+
+    methods (Test)
 
         function paclsAcceptsSpectralData(testCase)
             d = interferentSystem(22);

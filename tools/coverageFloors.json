@@ -1,0 +1,36 @@
+{
+  "_comment": [
+    "Per-namespace line-coverage floors (percent) checked by tools/ciValidate.m.",
+    "The gate fails only in the base CI profile (Mode base-path) when a namespace drops below its floor; other profiles print the table.",
+    "Initial values: line coverage of the last base CI run rounded down to an integer, minus 1.",
+    "Raise a floor when coverage improves; lower one only with a stated reason in the commit message."
+  ],
+  "floors": [
+    {"namespace": "compose", "percent": 59},
+    {"namespace": "internal", "percent": 75},
+    {"namespace": "explain", "percent": 81},
+    {"namespace": "doe", "percent": 83},
+    {"namespace": "report", "percent": 83},
+    {"namespace": "decomposition", "percent": 85},
+    {"namespace": "modelSelection", "percent": 86},
+    {"namespace": "regression", "percent": 87},
+    {"namespace": "io", "percent": 87},
+    {"namespace": "multiway", "percent": 87},
+    {"namespace": "featureSelection", "percent": 88},
+    {"namespace": "(top-level)", "percent": 89},
+    {"namespace": "augmentation", "percent": 89},
+    {"namespace": "plot", "percent": 89},
+    {"namespace": "inspector", "percent": 90},
+    {"namespace": "validation", "percent": 90},
+    {"namespace": "adaptation", "percent": 90},
+    {"namespace": "metrics", "percent": 90},
+    {"namespace": "preprocessing", "percent": 90},
+    {"namespace": "plotting", "percent": 91},
+    {"namespace": "classification", "percent": 91},
+    {"namespace": "outliers", "percent": 92},
+    {"namespace": "detection", "percent": 93},
+    {"namespace": "monitoring", "percent": 93},
+    {"namespace": "datasets", "percent": 93},
+    {"namespace": "utils", "percent": 99}
+  ]
+}

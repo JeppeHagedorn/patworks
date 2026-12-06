@@ -31,8 +31,11 @@ classdef CovSelSelectorTest < matlab.unittest.TestCase
             test.verifyEqual(onlyFirst.SelectionOrder,1);
         end
 
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function matchesIndependentResidualCovarianceCalculation(test)
-            stream = RandStream('mt19937ar','Seed',32);
+            stream = RandStream('mt19937ar','Seed',testSupport.seed(32));
             X = randn(stream,28,12);
             Y = X(:,[4 8])+randn(stream,28,2);
             weights = [1 3];
@@ -51,6 +54,9 @@ classdef CovSelSelectorTest < matlab.unittest.TestCase
                 test.verifyEqual(f.Contributions(k,:),contributions(winner,:),AbsTol=1e-12);
             end
         end
+    end
+
+    methods (Test)
 
         function invalidWeightsConstantTargetsAndWidthGiveSpecificErrors(test)
             [X,Y] = problem();
@@ -63,8 +69,11 @@ classdef CovSelSelectorTest < matlab.unittest.TestCase
             test.verifyError(@()fit(bad,X,Y),'patworks:featureSelection:CovSelRank');
         end
 
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function crossValidationUsesOnlyTrainingResponses(test)
-            stream = RandStream('mt19937ar','Seed',17);
+            stream = RandStream('mt19937ar','Seed',testSupport.seed(17));
             X = randn(stream,36,10);
             Y = X(:,[1 5])+.1*randn(stream,36,2);
             folds = repmat((1:3)',12,1);

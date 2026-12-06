@@ -33,9 +33,12 @@ classdef DomainInvariantPLSTest < matlab.unittest.TestCase
             t.verifyEqual(fitted.predict(z),reference.predict(z-mean(z)+mean(x)),AbsTol=1e-10);
         end
 
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function wideCalibrationMatchesIntrinsicCoordinates(t)
             [x,y,z] = calibration();
-            stream = RandStream('mt19937ar','Seed',551);
+            stream = RandStream('mt19937ar','Seed',testSupport.seed(551));
             [q,~] = qr(randn(stream,120,5),0);
             spec = patworks.regression.DomainInvariantPLS(NumComponents=3,Regularization=16);
             narrow = spec.fit(x,y,z);
@@ -43,6 +46,9 @@ classdef DomainInvariantPLSTest < matlab.unittest.TestCase
             t.verifyEqual(wide.predict(z*q.'),narrow.predict(z),AbsTol=1e-10);
             t.verifyEqual(wide.Coef*q,narrow.Coef,AbsTol=1e-10);
         end
+    end
+
+    methods (Test)
 
         function heldOutRowsCannotChangeTargetCenterOrPrediction(t)
             [x,y,z] = calibration();

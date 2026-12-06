@@ -24,8 +24,11 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
             testCase.verifyLessThan(norm(robust.Mean-mean(Xclean,1)),1);
             testCase.verifyLessThanOrEqual(nnz(robust.InlierMask(81:end)),2);
         end
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function pcaHighDimensionalGeometryAndPrediction(testCase)
-            stream=RandStream('mt19937ar','Seed',111);
+            stream=RandStream('mt19937ar','Seed',testSupport.seed(111));
             X=randn(stream,48,3)*randn(stream,3,90)+.02*randn(stream,48,90);
             template=patworks.decomposition.RobustPCA(NumComponents=3,Seed=17);
             fitted=fit(template,X);future=10+randn(stream,4,90);
@@ -37,14 +40,18 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(D.OrthogonalDistance,sqrt(sum((future-reconstruct(fitted,future)).^2,2)),AbsTol=1e-10);
             testCase.verifyEqual(D.ScoreDistance,sqrt(sum(T.^2./fitted.ExplainedVariance',2)),AbsTol=1e-10);
         end
+
         function pcaTranslationAndOrthogonalRotationAreEquivariant(testCase)
             [~,X]=contaminatedPredictors();
-            stream=RandStream('mt19937ar','Seed',42);[R,~]=qr(randn(stream,8));shift=1:8;
+            stream=RandStream('mt19937ar','Seed',testSupport.seed(42));[R,~]=qr(randn(stream,8));shift=1:8;
             first=fit(patworks.decomposition.RobustPCA(NumComponents=2),X);
             second=fit(patworks.decomposition.RobustPCA(NumComponents=2),X*R+shift);
             testCase.verifyEqual(second.XLoadings*second.XLoadings',R'*(first.XLoadings*first.XLoadings')*R,AbsTol=1e-8);
             testCase.verifyEqual(second.Mean,first.Mean*R+shift,AbsTol=1e-8);
         end
+    end
+
+    methods (Test)
         function fitsPreserveCallerRngAndCreateNoFiguresOrOutput(testCase)
             [~,X]=contaminatedPredictors(); %#ok<ASGLU>
             before=rng;figuresBefore=findall(groot,'Type','figure');

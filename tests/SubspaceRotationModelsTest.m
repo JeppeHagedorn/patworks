@@ -230,13 +230,19 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
             model=patworks.regression.SBC(AnalyteSpectrum=g,Regularization=ridge).fit(X);
             testCase.verifyEqual(model.Coef,expected,AbsTol=1e-10);
         end
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function sbcWideRidgeIncludesCovarianceNullSpace(testCase)
-            stream=RandStream('mt19937ar','Seed',39);X=randn(stream,7,30);g=randn(stream,30,1);
+            stream=RandStream('mt19937ar','Seed',testSupport.seed(39));X=randn(stream,7,30);g=randn(stream,30,1);
             ridge=.2;S=cov(X);S=S+ridge*trace(S)/30*eye(30);raw=S\g;expected=raw/(g.'*raw);
             model=patworks.regression.SBC(AnalyteSpectrum=g,Regularization=ridge).fit(X);
             testCase.verifyEqual(model.Coef,expected,AbsTol=2e-10);
             testCase.verifyEqual(model.UnitResponse,1,AbsTol=1e-12);
         end
+    end
+
+    methods (Test)
         function sbcNoiseSubspaceAndOffsetRemainFixed(testCase)
             X=[diag([3 2 1]);-diag([3 2 1])];g=[1;2;3];
             model=patworks.regression.SBC(AnalyteSpectrum=g, ...

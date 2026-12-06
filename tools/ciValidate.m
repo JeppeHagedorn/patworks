@@ -15,6 +15,16 @@ function report = ciValidate(options)
     %   are counted and listed separately. Session path, figure visibility,
     %   thread limit and global random stream/state are restored on exit.
     %
+    %   Tests that record a known bug with assumeFail("Known bug: ...") are
+    %   listed under Tests.KnownBugDetails and do not fail the gate.
+    %
+    %   Per-namespace line coverage (+patworks/+<ns>; "(top-level)" for
+    %   files directly in +patworks) is printed after every run and compared
+    %   with tools/coverageFloors.json. CoverageFloors="auto" (default) fails
+    %   the gate when a namespace drops below its floor only in Mode
+    %   "base-path" (the CI base profile); "enforce" always fails, "report"
+    %   never does.
+    %
     %   See also codeIssues, matlab.unittest.TestSuite.fromFile,
     %       matlab.unittest.plugins.CodeCoveragePlugin
     arguments
@@ -24,6 +34,7 @@ function report = ciValidate(options)
         options.RequireStatistics (1,1) {mustBeA(options.RequireStatistics,'logical')} = false
         options.Threads (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
             mustBeInteger,mustBePositive} = 6
+        options.CoverageFloors {mustBeMember(options.CoverageFloors,["auto","enforce","report"])} = "auto"
     end
     root = fileparts(fileparts(mfilename('fullpath')));
     originalPath = path;
@@ -129,15 +140,23 @@ function report = ciValidate(options)
             'ExecutedResults',numel(results),'Passed',nnz([results.Passed]), ...
             'Failed',nnz([results.Failed]),'Incomplete',nnz([results.Incomplete]), ...
             'ExpectedOptionalSkips',nnz([incomplete.ExpectedOptional]), ...
-            'UnexpectedIncomplete',nnz(~[incomplete.ExpectedOptional]), ...
+            'KnownBugs',nnz([incomplete.KnownBug]), ...
+            'UnexpectedIncomplete',nnz(~[incomplete.ExpectedOptional] & ~[incomplete.KnownBug]), ...
             'FailedNames',string({results([results.Failed]).Name}), ...
-            'IncompleteDetails',incomplete);
+            'IncompleteDetails',incomplete(~[incomplete.KnownBug]), ...
+            'KnownBugDetails',incomplete([incomplete.KnownBug]));
         document = xmlread(files.Coverage);
         report.LineCoverage = str2double(string(document.getDocumentElement().getAttribute('line-rate')));
         if ~isfinite(report.LineCoverage)
             error('patworks:ci:InvalidCoverage','Coverage report has no finite line rate.');
         end
         report.BranchCoverageMeasured = false;
+        [report.NamespaceCoverage,belowFloor] = compareFloors( ...
+            namespaceCoverage(files.Coverage),fullfile(root,'tools','coverageFloors.json'));
+        printCoverage(report.NamespaceCoverage);
+        enforceFloors = options.CoverageFloors=="enforce" || ...
+            options.CoverageFloors=="auto" && mode=="base-path";
+        report.CoverageFloorsEnforced = enforceFloors;
         report.Status = "passed";
         if report.Tests.ExpectedOptionalSkips>0, report.Status = "passed-with-optional-skips"; end
         if report.Tests.Failed>0 || report.Tests.UnexpectedIncomplete>0 || ...
@@ -145,6 +164,11 @@ function report = ciValidate(options)
             error('patworks:ci:TestGateFailed', ...
                 'CI recorded %d failures and %d unexpected incomplete tests.', ...
                 report.Tests.Failed,report.Tests.UnexpectedIncomplete);
+        end
+        if enforceFloors && ~isempty(belowFloor)
+            error('patworks:ci:CoverageFloor', ...
+                'Line coverage dropped below its floor in: %s (see tools/coverageFloors.json).', ...
+                strjoin(belowFloor,', '));
         end
     catch problem
         report.Status = "failed";
@@ -154,9 +178,9 @@ function report = ciValidate(options)
         rethrow(problem);
     end
     writeSummary(summaryFile,report);
-    fprintf('Profile %s: %d passed, %d failed, %d optional skips; %.1f%% line coverage.\n', ...
-        profile,report.Tests.Passed,report.Tests.Failed, ...
-        report.Tests.ExpectedOptionalSkips,100*report.LineCoverage);
+    fprintf(['Profile %s: %d passed, %d failed, %d optional skips, %d known bugs; ' ...
+        '%.1f%% line coverage.\n'],profile,report.Tests.Passed,report.Tests.Failed, ...
+        report.Tests.ExpectedOptionalSkips,report.Tests.KnownBugs,100*report.LineCoverage);
 end
 
 function files = sourceFiles(root)
@@ -178,8 +202,8 @@ function output = incompleteDetails(results,availability,suite)
     windowsSuite=suite.selectIf(matlab.unittest.selectors.HasTag('Windows'));
     windowsNames=string({windowsSuite.Name});
     indices = find([results.Incomplete]);
-    output = repmat(struct('Name',"",'ExpectedOptional',false,'Reason',"", ...
-        'Diagnostic',""),1,numel(indices));
+    output = repmat(struct('Name',"",'ExpectedOptional',false,'KnownBug',false, ...
+        'Reason',"",'Diagnostic',""),1,numel(indices));
     for index=1:numel(indices)
         result = results(indices(index)); name = string(result.Name);
         diagnostic = "";
@@ -188,7 +212,10 @@ function output = incompleteDetails(results,availability,suite)
             diagnostic = strjoin(string({records.Report}),newline);
         end
         reason = "";
-        if ~result.Failed
+        knownBug = ~result.Failed && contains(diagnostic,"Known bug:");
+        if knownBug
+            reason = "Known bug recorded by the test with assumeFail.";
+        elseif ~result.Failed
             if ~ispc && ismember(name,windowsNames)
                 reason = "This test exercises Windows filesystem or .NET behavior.";
             elseif (ismember(name,parallelNames) || startsWith(name,["ParallelExecutionTest/","ParallelSearchTest/", ...
@@ -205,9 +232,105 @@ function output = incompleteDetails(results,availability,suite)
                 reason = "Statistics and Machine Learning Toolbox is not callable/licensed.";
             end
         end
-        output(index) = struct('Name',name,'ExpectedOptional',reason~="", ...
-            'Reason',reason,'Diagnostic',diagnostic);
+        output(index) = struct('Name',name,'ExpectedOptional',reason~="" && ~knownBug, ...
+            'KnownBug',knownBug,'Reason',reason,'Diagnostic',diagnostic);
     end
+end
+
+function coverage = namespaceCoverage(file)
+    % Line coverage per +patworks namespace from the Cobertura report. Only
+    % the class-level <lines> are counted (method <lines> repeat them).
+    document = xmlread(file);
+    classes = document.getElementsByTagName('class');
+    names = strings(0,1);
+    covered = zeros(0,1);
+    total = zeros(0,1);
+    for index=0:classes.getLength()-1
+        element = classes.item(index);
+        namespace = namespaceOf(string(element.getAttribute('filename')));
+        [hits,count] = classLines(element);
+        position = find(names==namespace,1);
+        if isempty(position)
+            names(end+1,1) = namespace; %#ok<AGROW>
+            covered(end+1,1) = 0; %#ok<AGROW>
+            total(end+1,1) = 0; %#ok<AGROW>
+            position = numel(names);
+        end
+        covered(position) = covered(position)+hits;
+        total(position) = total(position)+count;
+    end
+    percent = 100*covered./max(total,1);
+    [~,order] = sort(percent);
+    coverage = struct('Namespace',cellstr(names(order)),'CoveredLines',num2cell(covered(order)), ...
+        'Lines',num2cell(total(order)),'Percent',num2cell(percent(order)), ...
+        'Floor',NaN,'BelowFloor',false);
+    coverage = reshape(coverage,1,[]);
+end
+
+function namespace = namespaceOf(filename)
+    % "+patworks/+regression/PLS.m" or "+regression/PLS.m" -> "regression";
+    % files directly in +patworks -> "(top-level)".
+    filename = replace(filename,"\","/");
+    if contains(filename,"+patworks/")
+        filename = extractAfter(filename,"+patworks/");
+    end
+    parts = split(filename,"/");
+    if numel(parts)>1 && startsWith(parts(1),"+")
+        namespace = extractAfter(parts(1),1);
+    else
+        namespace = "(top-level)";
+    end
+end
+
+function [hits,count] = classLines(element)
+    hits = 0;
+    count = 0;
+    child = element.getFirstChild();
+    while ~isempty(child)
+        if child.getNodeType()==1 && strcmp(char(child.getNodeName()),'lines')
+            lineNodes = child.getElementsByTagName('line');
+            count = count+lineNodes.getLength();
+            for index=0:lineNodes.getLength()-1
+                if str2double(string(lineNodes.item(index).getAttribute('hits')))>0
+                    hits = hits+1;
+                end
+            end
+        end
+        child = child.getNextSibling();
+    end
+end
+
+function [coverage,below] = compareFloors(coverage,file)
+    below = strings(1,0);
+    if ~isfile(file)
+        return
+    end
+    decoded = jsondecode(fileread(file));
+    floors = decoded.floors;
+    for index=1:numel(coverage)
+        match = strcmp({floors.namespace},coverage(index).Namespace);
+        if any(match)
+            coverage(index).Floor = floors(find(match,1)).percent;
+            coverage(index).BelowFloor = coverage(index).Percent < coverage(index).Floor;
+            if coverage(index).BelowFloor
+                below(end+1) = string(coverage(index).Namespace); %#ok<AGROW>
+            end
+        end
+    end
+end
+
+function printCoverage(coverage)
+    fprintf('\n%-20s %8s %8s %8s %6s\n','Namespace','Lines','Covered','Percent','Floor');
+    for index=1:numel(coverage)
+        row = coverage(index);
+        floorText = '-';
+        if isfinite(row.Floor), floorText = sprintf('%d',row.Floor); end
+        flag = '';
+        if row.BelowFloor, flag = '  BELOW FLOOR'; end
+        fprintf('%-20s %8d %8d %7.1f%% %6s%s\n',row.Namespace,row.Lines, ...
+            row.CoveredLines,row.Percent,floorText,flag);
+    end
+    fprintf('\n');
 end
 
 function writeSummary(file,report)

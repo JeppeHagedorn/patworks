@@ -8,9 +8,9 @@ classdef DirectScoresAndTriageTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test)
+    methods (Test, TestTags = {'Stochastic'})
         function dsplsMatchesIKPLSWhileProvidingOrthonormalScores(testCase)
-            stream = RandStream('mt19937ar', 'Seed', 4101);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(4101));
             X = randn(stream, 60, 180);
             Y = X(:, [5 30 90]) * [1.5 -0.4; 0.0 1.2; -0.9 0.7] + 0.08 * randn(stream, 60, 2);
 
@@ -29,7 +29,7 @@ classdef DirectScoresAndTriageTest < matlab.unittest.TestCase
         end
 
         function simplsMatchesPLS1AndProvidesDistinctUndeflatedPLS2Subspace(testCase)
-            stream = RandStream('mt19937ar', 'Seed', 4102);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(4102));
             X = randn(stream, 70, 150);
             y1 = X(:, [4 22 77]) * [2.0; -1.1; 0.8] + 0.1 * randn(stream, 70, 1);
             Y2 = X(:, [4 22 77 110]) * [1.2 0.3; 0 1.4; -0.6 0.5; 0.2 -0.9] + 0.15 * randn(stream, 70, 2);
@@ -50,7 +50,7 @@ classdef DirectScoresAndTriageTest < matlab.unittest.TestCase
         end
 
         function directScoresInnerRelationsReflectComponentYSignalSlope(testCase)
-            stream = RandStream('mt19937ar', 'Seed', 4103);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(4103));
             X = randn(stream, 50, 80);
             % Strong signal in 1 direction, remaining LVs mostly noise
             y = 4.0 * X(:, 1) + 0.05 * randn(stream, 50, 1);
@@ -66,7 +66,7 @@ classdef DirectScoresAndTriageTest < matlab.unittest.TestCase
         end
 
         function outlierTriageSeparatesArchetypesAndSynchronizesWithInnerRelations(testCase)
-            stream = RandStream('mt19937ar', 'Seed', 4104);
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(4104));
             wn = linspace(1000, 1800, 100);
             peak = exp(-((wn - 1400)/50).^2);
             conc = linspace(2, 4, 80).';

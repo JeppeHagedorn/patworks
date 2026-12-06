@@ -16,8 +16,11 @@ classdef NetAnalyteSignalTest < matlab.unittest.TestCase
             test.verifyEqual(r.SignalToError,r.Signal/sqrt(2.5),AbsTol=1e-14);
             test.verifyEqual(r.NetSpectra,[2 0 3;-2 0 -1;0 0 1],AbsTol=1e-13);
         end
+    end
+
+    methods (Test, TestTags = {'Stochastic'})
         function agreesWithIndependentDenseProjection(test)
-            stream = RandStream('mt19937ar','Seed',44);
+            stream = RandStream('mt19937ar','Seed',testSupport.seed(44));
             bg = randn(stream,3,15); bg = [bg; bg(1,:)+bg(3,:)];
             ref = randn(stream,6,15); blanks = randn(stream,10,15);
             future = randn(stream,5,15);
@@ -31,6 +34,9 @@ classdef NetAnalyteSignalTest < matlab.unittest.TestCase
             test.verifyEqual(alone.Signal,r.Signal(3),AbsTol=1e-13);
             test.verifyEmpty(r.NetSpectra);
         end
+    end
+
+    methods (Test)
         function undefinedCasesHaveExplicitResults(test)
             bg = [2 0 0;1 0 0];
             test.verifyError(@()patworks.detection.fitNetAnalyteSignal(bg,bg),'patworks:detection:UnresolvedNAS');
