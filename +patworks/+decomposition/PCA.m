@@ -212,8 +212,7 @@ classdef PCA < patworks.Transformer
             [X, ~, metadata, source] = patworks.internal.unwrapData(X, [], options.Metadata);
             Y = obj.latentWithMissing(X, method);
             if obj.Whiten
-                scales = max(sqrt(obj.ExplainedVariance), eps);
-                Y = Y ./ scales.';
+                Y = whitenScores(Y, obj.ExplainedVariance);
             end
             if ~isempty(source)
                 Y = patworks.internal.wrapOutput(Y, source, obj.transformMetadata(metadata));
@@ -282,13 +281,14 @@ classdef PCA < patworks.Transformer
             end
             reconstruction = scores * obj.Components + obj.Mean;
             residuals = X - reconstruction;
-            variances = reshape(max(sqrt(obj.ExplainedVariance), eps).^2, 1, []);
+            variances = reshape(obj.ExplainedVariance, 1, []);
+            informative = informativeComponents(variances);
             data = struct( ...
                 'Scores', scores, ...
                 'Reconstruction', reconstruction, ...
                 'Residuals', residuals, ...
                 'QResiduals', sum(residuals.^2, 2, 'omitnan'), ...
-                'HotellingT2', sum(scores.^2 ./ variances, 2));
+                'HotellingT2', sum(scores(:, informative).^2 ./ variances(informative), 2));
         end
 
         function names = getFeatureNamesOut(obj, inputFeatures)
@@ -346,8 +346,7 @@ classdef PCA < patworks.Transformer
         function scores = transformCore(obj, X)
             scores = X * obj.Components.' - obj.Mean * obj.Components.';
             if obj.Whiten
-                scales = max(sqrt(obj.ExplainedVariance), eps);
-                scores = scores ./ scales.';
+                scores = whitenScores(scores, obj.ExplainedVariance);
             end
         end
     end
@@ -580,4 +579,21 @@ function [left, values, right] = randomizedSVD(X, count, oversamples, iterations
         left = right;
         right = temporary;
     end
+end
+
+function mask = informativeComponents(variances)
+    % Components above the numerical rank of the centred data. A count above
+    % that rank (the default keeps min(n, p), one more than n rows support)
+    % adds directions with variance near zero; dividing by it turned the
+    % rounding noise of a new sample into scores and T2 of 1e15 and beyond.
+    scale = sqrt(reshape(variances, 1, []));
+    mask = scale > 1e-12 * max([scale, 0]);
+end
+
+function scores = whitenScores(scores, variances)
+    % Unit-variance scores; numerically null components are set to zero.
+    informative = informativeComponents(variances);
+    scale = sqrt(reshape(variances, 1, []));
+    scores(:, informative) = scores(:, informative) ./ scale(informative);
+    scores(:, ~informative) = 0;
 end

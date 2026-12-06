@@ -5,8 +5,9 @@ function [codes, cuts] = binPredictors(X, numBins)
     %   a (B-1)-by-p matrix padded with Inf. A variable with u distinct
     %   values gets the u-1 midpoints between consecutive distinct values
     %   when u <= B (every split CART could make, so trees are exact), else
-    %   B-1 midpoints at evenly spaced ranks of its distinct values
-    %   (quantile binning as in histogram gradient boosting). An entry falls
+    %   B-1 midpoints at the ranks b*u/B of its distinct values, so every
+    %   bin holds about u/B of them (quantile binning as in histogram
+    %   gradient boosting). An entry falls
     %   in bin b when CUTS(b-1,j) < x <= CUTS(b,j), so "code <= b" is the
     %   same as "x <= CUTS(b,j)" and fitted thresholds apply to raw X.
     %   B = Inf uses all distinct values. CODES is uint16 when it fits.
@@ -39,7 +40,10 @@ function [codes, cuts] = binPredictors(X, numBins)
         if count <= numBins
             positions = (1:count - 1).';
         else
-            positions = unique(round(linspace(1, count - 1, numBins - 1))).';
+            % Quantile cuts: bin b ends near rank b*count/numBins. (Spreading
+            % the cuts over ranks 1..count-1 leaves one value in the first
+            % and last bin, and puts the only cut of two bins at the top.)
+            positions = unique(round((1:numBins - 1) * count / numBins)).';
         end
         edges = (u(positions) + u(positions + 1)) / 2;
         % A midpoint can round onto the upper value for adjacent doubles;

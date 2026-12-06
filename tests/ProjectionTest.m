@@ -216,14 +216,18 @@ classdef ProjectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(actual, [2 9 10], AbsTol=1e-12);
         end
 
-        function epoTruncatesComponentsWithoutRankFiltering(testCase)
+        function epoKeepsNoDirectionWithoutExternalVariation(testCase)
+            % Was epoTruncatesComponentsWithoutRankFiltering (expecting two
+            % directions): external spectra without variation support none,
+            % and EPO must then leave the spectra alone.
             metadata = struct('XExternal', zeros(2, 3));
             template = patworks.preprocessing.EPO( ...
                 NumComponents=99);
 
             fitted = template.fit([1 2 3; 3 4 5], Metadata=metadata);
 
-            testCase.verifySize(fitted.VExternal, [3 2]);
+            testCase.verifySize(fitted.VExternal, [3 0]);
+            testCase.verifyEqual(fitted.transform([8 9 10]), [8 9 10]);
         end
 
         function epoIgnoresSampleIDsOfTheFittedSpectra(testCase)

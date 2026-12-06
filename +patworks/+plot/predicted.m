@@ -76,6 +76,12 @@ function h = predicted(model, data, more, options)
         end
         names(k) = setName(sets{k}, k, options.Names);
     end
+    metricNames = arrayfun(@metricName, names);
+    if numel(unique(names)) < numel(names)
+        % Two sets of the same role: number them, or every point would be
+        % drawn in both series and the legend would repeat one name.
+        names = names + " (" + string(1:numel(names)) + ")";
+    end
 
     rows = cell(numel(sets), 1);
     metrics = table('Size', [0 10], 'VariableTypes', ["string","string", repmat("double", 1, 8)], ...
@@ -101,7 +107,7 @@ function h = predicted(model, data, more, options)
             prediction(keep), residual(keep), ...
             'VariableNames', {'Set','SampleID','Reference','Predicted','Residual'});
         s = patworks.regression.internal.predictionMetrics(reference(keep), prediction(keep));
-        metrics(end+1, :) = {names(k), metricName(names(k)), s.NumSamples, s.RMSE, s.SEP, ...
+        metrics(end+1, :) = {names(k), metricNames(k), s.NumSamples, s.RMSE, s.SEP, ...
             s.Bias, s.R2, s.Slope, s.Intercept, s.Syx}; %#ok<AGROW>
     end
     data = vertcat(rows{:});

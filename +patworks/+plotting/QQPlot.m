@@ -121,7 +121,10 @@ classdef QQPlot < patworks.plotting.BasePlot
         function labels = defaultLabels(obj)
             text = "Normal Q-Q Plot";
             if obj.Multivariate
-                shownTarget = obj.Response+double(obj.Response<0);
+                shownTarget = obj.Response;
+                if shownTarget < 0   % counted from the last response
+                    shownTarget = size(obj.Residuals,2)+shownTarget+1;
+                end
                 text = text+" (Target "+string(shownTarget)+")";
             end
             labels = struct('Title',text,'XLabel',"Theoretical Normal Quantiles",'YLabel',"Ordered Residuals");
@@ -156,7 +159,13 @@ classdef QQPlot < patworks.plotting.BasePlot
             settings.LineWidth = patworks.plotting.internal.option(options,'LineWidth',0.6);
             patworks.plotting.internal.scatterData(ax,data.X,data.Y,settings);
             if ~isempty(obj.Annotations)
-                patworks.plotting.annotatePoints(ax,data.X,data.Y,obj.Annotations);
+                % The points are drawn in order of residual size; the
+                % annotations come in sample order.
+                annotations = obj.Annotations;
+                if numel(annotations) == numel(sortOrder)
+                    annotations = annotations(sortOrder);
+                end
+                patworks.plotting.annotatePoints(ax,data.X,data.Y,annotations);
             end
             showMetrics = patworks.plotting.internal.option(options,'ShowMetrics',true);
             if showMetrics && isfinite(obj.RValue)

@@ -142,7 +142,7 @@ classdef BiasCorrectedRegressor
             for column = 1:q
                 truth = Y(:, column);
                 pred = prediction(:, column);
-                if obj.UseSlope && any(truth ~= mean(truth)) && n > 1
+                if obj.UseSlope && any(truth ~= truth(1)) && n > 1   % mean(truth) of a constant can be off by round-off
                     if n < obj.MinSamples
                         warning('patworks:regression:BiasFewSamples', ...
                             'Slope correction uses only %d samples.', n);

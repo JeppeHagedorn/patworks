@@ -493,7 +493,10 @@ function [values, exact] = engineStatistics(plan, Y)
         gram = plan.Gram.setResponse(Y);
         [press, info] = gram.press([], A, spec.Scale, A);
         press = reshape(press, F, M);
-        exact = (any(info.Doubtful, 2) | any(info.Stable < A, 2)).';
+        % yy - 2 b'sh + b'Gh b loses its digits when a fold is fitted almost
+        % exactly: such columns take the exact workflow call.
+        cancelled = any(press <= 1e-6 * gram.YY.', 1);
+        exact = (any(info.Doubtful, 2) | any(info.Stable < A, 2)).' | cancelled;
     else
         n = size(Y, 1);
         W0 = zeros(n, F);

@@ -264,7 +264,9 @@ classdef FoldGram
                         b = Bs(:, :, :, comps(index));
                         lin = reshape(sum(Sh3 .* b, 1), mc, F);
                         quadratic = reshape(sum(b .* pagemtimes(GhJ, b), 1), mc, F);
-                        pressOut(:, ms, index) = (yy - 2 * lin + quadratic).';
+                        % The three terms cancel to +/- eps*yy on an exact
+                        % fit: a sum of squares is never negative.
+                        pressOut(:, ms, index) = max(yy - 2 * lin + quadratic, 0).';
                     end
                 else
                     B(:, ms, :, :) = Bs;

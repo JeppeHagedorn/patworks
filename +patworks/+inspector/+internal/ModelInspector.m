@@ -197,7 +197,14 @@ classdef ModelInspector < handle
                 for index = 1:numel(obj.Preprocessing)
                     step = obj.Preprocessing{index};
                     if ismethod(step,'getSupport')
-                        axisValues = axisValues(step.getSupport());
+                        support = step.getSupport();
+                        if numel(support) ~= numel(axisValues)
+                            % A step before this selector changed the width:
+                            % the names no longer line up with the mask.
+                            axisValues = [];
+                            break
+                        end
+                        axisValues = axisValues(support);
                     end
                 end
             end
@@ -815,7 +822,7 @@ classdef ModelInspector < handle
                 if isscalar(spec)
                     x = (1:size(scores,1)).';
                     if ~isempty(colors) && isnumeric(colors)
-                        x = colors;
+                        x = double(colors);   % integer classes would round the scores
                     end
                     plotted = [x scores(:,spec)];
                     pair = [1 2];

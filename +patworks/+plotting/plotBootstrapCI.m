@@ -21,8 +21,9 @@ function h=plotBootstrapCI(results,what,components,options)
     %                   or "errorbar"
     %       Threshold - horizontal reference (default 1 for VIP, else none);
     %                   VIP markers are filled where the lower bound is above it
-    %       Highlight - mark the variables whose interval excludes zero or
-    %                   the threshold (default true)
+    %       Highlight - mark the variables beyond the threshold or, without
+    %                   one, those whose interval excludes zero (not for
+    %                   scores; default true)
     %       ShowZero  - draw the zero line (default true)
     %       Axis      - axis values (default R.XAxis or 1..n)
     %       Color, LineWidth (1.5), MaxPlots (6) - appearance
@@ -157,6 +158,11 @@ function h=plotBootstrapCI(results,what,components,options)
                 markers=[plot(ax,x(beyond),original(beyond,component),'.','Color',palette(4,:),'MarkerSize',13); ...
                     plot(ax,x(crossing),original(crossing,component),'o','Color',palette(4,:),'MarkerSize',5.5)];
             end
+        elseif options.Highlight && field~="Scores"
+            % No threshold: mark the variables whose interval excludes zero.
+            excludesZero=lowerLimit(:,component)>0 | upperLimit(:,component)<0;
+            markers=plot(ax,x(excludesZero),original(excludesZero,component),'.', ...
+                'Color',color,'MarkerSize',11,'HandleVisibility','off');
         end
         if field=="Scores" && isfield(results,'ScoreGlobalLimits')
             if isfinite(results.ScoreGlobalLimits.Lower(component))

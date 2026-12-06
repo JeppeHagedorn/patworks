@@ -134,7 +134,10 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
         function labels = defaultLabels(obj)
             titleText = "Residual Distribution";
             if obj.Multivariate
-                shownTarget = obj.Response+double(obj.Response<0);
+                shownTarget = obj.Response;
+                if shownTarget < 0   % counted from the last response
+                    shownTarget = size(obj.Residuals,2)+shownTarget+1;
+                end
                 titleText = titleText+" (Target "+string(shownTarget)+")";
             end
             yText = "Count";

@@ -4,7 +4,7 @@ classdef ModelSelectionTest < matlab.unittest.TestCase
     properties (TestParameter)
         selection = struct( ...
             'vip',struct('Name','VIPSelector','Scores',[sqrt(1.6) sqrt(.4)]), ...
-            'sr',struct('Name','SRSelector','Scores',[1.6/(.4+1e-12) .4/(1.6+1e-12)]))
+            'sr',struct('Name','SRSelector','Scores',[1.6/.4 .4/1.6]))
     end
 
     methods (Test)

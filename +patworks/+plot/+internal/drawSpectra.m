@@ -50,6 +50,7 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
                 position = round(1 + (values - low) / (high - low) * (size(map, 1) - 1));
             else
                 position = ones(size(values));
+                position(~isfinite(values)) = NaN;   % still missing when all present values are equal
             end
             absent = ~isfinite(position);
             position(absent) = 1;

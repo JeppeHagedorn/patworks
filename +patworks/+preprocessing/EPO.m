@@ -92,8 +92,13 @@ classdef EPO < patworks.Transformer
                 obj.VExternal = zeros(size(X, 2), 0);
                 return
             end
-            [~, ~, directions] = patworks.decomposition.internal.svdParts(variation);
-            count = min(obj.NumComponents, size(directions, 2));
+            % Keep only directions the external spectra support: beyond their
+            % rank the SVD returns arbitrary null-space vectors, and removing
+            % those would delete real signal from every spectrum.
+            [~, singular, directions] = patworks.decomposition.internal.svdParts(variation);
+            singular = singular(:);
+            tolerance = max(size(variation)) * eps(max([singular; 0]));
+            count = min(obj.NumComponents, nnz(singular > tolerance));
             obj.VExternal = directions(:, 1:count);
         end
 

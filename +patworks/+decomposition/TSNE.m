@@ -101,14 +101,14 @@ classdef TSNE < patworks.Transformer
                 options.MaxMemoryMB (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 512
             end
             options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.TSNE", 0);
-            obj.NumComponents = options.NumComponents;
-            obj.Perplexity = options.Perplexity;
-            obj.MaxIterations = options.MaxIterations;
-            obj.LearningRate = options.LearningRate;
-            obj.EarlyExaggeration = options.EarlyExaggeration;
-            obj.ExaggerationIterations = options.ExaggerationIterations;
-            obj.MinGradientNorm = options.MinGradientNorm;
-            obj.Seed = options.Seed;
+            obj.NumComponents = double(options.NumComponents);
+            obj.Perplexity = double(options.Perplexity);
+            obj.MaxIterations = double(options.MaxIterations);
+            obj.LearningRate = double(options.LearningRate);
+            obj.EarlyExaggeration = double(options.EarlyExaggeration);
+            obj.ExaggerationIterations = double(options.ExaggerationIterations);
+            obj.MinGradientNorm = double(options.MinGradientNorm);
+            obj.Seed = double(options.Seed);
             obj.Initialization = string(options.Initialization);
             obj.Standardize = options.Standardize;
             obj.NJobs = options.NJobs;

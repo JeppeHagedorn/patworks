@@ -190,9 +190,6 @@ classdef GradientBoosting < patworks.regression.internal.NativeRegressorBase
                 residual = yFit - current;
                 tree = patworks.internal.trees.growTree(codes(rows, :), residual(rows), ...
                     cuts, settings, stream);
-                splits = tree.Variable > 0;
-                importance = importance + accumarray(reshape(tree.Variable(splits), [], 1), ...
-                    reshape(tree.Gain(splits), [], 1), [p, 1]).';   % a tree without splits adds nothing
                 tree.Value = obj.LearningRate * tree.Value;
                 trees{stage} = tree;
                 current = current + patworks.internal.trees.predictTree(tree, X(fitting, :));
@@ -220,6 +217,14 @@ classdef GradientBoosting < patworks.regression.internal.NativeRegressorBase
                 kept = max(bestStage, 1);
             end
             obj.Trees = trees(1:kept);
+            % Only the kept trees: early stopping discards the stages after
+            % the best one, and their splits are not in the model.
+            for stage = 1:kept
+                tree = trees{stage};
+                splits = tree.Variable > 0;
+                importance = importance + accumarray(reshape(tree.Variable(splits), [], 1), ...
+                    reshape(tree.Gain(splits), [], 1), [p, 1]).';   % a tree without splits adds nothing
+            end
             obj.InitialPrediction = initial;
             obj.NumTreesFitted = kept;
             obj.TrainLoss = trainLoss(1:stages);

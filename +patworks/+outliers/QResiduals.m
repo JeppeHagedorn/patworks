@@ -79,7 +79,10 @@ classdef QResiduals < patworks.outliers.internal.ModelResiduals
             centered = residual-mean(residual,1);
             singular = svd(centered,'econ');
             eigenvalues = singular.^2/(size(residual,1)-1);
-            eigenvalues = eigenvalues(eigenvalues > 1e-12);
+            % Rank cutoff relative to the variance of the model input (the
+            % residual has its units), so the limit scales with the units of
+            % X instead of vanishing for small-amplitude spectra.
+            eigenvalues = eigenvalues(eigenvalues > 1e-12*sum(var(X,0,1)));
             if obj.Method == "chi-square"
                 theta1 = sum(eigenvalues);
                 theta2 = sum(eigenvalues.^2);

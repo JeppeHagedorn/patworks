@@ -205,13 +205,16 @@ function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx
     if flag ~= 0
         [V, D] = eig(G, 'vector');
         D = max(D, max(D) * 1e-12);
-        covMat = V * diag(s0Sq ./ D) * V.';
+        covMat = V * diag(1 ./ D) * V.';
         cholScale = chol(0.5 * (covMat + covMat.') + 1e-15 * eye(K), 'lower');
         cHat = V * ((V.' * h) ./ D);
     else
         cHat = L.' \ (L \ h);
-        cholScale = sqrt(s0Sq) * (L \ eye(K)).';
+        cholScale = (L \ eye(K)).';
     end
+    % cholScale*cholScale.' = inv(G). The noise variance enters once, through
+    % scaleFactor below: C | x is multivariate t with dof degrees of freedom,
+    % centre cHat and scale matrix (nu0*s0Sq + rssHat)/dof * inv(G).
 
     rssHat = max(0, xSq - 2 * (h.' * cHat) + cHat.' * (G * cHat));
     dof = max(3, cfg.EffP - K + nu0);
@@ -225,8 +228,8 @@ function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx
         chi2 = sum(randn(st, dof, cfg.NumDraws).^2, 1);
         tDraws = cHat + scaleFactor * (cholScale * z) ./ sqrt(chi2 / dof);
         chains(:, :, ch) = tDraws.';
-        rssDraws = max(0, xSq - 2 * (h.' * tDraws).' + sum((tDraws.' * G) .* tDraws.', 2));
-        sigmaAcc = sigmaAcc + mean(sqrt((nu0 * s0Sq + rssDraws) ./ max(1, chi2(:) - 2)));
+        % The noise SD of the same joint draw: sigma^2 = (nu0*s0Sq + rssHat)/chi2.
+        sigmaAcc = sigmaAcc + mean(sqrt((nu0 * s0Sq + rssHat) ./ chi2));
     end
     accRate = 1.0;
     cMAP = cHat.';

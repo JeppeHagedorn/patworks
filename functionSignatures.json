@@ -780,6 +780,18 @@
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
     ]
   },
+  "patworks.metrics.randomizationTest": {
+    "inputs": [
+      {"name": "observed", "kind": "required"},
+      {"name": "predictionA", "kind": "required"},
+      {"name": "predictionB", "kind": "required"},
+      {"name": "Groups", "kind": "namevalue"},
+      {"name": "Loss", "kind": "namevalue", "type": [["choices={'squared','absolute'}"]]},
+      {"name": "Tail", "kind": "namevalue", "type": [["choices={'both','left','right'}"]]},
+      {"name": "NumPermutations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=99"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
   "patworks.metrics.pairedModelComparison": {
     "inputs": [
       {"name": "a", "kind": "required"},

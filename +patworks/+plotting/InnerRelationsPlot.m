@@ -159,7 +159,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
             first = 0;
             for index=1:3
                 rows = first+(1:counts(index));
-                obj.Colors.(names{index}) = struct('Values',values{index}, ...
+                obj.Colors.(names{index}) = struct('Values',values(index), ... % one cell: a cellstr must not expand the struct
                     'RGB',obj.ColorInfo.Colors(rows,:),'Groups',[]);
                 if obj.ColorInfo.IsCategorical
                     obj.Colors.(names{index}).Groups = obj.ColorInfo.Groups(rows);

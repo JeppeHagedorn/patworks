@@ -80,7 +80,11 @@ classdef (Abstract) LinearRegressor
                 error('patworks:estimator:MissingResponses', ['Supply responses Y (or a SpectralData ' ...
                     'whose responses are finite and match the model''s response count).']);
             end
-            value = patworks.metrics.r2(Y, obj.predict(X), ...
+            prediction = obj.predict(X);
+            if isrow(Y) && ~isscalar(Y) && numel(Y) == size(prediction, 1)
+                Y = Y(:);   % a row of n responses, as fit accepts it
+            end
+            value = patworks.metrics.r2(Y, prediction, ...
                 SampleWeights=options.SampleWeights, VectorAsSamples=false);
         end
     end

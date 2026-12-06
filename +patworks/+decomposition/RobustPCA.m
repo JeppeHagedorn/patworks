@@ -91,11 +91,11 @@ classdef RobustPCA < patworks.Transformer
             end
             options = patworks.internal.deprecatedOption(options, "Cutoff", "Confidence", "patworks.decomposition.RobustPCA", 0.975);
             options = patworks.internal.deprecatedOption(options, "RandomState", "Seed", "patworks.decomposition.RobustPCA", 0);
-            obj.NumComponents = options.NumComponents;
-            obj.Alpha = options.Alpha;
-            obj.Confidence = options.Confidence;
-            obj.NumTrials = options.NumTrials;
-            obj.Seed = options.Seed;
+            obj.NumComponents = double(options.NumComponents);
+            obj.Alpha = double(options.Alpha);
+            obj.Confidence = double(options.Confidence);
+            obj.NumTrials = double(options.NumTrials);
+            obj.Seed = double(options.Seed);
             obj.UseMCD = options.UseMCD;
         end
 

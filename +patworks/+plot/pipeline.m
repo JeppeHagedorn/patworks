@@ -732,6 +732,7 @@ function colors = lineColors(spec, rows)
             if high > low
                 position = round(1 + (values(rows) - low) / (high - low) * (size(map, 1) - 1));
             end
+            position(~isfinite(values(rows))) = NaN;   % also when all present values are equal
             absent = ~isfinite(position);
             position(absent) = 1;
             colors = [map(position, :), repmat(0.75, count, 1)];

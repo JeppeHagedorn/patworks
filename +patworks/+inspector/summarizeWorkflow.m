@@ -403,8 +403,10 @@ function m = regressionMetricsSummary(yTrue, yPred, label)
     syxVal = mean(pm.Syx);
     slopeVal = mean(pm.Slope);
     interceptVal = mean(pm.Intercept);
-    sdY = std(yTrue(:), 0);
-    rpdVal = sdY / max(rmseVal, realmin);
+    % RPD per response, then averaged like the other metrics: pooling the
+    % SD over all response columns mixed their levels into the spread.
+    sdY = reshape(std(double(yTrue), 0, 1), 1, []);
+    rpdVal = mean(sdY ./ max(reshape(pm.RMSE, 1, []), realmin));
     m = struct('Label', label, 'RMSE', rmseVal, 'MAE', maeVal, ...
         'R2', r2Val, 'Bias', biasVal, 'SEP', sepVal, 'Syx', syxVal, ...
         'Slope', slopeVal, 'Intercept', interceptVal, 'RPD', rpdVal);

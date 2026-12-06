@@ -141,7 +141,17 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
                 yPredTe = double(model.predict(XTest, Metadata=options.Metadata));
                 eTe = YTest(:, options.Response) - yPredTe(:, options.Response);
                 nLV = numel(infData.ComponentCounts);
-                hTe = min(0.95, max(1/nCal, (1/nCal) + t2Te(:) * (max(1, nLV) / max(1, nCal - 1))));
+                % Leverage per unit of T^2, read from the calibration cohort.
+                % t2Te is the reduced value (divided by the F-based limit),
+                % so it is scaled back first.
+                levPerT2 = 1 / max(1, nCal - 1);
+                if any(t2Cal > 0)
+                    fitted = t2Cal(:) \ max(levCal - 1/nCal, 0);
+                    if isfinite(fitted) && fitted > 0
+                        levPerT2 = fitted;
+                    end
+                end
+                hTe = min(0.95, 1/nCal + (t2Te(:) * t2Lim) * levPerT2);
                 studTe = abs(eTe) ./ sqrt(mseCal * (1 + hTe));
                 cookTe = ((eTe.^2 ./ (max(1, nLV + 1) * mseCal)) .* (hTe ./ ((1 - hTe).^2))) / cookLim;
 

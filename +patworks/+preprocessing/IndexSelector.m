@@ -66,19 +66,21 @@ classdef IndexSelector < patworks.featureSelection.internal.Selector
             mask = false(1,count);
             if isstring(obj.Features)
                 mask(:) = true;
+            elseif islogical(obj.Features)
+                % A mask is a mask with or without Axis (read as axis values
+                % it would mean 0 and 1 and select one end variable).
+                if numel(obj.Features)~=count
+                    error('patworks:preprocessing:InvalidFeatures','The logical mask must match the feature width.');
+                end
+                mask = reshape(obj.Features,1,[]);
             elseif ~isempty(obj.Axis)
                 if numel(obj.Axis)~=count
                     error('patworks:preprocessing:InvalidAxis','Axis must match the original width.');
                 end
                 for value = reshape(double(obj.Features),1,[])
-                    [~,index] = min(abs(obj.Axis-value));
-                    mask(index) = true;
+                    mask(patworks.preprocessing.internal.axisPoint( ...
+                        obj.Axis,value,"Features")) = true;
                 end
-            elseif islogical(obj.Features)
-                if numel(obj.Features)~=count
-                    error('patworks:preprocessing:InvalidFeatures','The logical mask must match the feature width.');
-                end
-                mask = reshape(obj.Features,1,[]);
             else
                 indices = double(obj.Features(:).');
                 mustBeInteger(indices);

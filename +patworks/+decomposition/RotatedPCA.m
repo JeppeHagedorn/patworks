@@ -84,12 +84,12 @@ classdef RotatedPCA < patworks.Transformer
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1000
                 options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
             end
-            obj.NumComponents = options.NumComponents;
+            obj.NumComponents = double(options.NumComponents);
             obj.Method = string(options.Method);
             obj.Gamma = options.Gamma;
             obj.Normalize = options.Normalize;
-            obj.Tolerance = options.Tolerance;
-            obj.MaxIterations = options.MaxIterations;
+            obj.Tolerance = double(options.Tolerance);
+            obj.MaxIterations = double(options.MaxIterations);
             obj.NJobs = options.NJobs;
         end
 

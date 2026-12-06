@@ -16,6 +16,14 @@ All notable changes to **PATworks** are documented in this file.
   (exact integrals of the piecewise-linear variogram); relative or absolute
   units, increment `Mass`, `NumIncrements`, one variogram per column. See
   [`docs/MONITORING.md`](docs/MONITORING.md).
+- `metrics.randomizationTest(y, predA, predB)`: paired randomisation test
+  for the difference in prediction error of two models on the same held-out
+  samples (van der Voet 1994). Sign-flips the per-sample differences in
+  squared (or absolute) error, all scans of a `Groups` unit together;
+  enumerates every sign pattern for few units (exact p-value), otherwise
+  `NumPermutations` random patterns from a seeded local stream. One- or
+  two-sided, one test per response column. See
+  [`docs/UNCERTAINTY.md`](docs/UNCERTAINTY.md).
 - Batched PLS1 resampling engines: loops that refit one PLS1 model many
   times now solve all models in one Lanczos (Krylov) run with exact
   per-resample centring and scaling, agreeing with the refits to round-off.
@@ -305,6 +313,58 @@ hidden read-only aliases (no warning).
   instead of the input variables.
 - `regression.BiasCorrectedRegressor` accepts a row vector of reference
   values, like the other regressors.
+- Code audit of every namespace (regression tests in
+  `tests/Audit*FixesTest.m`). Results that were silently wrong:
+  - `outliers.QResiduals` (Jackson-Mudholkar): the limit fell below the mean
+    of Q when the shape parameter `h0` is negative (one dominant residual
+    direction plus a long noise tail), flagging in-control samples; the
+    normal deviate now takes the sign of `h0`. The eigenvalue cutoff is
+    relative to the variance of X, so small-amplitude spectra no longer give
+    a NaN limit.
+  - `regression.bayesianCLS`: the unconstrained sampler counted the noise
+    variance twice, so `PosteriorSD` and credible intervals were off by about
+    a factor of the noise SD.
+  - `modelSelection.screenPLS`: repeated CV designs pooled only part of the
+    out-of-fold predictions; multi-response RMSEC/RMSECV now average the
+    per-response RMSE like the other metrics.
+  - `decomposition.PCA`: Hotelling T2 and whitened scores ignore numerically
+    null components (the default keeps `min(n, p)`, one more than `n` rows
+    support), which gave values of 1e15 and beyond for new samples; the same
+    in `outliers.HotellingT2`.
+  - `preprocessing.EPO` removes only directions the external spectra support
+    (no arbitrary null-space direction beyond their rank).
+    `preprocessing.IndexSelector` reads a logical mask as a mask when `Axis`
+    is set, and rejects values off the axis. `LOWESSSmoother` with
+    `RobustIterations` no longer returns 0 where all robustness weights of a
+    window are zero. `OSC` zero-norm checks are relative to the size of X.
+  - `featureSelection.SRSelector` scores are scale-invariant.
+    `GradientBoosting.ImpurityImportance` counts only the trees kept after
+    early stopping. Histogram bins of the tree learners use quantile cuts.
+    `score(model, X, y)` accepts a row-vector `y`.
+  - `adaptation.SpectralRegistration` no longer fails with
+    `NoSpectralStructure` from a rounding error at `-MaxShift`;
+    `CanonicalCorrelationTransfer` handles unequal component counts.
+    `augmentation.FractionalShift` evaluates "linear" padding at the
+    fractional positions. `io.readTable` reads decimal-comma column names
+    ("1100,5") as 1100.5 instead of 11005.
+  - `plot.scores` on a whitened PCA model, `plot.transfer` pairing of
+    TRANSFERRED, `plot.cvCurve` for maximised metrics, `plot.predicted`
+    with duplicate set names, grey for missing `ColorBy` values, Markdown
+    image links with spaces in `report.Report`.
+  - `inspector.summarizeWorkflow` RPD per response; inspector feature axes
+    behind a width-changing step; `QQPlot` annotations follow the sorted
+    points; titles for a negative `Response`; cellstr labels in
+    `InnerRelationsPlot` and the inspectors; legends built by the caller are
+    click-to-toggle again; `plotBootstrapCI` marks intervals that exclude
+    zero when no threshold is given.
+  Inputs that are now rejected with an error instead of giving a wrong or
+  empty result: `NorrisWilliamsDerivative(Derivative=2)` with an even
+  `GapSize` or one below 3 (`patworks:preprocessing:InvalidGapSize`), an
+  empty index band in `BandNormalizer`, too few samples for the model in
+  `outliers.mccvOutlierMap` (`patworks:outliers:TooFewSamples`). Selectors
+  carry `Metadata.XExternal`/`XSource` to later pipeline steps. Integer-class
+  options of `RobustPCA`, `UMAP`, `TSNE`, `SparsePCA` and `RotatedPCA` are
+  stored as doubles.
 
 ## [0.19.0] - 2026-12-06
 

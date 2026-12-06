@@ -240,6 +240,9 @@ classdef Report < handle
                 values
                 options.Caption (1,1) string = ""
             end
+            if ischar(values)
+                values = string(values);   % one text value, not one per character
+            end
             if ~isstring(values)
                 if iscell(values)
                     values = string(cellfun(@valueText, values, 'UniformOutput', false));
@@ -945,7 +948,7 @@ function md = renderMarkdown(obj, links)
                     md = [md; markdownCaption(block.Caption); ...
                         "- **" + mdEscape(block.Names) + "**: " + mdEscape(block.ValueText)]; %#ok<AGROW>
                 case "figure"
-                    md(end+1, 1) = "![" + mdEscape(block.Caption) + "](" + links{s}{b}.Image + ")"; %#ok<AGROW>
+                    md(end+1, 1) = "![" + mdEscape(block.Caption) + "](" + mdDestination(links{s}{b}.Image) + ")"; %#ok<AGROW>
                     if strlength(block.Caption) > 0
                         md = [md; ""; "*" + mdEscape(block.Caption) + "*"]; %#ok<AGROW>
                     end
@@ -970,6 +973,14 @@ function md = markdownTable(tbl, maxRows)
     end
     if height(tbl) > maxRows
         md = [md; ""; "*Showing " + maxRows + " of " + height(tbl) + " rows.*"];
+    end
+end
+
+function target = mdDestination(target)
+    % CommonMark: a link destination with spaces or parentheses goes in <...>.
+    target = string(target);
+    if contains(target, [" ", "(", ")"])
+        target = "<" + replace(target, ["<", ">"], ["%3C", "%3E"]) + ">";
     end
 end
 

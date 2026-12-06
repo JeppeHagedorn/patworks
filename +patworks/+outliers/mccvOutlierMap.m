@@ -133,11 +133,12 @@ function result = mccvOutlierMap(template, X, y, options)
     else
         nUnits = N;
         unitMembers = {};
+        if N - 1 < minTrain
+            error('patworks:outliers:TooFewSamples', ...
+                ['%d samples leave no test sample after the %d training ', ...
+                'samples the model needs.'], N, minTrain);
+        end
         nTrainUnits = max(minTrain, min(N - 1, round(options.SampleFraction * N)));
-    end
-    if nTrainUnits < minTrain && ~hasGroups
-        error('patworks:outliers:TooFewSamples', ...
-            'Training subset size (%d) is too small for model complexity.', nTrainUnits);
     end
 
     [~, callerCleanup] = patworks.internal.mcStreams(options.Seed, 1, true); %#ok<ASGLU>

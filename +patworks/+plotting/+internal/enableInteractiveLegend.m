@@ -3,13 +3,16 @@ function lgd = enableInteractiveLegend(ax,varargin)
     %   LGD = enableInteractiveLegend(AX,...) configures a PATworks legend
     %   with Interpreter='none', crisp framing, and an ItemHitFcn callback
     %   so clicking a legend entry interactively toggles its series on/off.
+    %   AX may also be an existing legend, which is styled and bound as is.
     %
     %   See also patworks.plotting.internal.updateLegend
-    if ~isscalar(ax) || ~isgraphics(ax,'axes')
+    if isscalar(ax) && isgraphics(ax,'legend')
+        % The caller built the legend already: style and bind that one.
+        lgd = ax;
+    elseif ~isscalar(ax) || ~isgraphics(ax,'axes')
         lgd = gobjects(0);
         return
-    end
-    if isempty(varargin)
+    elseif isempty(varargin)
         lgd = legend(ax,'show');
     else
         lgd = legend(ax,varargin{:});

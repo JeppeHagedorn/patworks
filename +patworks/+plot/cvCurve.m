@@ -68,7 +68,13 @@ function h = cvCurve(search, data, options)
     if candidate == t.PreprocessingCandidate(best)
         chosen = t.NumComponents(best);
     else
-        [~, at] = min(rmsecv);
+        % Another candidate than the selected one: mark its best count in
+        % the direction of the score (balanced accuracy is maximised).
+        signed = rmsecv;
+        if isfield(search, 'Direction') && string(search.Direction) == "maximize"
+            signed = -signed;
+        end
+        [~, at] = min(signed);
         chosen = components(at);
     end
     metric = search.Scoring;

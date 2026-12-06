@@ -191,6 +191,7 @@ function [handles, labels, scale] = drawBars(ax, position, values, spec, ids)
         if high > low
             index = round(1 + (spec.Values - low) / (high - low) * (size(map, 1) - 1));
         end
+        index(~isfinite(spec.Values)) = NaN;   % also when all present values are equal
         missingRows = ~isfinite(index);
         index(missingRows) = 1;
         colors = map(index, :);

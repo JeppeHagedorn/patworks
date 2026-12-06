@@ -73,10 +73,9 @@ function h = scores(model, data, options)
         dataText = "calibration, n = " + string(size(T, 1));
     else
         d = patworks.plot.internal.asData(data);
-        T = transform(model, d);
-        if isa(T, 'patworks.SpectralData')
-            T = T.X;
-        end
+        % Raw scores, on the scale of XScores and of the limit (a PCA with
+        % Whiten=true would otherwise be compared with an unwhitened ellipse).
+        [~, T] = patworks.plot.internal.latentInput(model, estimator, d);
         dataText = patworks.plot.internal.describeData(d);
     end
     T = double(T);

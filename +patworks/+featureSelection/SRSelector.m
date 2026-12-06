@@ -80,7 +80,10 @@ classdef SRSelector < patworks.featureSelection.internal.Selector
             reconstructed = scores*loadings.';
             totalSS = vecnorm(X,2,1).^2;
             explainedSS = vecnorm(reconstructed,2,1).^2;
-            obj.FeatureScores = explainedSS./(totalSS-explainedSS+1e-12);
+            % A relative floor keeps the ratio independent of the units of X
+            % (an absolute constant dominates for small-valued derivatives).
+            residualSS = max(totalSS-explainedSS,eps(totalSS));
+            obj.FeatureScores = explainedSS./residualSS;
             obj = obj.setMask(obj.FeatureScores>obj.Threshold);
         end
     end

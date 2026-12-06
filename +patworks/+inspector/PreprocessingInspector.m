@@ -427,7 +427,14 @@ classdef PreprocessingInspector < handle
             for index = 1:numSteps
                 step = obj.PreprocessingSteps(index).Transformer;
                 if ismethod(step,'getSupport')
-                    axis = axis(step.getSupport());
+                    support = step.getSupport();
+                    if numel(support) ~= numel(axis)
+                        % A step before this selector changed the width:
+                        % the names no longer line up with the mask.
+                        axis = 1:width;
+                        return
+                    end
+                    axis = axis(support);
                 end
             end
             if numel(axis) ~= width
@@ -574,7 +581,7 @@ classdef PreprocessingInspector < handle
                         'Responses must be numeric or text labels.');
                 end
             end
-            ds = struct('X',X,'Y',y,'Labels',[],'NumSamples',size(X,1));
+            ds = struct('X',X,'Y',{y},'Labels',[],'NumSamples',size(X,1));   % {}: cellstr labels
         end
     end
 

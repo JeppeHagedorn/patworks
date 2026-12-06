@@ -191,7 +191,7 @@ function result = screenPLS(stages, components, X, y, options)
             options.Metadata, options.SampleMetadata, splits(f).TestIndices, sampleNames);
     end
 
-    pooledIndices = unique(vertcat(splits.TestIndices), 'stable');
+    pooledIndices = vertcat(splits.TestIndices);   % every repeat of a repeated design
     cfg = struct( ...
         'FastIKPLS', isnumeric(prototype.Algorithm), ...
         'Scale', prototype.Scale, ...
@@ -325,7 +325,6 @@ function result = screenPLS(stages, components, X, y, options)
 
     % Retain ElitePool (TopK ranked + Pareto frontier) with SupportMask & OOF predictions
     eliteCandidates = unique([passedIdx(sortOrd(1:min(options.TopK, numel(sortOrd)))); find(isPareto)], 'stable');
-    eliteCandidates = eliteCandidates(1:min(max(options.TopK, nnz(isPareto)), numel(eliteCandidates)));
     nElite = numel(eliteCandidates);
     supportMasks = false(nElite, nFeatures);
     oofPredictions = cell(nElite, 1);
@@ -341,7 +340,11 @@ function result = screenPLS(stages, components, X, y, options)
             supportMasks(e, :) = true;
         end
         if ~isempty(pr.OOFTensor)
-            oofPredictions{e} = reshape(pr.OOFTensor(cIdx, :, :), nSamples, qTargets);
+            % One row per sample; in a repeated design the last repeat, as
+            % OutOfFoldPredictions of crossValidate.
+            pooledPredictions = reshape(pr.OOFTensor(cIdx, :, :), numel(pooledIndices), qTargets);
+            oofPredictions{e} = nan(nSamples, qTargets);
+            oofPredictions{e}(pooledIndices, :) = pooledPredictions;
         end
     end
 

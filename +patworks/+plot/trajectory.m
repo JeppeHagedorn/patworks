@@ -359,7 +359,10 @@ function result = controlChart(prediction, order, group, groups, grouped, option
             end
             chart = chart.fit(prediction(inReference), Target=options.Target);
         catch failure
-            if ~grouped || failure.identifier ~= "patworks:plot:ReferenceScale"
+            % The chart raises its own identifier for fewer than two or
+            % constant reference values: such a group is skipped too.
+            skippable = "patworks:" + ["plot", "monitoring"] + ":ReferenceScale";
+            if ~grouped || ~any(string(failure.identifier) == skippable)
                 rethrow(failure);
             end
             fitted = false;

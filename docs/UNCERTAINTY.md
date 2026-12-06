@@ -19,6 +19,7 @@ train the model it describes.
 | The same, without giving up calibration samples | Jackknife+-after-bootstrap (JaB+) | `bootstrapPLS(..., QueryX=Xnew)` → `QueryPrediction` |
 | Is the model better than chance? | Response permutation test | `patworks.modelSelection.permutationTest(workflow, X, y)` → `patworks.plot.permutation` |
 | Is model B really better than model A? | Paired comparison on the same samples | `patworks.metrics.pairedModelComparison(a, b)` → `patworks.plot.comparison` |
+| Is the difference in RMSEP more than chance? | Paired randomisation test (p-value) | `patworks.metrics.randomizationTest(y, predA, predB)` |
 | Does the method agree with the reference? | Bland-Altman limits of agreement | `patworks.plot.blandAltman(model, test)` |
 | Bias, SEP, slope, Syx per cohort, batch or specimen | Regression statistics | `patworks.metrics.regressionStatistics(observed, predicted)` |
 | Repeatability, intermediate precision, accuracy, linearity, DL/QL | Method performance study | `patworks.validation.assessMethodPerformance(T)` |
@@ -212,6 +213,23 @@ paired difference is far more precise than comparing two RMSEs. Add
 on ΔRMSE; `View="groups"` shows the difference per batch or split. Models
 chosen using these same samples need an outer loop or an independent test
 set. Full guide: [PAIRED_MODEL_COMPARISON.md](PAIRED_MODEL_COMPARISON.md).
+
+For a p-value, give the reference values and both models' held-out
+predictions to the randomisation test (van der Voet 1994):
+
+```matlab
+predA = predict(modelA, test.X);
+predB = predict(modelB, test.X);
+t = patworks.metrics.randomizationTest(test.Y, predA, predB, Groups=specimen);
+fprintf("RMSEP %.3f vs %.3f, p = %.3f\n", t.ScoreA, t.ScoreB, t.PValue);
+```
+
+It flips the sign of each sample's difference in squared error at random
+(all scans of one `Groups` unit together) and counts how often the mean
+difference is at least as large as the observed one, so it assumes no error
+distribution. With fewer than six independent units p < 0.05 cannot be
+reached. `Tail="left"` tests "B has the smaller error" only;
+`Loss="absolute"` compares MAE instead of RMSE.
 
 ## Check agreement with the reference method
 

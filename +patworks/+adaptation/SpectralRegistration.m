@@ -171,18 +171,24 @@ classdef SpectralRegistration < patworks.Transformer
                 [refined,score]=fminbnd(objective,lower,upper,optimizer);
                 [objectives(row),choice]=min([coarse(best),score]);
                 candidates=[grid(best),refined]; shifts(row)=candidates(choice);
-                output(row,:)=interp1(axis,values(row,:),obj.OutputAxis+shifts(row),'linear');
+                output(row,:)=interp1(axis,values(row,:),insideAxis(obj.OutputAxis+shifts(row),axis),'linear');
             end
             diagnostics=struct('Shifts',shifts,'Objective',objectives, ...
                 'AtBoundary',abs(shifts)>=obj.MaxShift-2*obj.ShiftTolerance, ...
                 'XAxisUnits',obj.AxisUnits,'OutputAxis',obj.OutputAxis);
         end
         function score=mismatch(obj,axis,row,shift)
-            shifted=interp1(axis,row,obj.OutputAxis+shift,'linear');
+            shifted=interp1(axis,row,insideAxis(obj.OutputAxis+shift,axis),'linear');
             profile=unitProfile(shifted);
             score=sum((profile-obj.ReferenceProfile).^2);
         end
     end
+end
+function positions=insideAxis(positions,axis)
+    % |shift| <= MaxShift keeps the supported channels inside the sorted axis
+    % up to rounding ((0.1+4)-4 < 0.1): clamp that last ulp, which interp1
+    % would otherwise answer with NaN.
+    positions=min(max(positions,axis(1)),axis(end));
 end
 function [axis,units]=context(metadata,width)
     if ~isfield(metadata,'XAxis') || ~isfield(metadata,'XAxisUnits')

@@ -114,19 +114,19 @@ classdef UMAP < patworks.Transformer
                 error('patworks:decomposition:InvalidMinDist', ...
                     'MinDist must not exceed Spread.');
             end
-            obj.NumComponents = options.NumComponents;
-            obj.NumNeighbors = options.NumNeighbors;
-            obj.MinDist = options.MinDist;
-            obj.Spread = options.Spread;
-            obj.LocalConnectivity = options.LocalConnectivity;
-            obj.MaxIterations = options.MaxIterations;
-            obj.TransformEpochs = options.TransformEpochs;
-            obj.LearningRate = options.LearningRate;
-            obj.NegativeSampleRate = options.NegativeSampleRate;
-            obj.RepulsionStrength = options.RepulsionStrength;
+            obj.NumComponents = double(options.NumComponents);
+            obj.NumNeighbors = double(options.NumNeighbors);
+            obj.MinDist = double(options.MinDist);
+            obj.Spread = double(options.Spread);
+            obj.LocalConnectivity = double(options.LocalConnectivity);
+            obj.MaxIterations = double(options.MaxIterations);
+            obj.TransformEpochs = double(options.TransformEpochs);
+            obj.LearningRate = double(options.LearningRate);
+            obj.NegativeSampleRate = double(options.NegativeSampleRate);
+            obj.RepulsionStrength = double(options.RepulsionStrength);
             obj.Initialization = string(options.Initialization);
             obj.Standardize = options.Standardize;
-            obj.Seed = options.Seed;
+            obj.Seed = double(options.Seed);
             obj.NJobs = options.NJobs;
             obj.BlockSize = options.BlockSize;
             obj.MaxMemoryMB = options.MaxMemoryMB;

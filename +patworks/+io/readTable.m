@@ -63,7 +63,7 @@ function data=readTable(source,options)
     end
     [T,file,provenance]=readSource(source);
     names=string(T.Properties.VariableNames);
-    axisValues=str2double(names);
+    axisValues=str2double(decimalPoints(names));
     numericName=isfinite(axisValues) & imag(axisValues)==0;
     axisValues=real(axisValues);
 
@@ -181,5 +181,19 @@ function list=columnList(option,names,optionName)
     if ~isempty(missingNames)
         error('patworks:io:TableColumn','%s names columns that are not in the table: %s.', ...
             optionName,strjoin(missingNames,", "));
+    end
+end
+
+function names=decimalPoints(names)
+    % Read decimal commas in column names ("1100,5") as decimal points.
+    % str2double drops a comma as a thousands separator, which turned 1100,5
+    % into 11005. A name such as "1,100" alone is ambiguous and keeps the
+    % thousands reading; one name that can only be a decimal comma (not
+    % exactly three digits after it) settles it for the whole header.
+    text=cellstr(names);
+    oneComma=~cellfun(@isempty,regexp(text,'^\s*[+-]?\d+,\d+([eE][+-]?\d+)?\s*$','once'));
+    thousands=~cellfun(@isempty,regexp(text,'^\s*[+-]?\d{1,3},\d{3}\s*$','once'));
+    if any(oneComma & ~thousands)
+        names(oneComma)=replace(names(oneComma),",",".");
     end
 end

@@ -14,8 +14,6 @@ function shifted = fractionalShiftRow(spectrum,shift,paddingMode,padValue)
     last = count-1;
     left = positions < 0;
     right = positions > last;
-    leftCount = nnz(left);
-    rightCount = nnz(right);
     switch paddingMode
         case "zeros"
             shifted(left | right) = 0;
@@ -34,14 +32,18 @@ function shifted = fractionalShiftRow(spectrum,shift,paddingMode,padValue)
                 shifted(outside) = spline(0:last,spectrum,folded);
             end
         case "linear"
+            % Evaluate the end lines at the fractional positions themselves
+            % (whole-variable positions put a step of half a slope at the
+            % joins, so a shifted straight line was no longer straight).
             fittingCount = min(5,count);
-            if leftCount > 0
+            if any(left)
                 shifted(left) = patworks.augmentation.internal.regressionLine( ...
-                    spectrum(1:fittingCount),-leftCount:-1);
+                    spectrum(1:fittingCount),positions(left));
             end
-            if rightCount > 0
+            if any(right)
                 shifted(right) = patworks.augmentation.internal.regressionLine( ...
-                    spectrum(end-fittingCount+1:end),fittingCount:fittingCount+rightCount-1);
+                    spectrum(end-fittingCount+1:end), ...
+                    positions(right)-(count-fittingCount));
             end
     end
 end

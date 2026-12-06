@@ -111,8 +111,11 @@ classdef CanonicalCorrelationTransfer < patworks.Transformer
             if isempty(targetSingular) || isempty(sourceSingular)
                 return
             end
-            [left, correlation, right] = svd(targetScores.'*sourceScores);
-            correlations = diag(correlation);
+            % "vector": diag of a 1-by-k singular-value matrix (the two
+            % instruments kept different numbers of components) would
+            % build a matrix instead of reading the diagonal.
+            [left, correlations, right] = svd(targetScores.'*sourceScores, ...
+                "econ", "vector");
             pairs = min(obj.NumCanonical, numel(correlations));
             correlations = correlations(1:pairs);
             obj.CanonicalCorrelations = correlations;

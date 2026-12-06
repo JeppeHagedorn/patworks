@@ -35,6 +35,12 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
     nFolds = numel(splits);
     nComp = numel(components);
     qTargets = size(y, 2);
+    % Held-out predictions are stored in pooled order (fold after fold), so
+    % repeated and Monte Carlo designs keep every repeat of a sample.
+    foldCounts = arrayfun(@(s) numel(s.TestIndices), splits(:));
+    foldStops = cumsum(foldCounts);
+    foldStarts = foldStops - foldCounts + 1;
+    nPooled = sum(foldCounts);
 
     % Build map from leafNode -> local index 1..nLeaves
     nLeaves = numel(uniqueLeafNodes);
@@ -46,7 +52,7 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
     leafErrID = strings(nLeaves, nComp);
     leafErrMsg = strings(nLeaves, nComp);
     for leafInitIdx = 1:nLeaves
-        leafOOF{leafInitIdx} = nan(nComp, nSamples, qTargets);
+        leafOOF{leafInitIdx} = nan(nComp, nPooled, qTargets);
     end
 
     % Step 1: Advance from root (1) to `anchor`!
@@ -182,12 +188,11 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
             oof = leafOOF{li};
             for f = 1:nFolds
                 trIdx = splits(f).TrainIndices;
-                teIdx = splits(f).TestIndices;
                 foldPath = fitPredictPLSPath( ...
                     uFolds(f).TrainX, y(trIdx, :), uFolds(f).TestX, maxReq, cfg);
                 for cIdx = reqIdx
                     lv = components(cIdx);
-                    oof(cIdx, teIdx, :) = foldPath(lv, :, :);
+                    oof(cIdx, foldStarts(f):foldStops(f), :) = foldPath(lv, :, :);
                 end
             end
             leafOOF{li} = oof;
@@ -401,7 +406,7 @@ function res = scoreLeafModels( ...
         end
         lv = components(cIdx);
         predCal = reshape(calPath(lv, :, :), nSamples, qTargets);
-        predCV = reshape(oofTensor(cIdx, evalIdx, :), numel(evalIdx), qTargets);
+        predCV = reshape(oofTensor(cIdx, :, :), numel(evalIdx), qTargets);
         if ~all(isfinite(predCal(:))) || ~all(isfinite(predCV(:)))
             errID(cIdx) = "patworks:modelSelection:InvalidScore";
             errMsg(cIdx) = "Nonfinite calibration or cross-validation predictions.";
@@ -411,8 +416,9 @@ function res = scoreLeafModels( ...
         errCal = predCal - y;
         errCV = predCV - yEval;
         if isempty(wAll)
-            rmsec(cIdx) = sqrt(mean(errCal(:).^2));
-            rmsecv(cIdx) = sqrt(mean(errCV(:).^2));
+            % Mean of the per-response RMSE, as patworks.metrics.rmse.
+            rmsec(cIdx) = mean(sqrt(mean(errCal.^2, 1)));
+            rmsecv(cIdx) = mean(sqrt(mean(errCV.^2, 1)));
             bVec = mean(errCV, 1);
             biasCV(cIdx) = mean(bVec);
             if size(errCV, 1) >= 2

@@ -109,7 +109,7 @@ classdef SparsePCA < patworks.Transformer
             elseif algorithm == "asls"
                 algorithm = "als";
             end
-            obj.NumComponents = options.NumComponents;
+            obj.NumComponents = double(options.NumComponents);
             obj.L1Bound = options.L1Bound;
             obj.Algorithm = algorithm;
             obj.Nonnegative = options.Nonnegative;
@@ -117,8 +117,8 @@ classdef SparsePCA < patworks.Transformer
             obj.Center = options.Center;
             obj.Scale = options.Scale;
             obj.InitialLoadings = options.InitialLoadings;
-            obj.Tolerance = options.Tolerance;
-            obj.MaxIterations = options.MaxIterations;
+            obj.Tolerance = double(options.Tolerance);
+            obj.MaxIterations = double(options.MaxIterations);
             obj.NJobs = options.NJobs;
         end
 

@@ -125,7 +125,11 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
             else
                 variances = var(estimator.XScores, 1, 1);
             end
-            values = sum(scores.^2 ./ variances, 2);
+            % Skip numerically null components (a count above the rank of
+            % the centred data): their variance is rounding noise.
+            scale = sqrt(variances);
+            informative = scale > 1e-12 * max([scale, 0]);
+            values = sum(scores(:, informative).^2 ./ variances(informative), 2);
         end
     end
 end

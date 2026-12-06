@@ -114,6 +114,11 @@ classdef BandNormalizer < patworks.Transformer
                 [obj.StartIndex, obj.EndIndex] = resolveBandBounds( ...
                     obj.Start, obj.End, nFeatures);
                 obj.Indices = obj.StartIndex:min(nFeatures, obj.EndIndex - 1);
+                if isempty(obj.Indices)
+                    error('patworks:preprocessing:InvalidBand', ...
+                        'The band (Start=%d) holds no variable of a %d-variable spectrum.', ...
+                        obj.StartIndex, nFeatures);
+                end
             end
         end
 

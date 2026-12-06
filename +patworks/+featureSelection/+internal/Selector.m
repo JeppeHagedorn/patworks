@@ -72,6 +72,15 @@ classdef (Abstract) Selector < patworks.Transformer
                     ~ischar(metadata.FeatureUnits) && ~isscalar(metadata.FeatureUnits)
                 metadata.FeatureUnits = selectValues(metadata.FeatureUnits, obj.SupportMask);
             end
+            % Spectra that later steps learn from (EPO, GLSW, transfer) keep
+            % the same variables as X.
+            for field = ["XSource", "XExternal"]
+                if isfield(metadata, field) && isnumeric(metadata.(field)) && ...
+                        ismatrix(metadata.(field)) && ...
+                        size(metadata.(field), 2) == numel(obj.SupportMask)
+                    metadata.(field) = metadata.(field)(:, obj.SupportMask);
+                end
+            end
         end
     end
 

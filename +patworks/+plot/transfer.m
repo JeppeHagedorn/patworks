@@ -50,10 +50,15 @@ function h = transfer(primary, secondary, transferred, options)
     end
     options.Visible = patworks.internal.onOff(options.Visible);
     a = patworks.plot.internal.asData(primary);
-    [b, pairing] = paired(a, patworks.plot.internal.asData(secondary), "SECONDARY");
+    [b, pairing, order] = paired(a, patworks.plot.internal.asData(secondary), "SECONDARY");
     hasAfter = ~isempty(transferred);
     if hasAfter
-        c = paired(a, patworks.plot.internal.asData(transferred), "TRANSFERRED");
+        [c, pairingAfter] = paired(a, patworks.plot.internal.asData(transferred), "TRANSFERRED");
+        if pairing == "SampleID" && pairingAfter == "row order"
+            % TRANSFERRED without matching IDs (a matrix) is SECONDARY
+            % mapped row by row: it follows the pairing of SECONDARY.
+            c = c.rows(order);
+        end
     end
     x = a.Axis;
     names = options.Names;
@@ -151,7 +156,8 @@ function h = transfer(primary, secondary, transferred, options)
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
 end
 
-function [b, pairing] = paired(a, b, name)
+function [b, pairing, order] = paired(a, b, name)
+    order = (1:b.NumSamples).';
     if b.NumVariables ~= a.NumVariables
         error('patworks:plot:TransferShape', '%s has %d variables; PRIMARY has %d.', ...
             name, b.NumVariables, a.NumVariables);

@@ -110,7 +110,10 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
         function labels = defaultLabels(obj)
             text = "Predicted vs Actual";
             if obj.Multivariate
-                shownTarget = obj.Response+double(obj.Response<0);
+                shownTarget = obj.Response;
+                if shownTarget < 0   % counted from the last response
+                    shownTarget = size(obj.YTrue,2)+shownTarget+1;
+                end
                 text = text+" (Target "+string(shownTarget)+")";
             end
             unitSuffix = "";

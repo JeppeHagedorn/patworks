@@ -105,6 +105,7 @@ classdef OSC < patworks.Transformer
     methods (Access = private)
         function [scores, weights, loadings, iterations, Xk] = iterativeDeflation(obj, X, Y, isWold)
             Xk = X;
+            total = sum(X.^2, 'all');
             yInverse = patworks.decomposition.internal.pseudoInverse(Y);
             nComponents = obj.NumComponents;
             scores = zeros(size(X, 1), nComponents);
@@ -129,7 +130,7 @@ classdef OSC < patworks.Transformer
                     else
                         orthScores = orthogonalizeCentered(current, Y, yInverse);
                     end
-                    weight = normalizedWeight(Xk, orthScores, label);
+                    weight = normalizedWeight(Xk, orthScores, label, total);
                     candidate = Xk * weight;
                     if isWold
                         candidate = candidate - Y * (yInverse * candidate);
@@ -153,7 +154,7 @@ classdef OSC < patworks.Transformer
                 if isWold
                     finalScores = current;
                     scoreSquare = finalScores.' * finalScores;
-                    requireNonzero(scoreSquare, 'Wold final orthogonal score');
+                    requireNonzero(scoreSquare, 'Wold final orthogonal score', total);
                     weight = Xk.' * finalScores / scoreSquare;
                     weightNorm = norm(weight);
                     requireNonzero(weightNorm, 'Wold final weight');
@@ -164,7 +165,7 @@ classdef OSC < patworks.Transformer
                     weight = weight / norm(weight);
                     finalScores = Xk * weight;
                     scoreSquare = finalScores.' * finalScores;
-                    requireNonzero(scoreSquare, 'Sjoblom final score');
+                    requireNonzero(scoreSquare, 'Sjoblom final score', total);
                 end
                 loading = Xk.' * finalScores / scoreSquare;
                 scores(:, component) = finalScores;
@@ -190,7 +191,7 @@ classdef OSC < patworks.Transformer
             weights = weights ./ weightNorms;
             scores = X * weights;
             scoreGram = scores.' * scores;
-            if any(abs(diag(scoreGram)) <= 1e-8)
+            if any(diag(scoreGram) <= 1e-12 * sum(X.^2, 'all'))
                 error('patworks:preprocessing:ZeroNorm', ...
                     'Fearn method encountered a zero-norm score vector.');
             end
@@ -233,17 +234,23 @@ function orthScores = orthogonalizeCentered(scores, Y, yInverse)
     orthScores = centered - Y * (yInverse * centered) + scoreMean;
 end
 
-function weight = normalizedWeight(Xk, orthScores, label)
+function weight = normalizedWeight(Xk, orthScores, label, total)
     scoreSquare = orthScores.' * orthScores;
-    requireNonzero(scoreSquare, sprintf('%s orthogonal score', label));
+    requireNonzero(scoreSquare, sprintf('%s orthogonal score', label), total);
     weight = Xk.' * orthScores / scoreSquare;
     weightNorm = norm(weight);
     requireNonzero(weightNorm, sprintf('%s weight', label));
     weight = weight / weightNorm;
 end
 
-function requireNonzero(value, label)
-    if abs(value) <= 1e-8
+function requireNonzero(value, label, total)
+    % Score sums of squares carry the squared units of X: they are compared
+    % with the total sum of squares TOTAL so the check does not depend on the
+    % units. Weight norms are scale-free and keep the absolute 1e-8.
+    if nargin < 3
+        total = 1e4;
+    end
+    if abs(value) <= 1e-12 * total
         error('patworks:preprocessing:ZeroNorm', ...
             '%s has zero or near-zero norm.', label);
     end

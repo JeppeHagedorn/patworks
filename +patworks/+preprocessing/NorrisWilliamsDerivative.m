@@ -9,7 +9,9 @@ classdef NorrisWilliamsDerivative < patworks.Transformer
     %   Options:
     %       Window      - moving-average width in variables, >= 3 (default 5)
     %       GapSize     - width of the difference kernel in variables (default 3)
-    %       Derivative  - 1 (default) or 2
+    %       Derivative  - 1 (default) or 2. The second derivative needs an
+    %                     odd GapSize of at least 3 (a symmetric difference
+    %                     x(i-g) - 2*x(i) + x(i+g)).
     %       PaddingMode - how the ends are extended: "nearest" (default),
     %                     "constant" (zeros), "reflect", "mirror" or "wrap"
     %
@@ -46,6 +48,12 @@ classdef NorrisWilliamsDerivative < patworks.Transformer
             obj.Window = double(options.Window);
             obj.GapSize = double(options.GapSize);
             obj.Derivative = double(options.Derivative);
+            if obj.Derivative == 2 && (obj.GapSize < 3 || mod(obj.GapSize, 2) == 0)
+                % x(i-g) - 2x(i) + x(i+g) needs a centre: with an even or
+                % shorter gap the kernel does not remove offset and slope.
+                error('patworks:preprocessing:InvalidGapSize', ...
+                    'Derivative=2 needs an odd GapSize of at least 3 (a symmetric second difference).');
+            end
             obj.PaddingMode = string(options.PaddingMode);
         end
     end

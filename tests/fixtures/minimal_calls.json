@@ -237,6 +237,16 @@
       "dummy": false
     },
     {
+      "name": "patworks.metrics.randomizationTest",
+      "args": [
+        "ctx.y",
+        "ctx.yhat",
+        "ctx.yhat + 0.1"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.metrics.pairedModelComparison",
       "args": [
         "ctx.cvA",

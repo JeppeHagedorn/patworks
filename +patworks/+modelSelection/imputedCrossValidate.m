@@ -72,9 +72,13 @@ function result = imputedCrossValidate(template, X, y, options)
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
     end
+    probe = template;
+    if isa(template, 'function_handle') && isempty(y) && isa(X, 'patworks.SpectralData')
+        probe = template();   % only to tell a classifier (labels) from a regressor
+    end
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
-        X, y, options.Metadata, options.SampleMetadata, template);
+        X, y, options.Metadata, options.SampleMetadata, probe);
     X = patworks.preprocessing.internal.missingMatrix(X);
     imputer = options.Imputer;
     if ~isa(imputer, 'patworks.preprocessing.FittedImputer') || ~isscalar(imputer)

@@ -117,8 +117,14 @@ classdef LOWESSSmoother < patworks.Transformer
                     end
                     robustness = max(1 - (residual / scale).^2, 0).^2;
                     weights = tricube .* robustness(windows);
+                    % A window whose points all have zero robustness weight
+                    % has no usable neighbour: keep the previous fit there
+                    % (the local line would otherwise evaluate to exactly 0).
+                    dead = sum(weights, 2) == 0;
                     coefficients = localLinearCoefficients(coordinates, windows, weights);
-                    fittedRow = sum(coefficients .* spectrum(windows), 2).';
+                    updated = sum(coefficients .* spectrum(windows), 2).';
+                    updated(dead) = fittedRow(dead);
+                    fittedRow = updated;
                 end
                 Y(row, :) = fittedRow;
             end
