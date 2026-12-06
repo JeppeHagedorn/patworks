@@ -142,8 +142,18 @@ function result = mccvOutlierMap(template, X, y, options)
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
 
     B = options.NumResamples;
-    execPlan = patworks.internal.parallelPlan(B, NJobs=options.NJobs, ...
-        WorkEstimate=double(N * P) * B * 4, TaskName="mccvOutlierMap");
+    % Plain PLS1 (or stateless row-wise steps before it): one batched,
+    % BLAS-threaded solve on the client instead of parallel per-split fits.
+    batched = patworks.regression.internal.fastPLS1Template(estimator, X, yMat);
+    if batched.Eligible
+        execPlan = patworks.internal.parallelPlan(B, NJobs=1, ...
+            WorkEstimate=double(N * P) * B * 4, TaskName="mccvOutlierMap");
+        execPlan.NJobsRequested = options.NJobs;
+        execPlan.Reason = "batched-pls1";
+    else
+        execPlan = patworks.internal.parallelPlan(B, NJobs=options.NJobs, ...
+            WorkEstimate=double(N * P) * B * 4, TaskName="mccvOutlierMap");
+    end
 
     cfg = struct( ...
         'HasGroups', hasGroups, ...
@@ -156,10 +166,14 @@ function result = mccvOutlierMap(template, X, y, options)
         'Metadata', options.Metadata, ...
         'Seed', options.Seed);
 
-    shared = patworks.internal.poolConstant( ...
-        struct('X', X, 'YMat', yMat, 'Cfg', cfg), execPlan);
-    outputs = patworks.internal.executeTasks( ...
-        @(b) runSplitTask(b, shared.Value.X, shared.Value.YMat, shared.Value.Cfg), execPlan);
+    if batched.Eligible
+        outputs = batchedSplitTasks(B, X, yMat, cfg, batched, options.Metadata);
+    else
+        shared = patworks.internal.poolConstant( ...
+            struct('X', X, 'YMat', yMat, 'Cfg', cfg), execPlan);
+        outputs = patworks.internal.executeTasks( ...
+            @(b) runSplitTask(b, shared.Value.X, shared.Value.YMat, shared.Value.Cfg), execPlan);
+    end
 
     errMatrix = NaN(N, B);
     for b = 1:B
@@ -219,9 +233,8 @@ function cutoff = madCutoff(values, z)
     cutoff = center + z * max(spread, eps(max(center, 1)));
 end
 
-function out = runSplitTask(b, X, y, cfg)
+function [trIdx, teIdx] = drawSplit(b, N, cfg)
     st = patworks.internal.mcStreams(cfg.Seed, b);
-    N = size(X, 1);
     perm = randperm(st, cfg.NumUnits);
     trUnits = perm(1:cfg.NumTrainUnits);
     if cfg.HasGroups
@@ -233,6 +246,59 @@ function out = runSplitTask(b, X, y, cfg)
         trIdx = sort(trUnits(:));
         teIdx = sort(perm(cfg.NumTrainUnits + 1:end).');
     end
+end
+
+function outputs = batchedSplitTasks(B, X, y, cfg, batched, metadata)
+    % The same splits as runSplitTask (substream b of the same seed), solved
+    % in one batched PLS1 run (resamplePLS1); splits that are rank-deficient
+    % or near a stability limit, or that the template cannot fit, run
+    % runSplitTask exactly as before.
+    N = size(X, 1);
+    Xp = X;
+    if ~isempty(batched.Prefix)
+        Xp = patworks.regression.internal.applyStatelessPrefix( ...
+            batched.Prefix, X, y, metadata);
+    end
+    width = size(Xp, 2);
+    A = batched.NumComponents;
+    Wt = zeros(N, B);
+    tests = cell(B, 1);
+    counts = zeros(1, B);
+    for b = 1:B
+        [trIdx, teIdx] = drawSplit(b, N, cfg);
+        Wt(trIdx, b) = 1;
+        tests{b} = teIdx;
+        if cfg.FastPLS
+            % plain PLS: fitIKPLS with the count the training rows allow
+            counts(b) = min([A, numel(trIdx) - 1, width]);
+        elseif A <= min(numel(trIdx), width)
+            counts(b) = A;   % a Pipeline fits PLS(NumComponents=A) as given
+        end
+    end
+    feasible = counts >= 1;
+    Amax = max([counts, 1]);
+    out = patworks.regression.internal.resamplePLS1(Xp, y, Amax, Wt(:, feasible), ...
+        struct('Scale', batched.Scale, 'Components', 1:Amax, ...
+        'Coefficients', false, 'PredictRows', true));
+    position = zeros(1, B);
+    position(feasible) = 1:nnz(feasible);
+    outputs = cell(B, 1);
+    for b = 1:B
+        r = position(b);
+        usable = r > 0 && ~out.Doubtful(r) && out.Stable(r) >= counts(b);
+        if ~usable
+            outputs{b} = runSplitTask(b, X, y, cfg);
+            continue
+        end
+        teIdx = tests{b};
+        errors = out.Pred(teIdx, r, counts(b)) - y(teIdx, :);
+        outputs{b} = struct('Success', all(isfinite(errors)), 'TestIdx', teIdx, 'Errors', errors);
+    end
+end
+
+function out = runSplitTask(b, X, y, cfg)
+    N = size(X, 1);
+    [trIdx, teIdx] = drawSplit(b, N, cfg);
     out = struct('Success', false, 'TestIdx', teIdx, 'Errors', []);
     try
         if cfg.FastPLS

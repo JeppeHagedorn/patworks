@@ -123,32 +123,42 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
                 obj.SampleRows = cell(obj.NumResamples, 1);
             end
 
-            for run = 1:obj.NumResamples
-                rows = patworks.featureSelection.internal.sampleUnitRows( ...
-                    stream, groups, unitCount, drawCount);
-                block = X(rows, :);
-                response = y(rows, :);
-                varying = any(block ~= block(1, :), 1);
-                varyingY = any(response ~= response(1, :), 1);
-                if min(numel(rows) - 1, nnz(varying)) < obj.NumComponents || ~any(varyingY)
-                    error('patworks:featureSelection:MonteCarloRank', ...
-                        'Draw %d cannot fit %d components to its varying training data.', ...
-                        run, obj.NumComponents);
-                end
-                supportingFit = fit(model, block(:, varying), response(:, varyingY));
-                if supportingFit.MaxStableComponents < obj.NumComponents
-                    error('patworks:featureSelection:MonteCarloRank', ...
-                        'Draw %d supplied %d stable components of %d requested.', ...
-                        run, supportingFit.MaxStableComponents, obj.NumComponents);
-                end
-                slopes = zeros(size(coefMean));
-                slopes(varyingY, varying) = supportingFit.Coef;
-                % Online Welford moment accumulation avoids O(B*Q*P) storage
-                delta = slopes - coefMean;
-                coefMean = coefMean + delta / run;
-                squaredDeviations = squaredDeviations + delta .* (slopes - coefMean);
+            fast = size(y, 2) == 1 && patworks.regression.internal.fastPLS1Template( ...
+                model, X, y).Eligible;
+            if fast
+                [coefMean, squaredDeviations, rowsUsed] = batchedResamples( ...
+                    obj, model, X, y, stream, groups, unitCount, drawCount);
                 if obj.ReturnSamples
-                    obj.SampleRows{run} = rows;
+                    obj.SampleRows = rowsUsed;
+                end
+            else
+                for run = 1:obj.NumResamples
+                    rows = patworks.featureSelection.internal.sampleUnitRows( ...
+                        stream, groups, unitCount, drawCount);
+                    block = X(rows, :);
+                    response = y(rows, :);
+                    varying = any(block ~= block(1, :), 1);
+                    varyingY = any(response ~= response(1, :), 1);
+                    if min(numel(rows) - 1, nnz(varying)) < obj.NumComponents || ~any(varyingY)
+                        error('patworks:featureSelection:MonteCarloRank', ...
+                            'Draw %d cannot fit %d components to its varying training data.', ...
+                            run, obj.NumComponents);
+                    end
+                    supportingFit = fit(model, block(:, varying), response(:, varyingY));
+                    if supportingFit.MaxStableComponents < obj.NumComponents
+                        error('patworks:featureSelection:MonteCarloRank', ...
+                            'Draw %d supplied %d stable components of %d requested.', ...
+                            run, supportingFit.MaxStableComponents, obj.NumComponents);
+                    end
+                    slopes = zeros(size(coefMean));
+                    slopes(varyingY, varying) = supportingFit.Coef;
+                    % Online Welford moment accumulation avoids O(B*Q*P) storage
+                    delta = slopes - coefMean;
+                    coefMean = coefMean + delta / run;
+                    squaredDeviations = squaredDeviations + delta .* (slopes - coefMean);
+                    if obj.ReturnSamples
+                        obj.SampleRows{run} = rows;
+                    end
                 end
             end
 
@@ -168,5 +178,70 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
             end
             obj = obj.setMask(mask);
         end
+    end
+end
+
+function [coefMean, squaredDeviations, rowsUsed] = batchedResamples( ...
+        obj, model, X, y, stream, groups, unitCount, drawCount)
+    % All draws first (the same stream calls in the same order as the
+    % per-draw loop), then one batched PLS1 solve (resamplePLS1); draws
+    % that are rank-deficient or near a stability limit are refitted with
+    % PLS exactly as before, and errors are raised for the first failing
+    % draw in draw order.
+    [n, p] = size(X);
+    R = obj.NumResamples;
+    A = obj.NumComponents;
+    rowsUsed = cell(R, 1);
+    varyingAll = true(p, R);
+    rejected = false(1, R);
+    Wt = zeros(n, R);
+    for run = 1:R
+        rows = patworks.featureSelection.internal.sampleUnitRows( ...
+            stream, groups, unitCount, drawCount);
+        rowsUsed{run} = rows;
+        block = X(rows, :);
+        varying = any(block ~= block(1, :), 1);
+        response = y(rows);
+        varyingAll(:, run) = varying.';
+        rejected(run) = min(numel(rows) - 1, nnz(varying)) < A || ...
+            ~any(response ~= response(1));
+        Wt(rows, run) = 1;
+    end
+    solved = find(~rejected);
+    spec = struct('Scale', obj.Scale, 'Components', A);
+    if ~all(varyingAll(:, solved), 'all')
+        spec.Mask = varyingAll(:, solved);
+    end
+    out = patworks.regression.internal.resamplePLS1(X, y, A, Wt(:, solved), spec);
+    usable = false(1, R);
+    usable(solved) = ~out.Doubtful & out.Stable >= A;
+    position = zeros(1, R);
+    position(solved) = 1:numel(solved);
+
+    coefMean = zeros(1, p);
+    squaredDeviations = zeros(1, p);
+    for run = 1:R
+        if rejected(run)
+            error('patworks:featureSelection:MonteCarloRank', ...
+                'Draw %d cannot fit %d components to its varying training data.', ...
+                run, A);
+        end
+        if usable(run)
+            slopes = out.Coef(:, position(run), 1).';
+        else
+            rows = rowsUsed{run};
+            varying = varyingAll(:, run).';
+            supportingFit = fit(model, X(rows, varying), y(rows));
+            if supportingFit.MaxStableComponents < A
+                error('patworks:featureSelection:MonteCarloRank', ...
+                    'Draw %d supplied %d stable components of %d requested.', ...
+                    run, supportingFit.MaxStableComponents, A);
+            end
+            slopes = zeros(1, p);
+            slopes(varying) = supportingFit.Coef;
+        end
+        delta = slopes - coefMean;
+        coefMean = coefMean + delta / run;
+        squaredDeviations = squaredDeviations + delta .* (slopes - coefMean);
     end
 end
