@@ -16,7 +16,7 @@ function [fig,ax,data]=plotImportance(result,options)
     %                     used only when every group is a single column, which
     %                     then gives a line over the spectrum ([] = bars)
     %       Title       - axes title ("" = describes the plotted quantity)
-    %       Axes        - existing axes to draw into ([] = new figure)
+    %       Parent      - existing axes to draw into ([] = new figure)
     %       Visible     - "on" (default) or "off" for a new figure
     %
     %   DATA (struct): Values, Variability, VariabilityKind, Mode ("global"
@@ -24,6 +24,7 @@ function [fig,ax,data]=plotImportance(result,options)
     %
     %   Notes:
     %       Error bars show spread, not confidence intervals.
+    %       Axes= is a deprecated alias of Parent= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -42,9 +43,11 @@ function [fig,ax,data]=plotImportance(result,options)
         options.SampleIndex=[]
         options.XAxis=[]
         options.Visible {patworks.internal.mustBeOnOff} = "on"
-        options.Axes=[]
+        options.Parent = []
+        options.Axes   % deprecated alias of Parent
         options.Title {mustBeTextScalar}=""
     end
+    options = patworks.internal.deprecatedOption(options, "Axes", "Parent", "patworks.explain.plotImportance", []);
     options.Visible = patworks.internal.onOff(options.Visible);
     if ~isfield(result,'Groups') || ~isfield(result,'Provenance')
         error('patworks:explain:PlotResult','Supply a native permutation or Shapley explanation.');
@@ -81,13 +84,13 @@ function [fig,ax,data]=plotImportance(result,options)
     S=patworks.plotting.Style;
     continuous=patworks.plotting.internal.colorMap('viridis');
     palette=patworks.plotting.internal.colorMap('tab10');
-    if isempty(options.Axes)
+    if isempty(options.Parent)
         [fig,ax]=patworks.plotting.setupFigure( ...
             FigSize=S.DefaultFigSize,Visible=options.Visible);
-    elseif ~isscalar(options.Axes) || ~isgraphics(options.Axes,'axes')
+    elseif ~isscalar(options.Parent) || ~isgraphics(options.Parent,'axes')
         error('patworks:explain:PlotAxes','Axes must identify existing MATLAB axes.');
     else
-        ax=options.Axes; fig=ancestor(ax,'figure');
+        ax=options.Parent; fig=ancestor(ax,'figure');
         patworks.plotting.internal.styleAxes(ax);
     end
     colormap(ax,continuous); colororder(ax,palette);

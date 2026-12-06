@@ -27,10 +27,13 @@ function h=plotBootstrapCI(results,what,components,options)
     %       XAxis     - axis values (default R.XAxis or 1..n)
     %       Color, LineWidth (1.5), MaxPlots (6) - appearance
     %       Visible   - "on" (default) or "off"
-    %       Figure    - existing figure to draw into
+    %       Parent    - existing figure to draw into
     %
     %   Result:
     %       H - struct with Figure, Axes, Lines, Intervals and marker handles
+    %
+    %   Notes:
+    %       Figure= is a deprecated alias of Parent= (warns once per session).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -45,7 +48,8 @@ function h=plotBootstrapCI(results,what,components,options)
         options.Style {mustBeTextScalar,mustBeMember(options.Style,["band","errorbar"])}="band"
         options.BandType {mustBeTextScalar,mustBeMember(options.BandType,["pointwise","simultaneous"])}="pointwise"
         options.Visible {patworks.internal.mustBeOnOff} = "on"
-        options.Figure=[]
+        options.Parent = []
+        options.Figure   % deprecated alias of Parent
         options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite}=[]
         options.ShowZero (1,1) {mustBeA(options.ShowZero,'logical')}=true
         options.Threshold {mustBeNumeric,mustBeReal,mustBeFinite}=[]
@@ -54,6 +58,7 @@ function h=plotBootstrapCI(results,what,components,options)
         options.LineWidth (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=1.5
         options.MaxPlots (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=6
     end
+    options = patworks.internal.deprecatedOption(options, "Figure", "Parent", "patworks.plotting.plotBootstrapCI", []);
     options.Visible = patworks.internal.onOff(options.Visible);
     names=["VIP","Loadings","Scores","RegressionCoefficients","Weights"];
     available=names(arrayfun(@(name)isfield(results,name),names));
@@ -105,13 +110,13 @@ function h=plotBootstrapCI(results,what,components,options)
     if ~isempty(threshold) && ~isscalar(threshold)
         error('patworks:bootstrap:PlotThreshold','Threshold must be scalar.');
     end
-    if isempty(options.Figure)
+    if isempty(options.Parent)
         fig=figure('Visible',char(options.Visible),'DefaultAxesColorOrder',palette, ...
             'Colormap',patworks.plotting.internal.colorMap('viridis'),'Color','white', ...
             'Units','pixels','Position',[100 100 1100 max(400,240*numel(components))]);
         patworks.plotting.internal.lightFigure(fig);
     else
-        fig=options.Figure;
+        fig=options.Parent;
         if ~isscalar(fig) || ~isgraphics(fig,'figure')
             error('patworks:bootstrap:PlotFigure','Figure must be a live native figure handle.');
         end

@@ -27,7 +27,7 @@ classdef CVSplitPlotTest < matlab.unittest.TestCase
         end
 
         function repeatedHoldoutsRetainFullCoverageWhenSubsetIsShown(testCase)
-            s = patworks.modelSelection.makeSplits(20,Method="holdout",Repeats=5,Seed=19);
+            s = patworks.modelSelection.makeSplits(20,Method="holdout",NumRepeats=5,Seed=19);
             counts = accumarray(vertcat(s.TestIndices),1,[20 1]);
             [fig,v] = patworks.plotting.plotCVSplits(s,20,SplitIndices=[5 2],Visible="off");
             testCase.addTeardown(@close,fig);
@@ -40,7 +40,7 @@ classdef CVSplitPlotTest < matlab.unittest.TestCase
         function savedGroupedRepeatsShowFoldIdentities(testCase)
             groups = repelem((1:6)',2);
             plans = patworks.modelSelection.makeSplits(12,Method="random",NumFolds=3, ...
-                Repeats=2,Groups=groups,Seed=24);
+                NumRepeats=2,Groups=groups,Seed=24);
             saved = struct('Splits',plans,'Groups',groups,'TestCounts',2*ones(12,1));
             [fig,v] = patworks.plotting.plotCVSplits(saved,SplitIndices=[3 4],Visible="off");
             testCase.addTeardown(@close,fig);

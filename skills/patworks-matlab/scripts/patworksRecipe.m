@@ -290,7 +290,7 @@ function result=triageRecipe(result)
     Xte=result.Inputs.X(result.TestRows,:); yte=result.Inputs.y(result.TestRows,:);
     result.InnerRelations=patworks.inspector.plsInnerRelations( ...
         result.Pipeline,Xtr,ytr,YScoreMode="direct-scores");
-    result.MCCV=patworks.outliers.mccvOutlierMap(2,Xtr,ytr,NumIterations=80,Seed=770,NJobs=1);
+    result.MCCV=patworks.outliers.mccvOutlierMap(2,Xtr,ytr,NumResamples=80,Seed=770,NJobs=1);
     [result.WorkflowSummary,result.WorkflowJSON]=patworks.inspector.summarizeWorkflow( ...
         result.Pipeline,Xtr,ytr,XTest=Xte,YTest=yte,Metadata=result.Inputs.Metadata);
     result.Reason="Combines Direct-Scores orthonormal inner relations, MCCV Mean-SD outlier screening, and one-call JSON-ready workflow auditing.";

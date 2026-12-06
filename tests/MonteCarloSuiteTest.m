@@ -121,7 +121,7 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
             % Corrupt reference lab value on Sample 2 without corrupting X(2,:)
             y(2) = y(2) + 6.0;
 
-            mccv = patworks.outliers.mccvOutlierMap(3, X, y, NumIterations=120, Seed=55, NJobs=1);
+            mccv = patworks.outliers.mccvOutlierMap(3, X, y, NumResamples=120, Seed=55, NJobs=1);
             testCase.verifyTrue(ismember(2, mccv.FlaggedIndices));
             testCase.verifyTrue(ismember(mccv.Category(2), ["y-error-suspect","joint-outlier"]));
 

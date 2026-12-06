@@ -14,14 +14,14 @@ replicates of one specimen (or scans of one batch) stay in the same fold.
 | --- | --- | --- |
 | Venetian blinds | Rows are in an arbitrary or sorted-by-response order; every fold should span the range | `makeSplits(n, Method="venetian", NumFolds=5)` |
 | Contiguous blocks | Neighbouring rows are related (acquisition order) and you want whole blocks held out | `makeSplits(n, Method="contiguous", NumFolds=5)` |
-| Random K-fold, repeated | Rows are exchangeable; you want to see the spread over partitions | `makeSplits(n, Method="random", NumFolds=5, Repeats=10, Seed=1)` |
+| Random K-fold, repeated | Rows are exchangeable; you want to see the spread over partitions | `makeSplits(n, Method="random", NumFolds=5, NumRepeats=10, Seed=1)` |
 | Leave-one-out | Very few samples (or few specimens with `Groups`) | `makeSplits(n, Method="loo")` |
 | Grouped | Replicate scans, specimens, batches or runs must stay together | `makeSplits(n, Method="group", Groups=g, NumFolds=5)` |
 | Stratified | Every fold should contain every class | `makeSplits(n, Method="stratified", Labels=c, NumFolds=5)` |
 | Predefined | The study already defines the folds | `makeSplits(n, Method="predefined", FoldIDs=f)` |
 | Forward in time | The model must predict future rows from past rows | `makeSplits(n, Method="time", NumFolds=3, InitialTrainSize=40, TestSize=10, Gap=2)` |
 | Forward in batches | The model must predict future batches | `makeSplits(n, Method="group-time", Groups=b, NumFolds=3, InitialTrainSize=5, TestSize=2, Gap=1)` |
-| Repeated holdout | Monte Carlo CV with a fixed test fraction | `makeSplits(n, Method="holdout", TestFraction=0.2, Repeats=20)` |
+| Repeated holdout | Monte Carlo CV with a fixed test fraction | `makeSplits(n, Method="holdout", TestFraction=0.2, NumRepeats=20)` |
 | Nested CV | You need an error estimate for a procedure that also tunes itself | `nestedValidate(searchFcn, X, y, Splits=s)` |
 | Representative test set | You must split one collection into calibration and test | `selectSamples(X, k, Method="kennard-stone")` |
 
@@ -159,7 +159,7 @@ search = @(Xt, yt, inner, ctx) patworks.modelSelection.plsPathSearch( ...
     @(~) patworks.preprocessing.SNV(), struct('Name', "SNV"), 1:8, Xt, yt, ...
     Splits=inner, Metadata=ctx.Metadata, SampleMetadata=ctx.SampleMetadata, ...
     SampleWeights=ctx.SampleWeights, NJobs=1);
-outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Repeats=3, Seed=42);
+outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, NumRepeats=3, Seed=42);
 nested = patworks.modelSelection.nestedValidate(search, cal, ...
     Splits=outer, NumInnerFolds=4, Seed=2300);
 nested.Score                                         % pooled outer RMSE of the procedure
@@ -255,7 +255,7 @@ order of first appearance).
 - `loo` tests one row (or one group) per split; explicit LOO plans store a
   training index vector per split, so memory grows with n².
 - `random`, `kfold`, `stratified`, `group` and `holdout` use a local random
-  stream (`Seed`, default 2300); the global RNG is untouched. `Repeats`
+  stream (`Seed`, default 2300); the global RNG is untouched. `NumRepeats`
   applies to randomized designs only.
 - In ordered designs a group's first row decides its position, so
   interleaved replicates can look non-contiguous on the sample axis.

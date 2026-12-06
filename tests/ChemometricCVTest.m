@@ -78,12 +78,12 @@ classdef ChemometricCVTest < matlab.unittest.TestCase
         function impossibleBlindWidthAndIdenticalRepeatsRaise(tc)
             tc.verifyError(@() patworks.modelSelection.makeSplits(6,Method="venetian", ...
                 NumFolds=3,BlockSize=4),'patworks:modelSelection:InvalidSplitSettings');
-            tc.verifyError(@() patworks.modelSelection.makeSplits(6,Method="loo",Repeats=2), ...
+            tc.verifyError(@() patworks.modelSelection.makeSplits(6,Method="loo",NumRepeats=2), ...
                 'patworks:modelSelection:InvalidSplitSettings');
         end
 
         function repeatedPlansCarryRepeatAndFoldIdentities(tc)
-            s=patworks.modelSelection.makeSplits(8,Method="random",NumFolds=2,Repeats=3);
+            s=patworks.modelSelection.makeSplits(8,Method="random",NumFolds=2,NumRepeats=3);
             tc.verifyEqual([s.Repeat],[1 1 2 2 3 3]);
             tc.verifyEqual([s.Fold],[1 2 1 2 1 2]);
         end

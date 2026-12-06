@@ -54,7 +54,7 @@ surfaceView = patworks.plot.designSpace(plan, model, ResponseName="Simulated res
     Title="Fitted quadratic surface");
 [temperatureGrid, pHGrid] = meshgrid(linspace(30, 70, 25), linspace(5, 7, 25));
 queryRuns = table(temperatureGrid(:), pHGrid(:), 'VariableNames', ["Temperature", "pH"]);
-[queryPrediction, lowerMean, upperMean] = model.predict(queryRuns, Interval="mean", Alpha=0.05);
+[queryPrediction, lowerMean, upperMean] = model.predict(queryRuns, Interval="mean", Confidence=0.95);
 intervalWidth = upperMean - lowerMean;
 fprintf("95 %% mean-interval width: %.3f at the narrowest point, %.3f at the widest\n", ...
     min(intervalWidth), max(intervalWidth));
@@ -78,7 +78,7 @@ fprintf("True optimum (known only because simulated): %.1f degC, pH %.2f\n", ...
 doptimalStatus = "skipped (needs Statistics and Machine Learning Toolbox)";
 if exist("candexch", "file") == 2 && license("test", "Statistics_Toolbox")
     doptimal = patworks.doe.design(schema, Family="d-optimal", Candidates=candidates, ...
-        NumRuns=12, Model="quadratic", NumTries=3, MaxCandidates=500, Seed=7252);
+        NumRuns=12, Model="quadratic", NumStarts=3, MaxCandidates=500, Seed=7252);
     doptimalStatus = "passed";
     fprintf("D-optimal plan: %d runs at %d distinct settings\n", height(doptimal.PhysicalRuns), ...
         size(unique(doptimal.PhysicalRuns{:, :}, "rows"), 1));
