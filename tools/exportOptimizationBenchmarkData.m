@@ -30,7 +30,7 @@ function exportOptimizationBenchmarkData
         generic = patworks.modelSelection.gridSearch(@buildModel,expanded,X,y, ...
             Splits=splits,Scoring='rmse');
         pathSearch = patworks.modelSelection.plsPathSearch(@buildPrefix,settings, ...
-            components,X,y,Splits=splits,Scoring='rmse');
+            components,X,y,Splits=splits,Scoring='rmse',ModelOptions=struct('Scale',true));
         assert(max(abs(generic.Results.MeanScore-pathSearch.Results.MeanScore))<1e-10);
         candidateOOF = zeros(n,16); foldScores = zeros(16,numel(splits));
         fullPaths = cell(1,2);
