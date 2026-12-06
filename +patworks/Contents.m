@@ -26,9 +26,9 @@
 %   patworks.featureSelection       - VIPSelector, SRSelector, SPASelector, CARSSelector, CovSelSelector, RecursivePLSSelector, MCUVESelector, and FoldPLSSelector
 %
 % Model Selection, Metrics & Method Validation
-%   patworks.modelSelection         - Combinatorial screenPLS/stepGrid/intervalSteps, grouped/forward crossValidate, nestedValidate, plsPathSearch, intervalPLSSearch, bootstrapPCA/PLS, permutationTest, and active sample acquisition
-%   patworks.metrics                - rmse, r2, sep, syx, slope, regressionStatistics, pairedModelComparison, detectionPerformance, limitOfDetection, and spectralDistance
-%   patworks.validation             - Analytical method performance assessment, propagateSpectralUncertainty, UI app, and HTML/JSON/CSV evidence reports (writeModelReport, writePairedModelReport, writeValidationReport)
+%   patworks.modelSelection         - Make CV folds, cross-validate a model, choose preprocessing and LVs (plsPathSearch, screenPLS, gridSearch, interval searches), validate a search (nestedValidate), bootstrap and permutation tests, pick samples to assay
+%   patworks.metrics                - Prediction errors (rmse, sep, syx, slope, r2, ...), class scores, error tables (regressionStatistics), paired model comparison, detection performance and limits, spectral distances
+%   patworks.validation             - Assess an analytical method's accuracy, precision and range (plot, app, report), simulate instrument errors in predictions, export model, validation and comparison reports
 %
 % Diagnostics, Monitoring, DoE, I/O & Datasets
 %   patworks.outliers               - HotellingT2, QResiduals, Leverage, StudentizedResiduals, CooksDistance, DModX, and mccvOutlierMap
