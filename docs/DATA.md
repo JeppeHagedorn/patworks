@@ -20,6 +20,7 @@ to predict**, and keep replicate scans of one specimen together.
 | Read text or any supported file | CSV/TSV/TXT tables, or one file of any supported format | `patworks.io.importSpectra(file)` |
 | Read MRSpectra Raman binaries | `.mrspectra` files with JSON sidecars | `patworks.io.readMRSpectra(files)` |
 | Pick rows | Calibration set, a batch, an instrument, a mask | `d.role("calibration")`, `d.where("Batch", 2)`, `d.rows(mask)`, `d(mask)` |
+| Pick rows | Calibration set, a batch, an instrument, a mask | `d.role("calibration")`, `d.where("Batch", 2)`, `d.rows(mask)` |
 | Pick a spectral range | Drop a noisy or uninformative region | `d.window(1100, 1700)` |
 | Combine two datasets | Two files, runs or sessions on the same axis | `[d1; d2]` |
 | Put spectra on one axis | Different instruments or resolutions | `d2.resample(d1)`, `d.resample(1100:2:1700)` |
@@ -279,7 +280,7 @@ size and SHA-256) and `Format`.
 For text files, `importSpectra("spectra.csv")` reads every numeric column and
 keeps the column names in `Metadata.FeatureNames`; pass the physical axis with
 `Metadata=struct('XAxis', wl, 'XAxisUnits', "nm")`. `importSpectra` also
-dispatches `.spc`, `.0`/`.opus` and `.mrspectra` files to the native readers
+dispatches `.spc` and `.0`/`.opus` files to the native readers
 (`Method="spc"` etc. for unusual extensions) and by default drops variables
 that are not finite (`MissingVariables="exclude"`; `"error"` or `"keep"`).
 
@@ -426,6 +427,6 @@ its software.
 - [Getting started](GETTING_STARTED.md), [Preprocessing](PREPROCESSING.md),
   [Plotting](PLOTTING.md).
 - Learn lesson `exploreDatasets` ([examples/learn](../examples/learn/README.md)).
-- Demos: `demoSpectralReaders` (generated MRSpectra, SPC and OPUS files),
+- Demos: `demoSpectralReaders` (generated SPC and OPUS files),
   `demoHandoffExpansion` (feature schemas, import provenance),
   `demoResamplingMetadata` ([examples](../examples/README.md)).

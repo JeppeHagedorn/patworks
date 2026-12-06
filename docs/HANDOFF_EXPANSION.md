@@ -83,7 +83,7 @@ spc = patworks.io.importSpectra("spectrum.spc");
 ```
 
 Numeric CSV/TSV/text tables retain their variable names and reject nonnumeric
-columns. Native MRSpectra, SPC and OPUS readers preserve their documented axes,
+columns. Native SPC and OPUS readers preserve their documented axes,
 sample identities and source positions. `MissingVariables` controls nonfinite
 binary-variable handling. Explicit metadata can overlay known physical
 coordinates/units; the importer does not infer physical meaning from a header.

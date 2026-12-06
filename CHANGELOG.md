@@ -58,6 +58,7 @@ All notable changes to **PATworks** are documented in this file.
 - `MLPCA` now runs on a clean-room native implementation of the independent-error case written from the published papers (Wentzell et al. 1997; Andrews & Wentzell 1997): new internal kernels `fitWeightedPCA`, `solveWeightedRows`, `projectWeightedRows`, `groupUncertaintyPatterns`, `checkUncertainMatrix`, `weightedSumOfSquares` and `planWeightedSolves` replace `mlpcaALS`/`mlpcaInput`/`mlpcaProject`/`mlpcaWeights`. Public properties, options and documented error IDs are unchanged (invalid data matrices raise `patworks:multiway:MLPCAData`); heterogeneous fits can differ from earlier releases at convergence level, `TerminationReason` values are `"uniform-uncertainty-SVD"`, `"relative-objective"`, `"zero-residual"`, `"maximum-iterations"` and `"nonmonotone-update"`, and `NJobs="auto"` stays serial for small fits.
 
 ### Removed
+- `io.readMRSpectra` and MRSpectra support in `importSpectra`.
 - The `wineregion` study (redistribution terms unverified) with `demoWineRegionTuning`, the `wineClassification` and `wineExplainability` Learn sheets and their helper; the curriculum now has 18 sheets.
 - Credits: `glucose` is the repository owner's own data.
 - An example built on internal data, the PLS_Toolbox catalogue auditor (`tools/auditPLSToolbox.py`), the unused `multiway.internal.vendorScope`, and references to internal tools; vendor timing comparisons removed from `docs/PERFORMANCE.md`.

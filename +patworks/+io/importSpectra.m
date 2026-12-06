@@ -1,10 +1,9 @@
 function result=importSpectra(file,options)
-    %importSpectra - Read spectra from a text, SPC, OPUS or MRSpectra file
+    %importSpectra - Read spectra from a text, SPC or OPUS file
     %   R = patworks.io.importSpectra(FILE) reads one file and returns its
     %   spectra with their identities and provenance. CSV, TSV and TXT tables
     %   are read as numeric columns (column names kept as FeatureNames);
-    %   .spc, .0/.1/... /.opus and .mrspectra files go to readSPC, readOPUS
-    %   and readMRSpectra. Use it when you have one file of any supported
+    %   .spc and .0/.1/... /.opus files go to readSPC and readOPUS. Use it when you have one file of any supported
     %   format; call the readers directly for several binary files at once.
     %   Wrap the result in patworks.SpectralData for models and plots.
     %
@@ -15,7 +14,7 @@ function result=importSpectra(file,options)
     %       Metadata         - struct added to R.Metadata after reading, e.g.
     %                          struct('XAxis', wl, 'XAxisUnits', "nm")
     %       Method           - "auto" (default; by extension), or "spc",
-    %                          "opus", "mrspectra" for unusual extensions
+    %                          "opus" for unusual extensions
     %       MissingVariables - binary files: "exclude" (default; drop
     %                          variables with non-finite values), "error" or
     %                          "keep"
@@ -41,7 +40,7 @@ function result=importSpectra(file,options)
     %       d = patworks.SpectralData(r.X, Axis=r.Metadata.XAxis, AxisUnits="nm")
     %       delete(file);
     %
-    %   See also readSPC, readOPUS, readMRSpectra, FeatureSchema, patworks.SpectralData
+    %   See also readSPC, readOPUS, FeatureSchema, patworks.SpectralData
     arguments
         file {mustBeTextScalar}
         options.Engine {mustBeTextScalar,mustBeMember(options.Engine, ...
@@ -68,29 +67,24 @@ function result=importSpectra(file,options)
     if engine=="native"
         [~,~,extension]=fileparts(file);
         format="";
-        if ismember(lower(string(extension)),[".mrspectra",".json"]),format="mrspectra";
-        elseif strcmpi(extension,'.spc'),format="spc";
+        if strcmpi(extension,'.spc'),format="spc";
         elseif strcmpi(extension,'.opus') || ~isempty(regexp(extension,'^\.\d+$','once')),format="opus";end
-        if ismember(lower(method),["mrspectra","spc","opus"]),format=lower(method);end
+        if ismember(lower(method),["spc","opus"]),format=lower(method);end
         if format~=""
             switch format
-                case "mrspectra"
-                    result=patworks.io.readMRSpectra(file,MissingVariables=options.MissingVariables,MaxBytes=options.MaxBytes);
                 case "spc"
                     result=patworks.io.readSPC(file,MaxBytes=options.MaxBytes,SortByTime=options.SortByTime);
                 case "opus"
                     result=patworks.io.readOPUS(file,Block=options.Block,SingleChannel=options.SingleChannel,MaxBytes=options.MaxBytes);
             end
-            if format~="mrspectra"
-                bad=any(~isfinite(result.X),1);result.MissingVariables=string(options.MissingVariables);
-                if any(bad) && options.MissingVariables=="error",error('patworks:io:NonfiniteVariables','Input contains nonfinite spectral variables.');end
-                if options.MissingVariables=="exclude"
-                    result.X=result.X(:,~bad);result.Columns=result.Columns(~bad);
-                    result.Metadata.XAxis=result.Metadata.XAxis(~bad);
-                    if isempty(result.Columns),error('patworks:io:NoVariables','No finite spectral variables remain.');end
-                end
-                result.ExcludedVariables=find(bad);
+            bad=any(~isfinite(result.X),1);result.MissingVariables=string(options.MissingVariables);
+            if any(bad) && options.MissingVariables=="error",error('patworks:io:NonfiniteVariables','Input contains nonfinite spectral variables.');end
+            if options.MissingVariables=="exclude"
+                result.X=result.X(:,~bad);result.Columns=result.Columns(~bad);
+                result.Metadata.XAxis=result.Metadata.XAxis(~bad);
+                if isempty(result.Columns),error('patworks:io:NoVariables','No finite spectral variables remain.');end
             end
+            result.ExcludedVariables=find(bad);
             fields=fieldnames(options.Metadata);
             for index=1:numel(fields),result.Metadata.(fields{index})=options.Metadata.(fields{index});end
             if isfield(result.Metadata,'FeatureNames') && numel(result.Metadata.FeatureNames)~=size(result.X,2) || ...
@@ -101,7 +95,7 @@ function result=importSpectra(file,options)
         end
         if ~ismember(lower(string(extension)),[".csv",".tsv",".txt"])
             error('patworks:integration:UnsupportedImportFormat', ...
-                'Native import supports numeric text, MRSpectra, SPC and OPUS. Select an explicit Method for unconventional extensions.');
+                'Native import supports numeric text, SPC and OPUS. Select an explicit Method for unconventional extensions.');
         end
         imported=readtable(file,TextType="string",VariableNamingRule="preserve");
         numeric=varfun(@isnumeric,imported,OutputFormat="uniform");

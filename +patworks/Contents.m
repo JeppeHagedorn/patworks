@@ -39,6 +39,6 @@
 %   patworks.monitoring             - Watch a running model: EWMA/CUSUM residual charts, batch-shift checks (BatchMonitor), two-sample MMD test, replay and trace reference-scan runs
 %   patworks.plotting               - Lower-level plot classes used by the inspectors (use patworks.plot for figures); linked interactive views (InfluenceExplorer, LatentDiagnosticsPlot, OutlierTriagePlot, SelectionLink); designSpaceMC, MCCV and target-detection maps
 %   patworks.doe                    - Plan experiments (design, FactorSchema, run sheets), fit response surfaces, rank candidates by desirability, map the design space (designSpaceMC), ASCA
-%   patworks.io                     - Read spectra from text, SPC, OPUS and MRSpectra files (importSpectra, readSPC, readOPUS, readMRSpectra); check axis and units at prediction (FeatureSchema)
+%   patworks.io                     - Read spectra from text, SPC and OPUS files (importSpectra, readSPC, readOPUS); check axis and units at prediction (FeatureSchema)
 %   patworks.datasets               - Load a bundled study as SpectralData (load) or plain arrays (loadStudy): beer, corn, tablets, barley, straw, glucose, dorrit, iris; coffee, fermentation and local granule loaders
 %   patworks.utils                  - List what has a chemotools counterpart (allEstimators, allFunctions, allDisplays)
