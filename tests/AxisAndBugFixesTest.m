@@ -162,5 +162,37 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             end
             testCase.verifySubstring(message, "12 of 12 local PDS windows");
         end
+        % ------------------------------------------------------ augmentation
+        function indexShiftPadsOnlyTheVacatedEnd(testCase)
+            row = patworks.augmentation.internal.indexShiftRow([0 1 0 2 0], 2, "constant", 7);
+            testCase.verifyEqual(row, [7 7 0 1 0]);
+            row = patworks.augmentation.internal.indexShiftRow([0 1 0 2 0], -1, "constant", 7);
+            testCase.verifyEqual(row, [1 0 2 0 7]);
+            for mode = ["linear", "zeros", "constant", "extend", "mirror", "wrap"]
+                testCase.verifyEqual(patworks.augmentation.internal.indexShiftRow( ...
+                    [3 1 4 1 5], 0, mode, 9), [3 1 4 1 5]);
+            end
+        end
+
+        function fractionalShiftMovesLikeIndexShift(testCase)
+            spectrum = [1 3 2 5 4 6 2 1 3];
+            fractional = patworks.augmentation.internal.fractionalShiftRow(spectrum, 1, "zeros", 0);
+            whole = patworks.augmentation.internal.indexShiftRow(spectrum, 1, "zeros", 0);
+            testCase.verifyEqual(fractional, whole, AbsTol=1e-12);
+            fractional = patworks.augmentation.internal.fractionalShiftRow(spectrum, -2, "extend", 0);
+            whole = patworks.augmentation.internal.indexShiftRow(spectrum, -2, "extend", 0);
+            testCase.verifyEqual(fractional, whole, AbsTol=1e-12);
+            testCase.verifyEqual(patworks.augmentation.internal.fractionalShiftRow( ...
+                spectrum, 0, "linear", 0), spectrum, AbsTol=1e-12);
+        end
+
+        function exponentialNoiseIsZeroMean(testCase)
+            X = zeros(200, 500);
+            noisy = fitTransform(patworks.augmentation.AddNoise(Distribution="exponential", ...
+                Scale=0.3, RandomState=8), X);
+            testCase.verifyEqual(mean(noisy, 'all'), 0, AbsTol=5*0.3/sqrt(numel(X)));
+            testCase.verifyEqual(std(noisy, 0, 'all'), 0.3, RelTol=0.02);
+            testCase.verifyGreaterThanOrEqual(min(noisy, [], 'all'), -0.3);
+        end
     end
 end

@@ -8,17 +8,20 @@ classdef AddNoise < patworks.augmentation.Augmenter
     %
     %   Options:
     %       Scale        - noise size (default 0: nothing is added): SD for
-    %                      "gaussian", mean for "exponential", multiplier of the
-    %                      counts for "poisson"; in spectrum units
+    %                      "gaussian", SD (and mean of the underlying
+    %                      exponential draw) for "exponential", multiplier of
+    %                      the counts for "poisson"; in spectrum units
     %       Distribution - "gaussian" (default), "poisson" (counts drawn with each
     %                      value as rate, times Scale; needs nonnegative spectra)
-    %                      or "exponential"
+    %                      or "exponential" (skewed, zero-mean: an exponential
+    %                      draw minus its mean Scale)
     %       RandomState  - integer seed for a reproducible stream (default []: the
     %                      shared stream, see seedGlobalRandomState)
     %
     %   Notes:
-    %       Exponential noise is positive (mean Scale), so it also raises the
-    %       baseline. Each transform draws new noise, also with Scale=0 (the
+    %       Exponential noise is centred (draw - Scale), so like Gaussian noise
+    %       it does not raise the baseline; up to 0.18 it was the raw positive
+    %       draw (mean Scale). Each transform draws new noise, also with Scale=0 (the
     %       stream still advances). See Augmenter for use in pipelines.
     %
     %   Example:
@@ -55,7 +58,8 @@ classdef AddNoise < patworks.augmentation.Augmenter
                 case "poisson"
                     noise = obj.Stream.poisson(X)*obj.Scale;
                 case "exponential"
-                    noise = obj.Stream.exponential(obj.Scale,size(X));
+                    % Centred: zero mean, SD Scale, long positive tail.
+                    noise = obj.Stream.exponential(obj.Scale,size(X)) - obj.Scale;
             end
             Y = X+noise;
         end

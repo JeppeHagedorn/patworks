@@ -17,8 +17,9 @@ classdef GaussianBroadening < patworks.augmentation.Augmenter
     %                     shared stream, see seedGlobalRandomState)
     %
     %   Notes:
-    %       Sigma=0 does not mean "no change": a zero width raises
-    %       patworks:augmentation:ZeroGaussianWidth.
+    %       A zero width (Sigma=0, or a drawn width of exactly 0) leaves the
+    %       spectrum unchanged: the limit of a Gaussian of vanishing width.
+    %       Up to 0.18 it raised patworks:augmentation:ZeroGaussianWidth.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -58,8 +59,9 @@ classdef GaussianBroadening < patworks.augmentation.Augmenter
             for row = 1:size(X,1)
                 sigma = obj.Stream.uniform(0,obj.Sigma);
                 if sigma == 0
-                    error('patworks:augmentation:ZeroGaussianWidth', ...
-                        'The upstream one-dimensional Gaussian filter is undefined at zero width.');
+                    % A Gaussian of zero width is the identity (its limit).
+                    Y(row,:) = X(row,:);
+                    continue
                 end
                 radius = floor(obj.Truncate*sigma+0.5);
                 positions = -radius:radius;

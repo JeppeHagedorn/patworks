@@ -11,11 +11,11 @@ classdef AugmentationTest < matlab.unittest.TestCase
             'indexShift',{{@patworks.augmentation.IndexShift,{'Shift',2}}}, ...
             'fractionalShift',{{@patworks.augmentation.FractionalShift,{'Shift',1.5}}}, ...
             'broadening',{{@patworks.augmentation.GaussianBroadening,{'Sigma',2}}})
-        fractionalBoundary = struct('linear',struct('mode',"linear",'last',10), ...
-            'zeros',struct('mode',"zeros",'last',0), ...
-            'constant',struct('mode',"constant",'last',30), ...
-            'extend',struct('mode',"extend",'last',9), ...
-            'mirror',struct('mode',"mirror",'last',8));
+        fractionalBoundary = struct('linear',struct('mode',"linear"), ...
+            'zeros',struct('mode',"zeros"), ...
+            'constant',struct('mode',"constant"), ...
+            'extend',struct('mode',"extend"), ...
+            'mirror',struct('mode',"mirror"));
     end
 
     methods (Test)
@@ -112,36 +112,36 @@ classdef AugmentationTest < matlab.unittest.TestCase
             testCase.verifyEqual(first.getRandomState(),second.getRandomState());
         end
 
-        function zeroFractionalShiftPreservesSourceEndpointRule(testCase,fractionalBoundary)
+        function zeroFractionalShiftIsIdentity(testCase,fractionalBoundary)
+            % A zero shift pads nothing, whatever the padding mode.
             template = patworks.augmentation.FractionalShift( ...
                 PaddingMode=fractionalBoundary.mode,PadValue=30,RandomState=1);
             actual = fitTransform(template,1:9);
-            testCase.verifyEqual(actual,[1:8,fractionalBoundary.last],AbsTol=1e-12);
+            testCase.verifyEqual(actual,1:9,AbsTol=1e-12);
         end
 
-        function indexConstantModeReplacesOriginalNearZeros(testCase)
+        function indexConstantModeKeepsGenuineZeros(testCase)
+            % Shift=0: nothing is vacated, so zeros inside the spectrum stay.
             template = patworks.augmentation.IndexShift( ...
                 PaddingMode="constant",PadValue=7,RandomState=1);
             actual = fitTransform(template,[0,1,1e-12,-1e-12,2,0]);
-            testCase.verifyEqual(actual,[7 1 7 7 2 7],AbsTol=1e-14);
+            testCase.verifyEqual(actual,[0,1,1e-12,-1e-12,2,0]);
         end
 
-        function indexMirrorZeroRaisesTheSourceAssignmentError(testCase)
+        function indexMirrorZeroShiftIsIdentity(testCase)
             template = patworks.augmentation.IndexShift(PaddingMode="mirror",RandomState=42);
-            fitted = fit(template,ones(2,5));
-            before = fitted.getRandomState();
-            testCase.verifyError(@() fitted.transform(ones(2,5)), ...
-                'patworks:augmentation:InvalidMirrorShift');
-            testCase.verifyEqual(fitted.getRandomState(),before);
+            actual = fitTransform(template,[1 2 3 4 5;6 7 8 9 10]);
+            testCase.verifyEqual(actual,[1 2 3 4 5;6 7 8 9 10]);
         end
 
-        function zeroGaussianWidthRaisesAfterOneDraw(testCase)
+        function zeroGaussianWidthIsIdentity(testCase)
             template = patworks.augmentation.GaussianBroadening(Sigma=0,RandomState=42);
             fitted = fit(template,ones(2,5));
             expected = patworks.augmentation.internal.RandomState(42);
             expected.uniform(0,0);
-            testCase.verifyError(@() fitted.transform(ones(2,5)), ...
-                'patworks:augmentation:ZeroGaussianWidth');
+            expected.uniform(0,0);
+            actual = fitted.transform([1 3 2 5 4;2 2 7 1 0]);
+            testCase.verifyEqual(actual,[1 3 2 5 4;2 2 7 1 0]);
             testCase.verifyEqual(fitted.getRandomState(),expected.getState());
         end
 

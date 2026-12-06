@@ -3,8 +3,8 @@ classdef FractionalShift < patworks.augmentation.Augmenter
     %   OBJ = patworks.augmentation.FractionalShift(Shift=S) resamples each
     %   spectrum with a cubic spline at positions moved by a shift drawn
     %   uniformly from [-S,S) variables, and fills the ends. New shifts are
-    %   drawn at every transform. A positive shift reads the spectrum further
-    %   along, so its bands move towards lower variable numbers. Use it to make
+    %   drawn at every transform. A positive shift moves the bands towards
+    %   higher variable numbers, as in IndexShift. Use it to make
     %   a model tolerant of small axis shifts; use IndexShift for whole-variable
     %   shifts.
     %
@@ -13,15 +13,17 @@ classdef FractionalShift < patworks.augmentation.Augmenter
     %       MinShift    - smallest shift magnitude (default []: none); with it the
     %                     magnitude is drawn from [MinShift,Shift) and the sign at random
     %       PaddingMode - how the ends are filled: "linear" (default; line fitted to
-    %                     the last 5 values), "zeros", "constant", "extend" or "mirror"
+    %                     the last 5 values), "zeros", "constant", "extend" or
+    %                     "mirror" (the spectrum reflected about its end variable)
     %       PadValue    - value used by "constant" (default 0)
     %       RandomState - integer seed for a reproducible stream (default []: the
     %                     shared stream, see seedGlobalRandomState)
     %
     %   Notes:
-    %       The last variable always counts as an end, so it is replaced by the
-    %       padding even when the shift is zero.
-    %       The direction is the opposite of IndexShift.
+    %       Only positions moved outside the spectrum are padded; a zero shift
+    %       returns the spectrum unchanged. Up to 0.18 the last variable was
+    %       always padded and positive shifts moved bands the other way, so
+    %       seeded results differ from those versions.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -68,8 +70,8 @@ classdef FractionalShift < patworks.augmentation.Augmenter
                     shift = obj.Stream.uniform(-obj.Shift,obj.Shift);
                 else
                     magnitude = obj.Stream.uniform(obj.MinShift,obj.Shift);
-                    sign = obj.Stream.choice([-1,1]);
-                    shift = sign*magnitude;
+                    direction = obj.Stream.choice([-1,1]);
+                    shift = direction*magnitude;
                 end
                 Y(row,:) = patworks.augmentation.internal.fractionalShiftRow( ...
                     X(row,:),shift,obj.PaddingMode,obj.PadValue);

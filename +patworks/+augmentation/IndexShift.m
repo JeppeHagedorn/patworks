@@ -17,11 +17,12 @@ classdef IndexShift < patworks.augmentation.Augmenter
     %                     shared stream, see seedGlobalRandomState)
     %
     %   Notes:
-    %       "constant" replaces every value within 1e-10 of zero, including zeros
-    %       inside the spectrum. "mirror" errors when a shift of zero is drawn
-    %       (patworks:augmentation:InvalidMirrorShift), which happens at
-    %       random with probability 1/(2S+1) per spectrum; prefer "extend".
-    %       The direction is the opposite of FractionalShift.
+    %       Only the vacated end is padded ("constant" no longer replaces
+    %       genuine zeros inside the spectrum), and a zero shift returns the
+    %       spectrum unchanged in every mode. "mirror" still errors
+    %       (patworks:augmentation:InvalidMirrorShift) for a negative shift as
+    %       long as the spectrum. Positive shifts move bands to higher variable
+    %       numbers, as in FractionalShift.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

@@ -1,14 +1,19 @@
 function shifted = fractionalShiftRow(spectrum,shift,paddingMode,padValue)
-    %fractionalShiftRow - Apply the pinned spline and endpoint padding rules
+    %fractionalShiftRow - Shift one spectrum by a fraction of a variable (spline)
+    %   A positive SHIFT moves the bands towards higher variable numbers, as
+    %   in IndexShift: output variable k takes the spline value at k - SHIFT.
+    %   Only positions that fall outside the spectrum are padded, so a zero
+    %   shift returns the spectrum unchanged.
     count = numel(spectrum);
     if count < 2
         error('patworks:augmentation:TooFewFeatures', ...
             'FractionalShift requires at least two spectral variables.');
     end
-    positions = (0:count-1)+shift;
+    positions = (0:count-1)-shift;
     shifted = spline(0:count-1,spectrum,positions);
+    last = count-1;
     left = positions < 0;
-    right = positions >= count-1;
+    right = positions > last;
     leftCount = nnz(left);
     rightCount = nnz(right);
     switch paddingMode
@@ -20,13 +25,13 @@ function shifted = fractionalShiftRow(spectrum,shift,paddingMode,padValue)
             shifted(left) = spectrum(1);
             shifted(right) = spectrum(end);
         case "mirror"
-            if leftCount > 0
-                reflected = repmat(fliplr(spectrum(2:end)),1,ceil(leftCount/(count-1)));
-                shifted(left) = reflected(1:leftCount);
-            end
-            if rightCount > 0
-                reflected = repmat(fliplr(spectrum(1:end-1)),1,ceil(rightCount/(count-1)));
-                shifted(right) = reflected(1:rightCount);
+            % Reflect the outside positions about the first and last
+            % variable (period 2*(p-1)) and read the spline there.
+            outside = left | right;
+            if any(outside)
+                folded = mod(positions(outside),2*last);
+                folded(folded > last) = 2*last - folded(folded > last);
+                shifted(outside) = spline(0:last,spectrum,folded);
             end
         case "linear"
             fittingCount = min(5,count);

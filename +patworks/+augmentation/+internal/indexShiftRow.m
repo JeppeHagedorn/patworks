@@ -1,6 +1,14 @@
 function shifted = indexShiftRow(spectrum,shift,paddingMode,padValue)
-    %indexShiftRow - Apply the pinned Dirac shift and endpoint padding rules
+    %indexShiftRow - Shift one spectrum by whole variables and pad the vacated end
+    %   A positive SHIFT moves the data towards higher variable numbers. A
+    %   zero shift returns the spectrum unchanged in every mode. Only the
+    %   vacated positions are padded; values inside the spectrum, zeros
+    %   included, are never replaced.
     count = numel(spectrum);
+    if shift == 0
+        shifted = spectrum;
+        return
+    end
     if paddingMode == "wrap"
         shifted = circshift(spectrum,shift,2);
         return
@@ -18,7 +26,12 @@ function shifted = indexShiftRow(spectrum,shift,paddingMode,padValue)
         case "zeros"
             return
         case "constant"
-            shifted(abs(shifted) < 1e-10) = padValue;
+            extent = min(padCount,count);
+            if shift > 0
+                shifted(1:extent) = padValue;
+            else
+                shifted(end-extent+1:end) = padValue;
+            end
         case "extend"
             if shift >= 0
                 shifted(1:min(padCount,count)) = spectrum(1);
@@ -26,7 +39,7 @@ function shifted = indexShiftRow(spectrum,shift,paddingMode,padValue)
                 shifted(end-min(padCount,count)+1:end) = spectrum(end);
             end
         case "mirror"
-            if shift == 0 || (shift < 0 && padCount >= count)
+            if shift < 0 && padCount >= count
                 error('patworks:augmentation:InvalidMirrorShift', ...
                     'The upstream mirror rule cannot assign this shift to the spectrum.');
             end
