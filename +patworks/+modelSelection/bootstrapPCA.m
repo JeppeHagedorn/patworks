@@ -44,7 +44,8 @@ function [results, model] = bootstrapPCA(template, X, options)
     %       Scores       - the same per sample; ScoreGlobalLimits and
     %                      ScoreAsymptoticLimits are descriptive score ranges
     %       VarianceExplained, Method (as used), MethodFallback, NumValid,
-    %       NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time
+    %       NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time,
+    %       Seconds (= Time.Total), Seed
     %
     %   Notes:
     %       Component signs and order are arbitrary; Alignment matches them

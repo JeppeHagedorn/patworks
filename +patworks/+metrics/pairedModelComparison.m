@@ -173,7 +173,7 @@ function e = validationEvidence(cv,info)
             'Supply a completed run retaining outer splits, references and held-out predictions.');
     end
     if isfield(cv,'Scoring') && (ischar(cv.Scoring) || isstring(cv.Scoring)) && ...
-            any(strcmpi(cv.Scoring,{'accuracy','balancedAccuracy'}))
+            any(strcmpi(erase(string(cv.Scoring),"-"),["accuracy","balancedAccuracy"]))
         error('patworks:metrics:PairEvidence','Supply continuous regression results.');
     end
     n = numel(cv.TestCounts);

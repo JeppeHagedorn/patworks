@@ -45,7 +45,7 @@ function result=latentDiagnostics(model,Xcal,options)
     %       cal = d.role("calibration");
     %       model = fit(patworks.regression.PLS(NumComponents=6), cal);
     %       D = patworks.inspector.latentDiagnostics(model, cal.X, XTest=d.role("test").X);
-    %       disp(table(D.Components(:), median(D.Test.Q).', D.QLimit(:), VariableNames=["LVs" "MedianTestQ" "QLimit"]))
+    %       disp(table(D.Components(:), median(D.Test.Q).', D.QLimit(:), VariableNames=["NumComponents" "MedianTestQ" "QLimit"]))
     %
     %   See also patworks.inspector.modelContributions, patworks.plot.outlierMap,
     %   patworks.outliers.QResiduals, patworks.inspector.PLSInspector

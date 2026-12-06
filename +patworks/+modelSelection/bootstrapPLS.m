@@ -52,9 +52,11 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %                       Original, Lower, Upper, SimultaneousLower/Upper, Mean,
     %                       StandardDeviation, Bias
     %       OOBPrediction - out-of-bag Mean, Median, Lower, Upper and RMSE per sample
+    %                       (also as OutOfBagPredictions)
     %       QueryPrediction - Nominal, Lower, Upper for QueryX
     %       Method        - method actually used (MethodFallback says why it changed)
-    %       NumValid, NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time
+    %       NumValid, NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time,
+    %       Seconds (= Time.Total), Seed
     %
     %   Notes:
     %       A numeric TEMPLATE gives an unscaled PLS (Scale=false), matching

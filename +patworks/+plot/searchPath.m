@@ -389,8 +389,7 @@ function trail = readGrid(result, trail, chosen)
         stages = columns;
     end
     names = [stages.Name];
-    known = ["NumComponents", "Components", "NumLV", "NumLVs", "LV", "LVs", "NumLatentVariables"];
-    isCount = ismember(names, known);
+    isCount = patworks.plot.internal.isComponentCount(names);
     stages = [stages(~isCount); stages(isCount)];
     numStages = numel(stages);
     choices = zeros(height(t), numStages);
@@ -408,7 +407,7 @@ function trail = readGrid(result, trail, chosen)
         end
         optionLabels{s} = uniqueLabels(labels);
         stageNames(s) = column.Name;
-        if ismember(column.Name, known) && column.IsNumeric
+        if patworks.plot.internal.isComponentCount(column.Name) && column.IsNumeric
             optionLabels{s} = values.' + " LV";
             stageNames(s) = "Latent variables";
         end

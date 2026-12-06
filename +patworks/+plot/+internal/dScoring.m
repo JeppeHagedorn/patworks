@@ -49,7 +49,7 @@ function s = dScoring(search, units)
 
     known = ["rmse", "mse", "mae", "r2", "sep", "syx", "accuracy", "balancedaccuracy"];
     pretty = ["RMSE", "MSE", "MAE", "R²", "SEP", "Syx", "accuracy", "balanced accuracy"];
-    hit = find(lower(metric) == known, 1);
+    hit = find(erase(lower(metric), "-") == known, 1);
     if isempty(hit)
         name = "CV " + metric;
     elseif lower(metric) == "rmse"
