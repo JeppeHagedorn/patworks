@@ -1,0 +1,304 @@
+# Working with spectral data
+
+PATworks keeps spectra in a `patworks.SpectralData` object: the numeric
+matrix (samples in rows, variables in columns) together with its axis, its
+reference responses and a table of sample information such as role, batch or
+instrument. Subsetting keeps all of these aligned, models and pipelines accept
+it wherever they accept a matrix, and plots read their labels and units from
+it. The rule that matters most: **select rows by what you knew when you
+measured them (role, batch, instrument), never by the response you are trying
+to predict**, and keep replicate scans of one specimen together.
+
+## Which one do I use?
+
+| Task | Use it when | Call |
+| --- | --- | --- |
+| Load a bundled study | Learning, testing a recipe, reproducing a demo | `d = patworks.datasets.load("tablets")` |
+| Wrap your own matrix | You already have `X`, an axis and references in MATLAB | `patworks.SpectralData(X, Axis=wl, AxisUnits="nm", Y=y)` |
+| Read Galactic SPC files | Version 4B `.spc` files | `patworks.io.readSPC(files)` |
+| Read Bruker OPUS files | `.0`, `.1`, ... or `.opus` files | `patworks.io.readOPUS(files, Block="a")` |
+| Read text or any supported file | CSV/TSV/TXT tables, or one file of any supported format | `patworks.io.importSpectra(file)` |
+| Read MRSpectra Raman binaries | `.mrspectra` files with JSON sidecars | `patworks.io.readMRSpectra(files)` |
+| Pick rows | Calibration set, a batch, an instrument, a mask | `d.role("calibration")`, `d.where("Batch", 2)`, `d.rows(mask)` |
+| Pick a spectral range | Drop a noisy or uninformative region | `d.window(1100, 1700)` |
+| Check axis and units at prediction | A model will see spectra from new files | `patworks.io.FeatureSchema` first in the pipeline |
+
+## Worked example
+
+```matlab
+d = patworks.datasets.load("tablets")            % prints a one-paragraph summary
+groupsummary(d.Samples, ["Role", "Instrument"])
+
+cal   = d.role("calibration");                    % 195 tablets, instrument 1
+test2 = d.role("test").where("Instrument", 2);    % 460 tablets on instrument 2
+nir   = cal.window(600, 1720);                    % drop the opaque region
+
+patworks.plot.spectra(cal, ColorBy="API", Exclude=[1720 1898]);
+patworks.plot.spectra(d.role("test"), ColorBy="Instrument", Summary="mean");
+```
+
+The summary lists the axis range, the responses with units and the `Samples`
+columns. The first plot colours each calibration spectrum by its API content
+and shades the region where the tablets absorb nearly all light; the second
+shows the mean ± 1 SD of the same 460 test tablets on each instrument, so the
+instrument difference is visible before any model is fitted.
+
+## Load a bundled study
+
+`patworks.datasets.load(NAME)` returns one `SpectralData` per study. Splits
+published with the data are in `Samples.Role`.
+
+| Study | Contents | Sample columns |
+| --- | --- | --- |
+| `beer` | Vis/NIR, 400–2250 nm; original extract (% Plato). Role calibration (40), test (20) | `Role` |
+| `tablets` | IDRC 2002 shootout, NIR transmission 600–1898 nm on two spectrometers; API (mg). Role calibration (195, instrument 1), test (460 per instrument), transfer (40 per instrument) | `Role`, `Instrument`, `Weight`, `Hardness` |
+| `corn` | NIR on instruments m5, mp5 and mp6; moisture, oil, protein, starch (80 samples per instrument, no Role) | `Instrument` |
+| `barley` | NIR 1100–2498 nm of milled barley. Role calibration (308, assayed) and unassayed (80, Y is NaN) | `Role`, `GrowthLocation` |
+| `straw` | Vis-NIR of wheat and barley straw. Role calibration (909) and unassayed (203, Y is NaN) | `Role` |
+| `glucose` | 786 bioreactor spectra (357–3085 cm⁻¹) from 5 runs; glucose (g/L) | `Batch` |
+| `iris` | 150 flowers, 4 measured features (cm) | `Class` |
+
+The fluorescence study `dorrit` is a three-way tensor: load it with
+`patworks.datasets.loadStudy("dorrit")`, which returns a struct with `Tensor`,
+`SampleMode` and `Axes`. `loadStudy` also returns the original struct of the
+other studies (`X`, `y`, `XTest`, `yTest`, `XAxis`, ...).
+
+`d.Provenance` holds the citation, source URL, authors and split description;
+`d.Info` holds study notes, such as the tablets' reference uncertainty
+(`d.Info.ReferenceUncertainty`, ± 1.3 mg). The coffee FTIR and fermentation
+data have their own loaders (`loadCoffee`, `loadFermentationTrain`,
+`loadFermentationTest`), which return tables or, with `Output="matrix"`,
+matrices.
+
+## Wrap your own spectra
+
+```matlab
+samples = table(batch, instrument, 'VariableNames', ["Batch", "Instrument"]);
+d = patworks.SpectralData(X, Axis=wl, AxisName="Wavelength", AxisUnits="nm", ...
+    Y=y, ResponseNames="API", ResponseUnits="mg", Samples=samples, ...
+    SampleID=ids, Name="my study");
+```
+
+Every option except `X` is optional. `Axis` defaults to `1:p`, `SampleID` to
+`1:n`, `ResponseNames` to `"y"` (or `"y1"`, `"y2"`, ...). `Samples` needs one
+row per spectrum; a `Role` column enables `d.role(...)`. Add
+`Info=struct('SignalLabel', "Reflectance")` to change the default y-axis label
+("Absorbance") of spectral plots.
+
+## Select rows and columns
+
+| Method | What it keeps |
+| --- | --- |
+| `d.rows(index)` | Rows by logical mask or row numbers |
+| `d.role(names)` | Rows whose `Samples.Role` is one of `names` (case-insensitive) |
+| `d.where(column, value)` | Rows whose `Samples.(column)` equals `value`, or is in it |
+| `d.window(low, high)` | Columns whose axis value lies in `[low, high]`, both ends included |
+| `d.select(rows, columns)` | Both at once; `':'` keeps all |
+| `d.withX(X2, axis2)` | Same samples and responses with new spectra (and a new axis when the width changes) |
+| `double(d)`, `d.X` | The plain matrix |
+
+`role` and `where` chain: `d.role("test").where("Instrument", 2)`. An unknown
+role or an empty window is an error that lists what is available.
+
+## Use SpectralData with models and plots
+
+```matlab
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=5, Scale=false)}), cal);   % y = cal.Y
+yhat  = predict(model, test2);
+snv   = patworks.preprocessing.SNV().fitTransform(cal);              % still SpectralData
+```
+
+- `fit`, `fitTransform`, `transform`, `predict` and `score` accept
+  `SpectralData`. `y` defaults to `d.Y`; the axis, its units and the sample IDs
+  are passed to the steps as metadata, so fitted models remember the axis.
+- `transform` returns `SpectralData` when the output columns still follow the
+  spectral axis (scatter correction, smoothing, derivatives, baselines) or a
+  subset of it (selectors). Projections (PCA, PLS scores) return a numeric
+  matrix. `predict` returns numbers.
+- Functions that take several blocks or non-spectral inputs keep their numeric
+  contract: `crossValidate` and the searches (`cal.X, cal.Y`),
+  `MultiBlockRegressor`, `SplitConformalRegressor.fitCalibration`,
+  `ResidualControlChart`, the DoE response surfaces, and the tensor models
+  (`PARAFAC`, `Tucker`, `MultiwayPCA`). `NPLS` takes `SpectralData` only as an
+  unfolded matrix with `FeatureShape` set.
+- `d.metadata()` returns the struct (`XAxis`, `XAxisUnits`, `SampleIDs`) that
+  functions with a `Metadata=` option expect, e.g.
+  `intervalPLSSearch(cal.X, cal.Y, ..., Metadata=cal.metadata())`.
+
+## Import spectra from files
+
+The readers return a struct; wrap it in `SpectralData` yourself so you decide
+the axis name and the sample table:
+
+```matlab
+r = patworks.io.readSPC(["run1.spc", "run2.spc"], SortByTime=true);
+samples = table(r.SampleMetadata.File, r.SampleMetadata.Timestamp, ...
+    'VariableNames', ["File", "Time"]);
+d = patworks.SpectralData(r.X, Axis=r.Metadata.XAxis, AxisName=r.Metadata.AxisLabel, ...
+    AxisUnits=r.Metadata.XAxisUnits, SampleID=r.Metadata.SampleIDs, Samples=samples);
+
+opus = patworks.io.readOPUS(["s1.0", "s2.0"], Block="a");   % absorbance blocks
+opus.Metadata.AvailableBlocks                                 % what each file holds
+```
+
+Each reader result has `X` (spectra by variables), `Metadata` (axis in
+`XAxis`, its name in `AxisLabel`, units in `XAxisUnits` such as `"nm"` or
+`"cm^-1"`, `SampleIDs`, header fields, the selected and
+available blocks), `SampleMetadata` (one row per spectrum: file, subfile,
+timestamps), `Rows`, `Columns`, `ExcludedVariables`, `Source` (engine, file,
+size and SHA-256) and `Format`.
+
+For text files, `importSpectra("spectra.csv")` reads every numeric column and
+keeps the column names in `Metadata.FeatureNames`; pass the physical axis with
+`Metadata=struct('XAxis', wl, 'XAxisUnits', "nm")`. `importSpectra` also
+dispatches `.spc`, `.0`/`.opus` and `.mrspectra` files to the native readers
+(`Method="spc"` etc. for unusual extensions) and by default drops variables
+that are not finite (`MissingVariables="exclude"`; `"error"` or `"keep"`).
+
+Then put a `FeatureSchema` first in the pipeline. It learns the axis and units
+on fit and stops prediction on spectra with a different axis, order or unit,
+instead of silently predicting on misaligned columns:
+
+```matlab
+template = patworks.Pipeline({patworks.io.FeatureSchema(), ...
+    patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4, Scale=false)});
+```
+
+## Details
+
+### What the readers never do
+
+The readers use base MATLAB only and never open file dialogs or change the
+path. Files stack only when their coordinates **and coordinate units** match
+exactly: there is no interpolation, rounding, axis reversal or unit
+conversion. `Metadata.XAxis` follows the stored direction, including
+descending axes. Coordinates must be finite. Signal variables are neither
+removed nor imputed by `readSPC`/`readOPUS`; non-finite values are kept for
+explicit handling. Every row keeps its absolute file name, row identity and a
+stable sample ID. `Metadata.XAxisUnits` is the unit field `FeatureSchema`
+reads (`AxisUnit` is the same value under its older name).
+
+`MaxBytes` (default 1 GiB) limits the cumulative size of the **input files**,
+checked before each file is read. It is not a memory limit: decoded doubles,
+row metadata and the stacked matrix need more. Split large acquisitions into
+batches. Header counts, offsets and data extents are checked before arrays are
+decoded.
+
+### SPC
+
+- Supported: little-endian new-format version `4B`, single spectra and
+  multiple subfiles, float32 and exponent-scaled signed int16/int32 signals.
+  A common axis is generated from the header endpoints or read from the
+  explicit float32 coordinate array. Sequential XYXY subfiles are accepted
+  when every local axis is identical; otherwise `AxisMismatch`.
+- Not supported: legacy `4D` and big-endian variants. The optional XYXY
+  directory is not used to repair or reorder a non-sequential file.
+- Fixed point: value = `integer * 2^(exponent - bits)`. Multifile data use the
+  subfile exponent (zero is valid); single files use the main exponent. An
+  effective exponent of −128 means float32. `TCGRAM` is a technique flag and
+  does not change the decoder. Subfile order is kept.
+- `SampleMetadata` keeps the subfile index, Z, next Z, W, noise, scan count
+  and packed date. `FileTimestamp` is the main-header date (minute
+  precision). `Timestamp` adds the subfile Z offset **only** when `ZUnitCode`
+  is a time unit (seconds, minutes, hours, days, ms, µs, ns); `ZOffsetSeconds`
+  records the conversion. Other Z units, invalid dates and non-finite offsets
+  give `NaT` with a `TimestampStatus`; no time zone is inferred.
+- `SortByTime=true` sorts rows by resolved time (ties keep input order,
+  unresolved rows go last) and reorders `X`, `SampleMetadata` and
+  `Metadata.SampleIDs` together; `Rows` maps each row back to the unsorted
+  stack. `Metadata.SourceMetadata` keeps header order, subfile byte offsets and
+  log text. Unknown unit codes and custom axis labels are kept as stored.
+
+### OPUS
+
+- The reader checks the OPUS signature and decodes the directory, block
+  types, data-status parameters and general parameters. One-dimensional
+  float32 (`DPF=1`) and signed int32 (`DPF=2`) data are scaled by `CSF`;
+  `FXV` and `LXV` give a linear axis; `NPT` must fit in the block. Extra stored
+  values beyond `NPT` are not spectral points (`TrailingPointCount`). Unknown
+  point formats are rejected.
+- Block names:
+
+  | Names | Meaning |
+  | --- | --- |
+  | `a`, `t` | Absorbance, transmittance |
+  | `r`, `logr`, `atr` | Reflectance, log reflectance, ATR |
+  | `ph`, `ra`, `e`, `km` | Phase, Raman, emission, Kubelka-Munk |
+  | `tr`, `pw`, `pas` | Trace, power, photoacoustic |
+  | `arit`, `aria`, `match` | Arithmetic transmittance/absorbance, match |
+  | `gcsc`, `gcig` | 1-D GC spectrum and interferogram |
+  | `scsm`, `scrf` | Sample and reference single-channel spectra |
+  | `igsm`, `igrf` | Sample and reference interferograms |
+  | `sc`, `ig` | Single channel and interferogram without a sample/reference role |
+  | `_2`, `_3`, ... | Repeated blocks of the same family |
+
+- Within a family, original blocks come before modified ones (modification
+  flag, bit 30), in directory order. Repeated data and status blocks pair by
+  type and modification identity, then by order. Files without matching
+  data-status blocks are rejected.
+- `Block=""` (default) picks by priority: `gcsc`, `ra`, `pas`, `aria`, `a`,
+  `logr`, `atr`, `r`, `e`, `arit`, `t`, `km`, `tr`, `pw`, `gcig`, `ig`, `ph`,
+  `sc`, `match`; within the family the **last** eligible block wins, so a
+  processed `a_2` is chosen over `a`. Use `Block="a"` for the first absorbance
+  block. Automatic selection must resolve the same name in every file; mixing
+  `a` and `t`, or `a` and `a_2`, raises `BlockMismatch`.
+- `SingleChannel="any"` (default) allows sample or reference single-channel
+  spectra and interferograms, so the last eligible block may be a reference;
+  `"sample"` or `"reference"` restricts the role. A `Block` that conflicts with
+  the filter raises `OPUSChannel`. The filter does not affect absorbance or
+  transmittance.
+- `Metadata.AvailableBlocks` lists the names in each file; `Metadata.Blocks`
+  gives each block's parameters, directory index, status index, type and
+  modification flag; `SourceMetadata` keeps the full directory and the decoded
+  parameter records (`ParameterRecords` keeps the original three-character
+  tags; others are made valid MATLAB names). Parameter text is Latin-1.
+- Timestamps come from the selected block's `DAT`/`TIM`, falling back to the
+  general parameters; day/month/year and ISO dates are decoded, others give
+  `NaT`. The time is an **unzoned acquisition wall clock**; `DateRaw` and
+  `TimeRaw` keep the original strings, including any GMT note.
+- Series and compact files are rejected. Complex, derivative, multichannel and
+  other auxiliary blocks cannot be selected; they are listed in
+  `Metadata.UnsupportedBlocks` with a reason and do not hide an ordinary
+  spectrum. With no supported data left the reader raises an error. This is
+  not a complete implementation of every OPUS variant.
+
+### Validation of the readers
+
+The readers were written from public format descriptions, without vendor
+parser code. Tests build synthetic byte layouts and check values, axes,
+scaling, repeated blocks, role selection, timestamps, fingerprints and
+malformed inputs; public OPUS and SPC example files were also decoded and
+compared with an independent reader. This does not establish agreement with
+every instrument firmware: check a few files from your own instrument against
+its software.
+
+## References
+
+- Simonoff S / Galactic Industries (1997). *SPC.H* file format header
+  (preserved in an SDK mirror).
+  <https://raw.githubusercontent.com/colinbz/spc-sdk/master/SPC.H> — binary
+  layout, single/multifile exponent rules, technique flags.
+- Thermo Galactic (2001). *A Brief Guide to SPC File Format and Using GSPCIO.*
+  <https://docs.c6h6.org/docs/assets/files/spc-3bb9ec9e4c158c5418bcfcc970be77f1.pdf>
+  — block layout, coordinates, packed date. Some byte offsets shown there are
+  inconsistent; PATworks follows the 512-byte layout of `SPC.H`.
+- Duran J. brukeropus parser documentation:
+  [parse](https://joshduran.github.io/brukeropus/brukeropus/file/parse.html),
+  [constants](https://joshduran.github.io/brukeropus/brukeropus/file/constants.html),
+  [data](https://joshduran.github.io/brukeropus/brukeropus/file/data.html) —
+  directory fields, type tuples, `DPF`, series/compact boundaries, `NPT`.
+- Spectral Cockpit. *opusreader2.*
+  <https://spectral-cockpit.github.io/opusreader2/index.html> — block contents
+  by instrument and header-directed extraction.
+- Bundled study credits and terms:
+  [PUBLIC_STUDIES_NOTICE](../third_party/PUBLIC_STUDIES_NOTICE.md).
+
+## See also
+
+- [Getting started](GETTING_STARTED.md), [Preprocessing](PREPROCESSING.md),
+  [Plotting](PLOTTING.md).
+- Learn lesson `exploreDatasets` ([examples/learn](../examples/learn/README.md)).
+- Demos: `demoSpectralReaders` (generated MRSpectra, SPC and OPUS files),
+  `demoHandoffExpansion` (feature schemas, import provenance),
+  `demoResamplingMetadata` ([examples](../examples/README.md)).

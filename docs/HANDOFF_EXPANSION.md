@@ -38,7 +38,7 @@ a test matrix once and later forgetting its wavelength identity.
 
 For local peak displacements, use the anchor-based piecewise transformer.
 The same example inspects spike replacements and extracts per-band areas
-and peak positions. [Local spectral preprocessing](LOCAL_SPECTRAL_PREPROCESSING.md)
+and peak positions. [Preprocessing](PREPROCESSING.md)
 
 `patworks.adaptation.SpectralRegistration` estimates one bounded constant
 shift for each spectrum relative to a fixed reference. Calibration learns
@@ -92,7 +92,7 @@ The result includes `X`, `Metadata`, `Rows`, `Columns` and source hashes.
 Unknown formats fail explicitly and do not invoke an interactive import
 chooser. `Method` can select a supported binary layout for an unconventional
 extension. The retired `Engine="plstoolbox"` route raises `patworks:NativeOnly`.
-Read [SPECTRAL_READERS.md](SPECTRAL_READERS.md) for bounded supported variants;
+Read [DATA.md](DATA.md) for bounded supported variants;
 no external reader or DataSet implementation is required.
 
 ## Native validation report

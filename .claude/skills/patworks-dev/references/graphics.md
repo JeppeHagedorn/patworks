@@ -1,6 +1,8 @@
 # Graphics: shared helpers and R2026b pitfalls
 
-The visual contract is `docs/VISUAL_STYLE.md`. The palette, typography and
+The visual contract is `docs/VISUAL_STYLE.md`; the user-facing gallery of
+`patworks.plot` functions (one row per function, grouped by question) is
+`docs/PLOTTING.md`, so add a new plot function there. The palette, typography and
 coordinate rules are in `.claude/rules/plotting.md`. This file covers how to
 implement them without reinventing helpers or tripping on R2026b behaviour.
 

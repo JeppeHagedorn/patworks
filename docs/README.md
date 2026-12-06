@@ -1,0 +1,65 @@
+# PATworks guides
+
+Start with [Getting started](GETTING_STARTED.md): it goes from bundled spectra
+to a cross-validated, test-set-checked PLS model and its plots in about ten
+minutes. Each guide below opens with a "Which one do I use?" table and a
+runnable example on bundled data, then gives the details and references.
+
+## Start here
+
+| Guide | Read it when you want to |
+| --- | --- |
+| [Getting started](GETTING_STARTED.md) | Go from data to a validated model and plots, and find the next guide |
+| [Installation](INSTALLATION.md) | Install the toolbox or run from a checkout |
+| [Data](DATA.md) | Load bundled studies, wrap your own spectra in `SpectralData`, read SPC/OPUS/text files |
+| [Plotting](PLOTTING.md) | Find the `patworks.plot` function for your question, combine and save figures |
+
+## Building a calibration
+
+| Guide | Read it when you want to |
+| --- | --- |
+| [Preprocessing](PREPROCESSING.md) | Choose scatter, baseline, smoothing, scaling and normalization steps, and compare them without leakage |
+| [Validation](VALIDATION.md) | Design CV folds (groups, batches, time), nest a search, use a test set |
+| [Model selection](MODEL_SELECTION.md) | Choose the number of LVs, search preprocessing, screen pipelines, select wavelengths (iPLS, CARS, CovSel) |
+| [Models](MODELS.md) | Choose a model: PLS, PCR, robust, multiway, multiblock (SPORT), mixtures, classification |
+| [Diagnostics](DIAGNOSTICS.md) | Find unusual samples (T², Q, Cook's distance), see why, check inner relations |
+| [Uncertainty](UNCERTAINTY.md) | Bootstrap coefficients and VIP, prediction intervals, method performance and regression statistics |
+| [Paired model comparison](PAIRED_MODEL_COMPARISON.md) | Decide whether a new model beats the current one on the same samples |
+| [Explainability](EXPLAINABILITY.md) | Permutation importance, Shapley values, PDP and ALE for a fitted model |
+
+## Deployment and monitoring
+
+| Guide | Read it when you want to |
+| --- | --- |
+| [Calibration transfer](CALIBRATION_TRANSFER.md) | Move a model to another instrument (DS, PDS, SST, domain-invariant PLS) and test for a changed population |
+| [Monitoring](MONITORING.md) | Watch predictions and residuals over time (EWMA, CUSUM), replay reference runs, choose the next sample to assay |
+| [PAT development workflow](PAT_DEVELOPMENT_WORKFLOW.md) | Follow one calibration from reportable units to handoff |
+| [Validation reports](VALIDATION_REPORTS.md) | Write HTML/JSON/CSV reports of completed validation runs |
+| [Detection performance](DETECTION_PERFORMANCE.md) | Choose and check a detection threshold for a binary decision |
+| [Target detection](TARGET_DETECTION.md) | Search a spectral image for a known material |
+| [Spectral distances](SPECTRAL_DISTANCES.md) | Measure how far spectra are from reference spectra |
+
+## Design, extensions and running
+
+| Guide | Read it when you want to |
+| --- | --- |
+| [Design of experiments](DOE.md) | Plan runs, fit response surfaces, decompose designed spectral experiments (ASCA) |
+| [Model expansion](MODEL_EXPANSION.md) | Nuisance filters, contributions and native mixture and class models |
+| [Handoff expansion](HANDOFF_EXPANSION.md) | Input identity checks, physical registration and model handoff |
+| [Ecosystem companions](ECOSYSTEM.md) | Spectral branches, limits, feature unions and PCA variants |
+| [MATLAB estimators](MATLAB_ESTIMATORS.md) | Use MATLAB SVM, tree and ensemble models inside PATworks pipelines and CV |
+| [Parallel execution](PARALLEL_EXECUTION.md) | Run searches and CV in parallel, or force serial runs |
+| [Performance](PERFORMANCE.md) | Benchmarks against the Python reference implementation |
+| [Visual style](VISUAL_STYLE.md) | The palette, typography and interaction rules every figure follows |
+| [Continuous integration](CI.md) | How the test suite runs on GitHub Actions |
+
+## Elsewhere in the repository
+
+- [Learn lessons](../examples/learn/README.md): short Live Scripts, one
+  question per section, on the bundled studies.
+- [Demos](../examples/README.md): runnable scripts for every method family;
+  `tabletsChemometricWalkthrough` is the reference walkthrough.
+- [design/](design/): design notes and plans for contributors.
+- [history/](history/): release records and retired planning documents.
+- [Dataset credits](../third_party/PUBLIC_STUDIES_NOTICE.md) and
+  [licence](../LICENSE).
