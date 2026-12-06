@@ -314,7 +314,7 @@ classdef ConformanceTest < matlab.unittest.TestCase
             out = ConformanceTest.asArray(ConformanceTest.applyWith(recipe, fitted, X, y));
             problems = strings(0, 1);
             n = size(X, 1);
-            if ~(isnumeric(out) || islogical(out) || iscategorical(out))
+            if ~(isnumeric(out) || islogical(out) || iscategorical(out) || isstring(out) || iscellstr(out))
                 problems(end + 1, 1) = recipe.Method + " returned a " + class(out) + ".";
             elseif size(out, 1) ~= n
                 problems(end + 1, 1) = recipe.Method + " returned " + size(out, 1) + " rows for " + n + " samples.";

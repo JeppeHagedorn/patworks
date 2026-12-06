@@ -191,7 +191,8 @@ classdef GradientBoosting < patworks.regression.internal.NativeRegressorBase
                 tree = patworks.internal.trees.growTree(codes(rows, :), residual(rows), ...
                     cuts, settings, stream);
                 splits = tree.Variable > 0;
-                importance = importance + accumarray(tree.Variable(splits), tree.Gain(splits), [p, 1]).';
+                importance = importance + accumarray(reshape(tree.Variable(splits), [], 1), ...
+                    reshape(tree.Gain(splits), [], 1), [p, 1]).';   % a tree without splits adds nothing
                 tree.Value = obj.LearningRate * tree.Value;
                 trees{stage} = tree;
                 current = current + patworks.internal.trees.predictTree(tree, X(fitting, :));

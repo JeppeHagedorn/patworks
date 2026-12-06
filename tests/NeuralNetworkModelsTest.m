@@ -193,7 +193,8 @@ classdef NeuralNetworkModelsTest < matlab.unittest.TestCase
             fromData = fit(template, d);
             fromMatrix = fit(template, X, y);
             testCase.verifyEqual(predict(fromData, d), predict(fromMatrix, X));
-            labels = y > 50;
+            % A class column must be categorical or string (logical is not read as labels).
+            labels = categorical(y > 50, [false true], ["low" "high"]);
             dc = patworks.SpectralData(X, Samples=table(labels, 'VariableNames', {'Class'}));
             classifier = patworks.classification.MLP(HiddenLayerSizes=4, MaxEpochs=5, Backend="native");
             testCase.verifyEqual(predictProba(fit(classifier, dc), dc), ...

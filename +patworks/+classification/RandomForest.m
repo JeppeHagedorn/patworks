@@ -181,7 +181,8 @@ classdef RandomForest < patworks.classification.internal.NativeClassifierBase
             for t = 1:numel(forest)
                 tree = forest(t).Tree;
                 splits = tree.Variable > 0;
-                importance = importance + accumarray(tree.Variable(splits), tree.Gain(splits), [p, 1]).';
+                importance = importance + accumarray(reshape(tree.Variable(splits), [], 1), ...
+                    reshape(tree.Gain(splits), [], 1), [p, 1]).';   % a tree without splits adds nothing
             end
             obj.ImpurityImportance = importance / numel(forest);
             obj.OOBPermutationImportance = [];
