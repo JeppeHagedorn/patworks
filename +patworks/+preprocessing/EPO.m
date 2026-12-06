@@ -2,7 +2,8 @@ classdef EPO < patworks.Transformer
     %EPO - External Parameter Orthogonalization against a nuisance subspace
     %   OBJ = EPO(NumComponents=K) learns up to K nuisance SVD directions
     %   from Metadata.XExternal (using within-group replicate deviations
-    %   when Metadata.SampleIDs is supplied). Without external calibration
+    %   when Metadata.ExternalSampleIDs, or SampleIDs with one label per
+    %   external row, is supplied). Without external calibration
     %   data, transform acts as identity.
     %
     %   See also GLSW, DirectOrthogonalization, OSC
@@ -35,12 +36,9 @@ classdef EPO < patworks.Transformer
                 error('patworks:projection:ExternalWidth', ...
                     'XExternal must have the same spectral width as X.');
             end
-            if isfield(metadata, 'SampleIDs') && ~isempty(metadata.SampleIDs)
-                ids = metadata.SampleIDs;
-                if ~isvector(ids) || numel(ids) ~= size(external, 1)
-                    error('patworks:projection:SampleIDsSize', ...
-                        'SampleIDs must contain one identifier per external row.');
-                end
+            ids = patworks.preprocessing.internal.externalGroupIDs(metadata, ...
+                size(external, 1), size(X, 1));
+            if ~isempty(ids)
                 groups = groupIdentifiers(ids(:));
                 count = max(groups);
                 membership = sparse(groups, (1:numel(groups)).', 1, ...

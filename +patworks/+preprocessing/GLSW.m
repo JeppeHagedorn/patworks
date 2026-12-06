@@ -79,7 +79,8 @@ classdef GLSW < patworks.Transformer
                     nuisance = nuisance - obj.Offset;
                 end
             elseif obj.Mode == "grouped"
-                nuisance = groupedVariation(nuisance, metadata, obj.Center);
+                nuisance = groupedVariation(nuisance, metadata, obj.Center, size(X, 1), ...
+                    isfield(metadata, 'XExternal'));
                 divisor = 1;
             elseif obj.Center
                 nuisance = nuisance - mean(nuisance, 1);
@@ -117,12 +118,19 @@ classdef GLSW < patworks.Transformer
     end
 end
 
-function variation = groupedVariation(X, metadata, center)
-    if ~isfield(metadata, 'SampleIDs') || isempty(metadata.SampleIDs)
-        error('patworks:projection:GroupIDsRequired', ...
-            'Grouped mode requires one SampleIDs identifier per nuisance row.');
+function variation = groupedVariation(X, metadata, center, numFitted, external)
+    % X is the nuisance block: Metadata.XExternal, or the fitted spectra.
+    if external
+        ids = patworks.preprocessing.internal.externalGroupIDs(metadata, size(X, 1), numFitted);
+    elseif isfield(metadata, 'SampleIDs')
+        ids = metadata.SampleIDs;
+    else
+        ids = [];
     end
-    ids = metadata.SampleIDs;
+    if isempty(ids)
+        error('patworks:projection:GroupIDsRequired', ...
+            'Grouped mode requires one identifier per nuisance row (ExternalSampleIDs or SampleIDs).');
+    end
     if ~isvector(ids) || numel(ids) ~= size(X, 1) || any(ismissing(ids), 'all')
         error('patworks:projection:SampleIDsSize', ...
             'SampleIDs must contain one nonmissing identifier per nuisance row.');

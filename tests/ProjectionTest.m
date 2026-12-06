@@ -218,6 +218,24 @@ classdef ProjectionTest < matlab.unittest.TestCase
             testCase.verifySize(fitted.VExternal, [3 2]);
         end
 
+        function epoIgnoresSampleIDsOfTheFittedSpectra(testCase)
+            % SpectralData puts the IDs of the fitted rows in Metadata.SampleIDs;
+            % they must not be read as group labels of the external rows.
+            X = [1 2 3; 3 4 5; 5 6 7];
+            external = [0 0 0; 2 0 0; 0 10 0; -2 10 0];
+            plain = patworks.preprocessing.EPO(NumComponents=1).fit(X, ...
+                Metadata=struct('XExternal', external));
+            withRowIDs = patworks.preprocessing.EPO(NumComponents=1).fit(X, ...
+                Metadata=struct('XExternal', external, 'SampleIDs', ["a" "b" "c"]));
+            testCase.verifyEqual(withRowIDs.VExternal, plain.VExternal, AbsTol=1e-12);
+            explicit = patworks.preprocessing.EPO(NumComponents=1).fit(X, ...
+                Metadata=struct('XExternal', external, 'SampleIDs', ["a" "b" "c"], ...
+                'ExternalSampleIDs', [1 1 2 2]));
+            legacy = patworks.preprocessing.EPO(NumComponents=1).fit(X, ...
+                Metadata=struct('XExternal', external, 'SampleIDs', [1 1 2 2]));
+            testCase.verifyEqual(explicit.VExternal, legacy.VExternal, AbsTol=1e-12);
+        end
+
         function epoRejectsMisalignedSampleIDs(testCase)
             metadata = struct('XExternal', ones(4, 3), 'SampleIDs', [1 1]);
             template = patworks.preprocessing.EPO();
