@@ -47,7 +47,7 @@ runnable example on bundled data, then gives the details and references.
 | [Design of experiments](DOE.md) | Plan runs, fit response surfaces, decompose designed spectral experiments (ASCA) |
 | [Handoff expansion](HANDOFF_EXPANSION.md) | Input identity checks, physical registration and model handoff |
 | [Parallel execution](PARALLEL_EXECUTION.md) | Run searches and CV in parallel, or force serial runs |
-| [Performance](PERFORMANCE.md) | Benchmarks against the Python reference implementation |
+| [Performance](PERFORMANCE.md) | Time your own workflow; which repeated PLS fits are computed together, what that gains and how to switch it off |
 | [Visual style](VISUAL_STYLE.md) | The palette, typography and interaction rules every figure follows |
 | [Continuous integration](CI.md) | How the test suite runs on GitHub Actions |
 

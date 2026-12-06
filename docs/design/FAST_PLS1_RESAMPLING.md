@@ -417,7 +417,8 @@ the default of engine B for the interval searches and CARS.
 ### First MATLAB timings (evidence)
 
 MATLAB Online, MATLAB 26.2.0.3468271 (R2026b) Update 2, 8 threads,
-`benchmarkFastPLS1(Quick=true)`, engines as first committed (before the
+`benchmarkFastPLS1(Quick=true)` (40 resamples, 50 bootstrap replicates, 40
+permutations, 10 components; warmed `timeit`), engines as first committed (before the
 gate, the accuracy guard and the items of this section's later
 subsections). Studies: tablets 655×650, beer 40×926, corn 80×700, glucose
 786×2729. Cells: engines on / off (ms), speed-up, largest relative
@@ -485,7 +486,9 @@ corn 1.00 / 0.97; CARS tablets 1.31 / 1.98, beer 0.41 / 0.59, corn 0.76 /
 cases roughly and is within a factor of about 1.6; it was tuned by hand on
 these six points, not fitted on a designed experiment, so all three
 constants are **provisional**. With `FoldGramAdvantage = 2` none of the
-measured cases takes engine B. Known cost of that choice: the tablets CARS
+measured cases takes engine B (with the two glucose cases, whose matrices
+exceed the memory budget anyway, the modelled ratios of the eight timed
+cases are 0.1 to 1.3). Known cost of that choice: the tablets CARS
 run (x1.98 measured) now stays on the exact path. Lowering the advantage to
 about 1.3 would take it back without taking any measured loser, but one
 point does not justify that. `FASTPLS1-PROBE intervals` and `cars` lines
