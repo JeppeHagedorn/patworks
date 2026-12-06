@@ -2,7 +2,7 @@
   "SchemaVersion": 1,
   "Created": "2026-11-14",
   "MinimumMATLABRelease": "R2026b",
-  "NewSheetCount": 23,
+  "NewSheetCount": 25,
   "ExistingSheets": [
     "exploreDatasets",
     "glucoseMonitoring",
@@ -300,6 +300,28 @@
       ],
       "Objective": "Build a tablet API calibration with a small preprocessing search, read it as a step table, a pipeline diagram and a search path, write the one-call calibration report, verify its slope, bias, T2/Q and range checks by hand, and build a one-page summary with the Report builder.",
       "File": "examples/learn/tabletsFromModelToReport.m"
+    },
+    {
+      "Number": 24,
+      "Name": "blendCompositionWithoutCalibration",
+      "Title": "Estimate blend composition from pure-component spectra",
+      "Track": "Mixtures",
+      "Dataset": "simulated",
+      "PLSDemos": [],
+      "Objective": "Use direct and indirect IOT on simulated blends, repair pathlength variation with EstimateScale, remove an unmodelled interferent with PACLS, see why residual shapes need the recipes, and count the calibration blends PLS needs to match.",
+      "File": "examples/learn/blendCompositionWithoutCalibration.m"
+    },
+    {
+      "Number": 25,
+      "Name": "cornRobustCalibration",
+      "Title": "Find planted gross errors and judge robust PLS models",
+      "Track": "Corn",
+      "Dataset": "corn",
+      "PLSDemos": [
+        "dems/plsdemo.m"
+      ],
+      "Objective": "Plant swapped references, a scaled spectrum and a spike in the corn moisture calibration, find them with the outlier map and Cook's distance, and compare PLS, RobustPLS and HuberPLS on contaminated and clean calibrations.",
+      "File": "examples/learn/cornRobustCalibration.m"
     }
   ]
 }
