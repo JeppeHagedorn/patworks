@@ -32,6 +32,20 @@ classdef LearnSheetStructureTest < matlab.unittest.TestCase
             end
             testCase.verifyTrue(any(startsWith(strtrim(lines), "learnResult")), ...
                 "A lesson returns its learnResult");
+
+            % Try this is the last section and holds only text: all code,
+            % learnResult included, comes before the Recap. Local functions
+            % (which MATLAB requires at the end) and the appendix may follow.
+            tryAt = find(lines == "%[text] ## Try this", 1);
+            after = lines(tryAt+1:end);
+            after = after(strlength(strtrim(after)) > 0 & ~startsWith(after, "%[text] - "));
+            if ~isempty(after)
+                testCase.verifyTrue(startsWith(after(1), ["function ", "%[appendix]"]), ...
+                    "Only Try this bullets may follow its heading, not: " + after(1));
+            end
+            recapAt = find(lines == "%[text] ## Recap", 1);
+            testCase.verifyLessThan(find(startsWith(strtrim(lines), "learnResult"), 1, "last"), recapAt, ...
+                "learnResult must be computed before the Recap");
         end
     end
 end

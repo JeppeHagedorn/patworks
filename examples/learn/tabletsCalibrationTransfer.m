@@ -131,17 +131,6 @@ standardsNeeded = table(counts, curve(:, 1), curve(:, 2), curve(:, 3), curve(:, 
 %[text] - The settings (window, components, number of projected directions) were fixed in advance; other settings change the ranking.
 %[text] - The poor DS and CCA results are a property of these standards (narrow API range), not of the methods in general.
 %[text] - To deploy a mapping method keep the fitted map and the unchanged primary model; to deploy a projection method keep the fitted projection and the refitted model, and project every new spectrum from either instrument.
-%%
-%[text] ## Recap
-%[text] - Mapping methods (DS, PDS, SST, CCA) turn second-instrument spectra into first-instrument spectra and keep the primary model unchanged; projection methods (TOP, EPO) remove instrument directions and require a refitted model.
-%[text] - Methods that rebuild spectra from the standards, such as DS and CCA, need standards that span the calibration range; methods that work on instrument differences tolerate a narrow range.
-%[text] - With few standards each local PDS model rests on a handful of rows; DW-PDS pools neighbouring channels to stabilise it, and a low-parameter method such as SST needs fewer standards if the instrument difference is low-dimensional.
-%[text] - Judge a transfer by RMSEP, bias and slope on test samples, with the primary instrument's own error as the target, and choose the method and its settings on the standards, not by test RMSEP.
-%%
-%[text] ## Try this
-%[text] - Choose the PDS window without the test set: for `WindowLength` 1 to 8, leave one standard out, fit PDS on the other 39 and measure the RMS spectral difference of the left-out standard.
-%[text] - Score the TOP and EPO models on instrument 1 (`predict(topModel, transform(top, test1))`): what does removing the instrument directions cost on the original instrument?
-%[text] - Replace the Kennard-Stone subsets by random ones (`randperm(RandStream("twister", Seed=1), 40, 10)`) and see how much the 10-standard result depends on which tablets are chosen.
 learnResult = struct('Name', "tabletsCalibrationTransfer", 'Status', "passed", ...
     'Metrics', struct('CalibrationRows', primaryCal.NumSamples, 'StandardRows', std1.NumSamples, ...
         'TestRows', test2.NumSamples, 'PLSComponents', 5, ...
@@ -155,6 +144,17 @@ learnResult = struct('Name', "tabletsCalibrationTransfer", 'Status', "passed", .
         'PDSRMSEP5Standards', curve(1, 1), 'DWPDSRMSEP5Standards', curve(1, 2), ...
         'SSTRMSEP5Standards', curve(1, 3), 'TOPRMSEP5Standards', curve(1, 4)), ...
     'Figures', [before.Figure, after.Figure, agreement.Figure]);
+%%
+%[text] ## Recap
+%[text] - Mapping methods (DS, PDS, SST, CCA) turn second-instrument spectra into first-instrument spectra and keep the primary model unchanged; projection methods (TOP, EPO) remove instrument directions and require a refitted model.
+%[text] - Methods that rebuild spectra from the standards, such as DS and CCA, need standards that span the calibration range; methods that work on instrument differences tolerate a narrow range.
+%[text] - With few standards each local PDS model rests on a handful of rows; DW-PDS pools neighbouring channels to stabilise it, and a low-parameter method such as SST needs fewer standards if the instrument difference is low-dimensional.
+%[text] - Judge a transfer by RMSEP, bias and slope on test samples, with the primary instrument's own error as the target, and choose the method and its settings on the standards, not by test RMSEP.
+%%
+%[text] ## Try this
+%[text] - Choose the PDS window without the test set: for `WindowLength` 1 to 8, leave one standard out, fit PDS on the other 39 and measure the RMS spectral difference of the left-out standard.
+%[text] - Score the TOP and EPO models on instrument 1 (`predict(topModel, transform(top, test1))`): what does removing the instrument directions cost on the original instrument?
+%[text] - Replace the Kennard-Stone subsets by random ones (`randperm(RandStream("twister", Seed=1), 40, 10)`) and see how much the 10-standard result depends on which tablets are chosen.
 
 %[appendix]{"version":"1.0"}
 %---

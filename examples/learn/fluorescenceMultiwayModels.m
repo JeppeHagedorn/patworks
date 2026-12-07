@@ -60,17 +60,6 @@ residualPlot = patworks.plot.landscape(residual, XAxis=excitation, YAxis=emissio
     Diverging=true, Title="PARAFAC residual, held-out sample " + string(s.SampleIDs(test(1))), ...
     Subtitle="Observed minus reconstructed landscape");
 residualFigure = residualPlot.Figure;
-%%
-%[text] ## Recap
-%[text] - A set of excitation-emission landscapes forms a three-way array; PARAFAC assumes it is trilinear, and its loadings are unique up to scaling and order, so they can be read as spectra.
-%[text] - Tucker relaxes the trilinear assumption through a core array and is no longer unique; unfolded PCA flattens each landscape and loses the two-way structure.
-%[text] - Hold out whole samples and compare how well models reconstruct unseen landscapes, remembering that a more flexible model is expected to reconstruct better.
-%[text] - Residual landscapes show where a model fails: diagonal ridges near the excitation wavelength (or twice it) are Rayleigh scatter, while broad structure elsewhere points to a missing component.
-%%
-%[text] ## Try this
-%[text] - Fit PARAFAC with 3 and 4 components. Do the new loadings still look like spectra, or do two components start to mirror each other (a sign of too many components)?
-%[text] - Remove the scatter region before fitting (set the cells with emission below excitation + 20 nm to zero in `X`) and look at the residual again.
-%[text] - Compare `cp.TrainingScores` with the known concentrations in `s.Responses(train, :)`: which component tracks which compound?
 learnResult = struct('Name', "fluorescenceMultiwayModels", 'Status', "passed", ...
     'Metrics', struct('IncludedSamples', n, 'TrainingSamples', numel(train), 'TestSamples', numel(test), ...
         'SampleMode', cp.SampleMode, 'EmissionChannels', J, 'ExcitationChannels', K, ...
@@ -84,6 +73,17 @@ learnResult = struct('Name', "fluorescenceMultiwayModels", 'Status', "passed", .
     'Models', struct('CP', cp, 'Tucker', tucker, 'PCA', unfolded), ...
     'Predictions', struct('CPScores', cpScores, 'TuckerScores', tuckerScores, 'PCAScores', pcaScores), ...
     'TestSampleIDs', s.SampleIDs(test), 'OriginalTestRows', s.OriginalRows(test));
+%%
+%[text] ## Recap
+%[text] - A set of excitation-emission landscapes forms a three-way array; PARAFAC assumes it is trilinear, and its loadings are unique up to scaling and order, so they can be read as spectra.
+%[text] - Tucker relaxes the trilinear assumption through a core array and is no longer unique; unfolded PCA flattens each landscape and loses the two-way structure.
+%[text] - Hold out whole samples and compare how well models reconstruct unseen landscapes, remembering that a more flexible model is expected to reconstruct better.
+%[text] - Residual landscapes show where a model fails: diagonal ridges near the excitation wavelength (or twice it) are Rayleigh scatter, while broad structure elsewhere points to a missing component.
+%%
+%[text] ## Try this
+%[text] - Fit PARAFAC with 3 and 4 components. Do the new loadings still look like spectra, or do two components start to mirror each other (a sign of too many components)?
+%[text] - Remove the scatter region before fitting (set the cells with emission below excitation + 20 nm to zero in `X`) and look at the residual again.
+%[text] - Compare `cp.TrainingScores` with the known concentrations in `s.Responses(train, :)`: which component tracks which compound?
 
 %[appendix]{"version":"1.0"}
 %---

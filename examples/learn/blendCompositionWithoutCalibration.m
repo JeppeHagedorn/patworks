@@ -162,17 +162,6 @@ ax.TitleHorizontalAlignment = "left";
 %[text] - **PACLS** extends a pure-spectrum model to an interferent whose shape can be measured (water, a known contaminant, a drift shape from repeat scans of one sample).
 %[text] - **Calibration blends** become necessary when the interferent is unknown and overlaps the materials, when pure spectra cannot be measured the way the blends are, or when the response is not linear in the fractions. Then residual shapes need the recipes, and PLS needs enough blends to span every source of variation.
 %[text] - What a simulation cannot show: real pure spectra measured on another day, real particle-size effects that are not a single multiplicative factor, and band shifts from interactions between materials. Validate on weighed blends before trusting a calibration-free method.
-%%
-%[text] ## Recap
-%[text] - Direct IOT predicts blend fractions from measured pure-component spectra alone; the fractions are nonnegative and sum to one by construction, which also hides a missing component, so check the Q residuals.
-%[text] - A pathlength that varies between samples biases closed IOT fits; `EstimateScale=true` lets the pathlength cancel in the fractions, but cannot tell a thicker sample from a more concentrated one.
-%[text] - PACLS removes an unmodelled interferent when its spectral shape is known; estimating that shape from calibration residuals works only when the recipes of the calibration blends are supplied.
-%[text] - PLS needs no pure spectra, only enough calibration blends to span every source of variation; indirect IOT cannot learn an interferent that varies between blends, however many blends it gets.
-%%
-%[text] ## Try this
-%[text] - Widen the pathlength range in section 1 to $\\pm$20 % and see how far closure-only IOT drifts while `EstimateScale` holds.
-%[text] - Give PACLS a slightly wrong water spectrum, for example `0.6*band(1460, 35) + band(1950, 45)`, and see how sensitive it is to the shape it is given.
-%[text] - Remove the binder from the library (`pure([1 2 4], :)`) and fit direct IOT: the fractions still sum to one, but compare the Q residuals with those of section 2.
 learnResult = struct('Name', "blendCompositionWithoutCalibration", 'Status', "passed", ...
     'Metrics', struct('TestBlends', fixedTest.NumSamples, 'Components', numel(names), 'Noise', noise, ...
         'DirectRMSEP', rmsepDirect, 'ClosureOnlyRMSEP', rmsepBiased, 'EstimateScaleRMSEP', rmsepScaled, ...
@@ -185,6 +174,17 @@ learnResult = struct('Name', "blendCompositionWithoutCalibration", 'Status', "pa
         'PLSRMSEP20Blends', curve(3, 1), 'PLSRMSEP40Blends', curve(4, 1), ...
         'IndirectIOTRMSEP40Blends', curve(4, 2), 'IndirectPACLSRMSEP40Blends', curve(4, 3)), ...
     'Figures', [components.Figure, pathlength.Figure, interferent.Figure, curveFigure]);
+%%
+%[text] ## Recap
+%[text] - Direct IOT predicts blend fractions from measured pure-component spectra alone; the fractions are nonnegative and sum to one by construction, which also hides a missing component, so check the Q residuals.
+%[text] - A pathlength that varies between samples biases closed IOT fits; `EstimateScale=true` lets the pathlength cancel in the fractions, but cannot tell a thicker sample from a more concentrated one.
+%[text] - PACLS removes an unmodelled interferent when its spectral shape is known; estimating that shape from calibration residuals works only when the recipes of the calibration blends are supplied.
+%[text] - PLS needs no pure spectra, only enough calibration blends to span every source of variation; indirect IOT cannot learn an interferent that varies between blends, however many blends it gets.
+%%
+%[text] ## Try this
+%[text] - Widen the pathlength range in section 1 to $\\pm$20 % and see how far closure-only IOT drifts while `EstimateScale` holds.
+%[text] - Give PACLS a slightly wrong water spectrum, for example `0.6*band(1460, 35) + band(1950, 45)`, and see how sensitive it is to the shape it is given.
+%[text] - Remove the binder from the library (`pure([1 2 4], :)`) and fit direct IOT: the fractions still sum to one, but compare the Q residuals with those of section 2.
 
 %[appendix]{"version":"1.0"}
 %---

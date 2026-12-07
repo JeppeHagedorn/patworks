@@ -17,7 +17,9 @@ All notable changes to **PATworks** are documented in this file.
   is listed exactly once.
 - Every Learn lesson ends with a Recap section before "Try this";
   `LearnSheetStructureTest` checks the outline of every lesson (title,
-  introduction, outline, numbered sections, Recap, Try this).
+  introduction, outline, numbered sections, Recap, Try this). Try this is
+  now text only in every lesson: the `learnResult` code of 13 lessons moved
+  above the Recap.
 - Concept pages (`docs/concepts/`): spectra and their axis, pipelines and
   fitted steps, leakage, the optimism of choosing the best of many, reading a
   latent-variable model, and why orthogonal filters (OPLS) reorganise a model
