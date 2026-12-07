@@ -8,10 +8,15 @@
 if isempty(which('patworks.Pipeline'))
     addpath(fileparts(fileparts(mfilename('fullpath'))));
 end
-% No pool is started here: with Parallel Computing Toolbox, screenPLS
-% (NJobs="auto") starts a thread pool when it needs one. A process pool of
-% full-size workers competes with the figures for memory and CPU and can
-% leave windows slow and blank (seen in MATLAB Online).
+if exist('gcp', 'file') == 2 && license('test', 'Distrib_Computing_Toolbox') && isempty(gcp('nocreate'))
+    try
+        parpool('Processes', patworks.internal.parallelWorkerLimit("processes"));   % optional: speeds up screenPLS
+    catch problem
+        % MATLAB Online and some clusters have no local Processes pool;
+        % screenPLS (NJobs="auto") then uses a thread pool or runs serially.
+        fprintf("No process pool (%s); continuing without it.\n", problem.message);
+    end
+end
 
 d = patworks.datasets.load("tablets");
 cal = d.role("calibration");
