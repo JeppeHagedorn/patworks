@@ -369,6 +369,27 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
                 testCase.verifyEqual(res.Models.RMSECV(id), cv.PooledScore, RelTol=1e-12, AbsTol=1e-12);
             end
         end
+
+        function emptySelectionFailsItsPipelineQuietly(testCase)
+            % A selector that keeps nothing fails its pipelines with a clear
+            % error ID and no per-fold warning; the other pipelines pass.
+            [X, y, splits] = syntheticSpectra(32, 30, 17);
+            stages = struct();
+            stages.Scatter = {[], patworks.preprocessing.SNV()};
+            stages.Wavelengths = {[], patworks.featureSelection.FoldPLSSelector(Method="sr", Threshold=1e6)};
+            names = struct('Wavelengths', ["Full", "SR"]);
+            run = @() patworks.modelSelection.screenPLS(stages, 1:2, X, y, Splits=splits, ...
+                Labels=names, NJobs=1);
+            res = testCase.verifyWarningFree(run);
+            empty = res.Models.Wavelengths == "SR";
+            testCase.assertTrue(any(empty) && any(~empty));
+            testCase.verifyTrue(all(res.Models.Status(empty) == "failed"));
+            testCase.verifyTrue(all(res.Models.ErrorIdentifier(empty) == ...
+                "patworks:modelSelection:NoVariablesSelected"));
+            testCase.verifyTrue(all(res.Models.Status(~empty) == "passed"));
+            testCase.verifyError(@() patworks.modelSelection.screenPLS(stages, 1:2, X, y, ...
+                Splits=splits, ErrorAction="error", NJobs=1), 'patworks:modelSelection:NoVariablesSelected');
+        end
     end
 end
 

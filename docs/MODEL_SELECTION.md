@@ -244,6 +244,11 @@ pipelines cost, not more.
 
 ### Notes on screening
 
+- A selector that keeps no variables in some training set (for example SR
+  above a fixed threshold after a second derivative and autoscaling) fails
+  that pipeline with `patworks:modelSelection:NoVariablesSelected` in
+  `Models.ErrorIdentifier`. Use `TopK` for selectivity ratios and
+  coefficients: unlike VIP, they have no fixed scale.
 - `stepGrid(@Constructor, Name=values, ...)` expands a parameter grid into
   steps and drops invalid combinations (e.g. derivative > polynomial order).
   `intervalSteps` makes fixed window steps for a stage.

@@ -7,6 +7,10 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
     %   simultaneously via vectorized IKPLS/SIMPLS/DSPLS paths.
 
     tStart = tic;
+    % A selector that keeps no variables fails its pipeline with
+    % NoVariablesSelected below; its per-fold warning would only repeat that.
+    quietState = warning('off', 'patworks:featureSelection:NoFeaturesSelected');
+    restoreWarning = onCleanup(@() warning(quietState)); %#ok<NASGU>
     unit = plan.WorkUnits{unitIdx};
     anchor = unit.AnchorNode;
     excluded = [];
@@ -288,6 +292,7 @@ end
 
 function [nextX, nextMeta, nextSupport] = applySingleStepCal(step, curX, y, curMeta, curSupport)
     [nextX, fitted] = step.fitTransform(curX, y, Metadata=curMeta);
+    requireVariables(nextX, step);
     if ismethod(fitted, 'transformMetadata')
         nextMeta = fitted.transformMetadata(curMeta);
     else
@@ -303,6 +308,7 @@ function nextFolds = applySingleStepFolds(step, parentFolds, y, splits)
         trIdx = splits(f).TrainIndices;
         [trX, fitted] = step.fitTransform( ...
             parentFolds(f).TrainX, y(trIdx, :), Metadata=parentFolds(f).TrainMeta);
+        requireVariables(trX, step);
         teX = fitted.transform(parentFolds(f).TestX, Metadata=parentFolds(f).TestMeta);
         nextFolds(f).TrainX = trX;
         nextFolds(f).TestX = teX;
@@ -310,6 +316,15 @@ function nextFolds = applySingleStepFolds(step, parentFolds, y, splits)
             nextFolds(f).TrainMeta = fitted.transformMetadata(parentFolds(f).TrainMeta);
             nextFolds(f).TestMeta = fitted.transformMetadata(parentFolds(f).TestMeta);
         end
+    end
+end
+
+function requireVariables(Xt, step)
+    if size(Xt, 2) == 0
+        error('patworks:modelSelection:NoVariablesSelected', ...
+            ['%s kept no variables in a training set, so the pipeline cannot be fitted. ' ...
+            'Give the selector TopK, or a Threshold that suits the preprocessing before it.'], ...
+            class(step));
     end
 end
 

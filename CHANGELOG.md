@@ -40,6 +40,12 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- A screened selector that keeps no variables in a training set now fails its
+  pipelines with `patworks:modelSelection:NoVariablesSelected` instead of
+  warning in every fold. The tablets walkthrough screens SR with `TopK=100`
+  (selectivity ratios have no fixed scale, so SR > 1 can be empty after some
+  preprocessings) and continues without a process pool where none exists
+  (MATLAB Online).
 - `screenPLS` ranks the sweet spot by fewest LVs, then lowest RMSECV
   (`Choose="fewest-components"`). Up to 0.20 it ranked by lowest RMSECV, then
   ratio, then LVs; pass `Choose="lowest-rmsecv"` for the old `BestModelID` and
