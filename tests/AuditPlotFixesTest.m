@@ -300,6 +300,30 @@ classdef AuditPlotFixesTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(curve.Visible), "off");
         end
 
+        function legendKeepsClearOfTheMetricsCard(testCase)
+            % Plots wrote the card first and then asked for the legend at
+            % "best" (or a fixed corner), which only avoids data: the legend
+            % could land on the card. Data fill the south-east, so the
+            % north-west is the clearest corner unless the card takes it.
+            fig = figure('Visible', 'off');
+            ax = axes(fig, 'XLim', [0 1], 'YLim', [0 1]);
+            plot(ax, 0.75 + 0.2*rand(RandStream('mt19937ar', 'Seed', 3), 50, 1), ...
+                0.05 + 0.2*rand(RandStream('mt19937ar', 'Seed', 4), 50, 1), 'o');
+            ax.XLim = [0 1];
+            ax.YLim = [0 1];
+
+            testCase.verifyEqual(patworks.plot.internal.legendCorner(ax, []), "best");
+            testCase.verifyEqual(patworks.plotting.internal.chooseCorner(ax), "northwest");
+
+            corner = patworks.plotting.internal.metricsBox(ax, "card", Location="northwest");
+            testCase.verifyNotEqual(patworks.plot.internal.legendCorner(ax, corner), "northwest");
+            delete(corner);
+
+            centred = patworks.plotting.internal.metricsBox(ax, "card", Location="north");
+            testCase.verifyFalse(startsWith(patworks.plot.internal.legendCorner(ax, centred), "north"), ...
+                "A centred card at the top leaves both top corners to itself");
+        end
+
         function bootstrapIntervalsExcludingZeroAreMarked(testCase)
             % Without a threshold, Highlight marks the variables whose
             % interval excludes zero: here variables 1 (above) and 2 (below).

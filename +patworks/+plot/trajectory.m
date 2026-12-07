@@ -304,10 +304,15 @@ function h = trajectory(model, data, options)
     end
     ax.XLimitMethod = 'tight';
 
+    cardHandle = [];
+    if isfield(graphics, 'Metrics')
+        cardHandle = graphics.Metrics;
+    end
     graphics.Legend = [];
     if numel(legendLabels) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            legendHandles, cellstr(legendLabels), 'Location', 'best');
+            legendHandles, cellstr(legendLabels), ...
+            'Location', patworks.plot.internal.legendCorner(ax, cardHandle));
     end
     subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d);
     patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);

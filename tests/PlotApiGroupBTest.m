@@ -212,6 +212,18 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             card = string(h.Graphics.Metrics.String);
             testCase.verifyTrue(any(contains(card, "Coverage")) && any(contains(card, "nominal 80")));
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Reference API (mg)");
+            if ~isempty(h.Graphics.Legend)
+                % The legend took the north-west even when the card was there.
+                vertical = "south";
+                if string(h.Graphics.Metrics.VerticalAlignment) == "top"
+                    vertical = "north";
+                end
+                horizontal = "east";
+                if string(h.Graphics.Metrics.HorizontalAlignment) == "left"
+                    horizontal = "west";
+                end
+                testCase.verifyNotEqual(string(h.Graphics.Legend.Location), vertical + horizontal);
+            end
         end
 
         function intervalsFromExplicitLimits(testCase)

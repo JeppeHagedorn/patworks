@@ -95,7 +95,8 @@ function h = blandAltman(model, data, options)
     graphics.Legend = [];
     if numel(legendLabels) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            graphics.Points, cellstr(legendLabels), 'Location', 'best');
+            graphics.Points, cellstr(legendLabels), ...
+            'Location', patworks.plot.internal.legendCorner(ax, graphics.Metrics));
     end
     subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d, n);
     patworks.plot.internal.finish(ax, options.Title, subtitleText, ...

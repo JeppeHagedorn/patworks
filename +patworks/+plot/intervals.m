@@ -155,7 +155,8 @@ function h = intervals(model, data, options)
     graphics.Legend = [];
     if numel(legendLabels) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            legendHandles, cellstr(legendLabels), 'Location', 'northwest');
+            legendHandles, cellstr(legendLabels), ...
+            'Location', patworks.plot.internal.legendCorner(ax, graphics.Metrics));
     end
     subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d);
     responseText = d.responseLabel(r);

@@ -75,8 +75,11 @@ All notable changes to **PATworks** are documented in this file.
   so the legend no longer covers the cloud or the metrics card. The subtitle
   is shorter and fits the figure; "the lowest RMSECV is optimistic" moved
   from the subtitle into the card.
-- Metrics cards placed automatically (`metricsBox` with `Location="auto"`)
-  no longer take the middle of an edge whose corner holds the legend.
+- `plot.intervals`, `plot.blandAltman`, `plot.residuals`, `plot.embedding`
+  and `plot.trajectory` place their legend in the clearest corner the metrics
+  card does not use. The legend was placed after the card, at "best" or in a
+  fixed corner, and could cover the card (`plot.intervals` put both in the
+  north-west).
 - The tablets walkthrough (section 10) explains how to read the Pareto-front
   table: it prints the RMSECV spread against the standard error of one
   RMSECV and of one RMSEP, and explains why CV cannot rank nearly equal models

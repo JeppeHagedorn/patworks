@@ -199,7 +199,8 @@ function h = embedding(model, data, options)
     end
     if numel(series) > 1 && numel(names) == numel(series)
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            series, cellstr(names), 'Location', 'best');
+            series, cellstr(names), ...
+            'Location', patworks.plot.internal.legendCorner(ax, graphics.Metrics));
     end
 
     subtitleText = options.Subtitle;

@@ -43,13 +43,6 @@ function handle = metricsBox(ax,lines,options)
         exclude = strings(1, 0);
         if strlength(lgdLoc) > 0
             exclude = lgdLoc;
-            % A corner legend also covers the middle of its edge: a card
-            % centred there would run under it (wide cards, tall legends).
-            if startsWith(lgdLoc, "north")
-                exclude = unique([exclude, "north"]);
-            elseif startsWith(lgdLoc, "south")
-                exclude = unique([exclude, "south"]);
-            end
         end
         loc = patworks.plotting.internal.chooseCorner(ax, ...
             Prefer=["southeast","northeast","northwest","southwest","north","south"], ...
