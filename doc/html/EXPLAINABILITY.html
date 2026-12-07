@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Explaining predictions | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="explaining-predictions">Explaining predictions</h1>
+<p><code>patworks.explain</code> describes what a fitted model, including its learned
+preprocessing, does with the original spectra: which wavelength regions
+matter for its error, how each region pushes one prediction, and how the
+prediction changes along one variable. It never refits the model. The rule
+that matters most: explain the complete fitted pipeline (not just its last
+step), use held-out data for importance and an explicit, relevant reference
+set for local explanations. These answer different questions from model
+selection, prediction uncertainty and causal inference.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Question</th><th>Method</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Which variables does a PLS model weigh? (model-specific, fast)</td><td>VIP, selectivity ratio</td><td><code>patworks.plot.importance(model, cal)</code></td></tr>
+<tr><td>Which regions does the model need to keep its error low?</td><td>Grouped permutation importance</td><td><code>explain.permutationImportance(gateway, X, y, VariableGroups=bands)</code></td></tr>
+<tr><td>Why this prediction for this sample?</td><td>Group Shapley values against a reference set</td><td><code>explain.permutationShapley(gateway, x, Xreference, ...)</code></td></tr>
+<tr><td>How does the prediction change along one variable?</td><td>PDP, ICE, ALE</td><td><code>explain.partialDependence</code>, <code>explain.accumulatedLocalEffects</code></td></tr>
+<tr><td>Compare with MATLAB's SHAP or LIME</td><td>Statistics Toolbox bridge</td><td><code>explain.mathworksExplain</code></td></tr>
+</tbody>
+</table>
+<p>All <code>explain</code> functions take a <code>PredictionGateway</code>, which fixes the model and
+the one output (response or class score) to explain.</p>
+<h2 id="worked-example">Worked example</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+test = d.role(&quot;test&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)}), cal);
+gateway = patworks.explain.PredictionGateway(model, ...
+    Metadata=struct(&#x27;XAxis&#x27;, d.Axis, &#x27;XAxisUnits&#x27;, &quot;nm&quot;));
+
+edges = round(linspace(1, d.NumVariables + 1, 9));
+bands = arrayfun(@(k) edges(k):edges(k+1)-1, 1:8, UniformOutput=false);
+importance = patworks.explain.permutationImportance(gateway, test.X, test.Y, ...
+    VariableGroups=bands, Scoring=&quot;rmse&quot;, NumRepeats=10, Seed=42);
+patworks.explain.plotImportance(importance);</code></pre>
+<p>Each bar is how much the test RMSE grows when one eighth of the spectrum is
+shuffled between test beers: a large positive value means the model relies
+on that region; values near zero mean it does not. With 20 test beers the
+repeats vary, so read differences between bars against their spread.</p>
+<h2 id="select-one-response-or-actual-class-score">Select one response or actual class score</h2>
+<pre><code class="language-matlab">gateway = patworks.explain.PredictionGateway(fittedPipeline, ...
+    Metadata=struct(&#x27;XAxis&#x27;,wavelengths,&#x27;XAxisUnits&#x27;,&quot;nm&quot;));
+prediction = gateway.predict(Xtest);</code></pre>
+<p>The model must be a fitted value estimator or full native pipeline. An
+explicit <code>@(Xraw) ...</code> function is also accepted, with the caller retaining
+responsibility for its fixed, deterministic prediction procedure. Include
+all learned preprocessing inside that procedure. Passing just the final
+model would explain processed inputs, even when the labels looked like
+raw wavelengths. The API checks input width and finite, real, numeric
+predictions with exactly one row per input sample.</p>
+<p>Use <code>Response=k</code> for multiple numeric responses; the gateway does not
+silently select the first response. For a classifier with a numeric second
+prediction output, use <code>ClassLabel=&quot;actual label&quot;</code>. The gateway applies
+each fitted pipeline prefix and its metadata transformation, then selects
+the score column corresponding to the final estimator's actual <code>Classes</code>
+order. A numeric class identifier is a label, not an implicit column index.
+The supplied score remains a model score; it is not relabeled a calibrated
+probability. Native <code>PLSDA</code> uses <code>decisionFunction</code>: its binary class-2
+margin is multiplied by -1 for the first actual class and +1 for the
+second, while multiclass negative centroid-distance columns map directly
+to <code>Classes</code>. <code>ScoreDefinition</code> and provenance retain these conventions.
+An explicit function can instead return a chosen documented score for a
+model with another prediction interface. Unsupported label-only score
+interfaces raise <code>patworks:explain:ClassScoresUnavailable</code>.</p>
+<p><code>Metadata</code> is fixed raw-space context such as physical axes, feature
+identities and external calibration references. Arbitrary synthetic
+coalition rows do not have automatic original-sample metadata identities.
+The gateway therefore does not guess or slice row-dependent metadata.
+Provide a scientifically defined explicit prediction function if such
+context is necessary. Each gateway call restores the caller's exact global
+random stream and state, including errors; this does not make a stochastic
+or training prediction function a valid fixed explanation target.
+Prediction must also be row-wise: the response for one sample cannot
+depend on the other rows in its evaluation batch. Query, reference and
+coalition batches differ. Native augmenters carry advancing shared streams,
+so gateways reject them in known pipeline/composite/ensemble/conformal
+containers. Explicit functions and custom model behavior remain the
+caller's responsibility; a stable seed alone is not fixed inference.</p>
+<h2 id="grouped-predictor-permutation-importance">Grouped predictor permutation importance</h2>
+<pre><code class="language-matlab">bands = {1:50,51:100,101:150,151:200};
+importance = patworks.explain.permutationImportance( ...
+    gateway,Xtest,ytest,VariableGroups=bands, ...
+    VariableGroupNames=[&quot;band A&quot;,&quot;band B&quot;,&quot;band C&quot;,&quot;band D&quot;], ...
+    Scoring=&quot;rmse&quot;,NumRepeats=10,Seed=42,MaxEvaluations=100000);
+patworks.explain.plotImportance(importance);</code></pre>
+<p>Each group's original columns move jointly using one row permutation.
+Permutations are shared across groups within a repeat, allowing paired
+comparisons. Groups must be disjoint valid column sets; a subset of the
+columns can be evaluated. <code>RowBlocks</code> restricts exchanges to rows within
+each supplied block. This describes the corresponding restricted
+perturbation question; it is not automatically an exchangeability proof.</p>
+<p>Positive importance means degradation. For a minimized metric it is
+<code>permuted - baseline</code>; for a maximized metric it is <code>baseline - permuted</code>.
+Named metrics supply their direction. A callback requires an explicit
+<code>Direction</code> and receives <code>(truth,prediction)</code>, with a third weights argument
+when <code>SampleWeights</code> is supplied. The selected output and target supplied
+to the metric must have compatible scientific meanings; class-score loss
+callbacks are often more appropriate than treating scores as class labels.
+Weights are validated as finite, nonnegative, positive-total N-row vectors
+and passed to callbacks as double columns. Metric callbacks, including
+errors, preserve the caller's exact random stream and state as well.</p>
+<p>For classification accuracy, request <code>PredictionType=&quot;labels&quot;</code> instead.
+The full fitted classifier returns original-type labels, including strings,
+and the default metric becomes accuracy. Explicit <code>accuracy</code> and
+<code>balancedAccuracy</code> metrics are available only in label mode. A preconfigured
+label gateway can also be supplied. Numeric response/score mode defaults
+to RMSE and rejects classification metrics; no numeric class identifiers
+are silently interpreted as continuous responses. SHAP, PDP/ICE, ALE and
+surrogate bridges reject label gateways and require a selected class score.</p>
+<p><code>Importance</code> is groups-by-repeats. <code>MeanImportance</code> and
+<code>StandardDeviation</code> summarize those draws, and <code>RowPermutations</code> permits
+inspection. Repeat deviations are variability descriptions, <strong>not confidence
+intervals</strong>. Correlated substitute predictors can have low individual
+importance; joint groups address a different, explicit perturbation.
+Predictor permutation of a fitted model is distinct from
+<code>patworks.modelSelection.permutationTest</code>, which permutes responses and
+reruns the complete fitting/selection workflow.</p>
+<h2 id="empirical-interventional-group-shapley-approximation">Empirical interventional group Shapley approximation</h2>
+<pre><code class="language-matlab">local = patworks.explain.permutationShapley( ...
+    gateway,Xtest(1:4,:),Xreference(1:16,:), ...
+    VariableGroups=bands,NumPermutations=32,Seed=42,MaxEvaluations=100000);
+reconstructed = local.BaseValue + sum(local.Values,2);
+patworks.explain.plotImportance(local,SampleIndex=1);</code></pre>
+<p>Background and query matrices have the same original input columns.
+Groups must partition <strong>all</strong> columns. Each coalition replaces complete
+groups of a background row by that query's values. Its value is the mean
+prediction over the supplied empirical background. Random group orders
+produce marginal increments; their mean estimates the group Shapley game.
+The exact background mean is <code>BaseValue</code>, and each path telescopes from
+that mean to the fixed query prediction, so <code>BaseValue+sum(Values,2)</code>
+recovers <code>Prediction</code> up to floating-point roundoff. A linear model has
+the exact group sum of <code>beta.*(query-mean(background))</code> for every order.</p>
+<p>This is an <strong>empirical interventional group game</strong>, not conditional SHAP.
+It preserves dependence within the unchanged background block and within
+a replaced group while breaking dependence between those blocks. Even
+when mathematically well-defined, hybrid spectra can be outside the
+measurement distribution. Relevant backgrounds and defensible spectral
+groups matter. These values are not unique causal explanations.</p>
+<p><code>Values</code> and <code>StandardDeviation</code> are query-by-group matrices. The latter
+describes sampled group-order variability, not population confidence.
+Limits are explicit: 32 groups, 64 background rows, 32 query rows, 512
+permutations. Large spectra require declared groups. No rows, features or
+permutations are silently subsampled. If there are <code>Q</code> query rows, <code>M</code>
+background rows, <code>G</code> groups and <code>B</code> permutations, the implementation uses
+<code>M+Q+Q*B*(G-1)*M</code> predicted rows, reusing the exact background and endpoint
+predictions. These work counts establish a budget, not a speed claim.</p>
+<h2 id="raw-coordinate-pdp-ice-and-one-dimensional-ale">Raw-coordinate PDP, ICE and one-dimensional ALE</h2>
+<pre><code class="language-matlab">pdp = patworks.explain.partialDependence(gateway,Xreference, ...
+    Feature=17,NumGridPoints=15,MaxEvaluations=100000);
+ale = patworks.explain.accumulatedLocalEffects(gateway,Xreference, ...
+    Feature=17,NumBins=10,MaxEvaluations=100000);</code></pre>
+<p>PDP replaces the raw feature by each grid coordinate for every reference
+row, then averages the full-pipeline predictions. <code>ICE</code> retains the
+individual curves; <code>PartialDependence</code> is their row mean. An explicit
+increasing <code>Grid</code> can replace the empirical quantile grid. Repeated
+quantiles collapse, and a constant feature produces one coordinate.
+Here the grid varies raw feature values, such as absorbance at channel J;
+it does not move that channel's physical wavelength.</p>
+<p>ALE calculates upper-minus-lower predictions inside each occupied raw
+feature bin. The accumulated midpoint effects are centered using observed
+bin counts. Explicit <code>Edges</code> must cover the observed data. Empty bins are
+NaN; occupied segments separated by empty bins are centered independently
+and labeled by <code>Segment</code>. Their relative levels across unsupported gaps
+are not inferred. A constant feature has zero ALE effect and requires no
+model evaluations. <code>HasGaps</code>, <code>BinCounts</code> and <code>LocalDifferences</code> expose
+these boundaries. ALE is a binned model description, not a causal estimate.</p>
+<p>Both APIs deliberately provide a singleton one-dimensional effect. If
+<code>VariableGroups</code> declares that feature part of a multichannel group, they reject
+the partial intervention. A physically coherent joint band or compositional
+effect requires a separately defined joint intervention; the library does
+not invent one. Quantile grids and ALE use base MATLAB, with at most 128
+grid points/bins. PDP requires <code>rows*gridpoints</code> predictions; nonconstant
+ALE requires twice the number of reference rows.</p>
+<h2 id="displays-work-limits-and-provenance">Displays, work limits and provenance</h2>
+<p><code>plotImportance</code> uses named group categories with tab10 colors. A supplied
+physical <code>Axis</code> is allowed only when every displayed group is a single
+original column; it is never averaged into a fictitious band wavelength.
+Continuous colors use Viridis. A permutation plot shows mean degradation
+and repeat deviations. Global Shapley displays show mean absolute values
+and between-query deviations; <code>SampleIndex</code> displays signed local values
+with group-order deviations. The third output retains those semantics as
+data, along with target/model provenance.</p>
+<p>All native evaluators account for predicted sample rows in
+<code>Work.PredictionRows</code>, prediction calls and <code>Fits=0</code>. Their hard
+<code>MaxEvaluations</code> budget is checked before native work begins. This is a
+row budget, not a time/memory limit, and a single very wide row can still
+be expensive. Native randomization uses a local stream; no global seed,
+pool, path or filesystem setting is changed.</p>
+<p>The analytical suites specify exact linear/null/duplicate-group behavior,
+raw/processed input boundaries, response and class-score selection,
+prediction validation, budget rejection, RNG preservation, repeated
+variability, quantile ties, constant features and explicit data gaps.
+Numerical tests establish these contracts; they do not prove explanation
+validity, nominal confidence or runtime speed on every application.</p>
+<h2 id="optional-verified-mathworks-shap-and-lime-bridges">Optional verified MathWorks SHAP and LIME bridges</h2>
+<pre><code class="language-matlab">[available,reason] = patworks.explain.mathworksAvailable(&quot;shapley&quot;);
+if available
+    comparison = patworks.explain.mathworksExplain( ...
+        gateway,Xtest(1,:),Xreference(1:16,:), ...
+        Method=&quot;shapley&quot;,MaxNumSubsets=128,Seed=42);
+    publicTable = comparison.Explainer.Shapley;
+end</code></pre>
+<p>These bridges require licensed Statistics and Machine Learning Toolbox.
+The active provider and bound constructor must both resolve to the
+responsible-AI provider in the current MATLAB installation. Shadowed
+same-name functions are not invoked, and the search path is not modified.
+The checked R2024b function-handle interface receives a scalar numeric
+full-pipeline predictor, so model class scores are treated as the selected
+score function, without asserting that they are probabilities.</p>
+<p><code>Method=&quot;shapley&quot;</code> requests the provider's interventional method with
+explicit query points, background and maximum coalition subset count.
+The public <code>Explainer</code> preserves its own Shapley table, intercept, actual
+algorithm and query predictions. This is a separate implementation from
+the native grouped permutation approximation. No native/vendor numerical
+or conditional-method parity is implied.</p>
+<p><code>Method=&quot;lime&quot;</code> accepts one query row. <code>NumSyntheticData</code> and
+<code>NumImportantPredictors</code> control its public linear-surrogate interface.
+The result retains the public <code>SimpleModel</code> through <code>Explainer</code> and
+<code>SurrogateAbsoluteError</code> at that query. LIME fits an explanatory surrogate;
+it never recalibrates the original predictive pipeline. Local fidelity
+at one query is not a guarantee over a neighborhood or future samples.</p>
+<p>The bridge accepts no <code>VariableGroups</code>, rather than discarding grouped semantics.
+It limits raw columns to 32, background rows to 64, query rows to 16,
+SHAP subsets to 1024 and LIME synthetic rows to 5000. Large spectral
+problems should use the native grouped API or define an appropriate
+separately fitted lower-dimensional interpretation problem. Every provider
+callback consumes the hard <code>MaxEvaluations</code> predicted-row budget; a
+provider may exhaust that budget partway through its calculation. Seeds
+use a temporary global stream, with the original stream handle and state
+restored on both success and failure. No pool or figures are opened.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/EXPLAINABILITY.md">docs/EXPLAINABILITY.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

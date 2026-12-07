@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reports: hand over a calibration in one file | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="reports-hand-over-a-calibration-in-one-file">Reports: hand over a calibration in one file</h1>
+<p><code>patworks.report</code> turns a fitted model, its data and the results you already
+have (cross-validation, a search, a bootstrap) into a report someone else can
+read and check: one self-contained HTML file, or a folder with the HTML, a
+JSON summary, every plotted number as CSV and every figure as PNG. The rule
+that matters most: <strong>the report never refits the model you pass</strong>. Every
+number comes from its predictions, so the report describes exactly the model
+you will deploy.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>You have</th><th>Call</th><th>You get</th></tr></thead>
+<tbody>
+<tr><td>A fitted regression model or pipeline (PLS, PCR, MLR, ...)</td><td><code>report.calibration(model, cal, test)</code></td><td>Summary card and flags, data, pipeline, preprocessing, model selection, performance, diagnostics, interpretation, uncertainty, provenance</td></tr>
+<tr><td>A fitted classifier (PLSDA, SIMCA, SVMDA)</td><td><code>report.classification(model, cal, test)</code></td><td>Accuracy, confusion matrices, sensitivity/specificity/precision per class, class distances, scores, misclassified samples</td></tr>
+<tr><td>Your own figures, tables and text</td><td><code>r = report.Report(title)</code>, then <code>addSection</code>, <code>addText</code>, <code>addTable</code>, <code>addFigure</code>, <code>addMetrics</code>, <code>addKeyValue</code>, <code>save</code></td><td>Any report in the same style and formats</td></tr>
+<tr><td>A completed cross-validation, nested validation or search, with fold membership</td><td><code>validation.writeValidationReport</code> (<a href="VALIDATION_REPORTS.html">Validation reports</a>)</td><td>Fold-level CSV evidence: membership, per-fold scores, every held-out prediction</td></tr>
+<tr><td>A fitted PLS model from plain matrices (older, PLS only)</td><td><code>validation.writeModelReport</code></td><td>Calibration/test metrics, predicted plots and inner relations; prefer <code>report.calibration</code></td></tr>
+<tr><td>Two models compared on the same samples</td><td><code>validation.writePairedModelReport</code> (<a href="PAIRED_MODEL_COMPARISON.html">Paired comparison</a>)</td><td>Paired differences with intervals</td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+test = d.role(&quot;test&quot;);
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4)});
+model = fit(template, cal);
+
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+
+[r, files] = patworks.report.calibration(model, cal, test, CrossValidation=cv, ...
+    Author=&quot;QC lab&quot;, Notes=&quot;Extract calibration for the 2026 season.&quot;, ...
+    OutputFile=fullfile(tempdir, &quot;beer-calibration.html&quot;));
+web(files.HTMLFile)</code></pre>
+<p>The HTML opens with the summary card: 40 calibration and 20 test beers,
+RMSEC, RMSECV and RMSEP in % Plato, and SEP, bias, slope, Syx and R² of the
+test set. Below it, each check says whether it raised a flag and by which
+rule. The other sections follow, each with a one-line hint on how to read it.</p>
+<p>Instead of a finished cross-validation you can pass the splits and an
+unfitted copy of the model; the report then runs <code>crossValidate</code> itself (with
+<code>Seed=2300</code>) on fresh copies, never on the fitted model:</p>
+<pre><code class="language-matlab">r = patworks.report.calibration(model, cal, test, Splits=splits, Template=template);</code></pre>
+<p>Add a search or a bootstrap to get their sections:</p>
+<pre><code class="language-matlab">search = patworks.modelSelection.plsPathSearch(@(~) patworks.preprocessing.SNV(), ...
+    struct(&#x27;Name&#x27;, &quot;SNV&quot;), 1:8, cal, Splits=splits);
+boot = patworks.modelSelection.bootstrapPLS(template, cal, ...
+    NumBootstraps=200, Seed=1);
+r = patworks.report.calibration(model, cal, test, CrossValidation=cv, ...
+    Search=search, Bootstrap=boot, OutputFolder=fullfile(tempdir, &quot;beer-report&quot;));</code></pre>
+<p>A classifier works the same way; true classes come from <code>Samples.Class</code>
+(or <code>ClassColumn=</code>):</p>
+<pre><code class="language-matlab">iris = patworks.datasets.load(&quot;iris&quot;);
+cal = iris.rows(1:2:150);
+test = iris.rows(2:2:150);
+plsda = fit(patworks.classification.PLSDA(NumComponents=3), cal.X, cal.Samples.Class);
+patworks.report.classification(plsda, cal, test, OutputFile=fullfile(tempdir, &quot;iris.html&quot;));</code></pre>
+<h2 id="what-the-report-needs-and-what-it-does-without-it">What the report needs and what it does without it</h2>
+<p>Only three things are required: a fitted model, a calibration
+<code>SpectralData</code> with reference values (<code>patworks.SpectralData(X, Y=y)</code> is
+enough) and, for a classifier, a <code>Samples</code> column with the true classes.
+Everything else improves the report when it is there and is replaced by one
+plain sentence when it is not. The report never invents a name or a unit.</p>
+<table>
+<thead><tr><th>Input or metadata</th><th>With it</th><th>Without it</th></tr></thead>
+<tbody>
+<tr><td>Test set</td><td>RMSEP, test-set checks, test plots</td><td>Checks on the cross-validated predictions; the summary says slope and bias need a test set or cross-validation</td></tr>
+<tr><td>Test reference values (or true classes)</td><td>Test metrics and confusion matrix</td><td>The test set is predicted but not scored, and the summary says why</td></tr>
+<tr><td><code>CrossValidation=</code> (or <code>Splits=</code> and <code>Template=</code>)</td><td>RMSECV, the CV plots, the fold statement below</td><td>No RMSECV; with no test set either, the summary says the errors are calibration errors only</td></tr>
+<tr><td><code>Search=</code>, <code>Bootstrap=</code></td><td>The Model selection and Uncertainty sections</td><td>One line in the summary naming the option that adds each (or, when the section is asked for by name, the section with that line)</td></tr>
+<tr><td>Response name (<code>ResponseNames</code>)</td><td>Used in titles, axes and tables</td><td>"Response 1", "Response 2", ...</td></tr>
+<tr><td>Response units (<code>ResponseUnits</code> or <code>Units=</code>)</td><td>Shown after every error</td><td>No units anywhere (never "a.u.")</td></tr>
+<tr><td>Axis (<code>Axis</code>, <code>AxisName</code>, <code>AxisUnits</code>)</td><td>Axis in its own units, ascending or descending, evenly spaced or not</td><td>"Variable index" with the 1-based column numbers; with 20 variables or fewer the text says "variable profiles", not "spectra"</td></tr>
+<tr><td>Sample IDs</td><td>Shown in the tables of flagged and misclassified samples</td><td>The 1-based row numbers; a missing or empty ID becomes "row k"</td></tr>
+<tr><td><code>Samples.Batch</code>, <code>BatchID</code> or <code>Group</code> (or <code>GroupColumn=</code>)</td><td>Samples per group and set, errors per group, and a statement of how the test set and the folds treated the groups (flag when a fold splits a group)</td><td>Repeated sample IDs are read as replicate scans; otherwise the summary says the samples were treated as independent</td></tr>
+<tr><td><code>Samples.Time</code> (numeric, datetime or duration)</td><td>Residuals against time under Performance</td><td>Nothing is added</td></tr>
+<tr><td>Dataset <code>Name</code>, <code>Provenance</code>, <code>Author=</code>, <code>Notes=</code></td><td>Subtitle, provenance rows, header, notes</td><td>Left out; data provenance reads "not recorded"</td></tr>
+<tr><td>A model with T² and Q (PLS- and PCA-type)</td><td>Outlier map, flagged samples, the T²/Q check</td><td>The reason in one line, and the samples with the largest prediction errors instead</td></tr>
+<tr><td>A model with a regression vector, VIP, loadings or scores</td><td>Those plots</td><td>One line per missing plot with the reason; without a regression vector and VIP, permutation importance of up to 12 regions (<code>patworks.explain.permutationImportance</code>, 5 shuffles, Seed 2300, on the test set when it has 5 reference values, else on the calibration set and marked optimistic). A SIMCA model has one PCA per class and no common score plot: the line points to the class distances</td></tr>
+<tr><td>Enough reference values</td><td>SEP, slope, Syx, R²</td><td>"–" with the line "– = not available", and a check that says how many values there were</td></tr>
+</tbody>
+</table>
+<p>Every sentence that replaces content starts with "Not shown (item):" and is
+listed in the report object: <code>r.NotShown</code> is a table with the section, the
+item, the reason, the error identifier and <code>Expected</code>. <code>Expected</code> is true
+when the item does not apply to the model or data (the list of reasons is in
+<code>report.internal.notApplicable</code>). When a plot or a table fails for any other
+reason, the report is still written: the item is replaced by a line that
+names the error identifier, its row has <code>Expected</code> false, and the function
+raises the warning <code>patworks:report:BlockFailed</code>. Treat that warning as a
+defect to report; <code>r.NotShown(~r.NotShown.Expected, :)</code> shows what failed.</p>
+<h2 id="how-to-read-the-calibration-report">How to read the calibration report</h2>
+<table>
+<thead><tr><th>Section</th><th>What it shows</th><th>Look for</th></tr></thead>
+<tbody>
+<tr><td>Summary</td><td>n, RMSEC, RMSECV, RMSEP, and SEP, bias, slope, Syx, R² of the test set (else of cross-validation); a list of checks</td><td>Any line marked <strong>Flag</strong></td></tr>
+<tr><td>Data</td><td>Spectra coloured by the reference value; n, response range and axis range per set</td><td>Spectra that stand apart; test values outside the calibration range</td></tr>
+<tr><td>Pipeline</td><td>The steps of the fitted model, the pipeline diagram and its summary table</td><td>That the steps are the ones you meant to deploy</td></tr>
+<tr><td>Preprocessing</td><td>Spectra raw and after the preprocessing steps (at most three figures)</td><td>What variation the model is left with</td></tr>
+<tr><td>Model selection</td><td><code>cvCurve</code> and <code>candidates</code> (path or grid search) or <code>screening</code> (<code>screenPLS</code>)</td><td>Whether the chosen number of LVs is on the flat part of the curve</td></tr>
+<tr><td>Performance</td><td>Metrics table (RMSE, SEP, bias, R², slope, intercept, Syx, slope SE) per set; predicted vs reference for calibration + test and calibration + CV; residuals; Bland-Altman</td><td>Slope near 1, bias near 0, no structure in the residuals</td></tr>
+<tr><td>Diagnostics</td><td>T²/Q outlier map of calibration and test (limits from calibration), the samples outside either limit, Cook's distance</td><td>Test samples beyond the limits: their predictions are extrapolations</td></tr>
+<tr><td>Interpretation</td><td>Regression vector, VIP, loadings, scores</td><td>Whether the important regions are chemically plausible</td></tr>
+<tr><td>Uncertainty</td><td>Bootstrap bands of VIP or coefficients</td><td>Regions whose band excludes zero (or stays above VIP 1)</td></tr>
+<tr><td>Provenance</td><td>PATworks and MATLAB versions, data names and provenance, model class, the constructor options of every step with their values (nothing a fit produces), recorded random seeds</td><td>What is needed to reproduce the report</td></tr>
+</tbody>
+</table>
+<p>The checks use these rules and no others:</p>
+<ul>
+<li><strong>Slope</strong>: the slope of predicted on reference differs from 1 by more than
+2 standard errors, SE = Syx / sqrt(sum((y − ȳ)²)).</li>
+<li><strong>Bias</strong>: the mean residual differs from 0 by more than 2 standard errors,
+SE = SEP / sqrt(n).</li>
+<li><strong>T² and Q</strong>: more test samples outside the 95 % Hotelling T² or Q limit
+set on the calibration data (<code>patworks.plot.outlierMap</code>; the T² limit in
+its form for new samples) than chance explains. About p = 1 − 0.95² =
+9.75 % of samples from the calibration population fall outside either
+limit, so k of n test samples outside raises the flag only when
+P(X ≥ k | n, p) &lt; 0.01 (binomial); the samples are listed under
+Diagnostics either way. The calibration count (against the exact T²
+limit for calibration samples) is reported but not flagged. Two T²
+limits therefore appear, and each place says which it uses: the map and
+the table under Diagnostics apply the limit for new samples to every
+sample, the Summary counts the calibration samples against the slightly
+lower limit that is exact for them, and both sentences give both values.</li>
+<li><strong>Range</strong>: test reference values outside the calibration range.</li>
+</ul>
+<p>Slope and bias are checked on the test set when it has at least 3 reference
+values, or on the cross-validated predictions otherwise; calibration
+predictions are fitted to the reference and are not checked. A skipped check
+says why. Test responses are matched to the calibration responses by name;
+a test set without the reported response gets no RMSEP, and the summary says
+so. The model must predict the reported response: a model with fewer
+response columns stops the report with <code>patworks:plot:ResponseMismatch</code>.
+Plots that do not apply to the model (VIP of an MLR, T² of a model without
+scores; the list is in <code>report.internal.notApplicable</code>) are replaced by a
+note saying why. Any other failing plot or table is also replaced by a note,
+recorded as unexpected and reported by a warning (see
+<a href="#what-the-report-needs-and-what-it-does-without-it">What the report needs</a>).</p>
+<p>With batches or replicate scans the checks say how they were used: how many
+groups the calibration set has, whether the test set holds whole groups that
+are not in the calibration set, and whether every group stayed in one
+cross-validation fold. A fold that splits a group raises a flag, because the
+cross-validated error is then optimistic for a new batch; build such folds
+with <code>makeSplits(n, Method=&quot;group&quot;, Groups=cal.Samples.Batch)</code>.</p>
+<p>The residual plot draws limits at the bias ± 2 SD and the Bland-Altman plot
+at the bias ± 1.96 SD of the same differences.</p>
+<p>The classification report flags misclassified test (or CV) samples, classes
+missing from the test set, classes that are never assigned correctly and
+test samples of a class the model was not trained on.
+Samples without a true class are left out of accuracy, the confusion
+matrices and the checks, which say how many; a test set without any true
+class is predicted but not scored. Samples that a strict SIMCA model accepts
+for no class or for several are "Not assigned" and count as misses; the
+Performance section says how many of each. Class distances are drawn for
+SIMCA and PLSDA, scores for models that have them; other classifiers get the
+reason in one line.
+Sensitivity is TP/(TP+FN), specificity TN/(TN+FP), precision TP/(TP+FP).</p>
+<h2 id="output-formats">Output formats</h2>
+<table>
+<thead><tr><th>Target</th><th>Files</th></tr></thead>
+<tbody>
+<tr><td><code>&quot;report.html&quot;</code></td><td>One self-contained file: PNG images embedded as base64, CSS inline, a table of contents, and the CSV evidence as embedded download links. Safe to e-mail.</td></tr>
+<tr><td><code>&quot;out/report&quot;</code> (no extension)</td><td><code>index.html</code> (figures linked), <code>report.json</code>, <code>figures/figure-NN.png</code>, <code>evidence/table-NN.csv</code> and <code>evidence/figure-NN-data.csv</code> (the <code>Data</code> table of each plot). The folder must be new or empty; it is published atomically, like the validation writers.</td></tr>
+<tr><td><code>&quot;report.json&quot;</code></td><td>Title, author, creation time, every section's text, metrics and key values, the captions of its tables and figures, and the provenance. <code>jsondecode</code> reads it back.</td></tr>
+<tr><td><code>&quot;report.md&quot;</code></td><td>Markdown with the PNGs next to it (<code>report-figure-NN.png</code>).</td></tr>
+<tr><td><code>&quot;report.pdf&quot;</code></td><td>With MATLAB Report Generator installed and licensed: the full report. Without it: the figures and tables only (via <code>exportgraphics</code>), with a first page saying so. <code>PDFMode=&quot;full&quot;</code> or <code>&quot;figures&quot;</code> forces one.</td></tr>
+</tbody>
+</table>
+<p><code>Format=[&quot;html&quot; &quot;json&quot; &quot;md&quot; &quot;pdf&quot;]</code> writes several formats next to a file
+target. Existing files are never replaced (<code>patworks:report:Exists</code>) unless
+you pass <code>Overwrite=true</code>. With <code>Overwrite=true</code> a folder is replaced as a
+whole (the new report is staged next to it and swapped in, so no figure or
+evidence file of an older report remains), and files are written to a
+temporary name and then moved. The report closes every figure it opened
+(<code>KeepFigures=true</code> keeps them).</p>
+<h2 id="build-your-own-report">Build your own report</h2>
+<p><code>patworks.report.Report</code> is the builder behind both functions. It is a handle
+object: each <code>add</code> call appends to the report in place.</p>
+<pre><code class="language-matlab">r = patworks.report.Report(&quot;Extract model, season 2026&quot;, Author=&quot;QC lab&quot;);
+r.addSection(&quot;Prediction of the test beers&quot;);
+r.addText(&quot;Predictions of **original extract** on 20 test beers.&quot;);
+h = patworks.plot.predicted(model, cal, test, Visible=&quot;off&quot;);
+r.addFigure(h, Caption=&quot;Predicted against reference&quot;, Width=60, Close=true);
+r.addMetrics(h.Info.Metrics, Caption=&quot;Errors per set&quot;);
+r.addSection(&quot;Decision&quot;, 2);
+r.addKeyValue([&quot;Approved by&quot;, &quot;Valid until&quot;], [&quot;J. Doe&quot;, &quot;2027-06-30&quot;]);
+files = r.save(fullfile(tempdir, &quot;extract-model.html&quot;));</code></pre>
+<table>
+<thead><tr><th>Method</th><th>Adds</th></tr></thead>
+<tbody>
+<tr><td><code>addSection(title, level)</code></td><td>A section (level 1) or subsection (level 2); listed in the table of contents</td></tr>
+<tr><td><code>addText(text, Style=)</code></td><td>Paragraphs (blank line between), <code>**bold**</code>, <code>`code`</code>, and <code>-</code> bullet lists; <code>Style=&quot;note&quot;</code> for a muted hint</td></tr>
+<tr><td><code>addTable(T, Caption=, MaxRows=)</code></td><td>A table; HTML and PDF show <code>MaxRows</code> rows (default 50), the CSV has all</td></tr>
+<tr><td><code>addFigure(h, Caption=, Width=, Close=)</code></td><td>A <code>patworks.plot.Plot</code> (its <code>Data</code> becomes CSV evidence) or a figure handle, as PNG; <code>Width</code> in percent of the page</td></tr>
+<tr><td><code>addMetrics(M, Caption=, Labels=)</code></td><td>A card of tiles from a struct (one per field) or a compact table (one row per set)</td></tr>
+<tr><td><code>addKeyValue(names, values, Caption=)</code></td><td>A two-column list</td></tr>
+<tr><td><code>addNotShown(item, reason, Identifier=, Expected=)</code></td><td>The muted line "Not shown (item): reason", recorded in <code>r.NotShown</code></td></tr>
+<tr><td><code>save(target, Format=, Resolution=, Overwrite=, PDFMode=)</code></td><td>Writes the report (table above)</td></tr>
+</tbody>
+</table>
+<p>A number that is not finite is written as "–" with the line
+"– = not available" under its table or card; the CSV evidence and the JSON
+summary keep the value. On a plot, a statistic that is not defined (the
+slope of one sample or of a constant reference) reads "n/a". An error that
+is zero up to rounding (the calibration bias of a model with an intercept:
+magnitude below 1e-12 times the largest reference value) is written as 0.
+Captions, reading hints and checks name only the sets the report has: a
+report without a test set does not mention one.</p>
+<p>Figures are captured as PNG when added (at the <code>Resolution</code> given to the
+constructor, default 150 dpi), so you can close them straight away with
+<code>Close=true</code>. <code>save</code> writes that PNG and never exports the figure again, so
+changing or reusing a figure after <code>addFigure</code> does not change the report.
+In the HTML a figure is shown at the width it has at 150 dpi, whatever the
+capture resolution, and never wider than the page or than <code>Width</code> percent of
+it; its frame is as wide as the image and starts at the left margin. A
+lower <code>Resolution</code> gives a smaller file and a softer image of the same size
+on the page, a higher one a sharper image.
+To extend a generated report, add sections to the object that <code>calibration</code>
+returns and save it again.</p>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="VALIDATION_REPORTS.html">Validation reports</a>: fold-level evidence of a
+cross-validation, nested validation or search.</li>
+<li><a href="PLOTTING.html">Plotting</a>: every figure in the reports is a <code>patworks.plot</code>
+function you can call on its own.</li>
+<li><a href="DIAGNOSTICS.html">Diagnostics</a>, <a href="UNCERTAINTY.html">Uncertainty</a>,
+<a href="MODEL_SELECTION.html">Model selection</a>.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/REPORTS.md">docs/REPORTS.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

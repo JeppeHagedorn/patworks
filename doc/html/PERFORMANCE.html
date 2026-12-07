@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Measuring speed | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="measuring-speed">Measuring speed</h1>
+<p>This page shows how to time your own workflow and describes the one speed-up
+that changes how some functions run: repeated PLS fits that are computed
+together. A speed number means something only for the stated data size,
+MATLAB release, hardware, thread count and warm-up, and only when the faster
+result also agrees numerically with the reference; every table here and in
+the records states them. The dated benchmark records of earlier versions
+(against Python <code>chemotools</code> and <code>scikit-learn</code>, engine optimisations of
+0.17.0, the first port) are kept in
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/PERFORMANCE_BENCHMARKS.md">history/PERFORMANCE_BENCHMARKS.md</a>.</p>
+<h2 id="worked-example-time-your-own-workflow">Worked example: time your own workflow</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)}), cal);
+one = cal.X(1, :);
+predict(model, one);                               % warm up
+secondsPerSpectrum = timeit(@() predict(model, one))</code></pre>
+<p><code>timeit</code> repeats the call and returns a robust estimate in seconds; warm up
+first so that the first-call cost (loading code, starting a pool) is not
+counted. Time batch fitting, single-spectrum prediction and cross-validation
+separately: they scale differently. The benchmark scripts in <code>tools/</code>
+(<code>benchmarkPort.m</code>, <code>benchmarkNativeModels.m</code>, <code>benchmarkSearchExecution.m</code>,
+<code>benchmarkFastPLS1.m</code>, <code>benchmarkPython.py</code> and others; see
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/tools/README.md">tools/README.md</a>) produce the table below and the
+benchmark records.</p>
+<h2 id="batched-pls1-resampling">Batched PLS1 resampling</h2>
+<p>Several functions fit the same PLS model hundreds of times on different rows
+or responses: Monte Carlo subsets, bootstrap replicates, the folds of
+leave-one-out or repeated cross-validation, the subsamples of a stability
+check, the shuffled responses of a permutation test. For a PLS model with
+one response (PLS1) these functions fit all their models in one computation
+instead of one after another. You do not ask for it. It happens whenever the
+conditions below hold, and you get what the separate fits give: the same
+subsamples and folds, the same selections, and numbers that agree to about
+1e-12 relative.</p>
+<h3 id="what-is-batched-and-what-it-gains">What is batched, and what it gains</h3>
+<table>
+<thead><tr><th>Function</th><th>Fitted in one computation</th><th>Speed-up: tablets / beer / corn / glucose</th><th>Largest difference</th></tr></thead>
+<tbody>
+<tr><td><code>featureSelection.MCUVESelector</code></td><td>all Monte Carlo subsets</td><td>5.9 / 13.2 / 5.0 / 3.0</td><td>2.5e-13</td></tr>
+<tr><td><code>outliers.mccvOutlierMap</code></td><td>all Monte Carlo splits</td><td>6.2 / 11.0 / 3.7 / 3.9</td><td>4.7e-13</td></tr>
+<tr><td><code>bootstrapPLS</code>, coefficients</td><td>all replicates (also the jackknife, out-of-bag and <code>QueryX</code> predictions)</td><td>4.6 / 4.5 / 2.7 / 4.2</td><td>6.3e-13</td></tr>
+<tr><td><code>bootstrapPLS</code>, VIP, X weights and loadings</td><td>all replicates</td><td>3.4 / 2.2 / 1.8 / 2.6</td><td>1.2e-12</td></tr>
+<tr><td><code>plsPathSearch</code>, leave-one-out</td><td>all folds of a candidate</td><td>6.3 / 10.6 / 4.8 / 8.6</td><td>8.3e-14</td></tr>
+<tr><td><code>plsPathSearch</code>, 10 × 10-fold</td><td>all folds of a candidate</td><td>5.7 / 8.3 / 4.5 / 6.0</td><td>1.9e-14</td></tr>
+<tr><td><code>permutationTest</code> with <a href="UNCERTAINTY.html#a-fast-permutation-test-for-a-plain-pls"><code>plsCVWorkflow</code></a></td><td>all shuffled responses</td><td>10.3 / 2.1 / 3.3 / 23.5</td><td>8.8e-13</td></tr>
+<tr><td><code>selectionStability</code> with <a href="MODEL_SELECTION.html#check-selection-stability"><code>plsSelectionWorkflow</code></a></td><td>all subsamples</td><td>not timed in this run</td><td></td></tr>
+<tr><td><code>intervalPLSSearch</code>, <code>multiIntervalPLSSearch</code></td><td>all windows and folds, only where that is predicted to be clearly faster</td><td>forced: 1.02 / 0.55 / 0.97 / 1.85</td><td>see below</td></tr>
+<tr><td><code>featureSelection.CARSSelector</code></td><td>the RMSECV of every round, only where that is predicted to be clearly faster</td><td>forced: 1.98 / 0.59 / 1.05 / 1.13</td><td>see below</td></tr>
+</tbody>
+</table>
+<p>Speed-up is the time of the separate fits divided by the time of the
+batched computation; the difference is the largest relative difference of
+the main result over the four studies (tablets 655 × 650, beer 40 × 926,
+corn 80 × 700, glucose 786 × 2729). Measured in December 2026 on MATLAB
+Online, MATLAB 26.2.0.3468271 (R2026b) Update 2, 8 threads, with
+<code>benchmarkFastPLS1(Quick=true)</code>: 40 resamples, 50 bootstrap replicates, 40
+permutations, 10 components, warmed <code>timeit</code>.</p>
+<p>The gain grows with the number of fits that share the data: a single 5- or
+10-fold cross-validation gains little, a leave-one-out search or a
+permutation test a lot.</p>
+<p>Interval searches and CARS are different. Sharing matrices between their
+windows or rounds was not reliably faster in these timings (0.55 to 2.0
+times; the rows marked "forced", where the benchmark imposed that route),
+and it loses digits for deep models on narrow windows (differences up to
+2.0e-9 in that run; such folds are detected and fitted on their own). So
+<code>intervalPLSSearch</code>, <code>multiIntervalPLSSearch</code> and <code>CARSSelector</code> take that
+route only where a cost model predicts a clear win, which is on none of the
+four studies: by default they fit fold by fold, with the results of those
+fits. One case is batched by default: an interval search that only cuts
+columns fits the folds of each window together when the windows are wide
+enough. That is the 1.85 of the glucose study, whose shared matrices would
+not fit the 512 MiB budget; its CARS run (1.13) was fitted fold by fold.</p>
+<p>The constants of that cost model are the shipped defaults. They were set
+from the timings above rather than from a designed experiment and may be
+retuned. They decide which route computes a result, not the result.</p>
+<h3 id="when-it-applies">When it applies</h3>
+<ul>
+<li>One numeric response, double precision, and a <code>patworks.regression.PLS</code>
+with its default <code>Algorithm=1</code> and <code>MissingX=&quot;error&quot;</code>.</li>
+<li>No preprocessing that learns from the data ahead of the PLS. Row-wise
+steps without fitted state (SNV, Savitzky–Golay, baselines, range
+selection) are allowed and are applied once to all rows.</li>
+<li>For <code>permutationTest</code> and <code>selectionStability</code>: the workflow made by
+<code>plsCVWorkflow</code> or <code>plsSelectionWorkflow</code>, passed directly and not wrapped
+in another function.</li>
+</ul>
+<p>Everything else runs one fit per resample, as before: MSC, scaling steps,
+OSC and selectors ahead of the PLS, several responses (PLS2), PLS-DA,
+<code>Algorithm=2</code>, SIMPLS, single precision, and a bootstrap of scores or with
+Procrustes alignment on scores. <code>nestedValidate</code> is not batched itself (its
+search is your function), but a <code>plsPathSearch</code> inside it is.</p>
+<h3 id="accuracy-random-numbers-and-parallel-pools">Accuracy, random numbers and parallel pools</h3>
+<p>The batched results agree with the separate fits to about 1e-12 relative;
+the largest difference measured on the routes that run by default is
+1.2e-12 (table above), and the tests require identical selections and accept
+1e-8 on predictions and RMSECV. A resample that is rank deficient, close to
+the stability limit of the PLS algorithm or estimated to lose more than
+1e-12 is fitted on its own, so <code>MaxStableComponents</code>, the
+<code>UnstableComponents</code> warning and errors such as <code>MonteCarloRank</code> are
+unchanged. Random draws are made with the same calls in the same order: the
+same <code>Seed</code> gives the same rows.</p>
+<p>A batched call runs serially on the client and uses MATLAB's multithreaded
+matrix products, whatever <code>NJobs</code> says; no pool is started and the result's
+<code>Execution.Reason</code> is <code>&quot;batched-pls1&quot;</code>. Inside an outer parallel loop it
+runs on each worker. See <a href="PARALLEL_EXECUTION.html">PARALLEL_EXECUTION.md</a>.</p>
+<h3 id="switch-it-off">Switch it off</h3>
+<pre><code class="language-matlab">scope = patworks.internal.fastPLS1(&quot;off&quot;);   % separate fits until scope is cleared
+boot = patworks.modelSelection.bootstrapPLS(4, cal, NumBootstraps=200);
+clear scope                                  % previous setting again</code></pre>
+<p><code>patworks.internal.fastPLS1(&quot;off&quot;)</code> without an output switches the batched
+computations off for the rest of the session (<code>&quot;on&quot;</code> switches them back on),
+and the environment variable <code>PATWORKS_FAST_PLS1=off</code> sets the initial state,
+also on parallel workers. Use it to compare both routes on your own data, or
+when a result must be reproduced bit for bit with an earlier version.
+<code>benchmarkFastPLS1</code> in <code>tools/</code> times every function above both ways.</p>
+<h3 id="how-it-works">How it works</h3>
+<p>A PLS1 model with <em>a</em> components is the <em>a</em>-th Krylov (Lanczos) solution of
+X'X b = X'y started at X'y, so many such problems can be advanced together
+in one iteration. Resamples are handled as row weights (nothing is copied),
+and permutation tests reuse one set of per-fold cross-product matrices for
+every shuffled response. The two engines, the per-study timings in
+milliseconds, the cost model that decides for interval searches and CARS,
+its tuning constants, the accuracy studies and the transform for grids of
+smoothing filters are documented in
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/FAST_PLS1_RESAMPLING.md">design/FAST_PLS1_RESAMPLING.md</a>.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/PERFORMANCE.md">docs/PERFORMANCE.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

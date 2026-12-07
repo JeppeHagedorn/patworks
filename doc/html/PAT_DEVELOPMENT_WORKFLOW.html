@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Develop and validate a PAT calibration | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="develop-and-validate-a-pat-calibration">Develop and validate a PAT calibration</h1>
+<p>PATworks has the pieces to take a spectral calibration from a first fit to an independent evaluation. The analyst supplies the reportable unit, reference assay, representative lots, and criteria for use. Start with a fixed recipe for a quick answer. Use the development route when model settings will be chosen from data or the result will support a process decision. The rule that matters most: choose everything that is tuned (preprocessing, latent variables, wavelengths) on development data only, and judge the final recipe on lots that played no part in those choices.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Route</th><th>Use it when</th><th>Start with</th></tr></thead>
+<tbody>
+<tr><td>Quick fit</td><td>A fixed recipe, a first answer on a supplied test set</td><td>The example below</td></tr>
+<tr><td>Development workflow</td><td>Settings are chosen from data, or the result supports a process decision</td><td><code>demoPATDevelopment</code>, then <a href="VALIDATION.html">Validation</a> and <a href="MODEL_SELECTION.html">Model selection</a></td></tr>
+<tr><td>Handoff</td><td>Someone else must trust, reproduce and use the result</td><td><a href="VALIDATION_REPORTS.html">Validation reports</a>, the evidence table below</td></tr>
+</tbody>
+</table>
+<h2 id="fit-one-model-quickly">Fit one model quickly</h2>
+<p>Run this from a MATLAB session where the toolbox is on the path. A source checkout needs its root on the path. The installer exposes the root and its examples.</p>
+<pre><code class="language-matlab">beer = patworks.datasets.loadStudy(&quot;beer&quot;);
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=3,Scale=false)});
+fitted = template.fit(beer.X,beer.y);
+prediction = fitted.predict(beer.XTest);
+rmsep = patworks.metrics.rmse(beer.yTest,prediction)</code></pre>
+<p>Use one row per specimen or declared measurement and one column per predictor. Supply a numeric reference with the same row order. Retain the returned fitted value. This example scores a fixed recipe against the study's supplied test set in degrees Plato. For your own spectral data, put a strict <code>patworks.io.FeatureSchema</code> first in the pipeline and pass the actual ordered axis and units to both fit and predict. Coordinate interpolation, when justified, is an explicit step before fitting on a common grid. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/FeatureSchema.m">Feature schema</a> · <a href="DATA.html">Spectral import</a></p>
+<h2 id="follow-the-development-workflow">Follow the development workflow</h2>
+<p>For a visual walkthrough, run <code>demoPipelineTuning</code> with the examples on the MATLAB path. Read the grouped CV error for each preprocessing and PLS component count, then look at the held-out spectra before and after the selected preprocessing (<code>patworks.plot.preprocessing</code>). The prediction plot (<code>patworks.plot.predicted</code>) shows the holdout RMSEP, SEP, bias, slope and Syx in simulated response units. A negative bias means the predictions were lower than the references on average.</p>
+<pre><code class="language-matlab">addpath(&#x27;examples&#x27;) % Source checkout. The installer adds this path.
+r = demoPATDevelopment;</code></pre>
+<p>The demo reveals the intended result and limits, the lot split, the search, the assessment on later lots, the wavelength check, and the handoff in that order. The demo pauses interactively and narrates in batch. The data are simulated so the analyst can inspect a known selectivity failure after the assessment is revealed. No figures or external data are required. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/demoPATDevelopment.m">Runnable example</a></p>
+<table>
+<thead><tr><th>Decision</th><th>PATworks route</th><th>Evidence to keep</th></tr></thead>
+<tbody>
+<tr><td>What must be measured and under what conditions?</td><td>Use the DoE tools when experimental factors can be varied. Declare the reportable unit, reference procedure, range, nuisance conditions, and allowable error before model selection.</td><td>Study design and specimen, scan, lot and reference IDs. <a href="DOE.html">DoE</a></td></tr>
+<tr><td>Can the spectra and references be joined and used?</td><td>Use a supported reader or pass an existing numeric matrix. Join source records by physical identity. Use <code>FeatureSchema</code> to check axis and units and <code>normalizationReport</code> to see how a fitted normalizer used each scan.</td><td>Input file identities and hashes, exclusions, scan aggregation, axis and units, and the pre-fit data checks. <a href="PREPROCESSING.html#inspect-normalization-scan-by-scan">Normalization audit</a></td></tr>
+<tr><td>Which model or preprocessing is justified?</td><td>Start with a fixed centering-only PLS or an appropriate known-mixture CLS comparator. Use the same development partitions for all candidates. <code>plsPathSearch</code> compares PLS components and preprocessing. <code>gridSearch</code> handles other compatible estimators.</td><td>Candidate definitions, their errors on the same development observations, the reason for the choice, and relevant spectral diagnostics. <a href="MODEL_SELECTION.html">Model selection</a></td></tr>
+<tr><td>How does it perform on the next physical unit?</td><td>Use whole-lot forward splits when future lots are the target. Reserve external lots to evaluate the selected pipeline. If comparing complete tuning procedures without such a holdout, use <code>nestedValidate</code> with an explicit inner design.</td><td>Exact train, validation, gap, and external identities. Retain bias, prediction error and coverage by lot and level in reportable units. <a href="VALIDATION.html">Validation</a> · <a href="VALIDATION.html#estimate-the-error-of-a-tuned-model-nested-cv">Nested validation</a></td></tr>
+<tr><td>Is the procedure suitable for the decision?</td><td>Use <code>assessMethodPerformance</code> for a planned precision, agreement or routine-check study. Use detection operating points for threshold or no-call decisions.</td><td>Predefined limits, observed performance, independent-unit counts, reportable range, exclusions and the action for failed criteria. <a href="UNCERTAINTY.html#assess-an-analytical-procedure">Method performance</a> · <a href="DETECTION_PERFORMANCE.html">Detection</a></td></tr>
+<tr><td>Can someone reproduce and monitor the result?</td><td>Save the fitted pipeline and metadata. Export the completed validation with <code>writeValidationReport</code> and keep the external predictions separately. Use <code>replayReferenceRun</code> or a calibrated monitor when the use case calls for it.</td><td>Exact source or installer identity, MATLAB release, inputs, settings, seeds, splits, model and a stored reference prediction. <a href="VALIDATION_REPORTS.html">Evidence export</a> · <a href="MONITORING.html#replay-a-run-and-trace-a-prediction">Run replay</a></td></tr>
+</tbody>
+</table>
+<p>For a future-lot assessment, select and fit the pipeline before examining the external results. A failed or out-of-scope lot can motivate the next experiment. Evaluate any revised recipe against newly reserved evidence. For a model-building procedure assessed by nested validation, refit the deployment recipe separately on the allowed development data and record its lineage.</p>
+<h2 id="give-the-recipient-three-different-kinds-of-evidence">Give the recipient three different kinds of evidence</h2>
+<table>
+<thead><tr><th>Question from the recipient</th><th>What to show</th></tr></thead>
+<tbody>
+<tr><td>Can I trust this implementation?</td><td>Identify the exact package and MATLAB release. Show what was tested, including a known numerical answer and a deliberately invalid input with an understandable rejection. Keep the pass, fail and skip counts, known limitations and the release checksum.</td></tr>
+<tr><td>Can I reproduce this answer?</td><td>Keep versioned input identities, the candidate settings and partitions, the fitted model and at least one known prediction. Reload the model in a fresh session and reproduce both the reported prediction and a rejected input.</td></tr>
+<tr><td>Can I use this result for my samples?</td><td>State the measurement and decision, where it was tested, what was held back, the allowed error, the result compared with that limit, and the action if a sample falls outside the tested conditions. Include the per-specimen evidence so the summary can be checked.</td></tr>
+</tbody>
+</table>
+<p>Label tuning error, external prediction error, and reference-method performance by how each was measured. For a routine handoff, use a first page that answers these questions in the user's units, with detailed splits and predictions linked behind it. Test coverage and a release checksum support software confidence. Independent evidence from representative material supports the proposed application.</p>
+<p>The result from the staged example can be saved and checked in a fresh MATLAB session. The example includes the raw prediction inputs and the expected outputs to make that check concrete.</p>
+<pre><code class="language-matlab">fitted = r.Fitted;
+metadata = r.Metadata;
+holdoutRows = r.Specimens.Role == &quot;Future holdout&quot;;
+testSpectra = r.Spectra(holdoutRows,:);
+expected = r.Predictions.Prediction;
+save(&quot;exampleModel.mat&quot;,&quot;fitted&quot;,&quot;metadata&quot;,&quot;testSpectra&quot;,&quot;expected&quot;)</code></pre>
+<pre><code class="language-matlab">saved = load(&quot;exampleModel.mat&quot;);
+observed = saved.fitted.predict(saved.testSpectra,Metadata=saved.metadata);
+assert(max(abs(observed-saved.expected)) &lt; 1e-12)</code></pre>
+<p>For a project handoff, include your assay references and acceptance limits, the exact package or source identity, and an example of a rejected input.</p>
+<h2 id="find-the-relevant-help">Find the relevant help</h2>
+<p>Use <code>which(&#x27;patworks.Pipeline&#x27;,&#x27;-all&#x27;)</code> to locate the copy MATLAB will run. Use MATLAB <code>help</code> on that copy for inputs, outputs and defaults, and the workflow guides for assumptions and examples. The <a href="https://github.com/JeppeHagedorn/patworks/blob/main/skills/patworks-matlab/SKILL.md">PATworks agent skill</a> routes quick fits, validation, evidence exports and specialist methods. Open it from the checkout or installed toolbox. The executable agent recipes are in the skill's <code>scripts</code> folder.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/PAT_DEVELOPMENT_WORKFLOW.md">docs/PAT_DEVELOPMENT_WORKFLOW.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<productinfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="optional">
+<?xml-stylesheet type="text/xsl" href="optional"?>
+<!-- PATworks guides in the MATLAB documentation browser (Supplemental Software).
+     doc/html is generated from docs/*.md by tools/buildDocs.py. -->
+<matlabrelease>R2026b</matlabrelease>
+<name>PATworks</name>
+<type>other</type>
+<icon></icon>
+<help_location>doc/html</help_location>
+<help_contents_icon></help_contents_icon>
+</productinfo>

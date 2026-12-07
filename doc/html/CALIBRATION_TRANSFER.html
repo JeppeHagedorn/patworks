@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transferring a calibration to another instrument | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="transferring-a-calibration-to-another-instrument">Transferring a calibration to another instrument</h1>
+<p>A calibration built on one instrument (the primary) usually predicts worse on
+a second instrument (the secondary), or on the same instrument after a lamp,
+probe or temperature change. Calibration transfer repairs this without a full
+recalibration. The methods differ mainly in what you have to measure: the
+same samples on both instruments (paired transfer standards), a few secondary
+samples with reference values, or only unlabelled secondary spectra. The rule
+that matters most: judge every transfer on secondary-instrument samples that
+were not used to fit it, and fit every map, projection or correction inside
+the training part of any split.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Method</th><th>Use it when</th><th>Needs</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Slope/bias correction</td><td>The secondary predictions are shifted or tilted but otherwise good</td><td>Secondary samples with reference values</td><td><code>patworks.regression.correctBias(model, X2, y2)</code></td></tr>
+<tr><td>DS (direct standardization)</td><td>Many standards; one global linear map from secondary to primary</td><td>Paired standards</td><td><code>adaptation.DirectStandardization()</code></td></tr>
+<tr><td>PDS (piecewise DS)</td><td>Differences are local along the axis (band shifts, broadening); the usual first choice</td><td>Paired standards</td><td><code>adaptation.PiecewiseDirectStandardization(WindowLength=5)</code></td></tr>
+<tr><td>SST (spectral space transform)</td><td>Few standards; the difference lives in a few joint components</td><td>Paired standards</td><td><code>adaptation.SpectralSpaceTransform(NumComponents=4)</code></td></tr>
+<tr><td>CCA transfer</td><td>As SST, through canonical correlations of PCA scores</td><td>Paired standards</td><td><code>adaptation.CanonicalCorrelationTransfer(NumComponents=5)</code></td></tr>
+<tr><td>TOP (transfer by orthogonal projection)</td><td>Refit the model so it ignores the between-instrument directions</td><td>Transfer samples on both instruments</td><td><code>adaptation.TransferOrthogonalProjection()</code> (paper: mean spectra) or <code>(Basis=&quot;differences&quot;, NumComponents=3)</code></td></tr>
+<tr><td>EPO</td><td>As TOP, from any nuisance spectra (instrument differences, temperature, replicate scatter)</td><td>Nuisance spectra (or paired differences)</td><td><code>preprocessing.EPO(NumComponents=2)</code></td></tr>
+<tr><td>GLSW</td><td>As EPO, but shrinks nuisance directions instead of removing them</td><td>Nuisance spectra, pairs or replicate groups</td><td><code>preprocessing.GLSW(Alpha=0.02)</code></td></tr>
+<tr><td>LSS (loading space standardization)</td><td>The spectra change with a measured temperature (or another measured continuous variable)</td><td>The same samples at several temperatures, and the temperature of every spectrum</td><td><code>adaptation.LoadingSpaceStandardization(NumComponents=3)</code></td></tr>
+<tr><td>DOP (dynamic orthogonal projection)</td><td>No sample was measured on both instruments</td><td>Secondary samples with reference values, plus the primary calibration</td><td><code>adaptation.DynamicOrthogonalProjection(NumComponents=4)</code></td></tr>
+<tr><td>di-PLS (domain-invariant PLS)</td><td>You have only unlabelled secondary spectra</td><td>Unlabelled secondary spectra, plus the primary calibration</td><td><code>regression.DomainInvariantPLS(NumComponents=4)</code></td></tr>
+</tbody>
+</table>
+<p>The <code>adaptation</code> and <code>preprocessing</code> names are under <code>patworks.</code>. There are
+two kinds of spectral method:</p>
+<ul>
+<li><strong>Mapping methods</strong> (DS, PDS, SST, CCA) convert secondary spectra into the
+primary instrument's space, so the primary model is used unchanged. LSS is
+the mapping method for a continuous condition: it converts a spectrum
+measured at any temperature into the spectrum at a reference temperature.</li>
+<li><strong>Projection methods</strong> (TOP, DOP, EPO, GLSW) remove or shrink the
+between-instrument directions in every spectrum, from either instrument,
+and the model is refitted on the projected primary calibration.</li>
+</ul>
+<p>di-PLS is a regression model that adapts itself to the secondary instrument;
+slope/bias correction leaves the spectra alone and corrects the predictions.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>The IDRC 2002 tablets were measured on two instruments. 40 tablets from the
+calibration set are transfer standards measured on both, and 460 test tablets
+were measured on both. The primary model is refitted without the standards,
+so that they stay independent of it.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+cal = d.role(&quot;calibration&quot;);
+standards = d.role(&quot;transfer&quot;);
+std1 = standards.where(&quot;Instrument&quot;, 1);          % primary
+std2 = standards.where(&quot;Instrument&quot;, 2);          % secondary, same tablets
+test2 = d.role(&quot;test&quot;).where(&quot;Instrument&quot;, 2);
+
+primaryCal = cal.rows(~ismember(cal.SampleID, standards.SampleID));
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), ...
+    patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)});
+primaryModel = fit(template, primaryCal);
+
+sst = patworks.adaptation.SpectralSpaceTransform(NumComponents=4).fit(std2.X, ...
+    Metadata=struct(&#x27;XSource&#x27;, std1.X));
+patworks.plot.transfer(std1, std2, std2.withX(sst.transform(std2.X)), ...
+    Names=[&quot;instrument 1&quot; &quot;instrument 2&quot;]);
+
+test2SST = test2.withX(sst.transform(test2.X));
+patworks.plot.predicted(primaryModel, test2, test2SST, ...
+    Names=[&quot;instrument 2&quot;, &quot;instrument 2 + SST&quot;]);</code></pre>
+<p><code>plot.transfer</code> shows the mean difference between the instruments on the
+standards (secondary minus primary, with a ±1 SD band) before and after the
+transform; its card gives the RMS difference before and after. The standards
+were used to fit the transform, so this plot shows how well it fits, not how
+well it predicts. <code>plot.predicted</code> answers that question: it predicts the 460
+independent secondary test tablets with and without SST and prints RMSEP,
+bias and slope for each. A large bias that disappears after transfer is the
+typical pattern.</p>
+<h2 id="use-paired-transfer-standards-ds-pds-sst-cca">Use paired transfer standards (DS, PDS, SST, CCA)</h2>
+<p>All mapping methods are fitted the same way: the secondary standards are the
+fitted <code>X</code> and the primary spectra of the same samples are
+<code>Metadata.XSource</code>, row for row. Then transform new secondary spectra and
+predict with the unchanged primary model.</p>
+<pre><code class="language-matlab">pairs = struct(&#x27;XSource&#x27;, std1.X);       % same rows as std2.X
+pds = patworks.adaptation.PiecewiseDirectStandardization(WindowLength=5, NumComponents=2);
+pds = pds.fit(std2.X, Metadata=pairs);
+yHat = predict(primaryModel, test2.withX(pds.transform(test2.X)));</code></pre>
+<ul>
+<li><strong>DS</strong> fits one global linear map. With far more variables than standards
+the map is the minimum-norm solution, computed from an SVD of the secondary
+standards; it needs standards that span the calibration variation.</li>
+<li><strong>PDS</strong> fits one local PLS map per primary variable from a window of
+<code>2*WindowLength+1</code> secondary variables (<code>WindowLength</code> is a <strong>half</strong>-width,
+unlike the full-width <code>Window</code> of the smoothing filters; default
+<code>WindowLength=25</code>, 51 variables; <code>NumComponents=2</code>; <code>Scale=false</code> by default, like PLS; <code>Scale=true</code> autoscales each local window).
+<code>Storage=&quot;band&quot;</code> stores the coefficients as a band matrix for wide spectra.
+<code>PoolingWindow</code> and <code>BackgroundCorrection</code> are described below.</li>
+<li><strong>SST</strong> concatenates the centred standards of both instruments, keeps
+<code>NumComponents</code> joint singular components (default 2) and maps through
+them. Each instrument is centred on its own mean (<code>WithMean=true</code>);
+<code>WithStd=true</code> also scales each by its population SD (zero SD becomes 1).</li>
+<li><strong>CCA</strong> reduces each instrument's centred standards to <code>NumComponents</code>
+principal components (default 3, at most n−1 for n standards), correlates
+the two score sets and keeps up to <code>NumCanonical</code> canonical pairs (default
+all). Mapped spectra lie in the primary standards' <code>NumComponents</code>-dimensional
+subspace, so choose it large enough to describe the calibration variation.</li>
+</ul>
+<h3 id="pds-options">PDS options</h3>
+<ul>
+<li><code>PoolingWindow=M</code> (odd, default 1) gives <strong>double-window PDS</strong>. The
+local map of variable <em>i</em> is fitted on the standards pooled over the <em>M</em>
+neighbouring variables, each with its own shifted first window. This
+multiplies the regression rows by up to <em>M</em> and stabilizes maps estimated
+from few standards. It assumes the transfer relation changes slowly over <em>M</em>
+variables. <code>M = 1</code> is ordinary PDS.</li>
+<li><code>BackgroundCorrection</code> (default <code>true</code>) keeps the additive background term
+of Wang et al. (1991), <code>b = mean(S1) - mean(S2)*F</code>, fitted through local
+centring and stored in <code>Bias</code>. <code>false</code> fits each local map through the
+origin, and <code>Bias</code> is zero.</li>
+</ul>
+<h2 id="project-out-the-instrument-difference-top-epo-glsw">Project out the instrument difference (TOP, EPO, GLSW)</h2>
+<p>Projection methods learn the directions in which the instruments differ and
+remove them from every spectrum before the model is refitted. The model
+becomes blind to those directions; the price is that any analyte signal along
+them is lost too.</p>
+<pre><code class="language-matlab">top = patworks.adaptation.TransferOrthogonalProjection(Basis=&quot;differences&quot;, NumComponents=3);
+top = top.fit(std2.X, Metadata=struct(&#x27;XSource&#x27;, std1.X));
+model = fit(template, primaryCal.withX(top.transform(primaryCal.X)));
+yHat = predict(model, test2.withX(top.transform(test2.X)));</code></pre>
+<p>EPO and GLSW are preprocessing steps, so they go first in the pipeline and
+take the nuisance spectra as <code>Metadata.XExternal</code>. Paired differences of the
+standards are a natural nuisance set:</p>
+<pre><code class="language-matlab">epoModel = fit(patworks.Pipeline([{patworks.preprocessing.EPO(NumComponents=2)}, template.Steps]), ...
+    primaryCal, Metadata=struct(&#x27;XExternal&#x27;, std2.X - std1.X));
+yHat = predict(epoModel, test2);</code></pre>
+<ul>
+<li><strong>TOP</strong> with the default <code>Basis=&quot;means&quot;</code> follows Andrew and Fearn (2004):
+a PCA of the m-by-p matrix of per-instrument mean spectra of the transfer
+samples, centred over the instruments. With two instruments that is one
+direction, the mean instrument difference, and the rows need not be paired.
+<code>Basis=&quot;differences&quot;</code> (the default up to 0.18) takes the uncentred paired
+differences <code>XSource - X</code> and keeps their first <code>NumComponents</code> right
+singular vectors (default 2): it also removes sample-dependent instrument
+effects and a constant offset, at a higher risk of removing analyte
+signal with few standards. Every spectrum becomes <code>x*(I - P*P&#x27;)</code>.</li>
+<li><strong>EPO</strong> centres the nuisance spectra (or, with <code>Metadata.ExternalSampleIDs</code>,
+one label per <code>XExternal</code> row, takes deviations from each group's mean,
+ignoring groups of one; when every group has one row it warns
+<code>patworks:preprocessing:SingletonGroups</code> and removes nothing) and removes their
+first <code>NumComponents</code> directions (default 2) around the calibration mean.
+A constant offset between instruments is therefore not removed. Without
+<code>XExternal</code> it is the identity.</li>
+<li><strong>GLSW</strong> shrinks each nuisance direction instead of removing it.</li>
+</ul>
+<h3 id="glsw">GLSW</h3>
+<p>For nuisance covariance eigenvalues <code>lambda</code> the attenuation of each direction
+is <code>1/sqrt(1 + lambda/Alpha^2)</code>: small <code>Alpha</code> (default 0.02) removes more.
+This is the form documented for PLS_Toolbox <code>glsw</code> (<code>diag(S)/a^2</code> with <code>S</code>
+the eigenvalues of the nuisance covariance; Martens et al. 2003). Some
+implementations write <code>D = sqrt(S^2/alpha + 1)</code> with <code>alpha</code> not squared;
+their <code>alpha</code> corresponds to <code>Alpha^2</code> here.
+<code>Normalization=&quot;relative&quot;</code> (default) first divides the eigenvalues by the
+largest, so <code>Alpha</code> is relative; <code>&quot;covariance&quot;</code> keeps covariance units.
+<code>NumComponents</code> caps the number of nuisance directions (default all). A
+nuisance block with no variation gives the identity.</p>
+<ul>
+<li><code>Mode=&quot;single&quot;</code> (default) learns from <code>Metadata.XExternal</code>, or from <code>X</code>
+itself when no <code>XExternal</code> is given. Prefer an explicit <code>XExternal</code>: fitted
+on <code>X</code>, GLSW also shrinks analyte signal. Responses are ignored.</li>
+<li><code>Mode=&quot;paired&quot;</code> needs <code>Metadata.XReference</code> with the same rows as
+<code>XExternal</code>; it learns from the differences target minus reference.
+<code>ApplyMean=true</code> also subtracts the mean difference from new spectra.</li>
+<li><code>Mode=&quot;grouped&quot;</code> needs group labels: <code>Metadata.ExternalSampleIDs</code> for the
+<code>XExternal</code> rows, or the <code>SampleIDs</code> of the fitted spectra when there is no
+<code>XExternal</code> (a SpectralData supplies them, sliced per fold in
+cross-validation). Each group of replicates contributes its covariance with
+equal weight; groups of one are ignored. The <code>SampleIDs</code> of the fitted
+spectra are never used as labels for <code>XExternal</code> rows.</li>
+</ul>
+<p><code>Center=true</code> removes the nuisance mean when finding directions; it does not
+centre future spectra.</p>
+<h2 id="standardise-to-a-reference-temperature-lss">Standardise to a reference temperature (LSS)</h2>
+<p>Temperature shifts and broadens bands, so a calibration built at one
+temperature is biased at another. Loading space standardization (Chen, Morris
+and Martin 2005) treats temperature as a continuous "instrument": from a
+designed set of the same samples measured at several temperature levels it
+learns how the spectral loadings change with temperature, and converts a
+spectrum measured at a known temperature into the spectrum at a reference
+temperature. Any measured continuous variable (pressure, flow) can take the
+place of temperature.</p>
+<pre><code class="language-matlab">% designed set: every sample at every level; no reference values needed
+design = struct(&#x27;SampleIDs&#x27;, designIDs, &#x27;Temperature&#x27;, designTemperature);
+lss = patworks.adaptation.LoadingSpaceStandardization(NumComponents=3, ReferenceTemperature=30);
+lss = fit(lss, designX, Metadata=design);
+
+% the calibration model was built at 30 degrees; process spectra arrive at TNew
+yHat = predict(model30, transform(lss, XNew, Metadata=struct(&#x27;Temperature&#x27;, TNew)));</code></pre>
+<p>Fitted this way (the designed set is the fitted <code>X</code>, as the standards are
+for DS and PDS) the step corrects spectra for an existing model. As a
+<code>Pipeline</code> step in front of a model, the calibration spectra are <code>X</code> and
+the designed set goes in <code>Metadata.XExternal</code>, as for EPO:</p>
+<pre><code class="language-matlab">meta = struct(&#x27;XExternal&#x27;, designX, &#x27;ExternalSampleIDs&#x27;, designIDs, ...
+    &#x27;ExternalTemperature&#x27;, designTemperature, &#x27;Temperature&#x27;, calTemperature);
+pipe = patworks.Pipeline({patworks.adaptation.LoadingSpaceStandardization(NumComponents=3), ...
+    patworks.regression.PLS(NumComponents=3)});
+cv = patworks.modelSelection.crossValidate(pipe, calX, calY, Splits=splits, Metadata=meta);
+model = fit(pipe, calX, calY, Metadata=meta);
+yHat = predict(model, XNew, Metadata=struct(&#x27;Temperature&#x27;, TNew));</code></pre>
+<p><code>Metadata.Temperature</code> holds one value per row of the spectra being fitted or
+predicted (one value may stand for all rows); cross-validation slices it to
+each fold, while <code>XExternal</code>, <code>ExternalSampleIDs</code> and <code>ExternalTemperature</code>
+reach every fold whole. A SpectralData does not pass its <code>Samples</code> columns
+to steps: give <code>Metadata=struct(&#x27;Temperature&#x27;, d.Samples.Temperature)</code>.</p>
+<ul>
+<li><strong>Algorithm</strong> (Chen, Morris and Martin 2005, as restated by Chen and
+Martin 2007, eqs 5-8). With <code>X(t_k)</code> the designed samples at level <code>k</code>:
+the mean over the levels is decomposed by an uncentred SVD,
+<code>Xmean = T*P&#x27;</code>, keeping <code>NumComponents</code> factors; the loadings at each level
+are <code>P(t_k)&#x27; = pinv(T)*X(t_k)</code>; a polynomial of order <code>PolynomialOrder</code>
+(default 2) in temperature is fitted to every loading element. A spectrum
+<code>x</code> at temperature <code>t</code> gets scores <code>s = x*pinv(P(t)&#x27;)</code> and becomes
+<code>x + s*(P(t_ref) - P(t))&#x27;</code>. The polynomials are fitted in the centred and
+scaled temperature and stored in <code>Coefficients</code>.</li>
+<li><strong>PATworks choices where the restatement leaves room.</strong> <code>P(t_ref)</code> is
+taken from the fitted polynomials (not from the level itself), so a
+spectrum at the reference temperature is returned unchanged and the
+reference need not be a designed level. Replicates of a sample at a level
+are averaged; <code>LevelTolerance</code> groups measured temperatures that scatter
+around a set point into one level at their mean.</li>
+<li><strong>Design.</strong> Every sample at every level, at least <code>PolynomialOrder</code>+1
+levels and at least <code>NumComponents</code> samples of different composition; the
+levels should cover the temperatures met in use. Nothing is centred, so
+the mean spectrum counts as one component. A temperature-dependent
+background common to all samples is handled the same way.</li>
+<li><strong>Reference and range.</strong> <code>ReferenceTemperature</code> defaults to the median
+designed level; a mid-range reference keeps the corrections small.
+Temperatures outside the designed range raise
+<code>patworks:adaptation:TemperatureOutOfRange</code>; <code>Extrapolation=&quot;warn&quot;</code> or
+<code>&quot;allow&quot;</code> extrapolates the polynomials instead.</li>
+<li><strong>When not to use it.</strong> When the calibration set itself spans the
+temperatures, a global model is simpler and was as good or better in the
+comparison of Chen and Martin (2007). When no temperature reading comes
+with future spectra, use EPO or GLSW with the designed spectra as
+<code>XExternal</code>. See <a href="PREPROCESSING.html#matrix-and-path-length-effects">Preprocessing</a>.</li>
+</ul>
+<h2 id="transfer-without-paired-standards-dop">Transfer without paired standards (DOP)</h2>
+<p>DOP needs no sample measured on both instruments. Measure a few samples on the
+secondary instrument with reference values; they are the fitted <code>X</code> and <code>y</code>.
+The primary calibration spectra and responses go in <code>Metadata.XSource</code> and
+<code>Metadata.YSource</code>.</p>
+<pre><code class="language-matlab">dop = patworks.adaptation.DynamicOrthogonalProjection(NumComponents=4);
+dop = dop.fit(Xnew, yNew, Metadata=struct(&#x27;XSource&#x27;, Xcal, &#x27;YSource&#x27;, yCal));
+model = fit(patworks.regression.PLS(NumComponents=5), dop.transform(Xcal), yCal);
+yHat = predict(model, dop.transform(Xsecondary));</code></pre>
+<p>For each new sample DOP estimates a virtual standard, the spectrum it would
+have given on the primary instrument, by Gaussian kernel regression of the
+calibration spectra on the response. The leading <code>NumComponents</code> directions
+of the new-minus-virtual differences are projected out of every spectrum.
+Refit as new reference values arrive.</p>
+<p><code>KernelScale</code> is in response units; the default <code>[]</code> uses Silverman's rule
+<code>1.06*std(YSource)*m^(-1/5)</code> for m calibration samples (1 when the responses
+are constant). Keep the width small relative to the response range: a wide
+kernel blurs the response itself into the differences, and DOP then removes
+analyte signal. Only one response column is supported.</p>
+<h2 id="transfer-with-unlabelled-secondary-spectra-di-pls">Transfer with unlabelled secondary spectra (di-PLS)</h2>
+<p><code>patworks.regression.DomainInvariantPLS</code> fits one response from labelled
+primary (source) spectra and a separate set of unlabelled secondary (target)
+spectra. Use three sets of specimens: source calibration, target adaptation
+and target evaluation.</p>
+<pre><code class="language-matlab">corn = patworks.datasets.load(&quot;corn&quot;);
+source = corn.where(&quot;Instrument&quot;, &quot;m5&quot;);
+target = corn.where(&quot;Instrument&quot;, &quot;mp5&quot;);
+template = patworks.regression.DomainInvariantPLS(NumComponents=4, Regularization=1);
+f = template.fit(source.rows(1:40), source.Y(1:40, 1), target.rows(41:60));
+rmsep = patworks.metrics.rmse(target.Y(61:80, 1), f.predict(target.rows(61:80)))</code></pre>
+<p>The three row ranges are different corn samples, so no specimen is used in
+two roles. <code>demoCornDomainTransfer</code> runs the same design on moisture: source
+PLS applied directly to the target gave RMSEP 2.141, updating only the target
+mean (<code>Regularization=0</code>) gave 0.26420, and the covariance penalty gave
+0.26419. On this instrument pair, target centring accounts for almost all of
+the gain, so always compare against <code>Regularization=0</code>.</p>
+<p>How it works: each domain is centred separately. At each component the
+source covariance with the residual response gives a PLS direction, and
+directions along which the two residual covariance matrices differ are
+penalized in proportion to the absolute eigenvalues of their difference.
+Both domains are deflated separately; the source response gives the final
+slope.</p>
+<ul>
+<li><code>Regularization</code> is a nonnegative scalar in the units of the fitted problem,
+so its effective strength changes with the units of the spectra and response.</li>
+<li><code>predict</code> uses the target mean by default; use <code>Domain=&quot;source&quot;</code> to predict
+primary-instrument spectra.</li>
+<li><code>Preprocessing=P</code> fits one deterministic, row-preserving step on the source
+rows and applies the same fitted step to the target and to new spectra.</li>
+<li><code>SourceScoreVariance</code> and <code>TargetScoreVariance</code> give the variance of each
+domain along each direction; <code>NumComponentsFitted</code> the number of
+identifiable components; <code>Coef</code> the slopes in the preprocessed variables.</li>
+<li>Source metadata with an axis or variable names is checked at prediction.
+<code>TargetMetadata</code> lets the fit check separately supplied target coordinates.</li>
+</ul>
+<p>The unlabelled target spectra reflect both the instrument and the sampled
+composition, so the adaptation set should cover the intended material range.
+Keep evaluation spectra out of the adaptation set, including when you tune
+<code>NumComponents</code> or <code>Regularization</code>.</p>
+<h2 id="correct-slope-and-bias-of-the-predictions">Correct slope and bias of the predictions</h2>
+<p>When the secondary predictions are mainly offset or tilted, correct the
+predictions instead of the spectra. Measure some secondary samples with
+reference values (here the secondary standards) and fit the correction
+without refitting the model:</p>
+<pre><code class="language-matlab">[corrected, stats] = patworks.regression.correctBias(primaryModel, std2.X, std2.Y);
+patworks.plot.predicted(primaryModel, test2, test2, ...
+    Predictions={[], predict(corrected, test2)}, Names=[&quot;instrument 2&quot;, &quot;slope/bias corrected&quot;]);</code></pre>
+<p>The correction fits <code>prediction = Slope*reference + Intercept</code> on the
+correction samples and inverts it: corrected = (prediction − Intercept) /
+Slope. <code>UseSlope=false</code> corrects the bias only. <code>Method=&quot;robust&quot;</code> uses
+bisquare iteratively reweighted least squares. Fewer than <code>MinSamples</code> (3)
+correction samples give a warning. <code>Input=&quot;predictions&quot;</code> takes predictions
+instead of spectra. <code>stats</code> (also <code>corrected.Statistics</code>) holds the fitted
+slope, intercept and the RMSE before and after on the correction samples;
+those numbers describe the fit, and only separate samples validate it.</p>
+<h2 id="check-whether-two-spectral-populations-differ">Check whether two spectral populations differ</h2>
+<p>Before choosing a transfer method, or to decide whether one is needed, you
+can test whether two sets of spectra come from the same distribution.
+<code>patworks.monitoring.kernelTwoSampleTest</code> measures the squared maximum mean
+discrepancy (MMD²) between them using whole spectra, so it also detects a
+change in the relationship between bands when each band alone looks the same.</p>
+<pre><code class="language-matlab">drift = patworks.monitoring.kernelTwoSampleTest(std1.X, std2.X, NumPermutations=999, Seed=27);
+[drift.MMD2, drift.PValue]</code></pre>
+<p>Preprocess both sets the same way and keep the band order. Rows are
+independent units; with <code>ReferenceSpecimenIDs</code> and <code>NewSpecimenIDs</code> each
+specimen contributes its mean spectrum once, whatever its number of scans
+(the IDs must not overlap between the two sets). Run <code>demoJointSpectralDrift</code>
+to see two bands change from positive to negative correlation.</p>
+<p>The default <code>NumPermutations=0</code> returns the statistic with an empty <code>PValue</code>.
+See Details for the kernel, bandwidth and when the p-value is valid. In this
+example the two sets are the same tablets on two instruments, so the units
+are paired, not independent; the p-value is only illustrative.</p>
+<h2 id="validate-a-transfer">Validate a transfer</h2>
+<p>Maps and projections learn from data: fit them inside the training part of
+any split. Judge a transfer on independent secondary samples that were not
+transfer standards, DOP references, di-PLS adaptation spectra or bias
+correction samples. Report three numbers side by side: the primary model's
+RMSEP on primary test spectra, on untransferred secondary spectra and on
+transferred secondary spectra.</p>
+<pre><code class="language-matlab">test1 = d.role(&quot;test&quot;).where(&quot;Instrument&quot;, 1);
+rmsep = [patworks.metrics.rmse(test1.Y, predict(primaryModel, test1)), ...
+         patworks.metrics.rmse(test2.Y, predict(primaryModel, test2)), ...
+         patworks.metrics.rmse(test2.Y, predict(primaryModel, test2SST))]</code></pre>
+<p>Align the variable axes of the two instruments before any of these methods:
+they assume column <em>j</em> is the same wavelength on both. Use
+<code>patworks.adaptation.XAxisInterpolator</code> to resample to a common grid and
+<code>patworks.adaptation.SpectralRegistration</code> for a constant shift per spectrum.</p>
+<h2 id="details">Details</h2>
+<ul>
+<li>All transfer classes are value classes: <code>fitted = template.fit(...)</code>.
+A <code>patworks.SpectralData</code> input returns <code>SpectralData</code> with its axis kept.</li>
+<li>DS fits <code>X1 = X2*F</code> through the origin by default. <code>BackgroundCorrection=true</code>
+adds the additive background term of Wang, Veltkamp and Kowalski (1991):
+both standard sets are centred, <code>F</code> is fitted on the centred spectra and
+<code>Bias = mean(X1) - mean(X2)*F</code>, so a constant instrument offset is carried
+by the intercept (PDS does this per window by default).</li>
+<li>Mapping methods and TOP without <code>Metadata.XSource</code> warn
+(<code>patworks:adaptation:MissingSource</code>) and act as the identity. <code>XSource</code>
+must have the same size as <code>X</code> (<code>patworks:adaptation:SourceSize</code>).</li>
+<li>CCA computes whitening with the SVD, so no Gram matrix is inverted;
+numerically null components are dropped with the warning
+<code>patworks:adaptation:RankDeficientStandards</code>. With all canonical pairs kept,
+CCA equals least-squares regression of the primary PCA scores on the
+secondary PCA scores. For a secondary spectrum x the map is
+<code>mP + (x - mS)*VS*inv(SS)*L*diag(r)*Q</code>.</li>
+<li>TOP (<code>Basis=&quot;means&quot;</code>) is the two-instrument case of Andrew and Fearn's
+method; <code>NumComponents</code> above 1 raises <code>patworks:adaptation:TooManyComponents</code>
+there. DOP and TOP projections are idempotent and orthogonal to the
+learned subspace. DOP decomposes the uncentred differences between the new
+spectra and their virtual standards: their mean, a systematic offset
+between the conditions, is part of the removed subspace.</li>
+<li>LSS raises <code>patworks:adaptation:IncompleteDesign</code> when a designed sample
+lacks a temperature level, <code>TooFewLevels</code> for fewer than
+<code>PolynomialOrder</code>+1 levels, <code>TooManyComponents</code> when <code>NumComponents</code>
+exceeds the number or the rank of the designed samples' mean spectra, and
+<code>MissingTemperature</code> when a call brings no temperature. The scores are
+computed with a pseudoinverse, so loadings that become collinear at some
+temperature give the minimum-norm scores instead of an error.</li>
+<li>EPO and GLSW raise <code>patworks:preprocessing:ExternalWidth</code> when the nuisance
+spectra have a different width from <code>X</code>. GLSW paired mode without
+<code>XReference</code> raises <code>patworks:preprocessing:PairedReferenceRequired</code>.</li>
+<li>di-PLS needs at least two spectra per domain and the same number of
+variables in both (<code>patworks:regression:TransferData</code>), and a separate
+target matrix as the third <code>fit</code> input (<code>patworks:regression:TransferTarget</code>).
+On wide spectra the solver works in an orthonormal basis of the joint row space.</li>
+<li>Slope/bias correction raises <code>patworks:regression:BiasDegenerateSlope</code> for a
+zero or non-finite slope. It refuses classifiers.</li>
+<li><strong>MMD² statistic.</strong> For distance <code>d</code> between spectra the kernel is
+<code>exp(-0.5*(d/KernelScale)^2)</code>. MMD² is the mean similarity between distinct
+reference units plus the mean between distinct new units minus twice the
+mean across the sets. It is dimensionless; excluding self-pairs makes it an
+unbiased estimate for a fixed bandwidth, so it can be negative. <code>KernelScale</code>
+is in the Euclidean distance units of the preprocessed spectra. The default
+is the median of all pairwise distances in the pooled sample (the median
+positive distance when the median is zero); identical spectra give a
+bandwidth of zero, MMD² = 0 and p = 1. To compare periods on the same scale,
+set a fixed positive <code>KernelScale</code> (called <code>Bandwidth=</code> until 0.19; the old
+option name was removed in 0.20, the result keeps both fields).</li>
+<li><strong>MMD² p-value.</strong> Each permutation keeps the group sizes and moves whole
+units; the bandwidth stays fixed. The one-sided p-value is
+<code>(1 + ExtremeCount)/(1 + NumPermutations)</code>, with ties counted as extreme, so
+999 permutations give a smallest p-value of 0.001. <code>Seed</code> (default 2300)
+controls a private random stream. The p-value is valid only when units are
+exchangeable under the null: preprocessing must not be fitted on the
+reference labels, and consecutive scans, one batch per period or time trends
+need a design that accounts for them. A descriptive MMD² is often more
+defensible then. A difference can come from composition, instrument or
+process; it does not say which.</li>
+<li><strong>MMD² cost.</strong> For N units and p variables, distances cost order N²p work
+and N² storage, and each permutation up to N². <code>MaxKernelBytes</code> (default
+256 MiB) bounds the pairwise working storage; <code>EstimatedPairwiseBytes</code>
+reports it.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li>Wang, Y., Veltkamp, D. J. and Kowalski, B. R. (1991). Multivariate
+instrument standardization. <em>Analytical Chemistry</em>, 63(23), 2750–2756.
+(DS and PDS.) The double-window PDS option is a PATworks formulation of the
+double-window idea described by Wise and co-workers (Eigenvector Research).</li>
+<li>Fan, W., Liang, Y., Yuan, D. and Wang, J. (2008). Calibration model transfer
+for near-infrared spectra based on canonical correlation analysis.
+<em>Analytica Chimica Acta</em>, 623(1), 22–29.</li>
+<li>Andrew, A. and Fearn, T. (2004). Transfer by orthogonal projection: making
+near-infrared calibrations robust to between-instrument variation.
+<em>Chemometrics and Intelligent Laboratory Systems</em>, 72(1), 51–56.</li>
+<li>Zeaiter, M., Roger, J.-M. and Bellon-Maurel, V. (2006). Dynamic orthogonal
+projection. <em>Chemometrics and Intelligent Laboratory Systems</em>, 80(2),
+227–235.</li>
+<li>Chen, Z.-P., Morris, J. and Martin, E. (2005). Correction of
+temperature-induced spectral variations by loading space standardization.
+<em>Analytical Chemistry</em>, 77(5), 1376–1384.
+<a href="https://doi.org/10.1021/ac040119g">doi:10.1021/ac040119g</a></li>
+<li>Chen, T. and Martin, E. (2007). The impact of temperature variations on
+spectroscopic calibration modelling: a comparative study. <em>Journal of
+Chemometrics</em>, 21(5-6), 198–207. (Restates the LSS equations implemented
+here; compares LSS, CPDS and global models.)</li>
+<li>Nikzad-Langerodi, R., Zellinger, W., Saminger-Platz, S. and Moser, B. A.
+(2020). Domain adaptation for regression under Beer–Lambert's law.
+<em>Knowledge-Based Systems</em>, 210, 106447.
+<a href="https://doi.org/10.1016/j.knosys.2020.106447">doi:10.1016/j.knosys.2020.106447</a>
+(the DIPALS algorithm implemented here, Algorithm 1).</li>
+<li>Nikzad-Langerodi, R. et al. (2018). Domain-invariant partial least squares
+regression. <em>Analytical Chemistry</em>, 90, 6693–6701.
+<a href="https://doi.org/10.1021/acs.analchem.8b00498">doi:10.1021/acs.analchem.8b00498</a></li>
+<li>Gretton, A., Borgwardt, K. M., Rasch, M. J., Schölkopf, B. and Smola, A.
+(2012). A kernel two-sample test. <em>Journal of Machine Learning Research</em>,
+13, 723–773. <a href="https://www.jmlr.org/papers/v13/gretton12a.html">jmlr.org</a></li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="MONITORING.html">Monitoring</a>: detect drift after deployment.</li>
+<li><a href="PREPROCESSING.html">Preprocessing</a>: EPO, GLSW and other filters as
+preprocessing steps.</li>
+<li>Learn: <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/cornCalibrationTransfer.m">Corn calibration transfer</a>
+(DS, PDS), <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/cornGLSWFiltering.m">Corn GLSW filtering</a>,
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/cornMultiblockFusion.m">Corn multiblock fusion</a>.</li>
+<li>Demos: <code>tabletsChemometricWalkthrough</code> (section 11, SST and EPO),
+<code>demoCalibrationTransfer</code> (DS, PDS, SST), <code>demoCornDomainTransfer</code> (di-PLS),
+<code>demoJointSpectralDrift</code> (MMD²), <code>demoOrthogonalCorrection</code>.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/CALIBRATION_TRANSFER.md">docs/CALIBRATION_TRANSFER.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

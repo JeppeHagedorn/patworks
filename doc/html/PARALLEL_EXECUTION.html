@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Running work in parallel | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="running-work-in-parallel">Running work in parallel</h1>
+<p>Cross-validation, searches, resampling and some models consist of many
+independent fits. When Parallel Computing Toolbox (PCT) is available,
+PATworks runs these on a local pool: it reuses an open pool, or starts a
+small <code>Threads</code> pool when none is open, and falls back to serial execution
+without PCT. You control it with one option, <code>NJobs</code>. The rule that matters
+most: parallel and serial runs give the same results (to rounding) for the same seeds, so
+choose <code>NJobs</code> for speed only, and read <code>result.Execution</code> to see what
+actually ran.</p>
+<h2 id="worked-example">Worked example</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)});
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits, NJobs=&quot;auto&quot;);
+cv.Execution
+serialCV = patworks.modelSelection.crossValidate(template, cal, Splits=splits, NJobs=1);</code></pre>
+<p><code>cv.Execution.Method</code> says whether the folds ran in parallel and
+<code>cv.Execution.Reason</code> why (for example <code>parallel-unavailable</code> without PCT, or
+<code>automatic-parallel</code>). The out-of-fold predictions of <code>cv</code> and <code>serialCV</code> are
+the same to rounding.</p>
+<h2 id="which-one-do-i-use-the-njobs-policy">Which one do I use? (the NJobs policy)</h2>
+<p>The following model-selection APIs default to <code>NJobs=&quot;auto&quot;</code>:
+<code>gridSearch</code>, <code>randomSearch</code>, <code>crossValidate</code>, <code>imputedCrossValidate</code>,
+<code>nestedValidate</code>, <code>plsPathSearch</code>, <code>plsdaPathSearch</code>, <code>intervalPLSSearch</code>,
+<code>multiIntervalPLSSearch</code>, <code>selectionStability</code> and <code>permutationTest</code>.</p>
+<table>
+<thead><tr><th><code>NJobs</code></th><th>Policy</th></tr></thead>
+<tbody>
+<tr><td><code>&quot;auto&quot;</code></td><td>Start or reuse a pool for independent tasks when available.</td></tr>
+<tr><td><code>1</code> or numeric <code>[]</code></td><td>Select serial PATworks scheduling.</td></tr>
+<tr><td>Positive integer greater than one</td><td>Request parallel execution with this task limit before resource bounds.</td></tr>
+<tr><td>Negative integer</td><td>Request <code>max(1, availableCPUs + 1 + NJobs)</code> workers; <code>-1</code> requests all available CPUs before other bounds.</td></tr>
+</tbody>
+</table>
+<p>When a call takes the batched PLS1 engine (plain PLS1 resampling:
+<a href="PERFORMANCE.html#batched-pls1-resampling">PERFORMANCE.md</a>), it runs serially
+on the client whatever <code>NJobs</code> says, because its matrix products already use
+every core; <code>Execution.Reason</code> is then <code>&quot;batched-pls1&quot;</code>.</p>
+<p>Zero, fractional values, logical values and other text are invalid. Forced
+requests require PCT unless a single task, an enclosing serial scope or worker
+context already makes concurrency unnecessary. Single-worker plans also
+remain serial. These
+settings control PATworks task scheduling; MATLAB numerical libraries and
+external providers can use their own internal computational threads.</p>
+<p>A cold automatic request (<code>NJobs=&quot;auto&quot;</code> with no pool open) starts a fast local
+<code>Threads</code> pool bounded by <code>parallelWorkerLimit(&quot;threads&quot;)</code> (up to six workers),
+even if the first operation has fewer tasks. When a pool (<code>Threads</code> or
+<code>Processes</code>, e.g., 14–20 CPU workers) is <strong>already open</strong>, <code>NJobs=&quot;auto&quot;</code>,
+positive integer <code>NJobs</code>, and negative CPU-relative <code>NJobs</code> (such as <code>NJobs=-1</code>)
+reuse the open pool at its <strong>full worker capacity</strong> without clamping to six.
+Cold explicit requests exceeding the <code>Threads</code> budget (for example <code>NJobs=20</code>
+or <code>NJobs=-1</code> on a 20-thread CPU) or passing <code>Pool=&quot;processes&quot;</code> to
+<code>parallelPlan</code> start the local <code>Processes</code> pool up to <code>parcluster(&quot;Processes&quot;).NumWorkers</code>.
+On <code>ProcessPool</code>, read-only matrices and CV splits are broadcast once per call
+via <code>parallel.pool.Constant</code> (<code>patworks.internal.poolConstant</code>), and multi-candidate
+searches schedule heavy iterative pipelines (<code>VSN</code>, <code>AsLS</code>, <code>AirPLS</code>, <code>ArPLS</code>,
+<code>SVMDA</code>, <code>RobustPLS</code>) first (<code>candidateTaskOrder</code>) to prevent tail stragglers on
+hybrid P/E-core CPUs while preserving exact 1-based result, tie, and error order.</p>
+<p>Automatic mode runs serially when PCT is unavailable or pool startup fails.
+A forced request reports the resource error. Pool startup time is part of a
+cold run. An eligible small operation can start the pool, which stays available
+for later calls.</p>
+<h2 id="task-boundaries-and-work-estimates">Task boundaries and work estimates</h2>
+<p>Let <code>F</code> be the number of CV folds and <code>G</code> the preprocessing/settings count.
+<code>numel(X)</code> refers to the complete input supplied to that API, before row slicing.</p>
+<table>
+<thead><tr><th>API</th><th>Independent work</th><th>Work estimate</th></tr></thead>
+<tbody>
+<tr><td><code>gridSearch</code> / finite <code>randomSearch</code></td><td>Candidate settings</td><td>Evaluated candidates times <code>F</code> times <code>numel(X)</code></td></tr>
+<tr><td><code>crossValidate</code> / <code>imputedCrossValidate</code></td><td>Validation folds</td><td><code>F * numel(X)</code></td></tr>
+<tr><td><code>nestedValidate</code></td><td>Outer searches</td><td>Outer fold count times <code>NumInnerFolds</code> times <code>numel(X)</code></td></tr>
+<tr><td>PLS / PLSDA path search</td><td>Settings groups; folds when there is one settings group</td><td><code>G * F * numel(X)</code> times the maximum requested component count capped by the smaller input dimension</td></tr>
+<tr><td>Interval / multi-interval search</td><td>Underlying path stages</td><td>The underlying PLS path estimate for each stage</td></tr>
+<tr><td><code>selectionStability</code></td><td>Training resamples</td><td>Resample count times <code>numel(X)</code></td></tr>
+<tr><td><code>permutationTest</code></td><td>Null response permutations, collected in bounded chunks</td><td>Permutation count times <code>numel(X)</code></td></tr>
+</tbody>
+</table>
+<p>Path searches retain one preprocessing fit and one component path for each
+settings/fold pair. Splitting the work among workers does not fit a separate
+maximum-component model for every requested leading count. Multi-interval
+forward/backward/genetic stages remain sequential where one stage depends on
+the preceding results; independent work inside a stage can run concurrently.</p>
+<p>SVM search parallelizes candidates or CV folds. Native multiclass SVMDA also fits independent class pairs in parallel. A single SVM kernel fit remains
+the compiled Statistics and Machine Learning Toolbox operation invoked by
+<code>compose.MatlabEstimator</code>. This feature does not add a <code>parfor</code> loop inside
+that fit. SVM needs Statistics; native PLS does not. PCT is optional in both
+cases when the selected policy remains serial.</p>
+<p>Only one PATworks scheduling level runs concurrently. Parallel candidate
+tasks use serial inner CV. Calls made from a worker remain serial even when
+they request concurrency. When an automatic outer layer remains on the client,
+an automatic inner operation can start or reuse a pool for its own tasks.
+Explicit <code>NJobs=1</code> or <code>[]</code> establishes a serial scope for the complete operation,
+including PATworks calls made by its callbacks; a nested forced request does
+not override that scope. Custom callbacks that create their own pools or call
+MATLAB parallel APIs directly remain the caller's responsibility.</p>
+<h2 id="inspect-the-actual-execution">Inspect the actual execution</h2>
+<p>Inspect <code>result.Execution</code>, rather than inferring execution from the request:</p>
+<table>
+<thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>Method</code>, <code>Backend</code></td><td><code>&quot;serial&quot;</code> / <code>&quot;for&quot;</code> or <code>&quot;parallel&quot;</code> / <code>&quot;parfor&quot;</code>.</td></tr>
+<tr><td><code>Concurrency</code>, <code>PoolType</code></td><td>Selected task concurrency and actual pool class; serial plans have concurrency one.</td></tr>
+<tr><td><code>Reason</code></td><td>Why the planner selected that method.</td></tr>
+<tr><td><code>TaskName</code>, <code>TaskCount</code></td><td>Scheduled work and count at that API's task boundary.</td></tr>
+<tr><td><code>NJobsRequested</code>, <code>WorkEstimate</code></td><td>Original request and arithmetic estimate.</td></tr>
+<tr><td><code>WarmPoolWorkThreshold</code>, <code>ColdPoolWorkThreshold</code>, <code>AutoWorkerLimit</code></td><td>Legacy threshold fields report zero; <code>AutoWorkerLimit</code> reports the cold <code>Threads</code> budget (<code>&lt;= 6</code>), while warm pools and <code>Processes</code> pools scale up to <code>pool.NumWorkers</code>.</td></tr>
+<tr><td><code>AvailabilityChecked</code>, <code>ParallelAvailable</code>, <code>PoolDiagnostic</code></td><td>Whether PCT was checked, its availability and a pool-start failure identifier if applicable.</td></tr>
+</tbody>
+</table>
+<p>Check <code>AvailabilityChecked</code> before interpreting <code>ParallelAvailable</code>. Common
+reasons include <code>parallel-unavailable</code>, <code>pool-unavailable</code>, <code>single-task</code>,
+<code>single-worker</code>, <code>inside-worker</code>, <code>explicit-serial</code>, <code>serial-scope</code>,
+<code>automatic-parallel</code> and <code>explicit-parallel</code>.</p>
+<p>The outer plan describes that layer. For example, a serial automatic
+<code>gridSearch.Execution</code> does not assert that every <code>BestCV</code> fold ran serially.
+Inspect <code>BestCV.Execution</code> or <code>nestedValidate.Searches</code> as appropriate.
+<code>multiIntervalPLSSearch.Execution</code> aggregates completed stages: concurrency is
+the maximum across stages, and work/task counts are sums. Its <code>PathExecutions</code>
+retains each stage's actual plan. <code>permutationTest.Execution.WorkItems</code>, when
+present, records the draw count separately from the scheduled chunk count.</p>
+<p>Results retain input order, stable ties and sample identities. Parallel strict
+failures report the first input-order task error after scheduled tasks finish;
+serial strict execution stops at the first failure. Search <code>ErrorAction=&quot;record&quot;</code>
+continues to retain candidate failure identifiers/messages. Final search
+refitting runs on the client. Candidate seconds exclude time waiting for a
+worker and are not the wall time of the full operation.</p>
+<h2 id="randomness-and-callbacks">Randomness and callbacks</h2>
+<p>CV and nested validation default to <code>Seed=2300</code>; fold <code>k</code> uses
+<code>mod(Seed+k-1,2^32)</code> independently of scheduling. Nested callback context carries
+<code>Seed</code> and <code>FoldIndex</code>. Finite random search samples with its own seeded local
+stream. Selection stability and response permutation retain their documented
+seeded resampling protocols. These APIs restore the caller's exact global
+MATLAB random-stream handle and state on success and failure, including final
+client refits where applicable.</p>
+<p>Factories must return fresh unfitted models. Callbacks must avoid shared
+mutable handles and external side effects. Known native augmenters in parallel
+fits require explicit integer <code>Seed</code> seeds; supplied shared streams do
+not become independent merely because a value estimator was copied. Automatic CV uses serial execution when the supplied model stores a shared augmentation stream. Native
+inner PATworks estimators may use their automatic default in grid/random
+search. User-supplied estimators that manage concurrency should be serial.
+Arbitrary private streams, file writes and third-party state cannot be made
+independent automatically. Keep stochastic augmentation out of the fixed
+prediction procedure unless that is an explicitly intended model contract.</p>
+<h2 id="example-policies">Example policies</h2>
+<p>For supplied <code>X</code>, <code>y</code> and training-only splits:</p>
+<pre><code class="language-matlab">prefix = @(s) patworks.preprocessing.StandardScaler(WithStd=s.Scale);
+settings = struct(&#x27;Scale&#x27;,{false,true});
+automatic = patworks.modelSelection.intervalPLSSearch( ...
+    X,y,Splits=splits,Width=20,Step=20,Components=1:3, ...
+    PreprocessingFactory=prefix,PreprocessingCandidates=settings);
+disp(automatic.Execution)
+
+serial = patworks.modelSelection.intervalPLSSearch( ...
+    X,y,Splits=splits,Width=20,Step=20,Components=1:3, ...
+    PreprocessingFactory=prefix,PreprocessingCandidates=settings,NJobs=1);
+
+% Requires PCT and requests parallel work even for a small candidate set.
+forced = patworks.modelSelection.intervalPLSSearch( ...
+    X,y,Splits=splits,Width=20,Step=20,Components=1:3, ...
+    PreprocessingFactory=prefix,PreprocessingCandidates=settings,NJobs=6);</code></pre>
+<p>The component counts must be feasible for each interval and training fold;
+inspect recorded failures when adapting these illustrative values. Parallel
+execution does not make a minimum selection-CV error independent validation.
+Use complete training-only search callbacks in <code>nestedValidate</code>, then fit the
+final deployment model separately. See <a href="VALIDATION.html#execution-and-reproducibility">search execution</a>
+for component-path behavior and clearly labeled historical timings.</p>
+<h2 id="validation-scope">Validation scope</h2>
+<p>On Windows R2024b, the same 137 parallel-focused cases passed on a local
+thread pool and a local two-worker process pool, with no failures or skips.
+They include native paths, real SVM regression/classification, predictions,
+ranking, refit, metadata, RNG, serial scopes and augmentation safeguards.
+A separate fresh-session check verified automatic four-thread pool creation
+for default iPLS and prediction agreement within floating-point tolerance.
+Cold duration includes worker startup and compilation; warmed timings below
+exclude those costs. Custom estimators, external vendor engines, clusters,
+GPU and distributed arrays require separate validation.</p>
+<h2 id="r2026b-native-model-verification">R2026b native-model verification</h2>
+<p>The 0.11.0 native pool gate passed on Windows R2026b Update 1 without Java,
+using two thread workers and two process workers in separate checks.
+Worker resolution verified the maintained RobustPCA, RobustPLS, NPLS, MLPCA
+and VSN classes with no external PLS provider. Direct fitted outputs matched
+serial references on the generated fixtures; outer <code>parfor</code> calls preserved
+serial nested execution, and parallel RobustPLS/NPLS CV matched serial CV.</p>
+<p>Ordered ROBPCA/RSIMPLS and N-PLS stages remain serial inside a fit. MLPCA and
+VSN can schedule their independent tasks directly; all can participate in
+appropriate outer parallel workflows. These correctness checks do not imply
+that every algorithm has internal parallel updates or a measured speedup.
+The source report is <code>artifacts/migration_r2026b/native_pools/summary.json</code>.
+The separate 343-case base-path gate hid optional product paths; pool testing
+with PCT available does not emulate a missing product. Caller path and random
+state were restored. All 51 demos and 18 final Learn source/live pairs also
+passed; the gallery retains its full run plus focused correction and figure-theme
+reruns. Archive-specific evidence is recorded in the release-adjacent
+<code>VALIDATION.json</code>; see <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/RELEASE.md">RELEASE.md</a>.</p>
+<h2 id="measured-workloads">Measured workloads</h2>
+<p>The 14 November 2026 Windows/R2024b run used an existing two-worker thread
+pool and six native computational threads. Each entry is the median of three
+alternating warmed <code>timeit</code> estimates, including fitting/search/refit.
+Inputs and pool startup are excluded. Numerical, ranking, selected-feature,
+fit-work and caller-RNG checks passed before timing.</p>
+<table>
+<thead><tr><th>Workflow</th><th>Samples by variables</th><th style="text-align:right">Serial</th><th style="text-align:right">Automatic</th><th>Actual auto backend</th></tr></thead>
+<tbody>
+<tr><td>iPLS</td><td>20 by 250</td><td style="text-align:right">0.071 s</td><td style="text-align:right">0.055 s</td><td>serial</td></tr>
+<tr><td>Nested PLS grid</td><td>20 by 250</td><td style="text-align:right">0.087 s</td><td style="text-align:right">0.089 s</td><td>serial</td></tr>
+<tr><td>iPLS</td><td>1000 by 3000</td><td style="text-align:right">0.559 s</td><td style="text-align:right">0.375 s</td><td>parfor</td></tr>
+<tr><td>Nested PLS grid</td><td>1000 by 3000</td><td style="text-align:right">1.019 s</td><td style="text-align:right">1.007 s</td><td>parfor</td></tr>
+<tr><td>SVM regression search</td><td>720 by 250</td><td style="text-align:right">0.398 s</td><td style="text-align:right">0.228 s</td><td>parfor</td></tr>
+</tbody>
+</table>
+<p>Large iPLS and SVM regression were about 1.5x and 1.7x faster in this run.
+Nested native PLS showed no meaningful gain. Small serial-mode differences
+reflect timing variability rather than parallel execution. Classification
+timings were more variable, including differences between equivalent auto
+and forced-two-worker runs; inspect raw rounds in the release's parallel
+validation report. These are recorded CPU workloads, not universal speedups.
+The original/updated serial numerical references match; their separately
+collected timings do not isolate a release-to-release performance change.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/PARALLEL_EXECUTION.md">docs/PARALLEL_EXECUTION.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

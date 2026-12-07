@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Working with spectral data | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="working-with-spectral-data">Working with spectral data</h1>
+<p>PATworks keeps spectra in a <code>patworks.SpectralData</code> object: the numeric
+matrix (samples in rows, variables in columns) together with its axis, its
+reference responses and a table of sample information such as role, batch or
+instrument. Subsetting keeps all of these aligned, models and pipelines accept
+it wherever they accept a matrix, and plots read their labels and units from
+it. The rule that matters most: <strong>select rows by what you knew when you
+measured them (role, batch, instrument), never by the response you are trying
+to predict</strong>, and keep replicate scans of one specimen together.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Task</th><th>Use it when</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Load a bundled study</td><td>Learning, testing a recipe, reproducing a demo</td><td><code>d = patworks.datasets.load(&quot;tablets&quot;)</code></td></tr>
+<tr><td>Wrap your own matrix</td><td>You already have <code>X</code>, an axis and references in MATLAB</td><td><code>patworks.SpectralData(X, Axis=wl, AxisUnits=&quot;nm&quot;, Y=y)</code></td></tr>
+<tr><td>Read Galactic SPC files</td><td>Version 4B <code>.spc</code> files</td><td><code>patworks.io.readSPC(files)</code></td></tr>
+<tr><td>Read Bruker OPUS files</td><td><code>.0</code>, <code>.1</code>, ... or <code>.opus</code> files</td><td><code>patworks.io.readOPUS(files, Block=&quot;a&quot;)</code></td></tr>
+<tr><td>Pick rows</td><td>Calibration set, a batch, an instrument, a mask</td><td><code>d.role(&quot;calibration&quot;)</code>, <code>d.where(&quot;Batch&quot;, 2)</code>, <code>d.rows(mask)</code>, <code>d(mask)</code></td></tr>
+<tr><td>Read JCAMP-DX files</td><td><code>.jdx</code>, <code>.dx</code>, <code>.jcamp</code> infrared, Raman, UV-Vis exports</td><td><code>[r, d] = patworks.io.readJCAMP(files)</code></td></tr>
+<tr><td>Read a spreadsheet of spectra and references</td><td>CSV/Excel, one row per sample, spectrum columns named by axis value</td><td><code>d = patworks.io.readTable(file, ResponseColumns=&quot;Moisture&quot;)</code></td></tr>
+<tr><td>Read text or any supported file</td><td>Plain numeric CSV/TSV/TXT tables, or one file of any supported format</td><td><code>patworks.io.importSpectra(file)</code></td></tr>
+<tr><td>Pick a spectral range</td><td>Drop a noisy or uninformative region</td><td><code>d.window(1100, 1700)</code></td></tr>
+<tr><td>Combine two datasets</td><td>Two files, runs or sessions on the same axis</td><td><code>[d1; d2]</code></td></tr>
+<tr><td>Put spectra on one axis</td><td>Different instruments or resolutions</td><td><code>d2.resample(d1)</code>, <code>d.resample(1100:2:1700)</code></td></tr>
+<tr><td>Add sample information</td><td>Lab results, batch records in a table</td><td><code>d.join(lab, Key=&quot;SampleID&quot;)</code></td></tr>
+<tr><td>Average replicate scans</td><td>Several spectra per specimen</td><td><code>d.average(By=&quot;SampleID&quot;)</code></td></tr>
+<tr><td>Keep samples with references</td><td>Some samples not yet assayed</td><td><code>d.withReferences(&quot;API&quot;)</code></td></tr>
+<tr><td>Classify</td><td>Class labels in a <code>Samples</code> column</td><td><code>fit(patworks.classification.PLSDA(), d)</code> (labels from <code>Samples.Class</code>)</td></tr>
+<tr><td>Save or share</td><td>CSV for other software, MAT for MATLAB</td><td><code>d.export(&quot;spectra.csv&quot;)</code>, <code>d.toTable()</code></td></tr>
+<tr><td>Check axis and units at prediction</td><td>A model will see spectra from new files</td><td><code>patworks.io.FeatureSchema</code> first in the pipeline</td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;)            % prints a one-paragraph summary
+groupsummary(d.Samples, [&quot;Role&quot;, &quot;Instrument&quot;])
+
+cal   = d.role(&quot;calibration&quot;);                    % 195 tablets, instrument 1
+test2 = d.role(&quot;test&quot;).where(&quot;Instrument&quot;, 2);    % 460 tablets on instrument 2
+nir   = cal.window(600, 1720);                    % drop the opaque region
+
+patworks.plot.spectra(cal, ColorBy=&quot;API&quot;, Exclude=[1720 1898]);
+patworks.plot.spectra(d.role(&quot;test&quot;), ColorBy=&quot;Instrument&quot;, Summary=&quot;mean&quot;);</code></pre>
+<p>The summary lists the axis range, the responses with units and the <code>Samples</code>
+columns. The first plot colours each calibration spectrum by its API content
+and shades the region where the tablets absorb nearly all light; the second
+shows the mean ± 1 SD of the same 460 test tablets on each instrument, so the
+instrument difference is visible before any model is fitted.</p>
+<h2 id="load-a-bundled-study">Load a bundled study</h2>
+<p><code>patworks.datasets.load(NAME)</code> returns one <code>SpectralData</code> per study. Splits
+published with the data are in <code>Samples.Role</code>.</p>
+<table>
+<thead><tr><th>Study</th><th>Contents</th><th>Sample columns</th></tr></thead>
+<tbody>
+<tr><td><code>beer</code></td><td>Vis/NIR, 400–2250 nm; original extract (% Plato). Role calibration (40), test (20)</td><td><code>Role</code></td></tr>
+<tr><td><code>tablets</code></td><td>IDRC 2002 shootout, NIR transmission 600–1898 nm on two spectrometers; API (mg). Role calibration (195, instrument 1), test (460 per instrument), transfer (40 per instrument)</td><td><code>Role</code>, <code>Instrument</code>, <code>Weight</code>, <code>Hardness</code></td></tr>
+<tr><td><code>corn</code></td><td>NIR on instruments m5, mp5 and mp6; moisture, oil, protein, starch (80 samples per instrument, no Role)</td><td><code>Instrument</code></td></tr>
+<tr><td><code>barley</code></td><td>NIR 1100–2498 nm of milled barley. Role calibration (308, assayed) and unassayed (80, Y is NaN)</td><td><code>Role</code>, <code>GrowthLocation</code></td></tr>
+<tr><td><code>straw</code></td><td>Vis-NIR of wheat and barley straw. Role calibration (909) and unassayed (203, Y is NaN)</td><td><code>Role</code></td></tr>
+<tr><td><code>glucose</code></td><td>786 bioreactor spectra (357–3085 cm⁻¹) from 5 runs; glucose (g/L)</td><td><code>Batch</code></td></tr>
+<tr><td><code>iris</code></td><td>150 flowers, 4 measured features (cm); axis = feature number 1–4</td><td><code>Class</code></td></tr>
+</tbody>
+</table>
+<p><strong>Tablets: the instrument-1 transfer rows repeat calibration rows.</strong> The 40
+instrument-1 <code>transfer</code> spectra are the same measurements as calibration
+rows 156–195 (identical spectra, responses and <code>SampleID</code>). Selecting both
+roles on instrument 1 (<code>d.where(&quot;Instrument&quot;, 1)</code>,
+<code>d.role([&quot;calibration&quot;, &quot;transfer&quot;])</code>) therefore holds 40 exact duplicates,
+and random K-fold CV puts copies in training and test folds (optimistic
+RMSECV). Use one role at a time, or drop the duplicates:</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+inst1 = d.where(&quot;Instrument&quot;, 1);
+duplicate = inst1.Samples.Role == &quot;transfer&quot;;   % copies of calibration rows 156-195
+inst1 = inst1.rows(~duplicate);</code></pre>
+<p>or keep both and split by <code>SampleID</code> with group folds
+(<code>makeSplits(n, Method=&quot;group&quot;, Groups=inst1.Samples.SampleID)</code>).</p>
+<p>The fluorescence study <code>dorrit</code> is a three-way tensor: load it with
+<code>patworks.datasets.loadStudy(&quot;dorrit&quot;)</code>, which returns a struct with <code>Tensor</code>,
+<code>SampleMode</code> and <code>Axes</code>. <code>loadStudy</code> also returns the original struct of the
+other studies (<code>X</code>, <code>y</code>, <code>XTest</code>, <code>yTest</code>, <code>XAxis</code>, ...). The iris axis is
+the 1-based feature number (1–4; stored 0–3 before), so positions such as
+<code>PeakNormalizer(Point=1)</code> mean the first feature.</p>
+<p><code>d.Provenance</code> holds the citation, source URL, authors and split description;
+<code>d.Info</code> holds study notes, such as the tablets' reference uncertainty
+(<code>d.Info.ReferenceUncertainty</code>, ± 1.3 mg). The coffee FTIR and fermentation
+data have their own loaders (<code>loadCoffee</code>, <code>loadFermentationTrain</code>,
+<code>loadFermentationTest</code>), which return tables or, with <code>Output=&quot;matrix&quot;</code>,
+matrices.</p>
+<h2 id="wrap-your-own-spectra">Wrap your own spectra</h2>
+<pre><code class="language-matlab">samples = table(batch, instrument, &#x27;VariableNames&#x27;, [&quot;Batch&quot;, &quot;Instrument&quot;]);
+d = patworks.SpectralData(X, Axis=wl, AxisName=&quot;Wavelength&quot;, AxisUnits=&quot;nm&quot;, ...
+    Y=y, ResponseNames=&quot;API&quot;, ResponseUnits=&quot;mg&quot;, Samples=samples, ...
+    SampleIDs=ids, Name=&quot;my study&quot;);</code></pre>
+<p>Every option except <code>X</code> is optional. <code>Axis</code> defaults to <code>1:p</code>, <code>SampleID</code> to
+<code>1:n</code>, <code>ResponseNames</code> to <code>&quot;y&quot;</code> (or <code>&quot;y1&quot;</code>, <code>&quot;y2&quot;</code>, ...). <code>Samples</code> needs one
+row per spectrum; a <code>Role</code> column enables <code>d.role(...)</code>. Add
+<code>Info=struct(&#x27;SignalLabel&#x27;, &quot;Reflectance&quot;)</code> to change the default y-axis label
+("Absorbance") of spectral plots.</p>
+<h2 id="select-rows-and-columns">Select rows and columns</h2>
+<table>
+<thead><tr><th>Method</th><th>What it keeps</th></tr></thead>
+<tbody>
+<tr><td><code>d.rows(index)</code></td><td>Rows by logical mask or row numbers</td></tr>
+<tr><td><code>d.role(names)</code></td><td>Rows whose <code>Samples.Role</code> is one of <code>names</code> (case-insensitive)</td></tr>
+<tr><td><code>d.where(column, value)</code></td><td>Rows whose <code>Samples.(column)</code> equals <code>value</code>, or is in it</td></tr>
+<tr><td><code>d.window(low, high)</code></td><td>Columns whose axis value lies in <code>[low, high]</code>, both ends included</td></tr>
+<tr><td><code>d.select(rows, columns)</code></td><td>Both at once; <code>&#x27;:&#x27;</code> keeps all</td></tr>
+<tr><td><code>d.withX(X2, axis2)</code></td><td>Same samples and responses with new spectra (and a new axis when the width changes)</td></tr>
+<tr><td><code>d.withReferences(names)</code></td><td>Rows whose responses <code>names</code> (default all) are finite</td></tr>
+<tr><td><code>double(d)</code>, <code>d.X</code></td><td>The plain matrix</td></tr>
+</tbody>
+</table>
+<p><code>role</code> and <code>where</code> chain: <code>d.role(&quot;test&quot;).where(&quot;Instrument&quot;, 2)</code>. An unknown
+role or an empty window is an error that lists what is available.</p>
+<p>Parentheses index rows and columns like <code>rows</code> and <code>select</code>: <code>d(1:10)</code>,
+<code>d(mask)</code>, <code>d(end)</code>, <code>d(:, 1:50)</code>, <code>d(rows, cols)</code>; <code>d(3) = []</code> deletes a row
+and <code>d(:, cols) = []</code> columns. Other assignments are an error (the object is a
+value: build a new one with <code>withX</code>, <code>join</code> or <code>rows</code>). <code>d</code> is always one
+object, so <code>numel(d)</code> and <code>size(d)</code> are 1: use <code>d.NumSamples</code> and
+<code>d.NumVariables</code> for the data size.</p>
+<p><code>d.hasReference()</code> is the logical mask behind <code>withReferences</code>: <code>true</code> where
+every response (or the named ones, <code>d.hasReference(&quot;API&quot;)</code>) is finite. Use it to
+fit on the assayed samples and predict the rest:</p>
+<pre><code class="language-matlab">assayed = d.withReferences(&quot;API&quot;);
+model = fit(template, assayed);
+predicted = predict(model, d(~d.hasReference(&quot;API&quot;)));</code></pre>
+<p><code>PLS(MissingY=&quot;omit&quot;)</code> does the same inside <code>fit</code> (and inside every
+<code>crossValidate</code> training fold): <code>fit(patworks.regression.PLS(MissingY=&quot;omit&quot;), d)</code>
+drops the unassayed rows and records their number in <code>NumOmittedRows</code>.
+Missing values in the spectra themselves are handled by
+<code>FittedImputer(Strategy=&quot;interpolate&quot;)</code> (channel gaps) or by scoring a
+fitted PCA/PLS with <code>MissingX=&quot;tsr&quot;</code>; see
+<a href="MODELS.html#missing-values"><code>MODELS.md</code></a>.</p>
+<h2 id="combine-average-and-resample">Combine, average and resample</h2>
+<pre><code class="language-matlab">both = [run1; run2];                              % same axis: stack the samples
+both = [run1; run2.resample(run1)];               % different axis: interpolate run2 first
+d = d.join(lab, Key=&quot;SampleID&quot;);                   % add lab results / batch records
+specimens = d.average(By=&quot;SampleID&quot;);             % one mean spectrum per specimen</code></pre>
+<ul>
+<li><strong>Stacking</strong> (<code>[d1; d2]</code>, <code>vertcat</code>) needs identical axes (and the same axis
+units when both have units); otherwise it raises
+<code>patworks:data:AxisMismatch</code> and suggests <code>resample</code>. Responses are matched
+by name: a response only one dataset has is <code>NaN</code> for the other's rows, and
+units must agree (<code>patworks:data:UnitMismatch</code>). <code>Samples</code> columns are
+matched by name and missing ones are filled with missing values (<code>NaN</code>,
+<code>&lt;missing&gt;</code>, <code>&lt;undefined&gt;</code>, <code>NaT</code>, <code>&#x27;&#x27;</code>; logical and integer columns become
+<code>NaN</code>-padded doubles). Sample IDs of different types become strings. <code>Name</code>
+is kept when all inputs share it; <code>Info</code>, <code>Provenance</code> and <code>ClassColumn</code>
+come from the first input. <code>[d1, d2]</code> is an error.</li>
+<li><strong>Joining</strong> (<code>join(d, tbl, Key=&quot;SampleID&quot;)</code>) is a left join: every row of
+<code>d</code> stays, in order, and gains the columns of <code>tbl</code>; rows with no match get
+missing values. Repeated keys in <code>tbl</code> (<code>patworks:data:DuplicateKey</code>) and
+columns that <code>Samples</code> already has (<code>patworks:data:ColumnExists</code>) are
+errors. Text, categorical and numeric keys match by their text when the
+types differ.</li>
+<li><strong>Averaging</strong> (<code>average(d, By=column, Statistic=&quot;mean&quot;)</code>) returns one row per
+distinct value of <code>Samples.(column)</code>, in the order of their first row. The
+spectra are averaged as they are; responses ignore <code>NaN</code> (a group whose
+references are all missing stays <code>NaN</code>). <code>Samples</code> keeps the first row of
+each group and gains <code>NumReplicates</code>, the number of rows averaged (summed
+again when you average an already averaged dataset). <code>Statistic=&quot;median&quot;</code> is
+robust to one bad scan. Average replicates <strong>before</strong> splitting by
+response, and use <code>By=&quot;SampleID&quot;</code> groups in cross-validation if you keep
+the replicates (<code>makeSplits(..., Method=&quot;group&quot;)</code>).</li>
+<li><strong>Resampling</strong> (<code>resample(d, newAxis, Method=&quot;linear&quot;)</code>) interpolates each
+spectrum with <code>interp1</code> onto <code>newAxis</code> (or onto another <code>SpectralData</code>'s
+axis); <code>&quot;pchip&quot;</code> and <code>&quot;spline&quot;</code> are smoother. The data axis and the new axis
+may each be ascending or descending. New axis values outside the data axis
+raise <code>patworks:data:Extrapolation</code>; pass <code>Extrapolate=true</code> only when you
+are sure (a few points at the ends). Name and units are kept; units are
+not converted. Resample to an axis that is no finer than the coarser
+instrument and preprocess after resampling.</li>
+</ul>
+<h2 id="class-labels">Class labels</h2>
+<p>Classifiers read their labels from a column of <code>Samples</code>: <code>d.ClassColumn</code> if
+set, otherwise a categorical or string column named <code>Class</code> (the iris study
+and the coffee lesson have one). <code>d.classLabels()</code> returns them,
+<code>d.hasClassLabels()</code> says whether there are any, and
+<code>d.withClassColumn(&quot;Origin&quot;)</code> picks another column (numeric codes must be
+named this way; they are never picked up automatically).</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;iris&quot;);
+model = fit(patworks.classification.PLSDA(NumComponents=3), d);   % labels: d.Samples.Class
+patworks.plot.confusion(model, d);</code></pre>
+<p><code>fit</code>, <code>fitTransform</code> and <code>score</code> of <code>PLSDA</code>, <code>SIMCA</code>, <code>SVMDA</code>, a
+classification <code>MatlabEstimator</code> and pipelines ending in one use the class
+column when no labels are passed; the numeric responses <code>d.Y</code> are never used
+as labels (<code>patworks:data:NoClassLabels</code> when there is no class
+column). See <a href="MODELS.html#classify-samples-pls-da-simca-svm-da">Models</a>.</p>
+<h2 id="display-tables-and-export">Display, tables and export</h2>
+<p><code>disp(d)</code> (or <code>d</code> without a semicolon) prints a short summary: the size, the
+axis range, each response with its units and range (and the number missing),
+then each <code>Samples</code> column with its levels and counts or its range, marking
+the class column. For example, for the tablets:</p>
+<pre><code class="language-text">  SpectralData &quot;tablets&quot;: 1215 samples x 650 variables
+    Axis:       Wavelength 600 to 1898 nm
+    Responses:  API (mg): ...
+    SampleID:   ... distinct, some repeated
+    Role:       calibration (195), test (920), transfer (80)
+    Instrument: 1 (...), 2 (...)
+    ...</code></pre>
+<p><code>d.toTable()</code> returns one table: the <code>Samples</code> columns, one column per
+response (units in <code>VariableUnits</code>) and the spectra as the matrix column <code>X</code>;
+<code>d.toTable(WideSpectra=true)</code> puts each axis value in its own column instead.
+A response named like a <code>Samples</code> column gets a suffix (<code>Class_1</code>).</p>
+<p><code>d.export(file)</code> writes:</p>
+<ul>
+<li><code>.csv</code>: one header row and one row per sample. Columns, in order:
+<code>SampleID</code>, the other <code>Samples</code> columns, one column per response (named by
+the response), then <strong>one column per axis value, named by the value</strong> (for
+example <code>SampleID,Role,API,600,602,...,1898</code>). Values are written with
+<code>writetable</code>; units, the axis name and <code>Info</code> are not stored, and a
+readback should treat the columns whose header is a number as the spectrum.</li>
+<li><code>.mat</code>: the object itself in the variable <code>data</code>
+(<code>s = load(file); d = s.data;</code>), with everything kept.</li>
+</ul>
+<h2 id="use-spectraldata-with-models-and-plots">Use SpectralData with models and plots</h2>
+<pre><code class="language-matlab">model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=5, Scale=false)}), cal);   % y = cal.Y
+yhat  = predict(model, test2);
+snv   = patworks.preprocessing.SNV().fitTransform(cal);              % still SpectralData</code></pre>
+<ul>
+<li><code>fit</code>, <code>fitTransform</code>, <code>transform</code>, <code>predict</code> and <code>score</code> accept
+<code>SpectralData</code>. <code>y</code> defaults to <code>d.Y</code> (for classifiers: the class labels,
+see <a href="#class-labels">Class labels</a>); the axis, its units and the sample IDs
+are passed to the steps as metadata, so fitted models remember the axis.
+Steps that take spectral positions (<code>RangeSelector</code>, <code>PeakNormalizer</code>,
+<code>BandNormalizer</code>, <code>ConstantBaseline</code>, <code>ReferenceBaseline</code>) read them on
+this axis, e.g. <code>RangeSelector(Start=1100, End=1700)</code> in nm; no <code>Axis=</code>
+option is needed. Pass <code>PositionUnits=&quot;index&quot;</code> to give variable indices instead.</li>
+<li><code>transform</code> returns <code>SpectralData</code> when the output columns still follow the
+spectral axis (scatter correction, smoothing, derivatives, baselines) or a
+subset of it (selectors). Projections (PCA, PLS scores) return a numeric
+matrix. <code>predict</code> returns numbers.</li>
+<li><code>crossValidate</code>, <code>imputedCrossValidate</code>, the searches (<code>gridSearch</code>,
+<code>randomSearch</code>, <code>plsPathSearch</code>, <code>plsdaPathSearch</code>, <code>screenPLS</code>,
+<code>intervalPLSSearch</code>, <code>multiIntervalPLSSearch</code>), <code>nestedValidate</code>,
+<code>permutationTest</code>, <code>selectionStability</code> and <code>bootstrapPLS</code>/<code>bootstrapPCA</code>
+take <code>SpectralData</code> too: <code>crossValidate(pipe, cal, Splits=s)</code>. The
+responses default to <code>cal.Y</code>, the axis reaches every fold (axis-unit steps
+select the same region as in <code>fit(pipe, cal)</code>), and <code>SampleIDs</code> are sliced
+to each fold's rows. With a plain matrix and no axis, an axis-unit step
+whose position exceeds the number of variables raises
+<code>patworks:preprocessing:NoAxis</code> instead of clipping.</li>
+<li>Functions that take several blocks or non-spectral inputs keep their numeric
+contract: <code>MultiBlockRegressor</code>, <code>SplitConformalRegressor.fitCalibration</code>,
+<code>ResidualControlChart</code>, the DoE response surfaces, and the tensor models
+(<code>PARAFAC</code>, <code>Tucker</code>, <code>MultiwayPCA</code>). <code>NPLS</code> takes <code>SpectralData</code> only as an
+unfolded matrix with <code>FeatureShape</code> set.</li>
+<li><code>d.metadata()</code> returns the struct (<code>XAxis</code>, <code>XAxisUnits</code>, <code>SampleIDs</code>) that
+functions with a <code>Metadata=</code> option expect, for code that works on
+<code>cal.X</code>. The cross-validation functions slice <code>SampleIDs</code> (and any column
+vector with one entry per row) to each fold's rows.</li>
+<li>Names of the axis: options and properties you set are called <code>Axis</code>,
+<code>AxisUnits</code> and <code>AxisLabel</code>, as on <code>SpectralData</code> (<code>RangeSelector(Axis=wl)</code>,
+<code>PLSInspector(..., Axis=wl)</code>, `iterativeTargetDetection(..., Axis=wl,
+AxisUnits="nm")`). The metadata struct that carries the axis between steps
+keeps its field names <code>Metadata.XAxis</code>, <code>Metadata.XAxisUnits</code> and
+<code>Metadata.XAxisFromData</code>; they are plumbing, not options. Until 0.20 the
+options were called <code>XAxis</code>, <code>XAxisUnits</code>, <code>XAxisLabel</code> (and <code>Wavelengths</code>
+in <code>DetectionPerformancePlot</code>); the old names still work and warn
+<code>patworks:deprecated:&lt;Old&gt;</code> once per session.</li>
+<li>Models that guard the feature axis at prediction (<code>CLS(Algorithm=&quot;iot&quot;)</code>,
+<code>SPORT</code>, <code>DomainInvariantPLS</code>, <code>BatchMonitor</code>) build that guard only from an
+axis or feature names you pass explicitly (<code>Metadata.XAxis</code>); fitted on a
+<code>SpectralData</code>, they still predict plain matrices of the same width.</li>
+</ul>
+<h2 id="import-spectra-from-files">Import spectra from files</h2>
+<h3 id="which-reader">Which reader?</h3>
+<table>
+<thead><tr><th>File</th><th>Reader</th><th>Returns</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Galactic SPC (<code>.spc</code>, version 4B)</td><td><code>readSPC(files)</code></td><td>struct</td><td>subfiles become rows; <code>SortByTime</code></td></tr>
+<tr><td>Bruker OPUS (<code>.0</code>, <code>.1</code>, ..., <code>.opus</code>)</td><td><code>readOPUS(files, Block=&quot;a&quot;)</code></td><td>struct</td><td>one named block per file</td></tr>
+<tr><td>JCAMP-DX 4.24/5.x (<code>.jdx</code>, <code>.dx</code>, <code>.jcamp</code>)</td><td><code>[r, d] = readJCAMP(files)</code></td><td>struct and <code>SpectralData</code></td><td>AFFN and compressed (SQZ/DIF/DUP) tables, <code>XYPOINTS</code>, compound (LINK) files</td></tr>
+<tr><td>Tidy table (<code>.csv</code>, <code>.xlsx</code>, or a MATLAB table)</td><td><code>d = readTable(file)</code></td><td><code>SpectralData</code></td><td>spectrum columns named by their axis value, <code>SampleID</code>, responses and sample columns</td></tr>
+<tr><td>Plain numeric text matrix (<code>.csv</code>, <code>.tsv</code>, <code>.txt</code>)</td><td><code>importSpectra(file)</code></td><td>struct</td><td>every column numeric; names kept as <code>FeatureNames</code></td></tr>
+</tbody>
+</table>
+<p><code>importSpectra(file)</code> picks the reader from the extension and returns the
+struct; <code>[r, d] = importSpectra(file)</code> also returns the <code>SpectralData</code>.
+For <code>.csv</code>, <code>.tsv</code>, <code>.txt</code> and Excel files the rule is: if at least one
+column name is a number (an axis value such as <code>1100</code> or <code>1102.5</code>) the file
+is a tidy table and goes to <code>readTable</code>; otherwise every column must be
+numeric and the file is read as a plain matrix. <code>readtable</code> finds the header
+row; a header made only of numbers can be mistaken for data, so use
+<code>readTable</code> (or <code>Method=&quot;table&quot;</code>), which always reads the first row as the
+header, for files without a <code>SampleID</code> or other text column.</p>
+<p>The binary readers return a struct; wrap it in <code>SpectralData</code> yourself so you
+decide the axis name and the sample table:</p>
+<pre><code class="language-matlab">r = patworks.io.readSPC([&quot;run1.spc&quot;, &quot;run2.spc&quot;], SortByTime=true);
+samples = table(r.SampleMetadata.File, r.SampleMetadata.Timestamp, ...
+    &#x27;VariableNames&#x27;, [&quot;File&quot;, &quot;Time&quot;]);
+d = patworks.SpectralData(r.X, Axis=r.Metadata.XAxis, AxisName=r.Metadata.AxisLabel, ...
+    AxisUnits=r.Metadata.XAxisUnits, SampleIDs=r.Metadata.SampleIDs, Samples=samples);
+
+opus = patworks.io.readOPUS([&quot;s1.0&quot;, &quot;s2.0&quot;], Block=&quot;a&quot;);   % absorbance blocks
+opus.Metadata.AvailableBlocks                                 % what each file holds</code></pre>
+<p>Each reader result has <code>X</code> (spectra by variables), <code>Metadata</code> (axis in
+<code>XAxis</code>, its name in <code>AxisLabel</code>, units in <code>XAxisUnits</code> such as <code>&quot;nm&quot;</code> or
+<code>&quot;cm^-1&quot;</code>, <code>SampleIDs</code>, header fields, the selected and
+available blocks), <code>SampleMetadata</code> (one row per spectrum: file, subfile,
+timestamps), <code>Rows</code>, <code>Columns</code>, <code>ExcludedVariables</code>, <code>Source</code> (engine, file,
+size and SHA-256) and <code>Format</code>.</p>
+<p>A tidy table has one row per sample: a <code>SampleID</code> column, any sample
+columns (batch, day, instrument), the reference responses, and one column per
+spectral variable whose header is the axis value. This is the CSV layout
+SpectralData export writes. <code>readTable</code> puts the numeric-named columns in <code>X</code>
+and their names in <code>Axis</code>, uses <code>SampleID</code> for the row identities and every
+other column as sample metadata. Responses are not guessed: name them.</p>
+<pre><code class="language-matlab">d = patworks.io.readTable(&quot;calibration.xlsx&quot;, ResponseColumns=[&quot;Moisture&quot; &quot;Fat&quot;], ...
+    AxisName=&quot;Wavelength&quot;, AxisUnits=&quot;nm&quot;, ResponseUnits=[&quot;%&quot; &quot;%&quot;]);
+cal = d.where(&quot;Batch&quot;, &quot;lot1&quot;);</code></pre>
+<p>Options: <code>SpectraColumns</code> (names; default every numeric-named column),
+<code>SampleIDColumn</code> (default <code>&quot;SampleID&quot;</code> when present; <code>&quot;&quot;</code> for none),
+<code>ResponseColumns</code>, <code>MetadataColumns</code> (default every remaining column),
+<code>AxisName</code>, <code>AxisUnits</code>, <code>ResponseUnits</code>. A table already in MATLAB is read
+the same way: <code>readTable(T)</code>.</p>
+<p>JCAMP-DX files return the same struct as SPC and OPUS, and a ready
+<code>SpectralData</code> as the second output:</p>
+<pre><code class="language-matlab">[r, d] = patworks.io.readJCAMP([&quot;sample1.jdx&quot;, &quot;sample2.jdx&quot;]);
+d.AxisName, d.AxisUnits                       % e.g. &quot;Wavenumber&quot;, &quot;cm^-1&quot;
+r.SampleMetadata.Title                        % block titles, one per spectrum</code></pre>
+<p>MRSpectra Raman exports (<code>.mrspectra</code> float32 binaries with a <code>.json</code>
+sidecar of the same name) are read by <code>readMRSpectra</code>; leading dimensions
+(channel, repetition, ...) become columns of <code>R.SampleMetadata</code>:</p>
+<pre><code class="language-matlab">r = patworks.io.readMRSpectra([&quot;run1.mrspectra&quot;, &quot;run2.mrspectra&quot;]);
+r.SampleMetadata(:, [&quot;File&quot; &quot;RowInFile&quot;])</code></pre>
+<p>For plain text matrices, <code>importSpectra(&quot;spectra.csv&quot;)</code> reads every numeric
+column and keeps the column names in <code>Metadata.FeatureNames</code>; pass the
+physical axis with <code>Metadata=struct(&#x27;XAxis&#x27;, wl, &#x27;XAxisUnits&#x27;, &quot;nm&quot;)</code>.
+<code>Method=&quot;jcamp&quot;</code>, <code>&quot;spc&quot;</code>, <code>&quot;opus&quot;</code>, <code>&quot;mrspectra&quot;</code>, <code>&quot;table&quot;</code> or <code>&quot;text&quot;</code>
+overrides the extension. For JCAMP-DX, SPC, OPUS and MRSpectra, <code>importSpectra</code> by default drops
+variables that are not finite (<code>MissingVariables=&quot;exclude&quot;</code>; <code>&quot;error&quot;</code> or
+<code>&quot;keep&quot;</code>).</p>
+<p>Then put a <code>FeatureSchema</code> first in the pipeline. It learns the axis and units
+on fit and stops prediction on spectra with a different axis, order or unit,
+instead of silently predicting on misaligned columns:</p>
+<pre><code class="language-matlab">template = patworks.Pipeline({patworks.io.FeatureSchema(), ...
+    patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4, Scale=false)});</code></pre>
+<h2 id="details">Details</h2>
+<h3 id="what-the-readers-never-do">What the readers never do</h3>
+<p>The readers use base MATLAB only and never open file dialogs or change the
+path. Files stack only when their coordinates <strong>and coordinate units</strong> match
+exactly: there is no interpolation, rounding, axis reversal or unit
+conversion. <code>Metadata.XAxis</code> follows the stored direction, including
+descending axes. Coordinates must be finite. Signal variables are neither
+removed nor imputed by <code>readSPC</code>/<code>readOPUS</code>/<code>readJCAMP</code>; non-finite values are kept for
+explicit handling. Every row keeps its absolute file name, row identity and a
+stable sample ID. <code>Metadata.XAxisUnits</code> is the unit field <code>FeatureSchema</code>
+reads (<code>AxisUnit</code> is the same value under its older name).</p>
+<p><code>MaxBytes</code> (default 1 GiB) limits the cumulative size of the <strong>input files</strong>,
+checked before each file is read. It is not a memory limit: decoded doubles,
+row metadata and the stacked matrix need more. Split large acquisitions into
+batches. Header counts, offsets and data extents are checked before arrays are
+decoded.</p>
+<h3 id="spc">SPC</h3>
+<ul>
+<li>Supported: little-endian new-format version <code>4B</code>, single spectra and
+multiple subfiles, float32 and exponent-scaled signed int16/int32 signals.
+A common axis is generated from the header endpoints or read from the
+explicit float32 coordinate array. Sequential XYXY subfiles are accepted
+when every local axis is identical; otherwise <code>AxisMismatch</code>.</li>
+<li>Not supported: legacy <code>4D</code> and big-endian variants. The optional XYXY
+directory is not used to repair or reorder a non-sequential file.</li>
+<li>Fixed point: value = <code>integer * 2^(exponent - bits)</code>. Multifile data use the
+subfile exponent (zero is valid); single files use the main exponent. An
+effective exponent of −128 means float32. <code>TCGRAM</code> is a technique flag and
+does not change the decoder. Subfile order is kept.</li>
+<li><code>SampleMetadata</code> keeps the subfile index, Z, next Z, W, noise, scan count
+and packed date. <code>FileTimestamp</code> is the main-header date (minute
+precision). <code>Timestamp</code> adds the subfile Z offset <strong>only</strong> when <code>ZUnitCode</code>
+is a time unit (seconds, minutes, hours, days, ms, µs, ns); <code>ZOffsetSeconds</code>
+records the conversion. Other Z units, invalid dates and non-finite offsets
+give <code>NaT</code> with a <code>TimestampStatus</code>; no time zone is inferred.</li>
+<li><code>SortByTime=true</code> sorts rows by resolved time (ties keep input order,
+unresolved rows go last) and reorders <code>X</code>, <code>SampleMetadata</code> and
+<code>Metadata.SampleIDs</code> together; <code>Rows</code> maps each row back to the unsorted
+stack. <code>Metadata.SourceMetadata</code> keeps header order, subfile byte offsets and
+log text. Unknown unit codes and custom axis labels are kept as stored.</li>
+</ul>
+<h3 id="opus">OPUS</h3>
+<ul>
+<li><p>The reader checks the OPUS signature and decodes the directory, block
+types, data-status parameters and general parameters. One-dimensional
+float32 (<code>DPF=1</code>) and signed int32 (<code>DPF=2</code>) data are scaled by <code>CSF</code>;
+<code>FXV</code> and <code>LXV</code> give a linear axis; <code>NPT</code> must fit in the block. Extra stored
+values beyond <code>NPT</code> are not spectral points (<code>TrailingPointCount</code>). Unknown
+point formats are rejected.</p></li>
+<li><p>Block names:</p>
+<table>
+<thead><tr><th>Names</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>a</code>, <code>t</code></td><td>Absorbance, transmittance</td></tr>
+<tr><td><code>r</code>, <code>logr</code>, <code>atr</code></td><td>Reflectance, log reflectance, ATR</td></tr>
+<tr><td><code>ph</code>, <code>ra</code>, <code>e</code>, <code>km</code></td><td>Phase, Raman, emission, Kubelka-Munk</td></tr>
+<tr><td><code>tr</code>, <code>pw</code>, <code>pas</code></td><td>Trace, power, photoacoustic</td></tr>
+<tr><td><code>arit</code>, <code>aria</code>, <code>match</code></td><td>Arithmetic transmittance/absorbance, match</td></tr>
+<tr><td><code>gcsc</code>, <code>gcig</code></td><td>1-D GC spectrum and interferogram</td></tr>
+<tr><td><code>scsm</code>, <code>scrf</code></td><td>Sample and reference single-channel spectra</td></tr>
+<tr><td><code>igsm</code>, <code>igrf</code></td><td>Sample and reference interferograms</td></tr>
+<tr><td><code>sc</code>, <code>ig</code></td><td>Single channel and interferogram without a sample/reference role</td></tr>
+<tr><td><code>_2</code>, <code>_3</code>, ...</td><td>Repeated blocks of the same family</td></tr>
+</tbody>
+</table></li>
+<li><p>Within a family, original blocks come before modified ones (modification
+flag, bit 30), in directory order. Repeated data and status blocks pair by
+type and modification identity, then by order. Files without matching
+data-status blocks are rejected.</p></li>
+<li><p><code>Block=&quot;&quot;</code> (default) picks by priority: <code>gcsc</code>, <code>ra</code>, <code>pas</code>, <code>aria</code>, <code>a</code>,
+<code>logr</code>, <code>atr</code>, <code>r</code>, <code>e</code>, <code>arit</code>, <code>t</code>, <code>km</code>, <code>tr</code>, <code>pw</code>, <code>gcig</code>, <code>ig</code>, <code>ph</code>,
+<code>sc</code>, <code>match</code>; within the family the <strong>last</strong> eligible block wins, so a
+processed <code>a_2</code> is chosen over <code>a</code>. Use <code>Block=&quot;a&quot;</code> for the first absorbance
+block. Automatic selection must resolve the same name in every file; mixing
+<code>a</code> and <code>t</code>, or <code>a</code> and <code>a_2</code>, raises <code>BlockMismatch</code>.</p></li>
+<li><p><code>SingleChannel=&quot;any&quot;</code> (default) allows sample or reference single-channel
+spectra and interferograms, so the last eligible block may be a reference;
+<code>&quot;sample&quot;</code> or <code>&quot;reference&quot;</code> restricts the role. A <code>Block</code> that conflicts with
+the filter raises <code>OPUSChannel</code>. The filter does not affect absorbance or
+transmittance.</p></li>
+<li><p><code>Metadata.AvailableBlocks</code> lists the names in each file; <code>Metadata.Blocks</code>
+gives each block's parameters, directory index, status index, type and
+modification flag; <code>SourceMetadata</code> keeps the full directory and the decoded
+parameter records (<code>ParameterRecords</code> keeps the original three-character
+tags; others are made valid MATLAB names). Parameter text is Latin-1.</p></li>
+<li><p>Timestamps come from the selected block's <code>DAT</code>/<code>TIM</code>, falling back to the
+general parameters; day/month/year and ISO dates are decoded, others give
+<code>NaT</code>. The time is an <strong>unzoned acquisition wall clock</strong>; <code>DateRaw</code> and
+<code>TimeRaw</code> keep the original strings, including any GMT note.</p></li>
+<li><p>Series and compact files are rejected. Complex, derivative, multichannel and
+other auxiliary blocks cannot be selected; they are listed in
+<code>Metadata.UnsupportedBlocks</code> with a reason and do not hide an ordinary
+spectrum. With no supported data left the reader raises an error. This is
+not a complete implementation of every OPUS variant.</p></li>
+</ul>
+<h3 id="jcamp-dx">JCAMP-DX</h3>
+<ul>
+<li>Written from the IUPAC specification: McDonald &amp; Wilks (1988) for
+version 4.24 and Lampen et al. (1999) for 5.x. Versions below 4 or from 6
+raise <code>JCAMPVersion</code>.</li>
+<li>Labels are compared without case, spaces, dashes, slashes and underscores
+(<code>##DATA TYPE=</code> equals <code>##DATATYPE=</code>); <code>$$</code> starts a comment.</li>
+<li><code>##XYDATA=(X++(Y..Y))</code> is decoded in AFFN (free-format numbers, <code>?</code> for a
+missing value) and in the compressed ASDF forms: SQZ, DIF, DUP and PAC. In
+DIF form the first value of each line repeats the last value of the line
+before (the Y check); it is verified (<code>JCAMPYCheck</code>) and dropped. Y values
+are multiplied by <code>##YFACTOR=</code>, line X values by <code>##XFACTOR=</code>.</li>
+<li>The axis is <code>linspace(FIRSTX, LASTX, NPOINTS)</code>. The decoded count must equal
+<code>##NPOINTS=</code> (<code>JCAMPNPoints</code>); the X value that starts each line must match
+its point within one <code>XFACTOR</code> unit plus half a point spacing
+(<code>JCAMPFirstX</code>, <code>JCAMPLastX</code>, <code>JCAMPXCheck</code>).</li>
+<li><code>##XYPOINTS=(XY..XY)</code> gives an explicit, possibly irregular axis; <code>NPOINTS</code>,
+<code>FIRSTX</code> and <code>LASTX</code> are checked when present.</li>
+<li>Compound (<code>##DATA TYPE=LINK</code>) files give one row per spectral block, in file
+order; nested blocks inherit the <code>##JCAMP-DX=</code> version. All blocks and files
+must share the axis and <code>##XUNITS=</code> (otherwise <code>AxisMismatch</code>: read them
+separately and resample with <code>patworks.adaptation.XAxisInterpolator</code>).</li>
+<li><code>##PEAK TABLE=</code> and <code>##PEAK ASSIGNMENTS=</code> blocks are not spectra:
+<code>PeakTables=&quot;error&quot;</code> (default) raises <code>JCAMPPeakTable</code>, <code>&quot;skip&quot;</code> ignores
+them. <code>NTUPLES</code> (NMR, MS) and other tables raise <code>JCAMPUnsupported</code>.</li>
+<li><code>##XUNITS=1/CM</code> becomes <code>cm^-1</code> (axis "Wavenumber", or "Raman shift" for a
+Raman data type), <code>NANOMETERS</code> <code>nm</code>, <code>MICROMETERS</code> <code>um</code>; other units are
+kept as written. <code>##LONG DATE=</code> gives <code>SampleMetadata.Timestamp</code>; 4.24
+<code>##DATE=</code>/<code>##TIME=</code> are kept as text in <code>DateRaw</code>. Every label of each
+block is kept in <code>Metadata.SourceMetadata</code>.</li>
+</ul>
+<h3 id="validation-of-the-readers">Validation of the readers</h3>
+<p>The readers were written from public format descriptions, without vendor
+parser code. Tests build synthetic byte layouts (and hand-written JCAMP-DX
+tables in every compression form) and check values, axes,
+scaling, repeated blocks, role selection, timestamps, fingerprints and
+malformed inputs; public OPUS and SPC example files were also decoded and
+compared with an independent reader. This does not establish agreement with
+every instrument firmware: check a few files from your own instrument against
+its software.</p>
+<h2 id="references">References</h2>
+<ul>
+<li>Simonoff S / Galactic Industries (1997). <em>SPC.H</em> file format header
+(preserved in an SDK mirror).
+<a href="https://raw.githubusercontent.com/colinbz/spc-sdk/master/SPC.H">https://raw.githubusercontent.com/colinbz/spc-sdk/master/SPC.H</a> — binary
+layout, single/multifile exponent rules, technique flags.</li>
+<li>Thermo Galactic (2001). <em>A Brief Guide to SPC File Format and Using GSPCIO.</em>
+<a href="https://docs.c6h6.org/docs/assets/files/spc-3bb9ec9e4c158c5418bcfcc970be77f1.pdf">https://docs.c6h6.org/docs/assets/files/spc-3bb9ec9e4c158c5418bcfcc970be77f1.pdf</a>
+— block layout, coordinates, packed date. Some byte offsets shown there are
+inconsistent; PATworks follows the 512-byte layout of <code>SPC.H</code>.</li>
+<li>Duran J. brukeropus parser documentation:
+<a href="https://joshduran.github.io/brukeropus/brukeropus/file/parse.html">parse</a>,
+<a href="https://joshduran.github.io/brukeropus/brukeropus/file/constants.html">constants</a>,
+<a href="https://joshduran.github.io/brukeropus/brukeropus/file/data.html">data</a> —
+directory fields, type tuples, <code>DPF</code>, series/compact boundaries, <code>NPT</code>.</li>
+<li>Spectral Cockpit. <em>opusreader2.</em>
+<a href="https://spectral-cockpit.github.io/opusreader2/index.html">https://spectral-cockpit.github.io/opusreader2/index.html</a> — block contents
+by instrument and header-directed extraction.</li>
+<li>McDonald RS, Wilks PA (1988). JCAMP-DX: a standard form for exchange of
+infrared spectra in computer readable form. <em>Applied Spectroscopy</em> 42,
+151–162 — labels, <code>XYDATA</code>, AFFN/ASDF compression, Y checks.</li>
+<li>Lampen P, Lambert J, Lancashire RJ, McDonald RS, McIntyre PS, Rutledge DN,
+Fröhlich T, Davies AN (1999). An extension to the JCAMP-DX standard file
+format, JCAMP-DX V.5.01. <em>Pure and Applied Chemistry</em> 71, 1549–1556 —
+version 5 labels, <code>LONG DATE</code>, compound files.</li>
+<li>Bundled study credits and terms:
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/third_party/PUBLIC_STUDIES_NOTICE.md">PUBLIC_STUDIES_NOTICE</a>.</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="GETTING_STARTED.html">Getting started</a>, <a href="PREPROCESSING.html">Preprocessing</a>,
+<a href="PLOTTING.html">Plotting</a>.</li>
+<li>Learn lesson <code>exploreDatasets</code> (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/README.md">examples/learn</a>).</li>
+<li>Demos: <code>demoSpectralReaders</code> (generated JCAMP-DX, SPC and OPUS files),
+<code>demoHandoffExpansion</code> (feature schemas, import provenance),
+<code>demoResamplingMetadata</code> (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/README.md">examples</a>).</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/DATA.md">docs/DATA.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

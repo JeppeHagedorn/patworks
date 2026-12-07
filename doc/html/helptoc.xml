@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<toc version="2.0">
+<tocitem target="index.html">PATworks
+    <tocitem target="index.html#start-here">Start here
+        <tocitem target="GETTING_STARTED.html">Getting started</tocitem>
+        <tocitem target="INSTALLATION.html">Installation</tocitem>
+        <tocitem target="DATA.html">Data</tocitem>
+        <tocitem target="PLOTTING.html">Plotting</tocitem>
+    </tocitem>
+    <tocitem target="index.html#building-a-calibration">Building a calibration
+        <tocitem target="PREPROCESSING.html">Preprocessing</tocitem>
+        <tocitem target="VALIDATION.html">Validation</tocitem>
+        <tocitem target="MODEL_SELECTION.html">Model selection</tocitem>
+        <tocitem target="MODELS.html">Models</tocitem>
+        <tocitem target="DIAGNOSTICS.html">Diagnostics</tocitem>
+        <tocitem target="UNCERTAINTY.html">Uncertainty</tocitem>
+        <tocitem target="PAIRED_MODEL_COMPARISON.html">Paired model comparison</tocitem>
+        <tocitem target="EXPLAINABILITY.html">Explainability</tocitem>
+    </tocitem>
+    <tocitem target="index.html#deployment-and-monitoring">Deployment and monitoring
+        <tocitem target="CALIBRATION_TRANSFER.html">Calibration transfer</tocitem>
+        <tocitem target="MONITORING.html">Monitoring</tocitem>
+        <tocitem target="PAT_DEVELOPMENT_WORKFLOW.html">PAT development workflow</tocitem>
+        <tocitem target="REPORTS.html">Reports</tocitem>
+        <tocitem target="VALIDATION_REPORTS.html">Validation reports</tocitem>
+        <tocitem target="DETECTION_PERFORMANCE.html">Detection performance</tocitem>
+        <tocitem target="TARGET_DETECTION.html">Target detection</tocitem>
+        <tocitem target="SPECTRAL_DISTANCES.html">Spectral distances</tocitem>
+    </tocitem>
+    <tocitem target="index.html#design-extensions-and-running">Design, extensions and running
+        <tocitem target="DOE.html">Design of experiments</tocitem>
+        <tocitem target="HANDOFF_EXPANSION.html">Handoff expansion</tocitem>
+        <tocitem target="PARALLEL_EXECUTION.html">Parallel execution</tocitem>
+        <tocitem target="PERFORMANCE.html">Performance</tocitem>
+        <tocitem target="VISUAL_STYLE.html">Visual style</tocitem>
+    </tocitem>
+</tocitem>
+</toc>

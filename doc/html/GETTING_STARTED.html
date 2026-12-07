@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Getting started: from spectra to a validated calibration | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="getting-started-from-spectra-to-a-validated-calibration">Getting started: from spectra to a validated calibration</h1>
+<p>This guide takes you from bundled spectra to a cross-validated PLS model, a
+single test-set error and the plots that explain it, in about ten minutes. The
+one rule that matters most: <strong>anything that learns from data (centering,
+scatter correction, variable selection, the number of latent variables) is
+fitted inside the calibration folds only, and the test set is used once, at
+the end.</strong></p>
+<p>PATworks needs MATLAB R2026b and nothing else; see
+<a href="INSTALLATION.html">Installation</a> for the toolbox installer. From a source
+checkout, run <code>patworks.setup</code> once per session in the repository root.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Step</th><th>Use it when</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Load data</td><td>You want spectra with their axis, references and sample table</td><td><code>d = patworks.datasets.load(&quot;beer&quot;)</code></td></tr>
+<tr><td>Pick rows or a window</td><td>You need the calibration set, a batch or a spectral range</td><td><code>d.role(&quot;calibration&quot;)</code>, <code>d.where(&quot;Batch&quot;, 2)</code>, <code>d.window(400, 1328)</code></td></tr>
+<tr><td>Build a model</td><td>Preprocessing steps followed by a model, fitted as one</td><td><code>patworks.Pipeline({step1, step2, model})</code></td></tr>
+<tr><td>Choose preprocessing and LVs</td><td>You have a few candidate recipes and want the number of LVs</td><td><code>patworks.modelSelection.plsPathSearch</code></td></tr>
+<tr><td>Estimate the error of a fixed model</td><td>The settings are decided; you want RMSECV</td><td><code>patworks.modelSelection.crossValidate</code></td></tr>
+<tr><td>Plot</td><td>You want one figure that answers one question</td><td><code>patworks.plot.&lt;name&gt;(model, d)</code></td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<p>Beer: visible/NIR spectra of 60 beers (400–2250 nm) with original extract in
+% Plato, split by the authors into 40 calibration and 20 test beers.</p>
+<pre><code class="language-matlab">patworks.setup                                   % from the repository root
+d = patworks.datasets.load(&quot;beer&quot;);
+cal  = d.role(&quot;calibration&quot;);                    % 40 beers
+test = d.role(&quot;test&quot;);                           % 20 beers, kept for the end
+
+% 1. Look at the data. Above ~1330 nm water absorbs nearly all light.
+patworks.plot.spectra(cal, ColorBy=&quot;y&quot;, Exclude=[1330 2250]);
+
+% 2. Choose the number of latent variables by 5-fold CV on the calibration set.
+recipe = @(~) patworks.Pipeline({ ...
+    patworks.preprocessing.SavGol(Window=11, PolyOrder=2), ...
+    patworks.preprocessing.MeanCenter()});
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=1);
+search = patworks.modelSelection.plsPathSearch(recipe, struct(&#x27;Name&#x27;, &quot;SG + centre&quot;), ...
+    1:8, cal, Splits=splits, ModelOptions=struct(&#x27;Scale&#x27;, false));
+patworks.plot.cvCurve(search, cal);
+
+% 3. Test the chosen model once.
+model = search.BestEstimator;                    % refitted on all 40 beers
+h = patworks.plot.predicted(model, cal, test);
+h.Info.Metrics                                   % RMSEC, RMSEP, bias, R², ...
+
+% 4. Is any test beer outside the calibration space?
+patworks.plot.outlierMap(model, d, ColorBy=&quot;role&quot;);</code></pre>
+<p>The CV curve shows RMSECV (from beers each fold did not see) and RMSEC (the fit
+to the calibration beers) against the number of LVs; choose by RMSECV, which
+stops improving where extra LVs only fit noise. In the predicted-versus-reference
+plot the test card reports RMSEP in % Plato; compare it with RMSECV, and treat a
+much larger RMSEP as a sign that the test beers differ from the calibration
+beers. In the outlier map, test beers beyond the coral limits are extreme
+(Hotelling T²) or poorly described by the model (Q).</p>
+<h2 id="load-your-own-spectra">Load your own spectra</h2>
+<p>Wrap any samples-by-variables matrix so that the axis and references travel
+with it:</p>
+<pre><code class="language-matlab">d = patworks.SpectralData(X, Axis=wavelength, AxisName=&quot;Wavelength&quot;, ...
+    AxisUnits=&quot;nm&quot;, Y=y, ResponseNames=&quot;API&quot;, ResponseUnits=&quot;mg&quot;);</code></pre>
+<p>Add a <code>Samples</code> table with <code>Role</code>, <code>Batch</code> or <code>Instrument</code> columns to select
+rows by name. Reading SPC, OPUS and text files is in <a href="DATA.html">Data</a>.</p>
+<h2 id="fit-and-predict">Fit and predict</h2>
+<p>Estimators, transformers and pipelines are values. <code>fit</code> returns a new fitted
+object and leaves the template unchanged, so always keep the result:</p>
+<pre><code class="language-matlab">template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.preprocessing.MeanCenter(), ...
+    patworks.regression.PLS(NumComponents=4)});
+model = fit(template, cal);          % y is taken from cal.Y
+yhat  = predict(model, test);
+patworks.metrics.rmse(test.Y, yhat)</code></pre>
+<p><code>PLS</code> mean-centres only by default (<code>Scale=false</code>), the usual choice for
+spectra. Pass <code>Scale=true</code> to autoscale variables measured in different units.</p>
+<h2 id="report-a-cross-validated-error-for-a-fixed-model">Report a cross-validated error for a fixed model</h2>
+<pre><code class="language-matlab">cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+cv.Score                                   % RMSECV: pooled out-of-fold RMSE
+patworks.plot.predicted(model, cal, cal, Predictions={[], cv.OutOfFoldPredictions}, ...
+    Names=[&quot;calibration&quot; &quot;cross-validation&quot;]);</code></pre>
+<p><code>crossValidate</code> refits the whole template, preprocessing included, on each
+training fold, so the out-of-fold predictions are honest. Split by batch or
+specimen (<code>makeSplits(..., Method=&quot;group&quot;, Groups=g)</code>) when replicate scans or
+batches would otherwise appear on both sides of a split. See
+<a href="VALIDATION.html">Validation</a>.</p>
+<h2 id="see-how-the-model-was-built">See how the model was built</h2>
+<pre><code class="language-matlab">summary(model)                                   % one line per step
+T = summary(model);                              % the same as a table
+patworks.plot.pipeline(model, cal, Predictions=cv.OutOfFoldPredictions);</code></pre>
+<p><code>summary</code> lists each step with its name (<code>SNV</code>, <code>MC</code>, <code>PLS · 4 LV</code>), the
+settings that differ from the defaults, the number of variables in and out,
+and what <code>fit</code> learned (<code>mean spectrum</code>, <code>kept 312 of 650</code>, <code>4 LV</code>). The
+pipeline figure draws the same steps as boxes from the data to the model, with
+the number of variables on the arrows, the calibration spectra after each step
+underneath, and RMSEC and RMSECV next to the model. After a search,
+<code>patworks.plot.searchPath(search)</code> shows which options led to the chosen
+recipe. See <a href="PLOTTING.html#how-the-model-was-built">Plotting</a>.</p>
+<h2 id="where-to-go-next">Where to go next</h2>
+<table>
+<thead><tr><th>Question</th><th>Guide</th></tr></thead>
+<tbody>
+<tr><td>Which correction (SNV, MSC, derivatives, baselines, scaling)?</td><td><a href="PREPROCESSING.html">Preprocessing</a></td></tr>
+<tr><td>How do I design the folds, nest a search, use a test set?</td><td><a href="VALIDATION.html">Validation</a></td></tr>
+<tr><td>How many LVs, which preprocessing, which wavelengths (iPLS, CARS, CovSel)?</td><td><a href="MODEL_SELECTION.html">Model selection</a></td></tr>
+<tr><td>Which model for which problem (PLS, PCR, robust, multiway, SPORT, classification)?</td><td><a href="MODELS.html">Models</a></td></tr>
+<tr><td>Which samples are unusual, and why?</td><td><a href="DIAGNOSTICS.html">Diagnostics</a></td></tr>
+<tr><td>How uncertain is a prediction or a coefficient?</td><td><a href="UNCERTAINTY.html">Uncertainty</a></td></tr>
+<tr><td>Should the new model replace the current one?</td><td><a href="PAIRED_MODEL_COMPARISON.html">Paired model comparison</a></td></tr>
+<tr><td>How do I move a model to another instrument, or detect a changed population?</td><td><a href="CALIBRATION_TRANSFER.html">Calibration transfer</a></td></tr>
+<tr><td>Has the process or the prediction drifted? Which sample to assay next?</td><td><a href="MONITORING.html">Monitoring</a></td></tr>
+<tr><td>Which bands reflect a designed factor (ASCA)?</td><td><a href="DOE.html">Design of experiments</a></td></tr>
+<tr><td>Which plot answers my question?</td><td><a href="PLOTTING.html">Plotting</a></td></tr>
+</tbody>
+</table>
+<p>A complete PAT calibration, from reportable units to handoff, is in the
+<a href="PAT_DEVELOPMENT_WORKFLOW.html">PAT development workflow</a> (<code>demoPATDevelopment</code>).</p>
+<h2 id="details">Details</h2>
+<h3 id="conventions">Conventions</h3>
+<ul>
+<li>Samples are rows, variables are columns, every index is 1-based.</li>
+<li>Fitted objects are values: <code>fitted = template.fit(X, y)</code> or
+<code>[Xt, fitted] = template.fitTransform(X)</code>. Nothing is changed in place.</li>
+<li>Estimators, transformers and pipelines accept <code>SpectralData</code> wherever they
+accept a matrix, and so do <code>crossValidate</code>, the searches and the bootstrap:
+pass <code>cal</code> (the responses are taken from it). The axis then reaches every
+fold, so <code>RangeSelector(Start=1100, End=1700)</code> selects the same nanometres in
+cross-validation as in <code>fit(pipe, cal)</code>.</li>
+<li>Calibration fit (RMSEC), cross-validated error (RMSECV), test-set error
+(RMSEP), Hotelling T² and Q, and analytical method precision answer
+different questions and are reported separately.</li>
+<li>Optional toolboxes: Parallel Computing Toolbox runs eligible searches and
+CV in parallel (<code>NJobs=1</code> forces serial; see
+<a href="PARALLEL_EXECUTION.html">Parallel execution</a>); Statistics and Machine
+Learning Toolbox enables the MATLAB model bridges
+(<a href="MODELS.html#use-matlabs-svm-and-tree-ensembles">MATLAB estimators</a>). Nothing else is required.</li>
+</ul>
+<h3 id="start-from-the-simplest-plausible-model">Start from the simplest plausible model</h3>
+<p>Keep the held-out predictions of the simplest reasonable model first. Every
+later addition (a selection step, a transfer method, an extra preprocessing
+view) then has to answer a concrete question against it on the same
+held-out samples: did it reduce error, need fewer reference assays, simplify
+the wavelength panel or detect a change that mattered?</p>
+<h3 id="what-the-bundled-method-demos-show">What the bundled method demos show</h3>
+<p>These are results on small public studies, not deployment performance. The
+beer demos share the same 20 test beers: the comparisons are reproducible,
+but they are not independent evidence.</p>
+<table>
+<thead><tr><th>Demo</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>demoPairedModelComparison</code></td><td>With smoothing and three fixed PLS components, RMSEP was 1.224 % Plato with all wavelengths and 0.209 % Plato with the top 12 selectivity-ratio channels.</td></tr>
+<tr><td><code>demoCARSSelection</code></td><td>Four-fold searches chose six components for both models. Full spectrum (926 channels): RMSEP 0.723 % Plato. CARS (97 channels): 0.668.</td></tr>
+<tr><td><code>demoReferenceAcquisition</code></td><td>Over eight common starting sets, median RMSEP at 20 reference assays was 1.381 % Plato for iGS, 1.499 for predictor-space selection and 1.501 for seeded random selection (a retrospective replay on one study).</td></tr>
+<tr><td><code>demoBeerSPORT</code></td><td>At four total components: raw PLS 0.655 % Plato, raw + SNV SPORT 0.673, SNV alone 0.792. The extra view did not help here.</td></tr>
+<tr><td><code>demoCornDomainTransfer</code></td><td>40 labelled source, 20 unlabelled target-adaptation and 20 separate target specimens: moisture RMSEP 2.141 for source PLS, 0.26420 after target centering and 0.26419 with domain-invariant PLS. Centering did almost all the work.</td></tr>
+<tr><td><code>demoCovSelSelection</code></td><td>60 training and 20 held-out corn specimens, six components: a shared 12-channel panel lowered RMSEP for moisture (0.209 to 0.176) and oil (0.185 to 0.121) but raised it for protein (0.313 to 0.382) and starch (0.681 to 0.938). Judge a shared panel against an error requirement for every analyte.</td></tr>
+</tbody>
+</table>
+<h2 id="references">References</h2>
+<ul>
+<li>Bengio Y, Grandvalet Y (2004). No unbiased estimator of the variance of
+K-fold cross-validation. <em>J. Mach. Learn. Res.</em> 5:1089–1105.
+<a href="https://www.jmlr.org/papers/v5/grandvalet04a.html">https://www.jmlr.org/papers/v5/grandvalet04a.html</a></li>
+<li>Wu D, Lin C-T, Huang J (2019). Active learning for regression using greedy
+sampling. <em>Information Sciences</em> 474:90–105. <a href="https://arxiv.org/abs/1808.04245">https://arxiv.org/abs/1808.04245</a></li>
+<li>Li H, Liang Y, Xu Q, Cao D (2009). Key wavelengths screening using competitive
+adaptive reweighted sampling method for multivariate calibration. <em>Anal.
+Chim. Acta</em> 648:77–84. <a href="https://doi.org/10.1016/j.aca.2009.06.046">https://doi.org/10.1016/j.aca.2009.06.046</a></li>
+<li>Roger JM, Palagos B, Bertrand D, Fernandez-Ahumada E (2011). CovSel: variable
+selection for highly multivariate and multi-response calibration. <em>Chemom.
+Intell. Lab. Syst.</em> 106:216–223. <a href="https://doi.org/10.1016/j.chemolab.2010.10.003">https://doi.org/10.1016/j.chemolab.2010.10.003</a></li>
+<li>Nogueira S, Sechidis K, Brown G (2018). On the stability of feature selection
+algorithms. <em>J. Mach. Learn. Res.</em> 18(174):1–54.
+<a href="https://www.jmlr.org/papers/v18/17-514.html">https://www.jmlr.org/papers/v18/17-514.html</a></li>
+<li>Roger JM, Biancolillo A, Marini F (2020). Sequential preprocessing through
+ORThogonalization (SPORT). <em>Chemom. Intell. Lab. Syst.</em> 199:103975.
+<a href="https://doi.org/10.1016/j.chemolab.2020.103975">https://doi.org/10.1016/j.chemolab.2020.103975</a></li>
+<li>Nikzad-Langerodi R, Zellinger W, Saminger-Platz S, Moser BA (2020).
+Domain adaptation for regression under Beer–Lambert's law. <em>Knowledge-Based
+Systems</em> 210:106447. <a href="https://doi.org/10.1016/j.knosys.2020.106447">https://doi.org/10.1016/j.knosys.2020.106447</a></li>
+<li>Gretton A, Borgwardt KM, Rasch MJ, Schölkopf B, Smola A (2012). A kernel
+two-sample test. <em>J. Mach. Learn. Res.</em> 13:723–773.
+<a href="https://www.jmlr.org/papers/v13/gretton12a.html">https://www.jmlr.org/papers/v13/gretton12a.html</a></li>
+<li>Roberts SW (1959). Control chart tests based on geometric moving averages.
+<em>Technometrics</em> 1:239–250. <a href="https://doi.org/10.1080/00401706.1959.10489860">https://doi.org/10.1080/00401706.1959.10489860</a></li>
+<li>Page ES (1954). Continuous inspection schemes. <em>Biometrika</em> 41:100–115.
+<a href="https://doi.org/10.1093/biomet/41.1-2.100">https://doi.org/10.1093/biomet/41.1-2.100</a></li>
+<li>Smilde AK, Jansen JJ, Hoefsloot HCJ, Lamers RJAN, van der Greef J, Timmerman
+ME (2005). ANOVA-simultaneous component analysis (ASCA). <em>Bioinformatics</em>
+21:3043–3048. <a href="https://doi.org/10.1093/bioinformatics/bti476">https://doi.org/10.1093/bioinformatics/bti476</a></li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="DATA.html">Data</a>, <a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,
+and the <a href="index.html">guide index</a>.</li>
+<li>Learn lessons (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/README.md">examples/learn</a>):
+<code>exploreDatasets</code>, <code>beerPreprocessing</code>, <code>beerPLSCalibration</code>.</li>
+<li>Demos (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/README.md">examples</a>): <code>tabletsChemometricWalkthrough</code>
+(every step on the IDRC 2002 tablets), <code>demoPATDevelopment</code>,
+<code>demoPlotGallery</code>. <code>patworks.GettingStarted</code> runs a guided tuning workflow.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/GETTING_STARTED.md">docs/GETTING_STARTED.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

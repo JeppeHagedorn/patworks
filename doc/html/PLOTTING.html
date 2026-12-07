@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plotting: one question, one figure | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="plotting-one-question-one-figure">Plotting: one question, one figure</h1>
+<p><code>patworks.plot</code> has one short function per scientific question: "what do the
+spectra look like?", "how many latent variables?", "which samples are
+unusual?". Each function reads the axis, units, responses and sample table from
+a <code>SpectralData</code> and the fitted model, draws one figure in the house style and
+returns a <code>patworks.plot.Plot</code> whose <code>Data</code> table holds exactly the numbers
+drawn. The rule that matters most: <strong>plot what the model has not seen</strong> —
+pass the test set or out-of-fold predictions, not only the calibration data,
+whenever the question is about prediction.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<p><code>d</code> is a <code>SpectralData</code>, <code>model</code> a fitted estimator or pipeline. Every
+function also takes <code>Title</code>, <code>Subtitle</code>, <code>Parent</code> and <code>Visible</code>.</p>
+<h3 id="data-and-experimental-design">Data and experimental design</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>What do the spectra look like?</td><td><code>spectra(d)</code></td><td><code>ColorBy</code>, <code>Summary=&quot;mean&quot;</code> (mean ± 1 SD per group), <code>Exclude</code>, <code>YLabel</code></td></tr>
+<tr><td>What does each preprocessing step do?</td><td><code>preprocessing(pipe, d)</code></td><td><code>Steps</code> (0 = raw, <em>k</em> = after step <em>k</em>), <code>ColorBy</code>, <code>Exclude</code>; one figure per stage</td></tr>
+<tr><td>Where along the spectrum does the response correlate with the signal?</td><td><code>correlation(d)</code></td><td><code>Response</code>, <code>Exclude</code></td></tr>
+<tr><td>Where in the factor space were experiments run?</td><td><code>designSpace(plan, surface)</code></td><td><code>Factors</code>, <code>Fixed</code>, <code>ResponseName</code>, <code>ResponseUnits</code>, <code>GridSize</code></td></tr>
+</tbody>
+</table>
+<h3 id="latent-variable-models">Latent-variable models</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>How do samples group along the components?</td><td><code>scores(model, d)</code></td><td><code>Components</code>, <code>ColorBy</code>, <code>Ellipse</code>, <code>Confidence</code> (0.95)</td></tr>
+<tr><td>What does each component look like spectrally?</td><td><code>loadings(model, d)</code></td><td><code>Kind=&quot;loadings&quot;</code>/<code>&quot;weights&quot;</code>, <code>Components</code>, <code>Exclude</code></td></tr>
+<tr><td>Where along the spectrum is each of many components active?</td><td><code>loadingsHeatmap(model, d)</code></td><td><code>Kind</code>, <code>Components</code> (all, up to 10), <code>Normalize=&quot;component&quot;</code></td></tr>
+<tr><td>Which variables make these samples different?</td><td><code>biplot(model, d)</code></td><td><code>Components</code>, <code>Scaling=&quot;symmetric&quot;</code>/<code>&quot;scores&quot;</code>/<code>&quot;loadings&quot;</code>, <code>ColorBy</code>, <code>MaxVariables</code> (30), <code>ShowArrows</code></td></tr>
+<tr><td>How much of each variable do two components explain?</td><td><code>correlationLoadings(model, d)</code></td><td><code>Components</code>, <code>Highlight=&quot;outer&quot;</code>, <code>ColorBy=&quot;explained&quot;</code>, <code>ShowResponses</code></td></tr>
+<tr><td>How much X (and Y) variance does each component explain?</td><td><code>scree(model)</code></td><td>—</td></tr>
+<tr><td>What is the regression vector along the axis?</td><td><code>coefficients(model, d)</code></td><td><code>Response</code>, <code>Exclude</code></td></tr>
+<tr><td>Which variables does the PLS model rely on?</td><td><code>importance(model, d)</code></td><td><code>Method=&quot;vip&quot;</code>/<code>&quot;sr&quot;</code>, <code>Threshold</code>, <code>Exclude</code></td></tr>
+<tr><td>Is the X–Y relation along one LV linear and free of outliers?</td><td><code>innerRelation(model, d)</code></td><td><code>Component</code>, <code>ColorBy</code>, <code>Response</code> (for a PLS1)</td></tr>
+<tr><td>Which samples are neighbours (UMAP, t-SNE)?</td><td><code>embedding(model, d)</code></td><td><code>ColorBy</code>, <code>Reference</code>, <code>Neighbors</code>, <code>Components</code></td></tr>
+<tr><td>What does each PARAFAC/Tucker component look like in one mode?</td><td><code>multiwayLoadings(model, Mode=k)</code></td><td><code>Axis</code>, <code>AxisLabel</code>, <code>Components</code></td></tr>
+</tbody>
+</table>
+<h4 id="loadings-line-heatmap-biplot-or-correlation-loadings">Loadings: line, heatmap, biplot or correlation loadings?</h4>
+<table>
+<thead><tr><th>You want to see</th><th>Use</th><th>Reads</th></tr></thead>
+<tbody>
+<tr><td>The spectral shape of one to three components</td><td><code>loadings</code></td><td>Lines along the axis, in the preprocessed space; sizes depend on the variables' scale</td></tr>
+<tr><td>Many components at once, where each is active and with which sign</td><td><code>loadingsHeatmap</code></td><td>Variables × components on an orange–white–blue scale centred at zero; <code>Normalize=&quot;component&quot;</code> makes weak components readable</td></tr>
+<tr><td>Samples and variables together: which variables push a sample group apart</td><td><code>biplot</code></td><td>Point · arrow ≈ the rank-2 approximation of the centred X; <code>Scaling=&quot;scores&quot;</code> keeps sample distances, <code>&quot;loadings&quot;</code> keeps variable SDs and correlations (angles); for spectra only the <code>MaxVariables</code> largest loadings are drawn</td></tr>
+<tr><td>How much of each variable two components explain, independent of its scale</td><td><code>correlationLoadings</code></td><td>r with each score; r1²+r2² = explained fraction; points outside the dashed sqrt(0.5) circle are more than half explained; PLS responses as orange diamonds</td></tr>
+</tbody>
+</table>
+<p><code>biplot</code> and <code>correlationLoadings</code> use equal aspect (both axes are coordinates
+of the same factorisation, or both are correlations); <code>biplot</code> draws its arrows
+multiplied by one factor (<code>Info.LoadingDisplayFactor</code>, shown in the subtitle) so
+they span the score cloud. PLS and PLS-DA models use their X scores and X
+loadings. <code>correlationLoadings</code> needs the calibration data, routed through a
+pipeline's preprocessing, because the model does not store X.</p>
+<h3 id="prediction">Prediction</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>How close are predictions to the reference?</td><td><code>predicted(model, cal, test)</code></td><td><code>Metrics=&quot;full&quot;</code>/<code>&quot;compact&quot;</code>/<code>&quot;none&quot;</code>, <code>Names</code>, <code>Predictions</code>, <code>Response</code></td></tr>
+<tr><td>Are the errors random, or do they depend on level, order or time?</td><td><code>residuals(model, d)</code></td><td><code>Versus=&quot;predicted&quot;</code>/<code>&quot;reference&quot;</code>/<code>&quot;order&quot;</code>/<code>&quot;time&quot;</code>, <code>Limits</code>, <code>ColorBy</code></td></tr>
+<tr><td>Does the method agree with the reference method?</td><td><code>blandAltman(model, d)</code></td><td><code>ColorBy</code>, <code>Response</code></td></tr>
+<tr><td>How does the prediction evolve over time or batch; has it drifted?</td><td><code>trajectory(model, d)</code></td><td><code>GroupBy</code>, <code>TimeColumn</code>, <code>Chart=&quot;ewma&quot;</code>/<code>&quot;cusum&quot;</code>/<code>&quot;shewhart&quot;</code>, <code>ChartReference</code>, <code>Target</code></td></tr>
+</tbody>
+</table>
+<h3 id="diagnostics">Diagnostics</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>Which samples are unusual, and how? (the default outlier view)</td><td><code>outlierMap(model, d)</code></td><td><code>Calibration</code>, <code>Confidence</code>, <code>QLimitMethod</code>, <code>ColorBy</code>, <code>NumLabels</code></td></tr>
+<tr><td>By how much does each sample exceed the T², Q or Cook's limit?</td><td><code>distances(model, d)</code></td><td><code>Statistic=&quot;t2&quot;</code>/<code>&quot;q&quot;</code>/<code>&quot;cooks&quot;</code>, <code>Calibration</code>, <code>Confidence</code>, <code>NumLabels</code></td></tr>
+<tr><td>Why is this sample unusual, and where in the spectrum?</td><td><code>contributions(model, d, sample)</code></td><td><code>Row</code> (a row number instead of a SampleID), <code>Statistic=&quot;q&quot;</code>/<code>&quot;t2&quot;</code>, <code>Calibration</code>, <code>Exclude</code></td></tr>
+</tbody>
+</table>
+<h3 id="selection-and-validation">Selection and validation</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>Which samples or batches are in which CV fold?</td><td><code>splits(splits, d)</code></td><td><code>GroupBy</code></td></tr>
+<tr><td>Which samples does each CV design test together?</td><td><code>cvSchemes(d, schemes)</code></td><td><code>GroupBy</code>, <code>NumFolds</code>, <code>Names</code>, <code>Groups</code>, <code>Labels</code></td></tr>
+<tr><td>How many latent variables? (RMSECV and RMSEC)</td><td><code>cvCurve(search, cal)</code></td><td><code>Candidate</code></td></tr>
+<tr><td>Which preprocessing, and how many components?</td><td><code>candidates(search, cal)</code></td><td><code>TopK</code>, <code>Labels</code>, <code>Compare</code></td></tr>
+<tr><td>How sensitive is the model to its hyperparameters?</td><td><code>tuning(result, d)</code></td><td><code>Parameters</code>, <code>LogScale</code>, <code>Units</code></td></tr>
+<tr><td>Which screened pipeline predicts well without overfitting?</td><td><code>screening(result)</code></td><td><code>ColorBy</code>, <code>Chosen</code>, <code>Units</code></td></tr>
+<tr><td>Which wavelength regions were selected?</td><td><code>regions(selector, d)</code></td><td><code>Axis</code>, <code>YLabel</code></td></tr>
+<tr><td>Would other training samples select the same variables?</td><td><code>stability(result, d)</code></td><td><code>Threshold</code>, <code>MeanSpectrum</code></td></tr>
+<tr><td>Is the model better than chance?</td><td><code>permutation(result)</code></td><td><code>Alpha</code>, <code>StatisticLabel</code>, <code>NumBins</code></td></tr>
+<tr><td>Is model B really better than model A on the same samples?</td><td><code>comparison(result)</code></td><td><code>View=&quot;errors&quot;</code>/<code>&quot;groups&quot;</code>, <code>Level</code>, <code>Units</code></td></tr>
+</tbody>
+</table>
+<h3 id="how-the-model-was-built">How the model was built</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>What does each step of the fitted pipeline do, and with how many variables?</td><td><code>pipeline(model, d)</code></td><td><code>ColorBy=&quot;response&quot;</code>, <code>Summary=&quot;mean&quot;</code>, <code>MaxSpectra</code>, <code>Orientation</code>, <code>Predictions</code> (RMSECV), <code>Thumbnails</code></td></tr>
+<tr><td>Which choices of a search (screenPLS, gridSearch, plsPathSearch) led to the chosen recipe?</td><td><code>searchPath(result)</code></td><td><code>TopK</code>, <code>Chosen</code>, <code>MaxNodes</code>, <code>Units</code></td></tr>
+</tbody>
+</table>
+<p><code>pipeline</code> draws one box per fitted step (nested pipelines inline, under a
+bracket), arrows with the number of variables passed on and, under each box,
+the spectra of <code>d</code> at that stage; <code>summary(model)</code> gives the same steps as a
+table (name, non-default settings, variables in and out, what was learned).</p>
+<h3 id="uncertainty">Uncertainty</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>Which variables matter beyond resampling noise?</td><td><code>bootstrap(result, d)</code></td><td><code>Quantity=&quot;vip&quot;</code>/<code>&quot;coefficients&quot;</code>/<code>&quot;loadings&quot;</code>/<code>&quot;weights&quot;</code>, <code>Bands</code>, <code>Threshold</code></td></tr>
+<tr><td>Are the prediction intervals honest and narrow enough?</td><td><code>intervals(model, d)</code></td><td><code>Lower</code>, <code>Upper</code>, <code>Coverage</code>, <code>Response</code></td></tr>
+</tbody>
+</table>
+<h3 id="calibration-transfer">Calibration transfer</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>How do the same samples differ between two instruments, before and after transfer?</td><td><code>transfer(primary, secondary, transferred)</code></td><td><code>View=&quot;difference&quot;</code>/<code>&quot;spectra&quot;</code>, <code>Names</code>, <code>YLabel</code></td></tr>
+</tbody>
+</table>
+<h3 id="classes">Classes</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>Which classes does the classifier confuse?</td><td><code>confusion(model, d)</code></td><td><code>Truth</code>, <code>Classes</code></td></tr>
+<tr><td>Does a sample belong to class A, B, both or neither (Coomans plot)?</td><td><code>classScores(model, d)</code></td><td><code>Classes</code>, <code>Truth</code>, <code>LogScale</code></td></tr>
+</tbody>
+</table>
+<h3 id="explanation">Explanation</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>Which variables or bands drive the predictions?</td><td><code>shapley(result, d)</code></td><td><code>View=&quot;summary&quot;</code>/<code>&quot;sample&quot;</code>, <code>Sample</code>, <code>Signed</code>, <code>Layout</code></td></tr>
+<tr><td>How does the prediction change as one input changes (PDP, ALE)?</td><td><code>effects(results, d)</code></td><td><code>ICE</code>, <code>MaxICE</code>, <code>Centered</code>, <code>Rug</code></td></tr>
+</tbody>
+</table>
+<h3 id="images-and-landscapes">Images and landscapes</h3>
+<table>
+<thead><tr><th>Question</th><th>Call</th><th>Main options</th></tr></thead>
+<tbody>
+<tr><td>Where in a two-way plane (EEM, residual landscape, hyperspectral map) is the signal?</td><td><code>landscape(Z)</code></td><td><code>Sample</code>, <code>XAxis</code>, <code>YAxis</code>, <code>Diverging</code>, <code>Contours</code>, <code>Mask</code>, <code>ColorLimits</code></td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+cal  = d.role(&quot;calibration&quot;);
+test = d.role(&quot;test&quot;).where(&quot;Instrument&quot;, 1);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=5)}), cal);
+
+h = patworks.plot.predicted(model, cal, test);
+h.Info.Metrics                       % N, RMSE, SEP, Bias, R2, Slope, Intercept, Syx per set
+head(h.Data)                         % Set, SampleID, Reference, Predicted, Residual
+h.save(fullfile(tempdir, &quot;predicted.png&quot;));
+
+m = patworks.plot.outlierMap(model, d.role([&quot;calibration&quot;, &quot;test&quot;]), ColorBy=&quot;role&quot;);
+m.Info.Quadrants                     % samples per quadrant</code></pre>
+<p>The predicted-versus-reference plot shows both sets against the grey dotted
+1:1 line with a metrics card per set (RMSEC for calibration, RMSEP for test,
+in mg). The outlier map places each tablet by Hotelling T² and Q with both
+95 % limits; tablets in the upper-right quadrant are extreme and badly
+modelled. Every number on either figure is in <code>h.Info</code> and <code>h.Data</code>.</p>
+<h2 id="read-the-standard-output">Read the standard output</h2>
+<p>Every function returns a <code>patworks.plot.Plot</code> (or, for <code>preprocessing</code>, one per
+stage):</p>
+<table>
+<thead><tr><th>Property</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>Figure</code>, <code>Axes</code></td><td>The graphics handles</td></tr>
+<tr><td><code>Graphics</code></td><td>Struct of named handles (<code>Lines</code>, <code>Points</code>, <code>Limits</code>, <code>Legend</code>, ...)</td></tr>
+<tr><td><code>Data</code></td><td>Table of exactly what was drawn, one row per point, line, bar or cell</td></tr>
+<tr><td><code>Info</code></td><td>Struct of computed values: limits, metrics, chosen LVs, counts</td></tr>
+</tbody>
+</table>
+<p>Use <code>Data</code> and <code>Info</code> to report numbers or test a figure without reading
+graphics objects. The help of each function (<code>help patworks.plot.outlierMap</code>)
+lists its <code>Data</code> columns and <code>Info</code> fields.</p>
+<h2 id="put-several-plots-in-one-figure">Put several plots in one figure</h2>
+<p>Each call draws one axes in a new figure. To combine plots, make the layout
+yourself and pass <code>Parent=</code>:</p>
+<pre><code class="language-matlab">f = figure;
+t = tiledlayout(f, 1, 2, TileSpacing=&quot;compact&quot;, Padding=&quot;compact&quot;);
+patworks.plot.scores(model, cal, ColorBy=&quot;API&quot;, Parent=nexttile(t));
+patworks.plot.loadings(model, cal, Components=1:2, Parent=nexttile(t));</code></pre>
+<p>With <code>Parent</code>, the function draws into that axes and leaves the figure alone;
+<code>preprocessing</code> accepts <code>Parent</code> only with a single stage (<code>Steps=k</code>).</p>
+<h2 id="save-and-close">Save and close</h2>
+<pre><code class="language-matlab">h.save(&quot;figure.png&quot;);                    % 300 dpi raster
+h.save(&quot;figure.png&quot;, Resolution=600);
+h.save(&quot;figure.pdf&quot;);                    % vector (also .svg, .eps)
+h.close();</code></pre>
+<p>The format follows the extension: PNG and JPG are raster (300 dpi by
+default), PDF, SVG and EPS are vector. A plot drawn with <code>Parent=</code> saves only
+its own axes. <code>close</code> closes the figure only if the plot created it.
+<code>Visible=&quot;off&quot;</code> draws without showing the window, for scripts and reports.</p>
+<h2 id="details">Details</h2>
+<h3 id="the-house-look">The house look</h3>
+<ul>
+<li><strong>Title</strong> says what ("Scores"); <strong>subtitle</strong> says of what: model and data,
+e.g. the preprocessing, the number of LVs and the dataset name with <em>n</em>.</li>
+<li><strong>Axis labels</strong> carry units: <code>Wavelength (nm)</code>, <code>API (mg)</code>,
+<code>LV1 (31.2 % X, 58.4 % Y)</code>.</li>
+<li><strong>Colour</strong>: tab10 for groups, viridis for continuous values and images, and
+coral <code>#E15759</code> only for statistical limits and excluded regions.
+Calibration, test and validation are always blue circles, orange squares and
+green triangles. Signed maps (<code>landscape(..., Diverging=true)</code>) use an
+orange–white–blue map centred on zero.</li>
+<li><strong>Lines</strong>: coral dashed for statistical limits, grey dotted for zero and 1:1
+lines. Selected regions are light blue bands (a selection is not a limit).</li>
+<li><strong>Metrics card</strong>: transparent dark-grey text of at most four lines, placed
+in the emptiest corner; errors in response units. <code>predicted</code> shows
+<code>RMSE · SEP · Bias</code> and <code>R² · Slope · Syx</code> per set, or one line with
+<code>Metrics=&quot;compact&quot;</code>; <code>Metrics=&quot;none&quot;</code> hides it (the numbers stay in <code>Info</code>).
+A statistic that is not defined for a set reads "n/a" without a unit (SEP,
+R², slope and Syx of one sample, Syx of two, the slope of a constant
+reference; <code>NaN</code> in <code>Info</code>), and a bias that is zero up to rounding reads 0.</li>
+<li><strong>Legends</strong> only with more than one series; colorbars are labelled with
+name and units; data tips show the <code>SampleID</code> and the plotted values.</li>
+<li><strong>Sizes</strong>: spectral plots 10.8 × 4.8 in, square plots (scores, predicted)
+6.4 × 6.0 in, other plots 8.6 × 5.0 in. Light theme on every figure,
+whatever the desktop theme; <code>groot</code> defaults are never changed.</li>
+</ul>
+<p>The full palette, typography and interaction rules shared with the
+inspectors and HTML reports are in <a href="VISUAL_STYLE.html">Visual style</a>.</p>
+<h3 id="shared-options">Shared options</h3>
+<table>
+<thead><tr><th>Option</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>ColorBy</code></td><td>A response name, a <code>Samples</code> column (e.g. <code>&quot;Batch&quot;</code>), <code>&quot;role&quot;</code>, <code>&quot;y&quot;</code> (first response) or a vector with one value per sample. Up to ten integer values or text are categories; other numbers are continuous.</td></tr>
+<tr><td><code>Exclude</code></td><td><em>N</em>-by-2 axis ranges to shade, e.g. <code>[1720 1898]</code></td></tr>
+<tr><td><code>Calibration</code></td><td>Data that set T² and Q limits; default the rows of <code>d</code> with Role <code>&quot;calibration&quot;</code>, else all of <code>d</code></td></tr>
+<tr><td><code>Response</code></td><td>Which response to plot, by column number or response name (default 1); <code>designSpace</code> takes the column only, since a response surface carries no names</td></tr>
+<tr><td><code>Title</code>, <code>Subtitle</code></td><td>Override the automatic texts</td></tr>
+<tr><td><code>Parent</code></td><td>Existing axes to draw into</td></tr>
+<tr><td><code>Visible</code></td><td><code>&quot;on&quot;</code> (default) or <code>&quot;off&quot;</code></td></tr>
+</tbody>
+</table>
+<h3 id="what-the-plots-compute">What the plots compute</h3>
+<ul>
+<li>Rows without a reference value (NaN) are left out of <code>predicted</code>,
+<code>residuals</code>, <code>blandAltman</code>, <code>intervals</code>, <code>innerRelation</code> and <code>correlation</code>
+(for that response only; <code>correlation</code> is pairwise-complete per variable).
+The subtitle then says how many samples have a reference.</li>
+<li>A model that predicts fewer responses than <code>Response</code> raises
+<code>patworks:plot:ResponseMismatch</code>; predictions are never taken from another
+response. A table of predictions is matched to the responses by its
+variable names.</li>
+<li>Samples with a missing <code>ColorBy</code> value (NaN, <code>&lt;missing&gt;</code>, <code>&lt;undefined&gt;</code>,
+empty text) are drawn in light grey: a <code>&quot;(missing)&quot;</code> group with its own
+legend entry, or grey points and lines on a continuous scale, never the
+lowest colour. <code>Data.ColorMissing</code> flags them.</li>
+<li><code>predicted</code>, <code>residuals</code>, <code>blandAltman</code> and <code>trajectory</code> also accept
+precomputed predictions (one row per sample) instead of a model, e.g.
+out-of-fold predictions from <code>crossValidate</code>. Name the set
+<code>&quot;cross-validation&quot;</code> to label its error RMSECV.</li>
+<li>T² limits use the F distribution in the form for new samples,
+A(n²−1)/(n(n−A))·F (<code>HotellingT2.PredictionLimit</code>); the <code>scores</code> ellipse
+is the same limit for the two plotted components, around the covariance
+of the calibration scores. Q limits use Jackson–Mudholkar by default;
+both are in the units of the model input, after preprocessing. Cook's
+distance applies to the calibration set of a regression model, with a 4/<em>n</em>
+screening line.</li>
+<li><code>coefficients</code>, <code>loadings</code> and <code>contributions</code> of a pipeline are in the
+preprocessed space, on the axis the preprocessing leaves.</li>
+<li><code>blandAltman</code> limits are bias ± 1.96 SD. <code>residuals(..., Limits=true)</code> draws
+bias ± 2 SD (both centred on the mean residual).</li>
+<li><code>trajectory(..., GroupBy=, Chart=)</code> runs one control chart per group.</li>
+<li>Spectra are labelled with <code>Info.SignalLabel</code> or <code>Info.Signal</code> when the
+data have them, "Intensity" on a Raman axis, else "Signal".</li>
+<li><code>scores</code> draws a 95 % confidence ellipse of the calibration scores;
+<code>importance</code> a VIP threshold of 1; <code>bootstrap</code> pointwise and simultaneous
+(studentised sup-t) bands.</li>
+<li><code>embedding</code> maps (UMAP, t-SNE) show neighbourhoods only: distances between
+clusters and cluster sizes carry no meaning. <code>shapley</code> and <code>effects</code> describe
+the fitted model, not causal effects of the chemistry.</li>
+</ul>
+<h3 id="older-plotting-classes">Older plotting classes</h3>
+<p>The <code>patworks.plotting.*Plot</code> classes and the interactive inspectors
+(<code>patworks.inspector.*</code>) remain and use the same style; <code>patworks.plot</code> wraps
+them with defaults and the standard output. Use <code>patworks.plot</code> in new code
+and the inspectors for interactive exploration.</p>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="VISUAL_STYLE.html">Visual style</a>, <a href="GETTING_STARTED.html">Getting started</a>,
+<a href="DATA.html">Data</a>, <a href="DIAGNOSTICS.html">Diagnostics</a>.</li>
+<li>Every Learn lesson (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/README.md">examples/learn</a>) uses
+<code>patworks.plot</code>; <code>exploreDatasets</code> and <code>beerPLSCalibration</code> are good first
+reads.</li>
+<li>Demos (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/README.md">examples</a>): <code>tabletsChemometricWalkthrough</code>
+(most functions on one study), <code>demoPlotGallery</code>.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/PLOTTING.md">docs/PLOTTING.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

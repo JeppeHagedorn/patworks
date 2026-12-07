@@ -5,6 +5,11 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- The guides are also MATLAB documentation browser pages (`doc`, then
+  **Supplemental Software > PATworks**; desktop MATLAB only). `doc/html` is
+  generated from `docs/*.md` by `tools/buildDocs.py`, registered by
+  `info.xml`, shipped in the toolbox and checked by
+  `DocumentationBrowserTest`.
 - `modelSelection.screenPLSDA` screens preprocessing pipelines for PLS-DA with
   the same stages, plans, `Exclude`, `Labels` and `Choose` as `screenPLS`. It
   ranks by the cross-validated balanced error rate (`ErrorTolerance`, absolute

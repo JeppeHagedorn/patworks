@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exporting validation evidence as reports | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="exporting-validation-evidence-as-reports">Exporting validation evidence as reports</h1>
+<p>The report writers turn results you have already computed into files someone
+else can check: HTML for reading, CSV and JSON with every number, and plots.
+They never refit a model or call a scoring function, so the report shows
+exactly the predictions you validated. The rule that matters most: report the
+predictions that were made on held-out rows (cross-validation, nested
+validation or an external test set), with the sample and group identities
+that make each number traceable.</p>
+<p>To report a fitted model as a whole (data, errors, diagnostics, interpretation) in
+one self-contained HTML file, use <code>patworks.report.calibration</code> or
+<code>patworks.report.classification</code> (<a href="REPORTS.html">Reports</a>). The writers here
+export the fold-level evidence behind a validation run.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Evidence</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>A completed cross-validation, nested validation or search</td><td><code>validation.writeValidationReport(cv, OutputFolder=...)</code></td></tr>
+<tr><td>A fitted PLS model with calibration and external test predictions (optionally its CV)</td><td><code>validation.writeModelReport(model, X, y, XTest=..., YTest=...)</code>: the older PLS-only writer; prefer <code>report.calibration</code> (<a href="REPORTS.html">Reports</a>)</td></tr>
+<tr><td>Two models compared on the same samples</td><td><code>metrics.pairedModelComparison</code> then <code>validation.writePairedModelReport</code> (<a href="PAIRED_MODEL_COMPARISON.html">Paired comparison</a>)</td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)});
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+report = patworks.validation.writeValidationReport(cv, OutputFolder=tempname, ...
+    Observed=cal.Y, SampleIDs=cal.SampleID);
+web(report.HTMLFile)</code></pre>
+<p>The HTML page summarizes the out-of-fold error; <code>samples.csv</code> lists every
+beer with how often it was trained on and tested, and the other files (table
+below) hold the per-fold numbers. The output folder must be new or empty.</p>
+<h2 id="cross-validation-reports">Cross-validation reports</h2>
+<p><code>patworks.validation.writeValidationReport</code> exports existing predictions and split assignments. It accepts results from <code>crossValidate</code>, <code>nestedValidate</code> and searches that retain <code>BestCV</code>. A report on the winning search candidate describes its selection data. A report from nested validation describes predictions made on the independent outer test rows.</p>
+<pre><code class="language-matlab">% cv is a completed run. All row-aligned inputs use its original ordering.
+validation = patworks.validation.writeValidationReport(cv, ...
+    OutputFolder=&quot;results/beer-cv&quot;,Observed=y,SampleIDs=sampleID,Groups=batchID);
+web(validation.HTMLFile)</code></pre>
+<p>To include the same evidence alongside the calibration and independent external predictions of a fitted PLS model, pass <code>CrossValidation=cv</code> to the existing model report. The calibration responses supplied to the model report must correspond to the rows of the validation run.</p>
+<pre><code class="language-matlab">modelReport = patworks.validation.writeModelReport(fitted,X,y, ...
+    XTest=Xexternal,YTest=yExternal,OutputFolder=&quot;results/beer-model&quot;, ...
+    CrossValidation=cv,SampleIDs=sampleID,Groups=batchID);
+web(modelReport.ValidationReportFile)</code></pre>
+<p>Choose a new or empty destination. Reports are prepared in a staging folder and published after all artifacts are written. The exporter invokes no estimator or scoring callback. Titles are escaped for HTML and all numerical evidence uses relative filenames.</p>
+<table>
+<thead><tr><th>File</th><th>Data available</th></tr></thead>
+<tbody>
+<tr><td><code>samples.csv</code></td><td>Every original row with training and test appearance counts. <code>TestAppearances==0</code> identifies rows without a held-out prediction. Optional sample identifiers and groups are included. Supplying <code>Observed</code> adds all response columns, including those for untested rows.</td></tr>
+<tr><td><code>membership.csv</code></td><td>Exact outer or ordinary fold membership with original row, role and position. Plans that retain explicit <code>GapIndices</code> label them <code>gap</code>. Rows absent from all recorded roles were unused.</td></tr>
+<tr><td><code>inner-membership.csv</code></td><td>For a nested run, the outer fold plus inner fold, role, position and original row. The writer checks that each inner row belongs to its outer training set.</td></tr>
+<tr><td><code>predictions.csv</code></td><td>One record per held-out appearance. <code>Observed1</code> and <code>Predicted1</code> describe the first response, with additional columns for other responses. Retained sample weights appear in <code>Weight</code>. Repeated splits retain repeated predictions.</td></tr>
+<tr><td><code>fold-scores.csv</code></td><td>Recorded score and training/test counts for each outer or ordinary split. Fold ID, repeat and within-repeat fold columns are included where retained.</td></tr>
+<tr><td><code>validation.json</code></td><td>The original scoring rule, selected aggregation, mean fold score, pooled test-appearance score when retained, sample coverage and chosen search settings. Nested searches have separate records by outer fold.</td></tr>
+</tbody>
+</table>
+<p>For example, a named weighted RMSE can be checked directly from the prediction export for a single response:</p>
+<pre><code class="language-matlab">p = readtable(validation.PredictionsFile);
+w = p.Weight;
+pooledRMSE = sqrt(sum(w .* (p.Predicted1-p.Observed1).^2) / sum(w));</code></pre>
+<p>For equal weights use <code>w = ones(height(p),1)</code>. Every appearance contributes to the pooled score. The mean fold score instead gives each fold equal weight. A single-sample fold can have an undefined R² while pooled R² across the held-out predictions remains defined. Consult the retained scoring and aggregation settings when comparing reports.</p>
+<h2 id="report-the-error-of-a-physical-specimen">Report the error of a physical specimen</h2>
+<pre><code class="language-matlab">report = patworks.validation.writeValidationReport(cv,OutputFolder=&quot;results/specimens&quot;, ...
+    SpecimenIDs=specimen,Conditions=acquisitionMode,Batches=runID, ...
+    ResponseNames=&quot;Concentration&quot;,IncludePlots=true);</code></pre>
+<p>All metadata vectors identify original input rows, including untested rows. <code>Groups</code> describes the split design. <code>SpecimenIDs</code> identifies replicates for reporting. The HTML displays unweighted scan- and specimen-level errors, within-specimen repeatability, a fold map and a residual plot per response. CSV files contain complete tables including counts for missing pairs. Relative artifact paths and the aggregation scope are recorded in <code>validation.json</code>. Retained CV weights continue to apply to the original fold and pooled scores.</p>
+<p>If any scan was tested more than once or a specimen was scored by different folds, the report computes these diagnostics <strong>within each fold</strong>. The same held-out scan cannot increase the replicate count for one model. The residual display then overlays fold-specific values and the tables identify their fold. For test sets with distinct scans and every specimen scored by one fold, summaries pool the independent test assignments. The report also counts folds with a specimen shared between training and test.</p>
+<p><code>IncludePlots=true</code> by itself displays a split map for classification and custom scorers. A named regression metric enables the scan residuals and scan statistics. Supply <code>ResponseNames</code> to declare custom numeric regression. <code>writeModelReport</code> forwards specimen metadata to its validation report and uses <code>IncludeValidationPlots</code> for its figure switch. <a href="UNCERTAINTY.html#report-regression-statistics">Specimen and repeatability definitions</a></p>
+<p>Current results retain their membership. Older runs may retain train/test index cells or explicit <code>FoldIDs</code>. Where the training assignments are missing, supply the original <code>Splits</code> to the standalone writer or <code>ValidationSplits</code> to the model report. Arbitrary train/test gaps cannot be recovered from test rows alone. Similarly, use <code>Observed</code> for archives that lack pooled truth. An unavailable historical pooled score remains unavailable in the report. Search settings include the retained best parameters, selected feature masks and the public configuration of unfitted PATworks candidate templates. Function handles are described by name, and fitted or external objects by class. The export does not serialize executable callbacks, captured workspaces or fitted model factors.</p>
+<h2 id="what-the-report-needs-and-what-it-does-without-it">What the report needs and what it does without it</h2>
+<p>The model reports of <code>patworks.report</code> (<a href="REPORTS.html">Reports</a>) need a fitted
+model and a calibration <code>SpectralData</code> with reference values (or true
+classes). Everything else is optional: what is missing is replaced by one
+sentence that says what to supply, never by an empty heading, a <code>NaN</code> or an
+invented unit.</p>
+<table>
+<thead><tr><th>Input or metadata</th><th>With it</th><th>Without it</th></tr></thead>
+<tbody>
+<tr><td>Test set with reference values</td><td>RMSEP, test checks and plots</td><td>Checks on cross-validation; a test set without references is predicted but not scored</td></tr>
+<tr><td><code>CrossValidation=</code></td><td>RMSECV and the CV plots</td><td>Calibration errors only, and the summary says so</td></tr>
+<tr><td>Response name and units</td><td>Used in every title, axis and table</td><td>"Response 1"; no units</td></tr>
+<tr><td>Axis</td><td>Axis in its own units</td><td>"Variable index", 1-based</td></tr>
+<tr><td>Sample IDs</td><td>Listed with flagged and misclassified samples</td><td>Row numbers</td></tr>
+<tr><td><code>Samples.Batch</code> (or <code>GroupColumn=</code>), repeated sample IDs</td><td>Samples and errors per group; how the test set and the folds treated the groups</td><td>"Samples are treated as independent"</td></tr>
+<tr><td>A model with T², Q, a regression vector or scores</td><td>Outlier map and interpretation plots</td><td>The reason in one line; largest errors and permutation importance instead</td></tr>
+</tbody>
+</table>
+<p>The full table, and how a failing plot is reported instead of stopping the
+report, are in
+<a href="REPORTS.html#what-the-report-needs-and-what-it-does-without-it">Reports</a>.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/VALIDATION_REPORTS.md">docs/VALIDATION_REPORTS.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

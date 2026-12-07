@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choosing and validating preprocessing | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="choosing-and-validating-preprocessing">Choosing and validating preprocessing</h1>
+<p>Preprocessing removes variation that has nothing to do with the analyte
+(scatter, baselines, noise, dilution, instrument offsets) while keeping the
+variation that does. A correction can make spectra look tidy and still remove
+signal, so the choice is made by cross-validated prediction error, not by eye.
+The rule that matters most: <strong>anything that learns from data (a reference
+spectrum, column means, scale factors, weights, an orthogonal filter) is fitted
+inside the training folds only</strong>. Put the steps in a <code>patworks.Pipeline</code> and
+give the unfitted pipeline to <code>crossValidate</code> or a search; every fold then
+fits its own statistics.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Problem in the spectra</th><th>Method</th><th>Use it when</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Multiplicative scatter and offset (particle size, path length)</td><td>SNV</td><td>Default first try; works on each spectrum alone</td><td><code>preprocessing.SNV()</code></td></tr>
+<tr><td></td><td>MSC</td><td>Scatter relative to a calibration mean (or median) spectrum</td><td><code>preprocessing.MSC(Method=&quot;mean&quot;)</code></td></tr>
+<tr><td></td><td>EMSC</td><td>MSC plus a polynomial baseline and known interferents, or interferents learned from "bad" spectra</td><td><code>preprocessing.EMSC(Order=2, Interferences=K)</code>, <code>EMSC(InterferentSamples=B)</code></td></tr>
+<tr><td></td><td>EISC</td><td>Strong, wavelength-dependent scatter; inverted model, needs responses at fit</td><td><code>preprocessing.EISC(Order=2)</code></td></tr>
+<tr><td></td><td>OPLEC</td><td>Multiplicative path-length changes that SNV/MSC cannot separate from chemistry; needs responses at fit</td><td><code>preprocessing.OPLEC(NumComponents=3)</code></td></tr>
+<tr><td></td><td>RNV, SubsetSNV</td><td>SNV is pulled by strong peaks or an uninformative region</td><td><code>preprocessing.RNV(Percentile=25)</code>, <code>SubsetSNV(Variables=idx)</code></td></tr>
+<tr><td></td><td>VSN</td><td>Normalize only on variables that behave like scatter, learned from calibration</td><td><code>preprocessing.VSN(NumParameters=2)</code></td></tr>
+<tr><td>Offset and slope</td><td>Derivative</td><td>Simple, robust baseline removal; amplifies noise</td><td><code>preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1)</code></td></tr>
+<tr><td></td><td>Norris-Williams, SIMCA derivative</td><td>Gap-segment or short quadratic derivatives</td><td><code>NorrisWilliamsDerivative(...)</code>, <code>SIMCADerivative()</code></td></tr>
+<tr><td>Curved baseline</td><td>AsLS, ArPLS, AirPLS</td><td>Smooth baselines under positive peaks (Raman, fluorescence background)</td><td><code>preprocessing.AsLS(Lambda=1e5, Asymmetry=0.01)</code></td></tr>
+<tr><td></td><td>SNIP, top-hat</td><td>Many narrow peaks on a slow background (XRF, Raman, MS); one width parameter</td><td><code>SNIPBaseline(MaxHalfWidth=20)</code>, <code>TopHatBaseline(HalfWidth=25)</code></td></tr>
+<tr><td></td><td>I-ModPoly</td><td>Broad fluorescence under Raman peaks</td><td><code>IModPolyBaseline(Order=5)</code></td></tr>
+<tr><td></td><td>BEADS</td><td>Separated peaks on a drifting baseline, with denoising</td><td><code>BEADS(Cutoff=0.006)</code></td></tr>
+<tr><td></td><td>Polynomial, linear, constant, spline, rubberband, reference</td><td>A baseline of known shape or anchor points</td><td><code>PolynomialBaseline(Order=2)</code>, <code>RubberbandBaseline()</code>, ...</td></tr>
+<tr><td>Measured background (glass, container, solvent)</td><td>BackgroundFit</td><td>Its shape is measured, its amount varies from sample to sample</td><td><code>BackgroundFit(Background=R)</code></td></tr>
+<tr><td>Noise</td><td>Savitzky-Golay, Whittaker, P-splines</td><td>Smoothing that keeps peak shape; Whittaker and P-splines can choose their own smoothness (GCV)</td><td><code>SavGol(Window=11, PolyOrder=2)</code>, <code>WhittakerFilter(Lambda=&quot;gcv&quot;)</code>, <code>PSplineSmoother(NumKnots=100)</code></td></tr>
+<tr><td></td><td>Wavelet denoising</td><td>Sharp and broad features in one spectrum</td><td><code>WaveletDenoiser(Wavelet=&quot;sym8&quot;)</code></td></tr>
+<tr><td></td><td>LOWESS, Gaussian, mean, median, modified sinc</td><td>Uneven axis, outlying points (LOWESS), simple kernel or moving filters</td><td><code>LOWESSSmoother(Span=0.05)</code>, <code>GaussianSmoother(Sigma=2)</code>, <code>MeanFilter</code>, ...</td></tr>
+<tr><td>Isolated spikes (cosmic rays)</td><td>Hampel filter</td><td>Single-channel outliers in otherwise smooth spectra</td><td><code>preprocessing.HampelFilter(Window=7)</code></td></tr>
+<tr><td>Missing channels (NaN)</td><td>Interpolation along the axis</td><td>A few dead or removed channels; learns nothing from other samples</td><td><code>FittedImputer(Strategy=&quot;interpolate&quot;)</code></td></tr>
+<tr><td>Dilution or overall intensity</td><td>PQN</td><td>Samples differ by an unknown overall dilution</td><td><code>preprocessing.PQN(Variables=idx)</code></td></tr>
+<tr><td></td><td>Band, peak, vector, range normalizers</td><td>Normalize to an internal standard band, a point, the norm or the range</td><td><code>BandNormalizer(Start=a, End=b)</code>, <code>PeakNormalizer(Point=x)</code>, <code>VectorNormalizer</code></td></tr>
+<tr><td>Columns on different scales</td><td>Mean centering</td><td>Almost always before PLS/PCA on spectra</td><td><code>preprocessing.MeanCenter()</code></td></tr>
+<tr><td></td><td>Autoscaling, Pareto, VAST, range, robust</td><td>Variables in different units, or small variables that matter</td><td><code>StandardScaler</code>, <code>ParetoScaler</code>, <code>VastScaler(Center=..., Scaling=...)</code></td></tr>
+<tr><td></td><td>Poisson scaling</td><td>Count data whose noise grows with the square root of the signal</td><td><code>PoissonScaler(OffsetPercent=3)</code></td></tr>
+<tr><td></td><td>Block scaling</td><td>Several instruments or regions should weigh equally</td><td><code>BlockScaler(VariableGroups=g)</code></td></tr>
+<tr><td>Known instrument or site offsets</td><td>Group centering</td><td>The group is known when the spectrum is measured</td><td><code>GroupCenter(Mode=&quot;within&quot;)</code></td></tr>
+<tr><td>Variation unrelated to the response</td><td>OSC, OPLS filter, DO</td><td>Remove the largest Y-orthogonal variation</td><td><code>OSC(NumComponents=1)</code>, <code>OPLSFilter(NumComponents=1)</code></td></tr>
+<tr><td></td><td>EPO, GLSW</td><td>Remove a measured nuisance (temperature, instrument)</td><td><code>EPO(NumComponents=2)</code>, <code>GLSW(Alpha=0.02)</code></td></tr>
+<tr><td>An uninformative region</td><td>Range or index selection</td><td>Drop opaque, saturated or empty regions</td><td><code>RangeSelector(Start=a, End=b)</code>, <code>d.window(a, b)</code></td></tr>
+<tr><td>Peaks shift between spectra</td><td>Piecewise registration</td><td>Known reference peaks move by a few channels</td><td><code>adaptation.PiecewiseSpectralRegistration(AnchorWindows=W)</code></td></tr>
+<tr><td>You want a few interpretable numbers</td><td>Band features</td><td>Area, height or position of named bands</td><td><code>preprocessing.SpectralBandFeatures(Bands=B)</code></td></tr>
+</tbody>
+</table>
+<p>All classes are in <code>patworks.preprocessing</code> unless named otherwise, and all run
+in base MATLAB.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>Beer extract from Vis/NIR spectra. Above 1330 nm water absorbs nearly all
+light, so the example keeps 400–1328 nm.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal  = d.role(&quot;calibration&quot;).window(400, 1328);
+test = d.role(&quot;test&quot;).window(400, 1328);
+
+% 1. What does each step do?
+sg = patworks.preprocessing.SavGol(Window=11, PolyOrder=2);
+mc = patworks.preprocessing.MeanCenter();
+snv = patworks.preprocessing.SNV();
+pipe = fit(patworks.Pipeline({snv, sg, mc, ...
+    patworks.regression.PLS(NumComponents=4, Scale=false)}), cal);
+patworks.plot.preprocessing(pipe, cal, ColorBy=&quot;y&quot;);
+
+% 2. Which recipe predicts best? Cross-validation inside the calibration set decides.
+recipes = struct(&#x27;Name&#x27;, {&quot;SG&quot;, &quot;SNV + SG&quot;, &quot;MSC + SG&quot;, &quot;EMSC + SG&quot;, &quot;SG 1st derivative&quot;}, ...
+    &#x27;Steps&#x27;, {{sg, mc}, {snv, sg, mc}, {patworks.preprocessing.MSC(), sg, mc}, ...
+    {patworks.preprocessing.EMSC(Order=2), sg, mc}, ...
+    {patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1), mc}});
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=7101);
+search = patworks.modelSelection.plsPathSearch(@(r) patworks.Pipeline(r.Steps), recipes, ...
+    1:6, cal, Splits=splits, ModelOptions=struct(&#x27;Scale&#x27;, false));
+patworks.plot.candidates(search, cal, Labels=[recipes.Name]);
+
+% 3. Test the chosen recipe once.
+patworks.plot.predicted(search.BestEstimator, cal, test);</code></pre>
+<p><code>plot.preprocessing</code> draws one figure per stage (raw, after SNV, after
+smoothing, after centering), coloured by extract: look for whether the
+extract ordering survives each step. <code>plot.candidates</code> draws one RMSECV curve
+per recipe against the number of LVs and rings the chosen one. Differences of
+a few hundredths of a % Plato between recipes are within the noise of a
+40-sample cross-validation; the minimum is also slightly optimistic because it
+was selected from many candidates. Use the test set once, after the choice.</p>
+<h2 id="look-at-what-a-step-does">Look at what a step does</h2>
+<pre><code class="language-matlab">patworks.plot.preprocessing(pipe, cal, Steps=1);       % after step 1 only
+[Xt, fitted] = patworks.preprocessing.SNV().fitTransform(cal);   % SpectralData out
+patworks.plot.spectra(Xt, ColorBy=&quot;y&quot;, YLabel=&quot;SNV intensity&quot;);</code></pre>
+<p><code>transformThrough</code> on a fitted pipeline returns the output (and metadata) after
+any step. Row-wise corrections (SNV, RNV, derivatives, smoothing, baselines)
+learn nothing; MSC, EMSC, VSN, PQN, every column scaler and every
+orthogonal filter learn from the rows they are fitted on.</p>
+<h2 id="compare-recipes-without-leakage">Compare recipes without leakage</h2>
+<ul>
+<li>Declare the candidate recipes before you look at any result.</li>
+<li>Use the same splits for every recipe (<code>Splits=</code>), split by batch or specimen
+when replicates exist, and let the search refit each recipe per fold.</li>
+<li><code>plsPathSearch</code> evaluates every recipe for 1 to max LVs in one pass; use
+<code>screenPLS</code> to cross many stages (smoothing × scatter × scaling × variable
+sets) and <code>nestedValidate</code> to report the error of the whole selection
+procedure. See <a href="MODEL_SELECTION.html">Model selection</a> and
+<a href="VALIDATION.html">Validation</a>.</li>
+<li>Never fit a correction on all data and then cross-validate the model: the
+held-out spectra have then already shaped the reference or the scale.</li>
+</ul>
+<h2 id="center-and-scale-variables">Center and scale variables</h2>
+<p>Choose the direction before the divisor. Column (variable) scaling across
+samples changes how much each wavelength counts; unit variance gives small,
+noisy variables as much weight as strong bands. Row (spectrum) normalization
+removes overall intensity, which can itself be the signal. For spectra the
+usual choice is mean centering only, which is what <code>PLS</code> does by default
+(<code>Scale=false</code>); pass <code>Scale=true</code> only to autoscale inside the model.</p>
+<pre><code class="language-matlab">robust = patworks.preprocessing.VastScaler(Center=&quot;median&quot;, Scaling=&quot;mad&quot;);
+fitted = robust.fit(cal);
+[fitted.CenterValues(1:3); fitted.Scale(1:3)]</code></pre>
+<h2 id="correct-dilution-pqn-and-poisson-scaling">Correct dilution: PQN and Poisson scaling</h2>
+<pre><code class="language-matlab">pqn = patworks.preprocessing.PQN(Variables=20:180).fit(Xcal);
+dilution = pqn.dilutionFactors(Xnew);
+Xcorrected = pqn.transform(Xnew);
+
+poisson = patworks.preprocessing.PoissonScaler(OffsetPercent=3).fit(Xcal);
+Xscaled = poisson.transform(Xnew);</code></pre>
+<p>PQN divides each spectrum by the median ratio to a reference spectrum, so a
+pure dilution gives the same corrected spectrum whatever its amplitude. It is
+meaningful only when most of the chosen bands follow the shared dilution.
+Poisson scaling divides each variable by the square root of its calibration
+mean signal, for counts whose noise SD grows with √signal.</p>
+<h2 id="blocks-known-groups-and-tensor-modes">Blocks, known groups and tensor modes</h2>
+<table>
+<thead><tr><th>Situation</th><th>Call and what it does</th></tr></thead>
+<tbody>
+<tr><td>Several instruments or regions</td><td><code>BlockScaler(VariableGroups=blockPerColumn)</code> gives each block total sample variance one; <code>WithMean=false</code> keeps offsets</td></tr>
+<tr><td>Known instrument, site or acquisition group</td><td><code>GroupCenter(Mode=&quot;within&quot;)</code> subtracts the fitted mean of each sample's group; groups come from <code>Metadata.GroupLabels</code> at fit and transform</td></tr>
+<tr><td>Unequal calibration groups</td><td><code>GroupCenter(Mode=&quot;centroid&quot;)</code> subtracts the equal-weight mean of group means from every row; group IDs are needed only to fit</td></tr>
+<tr><td>Centre each spectrum</td><td><code>FeatureModeScaler(Center=&quot;mean&quot;)</code> (or <code>&quot;median&quot;</code>); <code>CenteredVectorNormalizer</code> centers and then normalizes</td></tr>
+<tr><td>Excitation, emission or time modes</td><td><code>FeatureModeScaler(FeatureShape=[J K], Mode=2, Scaling=&quot;rms&quot;, Center=&quot;mean&quot;)</code></td></tr>
+</tbody>
+</table>
+<p>In cross-validation pass row-aligned group labels with
+<code>SampleMetadata=struct(&#x27;GroupLabels&#x27;, instrumentID(:))</code>; PATworks slices them
+for each fold. A group used for centering must be known at measurement time.
+Using the response class as the group leaks the answer. Groups that define the
+folds and groups that give preprocessing context are different things.</p>
+<h2 id="inspect-normalization-scan-by-scan">Inspect normalization scan by scan</h2>
+<pre><code class="language-matlab">step = fit(patworks.preprocessing.SNV(), cal);
+[r, Y] = patworks.preprocessing.normalizationReport(step, test.X, ...
+    Metadata=test.metadata(), ScanIDs=string(test.SampleID));
+r.Scans(r.Scans.NeedsReview, [&quot;OriginalRow&quot;, &quot;ScanID&quot;, &quot;Divisor&quot;, &quot;Reason&quot;])</code></pre>
+<p><code>normalizationReport</code> takes a <strong>fitted</strong> row normalizer (or a fitted pipeline
+with <code>Step=k</code>) and the spectra that enter it, as a plain matrix (pass the axis
+with <code>Metadata=</code>). For every scan it returns the
+measured and the applied divisor, the bands used to estimate it, and a review
+flag with its reason; the second output is the corrected spectra in the input
+order. Flag divisors outside an independently established range with
+<code>AbsDivisorLimits=[low high]</code>. A flagged scan is a prompt to look at the
+spectrum and its acquisition record; a scan the method rejects should not be
+passed to a model as a valid observation.</p>
+<h2 id="remove-spikes">Remove spikes</h2>
+<pre><code class="language-matlab">filter = fit(patworks.preprocessing.HampelFilter(Window=7, MinDeviation=0.02), Xcal);
+[corrected, info] = filter.despike(Xnew);
+find(info.Replaced(1, :))          % channels replaced in the first spectrum</code></pre>
+<p>Choose the window (in channels) and the intensity floor so that narrow genuine
+peaks survive. <code>Replaced</code>, <code>LocalMedian</code> and <code>RobustSigma</code> show the evidence
+for each replacement.</p>
+<h2 id="missing-channels">Missing channels</h2>
+<pre><code class="language-matlab">imputer = patworks.preprocessing.FittedImputer(Strategy=&quot;interpolate&quot;);
+fitted = fit(imputer, Xcal);                                % learns nothing
+filled = transform(fitted, Xnew, Metadata=struct(&#x27;XAxis&#x27;, wavelength));</code></pre>
+<p>Each <code>NaN</code> is replaced by linear interpolation between the nearest observed
+channels of the same spectrum, along <code>Metadata.XAxis</code> (or the axis of a
+<code>SpectralData</code>; else the axis seen at <code>fit</code>; else the channel index 1..p).
+Gaps at either end take the nearest observed value (no extrapolation). The
+axis may be decreasing or unevenly spaced. Because a spectrum is filled
+from itself only, the step cannot leak information between calibration and
+test samples. A spectrum with no observed value is an error
+(<code>patworks:preprocessing:AllMissingRow</code>) unless <code>AllMissing=&quot;constant&quot;</code>
+fills it with <code>FillValue</code>. For a fitted PCA or PLS model, scoring the
+incomplete spectrum directly with <code>MissingX=&quot;tsr&quot;</code> uses the correlation
+structure of the calibration data instead
+(<a href="MODELS.html#missing-values"><code>MODELS.md</code></a>).</p>
+<h2 id="align-shifting-peaks">Align shifting peaks</h2>
+<pre><code class="language-matlab">m = struct(&#x27;XAxis&#x27;, wavelength, &#x27;XAxisUnits&#x27;, &quot;nm&quot;, &#x27;FeatureUnits&#x27;, &quot;AU&quot;);
+align = fit(patworks.adaptation.PiecewiseSpectralRegistration( ...
+    AnchorWindows=[1023 1037; 1063 1077], AnchorNames=[&quot;A&quot;, &quot;B&quot;], ...
+    MaxShift=2, MinProminence=0.15), Xcal, Metadata=m);
+[aligned, info] = align.register(Xnew, Metadata=m);
+info.AnchorStatus
+patworks.plotting.plotSpectralRegistration(align, Xnew(1,:), Metadata=m);</code></pre>
+<p>Choose disjoint windows in increasing axis order, each with at least three
+channels and one identifiable reference peak. A spectrum whose peak is
+missing, ambiguous or shifted beyond <code>MaxShift</code> is returned as NaN (and stops
+a pipeline) rather than guessed.</p>
+<h2 id="extract-named-band-features">Extract named band features</h2>
+<pre><code class="language-matlab">extractor = patworks.preprocessing.SpectralBandFeatures(Bands=[1023 1037; 1063 1077], ...
+    BandNames=[&quot;A&quot;, &quot;B&quot;], Measures=[&quot;area&quot;, &quot;height&quot;, &quot;position&quot;]);
+fitted = fit(extractor, Xcal, Metadata=m);
+[features, info] = fitted.extract(Xnew, Metadata=m);
+T = array2table(features, &#x27;VariableNames&#x27;, fitted.OutputNames);</code></pre>
+<h2 id="removing-a-background-glass-container-solvent">Removing a background (glass, container, solvent)</h2>
+<p>When the sample is measured through glass, in a vial or in a solvent, the
+background spectrum can be measured on its own (empty vial, solvent blank).
+Its shape is then known, but its amount changes with wall thickness,
+positioning and filling. <code>BackgroundFit</code> fits each spectrum as
+<code>a * background + smooth baseline + remainder</code> and subtracts the first two:</p>
+<pre><code class="language-matlab">x = linspace(-1, 1, 400);
+glass = exp(-((x + 0.2)/0.5).^2) + 0.3*exp(-((x - 0.5)/0.15).^2);   % measured vial
+X = exp(-((x - 0.3)/0.02).^2) + [0.8; 1.7]*glass + 0.1 + 0.05*x;     % two samples
+step = patworks.preprocessing.BackgroundFit(Background=glass, Order=2, Asymmetry=0.01);
+[corrected, info] = decompose(fit(step, X), X);
+info.Scale                    % amount of glass in each spectrum (about 0.8 and 1.7)</code></pre>
+<ul>
+<li>The amounts are fitted with asymmetric weights (<code>Asymmetry</code>, as in AsLS):
+points above the model, the sample's own bands, count little, so the
+background is not over-subtracted. <code>Asymmetry=0</code> ignores them entirely.</li>
+<li><code>NonNegativeScale=true</code> (default) keeps every amount <code>&gt;= 0</code>; several
+backgrounds (glass and solvent) are columns of one <code>Background</code> matrix.</li>
+<li>The baseline is a polynomial (<code>Order</code>), a stiff Whittaker curve
+(<code>Baseline=&quot;whittaker&quot;</code>, <code>Lambda</code>) or nothing. A background as smooth as
+the baseline cannot be told apart from it: keep the baseline stiffer than
+the background's features.</li>
+<li><code>decompose</code> returns <code>Scale</code>, <code>Background</code>, <code>Baseline</code> and <code>Iterations</code> per
+spectrum. The step learns nothing at <code>fit</code> (the background is given), so it
+cannot leak between calibration and test.</li>
+<li><code>ReferenceBaseline</code> subtracts a fixed reference, or one scaled over a
+region where only the reference absorbs; <code>EMSC(Interferences=R)</code> models the
+background together with multiplicative scatter.</li>
+</ul>
+<h3 id="peak-clipping-and-morphological-baselines">Peak-clipping and morphological baselines</h3>
+<p><code>SNIPBaseline</code> (Ryan et al. 1988; Morháč et al. 1997) clips every point to
+the mean of its neighbours <code>k</code> points away for <code>k = 1..MaxHalfWidth</code>;
+<code>TopHatBaseline</code> takes the morphological opening (moving minimum, then moving
+maximum) over <code>2*HalfWidth+1</code> variables. Both need one width, about the
+half-width of the widest peak, given in axis units on <code>SpectralData</code> (or
+variables with <code>PositionUnits=&quot;index&quot;</code>); both leave peaks on a flat baseline
+untouched. SNIP follows curved baselines more closely between peaks, its
+<code>Transform=&quot;lls&quot;</code> option suits count data with large dynamic range.
+<code>IModPolyBaseline</code> (Zhao et al. 2007) is the iterative polynomial fit used for
+Raman fluorescence, and <code>BEADS</code> (Ning et al. 2014) separates a low-pass
+baseline, sparse peaks and noise at once (<code>Output=&quot;denoised&quot;</code> returns the
+peaks without noise).</p>
+<h2 id="matrix-and-path-length-effects">Matrix and path-length effects</h2>
+<table>
+<thead><tr><th>Effect</th><th>Method</th><th>Needs at fit</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Offset, slope and curvature from scatter</td><td>EMSC</td><td>calibration spectra</td><td><code>EMSC(Order=2)</code></td></tr>
+<tr><td>Known interferent spectra (water, a solvent)</td><td>EMSC</td><td>the spectra</td><td><code>EMSC(Interferences=K)</code></td></tr>
+<tr><td>Interferent variation shown by "bad" spectra (blanks, replicate differences, the same sample at several temperatures)</td><td>EMSC with learned interferents</td><td>the bad spectra</td><td><code>EMSC(InterferentSamples=B, NumInterferentComponents=2)</code></td></tr>
+<tr><td>Strong, wavelength-dependent scatter (single kernels, powders)</td><td>EISC</td><td>responses (or constituent spectra)</td><td><code>EISC(Order=2)</code></td></tr>
+<tr><td>Multiplicative path length that also changes band shapes relative to SNV</td><td>OPLEC</td><td>responses</td><td><code>OPLEC(NumComponents=J)</code></td></tr>
+<tr><td>Temperature or instrument as a measured nuisance</td><td>EPO, GLSW</td><td>nuisance spectra</td><td><code>EPO(NumComponents=2)</code>, <code>GLSW(Alpha=0.02)</code></td></tr>
+<tr><td>Temperature known for every spectrum, with band shifts or broadening</td><td>LSS</td><td>the same samples at several temperatures</td><td><code>patworks.adaptation.LoadingSpaceStandardization(NumComponents=3)</code></td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>EMSC with learned interferents</strong> (Martens, Nielsen and Engelsen 2003;
+Kohler et al. 2009). <code>InterferentSamples</code> are spectra that show only the
+unwanted variation; their first <code>NumInterferentComponents</code> principal
+components (uncentered SVD) join the EMSC model and are removed. Pass
+differences from a mean (<code>B - mean(B)</code>) when the mean itself should stay.
+Without <code>InterferentSamples</code>, EMSC gives exactly its earlier results.</li>
+<li><strong>EISC</strong> (Pedersen et al. 2002) inverts the scatter model: the reference is
+regressed on each spectrum plus a polynomial and the constituent spectra,
+and the corrected spectrum is <code>b*x + polynomial</code>. The constituent spectra
+are estimated from the calibration responses (or given with
+<code>ConstituentSpectra</code>), so it is supervised: keep it inside the folds.</li>
+<li><strong>OPLEC</strong> (Chen, Morris and Martin 2006) assumes <code>x = b * (c*S)</code> with an
+unknown path length <code>b</code> per sample. It estimates <code>b = x*V*alpha</code> from the
+calibration spectra and responses, and divides every spectrum by its own
+estimate. <em>Why a transformer:</em> the paper builds two calibration models (for
+<code>b*y</code> and for <code>b</code>) and divides their predictions. Dividing the spectra by
+the linear path-length estimate first gives the same ratio model for any
+linear regression that follows, so `Pipeline({OPLEC(NumComponents=J),
+PLS(NumComponents=A)})` is OPLEC, it cross-validates like any other
+pipeline, and <code>pathLengths(fitted, X)</code> reports the factors. Choose <code>J</code> at
+least the number of absorbing species. Spectra should not be centered or
+offset-corrected after OPLEC.</li>
+</ul>
+<pre><code class="language-matlab">pipe = patworks.Pipeline({patworks.preprocessing.OPLEC(NumComponents=3), ...
+    patworks.regression.PLS(NumComponents=3)});
+result = patworks.modelSelection.crossValidate(pipe, cal, Splits=splits);</code></pre>
+<ul>
+<li><strong>Loading space standardisation</strong> (LSS; Chen, Morris and Martin 2005) is
+<code>patworks.adaptation.LoadingSpaceStandardization</code>. It converts a spectrum
+measured at a known temperature into the spectrum the sample would give at
+a reference temperature, so one calibration serves a range of temperatures.
+It learns from a designed set, the same samples measured at several
+temperature levels: the spectra averaged over the levels are decomposed
+by an uncentred SVD, the loadings at each level are computed with those
+scores, and every loading element is modelled as a polynomial in
+temperature. A new spectrum gets its scores from the loadings at its own
+temperature and is rebuilt with the loadings at the reference temperature;
+the part outside the loadings is kept.</li>
+</ul>
+<pre><code class="language-matlab">% design: the same samples at several temperatures (no reference values needed)
+meta = struct(&#x27;XExternal&#x27;, design.X, &#x27;ExternalSampleIDs&#x27;, design.SampleID, ...
+    &#x27;ExternalTemperature&#x27;, design.Samples.Temperature, ...
+    &#x27;Temperature&#x27;, cal.Samples.Temperature);        % one value per calibration row
+pipe = patworks.Pipeline({ ...
+    patworks.adaptation.LoadingSpaceStandardization(NumComponents=3), ...
+    patworks.regression.PLS(NumComponents=3)});
+model = fit(pipe, cal, Metadata=meta);
+yHat = predict(model, new, Metadata=struct(&#x27;Temperature&#x27;, new.Samples.Temperature));
+cv = patworks.modelSelection.crossValidate(pipe, cal, Splits=splits, Metadata=meta);</code></pre>
+<p>The designed set goes in <code>Metadata.XExternal</code> with one sample label and one
+temperature per row (<code>ExternalSampleIDs</code>, <code>ExternalTemperature</code>), as the
+nuisance spectra of EPO do; the temperature of the spectra being fitted or
+predicted is <code>Metadata.Temperature</code> (cross-validation slices it per fold).
+Put the step first, or give designed spectra that went through the same
+earlier steps. Without <code>XExternal</code> the fitted spectra themselves are the
+designed set (<code>SampleIDs</code> and <code>Temperature</code>), which suits a calibration
+measured as a full sample-by-temperature design.</p>
+<ul>
+<li><strong>Design.</strong> Every designed sample must be measured at every level
+(<code>patworks:adaptation:IncompleteDesign</code> otherwise), with at least
+<code>PolynomialOrder</code>+1 levels: three for the default second order (Chen and
+Martin 2007) and at least <code>NumComponents</code> samples that differ in
+composition. The levels should span the temperatures met in use;
+temperatures outside them raise <code>patworks:adaptation:TemperatureOutOfRange</code>
+unless <code>Extrapolation=&quot;warn&quot;</code> or <code>&quot;allow&quot;</code>. Published designs range from
+3 solutions at 10 temperatures with two factors (Chong et al. 2022) to
+19 ternary mixtures at 5 temperatures (the data of Wülfert et al. used
+by Chen and Martin 2007); there is no general rule for the number of
+samples. <code>LevelTolerance</code> merges measured temperatures that scatter
+around a set point.</li>
+<li><strong>Settings.</strong> <code>NumComponents</code> counts the independent spectral
+contributions (nothing is centred, so the mean spectrum takes one);
+<code>ReferenceTemperature</code> defaults to the median level (a mid-range
+reference is the usual advice, Wülfert et al. 2000b). Choose
+<code>NumComponents</code> and <code>PolynomialOrder</code> by cross-validating the model that
+follows.</li>
+<li><strong>Alternatives.</strong> LSS needs the temperature of every future spectrum and
+a designed set. Without a temperature reading, use EPO or GLSW with the
+designed spectra as <code>XExternal</code> (they remove or shrink fixed directions,
+which suits small, nearly linear effects), or EMSC with
+<code>InterferentSamples</code> set to their differences. With a calibration set
+that itself spans the temperatures, try a global model first (PLS on
+all temperatures, optionally with temperature as a variable): in the
+comparison of Chen and Martin (2007) it matched or beat LSS and CPDS,
+and Wülfert et al. (2000a) found that explicit temperature models did
+not beat such implicit inclusion. Standardisation is worth its
+experimental effort when the calibration exists at one temperature, or
+when isothermal-model accuracy is needed (Chong et al. 2022).</li>
+</ul>
+<h2 id="choosing-a-smoother">Choosing a smoother</h2>
+<table>
+<thead><tr><th>Smoother</th><th>Good for</th><th>Parameter</th><th>Automatic choice</th></tr></thead>
+<tbody>
+<tr><td><code>SavGol</code></td><td>Light smoothing that keeps peak height; derivatives</td><td><code>Window</code>, <code>PolyOrder</code> (variables)</td><td>no</td></tr>
+<tr><td><code>WhittakerFilter</code></td><td>Strong smoothing, no edge effects, gaps (<code>Weights=0</code>)</td><td><code>Lambda</code></td><td><code>Lambda=&quot;gcv&quot;</code> or <code>&quot;cv&quot;</code></td></tr>
+<tr><td><code>PSplineSmoother</code></td><td>Uneven axes, compact model</td><td><code>NumKnots</code>, <code>Lambda</code></td><td><code>Lambda=&quot;gcv&quot;</code> or <code>&quot;cv&quot;</code></td></tr>
+<tr><td><code>WaveletDenoiser</code></td><td>Sharp and broad features together</td><td><code>Wavelet</code>, <code>Threshold</code></td><td>thresholds from the noise (MAD)</td></tr>
+<tr><td><code>LOWESSSmoother</code></td><td>Uneven axes; spikes or outliers (<code>RobustIterations</code>)</td><td><code>Span</code> (fraction)</td><td>no</td></tr>
+<tr><td><code>GaussianSmoother</code></td><td>Plain low-pass with a width in axis units</td><td><code>Sigma</code></td><td>no</td></tr>
+<tr><td><code>MeanFilter</code>, <code>MedianFilter</code>, <code>ModifiedSincFilter</code></td><td>Simple moving windows</td><td>window</td><td>no</td></tr>
+</tbody>
+</table>
+<p><code>Lambda=&quot;gcv&quot;</code> (generalized cross-validation) and <code>Lambda=&quot;cv&quot;</code> (leave-one-out
+CV from the diagonal of the hat matrix, Eilers 2003) search <code>LambdaGrid</code>
+(log-spaced). With <code>LambdaScope=&quot;spectrum&quot;</code> (default) every spectrum gets its
+own lambda at transform; <code>LambdaScope=&quot;calibration&quot;</code> chooses one lambda from
+the calibration spectra at fit and keeps it. <code>selectLambda(fitted, X)</code> shows
+the choice and the criterion curve. A numeric <code>Lambda</code> gives exactly the
+results of earlier versions. GCV tends to undersmooth when the noise is
+correlated (interpolated or already smoothed spectra): fix <code>Lambda</code> there.</p>
+<pre><code class="language-matlab">fitted = fit(patworks.preprocessing.WhittakerFilter(Lambda=&quot;gcv&quot;), cal);
+[lambdas, criterion] = selectLambda(fitted, cal.X);
+semilogx(fitted.LambdaGrid, criterion(1, :))</code></pre>
+<p><code>WaveletDenoiser</code> implements the orthogonal DWT itself (Daubechies <code>db1</code>–<code>db8</code>
+and symlets <code>sym2</code>–<code>sym8</code>, periodic or symmetric extension); it does not need
+the Wavelet Toolbox. SureShrink (default) adapts the threshold per level,
+VisuShrink (<code>Threshold=&quot;visu&quot;</code>) smooths more.</p>
+<h2 id="details">Details</h2>
+<h3 id="conventions-that-change-results">Conventions that change results</h3>
+<ul>
+<li><p><strong>SNV</strong> divides by the <strong>population</strong> SD (1/N). VSN's final step and the
+<code>&quot;sample-std&quot;</code> scaling of <code>VastScaler</code> use the <strong>sample</strong> SD (1/(N−1)).</p></li>
+<li><p><code>StandardScaler</code> uses the <strong>population</strong> SD; <code>ParetoScaler</code> divides by a
+power (<code>P</code>) of the population SD; <code>MinMaxScaler</code> maps each column to a
+range; <code>MeanCenter</code> subtracts the calibration mean.</p></li>
+<li><p>A zero divisor in the column scalers becomes one (the variable is left
+unscaled); <code>UnitScaleMask</code> records where. Fitted <code>CenterValues</code> and <code>Scale</code>
+are exposed, and <code>inverseTransform</code> restores column units.</p></li>
+<li><p>Steps that take spectral positions (<code>RangeSelector</code>, <code>PeakNormalizer</code>,
+<code>BandNormalizer</code>, <code>ConstantBaseline</code>, <code>ReferenceBaseline</code>) read them as
+<strong>axis values</strong> when an axis is available: their <code>Axis</code> option, or the
+axis of the data at fit (a <code>SpectralData</code>, or <code>Metadata.XAxis</code> routed by a
+<code>Pipeline</code>). Without an axis they are 1-based variable indices. Set
+<code>PositionUnits=&quot;index&quot;</code> to give indices on <code>SpectralData</code>, or <code>PositionUnits=&quot;axis&quot;</code> to
+require an axis (error <code>patworks:preprocessing:NoAxis</code>). With the default
+<code>PositionUnits=&quot;auto&quot;</code> and no axis, a position beyond p+1 looks like an axis value
+and also raises <code>NoAxis</code>. Omitted positions always mean the documented
+variables (e.g. the first one), never an axis value.</p></li>
+<li><p><strong>The rule for <code>Start</code> and <code>End</code>.</strong></p>
+<table>
+<thead><tr><th>Units</th><th>Which variables</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Axis values</td><td>every variable whose axis value lies in <code>[min(Start,End), max(Start,End)]</code> — both ends included</td><td>the same in every step and in <code>SpectralData.window(low, high)</code>; ascending and descending (wavenumber) axes select the same variables; the order of <code>Start</code> and <code>End</code> does not matter</td></tr>
+<tr><td>Indices</td><td>as before: <code>RangeSelector</code>, <code>BandNormalizer</code> and <code>ReferenceBaseline</code> stop before <code>End</code> (Python slicing; <code>RangeSelector</code> counts a negative <code>End</code> from the end, <code>BandNormalizer</code> <code>End=-1</code> stops before the last variable, <code>ReferenceBaseline</code> <code>End=-1</code> runs through the last); <code>ConstantBaseline</code> includes <code>End</code></td><td>kept unchanged so explicit index code gives the same result</td></tr>
+</tbody>
+</table>
+<p>A position (<code>Start</code>, <code>End</code>, <code>Point</code>) in axis units must lie on the axis, at
+most half an axis step beyond its first or last value; further out it raises
+<code>patworks:preprocessing:OutsideAxis</code> instead of being moved to the nearest
+end. This catches index-style code (<code>PeakNormalizer(Point=300)</code> on a
+400–2250 nm axis). A <code>Point</code> maps to the nearest variable. An axis interval
+that contains no variable is an error. <code>BandNormalizer(Aggregation=&quot;area&quot;)</code>
+integrates over increasing axis values, so a descending axis gives a
+positive area. <code>RangeSelector()</code> without <code>End</code> keeps the full spectrum
+(earlier versions dropped the last variable; pass <code>End=-1</code> with index
+positions for the old result).</p></li>
+<li><p><code>PeakNormalizer</code> and <code>BandNormalizer</code> leave a spectrum unscaled (with a
+warning, <code>patworks:preprocessing:ZeroPeakFactor</code> / <code>ZeroBandFactor</code>) only when its
+divisor is zero up to round-off relative to that spectrum,
+<code>|f| &lt;= p*eps(max|x|)</code> (times the band width for areas). Data on any scale,
+such as derivative spectra around 1e-5, are normalized as given.
+<code>ReferenceBaseline(ScaleReference=true)</code> uses the same relative test on
+the reference.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+pipe = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.preprocessing.RangeSelector(Start=1100, End=1700)});   % nm
+out = fitTransform(pipe, cal);</code></pre></li>
+</ul>
+<h3 id="column-scalers-vastscaler">Column scalers (<code>VastScaler</code>)</h3>
+<p><code>VastScaler(Center=..., Scaling=...)</code> subtracts a fitted column location
+(<code>&quot;mean&quot;</code>, <code>&quot;median&quot;</code> (default) or <code>&quot;none&quot;</code>) and divides by a fitted scale
+computed on the original calibration intensities:</p>
+<table>
+<thead><tr><th><code>Scaling</code></th><th>Divisor per column</th></tr></thead>
+<tbody>
+<tr><td><code>&quot;none&quot;</code> (default)</td><td>One (median centering only)</td></tr>
+<tr><td><code>&quot;sample-std&quot;</code></td><td>Calibration SD, denominator <em>n</em> − 1; with mean centering, sample autoscaling</td></tr>
+<tr><td><code>&quot;mad&quot;</code></td><td>Median absolute deviation from the calibration median, no normal-consistency factor</td></tr>
+<tr><td><code>&quot;iqr&quot;</code></td><td>Third minus first quartile; quantiles interpolate linearly at sorted position 1 + (<em>n</em> − 1)<em>p</em></td></tr>
+<tr><td><code>&quot;range&quot;</code></td><td>Maximum minus minimum; with mean centering, classical range scaling</td></tr>
+<tr><td><code>&quot;maxabs&quot;</code>, <code>&quot;rms&quot;</code></td><td>Maximum absolute value or root mean square of the uncentered column</td></tr>
+<tr><td><code>&quot;level&quot;</code>, <code>&quot;vast&quot;</code></td><td>Calibration mean, or sample variance divided by the calibration mean; signed means keep their sign. A zero mean gives a divisor of one</td></tr>
+<tr><td><code>&quot;log-decay&quot;</code></td><td>exp(−<em>t</em>/τ) with <em>t</em> evenly spaced from 0 to 1 in column order, τ = <code>DecayConstant</code> (default 0.3). Use <code>Center=&quot;none&quot;</code> to compensate an exponential decay along the axis</td></tr>
+</tbody>
+</table>
+<p><code>&quot;sample-std&quot;</code> and <code>&quot;vast&quot;</code> need at least two training rows.</p>
+<h3 id="poisson-scaling">Poisson scaling</h3>
+<p>By default column <em>j</em> is divided by √(|mean(<em>x_j</em>)| + offset), the mean taken
+over the training rows and the offset <code>OffsetPercent</code> (default 3) % of the
+largest absolute training mean; <code>OffsetPercent=0</code> removes the offset. Signed
+data use the absolute mean. A zero divisor becomes one. This divides by a
+learned statistic and keeps a linear intensity scale; it is not a pointwise
+square-root or Anscombe transform. <code>Dimension=&quot;samples&quot;</code> scales each spectrum by
+its own absolute mean, with the offset learned on calibration; invert with
+<code>s = fitted.scaleFactors(Xnew)</code> and <code>fitted.inverseTransform(Xscaled, RowFactors=s)</code>.</p>
+<h3 id="probabilistic-quotient-normalization">Probabilistic quotient normalization</h3>
+<p>Each calibration spectrum is normalized to unit L1 sum on the selected bands
+(<code>Variables</code>; <code>[]</code> = all), and the <strong>variable-wise median</strong> of these spectra
+is the reference. A new spectrum is divided by the median of its quotients to
+the reference (equivalently: L1-normalize it, divide by the median of the
+normalized quotients, and keep the product of both divisors). Only the
+selected bands estimate the factor; it is applied to the whole spectrum.
+Reference bands at or below <code>RelativeTolerance</code> (default √eps) times the
+largest selected reference intensity are excluded (<code>UsableVariables</code>).
+<code>Reference</code> supplies an independent reference in original units;
+<code>InitialNormalization=&quot;none&quot;</code> learns or accepts a reference in raw units. An
+empty support, a non-positive median quotient or a zero L1 sum is an error.
+Invert with <code>fitted.inverseTransform(Xcorrected, dilution)</code>.</p>
+<h3 id="blocks-groups-and-feature-modes">Blocks, groups and feature modes</h3>
+<ul>
+<li><code>BlockScaler</code> divides every variable of a block by √(sum of the block's
+column sample variances); columns of one block need not be contiguous;
+empty <code>VariableGroups</code> means one block.</li>
+<li><code>GroupCenter</code>: an unseen group is an error by default;
+<code>UnseenGroup=&quot;centroid&quot;</code> applies the equal-weight centroid instead.
+<code>PooledScale=true</code> also divides by √(pooled within-group sum of squares /
+(<em>n</em> − number of groups)); singleton groups add no degrees of freedom.</li>
+<li><code>FeatureModeScaler</code> works on one declared feature mode of a dense
+sample × flattened-feature matrix in MATLAB column-major order (for a tensor
+with samples first, <code>reshape(cube, size(cube,1), [])</code>). The divisor per level
+of the chosen mode is pooled over training samples (<code>&quot;rms&quot;</code>, <code>&quot;sample-std&quot;</code>,
+<code>&quot;poisson&quot;</code> (√|level mean|) or <code>&quot;none&quot;</code>); centering along the mode is done
+within each sample, so one sample and a batch give the same result. Save
+<code>fiberCenters(Xnew)</code> before <code>inverseTransform</code> to restore units. Compose
+several to handle more modes.</li>
+</ul>
+<h3 id="normalization-report">Normalization report</h3>
+<table>
+<thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>Scans.OriginalRow</code>, <code>ScanID</code></td><td>Input row and identifier (default the row number)</td></tr>
+<tr><td><code>Scans.BandSet</code></td><td>Key into <code>BandSets</code>; identical band selections share one entry; 0 = non-finite scan, nothing evaluated</td></tr>
+<tr><td><code>BandSets.Indices</code>, <code>Coordinates</code>, <code>FeatureNames</code>, <code>Weights</code></td><td>Column indices actually used, their coordinates and names, and non-zero weights for weighted corrections</td></tr>
+<tr><td><code>Scans.RawDivisor</code></td><td>Factor before any fallback: the lower-tail spread for RNV, the reference slope for MSC/EMSC</td></tr>
+<tr><td><code>Scans.Divisor</code></td><td>Signed divisor actually applied; zero is kept when the transform divides by zero; NaN for rejected or zero-filled rows</td></tr>
+<tr><td><code>Scans.Action</code>, <code>NeedsReview</code>, <code>Reason</code></td><td>Configured action, review flag and its explanation (zero or non-finite divisor, non-finite output, method-specific degeneracy, <code>AbsDivisorLimits</code>)</td></tr>
+</tbody>
+</table>
+<p>Supported: point, band mean/area, vector norm, row min–max/maximum, centered
+vector, PQN, sample-mode Poisson, SNV, subset SNV, RNV, MSC, EMSC and VSN.
+Variable-wise scalers have one divisor per column and are not row
+normalizations. <code>AbsDivisorLimits</code> endpoints are inclusive and only flag;
+they never change the result (default <code>[0 Inf]</code>, built-in checks only).
+Divisors have method-specific units, and an integrated band area changes with
+the axis units: set limits in the representation of the fitted step. With
+<code>Step=k</code> the preceding fitted steps are applied first and must accept the
+batch. Centered vector normalization and VSN divide in two stages and report
+<code>Amplitude</code> and <code>ScaledSpread</code>, whose product is the divisor (it can overflow
+while the normalized spectrum is finite). A worked band example: a
+baseline-corrected <code>BandNormalizer</code> area of 12 divides the spectrum by 12; a
+band lying on a straight line has area zero, so the divisor falls back to one
+and the scan is flagged. Inspect each CV fold with its own fitted pipeline.</p>
+<h3 id="vsn-variable-sorting-for-normalization">VSN (variable sorting for normalization)</h3>
+<p>Scatter and smooth baselines act on every variable; chemical variation acts
+on some. VSN finds the variables that two spectra share up to scatter and
+baseline, and normalizes on those.</p>
+<ol>
+<li>Draw <code>NumCouples</code> random ordered pairs (<em>i</em>, <em>j</em>) of distinct calibration
+spectra.</li>
+<li>For each pair, model <em>x_i</em> ≈ <em>a</em>·<em>x_j</em> + <em>c*₀ + *c*₁*t</em> + … + <em>c*_(K−2)*t</em>^(K−2),
+with <em>t</em> = <code>linspace(-1,1,p)</code> the variable position and <em>K</em> = <code>NumParameters</code>.</li>
+<li>Repeat <code>NumIterations</code> minimal fits: pick <em>K</em> variables at random, solve the
+<em>K</em> × <em>K</em> system, count variables with absolute residual ≤ <code>ResidualTolerance</code>.
+Singular systems (rcond ≤ 1e−12) are skipped. The first trial with the
+largest count gives the pair's inlier set.</li>
+<li>A variable's inlier probability is its frequency in those sets over pairs
+with at least one full-rank trial. Weights are the squared probabilities.</li>
+</ol>
+<table>
+<thead><tr><th><code>NumParameters</code></th><th>Effects</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Multiplicative only</td></tr>
+<tr><td>2 (default)</td><td>Multiplicative and constant</td></tr>
+<tr><td>3</td><td>Multiplicative and linear</td></tr>
+<tr><td>4</td><td>Multiplicative and quadratic</td></tr>
+<tr><td>5</td><td>Multiplicative and cubic</td></tr>
+</tbody>
+</table>
+<p>Larger values are allowed with at least <code>max(2, NumParameters)</code> variables;
+realistic spectra need many more variables than parameters.</p>
+<ul>
+<li><code>ResidualTolerance</code> is absolute, in the units of the spectra.
+<code>NumIterations</code> and <code>NumCouples</code> accept <code>&quot;auto&quot;</code>: <code>max(1, round(100*log10(p)))</code> and
+<code>max(1, round(200*log10(n)))</code>.</li>
+<li><code>ResidualTolerance=&quot;auto&quot;</code> (default) tries <code>std(Xcal(:))*10.^(-4:2)</code>;
+<code>NumParameters=&quot;auto&quot;</code> also tries <code>1:min(5,p)</code>. The candidate with the
+largest sample SD of the (unsquared) inlier probabilities wins; ties keep
+the first. This is an unsupervised heuristic, not a measure of predictive
+value: still compare VSN with other recipes by CV.</li>
+<li>Prediction: remove each spectrum's weighted least-squares polynomial
+(<code>K−1</code> terms; nothing for <em>K</em> = 1), then divide by <code>std(z.*w)</code>, the <strong>sample</strong>
+SD of the weighted residual over all variables. With unit weights and <em>K</em> = 2
+this is SNV with the sample SD. Each row is first divided by its largest
+absolute value to avoid overflow. New spectra never change the weights.</li>
+<li><code>ZeroScale=&quot;error&quot;</code> (default) rejects rows with zero or unresolved spread;
+<code>&quot;zero&quot;</code> maps them to zeros. Calibration errors (<code>patworks:scatter:...</code>):
+<code>VSNTooFewSamples</code>, <code>VSNTooFewVariables</code>, <code>VSNNoConsensus</code>,
+<code>VSNBaselineSupport</code>, <code>VSNMemoryLimit</code>.</li>
+<li>The polynomial uses variable position, not the physical axis: resample an
+irregular axis first if a polynomial in wavelength is intended.</li>
+<li>One <code>mrg32k3a</code> stream seeded by <code>Seed</code> drives the draws (substream 1
+for pairs, substream <em>c</em>+1 for pair <em>c</em>); the global random stream is never
+touched. Serial and parallel fits with the same seed give identical weights.
+<code>NJobs=&quot;auto&quot;</code> uses Parallel Computing Toolbox only for large fits;
+<code>NJobs=1</code> is serial. <code>BatchSize</code> (64) minimal fits are evaluated together;
+<code>MaxMemoryMB</code> (128) bounds the planned workspace.</li>
+<li>Fitted state: <code>Weights</code>, <code>InlierProbability</code>, <code>PairIndices</code>,
+<code>NumParametersFitted</code>, <code>ToleranceFitted</code>, <code>Result</code> (settings, counts, valid
+and rejected trials, per-pair consensus sizes, the candidate grid in
+<code>Result.grid_search</code>) and <code>Execution</code>.</li>
+</ul>
+<h3 id="hampel-filter">Hampel filter</h3>
+<p>Each channel's window (length <code>Window</code>, in channels, including the channel
+itself; shortened at the ends) gives a median and a MAD of the original
+intensities. The robust scale is 1.4826022185 × MAD. A channel is replaced by
+the local median when its absolute deviation is strictly greater than both
+<code>Threshold</code> × scale and <code>MinDeviation</code>; with a zero MAD, <code>MinDeviation</code> is the
+cutoff. Rows are processed independently.</p>
+<h3 id="piecewise-registration">Piecewise registration</h3>
+<p>Fit learns the calibration mean as the reference (or takes <code>Reference</code> on the
+same axis); each new spectrum is matched to these fixed positions on its own.
+<code>Polarity=&quot;min&quot;</code> looks for troughs; polarity and <code>MinProminence</code> (in
+intensity units, evaluated within the window, so the window must include the
+peak flanks) can be set per anchor. Peaks are refined by a three-point
+quadratic on the physical grid and must lie within <code>MaxShift</code> of the
+reference. A missing peak, a candidate outside the bound, a plateau or several
+eligible peaks gives a recorded status, and <code>register</code> returns NaN for that
+row while keeping the candidate positions. Between anchors the displacement is
+interpolated linearly; outside them the nearest displacement is held. Rows are
+sampled at <code>OutputAxis + displacement</code>; fit crops <code>MaxShift</code> from each edge so
+all rows share one output grid. The axis direction and metadata are kept
+(<code>transformMetadata</code>). Intensities are interpolated linearly; a wrong anchor
+identity can distort local shape or area.</p>
+<h3 id="band-features">Band features</h3>
+<p>Each band includes its physical endpoints (intensities interpolated from the
+neighbouring channels) and needs at least one measured interior point. A
+straight line between the endpoints is subtracted first by default. Area is
+the <strong>signed trapezoidal integral</strong> in increasing axis order; height is the
+maximum remaining intensity; position is the coordinate of that maximum (the
+midpoint of a flat top). A flat band or separated equal maxima give NaN
+position and <code>PeakDefined=false</code>; ties are judged within eight floating-point
+spacings of the band's intensity scale. <code>AtEdge</code> marks maxima touching a band
+edge. <code>transform</code> stops on an undefined requested position. Outputs follow
+band order, then measure order; units carry forward (absorbance on an nm axis
+gives AU·nm, AU and nm; unknown input units stay unspecified).</p>
+<h2 id="references">References</h2>
+<ul>
+<li>van den Berg RA, Hoefsloot HCJ, Westerhuis JA, Smilde AK, van der Werf MJ
+(2006). Centering, scaling, and transformations: improving the biological
+information content of metabolomics data. <em>BMC Genomics</em> 7:142.
+<a href="https://doi.org/10.1186/1471-2164-7-142">https://doi.org/10.1186/1471-2164-7-142</a></li>
+<li>Dieterle F, Ross A, Schlotterbeck G, Senn H (2006). Probabilistic quotient
+normalization as robust method to account for dilution of complex biological
+mixtures. <em>Anal. Chem.</em> 78:4281–4290. <a href="https://doi.org/10.1021/ac051632c">https://doi.org/10.1021/ac051632c</a></li>
+<li>Rabatel G, Marini F, Walczak B, Roger JM (2020). VSN: Variable sorting for
+normalization. <em>J. Chemometrics</em> 34(2):e3164. <a href="https://doi.org/10.1002/cem.3164">https://doi.org/10.1002/cem.3164</a></li>
+<li>Eilers PHC, Marx BD (1996). Flexible smoothing with B-splines and
+penalties. <em>Stat. Sci.</em> 11:89–121.</li>
+<li>Eilers PHC (2003). A perfect smoother. <em>Anal. Chem.</em> 75:3631–3636.</li>
+<li>Eilers PHC, Boelens HFM (2005). Baseline correction with asymmetric least
+squares smoothing. Leiden University Medical Centre report.</li>
+<li>Cleveland WS (1979). Robust locally weighted regression and smoothing
+scatterplots. <em>J. Am. Stat. Assoc.</em> 74:829–836.</li>
+<li>Donoho DL, Johnstone IM (1994). Ideal spatial adaptation by wavelet
+shrinkage. <em>Biometrika</em> 81:425–455; (1995) Adapting to unknown smoothness
+via wavelet shrinkage. <em>J. Am. Stat. Assoc.</em> 90:1200–1224.</li>
+<li>Ryan CG, Clayton E, Griffin WL, Sie SH, Cousens DR (1988). SNIP, a
+statistics-sensitive background treatment for the quantitative analysis of
+PIXE spectra in geoscience applications. <em>Nucl. Instrum. Methods B</em>
+34:396–402.</li>
+<li>Morháč M, Kliman J, Matoušek V, Veselský M, Turzo I (1997). Background
+elimination methods for multidimensional coincidence γ-ray spectra.
+<em>Nucl. Instrum. Methods A</em> 401:113–132.</li>
+<li>Kneen MA, Annegarn HJ (1996). Algorithm for fitting XRF, SEM and PIXE
+X-ray spectra backgrounds. <em>Nucl. Instrum. Methods B</em> 109:209–213.</li>
+<li>Zhao J, Lui H, McLean DI, Zeng H (2007). Automated autofluorescence
+background subtraction algorithm for biomedical Raman spectroscopy.
+<em>Appl. Spectrosc.</em> 61:1225–1232.</li>
+<li>Ning X, Selesnick IW, Duval L (2014). Chromatogram baseline estimation and
+denoising using sparsity (BEADS). <em>Chemom. Intell. Lab. Syst.</em> 139:156–167.</li>
+<li>Martens H, Nielsen JP, Engelsen SB (2003). Light scattering and light
+absorbance separated by extended multiplicative signal correction.
+<em>Anal. Chem.</em> 75:394–404.</li>
+<li>Kohler A, Böcker U, Warringer J, et al. (2009). Reducing inter-replicate
+variation in Fourier transform infrared spectroscopy by extended
+multiplicative signal correction. <em>Appl. Spectrosc.</em> 63:296–305.</li>
+<li>Pedersen DK, Martens H, Nielsen JP, Engelsen SB (2002). Near-infrared
+absorption and scattering separated by extended inverted signal correction
+(EISC). <em>Appl. Spectrosc.</em> 56:1206–1214.</li>
+<li>Chen ZP, Morris J, Martin E (2006). Extracting chemical information from
+spectral data with multiplicative light scattering effects by optical path
+length estimation and correction. <em>Anal. Chem.</em> 78(22):7674.</li>
+<li>Chen ZP, Morris J, Martin E (2005). Correction of temperature-induced
+spectral variations by loading space standardization. <em>Anal. Chem.</em>
+77(5):1376–1384. (LSS.)</li>
+<li>Chen T, Martin E (2007). The impact of temperature variations on
+spectroscopic calibration modelling: a comparative study. <em>J. Chemom.</em>
+21:198–207. (Restates the LSS equations; compares LSS, CPDS and global
+models.)</li>
+<li>Wülfert F, Kok WT, de Noord OE, Smilde AK (2000a). Linear techniques to
+correct for temperature-induced spectral variation in multivariate
+calibration. <em>Chemom. Intell. Lab. Syst.</em> 51:189–200. (Implicit and
+explicit temperature models; not LSS.)</li>
+<li>Wülfert F, Kok WT, de Noord OE, Smilde AK (2000b). Correction of
+temperature-induced spectral variation by continuous piecewise direct
+standardization. <em>Anal. Chem.</em> 72:1639–1644. (CPDS.)</li>
+<li>Chong MWS, McGlone T, Chai CY, et al. (2022). Temperature correction of
+spectra to improve solute concentration monitoring by in situ ultraviolet
+and mid-infrared spectrometries toward isothermal local model performance.
+<em>Org. Process Res. Dev.</em> 26:3096–3105.</li>
+<li>Eigenvector Research. Poisson scaling (<code>poissonscale</code>) documentation.
+<a href="https://www.software.eigenvector.com/docarchive/v79/poissonscale.html">https://www.software.eigenvector.com/docarchive/v79/poissonscale.html</a></li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="GETTING_STARTED.html">Getting started</a>, <a href="DATA.html">Data</a>,
+<a href="MODEL_SELECTION.html">Model selection</a>, <a href="VALIDATION.html">Validation</a>,
+<a href="CALIBRATION_TRANSFER.html">Calibration transfer</a> (GLSW, EPO, DS/PDS between
+instruments).</li>
+<li>Learn lessons <code>beerPreprocessing</code>, <code>beerPipelineScreening</code>,
+<code>cornGLSWFiltering</code> (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/README.md">examples/learn</a>).</li>
+<li>Demos (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/README.md">examples</a>): <code>demoSNV</code>, <code>demoMSC</code>, <code>demoEMSC</code>,
+<code>demoRNV</code>, <code>demoVSN</code>, <code>demoSavGolSmoothing</code>, <code>demoSavGolDerivative</code>,
+<code>demoWhittaker</code>, <code>demoAsLs</code>, <code>demoArPls</code>, <code>demoAirPls</code>,
+<code>demoGeometricBaselines</code>, <code>demoScaling</code>, <code>demoOtherFilters</code>,
+<code>demoOrthogonalCorrection</code>, <code>demoLocalSpectralPreprocessing</code> (spikes,
+registration, band features), <code>demoPreprocessingWorkflow</code>.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/PREPROCESSING.md">docs/PREPROCESSING.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

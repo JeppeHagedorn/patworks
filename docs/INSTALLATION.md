@@ -75,6 +75,14 @@ The first resolved demo should be under the checkout. Staged defaults are includ
 The build runs its analysis, discovery, test and coverage gates before
 packaging. Tests and developer tools are checkout-only resources.
 
+## Read the guides in MATLAB
+
+The guides in `docs/` are also MATLAB documentation pages. With PATworks on
+the path (installed, or a checkout after `patworks.setup`), open the
+documentation browser with `doc` and choose **Supplemental Software >
+PATworks**. MATLAB Online does not display custom documentation; read the
+guides on GitHub there.
+
 ## Dependencies and data
 
 Serial native models, preprocessing and spectral readers use base MATLAB.

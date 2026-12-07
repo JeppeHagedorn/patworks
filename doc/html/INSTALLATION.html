@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Installing PATworks | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="installing-patworks">Installing PATworks</h1>
+<p>PATworks 0.20.0 needs MATLAB R2026b and nothing else: every serial algorithm
+runs in base MATLAB, and Parallel Computing Toolbox and Statistics and Machine
+Learning Toolbox are optional. You can install the packaged toolbox (an
+<code>.mltbx</code> archive) or work from a source checkout. The rule that matters most:
+put only the toolbox root on the path (the installer and <code>patworks.setup</code> do
+this); never add <code>+patworks</code> folders or use <code>addpath(genpath(...))</code>.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Route</th><th>Use it when</th><th>Do</th></tr></thead>
+<tbody>
+<tr><td>Packaged toolbox</td><td>You want to use PATworks</td><td>Open the <code>.mltbx</code> file in MATLAB and select <strong>Install</strong></td></tr>
+<tr><td>Source checkout</td><td>You want the latest source, the tests or to contribute</td><td><code>cd</code> to the checkout root, then <code>patworks.setup</code></td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<p>From a source checkout (after installing the archive, skip the first line):</p>
+<pre><code class="language-matlab">patworks.setup                                  % adds the repository root only
+d = patworks.datasets.load(&quot;beer&quot;);
+model = fit(patworks.regression.PLS(NumComponents=4, Scale=false), d.role(&quot;calibration&quot;));
+patworks.plot.predicted(model, d.role(&quot;calibration&quot;), d.role(&quot;test&quot;));
+which patworks.Pipeline -all                    % which copy is active</code></pre>
+<p>The plot shows predicted against reference extract for the calibration and
+test beers; if it appears, the toolbox and its bundled data are on the path.
+<code>which ... -all</code> should list exactly one copy.</p>
+<h2 id="install-a-completed-archive">Install a completed archive</h2>
+<ol>
+<li>Open the <code>.mltbx</code> file with MATLAB and select <strong>Install</strong>.</li>
+<li>The add-on identifier remains <code>c34a7296-2a27-41f3-8e54-fa8f047b7224</code>,
+supporting MATLAB's normal add-on upgrade path.</li>
+<li>Run <code>patworks.GettingStarted</code> or <code>demoWavelengthSelection</code>. The latter
+displays the PLS component selection plot and returns the external RMSEP.</li>
+</ol>
+<p>MATLAB registers the add-on paths and restores them at startup. The installer
+maps the toolbox root, <code>examples</code> and <code>examples/learn</code>. <code>docs</code>, <code>skills</code> and
+<code>third_party</code> are included without their own path entries. Do not add
+<code>+package</code> folders directly to the path.</p>
+<p>When switching from a checkout, remove its old path entry and work from a
+different Current Folder; MATLAB prioritizes the Current Folder over add-ons.
+Check the active copy with <code>which patworks.Pipeline -all</code> and
+<code>which beerPLSCalibration -all</code>. Reopen existing live documents after an upgrade.</p>
+<h2 id="use-a-source-checkout">Use a source checkout</h2>
+<p>Add only the checkout root, then call <code>patworks.setup</code>. Add <code>examples</code> and
+<code>examples/learn</code> when opening demonstrations or Learn sheets. Each Learn
+sheet is one plain-text Live Script (<code>examples/learn/&lt;name&gt;.m</code>): it opens in
+the Live Editor with formatted text and inline figures, and runs like any
+script.</p>
+<pre><code class="language-matlab">patworks.setup
+patworks.GettingStarted</code></pre>
+<p>With an older add-on installed, put both the checkout and its <code>examples</code>
+folder first on the path to run the checkout's demos. From the checkout root:</p>
+<pre><code class="language-matlab">patworksRoot = pwd;
+addpath(patworksRoot,fullfile(patworksRoot,&#x27;examples&#x27;),&#x27;-begin&#x27;)
+which demoInfluenceExplorer -all</code></pre>
+<p>The first resolved demo should be under the checkout. Staged defaults are included in the 0.16.1 installer.</p>
+<p>The build runs its analysis, discovery, test and coverage gates before
+packaging. Tests and developer tools are checkout-only resources.</p>
+<h2 id="read-the-guides-in-matlab">Read the guides in MATLAB</h2>
+<p>The guides in <code>docs/</code> are also MATLAB documentation pages. With PATworks on
+the path (installed, or a checkout after <code>patworks.setup</code>), open the
+documentation browser with <code>doc</code> and choose <strong>Supplemental Software &gt;
+PATworks</strong>. MATLAB Online does not display custom documentation; read the
+guides on GitHub there.</p>
+<h2 id="dependencies-and-data">Dependencies and data</h2>
+<p>Serial native models, preprocessing and spectral readers use base MATLAB.
+No PLS_Toolbox or DataSet installation is used by the new
+distribution.</p>
+<p>Parallel Computing Toolbox enables supported parallel work. <code>NJobs=1</code> or
+<code>[]</code> selects serial execution; automatic mode falls back when resources are
+unavailable. Explicit parallel requests require PCT when independent tasks
+exist. Statistics and Machine Learning Toolbox enables selected MATLAB
+SVM/tree, experimental-design and explanation interfaces. Ordinary use needs
+neither Python nor network access.</p>
+<p>The beer, tablets, corn, barley, straw, glucose, iris and Dorrit studies are
+bundled; load them with <code>patworks.datasets.load</code> (as <code>SpectralData</code>) or
+<code>patworks.datasets.loadStudy</code> (the original struct; the only route for the
+three-way Dorrit tensor). The coffee and
+fermentation CSV loaders retain table/matrix outputs. Authors and source
+terms are in <a href="https://github.com/JeppeHagedorn/patworks/blob/main/third_party/PUBLIC_STUDIES_NOTICE.md">the study notice</a>.
+No vendor DataSet classes or external engine source are packaged.</p>
+<p>All Learn sheets run without external vendor installations; see
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/LEARN_PORT.md">Learn status</a>.</p>
+<h2 id="upgrading-from-019">Upgrading from 0.19</h2>
+<p>Release 0.19 renamed about 60 options and properties and kept the old names
+as deprecated aliases. Release 0.20 removes those aliases, as announced: an
+old option name is now rejected by MATLAB's argument check (unknown
+name-value argument) and an old property name no longer exists. Replace the
+names as listed; values and defaults are unchanged unless a row says
+otherwise. In 0.19 an old option name warned <code>patworks:deprecated:&lt;Old&gt;</code>,
+so code that ran without that warning uses no removed option. The old
+property names (the rows marked "property") never warned: search your code
+for them.</p>
+<p>An old option name that is the leading part of its new name is a special
+case: MATLAB R2026b accepted <code>Metadata</code> for <code>MetadataFields</code> in our tests,
+with the same effect, and <code>XVal</code>/<code>YVal</code> (now <code>XValidation</code>/<code>YValidation</code>)
+may behave the same way. Do not rely on it; write the full new name.</p>
+<table>
+<thead><tr><th>Old name (removed in 0.20)</th><th>New name</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td><code>RandomState</code></td><td><code>Seed</code></td><td>option and property of <code>PCA</code>, <code>RobustPCA</code>, <code>MCR</code>, <code>TSNE</code>, <code>UMAP</code>, <code>RobustPLS</code>, <code>VSN</code> and the augmenters (<code>AddNoise</code>, <code>BaselineShift</code>, <code>FractionalShift</code>, <code>GaussianBroadening</code>, <code>IndexShift</code>, <code>ScatterShift</code>, <code>SpectrumScale</code>); option of <code>bootstrapPLS</code>, <code>bootstrapPCA</code></td></tr>
+<tr><td><code>TargetIndex</code></td><td><code>Response</code></td><td>option of <code>permutationImportance</code>, <code>permutationShapley</code>, <code>partialDependence</code>, <code>accumulatedLocalEffects</code>, <code>mathworksExplain</code> and every <code>PLSInspector</code> method; option and property of <code>PredictionGateway</code>, <code>QQPlot</code>, <code>PredictedVsActualPlot</code>, <code>ResidualDistributionPlot</code>, <code>OutlierTriagePlot</code>, <code>YResidualsPlot</code></td></tr>
+<tr><td><code>ResponseIndex</code></td><td><code>Response</code></td><td><code>plotResidualControlChart</code></td></tr>
+<tr><td><code>YColumns</code></td><td><code>Response</code></td><td><code>limitOfDetection</code></td></tr>
+<tr><td><code>XVal</code>, <code>YVal</code></td><td><code>XValidation</code>, <code>YValidation</code></td><td><code>PLSInspector</code>, <code>PCAInspector</code>, <code>PreprocessingInspector</code></td></tr>
+<tr><td><code>XValScores</code>, <code>YValScores</code>, <code>ValColorBy</code>, <code>ValAnnotations</code>, <code>ValSampleIDs</code>, <code>ValOriginalRows</code></td><td><code>XValidationScores</code>, <code>YValidationScores</code>, <code>ValidationColorBy</code>, <code>ValidationAnnotations</code>, <code>ValidationSampleIDs</code>, <code>ValidationOriginalRows</code></td><td><code>InnerRelationsPlot</code></td></tr>
+<tr><td><code>TestSpectra</code>, <code>TestResponses</code></td><td><code>XTest</code>, <code>YTest</code></td><td><code>limitOfDetection</code></td></tr>
+<tr><td><code>ValidationResult</code></td><td><code>CrossValidation</code></td><td><code>validation.writeModelReport</code></td></tr>
+<tr><td><code>CVResult</code></td><td><code>CrossValidation</code></td><td><code>summarizeWorkflow</code></td></tr>
+<tr><td><code>Groups</code> (variable groups)</td><td><code>VariableGroups</code></td><td>option of <code>permutationImportance</code>, <code>permutationShapley</code>, <code>partialDependence</code>, <code>accumulatedLocalEffects</code>, <code>mathworksExplain</code>; option and property of <code>BlockScaler</code>. <code>Groups</code> for sample groups (cross-validation, resampling) is unchanged</td></tr>
+<tr><td><code>GroupNames</code></td><td><code>VariableGroupNames</code></td><td><code>permutationImportance</code>, <code>permutationShapley</code></td></tr>
+<tr><td><code>Standardize</code></td><td><code>Scale</code> (default still <code>true</code>)</td><td>option and property of <code>SVMDA</code></td></tr>
+<tr><td><code>Ridge</code></td><td><code>Regularization</code></td><td>option and property of <code>SBC</code>, <code>ConsistencyRegressor</code>, <code>StreamingRX</code></td></tr>
+<tr><td><code>Components</code></td><td><code>NumComponents</code></td><td>option and property of <code>SPORT</code></td></tr>
+<tr><td><code>Cutoff</code></td><td><code>Confidence</code></td><td>option and property of <code>RobustPCA</code>, <code>RobustPLS</code></td></tr>
+<tr><td><code>Iterations</code></td><td><code>MaxIterations</code></td><td>option and property of <code>RecursivePLSSelector</code></td></tr>
+<tr><td><code>Metadata</code> (constructor)</td><td><code>MetadataFields</code></td><td>option and property of <code>MetadataFunctionTransformer</code>; the <code>Metadata=struct()</code> of <code>fit</code> and <code>transform</code> is unchanged</td></tr>
+<tr><td><code>Copy</code></td><td>none (it had no effect)</td><td>option and property of <code>PLS</code>, <code>PLSDA</code>: delete it from the call</td></tr>
+<tr><td><code>Penalty</code></td><td><code>Asymmetry</code></td><td>option and property of <code>AsLS</code></td></tr>
+<tr><td><code>Ratio</code></td><td><code>Tolerance</code></td><td>option and property of <code>ArPLS</code></td></tr>
+<tr><td><code>SolverType</code></td><td><code>Solver</code></td><td>option and property of <code>AsLS</code>, <code>ArPLS</code>, <code>AirPLS</code>, <code>WhittakerFilter</code></td></tr>
+<tr><td><code>MaxIterAfterWarmstart</code></td><td><code>MaxIterationsAfterWarmStart</code></td><td>option and property of <code>AsLS</code>, <code>ArPLS</code>, <code>AirPLS</code></td></tr>
+<tr><td><code>ReferenceSpectrum=</code></td><td><code>Reference=</code></td><td>option of <code>PQN</code>; the stored <code>ReferenceSpectrum</code> property keeps its name</td></tr>
+<tr><td><code>Tolerance</code></td><td><code>ResidualTolerance</code></td><td>option and property of <code>VSN</code></td></tr>
+<tr><td><code>NumIterations</code>, <code>TrainFraction</code></td><td><code>NumResamples</code>, <code>SampleFraction</code></td><td><code>mccvOutlierMap</code></td></tr>
+<tr><td><code>Repeats</code></td><td><code>NumRepeats</code></td><td><code>makeSplits</code></td></tr>
+<tr><td><code>NumTries</code></td><td><code>NumStarts</code></td><td><code>doe.design</code></td></tr>
+<tr><td><code>Alpha</code></td><td><code>Confidence</code> (= 1 − <code>Alpha</code>)</td><td><code>ResponseSurfaceModel.predict</code>: <code>predict(runs, Alpha=0.1)</code> becomes <code>predict(runs, Confidence=0.9)</code></td></tr>
+<tr><td><code>Metric</code></td><td><code>Scoring</code></td><td><code>permutationImportance</code></td></tr>
+<tr><td><code>Bandwidth</code></td><td><code>KernelScale</code></td><td><code>kernelTwoSampleTest</code></td></tr>
+<tr><td><code>Axes</code></td><td><code>Parent</code></td><td><code>plotMCCVOutliers</code>, <code>plotDesignSpace</code>, <code>explain.plotImportance</code></td></tr>
+<tr><td><code>Figure</code></td><td><code>Parent</code></td><td><code>plotBootstrapCI</code></td></tr>
+<tr><td><code>NumTargets</code> (property)</td><td><code>NumResponses</code></td><td><code>PLS</code>, <code>PLSDA</code>, <code>PCR</code>, <code>MLR</code>, <code>HuberPLS</code>, <code>RobustPLS</code>, <code>NPLS</code>, <code>MLPCA</code>, <code>SPORT</code>, <code>MultiBlockRegressor</code>, <code>BiasCorrectedRegressor</code>, <code>SplitConformalRegressor</code>, <code>PredictionEnsemble</code>, <code>MatlabEstimator</code>, <code>RotatedPredictor</code></td></tr>
+<tr><td><code>Iterations</code> (property)</td><td><code>NumIterations</code></td><td><code>SparsePCA</code>, <code>TSNE</code>, <code>OSC</code>, <code>HuberPLS</code></td></tr>
+<tr><td><code>StopReason</code> (property)</td><td><code>TerminationReason</code></td><td><code>HuberPLS</code></td></tr>
+<tr><td><code>ConvergenceStatus</code> (property)</td><td><code>TerminationReason</code></td><td><code>MCR</code>, <code>SparsePCA</code>, <code>TSNE</code>, <code>UMAP</code></td></tr>
+<tr><td><code>ComponentsFitted</code> (property)</td><td><code>NumComponentsFitted</code></td><td><code>SIMCA</code>, <code>SPORT</code></td></tr>
+<tr><td><code>QThreshold</code>, <code>T2Threshold</code> (properties)</td><td><code>QLimit</code>, <code>T2Limit</code></td><td><code>BatchMonitor</code></td></tr>
+</tbody>
+</table>
+<p>Not affected:</p>
+<ul>
+<li>Fields of result structs. Results that gained a new field name in 0.19
+still carry the old field next to it (for example <code>Bandwidth</code> and
+<code>KernelScale</code> from <code>kernelTwoSampleTest</code>, <code>NumIterations</code> and
+<code>NumResamples</code> from <code>mccvOutlierMap</code>, <code>Alpha</code> and <code>Confidence</code> in the
+details of <code>ResponseSurfaceModel.predict</code>).</li>
+<li>The names deprecated in 0.20 (<code>XAxis</code> → <code>Axis</code>, <code>XAxisUnits</code> →
+<code>AxisUnits</code>, <code>XAxisLabel</code> → <code>AxisLabel</code>, <code>Wavelengths</code> → <code>Axis</code>,
+<code>QConfidence</code> → <code>Confidence</code>, <code>UMAP</code> <code>MaxEpochs</code> → <code>MaxIterations</code>,
+<code>ShowMetricsBox</code>/<code>AddStats</code>/<code>ShowStatistics</code> → <code>ShowMetrics</code>): they still
+work and warn <code>patworks:deprecated:&lt;Old&gt;</code> once per session.</li>
+<li>Error identifiers: see <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md"><code>design/ERROR_IDS.md</code></a> for
+the 0.18 → 0.19 table.</li>
+</ul>
+<h2 id="earlier-versions">Earlier versions</h2>
+<p>The sealed 0.11.0 and earlier installers retain their original code and
+scope. The 0.7.0 installer uses <code>chemotools.*</code>; the PATworks namespace began
+with 0.8.0. Saved objects with earlier class identities require an explicit
+migration or refitting; an add-on upgrade does not rename serialized classes.
+See <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/RELEASE.md">release status</a>.</p>
+<p>Earlier installers are kept unchanged under <code>release/&lt;version&gt;/</code>, each with
+its <code>VALIDATION.json</code>: the 0.16.1 Windows preview (staged demos and
+hyperspectral preview), the <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/RELEASE.md#0130-windows-preview">0.13.0 release</a>
+(component selection plot, more wavelength selectors, scoring with a
+calibrated detector) and the 0.12.0 installer <code>PATworks_MATLAB_0.12.0.mltbx</code>,
+named <strong>PATworks (Preview)</strong> (interactive Q/T² diagnostics, Cook's distance
+and linked selections). Building an archive does not install or publish it.</p>
+<p>Manage or uninstall a completed toolbox through <strong>Home &gt; Add-Ons &gt; Manage
+Add-Ons</strong>. No permanent path or personal agent configuration is changed by
+the source checkout itself.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/INSTALLATION.md">docs/INSTALLATION.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

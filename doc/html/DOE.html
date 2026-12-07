@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Planning experiments and analysing designed spectra | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="planning-experiments-and-analysing-designed-spectra">Planning experiments and analysing designed spectra</h1>
+<p><code>patworks.doe</code> plans controlled experiments (factorial, Latin hypercube,
+mixture, central composite, Box–Behnken and D-optimal designs), writes the run
+sheet, fits response surfaces with intervals, ranks candidate settings and
+joins the measured spectra to the plan. <code>patworks.doe.asca</code> shows which
+wavelengths respond to each factor of a balanced spectral experiment. The rule
+that matters most: declare the factors, their physical bounds and the total
+run budget before generating the plan, and analyse the runs that were actually
+made, in the order they were made.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Task</th><th>Use it when</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Screen or map continuous and categorical factors</td><td>A few factors, all combinations affordable</td><td><code>doe.design(factors, Family=&quot;full-factorial&quot;)</code></td></tr>
+<tr><td>Fill a continuous space evenly</td><td>Many continuous factors, fixed budget</td><td><code>doe.design(factors, Family=&quot;latin-hypercube&quot;, NumRuns=N)</code></td></tr>
+<tr><td>Vary a formulation that sums to one</td><td>Mixture components (with process factors)</td><td><code>doe.design(factors, Family=&quot;mixture&quot;)</code></td></tr>
+<tr><td>Fewer runs, known confounding; curvature</td><td>Statistics Toolbox installed</td><td><code>Family=&quot;fractional-factorial&quot;</code>, <code>&quot;central-composite&quot;</code>, <code>&quot;box-behnken&quot;</code></td></tr>
+<tr><td>Best runs for a stated model and candidate set</td><td>Constrained or irregular regions (Statistics Toolbox)</td><td><code>Family=&quot;d-optimal&quot;, NumRuns=N</code></td></tr>
+<tr><td>Fit and predict a response surface</td><td>After the runs</td><td><code>doe.fitResponseSurface(schema, runs, y, Model=&quot;linear&quot;)</code></td></tr>
+<tr><td>Which wavelengths respond to a factor?</td><td>Balanced factorial spectral study</td><td><code>doe.asca(X, design)</code></td></tr>
+<tr><td>Choose rows from existing samples (not new experiments)</td><td>Coverage of a sample pool</td><td><code>modelSelection.selectSamples</code> (Kennard–Stone, DUPLEX)</td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<pre><code class="language-matlab">factors = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;], ...
+    Bounds=[20 80; 4 8], Units=[&quot;degC&quot;,&quot;&quot;]);
+plan = patworks.doe.design(factors, Family=&quot;full-factorial&quot;, ...
+    Replicates=2, Randomize=true, Seed=42);
+sheet = patworks.doe.planRunSheet(plan)</code></pre>
+<p><code>sheet</code> lists every run in execution order with its run ID and physical
+settings. Run the experiments in that order, record the responses against
+the run IDs, then fit the surface with `fitResponseSurface(plan.Schema,
+plan.PhysicalRuns, y)<code>, with</code>y<code>in the row order of</code>plan.PhysicalRuns`
+(<code>sheet.StandardOrder</code> maps execution order to that order). The <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/experimentalDesignPlanning.m">experimental design</a>
+lesson and <code>demoExperimentalDesign</code> go through the whole loop; <code>demoASCADesign</code>
+shows ASCA.</p>
+<h2 id="which-wavelengths-respond-to-a-process-factor">Which wavelengths respond to a process factor?</h2>
+<p>With a balanced one- or two-factor study, ASCA (ANOVA simultaneous component analysis) separates the spectral matrix into the grand mean, main effects, a two-factor interaction and residuals. Each term has its own effect matrix, scores, loadings, degrees of freedom and share of total sum of squares. For a replicated material-by-temperature study, run <code>demoASCADesign</code> to see the wavelengths affected by each factor.</p>
+<pre><code class="language-matlab">design = table(material,temperature,VariableNames=[&quot;Material&quot;,&quot;Temperature&quot;]);
+r = patworks.doe.asca(X,design,NumComponents=2);
+r.Summary
+effectAtEachWavelength = r.Effects(1).Matrix;
+reconstructed = r.GrandMean + sum(cat(3,r.Effects.Matrix),3).*r.Scale;</code></pre>
+<p>Each observed row must belong to one complete factorial cell, with equal replication in every cell. Numeric factor entries denote discrete levels. <code>Scale=true</code> gives each nonconstant spectral variable unit sample variance before decomposition. The retained component count controls score/loading summaries only. The full effect matrices reconstruct the input at either scale. An unreplicated two-factor design has no residual degrees of freedom. Interpret effect fractions as descriptive variance allocation. The procedure supplies no randomization test or repeated-measures error model. <a href="https://doi.org/10.1093/bioinformatics/bti476">Smilde et al., ASCA</a></p>
+<h2 id="toolboxes">Toolboxes</h2>
+<p>D-optimality requires an explicit response model and a feasible candidate
+set. The native core uses base MATLAB: factor declarations, full factorials, Latin
+hypercubes, constrained simplex lattices, run-sheet identity, diagnostics,
+ordinary least squares and exports. Fractional factorials, face-centered CCD,
+Box-Behnken and D-optimal row exchange use the installed Statistics and Machine
+Learning Toolbox. Availability and its license are checked at use. These calls
+were checked against installed R2024b help: <code>fracfact</code>, <code>ccdesign</code> with
+<code>Type=&#x27;faced&#x27;,Fraction=0,Center=0</code>, <code>bbdesign</code> with <code>Center=0</code>, and <code>candexch</code>
+with explicit model-term <code>FixedRows</code> and local <code>Streams</code>. No later DOE Explorer,
+DOE-object randomization or Taguchi API is assumed. Native engines remain
+usable without Statistics.</p>
+<h2 id="declare-physical-factors">Declare physical factors</h2>
+<pre><code class="language-matlab">factors = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;], ...
+    Bounds=[20 80;4 8],Units=[&quot;degC&quot;,&quot;&quot;]);
+physical = table([20;50;80],[4;6;8], ...
+    VariableNames={&#x27;Temperature&#x27;,&#x27;pH&#x27;});
+coded = factors.encode(physical); % [-1 -1;0 0;1 1]
+restored = factors.decode(coded);</code></pre>
+<p><code>Types</code> accepts <code>&quot;continuous&quot;</code>, <code>&quot;categorical&quot;</code> or <code>&quot;mixture&quot;</code>. Numeric
+<code>Levels</code> are candidate settings inside hard physical bounds; intermediate
+values are still valid for a continuous factor. Categorical <code>Levels</code> must be
+unique text labels. Their codes are label indices, never ordinal regressors.
+Native polynomial models use treatment indicators with the first label as the
+reference. Unit labels are preserved; no conversion is attempted.</p>
+<pre><code class="language-matlab">factors = patworks.doe.FactorSchema([&quot;Dose&quot;,&quot;Catalyst&quot;], ...
+    Types=[&quot;continuous&quot;,&quot;categorical&quot;],Bounds=[1 3;NaN NaN], ...
+    Levels={[1 2 3],[&quot;A&quot;,&quot;B&quot;,&quot;C&quot;]},Units=[&quot;g/L&quot;,&quot;&quot;]);</code></pre>
+<p>Mixture factors retain their physical fractions as codes. Each named
+<code>MixtureGroups</code> group must sum to one. The default places all mixture factors
+in one group; non-mixture factors use an empty group name. Bounds are checked
+before planning and at every model prediction. Missing factors, unknown labels,
+out-of-bounds values and invalid mixture sums fail; the code neither clips nor
+renormalizes incoming measurements.
+Continuous bound comparisons allow only roundoff at the declared bounds and
+span, without an absolute tolerance floor that changes meaning with units.</p>
+<h2 id="choose-a-design-family-and-explicit-budget">Choose a design family and explicit budget</h2>
+<pre><code class="language-matlab">plan = patworks.doe.design(factors,Family=&quot;full-factorial&quot;, ...
+    Replicates=2,Randomize=true,Seed=42);
+sheet = patworks.doe.planRunSheet(plan);</code></pre>
+<p><code>PhysicalRuns</code> and <code>CodedRuns</code> remain in standard generation order. <code>RunIDs</code>
+identify those rows; <code>RunOrder</code> is a permutation of their row indices for
+execution. Changing only the randomization seed of a fixed factorial changes
+execution order without relabeling the factor settings. IDs are unique within
+a plan; retain the plan/campaign identity when combining multiple campaigns.</p>
+<table>
+<thead><tr><th>Family</th><th>Settings and boundaries</th></tr></thead>
+<tbody>
+<tr><td><code>full-factorial</code></td><td>Cross numeric <code>Levels</code> or endpoints and all category labels. Mixture factors require another family.</td></tr>
+<tr><td><code>latin-hypercube</code></td><td>Native stratified draws with one value in every marginal stratum. Requires continuous factors and total <code>NumRuns</code>.</td></tr>
+<tr><td><code>mixture</code></td><td>Native simplex lattice per mixture group, crossed with declared process/category levels. <code>MixtureDegree</code> controls lattice resolution; bounds and candidate constraints filter the grid. It is not an arbitrary nonlinear constrained-space sampler.</td></tr>
+<tr><td><code>fractional-factorial</code></td><td>Installed <code>fracfact</code>; continuous factors and explicit <code>Generators</code>, for example <code>&quot;a b ab&quot;</code>. Retains the engine's confounding table.</td></tr>
+<tr><td><code>central-composite</code></td><td>Installed full, face-centered <code>ccdesign</code>; continuous factors. Physical bounds remain hard limits; this does not claim a rotatable circumscribed design.</td></tr>
+<tr><td><code>box-behnken</code></td><td>Installed <code>bbdesign</code>; at least three continuous factors.</td></tr>
+<tr><td><code>d-optimal</code></td><td>Installed <code>candexch</code> on the declared model matrix and feasible physical candidate set. Requires total <code>NumRuns</code>; no global-optimum certification.</td></tr>
+</tbody>
+</table>
+<p><code>NumRuns</code> always counts total experiments, including <code>ForcedRuns</code>, generated
+replicates and <code>CenterPoints</code>. <code>Replicates=K</code> repeats generated runs K times;
+forced and explicit center rows are not repeated automatically. Fixed-size
+families reject a mismatched budget. Continuous centers use coded zero;
+mixture centers distribute the remainder above lower bounds in proportion to
+available capacity. A categorical factor has no unique center: specify the
+desired setting as a forced run.</p>
+<p><code>ConstraintFcn</code> receives a physical run table and must return one logical
+column. It filters generated candidates. Forced/center settings that violate
+it fail. Filtering corners can destroy factorial balance, orthogonality or
+estimability: inspect the recorded rejected count and model diagnostics. An
+LHS whose rows are filtered fails its requested budget rather than claiming
+that the smaller set retains Latin hypercube stratification. <code>MaxCandidates</code>
+caps both native Cartesian expansion and explicit candidate input; the default
+is 50,000. This is a work bound, not a measured performance claim.</p>
+<p>The generated LHS portion has one point per marginal stratum. Augmenting it
+with forced/center rows or repeating it deliberately does not preserve that
+property for the complete run plan; those operations retain their explicit
+run types and provenance.</p>
+<h2 id="combine-process-factors-and-a-constrained-solvent-mixture">Combine process factors and a constrained solvent mixture</h2>
+<p>The following generated example uses illustrative ranges and a deliberately
+linear model. Establish physical feasibility, interactions, center/replicate
+requirements and the scientific response model before planning real runs.</p>
+<pre><code class="language-matlab">factors = patworks.doe.FactorSchema( ...
+    [&quot;Temperature&quot;,&quot;pH&quot;,&quot;Water&quot;,&quot;Ethanol&quot;,&quot;Acetone&quot;], ...
+    Types=[&quot;continuous&quot;,&quot;continuous&quot;,&quot;mixture&quot;,&quot;mixture&quot;,&quot;mixture&quot;], ...
+    Bounds=[20 80;4 8;.2 .8;0 .8;0 .8], ...
+    Units=[&quot;degC&quot;,&quot;&quot;,&quot;fraction&quot;,&quot;fraction&quot;,&quot;fraction&quot;]);
+plan = patworks.doe.design(factors,Family=&quot;d-optimal&quot;,NumRuns=16, ...
+    MixtureDegree=5,Model=&quot;linear&quot;,NumStarts=20,Seed=744, ...
+    ConstraintFcn=@(r) ~(r.Temperature&gt;70 &amp; r.Acetone&gt;.5));
+sheet = patworks.doe.planRunSheet(plan);</code></pre>
+<p>Without explicit <code>Candidates</code>, D-optimal planning crosses three levels per
+continuous factor with category levels and mixture lattices. Provide a physical
+candidate table to control that discretization. The candidate grid is part of
+the design definition, not an approximation that disappears from interpretation.</p>
+<p><code>ForcedRuns</code> can include settings outside the candidate grid but inside physical
+constraints. They contribute to the information matrix during exchange;
+<code>candexch</code> counts <strong>additional</strong> rows, while the public API counts the total.
+<code>AvoidDuplicates=true</code> removes fixed settings from eligible new candidates and
+requires enough distinct settings. Set it to false only when replicated
+settings are intentional. Deliberate repeated runs have distinct RunIDs and
+retain <code>ReplicateGroup</code>/<code>ReplicateIndex</code> identifiers.
+Duplicate avoidance applies to the new base settings; an explicit
+<code>Replicates&gt;1</code> still repeats that base design by request.</p>
+<h2 id="terms-aliasing-and-prediction-variance">Terms, aliasing and prediction variance</h2>
+<pre><code class="language-matlab">[C,terms] = patworks.doe.modelMatrix(factors,plan.PhysicalRuns, ...
+    Model=&quot;quadratic&quot;);
+info = patworks.doe.diagnostics(plan, ...
+    PredictionRuns=plan.PhysicalRuns(1:3,:));</code></pre>
+<p><code>Model=&quot;linear&quot;</code>, <code>&quot;interactions&quot;</code> or <code>&quot;quadratic&quot;</code> refers to polynomials in
+the independent coded basis. Category indicators avoid redundant squares and
+within-category products. With an intercept, one mixture part per group is
+omitted; <code>DroppedMixtureFactors</code> names it. This is an identifiable reference
+parameterization, not a claim that the omitted solvent has no effect. Custom
+<code>Terms</code> are a nonnegative integer exponent matrix over <code>BasisNames</code>; inspect
+the basis before supplying them.</p>
+<p>Diagnostics concern <code>plan.Model</code> and <code>plan.Terms</code>, not another model matrix
+constructed later. They include rank, singular values, condition number,
+null-space <code>AliasDirections</code>, normalized term Gram matrix, residual degrees
+of freedom, leverage and log determinant. <code>PredictionVariance</code> is
+<code>c*(C&#x27;*C)^(-1)*c&#x27;</code> without residual variance. Rank-deficient designs return
+undefined prediction variance and expose their alias directions. D-optimal
+planning and OLS fitting reject rank-deficient selected models.</p>
+<p>Three solvent proportions supply two independent coordinates. Together with
+two process factors, a generic full quadratic has 15 coefficients; 16 runs
+leave one residual degree of freedom before any block terms. Model size,
+replication, lack of fit and the run budget must be considered jointly.</p>
+<h2 id="randomization-blocks-and-analysis-scope">Randomization, blocks and analysis scope</h2>
+<p>Supply <code>Blocks</code> in <strong>standard row order</strong> with one label per final run.
+Randomization preserves block order by first appearance and permutes runs
+within each block. <code>HardToChange=[&quot;Temperature&quot;]</code> additionally keeps every
+unique whole-plot setting contiguous inside its block, randomizing whole-plot
+order and runs inside each whole plot. Local <code>RandStream</code> objects preserve the
+caller's RNG. Existing caller figures and paths are untouched.</p>
+<p>This enforces execution restrictions; it does not optimize blocking, estimate
+whole-plot variance, or make ordinary independent-error OLS appropriate to a
+split-plot experiment. Include justified block effects or use a suitable
+mixed-effects analysis externally. Do not report ordinary OLS intervals as
+valid restricted-randomization inference without that analysis.</p>
+<h2 id="fit-and-predict-a-response-surface">Fit and predict a response surface</h2>
+<pre><code class="language-matlab">model = patworks.doe.fitResponseSurface(plan.Schema, ...
+    plan.PhysicalRuns,y,Model=&quot;linear&quot;);
+[prediction,lower,upper,details] = model.predict(newRuns, ...
+    Confidence=.95,Interval=&quot;prediction&quot;);</code></pre>
+<p>Native QR fits one or multiple response columns and retains coefficients,
+fitted values, residuals, residual variance and residual degrees of freedom.
+Student-t intervals use base MATLAB <code>betaincinv</code>, so Statistics is unnecessary.
+<code>Interval=&quot;mean&quot;</code> concerns the fitted mean; <code>&quot;prediction&quot;</code> includes the
+additional residual variance of an individual observation. Both assume an
+adequate mean model and independent homoscedastic Gaussian errors. Intervals
+are marginal per response, not joint or distribution-free coverage guarantees.
+Saturated fits can produce point predictions but return undefined intervals
+and <code>UncertaintyDefined=false</code>. Training residuals are not independent model
+validation. Assess future runs and lack of fit using an appropriate protocol.</p>
+<h2 id="bound-a-multiresponse-candidate-objective">Bound a multiresponse candidate objective</h2>
+<pre><code class="language-matlab">% Multiresponse MODEL was fitted earlier; bounds are in response units.
+ranked = patworks.doe.optimizeCandidates(model,candidateRuns, ...
+    Goals=[&quot;maximize&quot;,&quot;minimize&quot;],Bounds=[0 100;0 10], ...
+    Importance=[2 1],TopK=3,MaxCandidates=5000);</code></pre>
+<p>The native <code>desirability</code> function maps each predicted response to [0,1]
+using <code>maximize</code>, <code>minimize</code> or a triangular <code>target</code> goal. Target values must
+lie strictly between declared lower/upper bounds. Positive <code>Weights</code> shape
+individual response curves; positive <code>Importance</code> controls a weighted
+geometric aggregation. Any completely undesirable response gives zero overall
+utility. A numerical endpoint tolerance prevents response-roundoff from being
+amplified by fractional exponents near zero.</p>
+<p><code>optimizeCandidates</code> keeps the fitted model fixed, validates physical bounds,
+applies an optional table-to-logical <code>ConstraintFcn</code>, and ranks at most
+<code>MaxCandidates</code> supplied rows. Equal utilities retain original candidate row
+order. Returned original indices, predictions, component utilities and the
+complete objective make the ranking inspectable. This maximizes declared
+predicted utility over a finite candidate set; it supplies no continuous global
+optimum, measured improvement or confidence guarantee. Choose response units,
+bounds, targets and tradeoff weights scientifically and verify proposed runs
+with new experiments. This is distinct from choosing the next experiments to
+reduce model uncertainty.</p>
+<h2 id="export-and-associate-spectral-measurements">Export and associate spectral measurements</h2>
+<pre><code class="language-matlab">patworks.doe.exportPlan(plan,&quot;new_run_sheet.csv&quot;);
+patworks.doe.exportPlan(plan,&quot;new_plan.json&quot;);
+[alignedX,association] = patworks.doe.joinSpectra(plan,measuredRunIDs,X);</code></pre>
+<p>Exports reject existing files/folders and require an existing parent directory.
+CSV contains the physical execution run sheet; JSON additionally retains the
+factor declaration, model terms, coding, diagnostics and generation provenance.
+JSON is a portable record, not a serialized MATLAB response-surface estimator.
+Save MATLAB value objects in a MAT file when a fitted model is required.</p>
+<p><code>joinSpectra</code> aligns by unique RunID into standard plan order. Missing or extra
+IDs fail. Repeated measurement IDs also fail unless <code>Replicates=&quot;mean&quot;</code> is
+chosen explicitly; original measurement row mappings and counts are retained.
+This measurement-averaging policy is separate from planned replicated
+experiments, which always have distinct RunIDs. Do not use row position or
+factor settings as a substitute for run identity.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/DOE.md">docs/DOE.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

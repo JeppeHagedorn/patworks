@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choosing and checking a detection threshold | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="choosing-and-checking-a-detection-threshold">Choosing and checking a detection threshold</h1>
+<p>Use <code>patworks.metrics.detectionPerformance</code> with one binary truth value and one continuous score per observation. Larger scores must favor the positive material or class. The function chooses a threshold from the designated calibration cohort and applies it unchanged to every other cohort. For an independent evaluation, fit the model on separate training data and select the threshold using validation or out-of-fold scores. Keep acquisition batches and specimens intact when making those splits. The rule that matters most: choose the threshold on calibration or validation scores only, then report its sensitivity and false-positive rate on a separate cohort. The three ways to set the threshold are listed under <a href="#choose-and-reuse-an-operating-point">Choose and reuse an operating point</a>.</p>
+<h2 id="worked-example">Worked example</h2>
+<pre><code class="language-matlab">% Separate calibration and test measurements from the same scoring model.
+cohort = [repmat(&quot;calibration&quot;,numel(calScore),1); repmat(&quot;test&quot;,numel(testScore),1)];
+r = patworks.metrics.detectionPerformance([calPositive(:);testPositive(:)], ...
+    [calScore(:);testScore(:)],Cohort=cohort, ...
+    SpecimenIDs=[calSpecimen(:);testSpecimen(:)], ...
+    OriginalRows=[calRows(:);testRows(:)],MaxFalsePositiveRate=0.05);
+r.Threshold
+r.Summary
+
+view = patworks.plotting.DetectionPerformancePlot(r,[Xcal;Xtest],Axis=nm);
+view.show();
+% Inspect a source row even when two cohorts use the same row numbers.
+firstFP = find(r.Rows.Cohort==&quot;test&quot; &amp; r.Rows.Outcome==&quot;FP&quot;,1);
+if ~isempty(firstFP)
+    view.selectSamples(&quot;test&quot;,r.Rows.OriginalRow(firstFP));
+end</code></pre>
+<p>Click a point in the decisions panel to inspect its spectrum. Shift-click adds or removes a row. <code>view.exportSelected()</code> returns cohort, original row, truth, score and decision. The figure marks the selected operating point on each cohort's ROC and precision–recall curves. Use <code>Unit=&quot;specimen&quot;</code> on the plot to inspect specimen performance. The decision and spectrum panels retain row-level identities. Views sharing the same identities also work with <code>patworks.plotting.linkSelections</code>.</p>
+<h2 id="choose-and-reuse-an-operating-point">Choose and reuse an operating point</h2>
+<ul>
+<li><strong>Default.</strong> Maximize sensitivity minus false-positive rate on callable calibration observations (Youden's J). Equal optima select the highest threshold.</li>
+<li><strong>False-alarm constraint.</strong> <code>MaxFalsePositiveRate=F</code> maximizes calibration sensitivity among thresholds with callable false-positive rate at most F. At equal sensitivity it selects the highest threshold. The cap describes the calibration observations.</li>
+<li><strong>Fixed threshold.</strong> Pass <code>Threshold=r.Threshold</code> to evaluate new data without calibration labels. A score equal to the threshold counts as positive. A threshold of <code>Inf</code> declares no callable scores positive.</li>
+<li><strong>Specimen rule.</strong> With <code>SpecimenIDs</code>, specify <code>CalibrationUnit=&quot;specimen&quot;</code> to choose the rule at the specimen level. Within a specimen, any positive truth makes the specimen positive and the maximum callable score supplies its prediction score. All-abstained specimens receive a no-call. <code>r.Specimens.NoCallRows</code> identifies partial coverage. Identifiers must refer to distinct physical specimens across cohorts.</li>
+</ul>
+<h2 id="itd-and-pls-da-scores">ITD and PLS-DA scores</h2>
+<p>For a single material in ITD, keep the matching rows of scores, truth, spectra and source indices. Exclude pixels outside the region of interest. Carry genuine no-calls explicitly so that they remain in the denominators. Here <code>known</code> is an independently assigned binary truth vector, <code>specimen</code> identifies the physical specimens, and <code>det</code> is the image's ITD result.</p>
+<pre><code class="language-matlab">k = 1;
+included = det.PixelClass~=&quot;excluded&quot;;
+calibration = patworks.metrics.detectionPerformance(known(included),det.Scores(included,k), ...
+    NoCall=det.PixelClass(included)==&quot;no-call&quot;, ...
+    OriginalRows=find(included),SpecimenIDs=specimen(included));</code></pre>
+<p>The continuous curve evaluates rethresholding a target score. To audit the exact original ITD high-threshold decisions, pass <code>double(det.Classifications(included,k)==&quot;detected&quot;)</code> as the score with <code>Threshold=1</code> and the same no-call mask. This retains the detector's strict threshold, positive-contribution gate and residual override. Its binary scores have just one nontrivial operating point.</p>
+<p>For a fitted binary <code>PLSDA</code>, <code>decisionFunction(X)</code> returns positive scores in favor of <code>model.Classes(2)</code>. Use <code>truth==model.Classes(2)</code> or flip both the score direction and the binary truth to study the first class. A multiclass model returns one score column per entry in <code>model.Classes</code>. Select one column and supply one-vs-rest truth. Preprocessing must match the model used to generate each score.</p>
+<h2 id="nas-scores-on-low-level-blends">NAS scores on low-level blends</h2>
+<p>Fit the NAS direction and its blank-RMS scale with separate reference and placebo material. Complete the model calibration before generating scores for threshold selection and final evaluation. Here <code>cohort</code> contains <code>&quot;calibration&quot;</code> for threshold-selection preparations and <code>&quot;test&quot;</code> for independently prepared test material. Keep repeat scans of a preparation in the same cohort.</p>
+<pre><code class="language-matlab">scores = patworks.detection.applyNetAnalyteSignal(nasModel,X,Metadata=meta);
+operatingPoint = patworks.metrics.detectionPerformance(isPositive,scores.SignalToError, ...
+    Cohort=cohort,SpecimenIDs=preparationID,CalibrationUnit=&quot;specimen&quot;, ...
+    NoCall=~isfinite(scores.SignalToError),MaxFalsePositiveRate=0.05);</code></pre>
+<p>This specimen-level rule uses the largest callable scan score per preparation. Fix the scan count and sampling protocol when using that rule. The target calibration false-positive rate and the held-out performance are reported separately. <a href="MODELS.html#mixtures-cls-iot-mcr-and-net-analyte-signal">NAS score construction and blank roles</a></p>
+<h2 id="ties-no-calls-and-missing-classes">Ties, no-calls and missing classes</h2>
+<p><code>r.Curves(i).Points</code> starts at the unattainable upper threshold and adds complete groups of equal scores in descending order. ROC area uses trapezoids. Average precision sums each increase in recall multiplied by precision after that group. Precision is undefined when there are no positive predictions. ROC area needs callable observations of both classes. Average precision needs at least one callable positive. Fixed-threshold evaluation preserves cohorts with a missing class or no callable scores. Automatic selection requires both classes in calibration. <a href="https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_curve.html">ROC convention</a> · <a href="https://scikit-learn.org/stable/modules/generated/sklearn.metrics.average_precision_score.html">Average precision</a></p>
+<table>
+<thead><tr><th>Summary field</th><th>Denominator</th></tr></thead>
+<tbody>
+<tr><td><code>Coverage</code></td><td>All known observations or specimens in the cohort</td></tr>
+<tr><td><code>Sensitivity</code>, <code>Specificity</code></td><td>Callable positives and callable negatives, respectively</td></tr>
+<tr><td><code>Precision</code></td><td>Callable predicted positives</td></tr>
+<tr><td><code>DetectedPerPositive</code></td><td>All known positives, including positive no-calls</td></tr>
+<tr><td><code>FalseAlarmsPerBlank</code></td><td>All known negatives, including negative no-calls</td></tr>
+<tr><td><code>PositiveNoCalls</code>, <code>NegativeNoCalls</code></td><td>Counts by truth class</td></tr>
+</tbody>
+</table>
+<p>The curve denominators are callable observations. Keep coverage and no-call counts alongside areas and rates so that changing rejection behavior remains visible.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/DETECTION_PERFORMANCE.md">docs/DETECTION_PERFORMANCE.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

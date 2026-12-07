@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PATworks Visual &amp; Interactive Style (MATLAB R2026b) | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="patworks-visual--interactive-style-matlab-r2026b">PATworks Visual &amp; Interactive Style (MATLAB R2026b)</h1>
+<p>PATworks enforces a single publication-grade visual and interactive grammar across all plot classes (<code>patworks.plotting.*</code>), inspectors (<code>patworks.inspector.*</code>), standalone diagnostic functions, UI apps, demos, Learn Live Scripts, and HTML reports—locally on each figure without mutating <code>groot</code> session defaults.</p>
+<h2 id="color--marker-grammar">Color &amp; Marker Grammar</h2>
+<ul>
+<li><strong>Continuous values &amp; images (<code>viridis</code>):</strong> Continuous sample colorings (<code>ColorBy</code>), score/residual maps, and count/intensity images use the bundled 256-sample <strong>Viridis</strong> colormap with a labeled <code>Helvetica</code> colorbar.</li>
+<li><strong>Categorical values &amp; line series (<code>tab10</code> / Modern Tableau 10):</strong> Sorted categories and multi-line series take consecutive <strong>Modern Tableau 10</strong> colors (<code>#4E79A7</code> steel blue, <code>#F28E2B</code> amber orange, <code>#59A14F</code> sage green, <code>#E15759</code> coral red, <code>#B07AA1</code> plum purple, <code>#9C755F</code> warm brown, <code>#FF9DA7</code> soft pink, <code>#79706E</code> warm grey, <code>#EDC948</code> muted gold, <code>#76B7B2</code> slate teal; classic Vega-10 remains accessible as <code>&quot;vega10&quot;</code>). Beyond 10 categories, colors cycle while cycling distinct marker shapes (<code>Style.CycleMarkers</code>). Rainbow colormaps such as <code>turbo</code> or <code>jet</code> are never used.</li>
+<li><strong>Dataset roles:</strong> Calibration/training, test, and validation cohorts use the first three <code>tab10</code> colors (<code>#4E79A7</code>, <code>#F28E2B</code>, <code>#59A14F</code>) paired with distinct markers (<code>o</code>, <code>s</code>, <code>^</code>).</li>
+<li><strong>Thresholds, alarms &amp; excluded spectral bands:</strong> Statistical limits (<code>Q</code>, <code>T²</code>, <code>4/N</code> Cook screening, EWMA/CUSUM control limits, allowable method-error limits, explained-variance targets, <code>±MaxShift</code> registration bounds) and excluded wavelength intervals use <strong><code>tab10</code> coral red (<code>#E15759</code>)</strong>.</li>
+<li><strong>Neutral references:</strong> <code>1:1</code> parity lines, zero-residual baselines, score-origin crosshairs and the correlation-loading circles (solid at 100 %, dashed at 50 % explained; descriptive, not statistical limits) use neutral greys (<code>Style.ReferenceColor</code>, <code>Style.ZeroLineColor</code>).</li>
+<li><strong>Signed maps:</strong> signed matrices (loading heatmaps, <code>landscape(..., Diverging=true)</code>) use the perceptually uniform orange–white–blue <code>divergingMap</code> with symmetric colour limits <code>[-m m]</code>, never coral.</li>
+<li><strong>Biplot variables:</strong> loading arrows and their labels are <code>tab10</code> brown (<code>#9C755F</code>), so they never read as a cohort or a limit.</li>
+<li><strong>Explicit overrides:</strong> Caller-supplied <code>Color</code>, <code>Colormap</code>, and custom existing-axes <code>ColorOrder</code> settings are preserved (<code>PaletteConsistencyTest</code>).</li>
+</ul>
+<h2 id="typography-proportions--framing">Typography, Proportions &amp; Framing</h2>
+<ul>
+<li><strong>Light R2026b theme:</strong> Newly created figures and <code>uifigure</code> apps apply <code>Theme=&quot;light&quot;</code> and white backgrounds (<code>patworks.plotting.internal.lightFigure</code>) so contrast and colors remain identical regardless of desktop light/dark theme.</li>
+<li><strong>Typography:</strong> <code>Helvetica</code>, <code>14 pt</code> on standalone axes (<code>12 pt</code> automatically in multi-tile grids with 4+ panels), bold <code>15 pt</code> titles, <code>LineWidth = 1.5</code> for traces, <code>AxesLineWidth = 1.0</code>, <code>Box = &quot;on&quot;</code>, and subtle <code>GridAlpha = 0.15</code> grids (<code>patworks.plotting.Style</code>, <code>styleAxes</code>). Legends use <code>Interpreter = &quot;none&quot;</code> so underscores in sample or variable names are never mangled.</li>
+<li><strong>Spectroscopy-first aspect ratios &amp; axis limits:</strong> Spectral and loading displays default to wide landscape proportions (<code>[10.8 4.8]</code> in, <code>&gt;2:1</code>) with <strong><code>XLimitMethod = &quot;tight&quot;</code></strong> (eliminating blank horizontal margins at wavelength ends) and <strong><code>YLimitMethod = &quot;padded&quot;</code></strong> (giving spectral peaks vertical breathing room). Scatter views pad both axes so boundary markers are never clipped by the box frame.</li>
+<li><strong>One-based MATLAB indexing:</strong> Unspecified sample and feature coordinates default to <code>1:N</code> (<code>Spectrum 1 ... N</code>), matching MATLAB conventions across every plot and inspector.</li>
+</ul>
+<h2 id="chemometric-model-spec-annotations--r2026b-interactivity">Chemometric Model-Spec Annotations &amp; R2026b Interactivity</h2>
+<ul>
+<li><strong>Model-specification cards (<code>metricsBox</code>):</strong>
+<ul>
+<li><code>PredictedVsActualPlot</code> &amp; <code>PLSInspector</code>: Display cohort <code>n</code>, <code>#LVs</code> (when supplied), <code>RMSEC</code> / <code>RMSECV</code> / <code>RMSEP</code>, <code>R²</code>, and signed <code>Bias</code> in a non-overlapping <code>southeast</code> card that accumulates multi-cohort overlays.</li>
+<li><code>ScoresPlot</code> &amp; <code>LoadingsPlot</code>: Include per-component explained variance directly in axis/legend labels (e.g., <code>PC1 (64.2%)</code> or <code>LV1 (58.4% X, 71.2% Y)</code>).</li>
+<li><code>ExplainedVariancePlot</code>, <code>QQPlot</code>, <code>ResidualDistributionPlot</code>, <code>InnerRelationsPlot</code>, <code>plotPLSComponentSelection</code>, <code>plotPairedModelComparison</code>, and <code>plotRegressionResiduals</code>: Surface key fit/diagnostic statistics in consistently styled cards.</li>
+</ul></li>
+<li><strong>Zoom-persistent decorations:</strong> Excluded wavelength intervals use native <code>xregion</code>; residual confidence bands use <code>yregion</code>; thresholds and zero baselines use <code>xline</code> / <code>yline</code> so annotations never detach or clip during interactive zoom and pan.</li>
+<li><strong>Interactive exploration:</strong>
+<ul>
+<li>Rich hover <code>DataTipTemplate</code> rows on lines, scatters, bars, and histograms (sample IDs, coordinates, reference/group values, signed errors, threshold ratios).</li>
+<li>Clickable legends (<code>enableInteractiveLegend</code>) that toggle series visibility on click.</li>
+<li>Linked multi-panel brushing/selection across <code>InfluenceExplorer</code>, <code>LatentDiagnosticsPlot</code>, <code>RegressionInfluencePlot</code>, <code>InnerRelationsPlot</code>, and <code>DetectionPerformancePlot</code> via <code>patworks.plotting.linkSelections</code>.</li>
+</ul></li>
+<li><strong>HTML handoff reports:</strong> <code>writeModelReport</code>, <code>writeValidationReport</code>, <code>writePairedModelReport</code>, and <code>writeMethodPerformanceReport</code> share a single responsive CSS theme (<code>patworks.validation.internal.reportStyle</code>) with <code>tab10</code> / <code>Viridis</code> accents and <code>150 DPI</code> figure exports.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/VISUAL_STYLE.md">docs/VISUAL_STYLE.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

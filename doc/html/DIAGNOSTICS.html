@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Finding unusual and influential samples | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="finding-unusual-and-influential-samples">Finding unusual and influential samples</h1>
+<p>Diagnostics answer three questions about a fitted PCA or PLS model: which
+samples are unusual (far from the others inside the model, or poorly
+described by it), which calibration samples change the regression when left
+out, and where in the spectrum the difference lies. The rule that matters
+most: <strong>a flag is a question, not a verdict</strong> — limits are screening lines
+set on the calibration data, and no diagnostic in PATworks removes samples
+or refits a model for you. Investigate the sample (acquisition, reference
+value, a genuinely new process state) before you exclude it, and document
+the reason.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Question</th><th>Use</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Which samples are unusual, and how?</td><td>Outlier map: T² against Q, four quadrants</td><td><code>patworks.plot.outlierMap(model, d)</code></td></tr>
+<tr><td>Which samples exceed a limit, by how much?</td><td>Bars of T², Q or Cook's distance per sample</td><td><code>patworks.plot.distances(model, d, Statistic=&quot;q&quot;)</code></td></tr>
+<tr><td>Which calibration samples pull the regression?</td><td>Cook's distance</td><td><code>patworks.plot.distances(model, cal, Statistic=&quot;cooks&quot;)</code></td></tr>
+<tr><td>Why is this sample unusual, and where in the spectrum?</td><td>Q or T² contributions per variable</td><td><code>patworks.plot.contributions(model, d, sampleID)</code></td></tr>
+<tr><td>Is each LV a linear X–Y relation?</td><td>Inner relation, t against u</td><td><code>patworks.plot.innerRelation(model, cal, Component=2)</code></td></tr>
+<tr><td>How do T² and Q change with the LV count?</td><td>Cumulative Q/T² paths</td><td><code>patworks.inspector.latentDiagnostics(model, Xcal)</code></td></tr>
+<tr><td>Which samples predict badly whichever subset trains the model?</td><td>Monte Carlo CV outlier map</td><td><code>patworks.outliers.mccvOutlierMap(template, X, y)</code></td></tr>
+<tr><td>Flag new samples in code</td><td>Detector objects</td><td><code>patworks.outliers.QResiduals(model).fit(Xcal)</code></td></tr>
+<tr><td>Explore linked views by clicking</td><td>Inspectors</td><td><code>patworks.inspector.PLSInspector(model, Xcal, Ycal)</code></td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+template = patworks.Pipeline({patworks.preprocessing.SavGol(Window=11, PolyOrder=2), ...
+    patworks.preprocessing.MeanCenter(), patworks.regression.PLS(NumComponents=4, Scale=false)});
+model = fit(template, cal);
+
+map = patworks.plot.outlierMap(model, d, ColorBy=&quot;role&quot;);      % calibration and test
+map.Info.Quadrants
+patworks.plot.distances(model, cal, Statistic=&quot;cooks&quot;);
+
+test = map.Data(d.Samples.Role == &quot;test&quot;, :);
+[~, worst] = max(test.Q);
+patworks.plot.contributions(model, d, test.SampleID(worst), Exclude=[1330 2250]);
+patworks.plot.innerRelation(model, cal, Component=1);</code></pre>
+<p>The outlier map puts every sample at (T², Q) with both 95 % limits, set on
+the calibration rows. Samples above the Q limit contain spectral structure
+the model does not describe; samples right of the T² limit are extreme but
+inside the model. The contribution plot shows, for the test beer with the
+largest Q, which wavelengths carry that residual, against the mean
+calibration contribution in grey.</p>
+<h2 id="find-unusual-samples">Find unusual samples</h2>
+<p><code>outlierMap</code> divides samples into four quadrants (<code>H.Info.Quadrants</code> counts
+them, <code>H.Data.Quadrant</code> labels each sample):</p>
+<table>
+<thead><tr><th>Quadrant</th><th>T²</th><th>Q</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>regular</td><td>below</td><td>below</td><td>Inside the calibration population</td></tr>
+<tr><td>good leverage</td><td>above</td><td>below</td><td>Extreme but well modelled; often a valuable calibration sample at the edge of the range</td></tr>
+<tr><td>orthogonal outlier</td><td>below</td><td>above</td><td>Contains variation the model lacks: new interferent, instrument fault, contamination</td></tr>
+<tr><td>bad leverage</td><td>above</td><td>above</td><td>Extreme and badly modelled; check first</td></tr>
+</tbody>
+</table>
+<p><code>distances</code> shows the same statistics as bars per sample, labelled by
+<code>SampleID</code>, which is easier to read for long series. For new samples, a Q
+flag usually means "do not trust this prediction"; a T² flag means the
+prediction is an extrapolation.</p>
+<p>Pitfalls:</p>
+<ul>
+<li>Limits are computed from the calibration rows (<code>Role</code> "calibration", or
+<code>Calibration=</code> explicitly), never from the samples being judged.</li>
+<li>At 95 % about one calibration sample in twenty exceeds each limit by
+chance. A few flags in a large set are expected.</li>
+<li>Q and T² depend on the preprocessing and the LV count. Too few LVs push
+real signal into Q; too many make T² unstable.</li>
+</ul>
+<h2 id="find-influential-calibration-samples">Find influential calibration samples</h2>
+<p>Cook's distance measures how much the fitted predictions change when one
+calibration sample is left out. It combines the sample's residual and its
+leverage, so a sample can be influential without being an outlier in
+either.</p>
+<pre><code class="language-matlab">patworks.plot.distances(model, cal, Statistic=&quot;cooks&quot;);
+detector = patworks.outliers.CooksDistance(model).fit(cal.X, cal.Y);
+flags = detector.predict(cal.X, cal.Y);       % -1 above the line, 1 below, NaN undefined</code></pre>
+<p>The coral <code>4/N</code> line is a screening heuristic, not a confidence limit or a
+removal rule. Cook's distance is defined for the calibration set the model
+was fitted on only (native MLR, PCR, continuous PLS, or a pipeline ending in
+one).</p>
+<ul>
+<li><code>Method=&quot;conditional&quot;</code> (default) is the classical formula. It is exact for
+MLR. For PCR/PLS it keeps the fitted latent basis and preprocessing fixed:
+it does <strong>not</strong> measure the change from relearning the LVs without the
+sample.</li>
+<li><code>Method=&quot;refit&quot;</code> refits the model without each sample and compares
+predictions over the calibration rows (Cook-style prediction influence,
+normalised by the full model's design rank and residual MSE). It runs in
+parallel when available; <code>NJobs=1</code> runs it serially. Row-aligned training
+data belong in <code>SampleMetadata</code> so that each deletion removes them too.</li>
+</ul>
+<p>Undefined cases (zero residual variance, unit leverage, too few residual
+degrees of freedom) are NaN, not zero.</p>
+<h2 id="explain-an-unusual-sample">Explain an unusual sample</h2>
+<pre><code class="language-matlab">patworks.plot.contributions(model, d, &quot;S12&quot;, Statistic=&quot;q&quot;);   % a SampleID
+patworks.plot.contributions(model, d, Row=12);                 % a row number</code></pre>
+<p>Each variable's contribution is its share of the sample's Q (squared
+residual) or T² (squared normalised score amplitude); they sum to the
+sample's total. The grey line is the mean calibration contribution. A
+narrow peak points to a specific band (an interferent, a water band); a
+broad offset points to baseline or scatter that the preprocessing did not
+remove. Contributions are in model-input units on the axis left by
+preprocessing (after a <code>RangeSelector</code>, only the kept window). After a
+PCA-type step there is no wavelength axis, and contributions are per model
+input.</p>
+<p><code>patworks.inspector.modelContributions(model, X)</code> returns the signed
+amplitudes (<code>QAmplitude</code>, <code>T2Amplitude</code>) and their squares. Square signed
+amplitudes before summing. The T² split across variables uses the
+orthonormal polar factor of the loadings: it is one well-defined allocation,
+not a unique physical attribution.</p>
+<h2 id="check-the-inner-relations">Check the inner relations</h2>
+<pre><code class="language-matlab">for a = 1:4
+    patworks.plot.innerRelation(model, cal, Component=a);
+end</code></pre>
+<p>For each LV, the plot draws the X score <code>t</code> against the response score <code>u</code>
+of every sample, with a least-squares line. Early components should show a
+tight, linear relation. Curvature suggests a nonlinear response; isolated
+points pulling the line are influential samples; a late component with a
+weak or test-set-breaking relation is fitting noise (compare
+<code>patworks.plot.innerRelation(model, d.role(&quot;test&quot;), Component=a)</code>).</p>
+<p>The default deflated response scores make the calibration slope close to 1
+by construction, so a slope near 1 is not evidence of good prediction; read
+the scatter. <code>H.Info</code> holds the slope, intercept and R² of the drawn line,
+which is fitted to the data you pass. These are descriptive, not
+cross-validated metrics. Observed responses are required; predicted
+responses are not a substitute. PCA and PLS-DA have no inner relations.</p>
+<h2 id="follow-q-and-t²-over-the-lv-count">Follow Q and T² over the LV count</h2>
+<pre><code class="language-matlab">paths = patworks.inspector.latentDiagnostics(model, cal.X, XTest=d.role(&quot;test&quot;).X);
+paths.Calibration.Q     % samples × component count</code></pre>
+<p><code>latentDiagnostics</code> returns cumulative Q, T² and <code>T2Increment</code> for every
+prefix of the fitted components, for calibration, test and validation
+sets, without refitting. A sample whose Q stays high as LVs are added has
+variation that no component captures. Supported for native PCA, PCR, PLS,
+RobustPCA and RobustPLS and pipelines ending in them. Its limits are
+descriptive percentiles of the calibration distances (<code>Confidence</code> sets the
+percentile), not F or Jackson-Mudholkar limits.</p>
+<h2 id="flag-samples-in-code">Flag samples in code</h2>
+<p>The detectors in <code>patworks.outliers</code> wrap a fitted model, set their limit on
+calibration data and return <code>1</code> (inlier) or <code>-1</code> (outlier) from <code>predict</code>:</p>
+<table>
+<thead><tr><th>Detector</th><th>Statistic and limit</th></tr></thead>
+<tbody>
+<tr><td><code>HotellingT2(model, Confidence=0.95)</code></td><td>T² with an F-distribution limit</td></tr>
+<tr><td><code>QResiduals(model, Method=&quot;jackson-mudholkar&quot;)</code></td><td>Q with a Jackson-Mudholkar, scaled chi-square or empirical <code>&quot;percentile&quot;</code> limit</td></tr>
+<tr><td><code>DModX(model)</code></td><td>Normalised residual SD (distance to model) with an F limit</td></tr>
+<tr><td><code>Leverage</code>, <code>StudentizedResiduals</code></td><td>Regression leverage and studentized y-residuals</td></tr>
+<tr><td><code>CooksDistance(model)</code></td><td>Cook's distance, <code>4/N</code> default line</td></tr>
+<tr><td><code>mccvOutlierMap(template, X, y)</code></td><td>Mean and SD of out-of-sample absolute error over Monte Carlo splits: inlier, y-error suspect, leverage-sensitive, joint outlier</td></tr>
+<tr><td><code>OneClassSVM(Nu=0.05)</code></td><td>No model needed: a kernel boundary around the calibration data (one-class SVM) that leaves about a fraction <code>Nu</code> outside; for several clusters or curved structure, ideally on PCA scores (<a href="MODELS.html#support-vector-machines">Models</a>)</td></tr>
+</tbody>
+</table>
+<p><code>mccvOutlierMap</code> refits the template on many random training subsets (or
+whole <code>Groups</code>), so it finds samples whose prediction is poor whichever
+samples the model learns from. Plot it with
+<code>patworks.plotting.plotMCCVOutliers</code>.</p>
+<h2 id="explore-interactively">Explore interactively</h2>
+<p><code>patworks.inspector.PLSInspector(model, Xcal, Ycal, XTest=Xt, YTest=Yt)</code>
+gives linked views: <code>createLatentDiagnosticsPlot</code> (Q/T² by component count),
+<code>createCooksDistancePlot</code>, and <code>createInnerRelationsPlot</code>.
+<code>patworks.plotting.InfluenceExplorer(model, Xcal, XTest=Xt, Axis=w)</code> links a
+Q-versus-T² overview to the selected samples' spectra and contributions.
+<code>patworks.plotting.linkSelections({view1, view2, ...})</code> synchronises
+selection across views.</p>
+<ul>
+<li>Click selects a sample; Shift-click adds or removes it. The component
+dropdown or Left/Right keys change the LV count without refitting.</li>
+<li>A sample's identity is its cohort (<code>&quot;calibration&quot;</code>, <code>&quot;test&quot;</code>,
+<code>&quot;validation&quot;</code>) and original row (<code>OriginalRows</code>, <code>TestOriginalRows</code>, ...).
+<code>SampleIDs</code> are display labels; when they repeat, select by cohort and row.
+A test sample has no Cook's distance, so selecting it clears that view.</li>
+<li><code>exportSelected()</code> returns the selected samples' values and identities as
+a table; <code>getData()</code> returns the full numerical snapshot.</li>
+</ul>
+<p>Selecting or exporting never removes samples or refits the model.</p>
+<p><code>figures = inspect(inspector, [&quot;train&quot; &quot;test&quot;])</code> (PLS and PCA inspectors)
+opens the standard figures and returns their handles as a struct; every
+figure has a title. For a PLS inspector:</p>
+<ul>
+<li><code>scores_k</code>: one score pair per view, with the dashed Hotelling T² ellipse
+of the two plotted components: the limit for a new sample,
+2(n² − 1)/(n(n − 2)) · F(<code>Confidence</code>; 2, n − 2), around the mean and
+covariance of the n calibration scores (the convention of
+<code>patworks.plot.scores</code>). Visible figures carry a menu per axis and
+Previous/Next buttons that step through the components;
+<code>setScoreComponents(inspector, figures.scores_1, [2 3])</code> does the same from
+code. <code>ShowControls=true</code> or <code>false</code> decides explicitly; hidden figures
+(<code>Visible=&quot;off&quot;</code>) have no controls unless asked.</li>
+<li><code>loadings_x</code>, <code>loadings_weights</code>, <code>loadings_rotations</code>,
+<code>regression_coefficients</code>: the y axis names the quantity drawn ("Loading",
+"X weight", "X rotation", "Regression coefficient"); the coefficient
+legend names responses. <code>patworks.plotting.LoadingsPlot</code> takes the name as
+<code>ValueLabel</code>.</li>
+<li><code>x_vs_y_scores_k</code>: X score against Y score for the calibration set and the
+selected test/validation sets, with the calibration line and r and RMSE
+per set (the display of <code>createInnerRelationsPlot</code>).</li>
+<li><code>distances_hotelling_q</code>, <code>distances_q_y_residuals</code>,
+<code>distances_leverage_studentized</code>, and <code>distances_cooks</code>: Cook's distance of
+each calibration sample against its row number, with the 4/N screening
+line of <code>regressionInfluence</code> (not a confidence limit). The figure is left
+out when Cook's distance is not defined for the model, for example a
+rotated model.</li>
+<li><code>variance_x</code>, <code>variance_y</code>, <code>predicted_vs_actual</code>, <code>residuals</code>, <code>qq_plot</code>,
+<code>residual_distribution</code>, <code>raw_spectra</code> (and <code>preprocessed_spectra</code> for a
+pipeline).</li>
+</ul>
+<h2 id="details">Details</h2>
+<h3 id="q-and-t²">Q and T²</h3>
+<p>For the first a components, the reconstruction residual of sample i is
+e_i = x_i − x̂_i, and <strong>Q_i = ‖e_i‖²</strong> in squared model-input units (after
+preprocessing, with any internal feature scaling reversed). Q at a counts
+the residual after a components; it is cumulative, not the Q of component a.</p>
+<p><strong>T²_i = (t_i − c) C⁻¹ (t_i − c)ᵀ</strong> over the first a scores, evaluated
+through a Cholesky factor. C is the score covariance: PCA uses its sample
+eigenvalues; native PLS uses the <strong>population</strong> variance of its training
+scores; robust models use their robust centre and covariance. PCR fitted
+without an intercept uses second moments about zero, labelled "zero-origin
+score distance" — not Hotelling inference.</p>
+<p>Limits:</p>
+<ul>
+<li><code>HotellingT2</code>: <code>CriticalValue</code> (used by <code>predict</code>) is the conventional
+T²_lim = A(n−1)/(n−A) · F(Confidence; A, n−A), with A components and n
+calibration samples. <code>PredictionLimit</code> = A(n²−1)/(n(n−A)) · F is exact
+for a new sample (Jackson 1991; Nomikos &amp; MacGregor 1995) and
+<code>CalibrationLimit</code> = (n−1)²/n · Beta(Confidence; A/2, (n−A−1)/2) for a
+calibration sample (Tracy, Young &amp; Mason 1992); both are scaled to the
+model's score-variance divisor (n/(n−1) for PLS), so about 1 − Confidence
+of samples from the calibration population exceed them. <code>patworks.plot</code>
+outlier maps, distances and score ellipses use the new-sample form.</li>
+<li><code>QResiduals</code>: Jackson-Mudholkar (default) from the residual eigenvalues;
+<code>&quot;chi-square&quot;</code> uses a scaled chi-square approximation; <code>&quot;percentile&quot;</code> the
+empirical percentile of the calibration Q.</li>
+<li><code>latentDiagnostics</code> and the interactive Q/T² views: percentiles of the
+calibration distances. <code>Confidence=0.95</code> is a percentile, not a 95 %
+coverage guarantee for future samples.</li>
+</ul>
+<p>Exhausted or numerically undefined components get NaN values,
+<code>ValidComponents=false</code> and an <code>InvalidReasons</code> entry.</p>
+<h3 id="cooks-distance">Cook's distance</h3>
+<p>For a least-squares design of rank r with n − r residual degrees of freedom,
+residual e_iq, leverage h_ii and residual variance s²_q of response q:</p>
+<p>D_iq = e_iq² / (r s²_q) · h_ii / (1 − h_ii)²</p>
+<p><code>regressionInfluence(model, Xcal, Ycal)</code> returns <code>CooksDistance</code> (samples ×
+responses × component count), <code>Leverage</code> (samples × component count),
+<code>Residuals</code> and <code>Predictions</code>; MLR has a single full-design path. With
+<code>Method=&quot;refit&quot;</code> read <code>Definition</code>, <code>ExactClassicalCook</code>, <code>Normalizer</code> and
+<code>RefitStatus</code> before interpreting failed deletions.</p>
+<h3 id="inner-relation-scores">Inner-relation scores</h3>
+<p>Let T be the X scores, Q the effective response regression loadings and F₀
+the observed responses in the model's centered (and scaled) units. For
+component a:</p>
+<pre><code>F_(a-1) = F_0 - sum_(j&lt;a) t_j q_j&#x27;
+u_a     = F_(a-1) q_a / (q_a&#x27; q_a)
+F_a     = F_(a-1) - t_a q_a&#x27;</code></pre>
+<p>All preceding components are deflated even when you display only later
+ones. Test samples use the calibration means, scales and loadings; they are
+not re-centered. Because q_a absorbs the inner coefficient, the
+calibration t–u slope is near 1 by construction.</p>
+<p><code>patworks.inspector.plsInnerRelations(model, X, Y, YScoreMode=...)</code> offers
+two alternatives:</p>
+<ul>
+<li><code>&quot;unit-direction&quot;</code>: u_a = F_(a−1) q_a / ‖q_a‖. The calibration slope is
+then about ‖q_a‖, exposing the loading magnitude. With several responses
+u_a is a direction in the response block, not one analyte.</li>
+<li><code>&quot;projection&quot;</code>: U = F₀ pinv(Qᵀ), the global projection without sequential
+deflation. With one response its columns are collinear and must not be
+read as separate inner relations.</li>
+</ul>
+<p>A component with zero response loading or an unstable fit has NaN scores,
+<code>ValidComponents=false</code> and a reason; it is labelled undefined, never drawn
+as a zero cloud. In <code>PLSInspector</code>, the relation line is fitted on the
+calibration set and the same line is applied to test sets.
+<code>patworks.plot.innerRelation</code> fits its line to whatever data you pass.
+<code>Response</code> in the inspector only chooses the response used for colouring.</p>
+<h2 id="references">References</h2>
+<ul>
+<li>Jackson, J.E., Mudholkar, G.S. (1979). Control procedures for residuals
+associated with principal component analysis. <em>Technometrics</em> 21,
+341–349. <a href="https://www.stat.cmu.edu/technometrics/70-79/VOL-21-03/v2103341.pdf">stat.cmu.edu PDF</a></li>
+<li>Cook, R.D. (1977). Detection of influential observation in linear
+regression. <em>Technometrics</em> 19, 15–18.
+<a href="https://doi.org/10.1080/00401706.1977.10489493">doi:10.1080/00401706.1977.10489493</a></li>
+<li>Hubert, M., Rousseeuw, P.J., Vanden Branden, K. (2005). ROBPCA: a new
+approach to robust principal component analysis. <em>Technometrics</em> 47,
+64–79. (The score-distance / orthogonal-distance outlier map.)</li>
+<li>NIST/SEMATECH e-Handbook of Statistical Methods, Hotelling's T squared.
+<a href="https://www.itl.nist.gov/div898/handbook/pmc/section5/pmc543.htm">itl.nist.gov</a></li>
+<li>Wold, S., Sjöström, M., Eriksson, L. (2001). PLS-regression: a basic tool
+of chemometrics. <em>Chemometrics and Intelligent Laboratory Systems</em> 58,
+109–130.</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="VALIDATION.html">VALIDATION.md</a> — checking that a model generalises before
+diagnosing it.</li>
+<li><a href="MONITORING.html">MONITORING.md</a> — T² and Q limits applied to new
+production samples.</li>
+<li><a href="EXPLAINABILITY.html">EXPLAINABILITY.md</a> — variable importance and Shapley
+values for predictions.</li>
+<li><a href="PLOTTING.html">PLOTTING.md</a> — the <code>patworks.plot</code> gallery.</li>
+<li>Learn: <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/beerInfluenceDiagnostics.m">Beer influence diagnostics</a>,
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/beerInnerRelations.m">Beer inner relations</a>, and the
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/tabletsChemometricWalkthrough.m">tablets walkthrough</a>
+(section 6).</li>
+<li>Demos: <code>demoOutlierDiagnostics</code>, <code>demoInnerRelations</code>,
+<code>demoInfluenceExplorer</code>, <code>demoOutliers</code>.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/DIAGNOSTICS.md">docs/DIAGNOSTICS.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

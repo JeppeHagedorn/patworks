@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choosing preprocessing, latent variables and wavelengths | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="choosing-preprocessing-latent-variables-and-wavelengths">Choosing preprocessing, latent variables and wavelengths</h1>
+<p>Model selection compares candidate pipelines — preprocessing recipes, numbers
+of latent variables (LVs), wavelength regions, hyperparameters — on the
+<strong>same</strong> cross-validation splits and refits the winner on all calibration
+data. The rule that matters most: every choice is made from calibration data
+only, with anything that learns from data (scaling, scatter correction,
+variable selection) refitted inside each training fold. The winning CV score
+is then a <em>selection</em> score and is optimistic; estimate the error of the
+whole procedure with nested CV or an independent test set
+(<a href="VALIDATION.html">VALIDATION.md</a>).</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Method</th><th>Use it when</th><th>Call (<code>patworks.modelSelection.</code>)</th></tr></thead>
+<tbody>
+<tr><td>Component path search</td><td>Choosing the number of PLS LVs, for one or a few preprocessing recipes</td><td><code>plsPathSearch(factory, recipes, 1:10, X, y, Splits=s)</code></td></tr>
+<tr><td>PLS-DA component path</td><td>The same for PLS-DA classification</td><td><code>plsdaPathSearch(factory, recipes, 1:8, X, labels, Splits=s)</code></td></tr>
+<tr><td>Grid search</td><td>Tuning any estimator's settings (window, λ, kernel, …)</td><td><code>gridSearch(factory, parameterGrid(grid), X, y, Splits=s)</code></td></tr>
+<tr><td>Random search</td><td>A large grid; evaluate a seeded subset</td><td><code>randomSearch(factory, candidates, X, y, NumCandidates=30, Splits=s)</code></td></tr>
+<tr><td>Pipeline screening</td><td>Many preprocessing combinations × LVs, with an overfitting check</td><td><code>screenPLS(stages, 1:8, X, y, Splits=s)</code></td></tr>
+<tr><td>Interval PLS (iPLS)</td><td>Is one spectral window enough?</td><td><code>intervalPLSSearch(X, y, Width=50, Components=1:6, Splits=s)</code></td></tr>
+<tr><td>Multi-interval PLS</td><td>Which combination of windows?</td><td><code>multiIntervalPLSSearch(X, y, Width=50, Strategy=&quot;forward&quot;, Splits=s)</code></td></tr>
+<tr><td>Pipeline screening, PLS-DA</td><td>The same for classification, ranked by balanced error</td><td><code>screenPLSDA(stages, 1:8, X, labels, Splits=s)</code></td></tr>
+<tr><td>Pipeline screening, exact set</td><td>Only some combinations, several step orders, your own grouping columns</td><td><code>screenPLS(screeningPlan(stages, Exclude=f), 1:8, X, y)</code></td></tr>
+<tr><td>Fold-local VIP / SR / coefficient</td><td>Keep variables important to a PLS model, refitted in every fold</td><td><code>featureSelection.FoldPLSSelector(Method=&quot;vip&quot;, Threshold=1)</code></td></tr>
+<tr><td>Fold-local (multi-)interval PLS</td><td>Interval selection inside a pipeline, CV or screen</td><td><code>featureSelection.IntervalPLSSelector(Strategy=&quot;forward&quot;, Width=50)</code></td></tr>
+<tr><td>CARS</td><td>Few wavelengths may carry the signal (one response)</td><td><code>featureSelection.CARSSelector(NumIterations=20)</code></td></tr>
+<tr><td>CovSel</td><td>One wavelength panel for several responses</td><td><code>featureSelection.CovSelSelector(TopK=12)</code></td></tr>
+<tr><td>SPA</td><td>Variables with little collinearity</td><td><code>featureSelection.SPASelector(NumVariables=12)</code></td></tr>
+<tr><td>MC-UVE</td><td>Variables with stable regression coefficients</td><td><code>featureSelection.MCUVESelector(TopK=12)</code></td></tr>
+<tr><td>Selection stability</td><td>Would other calibration samples pick the same variables?</td><td><code>selectionStability(selectorFcn, X, y)</code></td></tr>
+</tbody>
+</table>
+<p>Plot the result with <code>patworks.plot.cvCurve</code> (one recipe, RMSEC and
+RMSECV), <code>candidates</code> (all recipes), <code>tuning</code> (hyperparameters), <code>screening</code>
+(screened pipelines), <code>regions</code> (selected wavelengths) and <code>stability</code>
+(selection frequency).</p>
+<h2 id="worked-example">Worked example</h2>
+<p>Choose the Savitzky-Golay window and the number of LVs for beer extract.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=&quot;venetian&quot;, NumFolds=5);
+
+recipes = struct(&#x27;Window&#x27;, {7, 11, 15, 21});
+factory = @(c) patworks.Pipeline({patworks.preprocessing.SavGol( ...
+    Window=c.Window, PolyOrder=2, Derivative=1)});
+search = patworks.modelSelection.plsPathSearch(factory, recipes, 1:8, cal, ...
+    Splits=splits, ScoreTolerance=0.05);
+
+patworks.plot.candidates(search, cal);   % one RMSECV curve per window
+patworks.plot.cvCurve(search, cal);      % RMSEC and RMSECV of the chosen window
+model = search.BestEstimator;            % refitted on all calibration samples</code></pre>
+<p><code>candidates</code> draws one RMSECV curve per window; the chosen window is drawn
+thicker and its chosen LV count is ringed. <code>cvCurve</code> adds RMSEC for the
+chosen recipe: RMSECV falls while LVs add signal and flattens or rises when
+they add noise, while RMSEC keeps falling. A widening gap between the two is
+overfitting. <code>ScoreTolerance=0.05</code> takes the fewest LVs whose RMSECV is
+within 0.05 % Plato of the best.</p>
+<h2 id="choose-the-number-of-components">Choose the number of components</h2>
+<p>Use <code>plsPathSearch</code> (regression) or <code>plsdaPathSearch</code> (classification). The
+factory returns <strong>preprocessing only</strong> (a Pipeline, a single step, or <code>[]</code>
+for none); do not include the PLS model. Each recipe is fitted once per
+training fold and one PLS fit with the largest feasible LV count supplies
+all smaller counts, so the search is fast. Nothing fitted is shared between
+folds. <code>ModelOptions</code> passes PLS settings (<code>Scale</code>, <code>Algorithm</code>, <code>DType</code>).
+The search PLS centers but does <strong>not</strong> autoscale (<code>Scale=false</code>, the <code>PLS</code>
+default, as in <code>screenPLS</code> and <code>bootstrapPLS</code>); pass
+<code>ModelOptions=struct(&#x27;Scale&#x27;, true)</code> or put a <code>StandardScaler</code> in the recipe
+to autoscale. The same holds for <code>intervalPLSSearch</code>,
+<code>multiIntervalPLSSearch</code> and (with <code>PLSDA</code>) <code>plsdaPathSearch</code>. A separate <code>MeanCenter</code> is
+optional. Scores are pooled over all held-out predictions (the classical
+RMSECV) unless you pass <code>Aggregation=&quot;mean-fold&quot;</code>.</p>
+<p>How to read it:</p>
+<ul>
+<li>Prefer the start of the plateau, not the absolute minimum. <code>ScoreTolerance=T</code>
+chooses the fewest components whose score is within <strong>T of the best, in the
+score's own units</strong> (an absolute difference, not a fraction). Among
+recipes at that count the best score wins. Set T before you look at a test
+set — for example the reference method's uncertainty.</li>
+<li><code>OptimalNumComponents</code> and <code>OptimalScore</code> keep the unadjusted optimum;
+<code>BestNumComponents</code>, <code>BestScore</code>, <code>BestEstimator</code> and <code>BestCV</code> describe the
+chosen model. <code>OptimalAtUpperComponentLimit</code> is true when the optimum is at
+the largest count you allowed: widen the range.</li>
+<li>LV counts must fit the smallest training fold. A count that is infeasible
+in some fold fails on its own; smaller counts stay eligible.</li>
+</ul>
+<p>For PLS-DA, scoring defaults to balanced accuracy, prediction at each count
+uses the leading scores and class centroids of that count, and class order
+is learned in each fold. <code>PLSDA.predictClassPath(X)</code> returns the labels for
+every count. Probabilities are softmax distances, not calibrated
+posteriors.</p>
+<h2 id="compare-preprocessing-recipes">Compare preprocessing recipes</h2>
+<p>List the recipes as a struct array; the factory turns one element into an
+unfitted pipeline:</p>
+<pre><code class="language-matlab">recipes = struct(&#x27;Name&#x27;, {&quot;SNV&quot;, &quot;MSC&quot;, &quot;d1 + SNV&quot;}, &#x27;Steps&#x27;, { ...
+    {patworks.preprocessing.SNV()}, {patworks.preprocessing.MSC()}, ...
+    {patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), patworks.preprocessing.SNV()}});
+search = patworks.modelSelection.plsPathSearch(@(c) patworks.Pipeline(c.Steps), recipes, 1:8, ...
+    cal, Splits=splits);
+patworks.plot.candidates(search, cal, Labels=[recipes.Name]);</code></pre>
+<p>Compare at most a handful of recipes you have a physical reason for; with
+many recipes the minimum RMSECV is mostly luck (Cawley and Talbot 2010). Use
+<code>screenPLS</code> when you deliberately want a broad screen, and judge differences
+against the fold-to-fold spread. <a href="PREPROCESSING.html">PREPROCESSING.md</a> explains
+what each correction does.</p>
+<h2 id="tune-other-hyperparameters">Tune other hyperparameters</h2>
+<pre><code class="language-matlab">grid = patworks.modelSelection.parameterGrid(struct(&#x27;Window&#x27;, [7 11 15 21], ...
+    &#x27;NumComponents&#x27;, 2:6));
+factory = @(p) patworks.Pipeline({patworks.preprocessing.SavGol(Window=p.Window, PolyOrder=2), ...
+    patworks.regression.PLS(NumComponents=p.NumComponents)});
+result = patworks.modelSelection.gridSearch(factory, grid, cal, Splits=splits);
+patworks.plot.tuning(result, cal);</code></pre>
+<p><code>tuning</code> shows a heatmap of the score for two parameters (a line for one),
+with the chosen cell ringed. A choice on a flat plateau is robust; a choice
+at the edge of the grid means the grid is too small.</p>
+<ul>
+<li><code>parameterGrid</code> forms all combinations; pass a struct array directly for
+conditional settings.</li>
+<li><code>randomSearch</code> evaluates a seeded subset of a finite candidate list,
+without replacement.</li>
+<li><code>sampleParameters</code> draws candidates from distributions:
+<code>struct(Type=&quot;loguniform&quot;, Lower=1e-3, Upper=1e5)</code>, <code>&quot;uniform&quot;</code>,
+inclusive <code>&quot;integer&quot;</code> and <code>&quot;categorical&quot;</code> (<code>Values=...</code>, may hold
+structs). It uses a local seed and returns ordinary candidate structs.</li>
+<li><code>Results</code> keeps candidate order and holds <code>SelectionScore</code>, <code>MeanScore</code>,
+<code>PooledScore</code>, <code>Rank</code>, <code>Status</code>, <code>Seconds</code> and failure messages.
+<code>BestIndex</code>, <code>BestParameters</code>, <code>BestScore</code> and <code>BestCV</code> identify the winner.</li>
+<li><code>Refit=false</code> leaves <code>BestEstimator</code> empty. <code>ErrorAction=&quot;record&quot;</code>
+(default) records failed candidates and continues; <code>&quot;error&quot;</code> stops at the
+first failure. If all fail, the search errors with the first reason.</li>
+<li><code>Scoring=&quot;auto&quot;</code> (default) ranks regressors by RMSECV and classifiers
+(PLSDA, SIMCA, SVMDA, a classification <code>MatlabEstimator</code>, or label
+responses) by accuracy; the first candidate decides which. Ranking
+minimises RMSE/MSE/MAE and maximises R²/accuracy/balanced accuracy; ties
+keep input order. Callbacks and <code>Scoring=&quot;model&quot;</code> need an explicit
+<code>Direction</code>.</li>
+<li>Scores are pooled over all held-out predictions (<code>Aggregation=&quot;pooled&quot;</code>,
+default; <code>&quot;mean-fold&quot;</code> is used for <code>Scoring=&quot;model&quot;</code>, which cannot be
+pooled). <code>Aggregation=&quot;mean-fold&quot;</code> averages the fold scores instead.</li>
+</ul>
+<p>Use <code>plsPathSearch</code> rather than <code>gridSearch</code> when only the LV count varies
+for PLS: it gives the same scores (within floating-point tolerance) at a
+fraction of the cost.</p>
+<h2 id="screen-many-pipelines">Screen many pipelines</h2>
+<p><code>screenPLS</code> crosses stages of preprocessing with a range of LVs and
+cross-validates every combination. Give the stages as a struct, one field per
+stage in the order the steps are applied; each stage lists candidate steps,
+and <code>[]</code> means "skip this stage":</p>
+<pre><code class="language-matlab">sg = patworks.modelSelection.stepGrid(@patworks.preprocessing.SavGol, ...
+    Window=7:4:23, PolyOrder=2, Derivative=0:2);
+stages = struct();
+stages.Smoothing = {[], sg};
+stages.Scatter = {[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()};
+stages.Scaling = {patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()};
+screen = patworks.modelSelection.screenPLS(stages, 1:8, cal, Splits=splits);
+patworks.plot.screening(screen, ColorBy=&quot;Scatter&quot;, Units=cal.ResponseUnits(1));
+patworks.plot.searchPath(screen);
+template = patworks.modelSelection.reconstructScreenedPipeline(screen);   % BestModelID</code></pre>
+<p>Each stage becomes a categorical column of <code>screen.Models</code> holding the
+label of the option used (<code>&quot;SNV&quot;</code>, <code>&quot;SavGol(W=11,P=2,D=1)&quot;</code>, <code>&quot;None&quot;</code> when
+skipped), so ordinary table tools answer questions about the screen:</p>
+<pre><code class="language-matlab">groupsummary(screen.Models, &quot;Scatter&quot;, &quot;min&quot;, &quot;RMSECV&quot;)          % best per scatter option
+screen.Models(screen.Models.Smoothing == &quot;None&quot; &amp; screen.Models.InSweetSpot, :)</code></pre>
+<p>Each point of the screening plot is one model at (RMSECV, RMSECV/RMSEC).
+Good models sit low and left. The ratio guards against overfitting: a model
+that predicts its own calibration much better than held-out samples has
+learned noise. The coral lines bound the <strong>sweet spot</strong>: RMSECV within
+<code>RMSECVTolerance</code> of the lowest RMSECV and ratio at most <code>MaxRatio</code> (default
+1.25). The dark line is the Pareto front.</p>
+<ul>
+<li><code>RMSECVTolerance</code> is a <strong>fraction</strong> (default 0.05: within 5 % of the
+lowest RMSECV), or <code>&quot;1se&quot;</code>: within one standard error of the fold RMSEs of
+the lowest-RMSECV model (std / sqrt(K)), the one-standard-error rule. Use
+<code>&quot;1se&quot;</code> when you do not have a tolerance in mind; it adapts to the noise
+of your folds. <code>screen.Thresholds</code> records the rule and the limit used.</li>
+<li><code>Choose</code> decides which sweet-spot model ranks first (<code>BestModelID</code>):
+<code>&quot;fewest-components&quot;</code> (default: fewest LVs, then lowest RMSECV) or
+<code>&quot;lowest-rmsecv&quot;</code> (the rule up to 0.20). Sweet-spot models always rank
+above the rest.</li>
+<li><code>screen.Summary</code> states in one paragraph what was screened and chosen.</li>
+</ul>
+<h3 id="say-exactly-which-combinations-to-screen">Say exactly which combinations to screen</h3>
+<p>The struct of stages screens every combination. Three tools narrow or
+reshape it, from the lightest to the most explicit:</p>
+<ul>
+<li><code>Labels</code> names the options:
+<code>Labels=struct(&#x27;Scaling&#x27;, [&quot;Centre&quot;, &quot;Autoscale&quot;])</code>. Names appear in the
+stage columns, the plots and <code>Exclude</code>.</li>
+<li><code>Exclude=@(c) ...</code> leaves combinations out. <code>c</code> holds the label of each
+stage's option, e.g.
+<code>Exclude=@(c) c.Scatter == &quot;None&quot; &amp;&amp; c.Scaling == &quot;AutoScale&quot;</code>. A function
+of two inputs, <code>@(c, steps)</code>, also gets the steps
+(<code>steps.Smoothing.Derivative</code>).</li>
+<li><code>screeningPlan(stages, ...)</code> returns the pipelines as a table (one row
+each) <strong>before</strong> anything is fitted: check <code>height(plan)</code>, delete rows,
+add your own columns, or append another plan, then screen exactly that
+table with <code>screenPLS(plan, 1:8, cal, ...)</code>. Columns you add are copied to
+<code>screen.Models</code>.</li>
+</ul>
+<p>To compare step orders, build one plan per order and stack them:</p>
+<pre><code class="language-matlab">planA = patworks.modelSelection.screeningPlan(stages);
+planB = patworks.modelSelection.screeningPlan(orderfields(stages, [&quot;Scatter&quot;, &quot;Smoothing&quot;, &quot;Scaling&quot;]));
+planA.Order = repmat(&quot;smooth first&quot;, height(planA), 1);
+planB.Order = repmat(&quot;scatter first&quot;, height(planB), 1);
+screen = patworks.modelSelection.screenPLS([planA; planB], 1:8, cal, Splits=splits);
+groupsummary(screen.Models, &quot;Order&quot;, &quot;min&quot;, &quot;RMSECV&quot;)</code></pre>
+<p>Shared prefixes are fitted once, so a plan costs what its distinct
+pipelines cost, not more.</p>
+<h3 id="notes-on-screening">Notes on screening</h3>
+<ul>
+<li>A selector that keeps no variables in some training set (for example SR
+above a fixed threshold after a second derivative and autoscaling) fails
+that pipeline with <code>patworks:modelSelection:NoVariablesSelected</code> in
+<code>Models.ErrorIdentifier</code>. Use <code>TopK</code> for selectivity ratios and
+coefficients: unlike VIP, they have no fixed scale.</li>
+<li><code>stepGrid(@Constructor, Name=values, ...)</code> expands a parameter grid into
+steps and drops invalid combinations (e.g. derivative &gt; polynomial order).
+It also drops Savitzky-Golay steps that duplicate another in the grid:
+polynomial degrees P and P + 1 give the same filter when P − Derivative is
+even (degrees 2 and 3 for smoothing and the second derivative, 1 and 2 for
+the first), so <code>PolyOrder=2:3, Derivative=2</code> adds one step, not two.
+<code>intervalSteps</code> makes fixed window steps for a stage.</li>
+<li>A stage may hold selectors that learn from the data (<code>FoldPLSSelector</code>,
+<code>IntervalPLSSelector</code>, CARS, ...): they are refitted in every training
+fold, after the preprocessing before them. <strong>Never</strong> put an <code>IndexSelector</code>
+built from a selection made on all calibration data into a stage: the
+screen would then score it on samples that chose it.</li>
+<li>Stage names must be valid MATLAB names and must not clash with the
+<code>Models</code> columns (<code>Recipe</code>, <code>RMSECV</code>, ...) or with <code>Steps</code>, <code>Variables</code>,
+<code>Properties</code> and <code>Row</code>.</li>
+<li><code>screen.Models</code> also has <code>Recipe</code>, <code>NumComponents</code>, <code>RMSEC</code>, <code>RMSECV</code>,
+<code>Ratio</code>, <code>R2CV</code>, <code>BiasCV</code>, <code>SEPCV</code>, <code>SyxCV</code>, <code>SlopeCV</code>, <code>IsPareto</code>,
+<code>InSweetSpot</code> and <code>Rank</code>.</li>
+<li><code>reconstructScreenedPipeline(screen, id)</code> rebuilds any row as an ordinary
+unfitted <code>Pipeline</code>; refitting it reproduces the screened numbers.</li>
+<li>Without <code>Splits</code>, <code>screenPLS</code> uses 5 venetian folds (grouped when you
+pass <code>Groups</code>). <code>Mode=&quot;random&quot;</code> with <code>NumPipelines</code> screens a seeded
+subset; <code>MaxPipelines</code> caps a grid.</li>
+<li>The lowest RMSECV of thousands of pipelines is the most optimistic number
+of the screen. The whole screen is one selection procedure: estimate its
+error with <code>nestedValidate</code> (next section) or a test set, and prefer a simple
+sweet-spot model.</li>
+</ul>
+<h3 id="screen-pls-da-classifiers">Screen PLS-DA classifiers</h3>
+<p><code>screenPLSDA</code> is <code>screenPLS</code> for classification. It takes the same stages,
+plans, <code>Exclude</code>, <code>Labels</code> and <code>Choose</code>, and fits <code>PLSDA</code> (PLS on 0/1 class
+indicators, nearest class centroid in score space) with each LV count:</p>
+<pre><code class="language-matlab">[X, origin] = patworks.datasets.loadCoffee(Output=&quot;matrix&quot;);
+stages = struct();
+stages.Derivative = {[], patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1)};
+stages.Scatter = {[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()};
+screen = patworks.modelSelection.screenPLSDA(stages, 1:6, X, origin, ErrorTolerance=&quot;1se&quot;);
+groupsummary(screen.Models, &quot;Scatter&quot;, &quot;min&quot;, &quot;BalancedErrorCV&quot;)
+patworks.plot.screening(screen, ColorBy=&quot;Scatter&quot;);</code></pre>
+<ul>
+<li>The score is the cross-validated <strong>balanced error rate</strong> (1 − balanced
+accuracy, <code>BalancedErrorCV</code>), so a rare class counts as much as a common
+one. <code>Models</code> also has <code>ErrorRateCal</code>, <code>ErrorRateCV</code>, <code>AccuracyCV</code> and
+<code>BalancedAccuracyCV</code>.</li>
+<li>The overfit ratio is RMSECV / RMSEC of the <strong>class indicator</strong>
+predictions. A calibration error rate is often exactly zero, so a ratio of
+error rates would be undefined; the indicator fit still shows a model that
+learns the calibration samples rather than the classes.</li>
+<li><code>ErrorTolerance</code> is an <strong>absolute</strong> error rate (default 0.02, two
+percentage points), or <code>&quot;1se&quot;</code>. With few samples per fold the error rate
+moves in large steps, and <code>&quot;1se&quot;</code> is usually the honest choice.</li>
+<li>The default folds are stratified, so every class is in every training
+set. Folds that leave a class out of a training set fail with
+<code>patworks:modelSelection:MissingTrainingClass</code>.</li>
+<li>The steps receive the class labels, as they do in a <code>Pipeline</code>.
+<code>reconstructScreenedPipeline</code> rebuilds <code>Pipeline({steps, PLSDA})</code>, and
+cross-validating it reproduces the screened numbers.</li>
+<li><code>ScreeningInspector</code> is for regression screens; use <code>plot.screening</code> and
+<code>plot.searchPath</code> for PLS-DA.</li>
+</ul>
+<h3 id="how-good-is-the-whole-screen-nested-cv">How good is the whole screen? Nested CV</h3>
+<p><code>nestedValidate</code> repeats the screen inside each outer training set and
+predicts the outer test rows with the model that inner screen ranked first,
+so the outer score is the error of the procedure "screen, then take
+<code>BestModelID</code>":</p>
+<pre><code class="language-matlab">search = @(Xt, yt, inner, ctx) patworks.modelSelection.screenPLS(stages, 1:8, Xt, yt, ...
+    Splits=inner, RMSECVTolerance=&quot;1se&quot;, NJobs=1);
+outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+nested = patworks.modelSelection.nestedValidate(search, cal, Splits=outer, NumInnerFolds=5);
+[screen.BestScore, nested.Score]     % selection RMSECV vs. honest outer RMSE</code></pre>
+<p>It costs one screen per outer fold; screen a smaller plan or use
+<code>Mode=&quot;random&quot;</code> inside the callback if the full grid is slow. See
+<a href="VALIDATION.html#estimate-the-error-of-a-tuned-model-nested-cv">VALIDATION.md</a>.</p>
+<h2 id="select-spectral-intervals">Select spectral intervals</h2>
+<pre><code class="language-matlab">result = patworks.modelSelection.intervalPLSSearch(cal, ...
+    Width=20, Components=1:5, Splits=splits, ...
+    PreprocessingFactory=@(~) patworks.preprocessing.SNV());
+patworks.plot.regions(result, cal);</code></pre>
+<p><code>regions</code> shades the chosen window(s) over the mean spectrum, so you can
+check they cover real absorption bands rather than noise.</p>
+<ul>
+<li><code>Width</code> and <code>Step</code> (default <code>Step=Width</code>) count <strong>channels</strong>, not
+wavelength units. Windows start at the first channel; the last partial
+window is kept.</li>
+<li><code>PhysicalIntervals=[1100 1160; 1350 1410]</code> uses inclusive ranges in axis
+units instead (needs <code>Metadata</code> with <code>XAxis</code>; irregular and descending axes
+work). Each range must contain at least one channel.</li>
+<li><code>MandatoryFeatures</code> are always included and <code>ExcludedFeatures</code> always
+removed (original column numbers; they may not overlap).</li>
+<li><code>multiIntervalPLSSearch</code> searches combinations: <code>Strategy=&quot;forward&quot;</code>
+(default; adds windows greedily after trying every permitted start),
+<code>&quot;backward&quot;</code> (removes from the full set), <code>&quot;exhaustive&quot;</code> (all subsets;
+rejects a budget that is too small before fitting) or <code>&quot;genetic&quot;</code> (seeded,
+no optimum guaranteed). <code>MaxIntervals</code>, <code>MinIntervals</code> and <code>MaxCandidates</code>
+bound the work; <code>SearchTruncated</code> records a budget-limited search and
+<code>Work</code> counts the fits.</li>
+<li>Preprocessing from <code>PreprocessingFactory</code> is fitted on the <strong>full
+spectrum</strong> inside each fold and the window is cut afterwards, so filters
+see neighbouring channels. It must keep the number, order and meaning of
+columns (no PCA scores, no resampling).</li>
+<li>Results hold <code>SelectedIndices</code>, <code>SupportMask</code>, <code>Intervals</code>,
+<code>BestIntervalIndex</code> and the fitted <code>BestEstimator</code>, which takes full
+spectra and selects the columns itself.</li>
+<li>The search chooses windows with the same folds that score them, so its
+<code>BestScore</code> is optimistic, and a mask taken from it must not be
+cross-validated or screened again as if it were fixed. To validate
+interval selection honestly, or to put it in a <code>screenPLS</code> stage, use
+<code>featureSelection.IntervalPLSSelector(Strategy=..., Width=...)</code>: it runs
+the search on each training fold, with its own inner folds.</li>
+</ul>
+<h2 id="select-variables-inside-the-folds">Select variables inside the folds</h2>
+<p>Put a selector in the pipeline before the model. It is then refitted on
+each training fold, so the selection never sees the held-out samples:</p>
+<pre><code class="language-matlab">support = @() patworks.regression.PLS(NumComponents=3, Scale=false);
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.featureSelection.FoldPLSSelector(Method=&quot;vip&quot;, Threshold=1, ModelFactory=support), ...
+    patworks.regression.PLS(NumComponents=3, Scale=false)});
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+fitted = fit(template, cal);
+patworks.plot.regions(fitted, cal);</code></pre>
+<p>Selecting variables on all data and then cross-validating the reduced model
+is the classic leak: it can make pure noise look predictive. Do not do it.
+<code>VIPSelector</code> and <code>SRSelector</code> keep a model you have already fitted and are
+therefore rejected by CV and searches; use <code>FoldPLSSelector</code>.</p>
+<table>
+<thead><tr><th>Selector</th><th>What decides the kept variables</th></tr></thead>
+<tbody>
+<tr><td><code>FoldPLSSelector(Method=&quot;vip&quot;)</code></td><td>VIP of a PLS model fitted on the training fold; keeps scores strictly above <code>Threshold</code> (default 1) or the <code>TopK</code> best. <code>Method=&quot;sr&quot;</code> and <code>&quot;coefficient&quot;</code> have no standard cut-off and need <code>Threshold</code> or <code>TopK</code> (<code>patworks:featureSelection:ThresholdRequired</code>)</td></tr>
+<tr><td><code>FoldPLSSelector(Method=&quot;sr&quot;)</code></td><td>Selectivity ratio (explained / residual variance per variable) of the fold model</td></tr>
+<tr><td><code>FoldPLSSelector(Method=&quot;coefficient&quot;)</code></td><td>Norm across responses of regression coefficients scaled by training predictor and response SDs; also accepts <code>RobustPLS</code>/<code>HuberPLS</code> support models</td></tr>
+<tr><td><code>IntervalPLSSelector</code></td><td>Interval PLS run on the training fold with its own inner folds: one window (<code>Strategy=&quot;single&quot;</code>), or windows added (<code>&quot;forward&quot;</code>) or removed (<code>&quot;backward&quot;</code>) one at a time</td></tr>
+<tr><td><code>CARSSelector</code></td><td>Competitive adaptive reweighted sampling (below)</td></tr>
+<tr><td><code>CovSelSelector</code></td><td>Sequential covariance with all responses (below)</td></tr>
+<tr><td><code>SPASelector(NumVariables=k)</code></td><td>Successive projections: start at the largest centered column (or <code>StartIndex</code>), then repeatedly the column with the largest norm after projecting out earlier choices</td></tr>
+<tr><td><code>MCUVESelector(TopK=k)</code></td><td>|mean coefficient| / SD over Monte Carlo training subsets</td></tr>
+<tr><td><code>RecursivePLSSelector</code></td><td>Recursive PLS reweighting; keeps cumulative weights ≥ <code>Threshold</code></td></tr>
+</tbody>
+</table>
+<p>Selectors keep the original variable order and propagate the wavelength
+axis; <code>getSupport</code> returns the mask and <code>FeatureScores</code> the scores. An empty
+selection is possible and makes the next step fail. Tune the threshold, <code>TopK</code>
+or support-model LVs with <code>gridSearch</code> like any other setting; compare
+against a full-spectrum baseline on the same splits.</p>
+<h3 id="cars">CARS</h3>
+<p>Each round draws training samples without replacement (<code>SampleFraction</code>,
+default 0.8, at least two units), fits a mean-centered PLS1 model
+(<code>NumComponents</code>, default 2) on the surviving wavelengths, and ranks them by
+|coefficient|. Round k of N keeps at most <code>round(p*(2/p)^((k-1)/(N-1)))</code>
+wavelengths, then draws p wavelengths <strong>with replacement</strong> with probability
+proportional to |coefficient|; those drawn at least once survive. The model
+can therefore end with fewer wavelengths than scheduled. By default
+(<code>StopIteration=[]</code>) all <code>NumIterations</code> rounds (default 50) are run and the
+subset with the lowest RMSECV is returned, as in Li et al. (2009): an
+internal <code>NumFolds</code>-fold (default 5, venetian blinds over rows or groups) CV
+of mean-centred PLS with 1..<code>NumComponents</code> LVs, on the data given to <code>fit</code>
+only, so the choice is relearned inside every outer training fold.
+<code>BestIteration</code> is the round returned and <code>Path.RMSECV</code> the curve.
+<code>StopIteration=K</code> skips the internal CV and returns the mask after round K;
+the same seed gives the same first K rounds, so K can be tuned with
+<code>gridSearch</code> instead (up to 0.18 the default was <code>StopIteration=1</code>, which
+kept most wavelengths). <code>Path</code> records the target, eligible and
+surviving counts, the PLS rank and the indices per round. One response only;
+scale in an earlier step if units require it.</p>
+<h3 id="covsel">CovSel</h3>
+<p>At each step CovSel picks the wavelength with the largest sum of squared
+covariances with the current responses, then projects that wavelength's
+direction out of all predictors and responses. <code>TopK</code> is the exact panel
+size. Responses are centered and, by default (<code>ScaleResponses=true</code>), divided
+by their training SD so that units do not decide the balance;
+<code>ResponseWeights</code> multiplies each response's squared covariance (0 excludes
+it). <code>SelectionOrder</code> and <code>Contributions</code> (one column per response) describe
+the panel. A shared panel can help some analytes and hurt others; check each
+response separately (<code>demoCovSelSelection</code> shows both on corn).</p>
+<h3 id="mc-uve-and-grouped-resampling">MC-UVE and grouped resampling</h3>
+<p><code>MCUVESelector</code> fits PLS (<code>NumComponents</code>) on <code>NumResamples</code> training
+subsets and scores each variable as |mean coefficient| / sample SD of the
+coefficient (maximum over responses). A nonzero constant coefficient scores
+infinity, an all-zero one scores zero; constant predictors are excluded.
+Choose <code>TopK</code> or a strict <code>Threshold</code>. No artificial noise variables are
+added. For CARS and MC-UVE, <code>GroupField=&quot;Specimen&quot;</code> draws whole specimens:
+pass <code>SampleMetadata=struct(&#x27;Specimen&#x27;, ids)</code> to the CV or search so each fit
+receives its own rows' IDs.</p>
+<h2 id="check-selection-stability">Check selection stability</h2>
+<pre><code class="language-matlab">covariance = @(X, y) abs((X - mean(X)).&#x27; * (y - mean(y)));
+selector = @(X, y, ~) covariance(X, y) &gt;= max(covariance(X, y)) / 2;
+st = patworks.modelSelection.selectionStability(selector, cal, ...
+    NumResamples=30);
+patworks.plot.stability(st, cal);</code></pre>
+<p><code>selectionStability</code> reruns any selection (here a simple covariance rule;
+usually an <code>intervalPLSSearch</code> with its own inner folds) on seeded subsamples
+(default 50 draws of 75 %, without replacement; <code>Groups</code> draws whole units)
+and reports <code>SelectionFrequency</code> per variable, <code>MeanPairwiseJaccard</code> and
+Nogueira's <code>ChanceAdjustedStability</code>. The plot shows how often each variable
+was chosen, with the <code>Threshold</code> (default 0.8) as a dashed line. Variables
+chosen in nearly every draw are robust; a region that appears only
+sometimes is fragile. Frequencies are descriptive: they are neither p-values
+nor prediction accuracy.</p>
+<p>For the common case, a PLS on the subsample followed by a cut on VIP,
+selectivity ratio or coefficient size, build the selector with
+<code>plsSelectionWorkflow</code>:</p>
+<pre><code class="language-matlab">selector = patworks.modelSelection.plsSelectionWorkflow(Method=&quot;vip&quot;, ...
+    NumComponents=3, TopK=40);
+chosen = selector(cal.X, cal.Y);          % an ordinary selection on all rows
+st = patworks.modelSelection.selectionStability(selector, cal, NumResamples=200);</code></pre>
+<p><code>Method</code> is <code>&quot;vip&quot;</code> (default; <code>Threshold</code> 1 unless <code>TopK</code> is given), <code>&quot;sr&quot;</code>
+or <code>&quot;coefficient&quot;</code> (|coefficient| × SD of the variable / SD of the
+response); those two need a <code>Threshold</code> or a <code>TopK</code>. <code>Scale=true</code> autoscales
+inside the PLS. The selection is that of <code>FoldPLSSelector</code>, and the function
+works wherever a selector does. <code>selectionStability</code> recognises it and
+scores all subsamples in one batched PLS1 run instead of one fit per
+subsample: the subsamples, <code>Groups</code>, <code>Resamples</code> and <code>Seed</code> are unchanged
+and so are the selections; <code>Execution.Reason</code> is <code>&quot;batched-pls1&quot;</code>. That
+holds for one numeric response, double data and the selector passed
+directly (not wrapped in another function); otherwise, and for subsamples
+near a rank or stability limit, the selector is called as usual. See
+<a href="PERFORMANCE.html#batched-pls1-resampling">PERFORMANCE.md</a>.</p>
+<h2 id="details">Details</h2>
+<ul>
+<li><strong>Factories.</strong> A factory must return a new unfitted value every call;
+shared fitted state or a shared advancing random stream makes candidates
+dependent. Native augmenters need explicit integer seeds; global streams
+are rejected. All LV counts of one recipe in one fold share the same
+preprocessing realisation.</li>
+<li><strong>Metadata.</strong> <code>Metadata</code> is passed unchanged to every fit; each
+<code>SampleMetadata</code> field must have one row per calibration sample and is
+sliced per split. Only top-level fields are sliced. The final refit gets
+all rows.</li>
+<li><strong>Scoring and weights.</strong> <code>Scoring</code> takes a named metric or a callback
+<code>@(truth, prediction)</code> (<code>@(truth, prediction, weights)</code> with weights).
+Multi-response RMSE is the mean of the per-response RMSEs. <code>SampleWeights</code>
+affect evaluation only. Every search ranks by the pooled held-out score by
+default; <code>Aggregation=&quot;mean-fold&quot;</code> ranks by the mean of the fold scores
+(the earlier default). See
+<a href="VALIDATION.html#report-rmsec-rmsecv-and-rmsep">VALIDATION.md</a>.</li>
+<li><strong>Defaults that changed.</strong> Path and interval searches build PLS and
+PLS-DA with <code>Scale=false</code>, following the model defaults (earlier:
+<code>Scale=true</code>; pass <code>ModelOptions=struct(&#x27;Scale&#x27;, true)</code> for the old
+models), and pool the CV predictions (earlier: <code>Aggregation=&quot;mean-fold&quot;</code>). <code>gridSearch</code> and <code>randomSearch</code> default to
+<code>Scoring=&quot;auto&quot;</code> (RMSE or accuracy); they used <code>&quot;rmse&quot;</code> for every model.</li>
+<li><strong>Timing fields.</strong> <code>Seconds</code> in path searches is the group time divided
+across component counts (<code>SharedGroupSeconds</code> holds the total); it is not
+an independent per-count timing. <code>Work</code> counts preprocessing and model
+fits.</li>
+<li><strong>Other estimators.</strong> <code>gridSearch</code> accepts any native estimator or
+<code>compose.MatlabEstimator</code> (MATLAB SVM/tree engines, Statistics Toolbox).
+See <a href="MODELS.html">MODELS.md</a>.</li>
+<li><strong>Parallel execution</strong> follows <code>NJobs</code> (default <code>&quot;auto&quot;</code>); results do not
+depend on the number of workers. See
+<a href="PARALLEL_EXECUTION.html">PARALLEL_EXECUTION.md</a>.</li>
+<li><strong>Batched PLS1.</strong> For one response and a plain PLS (<code>Algorithm=1</code>,
+double), <code>plsPathSearch</code> solves all folds of a recipe at once when the
+recipe is empty or row-wise stateless (SNV, Savitzky–Golay, baselines,
+range selection: applied once to all rows) and <code>MCUVESelector</code> batches
+its subsets; results agree with the per-fold fits to about 1e-12
+relative. <code>intervalPLSSearch</code>, <code>multiIntervalPLSSearch</code> and the round
+RMSECV of <code>CARSSelector</code> can share per-fold Gram matrices, but do so only
+where a cost model predicts a clear win over the per-fold fits (on the
+bundled studies it does not, so they run the per-fold fits). MSC, scaling
+steps and other fitted preprocessing keep the per-fold fits.
+<code>Work.PreprocessingFitCalls</code> counts a row-wise recipe once. A permutation
+test of a plain PLS is fastest with <code>plsCVWorkflow</code>, a stability
+selection with <code>plsSelectionWorkflow</code>. See
+<a href="PERFORMANCE.html#batched-pls1-resampling">PERFORMANCE.md</a>.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li>Nørgaard, L., Saudland, A., Wagner, J., Nielsen, J.P., Munck, L.,
+Engelsen, S.B. (2000). Interval partial least-squares regression (iPLS): a
+comparative chemometric study with an example from near-infrared
+spectroscopy. <em>Applied Spectroscopy</em> 54, 413–419.</li>
+<li>Li, H., Liang, Y., Xu, Q., Cao, D. (2009). Key wavelengths screening using
+competitive adaptive reweighted sampling method for multivariate
+calibration. <em>Analytica Chimica Acta</em> 648, 77–84.
+<a href="https://doi.org/10.1016/j.aca.2009.06.046">doi:10.1016/j.aca.2009.06.046</a></li>
+<li>Roger, J.M., Palagos, B., Bertrand, D., Fernandez-Ahumada, E. (2011).
+CovSel: variable selection for highly multivariate and multi-response
+calibration. <em>Chemometrics and Intelligent Laboratory Systems</em> 106,
+216–223. <a href="https://doi.org/10.1016/j.chemolab.2010.10.003">doi:10.1016/j.chemolab.2010.10.003</a></li>
+<li>Araújo, M.C.U., Saldanha, T.C.B., Galvão, R.K.H., Yoneyama, T., Chame,
+H.C., Visani, V. (2001). The successive projections algorithm for variable
+selection in spectroscopic multicomponent analysis. <em>Chemometrics and
+Intelligent Laboratory Systems</em> 57, 65–73.</li>
+<li>Cai, W., Li, Y., Shao, X. (2008). A variable selection method based on
+uninformative variable elimination for multivariate calibration of
+near-infrared spectra. <em>Chemometrics and Intelligent Laboratory Systems</em>
+90, 188–194. <a href="https://doi.org/10.1016/j.chemolab.2007.10.001">doi:10.1016/j.chemolab.2007.10.001</a></li>
+<li>Nogueira, S., Sechidis, K., Brown, G. (2018). On the stability of feature
+selection algorithms. <em>Journal of Machine Learning Research</em> 18(174), 1–54.</li>
+<li>Cawley, G.C., Talbot, N.L.C. (2010). On over-fitting in model selection
+and subsequent selection bias in performance evaluation. <em>Journal of
+Machine Learning Research</em> 11, 2079–2107.</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="VALIDATION.html">VALIDATION.md</a> — CV designs, nested CV around a whole
+search, test sets.</li>
+<li><a href="PREPROCESSING.html">PREPROCESSING.md</a> — what each correction does.</li>
+<li><a href="DIAGNOSTICS.html">DIAGNOSTICS.md</a> — outliers and influence of the chosen
+model.</li>
+<li><a href="UNCERTAINTY.html">UNCERTAINTY.md</a> — bootstrap bands on coefficients and VIP.</li>
+<li>Learn: <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/beerPLSCalibration.m">Beer PLS calibration</a>,
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/beerIntervalSelection.m">Beer interval selection</a>,
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/beerSelectionStability.m">Beer selection stability</a>,
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/beerPipelineScreening.m">Beer pipeline screening</a>,
+and the <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/tabletsChemometricWalkthrough.m">tablets walkthrough</a>
+(sections 4, 7 and 8).</li>
+<li>Demos: <code>demoPipelineTuning</code>, <code>demoBeerTuning</code>, <code>demoPipelineScreening</code>,
+<code>demoWavelengthSelection</code>, <code>demoFoldSelection</code>, <code>demoCARSSelection</code>,
+<code>demoCovSelSelection</code>, <code>demoSelectionStability</code>, <code>demoSearchExecution</code>.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/MODEL_SELECTION.md">docs/MODEL_SELECTION.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

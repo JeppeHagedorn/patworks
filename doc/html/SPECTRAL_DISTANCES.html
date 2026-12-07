@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Measuring the distance between spectra | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="measuring-the-distance-between-spectra">Measuring the distance between spectra</h1>
+<p><code>patworks.metrics.spectralDistance(X,Y)</code> returns one row per observation in <code>X</code> and one column per reference spectrum in <code>Y</code>. Both finite numeric matrices must contain the same bands in the same order and physical units. Choose preprocessing on calibration data and apply that fitted preprocessing to both matrices. The distance calculation is available in base MATLAB. The rule that matters most: the distance is only as meaningful as the preprocessing, so fit it once on calibration data and apply the same fitted preprocessing to both sets.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>Method</th><th>Interpretation</th></tr></thead>
+<tbody>
+<tr><td><code>&quot;euclidean&quot;</code> (default)</td><td>Square root of the sum of squared band differences. A change in overall intensity changes the distance.</td></tr>
+<tr><td><code>&quot;manhattan&quot;</code></td><td>Sum of absolute differences across bands, in the input intensity units.</td></tr>
+<tr><td><code>&quot;cosine&quot;</code></td><td>One minus the signed cosine, between 0 and 2. Positive rescaling of either spectrum preserves the distance.</td></tr>
+<tr><td><code>&quot;correlation&quot;</code></td><td>One minus Pearson correlation across bands, between 0 and 2. Removes each spectrum's own offset and is invariant to positive rescaling.</td></tr>
+<tr><td><code>&quot;spectral-angle&quot;</code></td><td>Angle between the signed spectral vectors, in radians from 0 to π. Opposite directions are π apart.</td></tr>
+<tr><td><code>&quot;mahalanobis&quot;</code></td><td>Square root of the quadratic form of the spectral difference using the inverse calibration sample covariance. The result is expressed in calibration standard-deviation units.</td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<p>Which calibration beer is each test beer most similar to?</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+test = d.role(&quot;test&quot;);
+snv = patworks.preprocessing.SNV();
+r = patworks.metrics.spectralDistance(snv.fitTransform(test.X), snv.fitTransform(cal.X), ...
+    Method=&quot;correlation&quot;);
+[nearest, which] = min(r, [], 2);
+table(test.SampleID, cal.SampleID(which), nearest, ...
+    VariableNames=[&quot;Test&quot;, &quot;NearestCalibration&quot;, &quot;Distance&quot;])</code></pre>
+<p><code>r</code> has one row per test beer and one column per calibration beer. A
+correlation distance near 0 means the two spectra have nearly the same shape
+after SNV; a test beer whose nearest distance is much larger than the others
+lies outside the calibration set.</p>
+<h2 id="nearest-library-spectrum-and-mahalanobis-distance">Nearest library spectrum and Mahalanobis distance</h2>
+<pre><code class="language-matlab">angle = patworks.metrics.spectralDistance(measured,library,Method=&quot;spectral-angle&quot;);
+[nearestAngle,nearestReference] = min(angle,[],2,&quot;omitmissing&quot;);
+nearestReference(isnan(nearestAngle)) = NaN;
+
+[distance,details] = patworks.metrics.spectralDistance(measured,library, ...
+    Method=&quot;mahalanobis&quot;,Calibration=calibration,Regularization=0.01);
+details.CalibrationRank</code></pre>
+<p>Use an explicit calibration sample to define Mahalanobis geometry. In cross-validation use the training rows for each split. Regularization adds a ridge equal to the specified fraction of the largest calibration covariance eigenvalue. Its default is zero, which requires full rank. With a positive ridge, differences in directions absent from calibration still carry a finite penalty. A completely constant calibration set cannot establish the scale for a relative ridge. The calculation works in a compact singular-vector basis and returns the distance itself. <a href="https://www.mathworks.com/help/stats/pdist2.html">MathWorks pairwise distance definitions</a></p>
+<p>For cosine and spectral angle, a zero spectrum has undefined direction. For correlation a constant spectrum has undefined direction after centering. Affected pairs return NaN, with row masks in <code>details.UndefinedSamples</code> and <code>details.UndefinedReferences</code>. For signed SAM, GSAM or ACE similarity scores see <a href="TARGET_DETECTION.html">iterative target detection</a>. Assigning a material from its nearest spectrum requires a separately validated decision rule.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/SPECTRAL_DISTANCES.md">docs/SPECTRAL_DISTANCES.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

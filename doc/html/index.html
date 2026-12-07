@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PATworks guides | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="patworks-guides">PATworks guides</h1>
+<p>Start with <a href="GETTING_STARTED.html">Getting started</a>: it goes from bundled spectra
+to a cross-validated, test-set-checked PLS model and its plots in about ten
+minutes. Each guide below opens with a "Which one do I use?" table and a
+runnable example on bundled data, then gives the details and references.</p>
+<h2 id="start-here">Start here</h2>
+<table>
+<thead><tr><th>Guide</th><th>Read it when you want to</th></tr></thead>
+<tbody>
+<tr><td><a href="GETTING_STARTED.html">Getting started</a></td><td>Go from data to a validated model and plots, and find the next guide</td></tr>
+<tr><td><a href="INSTALLATION.html">Installation</a></td><td>Install the toolbox or run from a checkout; names removed since 0.19</td></tr>
+<tr><td><a href="DATA.html">Data</a></td><td>Load bundled studies, wrap your own spectra in <code>SpectralData</code>, read SPC/OPUS/text files</td></tr>
+<tr><td><a href="PLOTTING.html">Plotting</a></td><td>Find the <code>patworks.plot</code> function for your question, combine and save figures</td></tr>
+</tbody>
+</table>
+<h2 id="building-a-calibration">Building a calibration</h2>
+<table>
+<thead><tr><th>Guide</th><th>Read it when you want to</th></tr></thead>
+<tbody>
+<tr><td><a href="PREPROCESSING.html">Preprocessing</a></td><td>Choose scatter, baseline, smoothing, scaling and normalization steps, and compare them without leakage</td></tr>
+<tr><td><a href="VALIDATION.html">Validation</a></td><td>Design CV folds (groups, batches, time), nest a search, use a test set</td></tr>
+<tr><td><a href="MODEL_SELECTION.html">Model selection</a></td><td>Choose the number of LVs, search preprocessing, screen pipelines, select wavelengths (iPLS, CARS, CovSel)</td></tr>
+<tr><td><a href="MODELS.html">Models</a></td><td>Choose a model: PLS, PCR, robust, multiway, multiblock (SPORT), mixtures, classification</td></tr>
+<tr><td><a href="DIAGNOSTICS.html">Diagnostics</a></td><td>Find unusual samples (T², Q, Cook's distance), see why, check inner relations</td></tr>
+<tr><td><a href="UNCERTAINTY.html">Uncertainty</a></td><td>Bootstrap coefficients and VIP, prediction intervals, method performance and regression statistics</td></tr>
+<tr><td><a href="PAIRED_MODEL_COMPARISON.html">Paired model comparison</a></td><td>Decide whether a new model beats the current one on the same samples</td></tr>
+<tr><td><a href="EXPLAINABILITY.html">Explainability</a></td><td>Permutation importance, Shapley values, PDP and ALE for a fitted model</td></tr>
+</tbody>
+</table>
+<h2 id="deployment-and-monitoring">Deployment and monitoring</h2>
+<table>
+<thead><tr><th>Guide</th><th>Read it when you want to</th></tr></thead>
+<tbody>
+<tr><td><a href="CALIBRATION_TRANSFER.html">Calibration transfer</a></td><td>Move a model to another instrument (DS, PDS, SST, domain-invariant PLS) and test for a changed population</td></tr>
+<tr><td><a href="MONITORING.html">Monitoring</a></td><td>Watch predictions and residuals over time (EWMA, CUSUM), replay reference runs, choose the next sample to assay</td></tr>
+<tr><td><a href="PAT_DEVELOPMENT_WORKFLOW.html">PAT development workflow</a></td><td>Follow one calibration from reportable units to handoff</td></tr>
+<tr><td><a href="REPORTS.html">Reports</a></td><td>Hand over a calibration or classifier as one HTML file (or HTML, JSON, CSV, Markdown, PDF) in one call, or build your own report</td></tr>
+<tr><td><a href="VALIDATION_REPORTS.html">Validation reports</a></td><td>Write HTML/JSON/CSV reports of completed validation runs</td></tr>
+<tr><td><a href="DETECTION_PERFORMANCE.html">Detection performance</a></td><td>Choose and check a detection threshold for a binary decision</td></tr>
+<tr><td><a href="TARGET_DETECTION.html">Target detection</a></td><td>Search a spectral image for a known material</td></tr>
+<tr><td><a href="SPECTRAL_DISTANCES.html">Spectral distances</a></td><td>Measure how far spectra are from reference spectra</td></tr>
+</tbody>
+</table>
+<h2 id="design-extensions-and-running">Design, extensions and running</h2>
+<table>
+<thead><tr><th>Guide</th><th>Read it when you want to</th></tr></thead>
+<tbody>
+<tr><td><a href="DOE.html">Design of experiments</a></td><td>Plan runs, fit response surfaces, decompose designed spectral experiments (ASCA)</td></tr>
+<tr><td><a href="HANDOFF_EXPANSION.html">Handoff expansion</a></td><td>Input identity checks, physical registration and model handoff</td></tr>
+<tr><td><a href="PARALLEL_EXECUTION.html">Parallel execution</a></td><td>Run searches and CV in parallel, or force serial runs</td></tr>
+<tr><td><a href="PERFORMANCE.html">Performance</a></td><td>Time your own workflow; which repeated PLS fits are computed together, what that gains and how to switch it off</td></tr>
+<tr><td><a href="VISUAL_STYLE.html">Visual style</a></td><td>The palette, typography and interaction rules every figure follows</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/CI.md">Continuous integration</a></td><td>How the test suite runs on GitHub Actions</td></tr>
+</tbody>
+</table>
+<h2 id="elsewhere-in-the-repository">Elsewhere in the repository</h2>
+<ul>
+<li><a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/README.md">Learn lessons</a>: short Live Scripts, one
+question per section, on the bundled studies.</li>
+<li><a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/README.md">Demos</a>: runnable scripts for every method family;
+<code>tabletsChemometricWalkthrough</code> is the reference walkthrough.</li>
+<li><a href="https://github.com/JeppeHagedorn/patworks/tree/main/docs/design">design/</a>: design notes and plans for contributors.</li>
+<li><a href="https://github.com/JeppeHagedorn/patworks/tree/main/docs/history">history/</a>: release records and retired planning documents.</li>
+<li><a href="https://github.com/JeppeHagedorn/patworks/blob/main/third_party/PUBLIC_STUDIES_NOTICE.md">Dataset credits</a> and
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/LICENSE">licence</a>.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/README.md">docs/README.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>
