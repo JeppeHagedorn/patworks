@@ -128,6 +128,10 @@ All notable changes to **PATworks** are documented in this file.
   (`drawnow`). MATLAB otherwise renders figures only when a script pauses or
   ends, so the figures of a long walkthrough stayed empty while later
   sections ran (reported in MATLAB Online).
+- The tablets walkthrough no longer starts a process pool in section 1.
+  `screenPLS` starts a thread pool itself when it needs one; a pool of
+  full MATLAB workers competed with the figures for memory and CPU in
+  MATLAB Online.
 
 ## [0.20.0] - 2026-12-07
 
