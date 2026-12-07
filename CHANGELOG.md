@@ -40,6 +40,12 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- `bootstrapPLS` and `bootstrapPCA` raise
+  `patworks:modelSelection:AllReplicatesFailed` (with the first failure) when
+  every replicate fails, instead of returning NaN bands and a NaN OOB error.
+  The usual cause is a step that selects variables from the data, such as
+  `FoldPLSSelector`; the `FeatureIdentity` message now says so. The tablets
+  walkthrough bootstraps the best-ranked model with a fixed variable set.
 - `stepGrid` drops Savitzky-Golay steps whose filter is identical to another
   in the grid (degrees P and P + 1 when P − Derivative is even, except with
   `PaddingMode="interp"`). Screens with `PolyOrder=1:3` no longer fit about a

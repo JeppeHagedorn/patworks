@@ -170,8 +170,12 @@ patworks.plot.screening(screen, ColorBy="Wavelengths", Units="mg", Title="Pipeli
 patworks.plot.searchPath(screen, Units="mg");
 %%
 %[text] ## 9. Choose a candidate and quantify its uncertainty
-%[text] With the default `Choose="fewest-components"`, the top-ranked model (`screen.BestModelID`) is the sweet-spot model with the fewest LVs, ties broken by RMSECV, rather than the lowest RMSECV of thousands of candidates, which is the most optimistic number of the screen. It is still not automatically the one to deploy: change `chosenID` to inspect any other row of `screen.Models`. `reconstructScreenedPipeline` rebuilds it as an ordinary `Pipeline`, and refitting it must reproduce the screened numbers exactly.
-chosenID = screen.BestModelID;
+%[text] With the default `Choose="fewest-components"`, the top-ranked model (`screen.BestModelID`) is the sweet-spot model with the fewest LVs, ties broken by RMSECV, rather than the lowest RMSECV of thousands of candidates, which is the most optimistic number of the screen. It is still not automatically the one to deploy. Here we take the best-ranked model whose variable set is **fixed** (all channels or the cut below the noisy wall): a model that picks its channels from the data (VIP, SR) picks different ones in every bootstrap replicate, so its coefficients have no common axis to put bands on, and a learned selection is one more thing that can break when the model moves to another instrument. The RMSECV given up is usually within the CV noise; compare `screen.Models` rows to check. `reconstructScreenedPipeline` rebuilds the model as an ordinary `Pipeline`, and refitting it must reproduce the screened numbers exactly.
+fixedVariables = ismember(screen.Models.Wavelengths, ["Full spectrum", "Below " + noisyWall(1) + " nm"]);
+ranked = sortrows(screen.Models(fixedVariables & screen.Models.Status == "passed", :), "Rank");
+chosenID = ranked.ModelID(1);
+fprintf("Top-ranked model: %d (rank 1); chosen with a fixed variable set: %d (rank %d)\n", ...
+    screen.BestModelID, chosenID, ranked.Rank(1));
 chosenRow = screen.Models(screen.Models.ModelID == chosenID, :);
 template = patworks.modelSelection.reconstructScreenedPipeline(screen, chosenID);
 model = fit(template, cal);

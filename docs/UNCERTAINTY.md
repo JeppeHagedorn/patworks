@@ -427,7 +427,11 @@ for that.
   by sign or rotation.
 - **Failures and memory.** Failed draws are counted in `NumValid`,
   `NumFailed` and `Diagnostics`, never silently replaced; more than 5 %
-  raises the warning `patworks:modelSelection:FailedReplicates`. `MaxMemoryMB`
+  raises the warning `patworks:modelSelection:FailedReplicates`, and all of
+  them the error `patworks:modelSelection:AllReplicatesFailed`. A step that
+  selects variables from the data (`FoldPLSSelector`, `IntervalPLSSelector`)
+  picks different variables in every replicate, so every replicate fails:
+  bootstrap a model with a fixed variable set. `MaxMemoryMB`
   (default 512) bounds the arrays before work starts.
 - **Supported templates.** Pipelines may contain spectral corrections,
   derivatives, scalers and orthogonal filters (`EPO`, `GLSW`, `OSC`, ...)

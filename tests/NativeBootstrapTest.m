@@ -102,6 +102,23 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
                 independent.Steps{end}.Coef.',AbsTol=1e-12);
             testCase.verifyEqual(reference.Steps{1}.Mean,mean(X,1),AbsTol=1e-13);
         end
+        function learnedVariableSelectionFailsWithAClearError(testCase)
+            % A selector refitted per replicate models other variables than the
+            % full fit: every replicate fails, and the bootstrap says so.
+            [X,Y]=data();
+            template=patworks.Pipeline({testSupport.DuplicateRowSelector(), ...
+                patworks.regression.PLS(NumComponents=2,Scale=false)});
+            testCase.verifyError(@() patworks.modelSelection.bootstrapPLS(template,X,Y, ...
+                NumBootstraps=20,Method="percentile",Seed=5,NJobs=1), ...
+                'patworks:modelSelection:AllReplicatesFailed');
+            try
+                patworks.modelSelection.bootstrapPLS(template,X,Y,NumBootstraps=20, ...
+                    Method="percentile",Seed=5,NJobs=1);
+            catch problem
+                testCase.verifySubstring(problem.message,'patworks:modelSelection:FeatureIdentity');
+                testCase.verifySubstring(problem.message,'FoldPLSSelector');
+            end
+        end
         function tensorSampleMetadataPreservesDimensionsAndDrawOrder(testCase)
             [X,Y]=data();n=size(X,1);tensor=reshape(1:n*6,n,2,3)/1000;
             prefix=patworks.adaptation.MetadataFunctionTransformer( ...
