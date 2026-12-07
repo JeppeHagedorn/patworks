@@ -990,6 +990,34 @@
       {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
     ]
   },
+  "patworks.modelSelection.screenPLSDA": {
+    "inputs": [
+      {"name": "stages", "kind": "required", "type": [["struct"], ["cell"], ["table"]]},
+      {"name": "components", "kind": "required", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "X", "kind": "required", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
+      {"name": "labels", "kind": "ordered"},
+      {"name": "Splits", "kind": "namevalue"},
+      {"name": "FoldIDs", "kind": "namevalue"},
+      {"name": "Groups", "kind": "namevalue"},
+      {"name": "Exclude", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Labels", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Choose", "kind": "namevalue", "type": [["choices={'fewest-components','lowest-error'}"]]},
+      {"name": "Mode", "kind": "namevalue", "type": [["choices={'grid','random'}"]]},
+      {"name": "MaxPipelines", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumPipelines", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "MaxRatio", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "ErrorTolerance", "kind": "namevalue", "type": [["numeric", "scalar", ">=0"], ["choices={'1se'}"]]},
+      {"name": "TopK", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "ModelOptions", "kind": "namevalue", "type": ["struct"]},
+      {"name": "ErrorAction", "kind": "namevalue", "type": [["choices={'record','error'}"]]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "SampleMetadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "SampleWeights", "kind": "namevalue"},
+      {"name": "Refit", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
   "patworks.modelSelection.reconstructScreenedPipeline": {
     "inputs": [
       {"name": "screeningResult", "kind": "required", "type": ["struct"]},

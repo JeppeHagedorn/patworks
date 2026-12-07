@@ -35,6 +35,9 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
     nFolds = numel(splits);
     nComp = numel(components);
     qTargets = size(y, 2);
+    if isfield(cfg, 'Task') && cfg.Task == "classification"
+        qTargets = cfg.NumClasses;   % the PLS responses are the class indicators
+    end
     % Held-out predictions are stored in pooled order (fold after fold), so
     % repeated and Monte Carlo designs keep every repeat of a sample.
     foldCounts = arrayfun(@(s) numel(s.TestIndices), splits(:));
@@ -44,8 +47,11 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
 
     % Build map from leafNode -> local index 1..nLeaves
     nLeaves = numel(uniqueLeafNodes);
+    classification = isfield(cfg, 'Task') && cfg.Task == "classification";
     leafCalPred = cell(nLeaves, 1);
     leafOOF = cell(nLeaves, 1);
+    leafCalClass = cell(nLeaves, 1);
+    leafOOFClass = cell(nLeaves, 1);
     leafNumVars = nan(nLeaves, 1);
     leafSupport = cell(nLeaves, 1);
     leafActive = false(nLeaves, nComp);
@@ -53,6 +59,9 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
     leafErrMsg = strings(nLeaves, nComp);
     for leafInitIdx = 1:nLeaves
         leafOOF{leafInitIdx} = nan(nComp, nPooled, qTargets);
+        if classification
+            leafOOFClass{leafInitIdx} = nan(nComp, nPooled);
+        end
     end
 
     % Step 1: Advance from root (1) to `anchor`!
@@ -95,10 +104,17 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
         pIdx = pipeIndices(k);
         lNode = plan.PipeLeafNode(pIdx);
         leafIdx = find(uniqueLeafNodes == lNode, 1);
-        pipeResults{k} = scoreLeafModels( ...
-            leafIdx, y, splits, components, cfg, leafCalPred{leafIdx}, leafOOF{leafIdx}, ...
-            leafNumVars(leafIdx), leafSupport{leafIdx}, leafActive(leafIdx, :), ...
-            leafErrID(leafIdx, :), leafErrMsg(leafIdx, :));
+        if classification
+            pipeResults{k} = scoreLeafClassifiers(components, cfg, leafCalPred{leafIdx}, ...
+                leafOOF{leafIdx}, leafCalClass{leafIdx}, leafOOFClass{leafIdx}, ...
+                leafNumVars(leafIdx), leafSupport{leafIdx}, leafActive(leafIdx, :), ...
+                leafErrID(leafIdx, :), leafErrMsg(leafIdx, :));
+        else
+            pipeResults{k} = scoreLeafModels( ...
+                leafIdx, y, splits, components, cfg, leafCalPred{leafIdx}, leafOOF{leafIdx}, ...
+                leafNumVars(leafIdx), leafSupport{leafIdx}, leafActive(leafIdx, :), ...
+                leafErrID(leafIdx, :), leafErrMsg(leafIdx, :));
+        end
     end
 
     unitOut = struct( ...
@@ -181,21 +197,27 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
 
         try
             % 1. Full calibration fit -> RMSEC path for `components(reqIdx)`
-            calPath = fitPredictPLSPath(uCalX, y, uCalX, maxReq, cfg);
+            [calPath, calClass] = fitPredictPath(uCalX, (1:nSamples).', uCalX, maxReq, y, cfg);
             leafCalPred{li} = calPath;
+            leafCalClass{li} = calClass;
 
             % 2. Fold CV fits -> Out-of-fold predictions for `components(reqIdx)`
             oof = leafOOF{li};
+            oofClass = leafOOFClass{li};
             for f = 1:nFolds
                 trIdx = splits(f).TrainIndices;
-                foldPath = fitPredictPLSPath( ...
-                    uFolds(f).TrainX, y(trIdx, :), uFolds(f).TestX, maxReq, cfg);
+                [foldPath, foldClass] = fitPredictPath( ...
+                    uFolds(f).TrainX, trIdx, uFolds(f).TestX, maxReq, y, cfg);
                 for cIdx = reqIdx
                     lv = components(cIdx);
                     oof(cIdx, foldStarts(f):foldStops(f), :) = foldPath(lv, :, :);
+                    if classification
+                        oofClass(cIdx, foldStarts(f):foldStops(f)) = foldClass(lv, :);
+                    end
                 end
             end
             leafOOF{li} = oof;
+            leafOOFClass{li} = oofClass;
             leafActive(li, reqIdx) = true;
         catch problem
             for cIdx = reqIdx
@@ -349,6 +371,68 @@ function nextSupport = updateSupportIndices(fitted, curSupport, pIn, pOut)
     end
 end
 
+function [path, classPath] = fitPredictPath(trainX, trainRows, evalX, maxComp, y, cfg)
+    % Regression: the PLS prediction path. Classification (PLS-DA): PLS on
+    % the 0/1 class indicators, then the nearest class centroid in score
+    % space for 1..maxComp LVs, exactly as patworks.classification.PLSDA.
+    classPath = [];
+    if ~isfield(cfg, 'Task') || cfg.Task ~= "classification"
+        path = fitPredictPLSPath(trainX, y(trainRows, :), evalX, maxComp, cfg);
+        return
+    end
+    group = cfg.ClassGroup(trainRows);
+    if numel(unique(group)) < cfg.NumClasses
+        error('patworks:modelSelection:MissingTrainingClass', ...
+            ['A training set lacks %d of the %d classes. Use stratified splits ' ...
+             '(makeSplits(Method="stratified", Labels=Y)) so every class is in every training set.'], ...
+            cfg.NumClasses - numel(unique(group)), cfg.NumClasses);
+    end
+    indicator = cfg.ClassIndicator(trainRows, :);
+    nEval = size(evalX, 1);
+    if cfg.FastIKPLS && size(trainX, 1) >= 2 && isnumeric(trainX) && isreal(trainX) && ...
+            all(isfinite(trainX(:))) && all(isfinite(evalX(:)))
+        state = patworks.regression.internal.fitIKPLS( ...
+            trainX, indicator, maxComp, cfg.Scale, cfg.Algorithm, cfg.DType, false);
+        scaledEval = (cast(evalX, cfg.DType) - state.XMean) ./ state.XStd;
+        path = predictFromState(state, scaledEval, maxComp, cfg);
+        trainScores = state.XScores;
+        evalScores = scaledEval * state.XRotations;
+    else
+        model = cfg.NewModel(maxComp).fit(trainX, cfg.ClassLabels(trainRows));
+        path = double(model.predictAllComponents(evalX));
+        trainScores = model.XScores;
+        evalScores = model.transform(evalX);
+    end
+    nClasses = cfg.NumClasses;
+    available = min(maxComp, size(trainScores, 2));
+    centroids = zeros(nClasses, size(trainScores, 2), 'like', trainScores);
+    for k = 1:nClasses
+        centroids(k, :) = mean(trainScores(group == k, :), 1);
+    end
+    classPath = nan(maxComp, nEval);
+    for a = 1:available
+        T = evalScores(:, 1:a);
+        C = centroids(:, 1:a);
+        squared = sum(T.^2, 2) + sum(C.^2, 2).' - 2 * (T * C.');
+        [~, nearest] = min(sqrt(max(squared, 0)), [], 2);
+        classPath(a, :) = nearest.';
+    end
+end
+
+function path = predictFromState(state, scaledEval, maxComp, cfg)
+    % Prediction path of all LV counts from a fitted IKPLS state.
+    nEval = size(scaledEval, 1);
+    pIn = size(scaledEval, 2);
+    qTargets = size(state.YMean, 2);
+    coefs = reshape(permute(state.ComponentCoefficients, [2, 3, 1]), pIn, qTargets * maxComp);
+    rawPred = permute(reshape(scaledEval * coefs, nEval, qTargets, maxComp), [3, 1, 2]);
+    if cfg.Scale
+        path = double(rawPred .* reshape(state.YStd, 1, 1, []) + reshape(state.YMean, 1, 1, []));
+    else
+        path = double(rawPred + reshape(state.YMean, 1, 1, []));
+    end
+end
+
 function path = fitPredictPLSPath(trainX, trainY, evalX, maxComp, cfg)
     nEval = size(evalX, 1);
     qTargets = size(trainY, 2);
@@ -467,6 +551,84 @@ function res = scoreLeafModels( ...
         'OOFTensor', oofTensor);
 end
 
+function res = scoreLeafClassifiers(components, cfg, calPath, oofTensor, calClass, oofClass, ...
+        numVars, supportIdx, activeMask, errID, errMsg)
+    % Classification metrics of one leaf: error rates and balanced accuracy
+    % of the nearest-centroid classes, and RMSEC/RMSECV of the class
+    % indicator predictions (their ratio is the overfit ratio).
+    nComp = numel(components);
+    truth = cfg.ClassGroup;
+    nSamples = numel(truth);
+    evalIdx = cfg.PooledIndices;
+    truthEval = truth(evalIdx);
+    indicator = cfg.ClassIndicator;
+    indicatorEval = indicator(evalIdx, :);
+    q = size(indicator, 2);
+    w = cfg.Weights;
+    if isempty(w)
+        w = ones(nSamples, 1);
+    end
+    w = w(:);
+    wEval = w(evalIdx);
+    errorCal = nan(nComp, 1);
+    errorCV = nan(nComp, 1);
+    balancedCV = nan(nComp, 1);
+    rmsec = nan(nComp, 1);
+    rmsecv = nan(nComp, 1);
+    ratio = nan(nComp, 1);
+    status = repmat("failed", nComp, 1);
+    present = unique(truthEval).';
+    for cIdx = 1:nComp
+        if ~activeMask(cIdx)
+            continue
+        end
+        lv = components(cIdx);
+        predCal = calClass(lv, :).';
+        predCV = oofClass(cIdx, :).';
+        yCal = reshape(calPath(lv, :, :), nSamples, q);
+        yCV = reshape(oofTensor(cIdx, :, :), numel(evalIdx), q);
+        if any(isnan(predCal)) || any(isnan(predCV)) || ~all(isfinite(yCal(:))) || ~all(isfinite(yCV(:)))
+            errID(cIdx) = "patworks:modelSelection:InvalidScore";
+            errMsg(cIdx) = "Nonfinite calibration or cross-validation predictions.";
+            continue
+        end
+        errorCal(cIdx) = sum(w .* (predCal ~= truth)) / sum(w);
+        errorCV(cIdx) = sum(wEval .* (predCV ~= truthEval)) / sum(wEval);
+        recall = zeros(1, numel(present));
+        for k = 1:numel(present)
+            inClass = truthEval == present(k);
+            recall(k) = sum(wEval(inClass) .* (predCV(inClass) == present(k))) / sum(wEval(inClass));
+        end
+        balancedCV(cIdx) = mean(recall);
+        rmsec(cIdx) = mean(sqrt(sum(w .* (yCal - indicator).^2, 1) / sum(w)));
+        rmsecv(cIdx) = mean(sqrt(sum(wEval .* (yCV - indicatorEval).^2, 1) / sum(wEval)));
+        if rmsec(cIdx) > 0
+            ratio(cIdx) = rmsecv(cIdx) / rmsec(cIdx);
+        elseif rmsecv(cIdx) == 0
+            ratio(cIdx) = 1;
+        else
+            ratio(cIdx) = Inf;
+        end
+        status(cIdx) = "passed";
+    end
+    res = struct( ...
+        'NumVariables', numVars, ...
+        'SupportIndices', uint32(supportIdx(:).'), ...
+        'ErrorRateCal', errorCal, ...
+        'ErrorRateCV', errorCV, ...
+        'BalancedErrorCV', 1 - balancedCV, ...
+        'AccuracyCV', 1 - errorCV, ...
+        'BalancedAccuracyCV', balancedCV, ...
+        'RMSEC', rmsec, ...
+        'RMSECV', rmsecv, ...
+        'Ratio', ratio, ...
+        'Status', status, ...
+        'ErrorIdentifier', errID(:), ...
+        'ErrorMessage', errMsg(:), ...
+        'OOFTensor', oofTensor, ...
+        'OOFClass', oofClass);
+end
+
 function val = quickR2(yTrue, yPred)
     ssRes = sum((yTrue - yPred).^2, 1);
     ssTot = sum((yTrue - mean(yTrue, 1)).^2, 1);
@@ -508,6 +670,27 @@ end
 function unitOut = failEntireUnit(pipeIndices, ~, ~, nComp, problem, cfg, tStart)
     if cfg.ErrorAction == "error"
         rethrow(problem);
+    end
+    if isfield(cfg, 'Task') && cfg.Task == "classification"
+        emptyRes = struct( ...
+            'NumVariables', NaN, ...
+            'SupportIndices', uint32([]), ...
+            'ErrorRateCal', nan(nComp, 1), ...
+            'ErrorRateCV', nan(nComp, 1), ...
+            'BalancedErrorCV', nan(nComp, 1), ...
+            'AccuracyCV', nan(nComp, 1), ...
+            'BalancedAccuracyCV', nan(nComp, 1), ...
+            'RMSEC', nan(nComp, 1), ...
+            'RMSECV', nan(nComp, 1), ...
+            'Ratio', nan(nComp, 1), ...
+            'Status', repmat("failed", nComp, 1), ...
+            'ErrorIdentifier', repmat(string(problem.identifier), nComp, 1), ...
+            'ErrorMessage', repmat(string(problem.message), nComp, 1), ...
+            'OOFTensor', [], ...
+            'OOFClass', []);
+        pipeResults = repmat({emptyRes}, numel(pipeIndices), 1);
+        unitOut = struct('PipeIndices', pipeIndices(:), 'PipeResults', {pipeResults}, 'Seconds', toc(tStart));
+        return
     end
     emptyRes = struct( ...
         'NumVariables', NaN, ...

@@ -21,6 +21,7 @@ whole procedure with nested CV or an independent test set
 | Pipeline screening | Many preprocessing combinations × LVs, with an overfitting check | `screenPLS(stages, 1:8, X, y, Splits=s)` |
 | Interval PLS (iPLS) | Is one spectral window enough? | `intervalPLSSearch(X, y, Width=50, Components=1:6, Splits=s)` |
 | Multi-interval PLS | Which combination of windows? | `multiIntervalPLSSearch(X, y, Width=50, Strategy="forward", Splits=s)` |
+| Pipeline screening, PLS-DA | The same for classification, ranked by balanced error | `screenPLSDA(stages, 1:8, X, labels, Splits=s)` |
 | Pipeline screening, exact set | Only some combinations, several step orders, your own grouping columns | `screenPLS(screeningPlan(stages, Exclude=f), 1:8, X, y)` |
 | Fold-local VIP / SR / coefficient | Keep variables important to a PLS model, refitted in every fold | `featureSelection.FoldPLSSelector(Method="vip", Threshold=1)` |
 | Fold-local (multi-)interval PLS | Interval selection inside a pipeline, CV or screen | `featureSelection.IntervalPLSSelector(Strategy="forward", Width=50)` |
@@ -266,6 +267,42 @@ pipelines cost, not more.
   of the screen. The whole screen is one selection procedure: estimate its
   error with `nestedValidate` (next section) or a test set, and prefer a simple
   sweet-spot model.
+
+### Screen PLS-DA classifiers
+
+`screenPLSDA` is `screenPLS` for classification. It takes the same stages,
+plans, `Exclude`, `Labels` and `Choose`, and fits `PLSDA` (PLS on 0/1 class
+indicators, nearest class centroid in score space) with each LV count:
+
+```matlab
+[X, origin] = patworks.datasets.loadCoffee(Output="matrix");
+stages = struct();
+stages.Derivative = {[], patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1)};
+stages.Scatter = {[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()};
+screen = patworks.modelSelection.screenPLSDA(stages, 1:6, X, origin, ErrorTolerance="1se");
+groupsummary(screen.Models, "Scatter", "min", "BalancedErrorCV")
+patworks.plot.screening(screen, ColorBy="Scatter");
+```
+
+- The score is the cross-validated **balanced error rate** (1 − balanced
+  accuracy, `BalancedErrorCV`), so a rare class counts as much as a common
+  one. `Models` also has `ErrorRateCal`, `ErrorRateCV`, `AccuracyCV` and
+  `BalancedAccuracyCV`.
+- The overfit ratio is RMSECV / RMSEC of the **class indicator**
+  predictions. A calibration error rate is often exactly zero, so a ratio of
+  error rates would be undefined; the indicator fit still shows a model that
+  learns the calibration samples rather than the classes.
+- `ErrorTolerance` is an **absolute** error rate (default 0.02, two
+  percentage points), or `"1se"`. With few samples per fold the error rate
+  moves in large steps, and `"1se"` is usually the honest choice.
+- The default folds are stratified, so every class is in every training
+  set. Folds that leave a class out of a training set fail with
+  `patworks:modelSelection:MissingTrainingClass`.
+- The steps receive the class labels, as they do in a `Pipeline`.
+  `reconstructScreenedPipeline` rebuilds `Pipeline({steps, PLSDA})`, and
+  cross-validating it reproduces the screened numbers.
+- `ScreeningInspector` is for regression screens; use `plot.screening` and
+  `plot.searchPath` for PLS-DA.
 
 ### How good is the whole screen? Nested CV
 

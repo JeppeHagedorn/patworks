@@ -344,7 +344,12 @@ function trail = readScreen(result, trail, chosen)
     trail.StageNames = [stageNames, "Latent variables"];
     trail.Options = optionLabels;
     trail.Choices = [result.ChoiceMatrix(models.PipelineID, :), lv];
-    scores = double(models.RMSECV);
+    scoreName = "RMSECV";
+    if isfield(result, 'ScoreColumn') && ismember(string(result.ScoreColumn), ...
+            string(models.Properties.VariableNames))
+        scoreName = string(result.ScoreColumn);
+    end
+    scores = double(models.(scoreName));
     scores(~isfinite(scores)) = NaN;
     if ismember('Status', models.Properties.VariableNames)
         scores(string(models.Status) ~= "passed") = NaN;
@@ -362,7 +367,11 @@ function trail = readScreen(result, trail, chosen)
     end
     trail.ChosenRow = row;
     trail.ScoreLabel = "RMSECV";
-    if strlength(trail.Units) > 0
+    if scoreName ~= "RMSECV"
+        trail.Kind = "screenPLSDA";
+        trail.ScoreName = "Balanced error";
+        trail.ScoreLabel = "CV balanced error rate";
+    elseif strlength(trail.Units) > 0
         trail.ScoreLabel = "RMSECV (" + trail.Units + ")";
     end
 end

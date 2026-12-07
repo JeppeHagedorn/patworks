@@ -101,6 +101,11 @@ classdef ScreeningInspector < handle
                 error('patworks:inspector:InvalidScreeningResult', ...
                     'Supply a result struct returned by patworks.modelSelection.screenPLS.');
             end
+            if isfield(screeningResult, 'Task') && screeningResult.Task == "classification"
+                error('patworks:inspector:ClassificationScreen', ...
+                    ['ScreeningInspector shows regression screens. For a screenPLSDA result use ' ...
+                     'patworks.plot.screening and patworks.plot.searchPath.']);
+            end
             obj.ScreeningResult = screeningResult;
             if isa(XTrain, 'patworks.SpectralData')
                 if isempty(YTrain)

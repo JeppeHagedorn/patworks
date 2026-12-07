@@ -1,9 +1,10 @@
 function h = screening(result, options)
-    %screening - Plot the screenPLS cloud: RMSECV against RMSECV/RMSEC
+    %screening - Plot a screen's cloud: cross-validated error against the overfit ratio
     %   H = patworks.plot.screening(RESULT) answers "which screened pipeline
     %   predicts well without overfitting?". Every passed candidate of a
     %   patworks.modelSelection.screenPLS result is a point at (RMSECV,
-    %   RMSECV/RMSEC). The Pareto front (low error, low overfit ratio) is
+    %   RMSECV/RMSEC); for screenPLSDA the x axis is the cross-validated
+    %   balanced error rate and the ratio is that of the class indicators. The Pareto front (low error, low overfit ratio) is
     %   drawn as a dark line, the chosen candidate (RESULT.BestModelID) is
     %   ringed, and the two sweet-spot limits of the screen (RMSECV limit
     %   and maximum ratio) are coral dashed lines. A grey dotted line marks
@@ -19,8 +20,9 @@ function h = screening(result, options)
     %       Units    - response units for the RMSECV axis, e.g. "mg"
     %       Title, Subtitle, Parent, Visible
     %
-    %   H.Data has one row per passed model (ModelID, RMSECV, RMSEC, Ratio,
-    %   NumComponents, NumVariables, IsPareto, InSweetSpot, IsChosen);
+    %   H.Data has one row per passed model (ModelID, Score, RMSECV, RMSEC,
+    %   Ratio, NumComponents, NumVariables, IsPareto, InSweetSpot, IsChosen;
+    %   Score is RMSECV, or the balanced error of screenPLSDA);
     %   H.Info holds the limits, the Pareto model IDs and the chosen model.
     %
     %   Example:
@@ -31,6 +33,7 @@ function h = screening(result, options)
     %       patworks.plot.screening(result, ColorBy="components", Units=cal.ResponseUnits(1));
     %
     %   See also patworks.modelSelection.screenPLS,
+    %       patworks.modelSelection.screenPLSDA,
     %       patworks.modelSelection.reconstructScreenedPipeline
     arguments
         result (1,1) struct
@@ -46,10 +49,11 @@ function h = screening(result, options)
     if ~isfield(result, 'Models') || ~istable(result.Models) || ...
             ~all(ismember({'ModelID','RMSEC','RMSECV','Ratio'}, result.Models.Properties.VariableNames))
         error('patworks:plot:ScreeningResult', ...
-            'Supply a result returned by patworks.modelSelection.screenPLS.');
+            'Supply a result returned by patworks.modelSelection.screenPLS or screenPLSDA.');
     end
     models = result.Models;
-    passed = isfinite(models.RMSECV) & isfinite(models.Ratio);
+    [scoreName, scoreText, scoreShort] = scoreOf(result);
+    passed = isfinite(models.(scoreName)) & isfinite(models.Ratio);
     if ismember('Status', models.Properties.VariableNames)
         passed = passed & string(models.Status) == "passed";
     end
@@ -58,6 +62,7 @@ function h = screening(result, options)
     end
     T = models(passed, :);
     n = height(T);
+    score = double(T.(scoreName));
     nComp = column(T, 'NumComponents', NaN(n, 1));
     nVars = column(T, 'NumVariables', NaN(n, 1));
     isPareto = logical(column(T, 'IsPareto', false(n, 1)));
@@ -71,7 +76,7 @@ function h = screening(result, options)
     if ~isempty(chosen)
         isChosen = T.ModelID == chosen(1);
     end
-    [maxRatio, rmsecvLimit] = thresholds(result, T);
+    [maxRatio, rmsecvLimit] = thresholds(result, score);
 
     % Colour specification on a placeholder dataset with one row per model.
     holder = patworks.SpectralData(zeros(n, 0), SampleID=T.ModelID);
@@ -86,17 +91,20 @@ function h = screening(result, options)
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "square", options.Visible);
     S = patworks.plotting.Style;
     coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
-    xText = "RMSECV";
-    if strlength(options.Units) > 0
+    xText = scoreText;
+    if strlength(options.Units) > 0 && scoreName == "RMSECV"
         xText = xText + " (" + options.Units + ")";
     end
     yText = "RMSECV / RMSEC";
+    if scoreName ~= "RMSECV"
+        yText = "RMSECV / RMSEC of class indicators";
+    end
 
     graphics = struct();
     graphics.Unity = yline(ax, 1, ':', 'Color', S.ReferenceColor, 'LineWidth', 1.0, ...
         'HandleVisibility', 'off');
     [graphics.Points, legendLabels, graphics.Colorbar] = patworks.plot.internal.drawPoints( ...
-        ax, T.RMSECV, T.Ratio, spec, string(T.ModelID), XLabel=xText, YLabel=yText);
+        ax, score, T.Ratio, spec, string(T.ModelID), XLabel=xText, YLabel=yText);
     legendHandles = graphics.Points(:);
     if spec.Kind == "categorical" && isnumeric(colorValues)
         if colorLabel == "Latent variables"
@@ -114,7 +122,7 @@ function h = screening(result, options)
     graphics.Limits = gobjects(0, 1);
     if isfinite(rmsecvLimit)
         graphics.Limits(end+1, 1) = xline(ax, rmsecvLimit, '--', 'Color', coral, 'LineWidth', 1.2, ...
-            'DisplayName', "RMSECV limit " + patworks.plot.internal.formatValue(rmsecvLimit));
+            'DisplayName', scoreShort + " limit " + patworks.plot.internal.formatValue(rmsecvLimit));
     end
     if isfinite(maxRatio)
         graphics.Limits(end+1, 1) = yline(ax, maxRatio, '--', 'Color', coral, 'LineWidth', 1.2, ...
@@ -124,11 +132,11 @@ function h = screening(result, options)
     legendLabels = [legendLabels; string({graphics.Limits.DisplayName}).'];
 
     paretoIndex = find(isPareto);
-    [~, order] = sort(T.RMSECV(paretoIndex));
+    [~, order] = sort(score(paretoIndex));
     paretoIndex = paretoIndex(order);
     graphics.Pareto = [];
     if ~isempty(paretoIndex)
-        graphics.Pareto = plot(ax, T.RMSECV(paretoIndex), T.Ratio(paretoIndex), '-', ...
+        graphics.Pareto = plot(ax, score(paretoIndex), T.Ratio(paretoIndex), '-', ...
             'Color', [0.15 0.20 0.28 0.85], 'LineWidth', 1.4, ...
             'DisplayName', sprintf('Pareto front (%d)', numel(paretoIndex)));
         legendHandles(end+1, 1) = graphics.Pareto;
@@ -137,7 +145,7 @@ function h = screening(result, options)
     graphics.Chosen = [];
     if any(isChosen)
         k = find(isChosen, 1);
-        graphics.Chosen = scatter(ax, T.RMSECV(k), T.Ratio(k), 3.2 * S.MarkerSize, ...
+        graphics.Chosen = scatter(ax, score(k), T.Ratio(k), 3.2 * S.MarkerSize, ...
             [0.10 0.10 0.10], 'o', 'LineWidth', 1.6, ...
             'DisplayName', sprintf('Chosen (#%d)', T.ModelID(k)));
         legendHandles(end+1, 1) = graphics.Chosen;
@@ -163,11 +171,11 @@ function h = screening(result, options)
         numel(paretoIndex), nnz(inSweet));
     if any(isChosen)
         k = find(isChosen, 1);
-        rmse = patworks.plot.internal.formatValue(T.RMSECV(k));
-        if strlength(options.Units) > 0
+        rmse = patworks.plot.internal.formatValue(score(k));
+        if strlength(options.Units) > 0 && scoreName == "RMSECV"
             rmse = rmse + " " + options.Units;
         end
-        card(end+1, 1) = sprintf("Chosen #%d: RMSECV %s  ·  ratio %s", T.ModelID(k), rmse, ...
+        card(end+1, 1) = sprintf("Chosen #%d: %s %s  ·  ratio %s", T.ModelID(k), scoreShort, rmse, ...
             patworks.plot.internal.formatValue(T.Ratio(k)));
         card(end+1, 1) = sprintf("%s LV  ·  %s variables", ...
             patworks.plot.internal.formatValue(nComp(k)), patworks.plot.internal.formatValue(nVars(k)));
@@ -176,7 +184,11 @@ function h = screening(result, options)
 
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
-        subtitleText = sprintf("screenPLS  ·  %d models", height(models));
+        screenName = "screenPLS";
+        if scoreName ~= "RMSECV"
+            screenName = "screenPLSDA";
+        end
+        subtitleText = sprintf("%s  ·  %d models", screenName, height(models));
         if isfield(result, 'NumPipelines')
             subtitleText = subtitleText + sprintf(" from %d pipelines", result.NumPipelines);
         end
@@ -184,13 +196,13 @@ function h = screening(result, options)
             subtitleText = subtitleText + sprintf("  ·  %d failed", nnz(~passed));
         end
         if height(models) > 1
-            subtitleText = subtitleText + "  ·  the lowest RMSECV is optimistic";
+            subtitleText = subtitleText + "  ·  the lowest " + scoreShort + " is optimistic";
         end
     end
     patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);
 
-    data = table(T.ModelID, T.RMSECV, T.RMSEC, T.Ratio, nComp, nVars, isPareto, inSweet, isChosen, ...
-        'VariableNames', {'ModelID','RMSECV','RMSEC','Ratio','NumComponents','NumVariables', ...
+    data = table(T.ModelID, score, T.RMSECV, T.RMSEC, T.Ratio, nComp, nVars, isPareto, inSweet, isChosen, ...
+        'VariableNames', {'ModelID','Score','RMSECV','RMSEC','Ratio','NumComponents','NumVariables', ...
         'IsPareto','InSweetSpot','IsChosen'});
     data = patworks.plot.internal.addColorColumns(data, spec);
     chosenID = [];
@@ -198,6 +210,7 @@ function h = screening(result, options)
         chosenID = T.ModelID(find(isChosen, 1));
     end
     info = struct('ChosenModelID', chosenID, 'MaxRatio', maxRatio, 'RMSECVLimit', rmsecvLimit, ...
+        'ScoreName', scoreName, 'ScoreLimit', rmsecvLimit, ...
         'ParetoModelIDs', T.ModelID(paretoIndex), 'NumModels', n, ...
         'NumFailed', nnz(~passed), 'NumSweetSpot', nnz(inSweet), 'ColorKind', spec.Kind);
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
@@ -211,19 +224,34 @@ function values = column(T, name, fallback)
     end
 end
 
-function [maxRatio, rmsecvLimit] = thresholds(result, T)
+function [maxRatio, scoreLimit] = thresholds(result, score)
     maxRatio = NaN;
-    rmsecvLimit = NaN;
+    scoreLimit = NaN;
     if isfield(result, 'Thresholds')
         if isfield(result.Thresholds, 'MaxRatio')
             maxRatio = double(result.Thresholds.MaxRatio);
         end
-        if isfield(result.Thresholds, 'RMSECVLimit')
-            rmsecvLimit = double(result.Thresholds.RMSECVLimit);
+        if isfield(result.Thresholds, 'ScoreLimit')
+            scoreLimit = double(result.Thresholds.ScoreLimit);
+        elseif isfield(result.Thresholds, 'RMSECVLimit')
+            scoreLimit = double(result.Thresholds.RMSECVLimit);
         end
     end
-    if ~isfinite(rmsecvLimit)
-        rmsecvLimit = 1.05 * min(T.RMSECV);   % screenPLS default tolerance
+    if ~isfinite(scoreLimit)
+        scoreLimit = 1.05 * min(score);   % screenPLS default tolerance
+    end
+end
+
+function [name, text, short] = scoreOf(result)
+    % The score a screen ranks by: RMSECV, or the balanced error of PLS-DA.
+    name = "RMSECV";
+    text = "RMSECV";
+    short = "RMSECV";
+    if isfield(result, 'ScoreColumn') && string(result.ScoreColumn) ~= "RMSECV" && ...
+            ismember(string(result.ScoreColumn), string(result.Models.Properties.VariableNames))
+        name = string(result.ScoreColumn);
+        text = "CV balanced error rate";
+        short = "balanced error";
     end
 end
 

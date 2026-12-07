@@ -338,6 +338,22 @@
       "dummy": false
     },
     {
+      "name": "patworks.modelSelection.screenPLSDA",
+      "args": [
+        "{{[], patworks.preprocessing.SNV()}}",
+        "[1 2]",
+        "ctx.iris.X",
+        "ctx.irisClasses"
+      ],
+      "extra": [
+        "NJobs",
+        "1",
+        "FoldIDs",
+        "mod((1:numel(ctx.irisClasses)).' - 1, 5) + 1"
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.modelSelection.screeningPlan",
       "args": [
         "{{[], patworks.preprocessing.SNV()}}"
@@ -1439,6 +1455,14 @@
     },
     {
       "case": "patworks.modelSelection.screenPLS/NumPipelines/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.modelSelection.screenPLSDA/MaxPipelines/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.modelSelection.screenPLSDA/NumPipelines/empty",
       "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
     },
     {

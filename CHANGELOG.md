@@ -5,6 +5,13 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `modelSelection.screenPLSDA` screens preprocessing pipelines for PLS-DA with
+  the same stages, plans, `Exclude`, `Labels` and `Choose` as `screenPLS`. It
+  ranks by the cross-validated balanced error rate (`ErrorTolerance`, absolute
+  or `"1se"`), uses RMSECV/RMSEC of the class indicators as the overfit ratio,
+  and reproduces `crossValidate` of `Pipeline({steps, PLSDA})` exactly.
+  `plot.screening`, `plot.searchPath` and `reconstructScreenedPipeline` accept
+  its result.
 - `screenPLS` takes named stages: a struct with one field per stage, in the
   order the steps are applied (`stages.Scatter = {[], SNV(), MSC()}`). Each
   stage becomes a categorical column of `Models` with the label of the option
