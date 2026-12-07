@@ -31,10 +31,12 @@ classdef PipelineScreeningTest < matlab.unittest.TestCase
 
             testCase.verifyClass(steps, 'cell');
             % Valid odd windows in 1:2:9 are [3, 5, 7, 9]:
-            % W=3: P in {1,2} -> P=1: D in {0,1} (2); P=2: D in {0,1,2} (3) => 5
-            % W=5,7,9: P in {1,2,3} -> D<=P gives (2 + 3 + 4) = 9 each => 3*9 = 27
-            % Total valid non-degenerate SavGol transformers = 32
-            testCase.verifyEqual(numel(steps), 32);
+            % W=3: P in {1,2} -> P=1: D in {0,1} (2); P=2: D in {0,1,2} (3) => 5,
+            %      minus (P=2,D=1), identical to (P=1,D=1) => 4
+            % W=5,7,9: P in {1,2,3} -> D<=P gives (2 + 3 + 4) = 9 each, minus
+            %      (2,1) = (1,1), (3,0) = (2,0) and (3,2) = (2,2) => 3*6 = 18
+            % Total distinct non-degenerate SavGol transformers = 22
+            testCase.verifyEqual(numel(steps), 22);
             for k = 1:numel(steps)
                 s = steps{k};
                 testCase.verifyClass(s, 'patworks.preprocessing.SavGol');
@@ -47,8 +49,35 @@ classdef PipelineScreeningTest < matlab.unittest.TestCase
                 @patworks.preprocessing.SavGol, ...
                 Window=[5, 7], PolyOrder=[2, 3], Derivative=[1, 2], ...
                 Filter=@(p) p.Window > 5);
-            testCase.verifyEqual(numel(filtered), 4);
+            testCase.verifyEqual(numel(filtered), 3);   % (P=3,D=2) duplicates (P=2,D=2)
             testCase.verifyTrue(all(cellfun(@(s) s.Window == 7, filtered)));
+        end
+
+        function stepGridDropsOnlyIdenticalSavGolFilters(testCase)
+            % Degrees P and P+1 give the same filter when P - D is even.
+            X = cumsum(randn(RandStream('mt19937ar', 'Seed', 3), 6, 40), 2);
+            for d = 0:2
+                lowerOrder = max(d, 1) + mod(max(d, 1) - d, 2);   % smallest P >= max(d,1) with P - d even
+                pair = patworks.modelSelection.stepGrid(@patworks.preprocessing.SavGol, ...
+                    Window=9, PolyOrder=[lowerOrder, lowerOrder + 1], Derivative=d);
+                testCase.verifyEqual(numel(pair), 1);
+                testCase.verifyEqual(pair{1}.PolyOrder, lowerOrder);
+                twin = patworks.preprocessing.SavGol(Window=9, PolyOrder=lowerOrder + 1, Derivative=d);
+                testCase.verifyEqual(transform(fit(twin, X), X), transform(fit(pair{1}, X), X), ...
+                    AbsTol=1e-10 * max(abs(X), [], 'all'));
+            end
+            % Odd P - D: different filters, both kept.
+            kept = patworks.modelSelection.stepGrid(@patworks.preprocessing.SavGol, ...
+                Window=9, PolyOrder=[2, 3], Derivative=1);
+            testCase.verifyEqual(numel(kept), 2);
+            % The higher degree alone is kept (no twin in the grid).
+            alone = patworks.modelSelection.stepGrid(@patworks.preprocessing.SavGol, ...
+                Window=9, PolyOrder=3, Derivative=2);
+            testCase.verifyEqual(numel(alone), 1);
+            % "interp" padding fits the ends separately: both kept.
+            interp = patworks.modelSelection.stepGrid(@patworks.preprocessing.SavGol, ...
+                Window=9, PolyOrder=[2, 3], Derivative=2, PaddingMode="interp");
+            testCase.verifyEqual(numel(interp), 2);
         end
 
         function intervalStepsProducesValidIndexSelectorsAcrossWidths(testCase)

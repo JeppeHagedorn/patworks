@@ -22,11 +22,20 @@ function steps = stepGrid(constructor, varargin)
     %       Combinations that the constructor rejects are dropped silently, as
     %       are combinations with Derivative > PolyOrder; check numel(STEPS). The
     %       first option varies fastest.
+    %       A Savitzky-Golay step is also dropped when the grid holds the same
+    %       step with PolyOrder one lower and PolyOrder - 1 - Derivative is
+    %       even: the two filters are identical (e.g. PolyOrder 2 and 3 for
+    %       smoothing or the second derivative, 1 and 2 for the first), so a
+    %       screen would fit every pipeline twice. PaddingMode="interp" steps
+    %       differ at the ends and are kept.
     %
     %   Example:
     %       sg = @patworks.preprocessing.SavGol;
     %       steps = patworks.modelSelection.stepGrid(sg, Window=[7 11 15], PolyOrder=2, Derivative=[1 2 3]);
     %       fprintf("%d Savitzky-Golay steps (Derivative 3 > PolyOrder 2 dropped)\n", numel(steps));
+    %       % PolyOrder 3 duplicates PolyOrder 2 for the second derivative:
+    %       steps = patworks.modelSelection.stepGrid(sg, Window=11, PolyOrder=2:3, Derivative=2);
+    %       numel(steps)   % 1
     %
     %   See also screenPLS, intervalSteps, parameterGrid
 
@@ -117,6 +126,35 @@ function steps = stepGrid(constructor, varargin)
     end
 
     steps = collected(keep);
+    steps = dropEquivalentSavGol(steps);
+end
+
+function steps = dropEquivalentSavGol(steps)
+    % Savitzky-Golay filters of degree P and P + 1 coincide when P - D is
+    % even (the extra odd/even moment of the symmetric window is orthogonal
+    % to the D-th derivative weight). Drop the higher degree when both are
+    % in the grid; "interp" padding fits the ends separately and differs.
+    isSG = cellfun(@(step) isa(step, 'patworks.preprocessing.SavGol'), steps);
+    if nnz(isSG) < 2
+        return
+    end
+    index = find(isSG);
+    sg = steps(index);
+    window = cellfun(@(step) step.Window, sg);
+    order = cellfun(@(step) step.PolyOrder, sg);
+    deriv = cellfun(@(step) step.Derivative, sg);
+    padding = cellfun(@(step) string(step.PaddingMode), sg);
+    dimension = cellfun(@(step) step.Dimension, sg);
+    drop = false(size(sg));
+    for k = 1:numel(sg)
+        lower = order(k) - 1;
+        if padding(k) == "interp" || lower < deriv(k) || mod(lower - deriv(k), 2) ~= 0
+            continue
+        end
+        drop(k) = any(window == window(k) & order == lower & deriv == deriv(k) & ...
+            padding == padding(k) & dimension == dimension(k));
+    end
+    steps(index(drop)) = [];
 end
 
 function cells = toCandidateCell(val)

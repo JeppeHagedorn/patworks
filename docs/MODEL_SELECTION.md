@@ -251,6 +251,10 @@ pipelines cost, not more.
   coefficients: unlike VIP, they have no fixed scale.
 - `stepGrid(@Constructor, Name=values, ...)` expands a parameter grid into
   steps and drops invalid combinations (e.g. derivative > polynomial order).
+  It also drops Savitzky-Golay steps that duplicate another in the grid:
+  polynomial degrees P and P + 1 give the same filter when P − Derivative is
+  even (degrees 2 and 3 for smoothing and the second derivative, 1 and 2 for
+  the first), so `PolyOrder=2:3, Derivative=2` adds one step, not two.
   `intervalSteps` makes fixed window steps for a stage.
 - A stage may hold selectors that learn from the data (`FoldPLSSelector`,
   `IntervalPLSSelector`, CARS, ...): they are refitted in every training

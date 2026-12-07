@@ -40,6 +40,10 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- `stepGrid` drops Savitzky-Golay steps whose filter is identical to another
+  in the grid (degrees P and P + 1 when P − Derivative is even, except with
+  `PaddingMode="interp"`). Screens with `PolyOrder=1:3` no longer fit about a
+  third of their smoothing options twice or show twin rows in the ranking.
 - A screened selector that keeps no variables in a training set now fails its
   pipelines with `patworks:modelSelection:NoVariablesSelected` instead of
   warning in every fold. The tablets walkthrough screens SR with `TopK=100`
