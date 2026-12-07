@@ -16,6 +16,27 @@ function [label, kind, isRowStateless] = describeScreeningStep(step, metadata)
         return
     end
 
+    if isa(step, 'patworks.Pipeline')
+        % A Pipeline is one option: label its steps in order, hoist it only
+        % when every step is row-wise, and call it a selection only when
+        % every step selects variables.
+        inner = step.Steps;
+        labels = strings(1, numel(inner));
+        kinds = strings(1, numel(inner));
+        stateless = false(1, numel(inner));
+        for k = 1:numel(inner)
+            [labels(k), kinds(k), stateless(k)] = ...
+                patworks.modelSelection.internal.describeScreeningStep(inner{k}, metadata);
+        end
+        label = strjoin(labels, "+");
+        kind = "preprocessing";
+        if all(kinds == "selection")
+            kind = "selection";
+        end
+        isRowStateless = all(stateless) && ~step.IsFitted;
+        return
+    end
+
     cls = string(class(step));
     short = extractAfter(cls, asManyOfPattern(wildcardPattern + "."));
     if strlength(short) == 0
@@ -52,6 +73,10 @@ function [label, kind, isRowStateless] = describeScreeningStep(step, metadata)
         "patworks.preprocessing.RangeSelector", ...
         "patworks.preprocessing.IndexSelector"];
     isRowStateless = ismember(cls, rowStatelessClasses);
+    if ~isRowStateless && isa(step, 'patworks.Transformer')
+        % Steps outside PATworks opt in through the isRowWise hook.
+        isRowStateless = isequal(step.isRowWise(), true) && ~step.IsFitted;
+    end
 
     if startsWith(cls, "patworks.featureSelection.") || ...
             ismember(cls, ["patworks.preprocessing.IndexSelector", "patworks.preprocessing.RangeSelector"])
@@ -121,6 +146,18 @@ function label = formatShortLabel(step, short, metadata)
             end
         case {"VIPSelector", "SRSelector"}
             label = sprintf("%s(>%.3g)", erase(short, "Selector"), step.Threshold);
+        case "IntervalPLSSelector"
+            switch step.Strategy
+                case "single"
+                    label = sprintf("iPLS(W=%d)", step.Width);
+                case "forward"
+                    label = sprintf("fwd-iPLS(W=%d)", step.Width);
+                    if ~isempty(step.MaxIntervals)
+                        label = sprintf("fwd-iPLS(W=%d,max=%d)", step.Width, step.MaxIntervals);
+                    end
+                otherwise
+                    label = sprintf("bwd-iPLS(W=%d,min=%d)", step.Width, step.MinIntervals);
+            end
         case "SPASelector"
             label = sprintf("SPA(%d)", step.NumVariables);
         case "CovSelSelector"

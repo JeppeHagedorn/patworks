@@ -1,0 +1,26 @@
+function checkStageNames(names)
+    %checkStageNames - Error unless the stage names can be Models columns
+    %   Stage names become variables of the screenPLS Models table and of a
+    %   screeningPlan, so they must be valid, distinct and not taken.
+    reserved = ["ModelID", "PipelineID", "Recipe", "Family", "VarSelection", ...
+        "NumComponents", "NumVariables", "RMSEC", "RMSECV", "Ratio", "R2Cal", ...
+        "R2CV", "BiasCV", "SEPCV", "SyxCV", "SlopeCV", "IsPareto", "InSweetSpot", ...
+        "Rank", "Status", "ErrorIdentifier", "ErrorMessage", "Steps", ...
+        "Properties", "Row", "Variables"];
+    names = string(names);
+    for name = reshape(names, 1, [])
+        if ~isvarname(name)
+            error('patworks:modelSelection:InvalidStageName', ...
+                '"%s" is not a valid stage name (use letters, digits and underscores).', name);
+        end
+        if any(strcmpi(name, reserved))
+            error('patworks:modelSelection:ReservedStageName', ...
+                ['"%s" cannot name a stage: it is a column of the screening ' ...
+                 'result. Choose another name, e.g. "Wavelengths" or "Selection".'], name);
+        end
+    end
+    if numel(unique(lower(names))) ~= numel(names)
+        error('patworks:modelSelection:InvalidStageName', ...
+            'Stage names must be distinct.');
+    end
+end

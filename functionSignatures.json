@@ -740,9 +740,9 @@
   "patworks.inspector.PLSInspector": {
     "inputs": [
       {"name": "model", "kind": "required"},
-      {"name": "XTrain", "kind": "required", "type": ["numeric", "2d"]},
-      {"name": "YTrain", "kind": "required", "type": ["numeric"]},
-      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "XTrain", "kind": "required", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
+      {"name": "YTrain", "kind": "ordered", "type": ["numeric"]},
+      {"name": "XTest", "kind": "namevalue", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
       {"name": "YTest", "kind": "namevalue", "type": ["numeric"]},
       {"name": "XValidation", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "YValidation", "kind": "namevalue", "type": ["numeric"]},
@@ -863,9 +863,9 @@
   "patworks.plotting.OutlierTriagePlot": {
     "inputs": [
       {"name": "model", "kind": "required"},
-      {"name": "XTrain", "kind": "required", "type": ["numeric", "2d"]},
-      {"name": "YTrain", "kind": "required", "type": ["numeric"]},
-      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "XTrain", "kind": "required", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
+      {"name": "YTrain", "kind": "ordered", "type": ["numeric"]},
+      {"name": "XTest", "kind": "namevalue", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
       {"name": "YTest", "kind": "namevalue", "type": ["numeric"]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
@@ -964,18 +964,22 @@
   },
   "patworks.modelSelection.screenPLS": {
     "inputs": [
-      {"name": "stages", "kind": "required", "type": ["cell"]},
+      {"name": "stages", "kind": "required", "type": [["struct"], ["cell"], ["table"]]},
       {"name": "components", "kind": "required", "type": ["numeric", "vector", "integer", "positive"]},
-      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "X", "kind": "required", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
       {"name": "y", "kind": "ordered"},
       {"name": "Splits", "kind": "namevalue"},
       {"name": "FoldIDs", "kind": "namevalue"},
       {"name": "Groups", "kind": "namevalue"},
+      {"name": "Exclude", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Labels", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Choose", "kind": "namevalue", "type": [["choices={'fewest-components','lowest-rmsecv'}"]]},
       {"name": "Mode", "kind": "namevalue", "type": [["choices={'grid','random'}"]]},
       {"name": "MaxPipelines", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumPipelines", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
       {"name": "MaxRatio", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
-      {"name": "RMSECVTolerance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "RMSECVTolerance", "kind": "namevalue", "type": [["numeric", "scalar", ">=0"], ["choices={'1se'}"]]},
       {"name": "TopK", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "ModelOptions", "kind": "namevalue", "type": ["struct"]},
       {"name": "ErrorAction", "kind": "namevalue", "type": [["choices={'record','error'}"]]},
@@ -989,7 +993,19 @@
   "patworks.modelSelection.reconstructScreenedPipeline": {
     "inputs": [
       {"name": "screeningResult", "kind": "required", "type": ["struct"]},
-      {"name": "modelID", "kind": "required", "type": ["numeric", "scalar", "integer", "positive"]}
+      {"name": "modelID", "kind": "ordered", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.modelSelection.screeningPlan": {
+    "inputs": [
+      {"name": "stages", "kind": "required", "type": [["struct"], ["cell"]]},
+      {"name": "Exclude", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Labels", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Mode", "kind": "namevalue", "type": [["choices={'grid','random'}"]]},
+      {"name": "MaxPipelines", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumPipelines", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
     ]
   },
   "patworks.plotting.ScreeningRatioPlot": {
@@ -1007,9 +1023,9 @@
   "patworks.inspector.ScreeningInspector": {
     "inputs": [
       {"name": "screeningResult", "kind": "required", "type": ["struct"]},
-      {"name": "XTrain", "kind": "required", "type": ["numeric", "2d"]},
-      {"name": "YTrain", "kind": "required", "type": ["numeric"]},
-      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "XTrain", "kind": "required", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
+      {"name": "YTrain", "kind": "ordered", "type": ["numeric"]},
+      {"name": "XTest", "kind": "namevalue", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
       {"name": "YTest", "kind": "namevalue", "type": ["numeric"]},
       {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},

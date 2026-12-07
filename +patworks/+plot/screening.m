@@ -11,10 +11,10 @@ function h = screening(result, options)
     %
     %   Options:
     %       ColorBy  - a column of RESULT.Models: "NumComponents" (default),
-    %                  "NumVariables", "R2CV", "Family", "VarSelection", ...
-    %                  (aliases "components", "variables", "r2", "family",
-    %                  "selection"), a vector with one value per model, or
-    %                  [] for no colouring
+    %                  a stage such as "Scatter", "NumVariables", "R2CV",
+    %                  "Family", "VarSelection", ... (aliases "components",
+    %                  "variables", "r2", "family", "selection"), a vector
+    %                  with one value per model, or [] for no colouring
     %       Chosen   - ModelID to highlight (default RESULT.BestModelID)
     %       Units    - response units for the RMSECV axis, e.g. "mg"
     %       Title, Subtitle, Parent, Visible
@@ -183,6 +183,9 @@ function h = screening(result, options)
         if nnz(~passed) > 0
             subtitleText = subtitleText + sprintf("  ·  %d failed", nnz(~passed));
         end
+        if height(models) > 1
+            subtitleText = subtitleText + "  ·  the lowest RMSECV is optimistic";
+        end
     end
     patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);
 
@@ -229,8 +232,8 @@ function [values, label] = colorColumn(models, passed, colorBy)
         name = string(colorBy);
         aliases = struct('components', "NumComponents", 'variables', "NumVariables", ...
             'r2', "R2CV", 'family', "Family", 'selection', "VarSelection");
-        if isfield(aliases, lower(name))
-            name = aliases.(lower(name));
+        if ~ismember(name, models.Properties.VariableNames) && isfield(aliases, lower(name))
+            name = aliases.(lower(name));   % a column of that name (a stage) wins
         end
         if ~ismember(name, models.Properties.VariableNames)
             error('patworks:plot:ColorBy', 'ColorBy "%s" is not a column of the screening table (%s).', ...

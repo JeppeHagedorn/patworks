@@ -7,9 +7,11 @@ function pipeline = reconstructScreenedPipeline(screeningResult, modelID)
     %   pipeline objects. Use it to fit a model other than BestEstimator, for
     %   example MinRMSECVModelID or a simpler model from the sweet spot.
     %
+    %   PIPE = reconstructScreenedPipeline(RESULT) rebuilds RESULT.BestModelID.
+    %
     %   Inputs:
     %       RESULT - screenPLS result
-    %       ID     - a ModelID (row of RESULT.Models)
+    %       ID     - a ModelID (row of RESULT.Models; default RESULT.BestModelID)
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -24,7 +26,14 @@ function pipeline = reconstructScreenedPipeline(screeningResult, modelID)
 
     arguments
         screeningResult (1,1) struct
-        modelID (1,1) double {mustBeInteger, mustBePositive, mustBeFinite}
+        modelID double {mustBeScalarOrEmpty, mustBeInteger, mustBePositive, mustBeFinite} = []
+    end
+    if isempty(modelID)
+        if ~isfield(screeningResult, 'BestModelID')
+            error('patworks:modelSelection:InvalidModelID', ...
+                'The result has no BestModelID; give the ModelID to rebuild.');
+        end
+        modelID = screeningResult.BestModelID;
     end
 
     if ~isfield(screeningResult, 'Models') || ~istable(screeningResult.Models) || ...
@@ -39,8 +48,12 @@ function pipeline = reconstructScreenedPipeline(screeningResult, modelID)
     choices = screeningResult.ChoiceMatrix(pipeID, :);
     stageCells = screeningResult.StageCells;
 
+    order = 1:numel(stageCells);
+    if isfield(screeningResult, 'StageOrder') && ~isempty(screeningResult.StageOrder)
+        order = screeningResult.StageOrder(pipeID, :);   % the order the steps were applied
+    end
     steps = cell(1, 0);
-    for s = 1:numel(stageCells)
+    for s = order
         step = stageCells{s}{choices(s)};
         if ~isempty(step)
             steps{end + 1} = step; %#ok<AGROW>

@@ -338,6 +338,14 @@
       "dummy": false
     },
     {
+      "name": "patworks.modelSelection.screeningPlan",
+      "args": [
+        "{{[], patworks.preprocessing.SNV()}}"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.plotting.ScreeningRatioPlot",
       "args": [
         "ctx.screen"
@@ -1427,6 +1435,18 @@
     },
     {
       "case": "patworks.modelSelection.screenPLS/MaxPipelines/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.modelSelection.screenPLS/NumPipelines/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.modelSelection.screeningPlan/MaxPipelines/empty",
+      "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.modelSelection.screeningPlan/NumPipelines/empty",
       "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
     },
     {

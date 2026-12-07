@@ -28,6 +28,10 @@ classdef (Abstract) Transformer
     %   Notes:
     %       Fit on calibration data only and transform test data with the
     %       fitted object; fitting on test data leaks information into the test.
+    %       A step whose output for each spectrum depends only on that
+    %       spectrum and fixed settings (it learns nothing in fit) can
+    %       override the hidden method isRowWise to return true; screenPLS
+    %       then applies it once to all rows instead of once per fold.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -193,6 +197,16 @@ classdef (Abstract) Transformer
             %   PCA and PLS with MissingX="em", a Pipeline whose first step
             %   accepts them) return true; fit and crossValidate then let
             %   NaN through instead of rejecting it.
+            tf = false;
+        end
+
+        function tf = isRowWise(~)
+            %isRowWise - True when each output row depends only on its input row
+            %   Override to return true in a step that learns nothing from
+            %   the data in fit and transforms every spectrum on its own
+            %   (smoothing, derivatives, SNV, fixed baselines). screenPLS
+            %   then computes it once for all folds, which is faster and
+            %   gives the same numbers. The default false is always safe.
             tf = false;
         end
 

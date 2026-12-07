@@ -12,9 +12,9 @@ function h = searchPath(result, options)
     %   changed the result.
     %
     %   RESULT may be:
-    %       - patworks.modelSelection.screenPLS: one column per stage (from
-    %         StageCells and ChoiceMatrix), then the number of LVs; scores
-    %         are RMSECV
+    %       - patworks.modelSelection.screenPLS: one column per stage (named
+    %         and labelled as in RESULT.Models), then the number of LVs;
+    %         scores are RMSECV
     %       - plsPathSearch / plsdaPathSearch: preprocessing candidates,
     %         then the number of LVs
     %       - gridSearch / randomSearch: one column per varying parameter
@@ -316,12 +316,20 @@ function trail = readScreen(result, trail, chosen)
         end
     end
     optionLabels = cell(1, numStages + 1);
+    hasLabels = isfield(result, 'StageLabels') && iscell(result.StageLabels) && ...
+        numel(result.StageLabels) == numStages;
     for s = 1:numStages
         choices = stageCells{s};
-        labels = strings(1, numel(choices));
-        for j = 1:numel(choices)
-            labels(j) = patworks.plot.internal.stepName(choices{j}, Detail=true, ...
-                Axis=axisValues, Units=axisUnits);
+        if hasLabels && numel(result.StageLabels{s}) == numel(choices)
+            % The labels of the screen's Models table, so the plot and the
+            % table name the options alike.
+            labels = reshape(string(result.StageLabels{s}), 1, []);
+        else
+            labels = strings(1, numel(choices));
+            for j = 1:numel(choices)
+                labels(j) = patworks.plot.internal.stepName(choices{j}, Detail=true, ...
+                    Axis=axisValues, Units=axisUnits);
+            end
         end
         optionLabels{s} = uniqueLabels(labels);
     end
@@ -329,7 +337,11 @@ function trail = readScreen(result, trail, chosen)
     optionLabels{end} = components + " LV";
     [~, lv] = ismember(double(models.NumComponents), components);
     trail.Kind = "screenPLS";
-    trail.StageNames = ["Stage " + (1:numStages), "Latent variables"];
+    stageNames = "Stage " + (1:numStages);
+    if isfield(result, 'StageNames') && numel(result.StageNames) == numStages
+        stageNames = reshape(string(result.StageNames), 1, []);
+    end
+    trail.StageNames = [stageNames, "Latent variables"];
     trail.Options = optionLabels;
     trail.Choices = [result.ChoiceMatrix(models.PipelineID, :), lv];
     scores = double(models.RMSECV);

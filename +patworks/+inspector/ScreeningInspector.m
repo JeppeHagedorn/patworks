@@ -9,10 +9,13 @@ classdef ScreeningInspector < handle
     %   createPLSInspector refit and open it. Use it to choose among screened
     %   pipelines by eye; use patworks.plot.screening for a static figure.
     %
+    %   INSPECTOR = ScreeningInspector(RESULT, CAL) takes the calibration
+    %   SpectralData instead: its responses, axis and metadata are used.
+    %
     %   Inputs:
     %       RESULT     - struct returned by patworks.modelSelection.screenPLS
-    %       XCAL, YCAL - the numeric calibration spectra and responses used in
-    %                    the screening
+    %       XCAL, YCAL - the calibration spectra and responses used in the
+    %                    screening; XCAL may be a SpectralData (YCAL optional)
     %
     %   Options:
     %       MaxRatio        - largest RMSECV/RMSEC ratio in the sweet-spot pool
@@ -21,7 +24,8 @@ classdef ScreeningInspector < handle
     %                         RMSECV ([] = the screening's setting)
     %       Axis            - one coordinate per variable ([] = from RESULT, or
     %                         1..p)
-    %       XTest, YTest    - test data passed on by createPLSInspector
+    %       XTest, YTest    - test data passed on by createPLSInspector; XTest
+    %                         may be a SpectralData (YTest optional)
     %       Metadata        - metadata used when refitting a model (struct())
     %   Options of inspect:
     %       ColorBy - "components" (default), "variables", "r2", "family" or
@@ -48,8 +52,8 @@ classdef ScreeningInspector < handle
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
     %       stages = {{[], patworks.preprocessing.SNV()}};
-    %       result = patworks.modelSelection.screenPLS(stages, 1:5, cal.X, cal.Y, NJobs=1);
-    %       inspector = patworks.inspector.ScreeningInspector(result, cal.X, cal.Y, Axis=d.Axis);
+    %       result = patworks.modelSelection.screenPLS(stages, 1:5, cal, NJobs=1);
+    %       inspector = patworks.inspector.ScreeningInspector(result, cal);
     %       fig = inspect(inspector, Visible="off");
     %       info = summary(inspector);
     %       fprintf("Selected model %d: %s, %d LVs\n", info.SelectedModelID, info.SelectedRecipe, info.SelectedLVs);
@@ -82,9 +86,9 @@ classdef ScreeningInspector < handle
         function obj = ScreeningInspector(screeningResult, XTrain, YTrain, options)
             arguments
                 screeningResult (1,1) struct
-                XTrain {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-                YTrain {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-                options.XTest {mustBeNumeric, mustBeReal} = []
+                XTrain {patworks.internal.mustBeDataInput}
+                YTrain {mustBeNumeric, mustBeReal} = []
+                options.XTest {mustBeTestData} = []
                 options.YTest {mustBeNumeric, mustBeReal} = []
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.XAxis   % deprecated alias of Axis
@@ -98,6 +102,32 @@ classdef ScreeningInspector < handle
                     'Supply a result struct returned by patworks.modelSelection.screenPLS.');
             end
             obj.ScreeningResult = screeningResult;
+            if isa(XTrain, 'patworks.SpectralData')
+                if isempty(YTrain)
+                    YTrain = XTrain.Y;
+                end
+                if isempty(options.Axis)
+                    options.Axis = XTrain.Axis;
+                end
+                if isempty(fieldnames(options.Metadata))
+                    options.Metadata = XTrain.metadata();
+                end
+                XTrain = XTrain.X;
+            end
+            if isa(options.XTest, 'patworks.SpectralData')
+                if isempty(options.YTest)
+                    options.YTest = options.XTest.Y;
+                end
+                options.XTest = options.XTest.X;
+            end
+            if isempty(YTrain)
+                error('patworks:inspector:MissingResponse', ...
+                    'Supply the calibration responses YCAL, or a SpectralData with responses.');
+            end
+            if ~all(isfinite(XTrain), 'all') || ~all(isfinite(YTrain), 'all')
+                error('patworks:inspector:InvalidTrainingData', ...
+                    'The calibration spectra and responses must be finite.');
+            end
             obj.XTrain = patworks.internal.matrix(XTrain);
             obj.YTrain = patworks.regression.internal.responseMatrix(YTrain, size(obj.XTrain, 1));
             if ~isempty(options.XTest) && (~ismatrix(options.XTest) || size(options.XTest, 2) ~= size(obj.XTrain, 2))
@@ -452,4 +482,13 @@ classdef ScreeningInspector < handle
             obj.Axis = value;
         end
     end
+end
+
+function mustBeTestData(X)
+    % Empty, a numeric matrix or a SpectralData.
+    if isempty(X) || isa(X, 'patworks.SpectralData')
+        return
+    end
+    mustBeNumeric(X);
+    mustBeReal(X);
 end

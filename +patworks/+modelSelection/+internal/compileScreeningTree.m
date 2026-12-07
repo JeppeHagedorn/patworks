@@ -1,67 +1,29 @@
-function plan = compileScreeningTree(stages, mode, maxPipelines, seed, metadata)
-    %compileScreeningTree - Expand arbitrary stage options into a shared prefix tree
-    %   PLAN = compileScreeningTree(STAGES, MODE, MAXPIPELINES, SEED, METADATA)
-    %   normalizes stage lists, optionally samples unique pipeline paths
-    %   deterministically without materializing exponential grids in "random"
-    %   mode, and compiles shared prefix subtrees rooted at row-stateless
-    %   prefixes for high-throughput parallel evaluation.
+function plan = compileScreeningTree(planTable, metadata)
+    %compileScreeningTree - Compile a screening plan into a shared prefix tree
+    %   PLAN = compileScreeningTree(PLANTABLE, METADATA) reads a screeningPlan
+    %   table (stage label columns and a Steps struct per row, whose field
+    %   order is the order the steps are applied), pools the distinct options
+    %   of every stage, and builds the prefix tree of active steps with work
+    %   units rooted at row-stateless prefixes for parallel evaluation.
 
-    if ~iscell(stages) || isempty(stages)
-        error('patworks:modelSelection:InvalidStages', ...
-            'Supply stages as a nonempty cell array of stage options.');
-    end
-
-    nStages = numel(stages);
-    stageCells = cell(1, nStages);
-    stageSizes = zeros(1, nStages);
-    stageLabels = cell(1, nStages);
+    [stageNames, stageCells, stageLabels, choiceMatrix, stageOrder] = ...
+        poolPlanOptions(planTable, metadata);
+    nStages = numel(stageNames);
+    stageSizes = cellfun(@numel, stageCells);
     stageKinds = cell(1, nStages);
     stageStateless = cell(1, nStages);
-
     for s = 1:nStages
-        opts = normalizeStageOptions(stages{s});
-        if isempty(opts)
-            error('patworks:modelSelection:EmptyStage', ...
-                'Stage %d contains zero valid step candidates.', s);
-        end
-        m = numel(opts);
-        lbls = strings(1, m);
+        m = numel(stageCells{s});
         knds = strings(1, m);
         stls = false(1, m);
         for j = 1:m
-            [lbls(j), knds(j), stls(j)] = ...
-                patworks.modelSelection.internal.describeScreeningStep(opts{j}, metadata);
-            if ~isempty(opts{j})
-                opts{j} = forceSerialInnerStep(opts{j});
-            end
+            [~, knds(j), stls(j)] = ...
+                patworks.modelSelection.internal.describeScreeningStep(stageCells{s}{j}, metadata);
         end
-        stageCells{s} = opts;
-        stageSizes(s) = m;
-        stageLabels{s} = lbls;
         stageKinds{s} = knds;
         stageStateless{s} = stls;
     end
-
-    totalCombinations = prod(double(stageSizes));
-    if mode == "grid"
-        if ~isempty(maxPipelines) && totalCombinations > maxPipelines
-            error('patworks:modelSelection:MaxPipelinesExceeded', ...
-                ['Stage grid defines %.0f pipelines, exceeding MaxPipelines (%d). ' ...
-                 'Use Mode="random" or narrow stage grids.'], ...
-                totalCombinations, maxPipelines);
-        end
-        choiceMatrix = fullCartesianIndices(stageSizes);
-    else
-        kSample = min(double(maxPipelines), totalCombinations);
-        if kSample >= totalCombinations && totalCombinations <= 250000
-            stream = RandStream('mrg32k3a', 'Seed', double(seed));
-            allChoices = fullCartesianIndices(stageSizes);
-            perm = randperm(stream, size(allChoices, 1), kSample);
-            choiceMatrix = allChoices(sort(perm), :);
-        else
-            choiceMatrix = sampleUniqueCartesianRows(stageSizes, kSample, seed);
-        end
-    end
+    totalCombinations = height(planTable);
 
     nPipes = size(choiceMatrix, 1);
     % Build prefix trie over non-None active steps!
@@ -90,7 +52,7 @@ function plan = compileScreeningTree(stages, mode, maxPipelines, seed, metadata)
         tokens = strings(1, 0);
         prepTokens = strings(1, 0);
         selTokens = strings(1, 0);
-        for s = 1:nStages
+        for s = stageOrder(p, :)
             cIdx = choiceMatrix(p, s);
             kind = stageKinds{s}(cIdx);
             if kind == "none"
@@ -175,6 +137,9 @@ function plan = compileScreeningTree(stages, mode, maxPipelines, seed, metadata)
     workRoots = buildWorkUnits(nNodes, childrenList, nodePrefixStateless, pipeLeafNode);
 
     plan = struct( ...
+        'StageNames', stageNames, ...
+        'StageLabels', {stageLabels}, ...
+        'StageOrder', stageOrder, ...
         'StageCells', {stageCells}, ...
         'StageSizes', stageSizes, ...
         'TotalCombinations', totalCombinations, ...
@@ -257,76 +222,127 @@ function units = buildWorkUnits(nNodes, childrenList, nodePrefixStateless, pipeL
     units = reshape(units, [], 1);
 end
 
-function opts = normalizeStageOptions(stage)
-    if isempty(stage)
-        opts = {[]};
-        return
+function [names, stageCells, stageLabels, choiceMatrix, order] = poolPlanOptions(planTable, metadata)
+    % Distinct options per stage (by label, checked to be the same step),
+    % each row's option index per stage and its order of application.
+    if ~istable(planTable) || ~ismember('Steps', planTable.Properties.VariableNames) || ...
+            ~iscell(planTable.Steps)
+        error('patworks:modelSelection:InvalidPlan', ...
+            'Supply stages or a plan made by screeningPlan (a table with a Steps column).');
     end
-    if ~iscell(stage)
-        opts = {stage};
-    else
-        % Flatten one nested cell level if user wrote {[], stepGrid(...)}
-        opts = cell(1, 0);
-        for k = 1:numel(stage)
-            item = stage{k};
-            if iscell(item)
-                opts = [opts, reshape(item, 1, [])]; %#ok<AGROW>
-            else
-                opts{end + 1} = item; %#ok<AGROW>
+    nPipes = height(planTable);
+    if nPipes == 0
+        error('patworks:modelSelection:EmptyPlan', 'The plan has no pipelines.');
+    end
+    steps = planTable.Steps;
+    first = steps{1};
+    if ~isstruct(first) || ~isscalar(first) || isempty(fieldnames(first))
+        error('patworks:modelSelection:InvalidPlan', ...
+            'Each Steps entry must be a struct with one field per stage.');
+    end
+    names = string(fieldnames(first)).';
+    nStages = numel(names);
+    patworks.modelSelection.internal.checkStageNames(names);
+
+    order = repmat(1:nStages, nPipes, 1);
+    for p = 2:nPipes
+        row = steps{p};
+        if ~isstruct(row) || ~isscalar(row)
+            error('patworks:modelSelection:InvalidPlan', ...
+                'Steps entry %d is not a struct with one field per stage.', p);
+        end
+        fields = string(fieldnames(row)).';
+        if isequal(fields, names)
+            continue
+        end
+        [found, where] = ismember(fields, names);
+        if numel(fields) ~= nStages || ~all(found)
+            error('patworks:modelSelection:PlanStages', ...
+                'Row %d of the plan has stages %s; row 1 has %s.', p, ...
+                strjoin(fields, ", "), strjoin(names, ", "));
+        end
+        order(p, :) = where;
+    end
+
+    vars = string(planTable.Properties.VariableNames);
+    stageCells = cell(1, nStages);
+    stageLabels = cell(1, nStages);
+    choiceMatrix = zeros(nPipes, nStages);
+    for s = 1:nStages
+        field = char(names(s));
+        options = cell(nPipes, 1);
+        for p = 1:nPipes
+            options{p} = steps{p}.(field);
+        end
+        if any(vars == names(s))
+            rowLabels = string(planTable.(field));
+            if any(ismissing(rowLabels))
+                error('patworks:modelSelection:InvalidPlan', ...
+                    'Column %s of the plan has missing labels.', field);
             end
+            [labels, firstRow, code] = unique(rowLabels, 'stable');
+            if iscategorical(planTable.(field))
+                % Keep the order the options were given in (the categories).
+                [~, position] = ismember(labels, string(categories(planTable.(field))));
+                [~, perm] = sort(position);
+                labels = labels(perm);
+                firstRow = firstRow(perm);
+                renumber = zeros(numel(perm), 1);
+                renumber(perm) = 1:numel(perm);
+                code = renumber(code);
+            end
+            pool = options(firstRow).';
+            for p = 1:nPipes
+                if p ~= firstRow(code(p)) && ~isequal(options{p}, pool{code(p)})
+                    error('patworks:modelSelection:AmbiguousPlanLabel', ...
+                        ['Stage %s uses the label "%s" for two different steps (rows %d ' ...
+                         'and %d). Give them distinct Labels in screeningPlan.'], ...
+                        field, labels(code(p)), firstRow(code(p)), p);
+                end
+            end
+        else
+            % A hand-made plan without label columns: pool equal steps and
+            % label them from their settings.
+            pool = cell(1, 0);
+            code = zeros(nPipes, 1);
+            for p = 1:nPipes
+                match = 0;
+                for j = 1:numel(pool)
+                    if isequal(pool{j}, options{p})
+                        match = j;
+                        break
+                    end
+                end
+                if match == 0
+                    pool{end + 1} = options{p}; %#ok<AGROW>
+                    match = numel(pool);
+                end
+                code(p) = match;
+            end
+            labels = strings(1, numel(pool));
+            for j = 1:numel(pool)
+                labels(j) = patworks.modelSelection.internal.describeScreeningStep(pool{j}, metadata);
+            end
+            labels = uniqueLabels(labels);
         end
-    end
-    for k = 1:numel(opts)
-        item = opts{k};
-        if isempty(item) || ((isstring(item) || ischar(item)) && strcmpi(string(item), "none"))
-            opts{k} = [];
-        elseif ~isobject(item) || ~isscalar(item) || ~isprop(item, 'IsFitted')
-            error('patworks:modelSelection:InvalidScreeningStep', ...
-                'Stage entries must be unfitted PATworks Transformers, [], or stepGrid cells.');
-        elseif item.IsFitted
-            error('patworks:modelSelection:FittedTemplate', ...
-                'Every screening stage step must be unfitted.');
+        for j = 1:numel(pool)
+            patworks.modelSelection.internal.checkScreeningStep(pool{j});
         end
+        stageCells{s} = reshape(pool, 1, []);
+        stageLabels{s} = reshape(labels, 1, []);
+        choiceMatrix(:, s) = code;
     end
 end
 
-function step = forceSerialInnerStep(step)
-    % Ensure inner row-parallel transformers (AsLS, AirPLS, VSN, MedianFilter)
-    % retain NJobs="auto" or NJobs=1 safely without nested pool errors; note
-    % parallelPlan already forces serial inside workers automatically!
-end
-
-function mat = fullCartesianIndices(sizes)
-    k = numel(sizes);
-    ranges = arrayfun(@(s) 1:s, sizes, UniformOutput=false);
-    grids = cell(1, k);
-    [grids{:}] = ndgrid(ranges{:});
-    mat = zeros(numel(grids{1}), k);
-    for col = 1:k
-        mat(:, col) = grids{col}(:);
-    end
-end
-
-function mat = sampleUniqueCartesianRows(sizes, kSample, seed)
-    stream = RandStream('mrg32k3a', 'Seed', double(seed));
-    nStages = numel(sizes);
-    mat = zeros(kSample, nStages);
-    seen = containers.Map('KeyType', 'char', 'ValueType', 'logical');
-    filled = 0;
-    attempts = 0;
-    maxAttempts = max(1000, 20 * kSample);
-    while filled < kSample && attempts < maxAttempts
-        attempts = attempts + 1;
-        row = zeros(1, nStages);
-        for s = 1:nStages
-            row(s) = randi(stream, sizes(s));
-        end
-        key = sprintf('%d,', row);
-        if ~isKey(seen, key)
-            seen(key) = true;
-            filled = filled + 1;
-            mat(filled, :) = row;
+function labels = uniqueLabels(labels)
+    for j = 2:numel(labels)
+        if any(labels(1:j - 1) == labels(j))
+            base = labels(j);
+            index = 2;
+            while any(labels(1:j - 1) == base + " #" + index)
+                index = index + 1;
+            end
+            labels(j) = base + " #" + index;
         end
     end
-    mat = sortrows(mat(1:filled, :));
 end
