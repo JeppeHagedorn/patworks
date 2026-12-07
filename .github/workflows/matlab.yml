@@ -62,7 +62,8 @@ jobs:
     if: needs.licence.outputs.available == 'true'
     name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # Windows runners need 45-57 min for the suite; 60 left no margin on a slow runner.
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
