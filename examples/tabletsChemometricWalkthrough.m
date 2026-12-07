@@ -9,7 +9,13 @@ if isempty(which('patworks.Pipeline'))
     addpath(fileparts(fileparts(mfilename('fullpath'))));
 end
 if exist('gcp', 'file') == 2 && license('test', 'Distrib_Computing_Toolbox') && isempty(gcp('nocreate'))
-    parpool('Processes', patworks.internal.parallelWorkerLimit("processes"));   % optional: screenPLS uses it
+    try
+        parpool('Processes', patworks.internal.parallelWorkerLimit("processes"));   % optional: speeds up screenPLS
+    catch problem
+        % MATLAB Online and some clusters have no local Processes pool;
+        % screenPLS (NJobs="auto") then uses a thread pool or runs serially.
+        fprintf("No process pool (%s); continuing without it.\n", problem.message);
+    end
 end
 
 d = patworks.datasets.load("tablets");
