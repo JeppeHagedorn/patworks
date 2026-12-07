@@ -178,7 +178,9 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Data.Option(h.Data.Stage == 2).', ["None", "SNV", "MSC"]);
             s = patworks.plot.screening(res, ColorBy="Scatter", Visible="off");
             testCase.verifyEqual(height(s.Data), nnz(res.Models.Status == "passed"));
-            testCase.verifyTrue(contains(string(s.Axes.Subtitle.String), "optimistic"));
+            % The card (not the subtitle, which must fit the figure) warns about optimism.
+            testCase.verifyTrue(contains(strjoin(string(s.Graphics.Metrics.String), " "), "optimistic"));
+            testCase.verifyFalse(contains(string(s.Axes.Subtitle.String), "optimistic"));
         end
 
         function unionOfStepOrdersScreensEachOrderExactly(testCase)

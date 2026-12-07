@@ -129,6 +129,8 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
             entries = string(h.Graphics.Legend.String);
             testCase.verifyTrue(all(ismember(["1 LV", "2 LV", "3 LV", "Chosen (#2)"], entries)));
             testCase.verifyTrue(any(startsWith(entries, "Pareto front")));
+            % Up to ten entries: the legend sits beside the axes, not on the cloud or the card.
+            testCase.verifyEqual(string(h.Graphics.Legend.Location), "eastoutside");
             testCase.verifyEqual(h.Info.ColorKind, "categorical");
 
             byError = patworks.plot.screening(result, ColorBy="RMSEC", Visible="off");

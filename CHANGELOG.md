@@ -71,6 +71,16 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- `plot.screening` draws on the wide canvas with its legend outside the axes,
+  so the legend no longer covers the cloud or the metrics card. The subtitle
+  is shorter and fits the figure; "the lowest RMSECV is optimistic" moved
+  from the subtitle into the card.
+- Metrics cards placed automatically (`metricsBox` with `Location="auto"`)
+  no longer take the middle of an edge whose corner holds the legend.
+- The tablets walkthrough (section 10) explains how to read the Pareto-front
+  table: it prints the RMSECV spread against the standard error of one
+  RMSECV and of one RMSEP, and explains why CV cannot rank nearly equal models
+  (the winner's curse) and what the test set should confirm instead.
 - `bootstrapPLS` and `bootstrapPCA` raise
   `patworks:modelSelection:AllReplicatesFailed` (with the first failure) when
   every replicate fails, instead of returning NaN bands and a NaN OOB error.

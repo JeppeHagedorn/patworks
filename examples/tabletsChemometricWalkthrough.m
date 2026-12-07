@@ -204,6 +204,14 @@ pareto = screen.Models(screen.Models.IsPareto, :);
 pareto.RMSEP = arrayfun(@(id) patworks.metrics.rmse(test1.Y, ...
     predict(fit(patworks.modelSelection.reconstructScreenedPipeline(screen, id), cal), test1)), pareto.ModelID);
 sortrows(pareto(:, ["ModelID", "Recipe", "NumComponents", "RMSECV", "Ratio", "RMSEP"]), "RMSECV")
+%[text] How to read the table: compare the spread of RMSECV along the front with the uncertainty of one RMSECV. For normal residuals the standard error of an RMSE from n samples is about RMSE/√(2n).
+seRMSECV = chosenRow.RMSECV / sqrt(2 * cal.NumSamples);
+seRMSEP = patworks.metrics.rmse(test1.Y, predict(model, test1)) / sqrt(2 * test1.NumSamples);
+fprintf("RMSECV spread on the Pareto front: %.2f mg; standard error of one RMSECV: about %.2f mg\n", ...
+    max(pareto.RMSECV) - min(pareto.RMSECV), seRMSECV);
+fprintf("Standard error of one RMSEP (%d test tablets): about %.2f mg\n", test1.NumSamples, seRMSEP);
+%[text] When the spread is of the same size as the standard error, cross-validation separates good models from bad ones but cannot put nearly equal models in order: the ranking of RMSECV along the front and the ranking of RMSEP need not agree, and often do not. This is the winner's curse of a screen. The model with the lowest RMSECV is partly the best and partly the one whose cross-validation noise happened to point downwards, so its RMSECV is biased low and its test error tends to come out higher (see `docs/concepts/OPTIMISM.md`). The larger test set measures each model more precisely, and differences in RMSEP of more than about twice its standard error are unlikely to be chance; because all models predict the same tablets, a paired comparison (`patworks.metrics.pairedModelComparison`) is more sensitive still.
+%[text] What the test set should confirm is therefore not that the chosen model beats the others, but that its RMSEP is about what its cross-validated error promised. If it is, the validation did its job. Choosing again among the Pareto models *by* their RMSEP would turn the test set into a second selection step, and its RMSEP would be optimistic in turn.
 %%
 %[text] ## 11. Transfer the calibration to instrument 2
 %[text] The same 460 tablets measured on instrument 2 show how much a model suffers on a second instrument. The 40 transfer standards, measured on both, are all we may use to correct it, so the primary model is refitted without them. The transfer plot shows the mean spectral difference between instruments before and after a spectral-space transform (SST).

@@ -8,7 +8,9 @@ function h = screening(result, options)
     %   drawn as a dark line, the chosen candidate (RESULT.BestModelID) is
     %   ringed, and the two sweet-spot limits of the screen (RMSECV limit
     %   and maximum ratio) are coral dashed lines. A grey dotted line marks
-    %   the ideal ratio of 1.
+    %   the ideal ratio of 1. The legend sits outside the axes, and a card
+    %   reports the chosen model and that the lowest score of a screen is
+    %   optimistic.
     %
     %   Options:
     %       ColorBy  - a column of RESULT.Models: "NumComponents" (default),
@@ -88,7 +90,8 @@ function h = screening(result, options)
     spec = patworks.plot.internal.colorSpec(holder, colorValues);
     spec.Label = colorLabel;
 
-    [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "square", options.Visible);
+    % Wide: the legend (up to ten entries) sits outside the axes, beside the cloud.
+    [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "wide", options.Visible);
     S = patworks.plotting.Style;
     coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
     xText = scoreText;
@@ -164,10 +167,11 @@ function h = screening(result, options)
     graphics.Legend = [];
     if numel(legendHandles) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            legendHandles, cellstr(legendLabels), 'Location', 'northeast');
+            legendHandles, cellstr(legendLabels), 'Location', 'eastoutside');
     end
 
-    card = sprintf("%d models  ·  %d on Pareto front  ·  %d in sweet spot", n, ...
+    % Short lines: the card shares the axes with the cloud (at most four lines).
+    card = sprintf("%d models  ·  %d Pareto  ·  %d in sweet spot", n, ...
         numel(paretoIndex), nnz(inSweet));
     if any(isChosen)
         k = find(isChosen, 1);
@@ -175,10 +179,13 @@ function h = screening(result, options)
         if strlength(options.Units) > 0 && scoreName == "RMSECV"
             rmse = rmse + " " + options.Units;
         end
-        card(end+1, 1) = sprintf("Chosen #%d: %s %s  ·  ratio %s", T.ModelID(k), scoreShort, rmse, ...
-            patworks.plot.internal.formatValue(T.Ratio(k)));
-        card(end+1, 1) = sprintf("%s LV  ·  %s variables", ...
+        card(end+1, 1) = sprintf("Chosen #%d: %s LV  ·  %s variables", T.ModelID(k), ...
             patworks.plot.internal.formatValue(nComp(k)), patworks.plot.internal.formatValue(nVars(k)));
+        card(end+1, 1) = sprintf("%s %s  ·  ratio %s", scoreShort, rmse, ...
+            patworks.plot.internal.formatValue(T.Ratio(k)));
+    end
+    if n > 1
+        card(end+1, 1) = "The lowest " + scoreShort + " is optimistic";
     end
     graphics.Metrics = patworks.plot.internal.card(ax, card);
 
@@ -194,9 +201,6 @@ function h = screening(result, options)
         end
         if nnz(~passed) > 0
             subtitleText = subtitleText + sprintf("  ·  %d failed", nnz(~passed));
-        end
-        if height(models) > 1
-            subtitleText = subtitleText + "  ·  the lowest " + scoreShort + " is optimistic";
         end
     end
     patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);
