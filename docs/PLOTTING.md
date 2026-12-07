@@ -9,6 +9,9 @@ drawn. The rule that matters most: **plot what the model has not seen** —
 pass the test set or out-of-fold predictions, not only the calibration data,
 whenever the question is about prediction.
 
+The [plot gallery](methods/plot-gallery.md) shows every function with the
+runnable example from its help text.
+
 ## Which one do I use?
 
 `d` is a `SpectralData`, `model` a fitted estimator or pipeline. Every

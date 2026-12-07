@@ -21,6 +21,10 @@ on:
         description: Build the .mltbx and smoke-test the extracted package
         type: boolean
         default: false
+      gallery:
+        description: Render the patworks.plot help examples for the plot gallery
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -168,6 +172,47 @@ jobs:
             artifacts/package_smoke/
           if-no-files-found: warn
           retention-days: 30
+
+  # Renders the help example of every patworks.plot function to a PNG for
+  # docs/methods/plot-gallery.md. Runs on request (input gallery) and for
+  # pushes whose head commit message contains [gallery]. The images are an
+  # artifact only; they are copied into docs/figures/gallery by hand.
+  gallery:
+    needs: licence
+    if: >-
+      needs.licence.outputs.available == 'true' && needs.licence.outputs.token != 'true' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.gallery) ||
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[gallery]')))
+    name: R2026b / ubuntu-24.04 / plot gallery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+
+      - name: Render the plot examples
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath('tools');
+            report = renderPlotGallery();
+            disp(report);
+
+      - name: Upload the images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plot-gallery
+          path: artifacts/plot-gallery/
+          if-no-files-found: warn
+          retention-days: 14
 
   # Attaches the packaged toolbox to the GitHub release of a version tag (v*),
   # once the package job and every test job of that tag have passed. This is

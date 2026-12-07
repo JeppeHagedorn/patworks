@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plot gallery | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="plot-gallery">Plot gallery</h1>
+<p>Every <code>patworks.plot</code> function with the example from its help text, which runs on the bundled datasets. Paste an example into MATLAB to draw the figure; the <a href="../PLOTTING.html">Plotting</a> guide says which plot answers which question.</p>
+<p>Pictures are shown for 0 of the 41 plots; the others appear here once <code>tools/renderPlotGallery.m</code> has rendered them.</p>
+<h2 id="biplot">biplot</h2>
+<p>Plot sample scores and variable loadings of two components together. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/biplot.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;iris&quot;);
+model = fit(patworks.decomposition.PCA(NumComponents=2), d);
+h = patworks.plot.biplot(model, d, ColorBy=&quot;Class&quot;);
+h.Info.ExplainedVariance</code></pre>
+<h2 id="blandaltman">blandAltman</h2>
+<p>Bland-Altman plot of agreement between prediction and reference. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/blandAltman.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+model = fit(patworks.regression.PLS(NumComponents=4), d.role(&quot;calibration&quot;));
+patworks.plot.blandAltman(model, d.role(&quot;test&quot;));</code></pre>
+<h2 id="bootstrap">bootstrap</h2>
+<p>Plot bootstrap confidence bands along the spectral axis. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/bootstrap.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+result = patworks.modelSelection.bootstrapPLS(4, cal.X, cal.Y, ...
+    NumBootstraps=200, Metadata=cal.metadata());
+patworks.plot.bootstrap(result, cal, Quantity=&quot;coefficients&quot;);</code></pre>
+<h2 id="candidates">candidates</h2>
+<p>Plot the CV curve of every preprocessing candidate. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/candidates.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+windows = struct(&#x27;Window&#x27;, {7, 11, 15, 21});
+factory = @(c) patworks.Pipeline({patworks.preprocessing.SavGol( ...
+    Window=c.Window, PolyOrder=2, Derivative=1)});
+s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+search = patworks.modelSelection.plsPathSearch(factory, windows, 1:8, ...
+    cal.X, cal.Y, Splits=s);
+patworks.plot.candidates(search, cal);</code></pre>
+<h2 id="classscores">classScores</h2>
+<p>Plot each sample's distance to two classes (Coomans plot). <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/classScores.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;iris&quot;);
+model = fit(patworks.classification.SIMCA(NumComponents=2), d);
+patworks.plot.classScores(model, d, Classes=[&quot;versicolor&quot; &quot;virginica&quot;]);</code></pre>
+<h2 id="coefficients">coefficients</h2>
+<p>Plot the regression vector along the spectral axis. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/coefficients.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=5)}), cal);
+patworks.plot.coefficients(model, cal);</code></pre>
+<h2 id="comparison">comparison</h2>
+<p>Plot a paired comparison of two models' prediction errors. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/comparison.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+folds = mod((0:cal.NumSamples-1).&#x27;, 5) + 1;
+a = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=3), ...
+    cal.X, cal.Y, FoldIDs=folds);
+b = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=5), ...
+    cal.X, cal.Y, FoldIDs=folds);
+r = patworks.metrics.pairedModelComparison(a, b, ModelNames=[&quot;3 LV&quot;,&quot;5 LV&quot;]);
+patworks.plot.comparison(r, Units=&quot;%&quot;);</code></pre>
+<h2 id="confusion">confusion</h2>
+<p>Plot the confusion matrix of a classifier. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/confusion.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;iris&quot;);
+model = fit(patworks.classification.PLSDA(NumComponents=3), d);
+patworks.plot.confusion(model, d);</code></pre>
+<h2 id="contributions">contributions</h2>
+<p>Plot one sample's Q or T² contribution along the spectral axis. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/contributions.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=5)}), d.role(&quot;calibration&quot;));
+test = d.role(&quot;test&quot;).where(&quot;Instrument&quot;, 2);
+m = patworks.plot.outlierMap(model, test, Calibration=d.role(&quot;calibration&quot;));
+[~, worst] = max(m.Data.Q);
+patworks.plot.contributions(model, test, Row=worst, ...
+    Calibration=d.role(&quot;calibration&quot;));</code></pre>
+<h2 id="correlation">correlation</h2>
+<p>Plot the correlation of each variable with a response. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/correlation.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+patworks.plot.correlation(d.role(&quot;calibration&quot;), Exclude=[1720 1898]);</code></pre>
+<h2 id="correlationloadings">correlationLoadings</h2>
+<p>Plot each variable's correlation with two component scores. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/correlationLoadings.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;iris&quot;);
+model = fit(patworks.decomposition.PCA(NumComponents=2), d);
+h = patworks.plot.correlationLoadings(model, d);
+h.Data(:, [&quot;Label&quot; &quot;ExplainedFraction&quot;])</code></pre>
+<h2 id="cvcurve">cvCurve</h2>
+<p>Plot RMSECV (and RMSEC) against the number of components. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/cvCurve.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+cal = d.role(&quot;calibration&quot;);
+s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=10);
+search = patworks.modelSelection.plsPathSearch( ...
+    @(~) patworks.preprocessing.SNV(), struct(&#x27;Name&#x27;, &quot;SNV&quot;), 1:12, ...
+    cal.X, cal.Y, Splits=s);
+patworks.plot.cvCurve(search, cal);</code></pre>
+<h2 id="cvschemes">cvSchemes</h2>
+<p>Compare cross-validation designs side by side. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/cvSchemes.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;glucose&quot;);
+patworks.plot.cvSchemes(d, [&quot;venetian&quot; &quot;contiguous&quot; &quot;random&quot; &quot;group&quot;], ...
+    GroupBy=&quot;Batch&quot;, NumFolds=4);</code></pre>
+<h2 id="designspace">designSpace</h2>
+<p>Plot DoE design points, optionally over a response surface. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/designSpace.m">Source</a>.</p>
+<pre><code class="language-matlab">schema = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;], ...
+    Bounds=[20 80; 4 8], Units=[&quot;degC&quot;,&quot;&quot;]);
+plan = patworks.doe.design(schema, Family=&quot;full-factorial&quot;, CenterPoints=3);
+y = 50 + 5*plan.CodedRuns.Temperature - 3*plan.CodedRuns.pH;
+surface = patworks.doe.fitResponseSurface(schema, plan.PhysicalRuns, y);
+patworks.plot.designSpace(plan, surface, ResponseName=&quot;Yield&quot;, ResponseUnits=&quot;%&quot;);</code></pre>
+<h2 id="distances">distances</h2>
+<p>Plot Hotelling T², Q residual or Cook's distance per sample. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/distances.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.regression.PLS(NumComponents=4), cal);
+patworks.plot.distances(model, d, Statistic=&quot;q&quot;, ColorBy=&quot;role&quot;);
+patworks.plot.distances(model, cal, Statistic=&quot;cooks&quot;);</code></pre>
+<h2 id="effects">effects</h2>
+<p>Plot partial dependence and accumulated local effect curves. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/effects.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.regression.PLS(NumComponents=4), cal);
+pdp = patworks.explain.partialDependence(model, cal.X(1:20,:), Feature=12);
+ale = patworks.explain.accumulatedLocalEffects(model, cal.X(1:20,:), Feature=12);
+patworks.plot.effects({pdp, ale}, cal.rows(1:20));</code></pre>
+<h2 id="embedding">embedding</h2>
+<p>Plot a two-dimensional UMAP or t-SNE map of the samples. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/embedding.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.decomposition.UMAP(NumNeighbors=10)}), cal);
+patworks.plot.embedding(model, cal, ColorBy=&quot;API&quot;);
+patworks.plot.embedding(model, d.role(&quot;test&quot;), ShowReference=true);</code></pre>
+<h2 id="importance">importance</h2>
+<p>Plot VIP scores or selectivity ratios along the spectral axis. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/importance.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=5)}), cal);
+patworks.plot.importance(model, cal);
+patworks.plot.importance(model, cal, Method=&quot;sr&quot;);</code></pre>
+<h2 id="innerrelation">innerRelation</h2>
+<p>Plot X scores against Y scores for one PLS component. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/innerRelation.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.regression.PLS(NumComponents=5), cal);
+patworks.plot.innerRelation(model, cal, Component=2);</code></pre>
+<h2 id="intervals">intervals</h2>
+<p>Plot prediction intervals against reference values. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/intervals.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+conformal = patworks.regression.SplitConformalRegressor( ...
+    patworks.regression.PLS(NumComponents=4), Coverage=0.9);
+cal = d.role(&quot;calibration&quot;);
+conformal = conformal.fit(cal.X, cal.Y);
+patworks.plot.intervals(conformal, d.role(&quot;test&quot;));</code></pre>
+<h2 id="landscape">landscape</h2>
+<p>Plot a two-dimensional landscape or image map. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/landscape.m">Source</a>.</p>
+<pre><code class="language-matlab">s = patworks.datasets.loadStudy(&quot;dorrit&quot;);
+patworks.plot.landscape(s, Sample=1, Contours=8);
+residual = squeeze(s.Tensor(1,:,:)) - squeeze(mean(s.Tensor, 1));
+patworks.plot.landscape(residual, XAxis=s.Axes{3}, YAxis=s.Axes{2}, ...
+    XLabel=&quot;Excitation (nm)&quot;, YLabel=&quot;Emission (nm)&quot;, Diverging=true);</code></pre>
+<h2 id="loadings">loadings</h2>
+<p>Plot component loadings (or weights) along the spectral axis. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/loadings.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.decomposition.PCA(NumComponents=4)}), cal);
+patworks.plot.loadings(model, cal, Components=1:2);</code></pre>
+<h2 id="loadingsheatmap">loadingsHeatmap</h2>
+<p>Plot loadings of many components as a variables-by-components map. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/loadingsHeatmap.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.decomposition.PCA(NumComponents=6)}), cal);
+patworks.plot.loadingsHeatmap(model, cal, Normalize=&quot;component&quot;);</code></pre>
+<h2 id="multiwayloadings">multiwayLoadings</h2>
+<p>Plot the loadings of one mode of a PARAFAC or Tucker model. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/multiwayLoadings.m">Source</a>.</p>
+<pre><code class="language-matlab">s = patworks.datasets.loadStudy(&quot;dorrit&quot;);
+model = patworks.multiway.PARAFAC(NumComponents=4, ...
+    SampleMode=s.SampleMode).fit(s.Tensor);
+modes = setdiff(1:3, s.SampleMode);
+patworks.plot.multiwayLoadings(model, Mode=modes(1), ...
+    Axis=s.Axes{modes(1)}, AxisLabel=&quot;Wavelength (nm)&quot;);</code></pre>
+<h2 id="outliermap">outlierMap</h2>
+<p>Plot score distance (Hotelling T²) against orthogonal distance (Q). <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/outlierMap.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=5)}), d.role(&quot;calibration&quot;));
+patworks.plot.outlierMap(model, d.role([&quot;calibration&quot;,&quot;test&quot;]), ColorBy=&quot;role&quot;);</code></pre>
+<h2 id="permutation">permutation</h2>
+<p>Plot a response-permutation null distribution. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/permutation.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+folds = mod((0:cal.NumSamples-1).&#x27;, 5) + 1;
+workflow = @(X, y) getfield(patworks.modelSelection.crossValidate( ...
+    patworks.regression.PLS(NumComponents=3), X, y, FoldIDs=folds, ...
+    Scoring=&quot;rmse&quot;), &#x27;Score&#x27;);
+result = patworks.modelSelection.permutationTest(workflow, cal.X, cal.Y, ...
+    Direction=&quot;minimize&quot;, NumPermutations=99);
+patworks.plot.permutation(result, StatisticLabel=&quot;RMSECV (% Plato)&quot;);</code></pre>
+<h2 id="pipeline">pipeline</h2>
+<p>Draw how a fitted model was built, step by step. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/pipeline.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SavGol(Window=15, ...
+    PolyOrder=2, Derivative=1), patworks.preprocessing.SNV(), ...
+    patworks.preprocessing.MeanCenter(), patworks.regression.PLS(NumComponents=4)}), cal);
+h = patworks.plot.pipeline(model, cal, ColorBy=&quot;response&quot;);
+h.Data(:, [&quot;Stage&quot;, &quot;Name&quot;, &quot;WidthIn&quot;, &quot;WidthOut&quot;])</code></pre>
+<h2 id="predicted">predicted</h2>
+<p>Plot predicted against reference values. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/predicted.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+model = fit(patworks.regression.PLS(NumComponents=4), d.role(&quot;calibration&quot;));
+patworks.plot.predicted(model, d.role(&quot;calibration&quot;), d.role(&quot;test&quot;));</code></pre>
+<h2 id="preprocessing">preprocessing</h2>
+<p>Plot the spectra before and after each preprocessing step. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/preprocessing.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+cal = d.role(&quot;calibration&quot;);
+pipe = fit(patworks.Pipeline({patworks.preprocessing.SavGol(Window=15, PolyOrder=2, ...
+    Derivative=1), patworks.preprocessing.SNV(), ...
+    patworks.preprocessing.MeanCenter(), patworks.regression.PLS(NumComponents=5)}), cal);
+patworks.plot.preprocessing(pipe, cal, ColorBy=&quot;API&quot;);
+patworks.plot.preprocessing(pipe, cal, Steps=2);   % after SNV only</code></pre>
+<h2 id="regions">regions</h2>
+<p>Plot the selected wavelength regions over the mean spectrum. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/regions.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+result = patworks.modelSelection.intervalPLSSearch(cal.X, cal.Y, ...
+    Width=20, Components=1:5, FoldIDs=mod((0:39).&#x27;, 5) + 1, ...
+    Metadata=cal.metadata());
+patworks.plot.regions(result, cal);</code></pre>
+<h2 id="residuals">residuals</h2>
+<p>Plot prediction residuals against prediction, reference, order or time. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/residuals.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=5)}), d.role(&quot;calibration&quot;));
+patworks.plot.residuals(model, d.role(&quot;test&quot;), Versus=&quot;reference&quot;, ...
+    ColorBy=&quot;Instrument&quot;, Limits=true);</code></pre>
+<h2 id="scores">scores</h2>
+<p>Plot sample scores on two latent components. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/scores.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;); cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.decomposition.PCA(NumComponents=4)}), cal);
+patworks.plot.scores(model, cal, ColorBy=&quot;API&quot;);</code></pre>
+<h2 id="scree">scree</h2>
+<p>Plot explained variance per component with its cumulative sum. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/scree.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+model = fit(patworks.regression.PLS(NumComponents=8), d.role(&quot;calibration&quot;));
+patworks.plot.scree(model);</code></pre>
+<h2 id="screening">screening</h2>
+<p>Plot a screen's cloud: cross-validated error against the overfit ratio. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/screening.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+stages = {{[], patworks.preprocessing.SNV()}, ...
+    {[], patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1)}};
+result = patworks.modelSelection.screenPLS(stages, 1:6, cal.X, cal.Y);
+patworks.plot.screening(result, ColorBy=&quot;components&quot;, Units=cal.ResponseUnits(1));</code></pre>
+<h2 id="searchpath">searchPath</h2>
+<p>Draw how a model-selection search arrived at its recipe. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/searchPath.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+windows = struct(&#x27;Window&#x27;, {7, 11, 15});
+factory = @(c) patworks.Pipeline({patworks.preprocessing.SavGol( ...
+    Window=c.Window, PolyOrder=2, Derivative=1)});
+s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+search = patworks.modelSelection.plsPathSearch(factory, windows, 1:6, ...
+    cal.X, cal.Y, Splits=s);
+h = patworks.plot.searchPath(search, Units=cal.ResponseUnits(1));
+h.Data(h.Data.OnChosenPath, :)</code></pre>
+<h2 id="shapley">shapley</h2>
+<p>Plot Shapley attributions or permutation importance of a model. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/shapley.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;); test = d.role(&quot;test&quot;);
+model = fit(patworks.regression.PLS(NumComponents=4), cal);
+edges = round(linspace(0, cal.NumVariables, 21));   % 20 windows
+groups = arrayfun(@(k) edges(k)+1:edges(k+1), 1:20, UniformOutput=false);
+R = patworks.explain.permutationShapley(model, test.X(1:4,:), ...
+    cal.X(1:12,:), VariableGroups=groups, NumPermutations=16);
+patworks.plot.shapley(R, test.rows(1:4));
+patworks.plot.shapley(R, test.rows(1:4), View=&quot;sample&quot;, Sample=2);</code></pre>
+<h2 id="spectra">spectra</h2>
+<p>Plot spectra against their axis. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/spectra.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+patworks.plot.spectra(d.role(&quot;calibration&quot;), ColorBy=&quot;API&quot;, Exclude=[1720 1898]);</code></pre>
+<h2 id="splits">splits</h2>
+<p>Plot which samples are in which cross-validation split. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/splits.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;glucose&quot;);
+[~, ~, batch] = unique(d.Samples.Batch);
+s = patworks.modelSelection.makeSplits(d.NumSamples, Method=&quot;group&quot;, ...
+    Groups=batch, NumFolds=5);
+patworks.plot.splits(s, d, GroupBy=&quot;Batch&quot;);</code></pre>
+<h2 id="stability">stability</h2>
+<p>Plot how often each variable is selected across resamples. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/stability.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+covariance = @(X, y) abs((X - mean(X)).&#x27; * (y - mean(y)));
+selector = @(X, y, ~) covariance(X, y) &gt;= max(covariance(X, y)) / 2;
+result = patworks.modelSelection.selectionStability(selector, cal.X, cal.Y, ...
+    NumResamples=30, Metadata=cal.metadata());
+patworks.plot.stability(result, cal);</code></pre>
+<h2 id="transfer">transfer</h2>
+<p>Plot how transfer standards differ between two instruments. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/transfer.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;tablets&quot;);
+standards = d.role(&quot;transfer&quot;);
+patworks.plot.transfer(standards.where(&quot;Instrument&quot;, 1), ...
+    standards.where(&quot;Instrument&quot;, 2), Names=[&quot;instrument 1&quot; &quot;instrument 2&quot;]);</code></pre>
+<h2 id="tuning">tuning</h2>
+<p>Plot the cross-validated score over the tuned hyperparameters. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/tuning.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
+grid = struct(&#x27;KernelScale&#x27;, [0.3 1 3 10 30], &#x27;BoxConstraint&#x27;, [0.1 1 10 100]);
+factory = @(p) patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.classification.SVMDA(Kernel=&quot;rbf&quot;, KernelScale=p.KernelScale, ...
+    BoxConstraint=p.BoxConstraint)});
+labels = string(cal.Y &gt; median(cal.Y));
+s = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=4);
+result = patworks.modelSelection.gridSearch(factory, ...
+    patworks.modelSelection.parameterGrid(grid), cal.X, labels, ...
+    Splits=s, Scoring=&quot;balancedAccuracy&quot;);
+patworks.plot.tuning(result);</code></pre>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; the pictures by <code>tools/renderPlotGallery.m</code>. Edit the help examples, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/plot-gallery.md">docs/methods/plot-gallery.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

@@ -44,7 +44,7 @@ class CatalogueTest(unittest.TestCase):
 
     def test_every_public_file_is_listed_once(self):
         pages = methodCatalogue.generate()
-        text = "\n".join(t for name, t in pages.items() if name != "README.md")
+        text = "\n".join(t for name, t in pages.items() if name not in ("README.md", "plot-gallery.md"))
         public = [p for p in (ROOT / "+patworks").rglob("*.m")
                   if "+internal" not in p.parts and "private" not in p.parts
                   and p.name != "Contents.m"]

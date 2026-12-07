@@ -44,6 +44,7 @@ class Member:
     summary: str
     options: list = field(default_factory=list)
     source: str = ""    # repository-relative path
+    example: str = ""   # code of the help text's Example block
 
     @property
     def qualified(self) -> str:
@@ -94,7 +95,26 @@ def read_member(path: Path, namespace: str) -> Member:
                        if l.strip() and not l.strip().startswith("%")), "")
     kind = "class" if first_code.startswith("classdef") else "function"
     return Member(namespace=namespace, name=path.stem, kind=kind, summary=match.group(2),
-                  options=parse_options(lines), source=path.relative_to(ROOT).as_posix())
+                  options=parse_options(lines), source=path.relative_to(ROOT).as_posix(),
+                  example=help_example(lines))
+
+
+def help_example(lines: list[str]) -> str:
+    """The indented code after "Example:" in help lines (without the %)."""
+    try:
+        start = next(i for i, l in enumerate(lines) if l.strip() == "Example:")
+    except StopIteration:
+        return ""
+    body: list[str] = []
+    for line in lines[start + 1:]:
+        if not line.strip():
+            if body:
+                break
+            continue
+        if not line.startswith(" " * 7):
+            break
+        body.append(line[7:].rstrip())
+    return "\n".join(body)
 
 
 def collect(package: Path = PACKAGE) -> dict[str, list[Member]]:
@@ -170,12 +190,41 @@ def namespace_page(key: str, spec: dict, members: list[Member], titles: dict) ->
     return "\n".join(out)
 
 
+GALLERY_IMAGES = ROOT / "docs" / "figures" / "gallery"
+
+
+def gallery_page(members: list[Member], images: Path = GALLERY_IMAGES) -> str:
+    plots = [m for m in sorted(members, key=lambda m: m.name.lower())
+             if m.kind == "function" and m.example]
+    shown = sum((images / f"{m.name}.png").is_file() for m in plots)
+    out = ["# Plot gallery", "",
+           "Every `patworks.plot` function with the example from its help text, which "
+           "runs on the bundled datasets. Paste an example into MATLAB to draw the figure; "
+           "the [Plotting](../PLOTTING.md) guide says which plot answers which question.",
+           ""]
+    if shown < len(plots):
+        out += [f"Pictures are shown for {shown} of the {len(plots)} plots; the others "
+                "appear here once `tools/renderPlotGallery.m` has rendered them.", ""]
+    for m in plots:
+        out += [f"## {m.name}", "", f"{escape_cell(m.summary)}. "
+                f"[Source](../../{m.source}).", ""]
+        if (images / f"{m.name}.png").is_file():
+            out += [f"![{m.name}](../figures/gallery/{m.name}.png)", ""]
+        out += ["```matlab", m.example, "```", ""]
+    out += ["---", "",
+            "Generated from the help text by `tools/methodCatalogue.py`; the pictures by "
+            "`tools/renderPlotGallery.m`. Edit the help examples, not this page.", ""]
+    return "\n".join(out)
+
+
 def index_page(layout: dict, members: dict[str, list[Member]]) -> str:
     total = sum(len(v) for v in members.values())
     out = ["# Method catalogue", "",
            f"Every public class and function of PATworks ({total} in all), by namespace. "
            "Each namespace page lists its members with a one-line summary, their options "
-           "and a link to the source; the [guides](../README.md) explain when to use which.",
+           "and a link to the source; the [guides](../README.md) explain when to use which. "
+           "The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with "
+           "its example.",
            ""]
     for category in layout["categories"]:
         out += [f"## {category['title']}", "",
@@ -229,7 +278,8 @@ def generate(root: Path = ROOT) -> dict[str, str]:
     validate(layout, members)
     titles = {g: page_title(root / "docs" / g)
               for spec in layout["namespaces"].values() for g in spec.get("guides", [])}
-    pages = {"README.md": index_page(layout, members)}
+    pages = {"README.md": index_page(layout, members),
+             "plot-gallery.md": gallery_page(members["plot"])}
     for category in layout["categories"]:
         for key in category["namespaces"]:
             pages[f"{key}.md"] = namespace_page(key, layout["namespaces"][key], members[key], titles)

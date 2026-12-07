@@ -15,6 +15,7 @@
         <tocitem target="DATA.html">Data</tocitem>
         <tocitem target="PLOTTING.html">Plotting</tocitem>
         <tocitem target="methods/index.html">Method catalogue
+            <tocitem target="methods/plot-gallery.html">plot gallery</tocitem>
             <tocitem target="methods/core.html">Core objects</tocitem>
             <tocitem target="methods/plot.html">Plots</tocitem>
             <tocitem target="methods/compose.html">Composition</tocitem>

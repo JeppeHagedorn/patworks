@@ -5,6 +5,10 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Plot gallery (`docs/methods/plot-gallery.md`): every `patworks.plot`
+  function with the example from its help text, and its picture once
+  `tools/renderPlotGallery.m` has rendered it (CI job for pushes tagged
+  `[gallery]`; images in `docs/figures/gallery`).
 - Method catalogue (`docs/methods/`): every public class and function, by
   namespace, with its one-line summary, its options and a link to its source;
   preprocessing, regression and model selection are grouped by purpose.
