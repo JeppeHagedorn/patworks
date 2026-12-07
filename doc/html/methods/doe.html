@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design of experiments | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="design-of-experiments">Design of experiments</h1>
+<p><code>patworks.doe</code>: Plan runs, fit response surfaces, rank candidates, map the design space, ASCA.</p>
+<p>Guides: <a href="../DOE.html">Planning experiments and analysing designed spectra</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.doe.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/asca.m"><code>asca</code></a></td><td>function</td><td>Show which variables respond to each factor of a balanced experiment</td><td><code>NumComponents</code>, <code>Scale</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/design.m"><code>design</code></a></td><td>function</td><td>Plan experiments (factorial, Latin hypercube, mixture, D-optimal)</td><td><code>Family</code>, <code>NumRuns</code>, <code>Replicates</code>, <code>CenterPoints</code>, <code>ForcedRuns</code>, <code>Randomize</code>, <code>Seed</code>, <code>Blocks</code>, and 10 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/designSpaceMC.m"><code>designSpaceMC</code></a></td><td>function</td><td>Map the probability that all responses meet their specifications</td><td><code>PlotFactors</code>, <code>FixedValues</code>, <code>GridSize</code>, <code>NumSimulations</code>, <code>Mode</code>, <code>MinProbability</code>, <code>ResponseNames</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/desirability.m"><code>desirability</code></a></td><td>function</td><td>Combine several responses into one 0-1 desirability score</td><td><code>Bounds</code>, <code>Goals</code>, <code>Targets</code>, <code>Weights</code>, <code>Importance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/diagnostics.m"><code>diagnostics</code></a></td><td>function</td><td>Check whether a plan can estimate its model, and how precisely</td><td><code>PredictionRuns</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/exportPlan.m"><code>exportPlan</code></a></td><td>function</td><td>Write a plan to a new CSV run sheet or a JSON record</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/FactorSchema.m"><code>FactorSchema</code></a></td><td>class</td><td>Declare experimental factors, their bounds, levels and units</td><td><code>Bounds</code>, <code>Types</code>, <code>Levels</code>, <code>Units</code>, <code>MixtureGroups</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/fitResponseSurface.m"><code>fitResponseSurface</code></a></td><td>function</td><td>Fit a polynomial response surface to designed runs</td><td><code>Model</code>, <code>Terms</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/joinSpectra.m"><code>joinSpectra</code></a></td><td>function</td><td>Match measured spectra to planned runs by run ID</td><td><code>Replicates</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/modelMatrix.m"><code>modelMatrix</code></a></td><td>function</td><td>Build the polynomial model matrix for a set of runs</td><td><code>Model</code>, <code>Terms</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/optimizeCandidates.m"><code>optimizeCandidates</code></a></td><td>function</td><td>Rank candidate settings by predicted desirability</td><td><code>TopK</code>, <code>ConstraintFcn</code>, <code>MaxCandidates</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/planRunSheet.m"><code>planRunSheet</code></a></td><td>function</td><td>List the planned runs in execution order</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+doe/ResponseSurfaceModel.m"><code>ResponseSurfaceModel</code></a></td><td>class</td><td>Fitted polynomial response surface with intervals</td><td><code>Model</code>, <code>Terms</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/doe.md">docs/methods/doe.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

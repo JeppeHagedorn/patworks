@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Explanations | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="explanations">Explanations</h1>
+<p><code>patworks.explain</code>: Explain a fitted model: permutation importance, Shapley values, PDP, ICE and ALE.</p>
+<p>Guides: <a href="../EXPLAINABILITY.html">Explaining predictions</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.explain.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+explain/accumulatedLocalEffects.m"><code>accumulatedLocalEffects</code></a></td><td>function</td><td>Local effect of one variable on the prediction (ALE)</td><td><code>Feature</code>, <code>NumBins</code>, <code>Edges</code>, <code>VariableGroups</code>, <code>MaxEvaluations</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+explain/mathworksAvailable.m"><code>mathworksAvailable</code></a></td><td>function</td><td>Check whether MATLAB's shapley or lime explainer can be used</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+explain/mathworksExplain.m"><code>mathworksExplain</code></a></td><td>function</td><td>Explain a prediction with MATLAB's shapley or lime explainers</td><td><code>Method</code>, <code>MaxNumSubsets</code>, <code>NumSyntheticData</code>, <code>NumImportantPredictors</code>, <code>Seed</code>, <code>MaxEvaluations</code>, <code>VariableGroups</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+explain/partialDependence.m"><code>partialDependence</code></a></td><td>function</td><td>How the prediction changes as one variable is varied (PDP and ICE)</td><td><code>Feature</code>, <code>Grid</code>, <code>NumGridPoints</code>, <code>VariableGroups</code>, <code>MaxEvaluations</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+explain/permutationImportance.m"><code>permutationImportance</code></a></td><td>function</td><td>How much a model's error grows when spectral regions are shuffled</td><td><code>VariableGroups</code>, <code>VariableGroupNames</code>, <code>NumRepeats</code>, <code>Seed</code>, <code>Scoring</code>, <code>Direction</code>, <code>SampleWeights</code>, <code>RowBlocks</code>, and 2 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+explain/permutationShapley.m"><code>permutationShapley</code></a></td><td>function</td><td>Shapley values: how each spectral region moves one prediction</td><td><code>VariableGroups</code>, <code>VariableGroupNames</code>, <code>NumPermutations</code>, <code>Seed</code>, <code>MaxEvaluations</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+explain/plotImportance.m"><code>plotImportance</code></a></td><td>function</td><td>Bar or line plot of permutation importance or Shapley values</td><td><code>SampleIndex</code>, <code>Axis</code>, <code>Title</code>, <code>Parent</code>, <code>Visible</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+explain/PredictionGateway.m"><code>PredictionGateway</code></a></td><td>class</td><td>Choose the one model output (response or class score) to explain</td><td><code>Response</code>, <code>ClassLabel</code>, <code>Metadata</code>, <code>PredictionType</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/explain.md">docs/methods/explain.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

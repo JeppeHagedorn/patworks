@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Augmentation | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="augmentation">Augmentation</h1>
+<p><code>patworks.augmentation</code>: Add random, realistic variation to training spectra.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.augmentation.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+augmentation/AddNoise.m"><code>AddNoise</code></a></td><td>class</td><td>Add random noise to spectra</td><td><code>Scale</code>, <code>Distribution</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+augmentation/Augmenter.m"><code>Augmenter</code></a></td><td>class</td><td>Base class for steps that add random variation to spectra</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+augmentation/BaselineShift.m"><code>BaselineShift</code></a></td><td>class</td><td>Add a random constant offset to each spectrum</td><td><code>Scale</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+augmentation/FractionalShift.m"><code>FractionalShift</code></a></td><td>class</td><td>Shift each spectrum by a random fraction of variables</td><td><code>Shift</code>, <code>MinShift</code>, <code>PaddingMode</code>, <code>PadValue</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+augmentation/GaussianBroadening.m"><code>GaussianBroadening</code></a></td><td>class</td><td>Blur each spectrum with a Gaussian of random width</td><td><code>Sigma</code>, <code>Truncate</code>, <code>Mode</code>, <code>PadValue</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+augmentation/IndexShift.m"><code>IndexShift</code></a></td><td>class</td><td>Shift each spectrum by a random whole number of variables</td><td><code>Shift</code>, <code>PaddingMode</code>, <code>PadValue</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+augmentation/ScatterShift.m"><code>ScatterShift</code></a></td><td>class</td><td>Add random multiplicative scatter and a polynomial baseline</td><td><code>MultiplicativeScale</code>, <code>AdditiveScale</code>, <code>Order</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+augmentation/seedGlobalRandomState.m"><code>seedGlobalRandomState</code></a></td><td>function</td><td>Reset the shared random stream of the augmenters</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+augmentation/SpectrumScale.m"><code>SpectrumScale</code></a></td><td>class</td><td>Multiply each spectrum by a random factor near one</td><td><code>Scale</code>, <code>Seed</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/augmentation.md">docs/methods/augmentation.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

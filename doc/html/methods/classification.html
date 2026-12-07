@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Classification | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="classification">Classification</h1>
+<p><code>patworks.classification</code>: Assign classes, or accept and reject samples per class.</p>
+<p>Guides: <a href="../MODELS.html">Choosing a model</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.classification.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+classification/CNN1D.m"><code>CNN1D</code></a></td><td>class</td><td>Classify spectra with a 1-D convolutional neural network</td><td><code>ConvFilters</code>, <code>KernelSizes</code>, <code>PoolSizes</code>, <code>Pooling</code>, <code>GlobalPooling</code>, <code>DenseSizes</code>, <code>Activation</code>, <code>ClassWeights</code>, and 16 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+classification/DiscriminantAnalysis.m"><code>DiscriminantAnalysis</code></a></td><td>class</td><td>Gaussian class models: LDA, QDA and regularised DA</td><td><code>Type</code>, <code>Pooling</code>, <code>Regularization</code>, <code>Priors</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+classification/GradientBoosting.m"><code>GradientBoosting</code></a></td><td>class</td><td>Classify by a sum of small trees fitted to the deviance (boosting)</td><td><code>NumTrees</code>, <code>LearningRate</code>, <code>MaxDepth</code>, <code>MinLeafSize</code>, <code>MaxNumSplits</code>, <code>NumPredictorsToSample</code>, <code>Subsample</code>, <code>NumBins</code>, and 3 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+classification/KNN.m"><code>KNN</code></a></td><td>class</td><td>Classify a sample by the classes of its nearest calibration samples</td><td><code>NumNeighbors</code>, <code>Distance</code>, <code>DistanceWeight</code>, <code>Scale</code>, <code>Regularization</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+classification/MLP.m"><code>MLP</code></a></td><td>class</td><td>Classify samples with a multilayer perceptron (neural network)</td><td><code>HiddenLayerSizes</code>, <code>Activation</code>, <code>ClassWeights</code>, <code>Dropout</code>, <code>BatchNorm</code>, <code>Optimizer</code>, <code>LearningRate</code>, <code>LearningRateSchedule</code>, and 11 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+classification/PLSDA.m"><code>PLSDA</code></a></td><td>class</td><td>Assign each sample to the nearest class in PLS score space (PLS-DA)</td><td><code>NumComponents</code>, <code>Scale</code>, <code>Algorithm</code>, <code>DType</code>, <code>MissingX</code>, <code>MaxIterations</code>, <code>Tolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+classification/RandomForest.m"><code>RandomForest</code></a></td><td>class</td><td>Classify by the votes of many randomized trees (random forest)</td><td><code>NumTrees</code>, <code>NumPredictorsToSample</code>, <code>SplitCriterion</code>, <code>MinLeafSize</code>, <code>MaxDepth</code>, <code>MaxNumSplits</code>, <code>NumBins</code>, <code>Bootstrap</code>, and 3 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+classification/SIMCA.m"><code>SIMCA</code></a></td><td>class</td><td>Accept or reject membership of each class with one PCA per class</td><td><code>NumComponents</code>, <code>Scale</code>, <code>Confidence</code>, <code>Rule</code>, <code>PredictionRule</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+classification/SVMDA.m"><code>SVMDA</code></a></td><td>class</td><td>Classify samples with support vector machines (C-SVM or nu-SVM)</td><td><code>Type</code>, <code>Nu</code>, <code>Kernel</code>, <code>KernelScale</code>, <code>Degree</code>, <code>Coef0</code>, <code>BoxConstraint</code>, <code>Scale</code>, and 8 more</td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/classification.md">docs/methods/classification.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

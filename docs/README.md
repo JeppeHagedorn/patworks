@@ -10,8 +10,10 @@
 - **Know chemometrics, new to the toolbox?** Read the
   [Concepts](concepts/README.md): pipelines, leakage and the optimism of
   choosing, each in a page with a runnable example.
-- **Looking for a method?** The "Which one do I use?" table at the top of
-  each guide below lists the methods for its stage, with the call.
+- **Looking for a method?** The [Method catalogue](methods/README.md) lists
+  every public class and function by namespace, with a one-line summary and
+  its options. The "Which one do I use?" table at the top of each guide below
+  helps you choose between them for one stage.
 
 **The workflow, stage by stage**
 
@@ -41,6 +43,7 @@ PATworks** (desktop MATLAB).
 | [Installation](INSTALLATION.md) | Install the toolbox or run from a checkout; names removed since 0.19 |
 | [Data](DATA.md) | Load bundled studies, wrap your own spectra in `SpectralData`, read SPC/OPUS/text files |
 | [Plotting](PLOTTING.md) | Find the `patworks.plot` function for your question, combine and save figures |
+| [Method catalogue](methods/README.md) | Look up any class or function: what it does, its options, where its source is |
 
 ## Building a calibration
 

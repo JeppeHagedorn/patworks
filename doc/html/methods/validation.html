@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Method validation | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="method-validation">Method validation</h1>
+<p><code>patworks.validation</code>: Accuracy, precision and range of an analytical method, simulated instrument errors and validation reports.</p>
+<p>Guides: <a href="../UNCERTAINTY.html">Quantifying uncertainty and method performance</a>, <a href="../VALIDATION_REPORTS.html">Exporting validation evidence as reports</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.validation.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+validation/assessMethodPerformance.m"><code>assessMethodPerformance</code></a></td><td>function</td><td>Assess accuracy, precision and range of an analytical method</td><td><code>Units</code>, <code>IndependentUnit</code>, <code>Scope</code>, <code>ScansPerResult</code>, <code>BiasLimit</code>, <code>ErrorLimit</code>, <code>ProjectedErrorLimit</code>, <code>PrecisionLimit</code>, and 10 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+validation/methodPerformanceApp.m"><code>methodPerformanceApp</code></a></td><td>function</td><td>Open an interactive app to explore a method performance study</td><td><code>Visible</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+validation/plotMethodPerformance.m"><code>plotMethodPerformance</code></a></td><td>function</td><td>Plot error by level and precision by scope of a method assessment</td><td><code>Condition</code>, <code>Visible</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+validation/propagateSpectralUncertainty.m"><code>propagateSpectralUncertainty</code></a></td><td>function</td><td>Simulate how instrument errors propagate into predictions</td><td><code>NoiseSD</code>, <code>ShiftSD</code>, <code>BaselineOffsetSD</code>, <code>BaselineSlopeSD</code>, <code>MultiplicativeSD</code>, <code>Axis</code>, <code>NumSimulations</code>, <code>Confidence</code>, and 4 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+validation/writeMethodPerformanceReport.m"><code>writeMethodPerformanceReport</code></a></td><td>function</td><td>Export a method assessment as an HTML report with CSV tables</td><td><code>IncludePlots</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+validation/writeModelReport.m"><code>writeModelReport</code></a></td><td>function</td><td>Export a fitted PLS model's diagnostics as an HTML report</td><td><code>OutputFolder</code>, <code>Title</code>, <code>Provenance</code>, <code>Metadata</code>, <code>FeatureSchema</code>, <code>MaxPlotComponents</code>, <code>CrossValidation</code>, <code>ValidationSplits</code>, and 2 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+validation/writePairedModelReport.m"><code>writePairedModelReport</code></a></td><td>function</td><td>Export a paired model comparison as an HTML report with CSV tables</td><td><code>OutputFolder</code>, <code>Title</code>, <code>IncludePlots</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+validation/writeValidationReport.m"><code>writeValidationReport</code></a></td><td>function</td><td>Export a cross-validation run as an HTML report with CSV tables</td><td><code>OutputFolder</code>, <code>Title</code>, <code>Observed</code>, <code>SampleIDs</code>, <code>Groups</code>, <code>SpecimenIDs</code>, <code>ResponseNames</code>, <code>IncludePlots</code>, and 1 more</td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/validation.md">docs/methods/validation.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

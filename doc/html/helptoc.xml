@@ -11,6 +11,33 @@
         <tocitem target="INSTALLATION.html">Installation</tocitem>
         <tocitem target="DATA.html">Data</tocitem>
         <tocitem target="PLOTTING.html">Plotting</tocitem>
+        <tocitem target="methods/index.html">Method catalogue
+            <tocitem target="methods/core.html">Core objects</tocitem>
+            <tocitem target="methods/plot.html">Plots</tocitem>
+            <tocitem target="methods/compose.html">Composition</tocitem>
+            <tocitem target="methods/preprocessing.html">Preprocessing</tocitem>
+            <tocitem target="methods/adaptation.html">Calibration transfer</tocitem>
+            <tocitem target="methods/augmentation.html">Augmentation</tocitem>
+            <tocitem target="methods/regression.html">Regression</tocitem>
+            <tocitem target="methods/classification.html">Classification</tocitem>
+            <tocitem target="methods/decomposition.html">Decomposition</tocitem>
+            <tocitem target="methods/multiway.html">Multiway models</tocitem>
+            <tocitem target="methods/featureSelection.html">Variable selection</tocitem>
+            <tocitem target="methods/modelSelection.html">Model selection and validation</tocitem>
+            <tocitem target="methods/metrics.html">Metrics</tocitem>
+            <tocitem target="methods/validation.html">Method validation</tocitem>
+            <tocitem target="methods/report.html">Reports</tocitem>
+            <tocitem target="methods/outliers.html">Outliers</tocitem>
+            <tocitem target="methods/inspector.html">Inspectors</tocitem>
+            <tocitem target="methods/explain.html">Explanations</tocitem>
+            <tocitem target="methods/detection.html">Detection</tocitem>
+            <tocitem target="methods/monitoring.html">Monitoring</tocitem>
+            <tocitem target="methods/doe.html">Design of experiments</tocitem>
+            <tocitem target="methods/io.html">Reading spectra</tocitem>
+            <tocitem target="methods/datasets.html">Bundled datasets</tocitem>
+            <tocitem target="methods/plotting.html">Plot classes</tocitem>
+            <tocitem target="methods/utils.html">Utilities</tocitem>
+        </tocitem>
     </tocitem>
     <tocitem target="index.html#building-a-calibration">Building a calibration
         <tocitem target="PREPROCESSING.html">Preprocessing</tocitem>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multiway models | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="multiway-models">Multiway models</h1>
+<p><code>patworks.multiway</code>: Three-way data such as EEM or batch trajectories.</p>
+<p>Guides: <a href="../MODELS.html">Choosing a model</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.multiway.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+multiway/MLPCA.m"><code>MLPCA</code></a></td><td>class</td><td>PCA that weights each entry by its known measurement uncertainty</td><td><code>NumComponents</code>, <code>MaxIterations</code>, <code>Tolerance</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+multiway/MultiwayPCA.m"><code>MultiwayPCA</code></a></td><td>class</td><td>PCA of three-way data after unfolding each sample into one row</td><td><code>NumComponents</code>, <code>SampleMode</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+multiway/NPLS.m"><code>NPLS</code></a></td><td>class</td><td>Predict responses from three-way data with multilinear PLS (N-PLS)</td><td><code>NumComponents</code>, <code>SampleMode</code>, <code>Center</code>, <code>FeatureShape</code>, <code>MaxIterations</code>, <code>Tolerance</code>, <code>Seed</code>, <code>MaxBytes</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+multiway/PARAFAC.m"><code>PARAFAC</code></a></td><td>class</td><td>Split a three-way array into components with one profile per mode</td><td><code>NumComponents</code>, <code>SampleMode</code>, <code>Center</code>, <code>Initialization</code>, <code>Seed</code>, <code>MaxIterations</code>, <code>Tolerance</code>, <code>MissingX</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+multiway/Tucker.m"><code>Tucker</code></a></td><td>class</td><td>Compress a three-way array to a small core with a basis per mode</td><td><code>Ranks</code>, <code>SampleMode</code>, <code>Center</code>, <code>Algorithm</code>, <code>MaxIterations</code>, <code>Tolerance</code>, <code>MissingX</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/multiway.md">docs/methods/multiway.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

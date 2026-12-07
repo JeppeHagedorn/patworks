@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Method catalogue | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="method-catalogue">Method catalogue</h1>
+<p>Every public class and function of PATworks (365 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the <a href="../index.html">guides</a> explain when to use which.</p>
+<h2 id="core-workflow">Core workflow</h2>
+<table>
+<thead><tr><th>Namespace</th><th style="text-align:right">Members</th><th>What is in it</th></tr></thead>
+<tbody>
+<tr><td><a href="../methods/core.html">Core objects</a> (<code>patworks</code>)</td><td style="text-align:right">5</td><td>Spectra with their axis, preprocessing steps, pipelines and path setup.</td></tr>
+<tr><td><a href="../methods/plot.html">Plots</a> (<code>patworks.plot</code>)</td><td style="text-align:right">43</td><td>One-call figures with the PATworks look, each returning a plot object.</td></tr>
+<tr><td><a href="../methods/compose.html">Composition</a> (<code>patworks.compose</code>)</td><td style="text-align:right">3</td><td>Preprocess column blocks differently, join preprocessings, use MATLAB learners in a pipeline.</td></tr>
+</tbody>
+</table>
+<h2 id="preprocessing-transfer-and-augmentation">Preprocessing, transfer and augmentation</h2>
+<table>
+<thead><tr><th>Namespace</th><th style="text-align:right">Members</th><th>What is in it</th></tr></thead>
+<tbody>
+<tr><td><a href="../methods/preprocessing.html">Preprocessing</a> (<code>patworks.preprocessing</code>)</td><td style="text-align:right">61</td><td>Scatter, baseline, smoothing, derivatives, normalization, scaling, orthogonal filters and variable ranges.</td></tr>
+<tr><td><a href="../methods/adaptation.html">Calibration transfer</a> (<code>patworks.adaptation</code>)</td><td style="text-align:right">16</td><td>Move a model to another instrument or condition: map spectra, project out instrument effects, align axes.</td></tr>
+<tr><td><a href="../methods/augmentation.html">Augmentation</a> (<code>patworks.augmentation</code>)</td><td style="text-align:right">9</td><td>Add random, realistic variation to training spectra.</td></tr>
+</tbody>
+</table>
+<h2 id="models-and-variable-selection">Models and variable selection</h2>
+<table>
+<thead><tr><th>Namespace</th><th style="text-align:right">Members</th><th>What is in it</th></tr></thead>
+<tbody>
+<tr><td><a href="../methods/regression.html">Regression</a> (<code>patworks.regression</code>)</td><td style="text-align:right">29</td><td>Predict responses from spectra.</td></tr>
+<tr><td><a href="../methods/classification.html">Classification</a> (<code>patworks.classification</code>)</td><td style="text-align:right">9</td><td>Assign classes, or accept and reject samples per class.</td></tr>
+<tr><td><a href="../methods/decomposition.html">Decomposition</a> (<code>patworks.decomposition</code>)</td><td style="text-align:right">12</td><td>Summarise and explore spectra: PCA and its robust, sparse and rotated forms, MCR, maps and autoencoders.</td></tr>
+<tr><td><a href="../methods/multiway.html">Multiway models</a> (<code>patworks.multiway</code>)</td><td style="text-align:right">5</td><td>Three-way data such as EEM or batch trajectories.</td></tr>
+<tr><td><a href="../methods/featureSelection.html">Variable selection</a> (<code>patworks.featureSelection</code>)</td><td style="text-align:right">9</td><td>Select wavelengths or windows; the fold-aware selectors belong inside a pipeline.</td></tr>
+</tbody>
+</table>
+<h2 id="validation-selection-and-metrics">Validation, selection and metrics</h2>
+<table>
+<thead><tr><th>Namespace</th><th style="text-align:right">Members</th><th>What is in it</th></tr></thead>
+<tbody>
+<tr><td><a href="../methods/modelSelection.html">Model selection and validation</a> (<code>patworks.modelSelection</code>)</td><td style="text-align:right">27</td><td>Folds, cross-validation, searches and screens, resampling and the choice of samples to assay.</td></tr>
+<tr><td><a href="../methods/metrics.html">Metrics</a> (<code>patworks.metrics</code>)</td><td style="text-align:right">18</td><td>Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances.</td></tr>
+<tr><td><a href="../methods/validation.html">Method validation</a> (<code>patworks.validation</code>)</td><td style="text-align:right">8</td><td>Accuracy, precision and range of an analytical method, simulated instrument errors and validation reports.</td></tr>
+<tr><td><a href="../methods/report.html">Reports</a> (<code>patworks.report</code>)</td><td style="text-align:right">3</td><td>One-call calibration and classification reports, and a report builder.</td></tr>
+</tbody>
+</table>
+<h2 id="diagnostics-monitoring-and-data">Diagnostics, monitoring and data</h2>
+<table>
+<thead><tr><th>Namespace</th><th style="text-align:right">Members</th><th>What is in it</th></tr></thead>
+<tbody>
+<tr><td><a href="../methods/outliers.html">Outliers</a> (<code>patworks.outliers</code>)</td><td style="text-align:right">8</td><td>Flag unusual samples: T², Q, DModX, leverage, residuals, Cook's distance and novelty detection.</td></tr>
+<tr><td><a href="../methods/inspector.html">Inspectors</a> (<code>patworks.inspector</code>)</td><td style="text-align:right">10</td><td>Explore fitted models and screens in linked, interactive figures.</td></tr>
+<tr><td><a href="../methods/explain.html">Explanations</a> (<code>patworks.explain</code>)</td><td style="text-align:right">8</td><td>Explain a fitted model: permutation importance, Shapley values, PDP, ICE and ALE.</td></tr>
+<tr><td><a href="../methods/detection.html">Detection</a> (<code>patworks.detection</code>)</td><td style="text-align:right">8</td><td>Find known materials in spectral images, net analyte signal, similarity measures and anomalies.</td></tr>
+<tr><td><a href="../methods/monitoring.html">Monitoring</a> (<code>patworks.monitoring</code>)</td><td style="text-align:right">7</td><td>Watch a running model: residual charts, batch shifts, blend end points and sampling error.</td></tr>
+<tr><td><a href="../methods/doe.html">Design of experiments</a> (<code>patworks.doe</code>)</td><td style="text-align:right">13</td><td>Plan runs, fit response surfaces, rank candidates, map the design space, ASCA.</td></tr>
+<tr><td><a href="../methods/io.html">Reading spectra</a> (<code>patworks.io</code>)</td><td style="text-align:right">7</td><td>Read JCAMP-DX, SPC, OPUS and text files, and check axis and units at prediction time.</td></tr>
+<tr><td><a href="../methods/datasets.html">Bundled datasets</a> (<code>patworks.datasets</code>)</td><td style="text-align:right">6</td><td>Load a bundled study as SpectralData or plain arrays.</td></tr>
+<tr><td><a href="../methods/plotting.html">Plot classes</a> (<code>patworks.plotting</code>)</td><td style="text-align:right">38</td><td>The lower-level plot classes behind the inspectors and patworks.plot; use patworks.plot for figures.</td></tr>
+<tr><td><a href="../methods/utils.html">Utilities</a> (<code>patworks.utils</code>)</td><td style="text-align:right">3</td><td>Lists of what the toolbox provides.</td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/README.md">docs/methods/README.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

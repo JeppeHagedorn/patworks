@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading spectra | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="reading-spectra">Reading spectra</h1>
+<p><code>patworks.io</code>: Read JCAMP-DX, SPC, OPUS and text files, and check axis and units at prediction time.</p>
+<p>Guides: <a href="../DATA.html">Working with spectral data</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.io.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/FeatureSchema.m"><code>FeatureSchema</code></a></td><td>class</td><td>Check that new spectra have the calibration axis, order and units</td><td><code>Alignment</code>, <code>AxisTolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/importSpectra.m"><code>importSpectra</code></a></td><td>function</td><td>Read spectra from a table, JCAMP-DX, SPC, OPUS or MRSpectra file</td><td><code>Metadata</code>, <code>Method</code>, <code>MissingVariables</code>, <code>PeakTables</code>, <code>Block</code>, <code>SingleChannel</code>, <code>SortByTime</code>, <code>MaxBytes</code>, and 1 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/readJCAMP.m"><code>readJCAMP</code></a></td><td>function</td><td>Read JCAMP-DX infrared, Raman and UV-Vis spectra</td><td><code>PeakTables</code>, <code>MaxBytes</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/readMRSpectra.m"><code>readMRSpectra</code></a></td><td>function</td><td>Read MRSpectra Raman binaries with their JSON descriptions</td><td><code>MissingVariables</code>, <code>MaxBytes</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/readOPUS.m"><code>readOPUS</code></a></td><td>function</td><td>Read spectra from Bruker OPUS files</td><td><code>Block</code>, <code>SingleChannel</code>, <code>MaxBytes</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/readSPC.m"><code>readSPC</code></a></td><td>function</td><td>Read Galactic SPC (version 4B) spectral files</td><td><code>SortByTime</code>, <code>MaxBytes</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/readTable.m"><code>readTable</code></a></td><td>function</td><td>Read spectra, responses and sample columns from a tidy table</td><td><code>SpectraColumns</code>, <code>SampleIDColumn</code>, <code>ResponseColumns</code>, <code>MetadataColumns</code>, <code>AxisName</code>, <code>AxisUnits</code>, <code>ResponseUnits</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/io.md">docs/methods/io.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

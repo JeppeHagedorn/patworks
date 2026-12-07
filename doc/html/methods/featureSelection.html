@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Variable selection | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="variable-selection">Variable selection</h1>
+<p><code>patworks.featureSelection</code>: Select wavelengths or windows; the fold-aware selectors belong inside a pipeline.</p>
+<p>Guides: <a href="../MODEL_SELECTION.html">Choosing preprocessing, latent variables and wavelengths</a>, <a href="../concepts/LEAKAGE.html">Leakage: when the held-out rows help to build the model</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.featureSelection.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+featureSelection/CARSSelector.m"><code>CARSSelector</code></a></td><td>class</td><td>Select wavelengths by competitive adaptive reweighted sampling (CARS)</td><td><code>StopIteration</code>, <code>NumIterations</code>, <code>NumComponents</code>, <code>NumFolds</code>, <code>SampleFraction</code>, <code>Seed</code>, <code>GroupField</code>, <code>ReturnSamples</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+featureSelection/CovSelSelector.m"><code>CovSelSelector</code></a></td><td>class</td><td>Pick one wavelength panel for several responses by covariance (CovSel)</td><td><code>TopK</code>, <code>ScaleResponses</code>, <code>ResponseWeights</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+featureSelection/FoldPLSSelector.m"><code>FoldPLSSelector</code></a></td><td>class</td><td>Keep the variables most important to a PLS model fitted on the same data</td><td><code>Method</code>, <code>Threshold</code>, <code>TopK</code>, <code>ModelFactory</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+featureSelection/IntervalPLSSelector.m"><code>IntervalPLSSelector</code></a></td><td>class</td><td>Keep the spectral windows that interval PLS picks on the fitting data</td><td><code>Strategy</code>, <code>Width</code>, <code>Step</code>, <code>MinIntervals</code>, <code>MaxIntervals</code>, <code>Components</code>, <code>NumFolds</code>, <code>ModelOptions</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+featureSelection/MCUVESelector.m"><code>MCUVESelector</code></a></td><td>class</td><td>Keep wavelengths whose PLS coefficients are stable over resamples (MC-UVE)</td><td><code>TopK</code>, <code>Threshold</code>, <code>NumComponents</code>, <code>Scale</code>, <code>NumResamples</code>, <code>SampleFraction</code>, <code>Seed</code>, <code>GroupField</code>, and 1 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+featureSelection/RecursivePLSSelector.m"><code>RecursivePLSSelector</code></a></td><td>class</td><td>Select wavelengths by recursive PLS reweighting</td><td><code>NumComponents</code>, <code>MaxIterations</code>, <code>Threshold</code>, <code>Tolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+featureSelection/SPASelector.m"><code>SPASelector</code></a></td><td>class</td><td>Pick a few variables with as little collinearity as possible (SPA)</td><td><code>NumVariables</code>, <code>StartIndex</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+featureSelection/SRSelector.m"><code>SRSelector</code></a></td><td>class</td><td>Keep the variables with a high selectivity ratio in a fitted PLS model</td><td><code>Threshold</code>, <code>Center</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+featureSelection/VIPSelector.m"><code>VIPSelector</code></a></td><td>class</td><td>Keep the variables with high VIP in an already fitted PLS model</td><td><code>Threshold</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/featureSelection.md">docs/methods/featureSelection.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

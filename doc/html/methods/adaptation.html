@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calibration transfer | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="calibration-transfer">Calibration transfer</h1>
+<p><code>patworks.adaptation</code>: Move a model to another instrument or condition: map spectra, project out instrument effects, align axes.</p>
+<p>Guides: <a href="../CALIBRATION_TRANSFER.html">Transferring a calibration to another instrument</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.adaptation.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/addOffset.m"><code>addOffset</code></a></td><td>function</td><td>Add an offset to spectra</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/CanonicalCorrelationTransfer.m"><code>CanonicalCorrelationTransfer</code></a></td><td>class</td><td>Map secondary spectra onto the primary by canonical correlation</td><td><code>NumComponents</code>, <code>NumCanonical</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/checkMetadataFunction.m"><code>checkMetadataFunction</code></a></td><td>function</td><td>Run a metadata function once and check its output</td><td><code>Metadata</code>, <code>PreserveFeatures</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/DirectStandardization.m"><code>DirectStandardization</code></a></td><td>class</td><td>Map secondary-instrument spectra onto the primary instrument (DS)</td><td><code>BackgroundCorrection</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/divideByReference.m"><code>divideByReference</code></a></td><td>function</td><td>Divide spectra by a reference spectrum or value</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/DynamicOrthogonalProjection.m"><code>DynamicOrthogonalProjection</code></a></td><td>class</td><td>Remove instrument effects estimated without paired standards (DOP)</td><td><code>NumComponents</code>, <code>KernelScale</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/LoadingSpaceStandardization.m"><code>LoadingSpaceStandardization</code></a></td><td>class</td><td>Standardise spectra to a reference temperature (LSS)</td><td><code>NumComponents</code>, <code>PolynomialOrder</code>, <code>ReferenceTemperature</code>, <code>TemperatureField</code>, <code>Extrapolation</code>, <code>LevelTolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/MetadataFunctionTransformer.m"><code>MetadataFunctionTransformer</code></a></td><td>class</td><td>Apply your own function to spectra, with values passed per call</td><td><code>Func</code>, <code>MetadataFields</code>, <code>Validate</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/PiecewiseDirectStandardization.m"><code>PiecewiseDirectStandardization</code></a></td><td>class</td><td>Map secondary spectra onto the primary with local windows (PDS)</td><td><code>WindowLength</code>, <code>NumComponents</code>, <code>Scale</code>, <code>PoolingWindow</code>, <code>BackgroundCorrection</code>, <code>Storage</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/PiecewiseSpectralRegistration.m"><code>PiecewiseSpectralRegistration</code></a></td><td>class</td><td>Align spectra on peaks whose shift varies along the axis</td><td><code>AnchorWindows</code>, <code>MaxShift</code>, <code>Polarity</code>, <code>MinProminence</code>, <code>AnchorNames</code>, <code>Reference</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/scaleByFactor.m"><code>scaleByFactor</code></a></td><td>function</td><td>Multiply spectra by a factor</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/SpectralRegistration.m"><code>SpectralRegistration</code></a></td><td>class</td><td>Correct a constant axis shift of each spectrum against a reference</td><td><code>MaxShift</code>, <code>Reference</code>, <code>SearchPoints</code>, <code>ShiftTolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/SpectralSpaceTransform.m"><code>SpectralSpaceTransform</code></a></td><td>class</td><td>Map secondary spectra onto the primary through joint components (SST)</td><td><code>NumComponents</code>, <code>WithMean</code>, <code>WithStd</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/subtractReference.m"><code>subtractReference</code></a></td><td>function</td><td>Subtract a reference spectrum or value from spectra</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/TransferOrthogonalProjection.m"><code>TransferOrthogonalProjection</code></a></td><td>class</td><td>Remove between-instrument directions from every spectrum (TOP)</td><td><code>Basis</code>, <code>NumComponents</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+adaptation/XAxisInterpolator.m"><code>XAxisInterpolator</code></a></td><td>class</td><td>Resample spectra onto a common axis grid</td><td><code>CommonXAxis</code>, <code>Method</code>, <code>NJobs</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/adaptation.md">docs/methods/adaptation.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

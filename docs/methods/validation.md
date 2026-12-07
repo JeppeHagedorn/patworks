@@ -1,0 +1,22 @@
+# Method validation
+
+`patworks.validation`: Accuracy, precision and range of an analytical method, simulated instrument errors and validation reports.
+
+Guides: [Quantifying uncertainty and method performance](../UNCERTAINTY.md), [Exporting validation evidence as reports](../VALIDATION_REPORTS.md).
+
+Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, `help patworks.validation.<name>` shows the same.
+
+| Name | Kind | What it does | Options |
+| --- | --- | --- | --- |
+| [`assessMethodPerformance`](../../+patworks/+validation/assessMethodPerformance.m) | function | Assess accuracy, precision and range of an analytical method | `Units`, `IndependentUnit`, `Scope`, `ScansPerResult`, `BiasLimit`, `ErrorLimit`, `ProjectedErrorLimit`, `PrecisionLimit`, and 10 more |
+| [`methodPerformanceApp`](../../+patworks/+validation/methodPerformanceApp.m) | function | Open an interactive app to explore a method performance study | `Visible` |
+| [`plotMethodPerformance`](../../+patworks/+validation/plotMethodPerformance.m) | function | Plot error by level and precision by scope of a method assessment | `Condition`, `Visible` |
+| [`propagateSpectralUncertainty`](../../+patworks/+validation/propagateSpectralUncertainty.m) | function | Simulate how instrument errors propagate into predictions | `NoiseSD`, `ShiftSD`, `BaselineOffsetSD`, `BaselineSlopeSD`, `MultiplicativeSD`, `Axis`, `NumSimulations`, `Confidence`, and 4 more |
+| [`writeMethodPerformanceReport`](../../+patworks/+validation/writeMethodPerformanceReport.m) | function | Export a method assessment as an HTML report with CSV tables | `IncludePlots` |
+| [`writeModelReport`](../../+patworks/+validation/writeModelReport.m) | function | Export a fitted PLS model's diagnostics as an HTML report | `OutputFolder`, `Title`, `Provenance`, `Metadata`, `FeatureSchema`, `MaxPlotComponents`, `CrossValidation`, `ValidationSplits`, and 2 more |
+| [`writePairedModelReport`](../../+patworks/+validation/writePairedModelReport.m) | function | Export a paired model comparison as an HTML report with CSV tables | `OutputFolder`, `Title`, `IncludePlots` |
+| [`writeValidationReport`](../../+patworks/+validation/writeValidationReport.m) | function | Export a cross-validation run as an HTML report with CSV tables | `OutputFolder`, `Title`, `Observed`, `SampleIDs`, `Groups`, `SpecimenIDs`, `ResponseNames`, `IncludePlots`, and 1 more |
+
+---
+
+Generated from the help text by `tools/methodCatalogue.py`; edit the help text or `tools/methodCatalogue.json`, not this page.

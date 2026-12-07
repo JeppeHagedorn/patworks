@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Regression | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="regression">Regression</h1>
+<p><code>patworks.regression</code>: Predict responses from spectra.</p>
+<p>Guides: <a href="../MODELS.html">Choosing a model</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.regression.&lt;name&gt;</code> shows the same.</p>
+<h2 id="latent-variable-and-linear-models">Latent-variable and linear models</h2>
+<p>The usual calibration models for spectra.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/PLS.m"><code>PLS</code></a></td><td>class</td><td>Partial least squares regression of responses on spectra</td><td><code>NumComponents</code>, <code>Scale</code>, <code>Algorithm</code>, <code>DType</code>, <code>MissingY</code>, <code>StoreCovariance</code>, <code>MissingX</code>, <code>MaxIterations</code>, and 1 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/PCR.m"><code>PCR</code></a></td><td>class</td><td>Principal component regression of responses on spectra</td><td><code>NumComponents</code>, <code>FitIntercept</code>, <code>Scale</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/MLR.m"><code>MLR</code></a></td><td>class</td><td>Ordinary least-squares regression on a few variables</td><td><code>FitIntercept</code>, <code>Scale</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/KernelPLS.m"><code>KernelPLS</code></a></td><td>class</td><td>Nonlinear PLS regression in a kernel feature space</td><td><code>NumComponents</code>, <code>Kernel</code>, <code>KernelScale</code>, <code>Degree</code>, <code>Offset</code>, <code>Scale</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/LocallyWeightedPLS.m"><code>LocallyWeightedPLS</code></a></td><td>class</td><td>Fit a weighted PLS model around every new sample (LW-PLS)</td><td><code>NumComponents</code>, <code>NumNeighbors</code>, <code>Localization</code>, <code>DistanceSpace</code>, <code>Distance</code>, <code>NumGlobalComponents</code>, <code>Scale</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/PredictorEnvelope.m"><code>PredictorEnvelope</code></a></td><td>class</td><td>Envelope regression of one response on smoothed spectra</td><td><code>Dimension</code>, <code>NumBasis</code>, <code>MaxIterations</code></td></tr>
+</tbody>
+</table>
+<h2 id="several-blocks-or-preprocessings">Several blocks or preprocessings</h2>
+<p>One model on several blocks of variables, or several preprocessings of the same spectra.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/SPORT.m"><code>SPORT</code></a></td><td>class</td><td>Regression that combines several preprocessings of the same spectra</td><td><code>NumComponents</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/MultiBlockRegressor.m"><code>MultiBlockRegressor</code></a></td><td>class</td><td>One regression model on several blocks measured on the same samples</td><td><code>Estimator</code>, <code>Preprocessing</code>, <code>Join</code>, <code>BlockScaling</code></td></tr>
+</tbody>
+</table>
+<h2 id="robust-models">Robust models</h2>
+<p>Models that down-weight outlying samples instead of being pulled by them.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/HuberPLS.m"><code>HuberPLS</code></a></td><td>class</td><td>PLS for one response that down-weights samples with large residuals</td><td><code>NumComponents</code>, <code>Scale</code>, <code>TuningConstant</code>, <code>MaxIterations</code>, <code>Tolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/RobustPLS.m"><code>RobustPLS</code></a></td><td>class</td><td>PLS that resists outlying samples in spectra and responses (RSIMPLS)</td><td><code>NumComponents</code>, <code>Alpha</code>, <code>RobustComponents</code>, <code>Confidence</code>, <code>NumTrials</code>, <code>Seed</code></td></tr>
+</tbody>
+</table>
+<h2 id="mixtures-from-pure-spectra">Mixtures from pure spectra</h2>
+<p>Concentrations from known pure-component spectra, with few or no reference values.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/CLS.m"><code>CLS</code></a></td><td>class</td><td>Mixture concentrations from pure-component spectra (classical least squares)</td><td><code>Algorithm</code>, <code>PureSpectra</code>, <code>NonnegativeComponents</code>, <code>EstimateScale</code>, <code>ConditionTolerance</code>, <code>StepwiseConfidence</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/PACLS.m"><code>PACLS</code></a></td><td>class</td><td>Classical least squares that also fits interferent and drift shapes</td><td><code>Augmentation</code>, <code>NumAugmentationComponents</code>, <code>NumResidualComponents</code>, <code>PureSpectra</code>, <code>ConditionTolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/bayesianCLS.m"><code>bayesianCLS</code></a></td><td>function</td><td>Mixture fractions with credible intervals from pure spectra (Bayesian CLS)</td><td><code>Constraint</code>, <code>BaselineOrder</code>, <code>Confidence</code>, <code>NumDraws</code>, <code>NumWarmup</code>, <code>NumChains</code>, <code>PriorAlpha</code>, <code>PriorPrecision</code>, and 3 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/SBC.m"><code>SBC</code></a></td><td>class</td><td>Calibrate one analyte from its pure spectrum and noise spectra only</td><td><code>AnalyteSpectrum</code>, <code>NumNoiseComponents</code>, <code>Regularization</code>, <code>Center</code>, <code>Scale</code>, <code>ConcentrationOffset</code>, <code>NJobs</code></td></tr>
+</tbody>
+</table>
+<h2 id="new-instruments-conditions-and-unassayed-spectra">New instruments, conditions and unassayed spectra</h2>
+<p>Adapt a model to new conditions, or correct its slope and bias.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/DomainInvariantPLS.m"><code>DomainInvariantPLS</code></a></td><td>class</td><td>PLS that also fits a new instrument or condition without its references</td><td><code>NumComponents</code>, <code>Regularization</code>, <code>Preprocessing</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/ConsistencyRegressor.m"><code>ConsistencyRegressor</code></a></td><td>class</td><td>Linear regression that also learns from unassayed paired spectra</td><td><code>Method</code>, <code>Regularization</code>, <code>ConsistencyWeight</code>, <code>TeacherUpdates</code>, <code>MaxDisagreement</code>, <code>SyntheticCount</code>, <code>GANEpochs</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/PairedBarlowRegressor.m"><code>PairedBarlowRegressor</code></a></td><td>class</td><td>Regression on an encoder learned from paired spectra</td><td><code>Dimension</code>, <code>NumBasis</code>, <code>Epochs</code>, <code>Redundancy</code>, <code>SupervisedWeight</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/BiasCorrectedRegressor.m"><code>BiasCorrectedRegressor</code></a></td><td>class</td><td>Correct a fitted model's predictions for slope and bias</td><td><code>UseSlope</code>, <code>Method</code>, <code>MinSamples</code>, <code>MaxIterations</code>, <code>Tolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/correctBias.m"><code>correctBias</code></a></td><td>function</td><td>Fit a slope and bias correction to a fitted model in one call</td><td><code>UseSlope</code>, <code>Method</code>, <code>MinSamples</code>, <code>MaxIterations</code>, <code>Tolerance</code>, <code>Input</code>, <code>Metadata</code></td></tr>
+</tbody>
+</table>
+<h2 id="ensembles-and-prediction-intervals">Ensembles and prediction intervals</h2>
+<p>Combine models, or attach intervals with a coverage guarantee.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/PredictionEnsemble.m"><code>PredictionEnsemble</code></a></td><td>class</td><td>Average the predictions of several regression models</td><td><code>Method</code>, <code>Weights</code>, <code>CVWeighting</code>, <code>NumWeightFolds</code>, <code>Seed</code>, <code>GroupField</code>, <code>SampleMetadataFields</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/SplitConformalRegressor.m"><code>SplitConformalRegressor</code></a></td><td>class</td><td>Prediction intervals with guaranteed coverage (split conformal)</td><td><code>Coverage</code>, <code>Method</code>, <code>CalibrationFraction</code>, <code>Seed</code>, <code>GroupField</code>, <code>SampleMetadataFields</code></td></tr>
+</tbody>
+</table>
+<h2 id="machine-learning">Machine learning</h2>
+<p>Nonlinear models: trees, neighbours, kernels and neural networks.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/RandomForest.m"><code>RandomForest</code></a></td><td>class</td><td>Average many randomized regression trees (random forest)</td><td><code>NumTrees</code>, <code>NumPredictorsToSample</code>, <code>MinLeafSize</code>, <code>MaxDepth</code>, <code>MaxNumSplits</code>, <code>NumBins</code>, <code>Bootstrap</code>, <code>PermutationImportance</code>, and 2 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/GradientBoosting.m"><code>GradientBoosting</code></a></td><td>class</td><td>Sum of small regression trees fitted to residuals (boosting)</td><td><code>NumTrees</code>, <code>LearningRate</code>, <code>MaxDepth</code>, <code>MinLeafSize</code>, <code>MaxNumSplits</code>, <code>NumPredictorsToSample</code>, <code>Subsample</code>, <code>NumBins</code>, and 3 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/KNN.m"><code>KNN</code></a></td><td>class</td><td>Predict a response as the average of the nearest calibration samples</td><td><code>NumNeighbors</code>, <code>Distance</code>, <code>DistanceWeight</code>, <code>Scale</code>, <code>Regularization</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/SVR.m"><code>SVR</code></a></td><td>class</td><td>Predict responses with support vector regression (epsilon or nu)</td><td><code>Type</code>, <code>BoxConstraint</code>, <code>Epsilon</code>, <code>Nu</code>, <code>Kernel</code>, <code>KernelScale</code>, <code>Degree</code>, <code>Coef0</code>, and 5 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/GaussianProcess.m"><code>GaussianProcess</code></a></td><td>class</td><td>Predict responses and their uncertainty with GP regression</td><td><code>Kernel</code>, <code>ARD</code>, <code>LengthScale</code>, <code>SignalSD</code>, <code>NoiseSD</code>, <code>Optimize</code>, <code>MinNoiseSD</code>, <code>NumRestarts</code>, and 4 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/LSSVM.m"><code>LSSVM</code></a></td><td>class</td><td>Predict responses with a least-squares support vector machine</td><td><code>Gamma</code>, <code>Kernel</code>, <code>KernelScale</code>, <code>Degree</code>, <code>Coef0</code>, <code>Scale</code>, <code>CacheSizeMB</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/MLP.m"><code>MLP</code></a></td><td>class</td><td>Predict responses with a multilayer perceptron (neural network)</td><td><code>HiddenLayerSizes</code>, <code>Activation</code>, <code>Loss</code>, <code>Dropout</code>, <code>BatchNorm</code>, <code>Optimizer</code>, <code>LearningRate</code>, <code>LearningRateSchedule</code>, and 11 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+regression/CNN1D.m"><code>CNN1D</code></a></td><td>class</td><td>Predict responses from spectra with a 1-D convolutional network</td><td><code>ConvFilters</code>, <code>KernelSizes</code>, <code>PoolSizes</code>, <code>Pooling</code>, <code>GlobalPooling</code>, <code>DenseSizes</code>, <code>Activation</code>, <code>Loss</code>, and 16 more</td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/regression.md">docs/methods/regression.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

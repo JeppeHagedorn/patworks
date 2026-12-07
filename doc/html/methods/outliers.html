@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Outliers | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="outliers">Outliers</h1>
+<p><code>patworks.outliers</code>: Flag unusual samples: T², Q, DModX, leverage, residuals, Cook's distance and novelty detection.</p>
+<p>Guides: <a href="../DIAGNOSTICS.html">Finding unusual and influential samples</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.outliers.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+outliers/CooksDistance.m"><code>CooksDistance</code></a></td><td>class</td><td>Flag calibration samples that pull the regression (Cook's distance)</td><td><code>Method</code>, <code>Threshold</code>, <code>Components</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+outliers/DModX.m"><code>DModX</code></a></td><td>class</td><td>Flag samples far from a PCA or PLS model (normalised residual SD)</td><td><code>Confidence</code>, <code>MeanCentered</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+outliers/HotellingT2.m"><code>HotellingT2</code></a></td><td>class</td><td>Flag samples far from the calibration centre inside a PCA or PLS model</td><td><code>Confidence</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+outliers/Leverage.m"><code>Leverage</code></a></td><td>class</td><td>Score-space leverage of each sample within the batch you pass</td><td><code>Confidence</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+outliers/mccvOutlierMap.m"><code>mccvOutlierMap</code></a></td><td>function</td><td>Find samples that predict badly whichever samples train the model</td><td><code>NumResamples</code>, <code>SampleFraction</code>, <code>Groups</code>, <code>ThresholdZ</code>, <code>SampleIDs</code>, <code>Seed</code>, <code>NJobs</code>, <code>Metadata</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+outliers/OneClassSVM.m"><code>OneClassSVM</code></a></td><td>class</td><td>Flag samples outside the support of the calibration data</td><td><code>Nu</code>, <code>Kernel</code>, <code>KernelScale</code>, <code>Degree</code>, <code>Coef0</code>, <code>Scale</code>, <code>Tolerance</code>, <code>MaxIterations</code>, and 1 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+outliers/QResiduals.m"><code>QResiduals</code></a></td><td>class</td><td>Flag samples the PCA or PLS model does not describe (Q residuals)</td><td><code>Confidence</code>, <code>Method</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+outliers/StudentizedResiduals.m"><code>StudentizedResiduals</code></a></td><td>class</td><td>Flag samples with large prediction errors in a PLS model</td><td><code>Confidence</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/outliers.md">docs/methods/outliers.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

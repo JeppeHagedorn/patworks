@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Detection | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="detection">Detection</h1>
+<p><code>patworks.detection</code>: Find known materials in spectral images, net analyte signal, similarity measures and anomalies.</p>
+<p>Guides: <a href="../TARGET_DETECTION.html">Finding a known material in a spectral image</a>, <a href="../DETECTION_PERFORMANCE.html">Choosing and checking a detection threshold</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.detection.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+detection/applyNetAnalyteSignal.m"><code>applyNetAnalyteSignal</code></a></td><td>function</td><td>Score new spectra with a fitted net analyte signal model</td><td><code>ReturnNetSpectra</code>, <code>Metadata</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+detection/applyTargetDetection.m"><code>applyTargetDetection</code></a></td><td>function</td><td>Score a new spectral image with a fitted target detector</td><td><code>Mask</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+detection/fitNetAnalyteSignal.m"><code>fitNetAnalyteSignal</code></a></td><td>function</td><td>Fit a net analyte signal (NAS) detector from references and blanks</td><td><code>EvaluationBlanks</code>, <code>NumBackgroundComponents</code>, <code>Metadata</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+detection/iterativeTargetDetection.m"><code>iterativeTargetDetection</code></a></td><td>function</td><td>Find known materials in a spectral image (target detection)</td><td><code>TargetNames</code>, <code>ClutterComponents</code>, <code>Confidence</code>, <code>Method</code>, <code>MaxCondition</code>, <code>MaxIterations</code>, <code>Mask</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+detection/scoreTargetTiles.m"><code>scoreTargetTiles</code></a></td><td>function</td><td>Score a large spectral image strip by strip with a fitted detector</td><td><code>TileHeight</code>, <code>Sink</code>, <code>Mask</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+detection/spectralSimilarity.m"><code>spectralSimilarity</code></a></td><td>function</td><td>Cosine similarity of spectra to target spectra (SAM, GSAM, ACE)</td><td><code>Method</code>, <code>Clutter</code>, <code>Regularization</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+detection/StreamingRX.m"><code>StreamingRX</code></a></td><td>class</td><td>Flag unusual pixels in a line-scan image as the lines arrive (RX)</td><td><code>NumProjections</code>, <code>WarmupLines</code>, <code>Momentum</code>, <code>UpdateLimit</code>, <code>Regularization</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+detection/unmixSuccessiveProjection.m"><code>unmixSuccessiveProjection</code></a></td><td>function</td><td>Find pure pixels in an image and each pixel's fractions</td><td><code>Mask</code>, <code>MaxIterations</code>, <code>Tolerance</code>, <code>TileSize</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/detection.md">docs/methods/detection.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

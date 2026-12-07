@@ -9,6 +9,9 @@ Supplemental Software once the repository root is on the path.
     python3 tools/buildDocs.py           # regenerate doc/html
     python3 tools/buildDocs.py --check   # exit 1 if doc/html is out of date
 
+It first regenerates the method catalogue (docs/methods, see
+tools/methodCatalogue.py) from the help text, so both stay current together.
+
 Standard library only. The converter covers the markdown the guides use:
 ATX headings, paragraphs, nested lists, fenced code, pipe tables, block
 quotes, rules, <details> blocks, images, links, autolinks, code spans and
@@ -24,6 +27,9 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import methodCatalogue  # noqa: E402  (tools/methodCatalogue.py)
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -546,7 +552,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true",
                         help="report differences instead of writing doc/html")
     args = parser.parse_args(argv)
+    try:
+        catalogue = methodCatalogue.generate()
+    except methodCatalogue.CatalogueError as err:
+        print(err, file=sys.stderr)
+        return 2
     if args.check:
+        stale = methodCatalogue.differences(catalogue)
+        if stale:
+            print("docs/methods is out of date; run python3 tools/buildDocs.py", file=sys.stderr)
+            print("\n".join(stale), file=sys.stderr)
+            return 1
         with tempfile.TemporaryDirectory() as scratch:
             fresh = Path(scratch) / "html"
             build(fresh)
@@ -557,6 +573,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print("doc/html is up to date")
         return 0
+    methodCatalogue.write(catalogue)
     build(OUTPUT)
     print(f"Wrote {sum(1 for p in OUTPUT.rglob('*.html'))} pages to {OUTPUT.relative_to(ROOT)}")
     return 0

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decomposition | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="decomposition">Decomposition</h1>
+<p><code>patworks.decomposition</code>: Summarise and explore spectra: PCA and its robust, sparse and rotated forms, MCR, maps and autoencoders.</p>
+<p>Guides: <a href="../MODELS.html">Choosing a model</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.decomposition.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/Autoencoder.m"><code>Autoencoder</code></a></td><td>class</td><td>Nonlinear compression of spectra with a neural network</td><td><code>LatentDimension</code>, <code>EncoderSizes</code>, <code>DecoderSizes</code>, <code>Denoising</code>, <code>Activation</code>, <code>Dropout</code>, <code>BatchNorm</code>, <code>Optimizer</code>, and 13 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/ConvAutoencoder.m"><code>ConvAutoencoder</code></a></td><td>class</td><td>Compress spectra with a 1-D convolutional autoencoder</td><td><code>LatentDimension</code>, <code>ConvFilters</code>, <code>KernelSizes</code>, <code>PoolSizes</code>, <code>Pooling</code>, <code>Upsampling</code>, <code>DenseSizes</code>, <code>Denoising</code>, and 17 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/KernelPCA.m"><code>KernelPCA</code></a></td><td>class</td><td>Nonlinear principal components from a kernel matrix</td><td><code>NumComponents</code>, <code>Kernel</code>, <code>KernelScale</code>, <code>Degree</code>, <code>Offset</code>, <code>Scale</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/MCR.m"><code>MCR</code></a></td><td>class</td><td>Resolve pure spectra and concentrations from mixture spectra (MCR-ALS)</td><td><code>NumComponents</code>, <code>ConcentrationNonnegative</code>, <code>SpectrumNonnegative</code>, <code>Closure</code>, <code>ClosureTotal</code>, <code>KnownSpectra</code>, <code>InitialSpectra</code>, <code>NumStarts</code>, and 4 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/orthomax.m"><code>orthomax</code></a></td><td>function</td><td>Rotate loadings (varimax and related) so components are easier to read</td><td><code>Method</code>, <code>Gamma</code>, <code>Normalize</code>, <code>Tolerance</code>, <code>MaxIterations</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/PCA.m"><code>PCA</code></a></td><td>class</td><td>Principal component analysis: summarise spectra by a few scores</td><td><code>NumComponents</code>, <code>Whiten</code>, <code>Solver</code>, <code>Seed</code>, <code>Oversamples</code>, <code>PowerIterations</code>, <code>StoreCovariance</code>, <code>MissingX</code>, and 2 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/RobustPCA.m"><code>RobustPCA</code></a></td><td>class</td><td>PCA that is not pulled by outlying samples (ROBPCA)</td><td><code>NumComponents</code>, <code>Alpha</code>, <code>Confidence</code>, <code>NumTrials</code>, <code>Seed</code>, <code>UseMCD</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/RotatedPCA.m"><code>RotatedPCA</code></a></td><td>class</td><td>PCA with components rotated (varimax) to be easier to read</td><td><code>NumComponents</code>, <code>Method</code>, <code>Gamma</code>, <code>Normalize</code>, <code>Tolerance</code>, <code>MaxIterations</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/RotatedPredictor.m"><code>RotatedPredictor</code></a></td><td>class</td><td>Rotate the latent variables of a fitted PLS, PCR or PLS-DA model</td><td><code>RotationInfo</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/SparsePCA.m"><code>SparsePCA</code></a></td><td>class</td><td>PCA whose loadings are zero outside a few variables</td><td><code>NumComponents</code>, <code>L1Bound</code>, <code>Algorithm</code>, <code>Nonnegative</code>, <code>OrthogonalScores</code>, <code>Center</code>, <code>Scale</code>, <code>InitialLoadings</code>, and 3 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/TSNE.m"><code>TSNE</code></a></td><td>class</td><td>Two-dimensional map of the samples that keeps neighbours together (t-SNE)</td><td><code>Perplexity</code>, <code>NumComponents</code>, <code>Standardize</code>, <code>Initialization</code>, <code>Seed</code>, <code>MaxIterations</code>, <code>LearningRate</code>, <code>MinGradientNorm</code>, and 3 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+decomposition/UMAP.m"><code>UMAP</code></a></td><td>class</td><td>Two-dimensional map of the samples that can also place new samples</td><td><code>NumNeighbors</code>, <code>MinDist</code>, <code>Spread</code>, <code>NumComponents</code>, <code>Standardize</code>, <code>Initialization</code>, <code>Seed</code>, <code>MaxIterations</code>, and 8 more</td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/decomposition.md">docs/methods/decomposition.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

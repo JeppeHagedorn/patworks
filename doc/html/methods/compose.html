@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Composition | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="composition">Composition</h1>
+<p><code>patworks.compose</code>: Preprocess column blocks differently, join preprocessings, use MATLAB learners in a pipeline.</p>
+<p>Guides: <a href="../MODELS.html">Choosing a model</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.compose.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+compose/ColumnTransformer.m"><code>ColumnTransformer</code></a></td><td>class</td><td>Preprocess different blocks of columns differently</td><td><code>Remainder</code>, <code>PrefixFeatureNames</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+compose/FeatureUnion.m"><code>FeatureUnion</code></a></td><td>class</td><td>Apply several preprocessings to the same spectra and join the results</td><td><code>PrefixFeatureNames</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+compose/MatlabEstimator.m"><code>MatlabEstimator</code></a></td><td>class</td><td>Use MATLAB's SVM or tree ensembles as a PATworks model</td><td><code>Task</code>, <code>Method</code>, <code>ModelOptions</code>, <code>Seed</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/compose.md">docs/methods/compose.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

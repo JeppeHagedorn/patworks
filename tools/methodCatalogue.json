@@ -1,0 +1,263 @@
+{
+  "_comment": "Input to tools/methodCatalogue.py. Every public class and function of a namespace with 'groups' must be placed in exactly one group; namespaces without groups list their members alphabetically.",
+  "categories": [
+    {
+      "title": "Core workflow",
+      "namespaces": ["core", "plot", "compose"]
+    },
+    {
+      "title": "Preprocessing, transfer and augmentation",
+      "namespaces": ["preprocessing", "adaptation", "augmentation"]
+    },
+    {
+      "title": "Models and variable selection",
+      "namespaces": ["regression", "classification", "decomposition", "multiway", "featureSelection"]
+    },
+    {
+      "title": "Validation, selection and metrics",
+      "namespaces": ["modelSelection", "metrics", "validation", "report"]
+    },
+    {
+      "title": "Diagnostics, monitoring and data",
+      "namespaces": ["outliers", "inspector", "explain", "detection", "monitoring", "doe", "io", "datasets", "plotting", "utils"]
+    }
+  ],
+  "namespaces": {
+    "core": {
+      "title": "Core objects",
+      "summary": "Spectra with their axis, preprocessing steps, pipelines and path setup.",
+      "guides": ["GETTING_STARTED.md", "concepts/PIPELINES.md", "DATA.md"]
+    },
+    "plot": {
+      "title": "Plots",
+      "summary": "One-call figures with the PATworks look, each returning a plot object.",
+      "guides": ["PLOTTING.md"]
+    },
+    "compose": {
+      "title": "Composition",
+      "summary": "Preprocess column blocks differently, join preprocessings, use MATLAB learners in a pipeline.",
+      "guides": ["MODELS.md"]
+    },
+    "preprocessing": {
+      "title": "Preprocessing",
+      "summary": "Scatter, baseline, smoothing, derivatives, normalization, scaling, orthogonal filters and variable ranges.",
+      "guides": ["PREPROCESSING.md"],
+      "groups": [
+        {
+          "title": "Scatter and path length",
+          "purpose": "Remove multiplicative and additive effects of particle size, packing and path length.",
+          "members": ["SNV", "RNV", "SubsetSNV", "MSC", "EMSC", "EISC", "OPLEC", "VSN"]
+        },
+        {
+          "title": "Baseline",
+          "purpose": "Estimate a smooth background under the peaks and subtract it.",
+          "members": ["AsLS", "AirPLS", "ArPLS", "BEADS", "IModPolyBaseline", "SNIPBaseline", "TopHatBaseline", "PolynomialBaseline", "LinearBaseline", "ConstantBaseline", "SplineBaseline", "RubberbandBaseline", "ReferenceBaseline", "BackgroundFit"]
+        },
+        {
+          "title": "Smoothing and derivatives",
+          "purpose": "Reduce noise, or take derivatives that remove offsets and sloping baselines.",
+          "members": ["SavGol", "NorrisWilliamsDerivative", "SIMCADerivative", "WhittakerFilter", "PSplineSmoother", "GaussianSmoother", "LOWESSSmoother", "MeanFilter", "MedianFilter", "ModifiedSincFilter", "WaveletDenoiser"]
+        },
+        {
+          "title": "Normalization of each spectrum",
+          "purpose": "Divide each spectrum by one number of its own (a norm, a peak, a band, a dilution factor).",
+          "members": ["VectorNormalizer", "CenteredVectorNormalizer", "RangeNormalizer", "PeakNormalizer", "BandNormalizer", "PQN", "normalizationReport"]
+        },
+        {
+          "title": "Centring and scaling of each variable",
+          "purpose": "Use statistics of the calibration set per variable: these steps learn from the training rows.",
+          "members": ["MeanCenter", "GroupCenter", "StandardScaler", "ParetoScaler", "VastScaler", "PoissonScaler", "MinMaxScaler", "BlockScaler", "FeatureModeScaler"]
+        },
+        {
+          "title": "Orthogonal filters",
+          "purpose": "Remove spectral variation that is unrelated to the response or that was measured as a nuisance.",
+          "members": ["OSC", "OPLSFilter", "DirectOrthogonalization", "EPO", "GLSW"]
+        },
+        {
+          "title": "Variable ranges and band features",
+          "purpose": "Keep part of the spectrum, or replace it by band measurements.",
+          "members": ["RangeSelector", "IndexSelector", "SpectralBandFeatures"]
+        },
+        {
+          "title": "Cleaning, units and missing values",
+          "purpose": "Remove spikes, fill gaps and convert intensity units before anything else.",
+          "members": ["HampelFilter", "FittedImputer", "NonNegativeClip", "IntensityConverter"]
+        }
+      ]
+    },
+    "adaptation": {
+      "title": "Calibration transfer",
+      "summary": "Move a model to another instrument or condition: map spectra, project out instrument effects, align axes.",
+      "guides": ["CALIBRATION_TRANSFER.md"]
+    },
+    "augmentation": {
+      "title": "Augmentation",
+      "summary": "Add random, realistic variation to training spectra.",
+      "guides": []
+    },
+    "regression": {
+      "title": "Regression",
+      "summary": "Predict responses from spectra.",
+      "guides": ["MODELS.md"],
+      "groups": [
+        {
+          "title": "Latent-variable and linear models",
+          "purpose": "The usual calibration models for spectra.",
+          "members": ["PLS", "PCR", "MLR", "KernelPLS", "LocallyWeightedPLS", "PredictorEnvelope"]
+        },
+        {
+          "title": "Several blocks or preprocessings",
+          "purpose": "One model on several blocks of variables, or several preprocessings of the same spectra.",
+          "members": ["SPORT", "MultiBlockRegressor"]
+        },
+        {
+          "title": "Robust models",
+          "purpose": "Models that down-weight outlying samples instead of being pulled by them.",
+          "members": ["HuberPLS", "RobustPLS"]
+        },
+        {
+          "title": "Mixtures from pure spectra",
+          "purpose": "Concentrations from known pure-component spectra, with few or no reference values.",
+          "members": ["CLS", "PACLS", "bayesianCLS", "SBC"]
+        },
+        {
+          "title": "New instruments, conditions and unassayed spectra",
+          "purpose": "Adapt a model to new conditions, or correct its slope and bias.",
+          "members": ["DomainInvariantPLS", "ConsistencyRegressor", "PairedBarlowRegressor", "BiasCorrectedRegressor", "correctBias"]
+        },
+        {
+          "title": "Ensembles and prediction intervals",
+          "purpose": "Combine models, or attach intervals with a coverage guarantee.",
+          "members": ["PredictionEnsemble", "SplitConformalRegressor"]
+        },
+        {
+          "title": "Machine learning",
+          "purpose": "Nonlinear models: trees, neighbours, kernels and neural networks.",
+          "members": ["RandomForest", "GradientBoosting", "KNN", "SVR", "GaussianProcess", "LSSVM", "MLP", "CNN1D"]
+        }
+      ]
+    },
+    "classification": {
+      "title": "Classification",
+      "summary": "Assign classes, or accept and reject samples per class.",
+      "guides": ["MODELS.md"]
+    },
+    "decomposition": {
+      "title": "Decomposition",
+      "summary": "Summarise and explore spectra: PCA and its robust, sparse and rotated forms, MCR, maps and autoencoders.",
+      "guides": ["MODELS.md"]
+    },
+    "multiway": {
+      "title": "Multiway models",
+      "summary": "Three-way data such as EEM or batch trajectories.",
+      "guides": ["MODELS.md"]
+    },
+    "featureSelection": {
+      "title": "Variable selection",
+      "summary": "Select wavelengths or windows; the fold-aware selectors belong inside a pipeline.",
+      "guides": ["MODEL_SELECTION.md", "concepts/LEAKAGE.md"]
+    },
+    "modelSelection": {
+      "title": "Model selection and validation",
+      "summary": "Folds, cross-validation, searches and screens, resampling and the choice of samples to assay.",
+      "guides": ["MODEL_SELECTION.md", "VALIDATION.md", "concepts/OPTIMISM.md"],
+      "groups": [
+        {
+          "title": "Folds and cross-validation",
+          "purpose": "Split the rows and estimate prediction error honestly.",
+          "members": ["makeSplits", "crossValidate", "imputedCrossValidate", "nestedValidate", "selectSamples"]
+        },
+        {
+          "title": "Choosing preprocessing and latent variables",
+          "purpose": "Compare preprocessing recipes and numbers of components with every step refitted per fold.",
+          "members": ["plsPathSearch", "plsdaPathSearch", "screenPLS", "screenPLSDA", "screeningPlan", "stepGrid", "intervalSteps", "reconstructScreenedPipeline"]
+        },
+        {
+          "title": "Tuning settings",
+          "purpose": "Search the settings of any model or pipeline.",
+          "members": ["gridSearch", "randomSearch", "parameterGrid", "sampleParameters"]
+        },
+        {
+          "title": "Spectral windows",
+          "purpose": "Find the window or windows that predict best.",
+          "members": ["intervalPLSSearch", "multiIntervalPLSSearch"]
+        },
+        {
+          "title": "Resampling and significance",
+          "purpose": "Confidence intervals, permutation tests and the stability of a selection.",
+          "members": ["bootstrapPLS", "bootstrapPCA", "permutationTest", "plsCVWorkflow", "selectionStability", "plsSelectionWorkflow"]
+        },
+        {
+          "title": "Choosing samples to assay",
+          "purpose": "Decide which samples to send for reference analysis next.",
+          "members": ["nextReferenceSample", "selectAssayBatch"]
+        }
+      ]
+    },
+    "metrics": {
+      "title": "Metrics",
+      "summary": "Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances.",
+      "guides": ["VALIDATION.md", "UNCERTAINTY.md", "PAIRED_MODEL_COMPARISON.md"]
+    },
+    "validation": {
+      "title": "Method validation",
+      "summary": "Accuracy, precision and range of an analytical method, simulated instrument errors and validation reports.",
+      "guides": ["UNCERTAINTY.md", "VALIDATION_REPORTS.md"]
+    },
+    "report": {
+      "title": "Reports",
+      "summary": "One-call calibration and classification reports, and a report builder.",
+      "guides": ["REPORTS.md"]
+    },
+    "outliers": {
+      "title": "Outliers",
+      "summary": "Flag unusual samples: T², Q, DModX, leverage, residuals, Cook's distance and novelty detection.",
+      "guides": ["DIAGNOSTICS.md"]
+    },
+    "inspector": {
+      "title": "Inspectors",
+      "summary": "Explore fitted models and screens in linked, interactive figures.",
+      "guides": ["DIAGNOSTICS.md", "PLOTTING.md"]
+    },
+    "explain": {
+      "title": "Explanations",
+      "summary": "Explain a fitted model: permutation importance, Shapley values, PDP, ICE and ALE.",
+      "guides": ["EXPLAINABILITY.md"]
+    },
+    "detection": {
+      "title": "Detection",
+      "summary": "Find known materials in spectral images, net analyte signal, similarity measures and anomalies.",
+      "guides": ["TARGET_DETECTION.md", "DETECTION_PERFORMANCE.md"]
+    },
+    "monitoring": {
+      "title": "Monitoring",
+      "summary": "Watch a running model: residual charts, batch shifts, blend end points and sampling error.",
+      "guides": ["MONITORING.md"]
+    },
+    "doe": {
+      "title": "Design of experiments",
+      "summary": "Plan runs, fit response surfaces, rank candidates, map the design space, ASCA.",
+      "guides": ["DOE.md"]
+    },
+    "io": {
+      "title": "Reading spectra",
+      "summary": "Read JCAMP-DX, SPC, OPUS and text files, and check axis and units at prediction time.",
+      "guides": ["DATA.md"]
+    },
+    "datasets": {
+      "title": "Bundled datasets",
+      "summary": "Load a bundled study as SpectralData or plain arrays.",
+      "guides": ["DATA.md"]
+    },
+    "plotting": {
+      "title": "Plot classes",
+      "summary": "The lower-level plot classes behind the inspectors and patworks.plot; use patworks.plot for figures.",
+      "guides": ["PLOTTING.md", "VISUAL_STYLE.md"]
+    },
+    "utils": {
+      "title": "Utilities",
+      "summary": "Lists of what the toolbox provides.",
+      "guides": []
+    }
+  }
+}

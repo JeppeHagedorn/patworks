@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Preprocessing | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="preprocessing">Preprocessing</h1>
+<p><code>patworks.preprocessing</code>: Scatter, baseline, smoothing, derivatives, normalization, scaling, orthogonal filters and variable ranges.</p>
+<p>Guides: <a href="../PREPROCESSING.html">Choosing and validating preprocessing</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.preprocessing.&lt;name&gt;</code> shows the same.</p>
+<h2 id="scatter-and-path-length">Scatter and path length</h2>
+<p>Remove multiplicative and additive effects of particle size, packing and path length.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/SNV.m"><code>SNV</code></a></td><td>class</td><td>Center and scale each spectrum to zero mean and unit standard deviation</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/RNV.m"><code>RNV</code></a></td><td>class</td><td>Center and scale each spectrum using its lower percentile values</td><td><code>Percentile</code>, <code>Epsilon</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/SubsetSNV.m"><code>SubsetSNV</code></a></td><td>class</td><td>SNV with the mean and standard deviation of selected variables</td><td><code>Variables</code>, <code>ZeroScale</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/MSC.m"><code>MSC</code></a></td><td>class</td><td>Correct offset and scale scatter against a reference spectrum</td><td><code>Method</code>, <code>Reference</code>, <code>Weights</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/EMSC.m"><code>EMSC</code></a></td><td>class</td><td>Correct scatter with a reference spectrum and a polynomial baseline</td><td><code>Order</code>, <code>Method</code>, <code>Reference</code>, <code>Interferences</code>, <code>InterferentSamples</code>, <code>NumInterferentComponents</code>, <code>Weights</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/EISC.m"><code>EISC</code></a></td><td>class</td><td>Correct scatter by extended inverted signal correction</td><td><code>Order</code>, <code>Method</code>, <code>Reference</code>, <code>ConstituentSpectra</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/OPLEC.m"><code>OPLEC</code></a></td><td>class</td><td>Correct multiplicative path-length effects estimated with the response</td><td><code>NumComponents</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/VSN.m"><code>VSN</code></a></td><td>class</td><td>Scatter correction that learns which variables to trust (variable sorting)</td><td><code>NumParameters</code>, <code>ResidualTolerance</code>, <code>NumCouples</code>, <code>NumIterations</code>, <code>Seed</code>, <code>NJobs</code>, <code>BatchSize</code>, <code>MaxMemoryMB</code>, and 1 more</td></tr>
+</tbody>
+</table>
+<h2 id="baseline">Baseline</h2>
+<p>Estimate a smooth background under the peaks and subtract it.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/AsLS.m"><code>AsLS</code></a></td><td>class</td><td>Remove baselines by asymmetric least squares</td><td><code>Lambda</code>, <code>Asymmetry</code>, <code>MaxIterations</code>, <code>MaxIterationsAfterWarmStart</code>, <code>Solver</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/AirPLS.m"><code>AirPLS</code></a></td><td>class</td><td>Remove curved baselines by adaptive iteratively reweighted least squares</td><td><code>Lambda</code>, <code>MaxIterations</code>, <code>MaxIterationsAfterWarmStart</code>, <code>Solver</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/ArPLS.m"><code>ArPLS</code></a></td><td>class</td><td>Remove baselines by asymmetrically reweighted penalized least squares</td><td><code>Lambda</code>, <code>Tolerance</code>, <code>MaxIterations</code>, <code>MaxIterationsAfterWarmStart</code>, <code>Solver</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/BEADS.m"><code>BEADS</code></a></td><td>class</td><td>Remove the baseline and noise together with sparsity (BEADS)</td><td><code>Cutoff</code>, <code>FilterOrder</code>, <code>Asymmetry</code>, <code>Lambdas</code>, <code>MaxIterations</code>, <code>Padding</code>, <code>Output</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/IModPolyBaseline.m"><code>IModPolyBaseline</code></a></td><td>class</td><td>Remove fluorescence baselines by improved modified polyfit</td><td><code>Order</code>, <code>Tolerance</code>, <code>MaxIterations</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/SNIPBaseline.m"><code>SNIPBaseline</code></a></td><td>class</td><td>Remove baselines by iterative peak clipping (SNIP)</td><td><code>MaxHalfWidth</code>, <code>Decreasing</code>, <code>Transform</code>, <code>PositionUnits</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/TopHatBaseline.m"><code>TopHatBaseline</code></a></td><td>class</td><td>Remove baselines by morphological opening (top-hat filter)</td><td><code>HalfWidth</code>, <code>SmoothBaseline</code>, <code>PositionUnits</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/PolynomialBaseline.m"><code>PolynomialBaseline</code></a></td><td>class</td><td>Fit and subtract a polynomial baseline from each spectrum</td><td><code>Order</code>, <code>Indices</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/LinearBaseline.m"><code>LinearBaseline</code></a></td><td>class</td><td>Subtract the straight line through each spectrum's end points</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/ConstantBaseline.m"><code>ConstantBaseline</code></a></td><td>class</td><td>Subtract each spectrum's mean over a flat region</td><td><code>PositionUnits</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/SplineBaseline.m"><code>SplineBaseline</code></a></td><td>class</td><td>Subtract a cubic spline drawn through anchor points</td><td><code>Indices</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/RubberbandBaseline.m"><code>RubberbandBaseline</code></a></td><td>class</td><td>Subtract the lower convex hull of each spectrum</td><td><code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/ReferenceBaseline.m"><code>ReferenceBaseline</code></a></td><td>class</td><td>Subtract a reference spectrum, optionally scaled per spectrum</td><td><code>Reference</code>, <code>ScaleReference</code>, <code>PositionUnits</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/BackgroundFit.m"><code>BackgroundFit</code></a></td><td>class</td><td>Subtract a fitted amount of measured background spectra</td><td><code>Background</code>, <code>Baseline</code>, <code>Order</code>, <code>Lambda</code>, <code>Asymmetry</code>, <code>NonNegativeScale</code>, <code>RemoveBaseline</code>, <code>MaxIterations</code></td></tr>
+</tbody>
+</table>
+<h2 id="smoothing-and-derivatives">Smoothing and derivatives</h2>
+<p>Reduce noise, or take derivatives that remove offsets and sloping baselines.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/SavGol.m"><code>SavGol</code></a></td><td>class</td><td>Smooth or differentiate spectra with Savitzky-Golay filters</td><td><code>Window</code>, <code>PolyOrder</code>, <code>Derivative</code>, <code>PaddingMode</code>, <code>Dimension</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/NorrisWilliamsDerivative.m"><code>NorrisWilliamsDerivative</code></a></td><td>class</td><td>Take gap-segment derivatives of spectra (Norris-Williams)</td><td><code>Window</code>, <code>GapSize</code>, <code>Derivative</code>, <code>PaddingMode</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/SIMCADerivative.m"><code>SIMCADerivative</code></a></td><td>class</td><td>Take a quadratic first derivative as SIMCA does</td><td><code>Window</code>, <code>PaddingMode</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/WhittakerFilter.m"><code>WhittakerFilter</code></a></td><td>class</td><td>Smooth spectra with a Whittaker penalized least squares smoother</td><td><code>Lambda</code>, <code>LambdaGrid</code>, <code>LambdaScope</code>, <code>Weights</code>, <code>Solver</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/PSplineSmoother.m"><code>PSplineSmoother</code></a></td><td>class</td><td>Smooth spectra with penalized B-splines (P-splines)</td><td><code>NumKnots</code>, <code>Degree</code>, <code>Order</code>, <code>Lambda</code>, <code>LambdaGrid</code>, <code>LambdaScope</code>, <code>PositionUnits</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/GaussianSmoother.m"><code>GaussianSmoother</code></a></td><td>class</td><td>Smooth spectra with a Gaussian kernel</td><td><code>Sigma</code>, <code>Truncate</code>, <code>PositionUnits</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/LOWESSSmoother.m"><code>LOWESSSmoother</code></a></td><td>class</td><td>Smooth spectra by locally weighted linear regression (LOWESS)</td><td><code>Span</code>, <code>RobustIterations</code>, <code>PositionUnits</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/MeanFilter.m"><code>MeanFilter</code></a></td><td>class</td><td>Smooth each spectrum with a moving average</td><td><code>Window</code>, <code>PaddingMode</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/MedianFilter.m"><code>MedianFilter</code></a></td><td>class</td><td>Smooth each spectrum with a moving median</td><td><code>Window</code>, <code>PaddingMode</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/ModifiedSincFilter.m"><code>ModifiedSincFilter</code></a></td><td>class</td><td>Smooth spectra with a modified sinc kernel</td><td><code>Window</code>, <code>N</code>, <code>Alpha</code>, <code>UseCorrections</code>, <code>PaddingMode</code>, <code>Dimension</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/WaveletDenoiser.m"><code>WaveletDenoiser</code></a></td><td>class</td><td>Remove noise by thresholding wavelet coefficients</td><td><code>Wavelet</code>, <code>Level</code>, <code>Threshold</code>, <code>ThresholdRule</code>, <code>Extension</code>, <code>NoiseEstimate</code></td></tr>
+</tbody>
+</table>
+<h2 id="normalization-of-each-spectrum">Normalization of each spectrum</h2>
+<p>Divide each spectrum by one number of its own (a norm, a peak, a band, a dilution factor).</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/VectorNormalizer.m"><code>VectorNormalizer</code></a></td><td>class</td><td>Divide each spectrum by its vector norm</td><td><code>LNorm</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/CenteredVectorNormalizer.m"><code>CenteredVectorNormalizer</code></a></td><td>class</td><td>Center each spectrum and scale it to unit length</td><td><code>Variables</code>, <code>ZeroScale</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/RangeNormalizer.m"><code>RangeNormalizer</code></a></td><td>class</td><td>Scale each spectrum to the range 0 to 1, or divide by its maximum</td><td><code>UseMin</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/PeakNormalizer.m"><code>PeakNormalizer</code></a></td><td>class</td><td>Divide each spectrum by its value at one point</td><td><code>Point</code>, <code>PositionUnits</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/BandNormalizer.m"><code>BandNormalizer</code></a></td><td>class</td><td>Divide each spectrum by the mean or area of one band</td><td><code>PositionUnits</code>, <code>Axis</code>, <code>Aggregation</code>, <code>BaselineCorrection</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/PQN.m"><code>PQN</code></a></td><td>class</td><td>Correct dilution by probabilistic quotient normalization</td><td><code>InitialNormalization</code>, <code>Variables</code>, <code>Reference</code>, <code>RelativeTolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/normalizationReport.m"><code>normalizationReport</code></a></td><td>function</td><td>Report the divisor each spectrum gets from a normalization step</td><td><code>Step</code>, <code>ScanIDs</code>, <code>Metadata</code>, <code>AbsDivisorLimits</code></td></tr>
+</tbody>
+</table>
+<h2 id="centring-and-scaling-of-each-variable">Centring and scaling of each variable</h2>
+<p>Use statistics of the calibration set per variable: these steps learn from the training rows.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/MeanCenter.m"><code>MeanCenter</code></a></td><td>class</td><td>Subtract the calibration mean spectrum from every spectrum</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/GroupCenter.m"><code>GroupCenter</code></a></td><td>class</td><td>Center spectra by the mean spectrum of their known group</td><td><code>Mode</code>, <code>MetadataField</code>, <code>PooledScale</code>, <code>UnseenGroup</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/StandardScaler.m"><code>StandardScaler</code></a></td><td>class</td><td>Center each variable and scale it to unit variance (autoscaling)</td><td><code>WithMean</code>, <code>WithStd</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/ParetoScaler.m"><code>ParetoScaler</code></a></td><td>class</td><td>Center variables and divide by a power of their standard deviation</td><td><code>P</code>, <code>WithMean</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/VastScaler.m"><code>VastScaler</code></a></td><td>class</td><td>Center and scale each variable with a choice of location and spread</td><td><code>Center</code>, <code>Scaling</code>, <code>DecayConstant</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/PoissonScaler.m"><code>PoissonScaler</code></a></td><td>class</td><td>Divide by the square root of the mean signal (Poisson scaling)</td><td><code>OffsetPercent</code>, <code>Dimension</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/MinMaxScaler.m"><code>MinMaxScaler</code></a></td><td>class</td><td>Scale each variable to a fixed range using calibration limits</td><td><code>FeatureRange</code>, <code>Clip</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/BlockScaler.m"><code>BlockScaler</code></a></td><td>class</td><td>Scale blocks of variables so each block has equal total variance</td><td><code>VariableGroups</code>, <code>WithMean</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/FeatureModeScaler.m"><code>FeatureModeScaler</code></a></td><td>class</td><td>Scale and center unfolded multiway data along one mode</td><td><code>FeatureShape</code>, <code>Mode</code>, <code>Scaling</code>, <code>Center</code></td></tr>
+</tbody>
+</table>
+<h2 id="orthogonal-filters">Orthogonal filters</h2>
+<p>Remove spectral variation that is unrelated to the response or that was measured as a nuisance.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/OSC.m"><code>OSC</code></a></td><td>class</td><td>Remove spectral components orthogonal to the response</td><td><code>NumComponents</code>, <code>Method</code>, <code>MaxIterations</code>, <code>Tolerance</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/OPLSFilter.m"><code>OPLSFilter</code></a></td><td>class</td><td>Remove variation orthogonal to the response with OPLS</td><td><code>NumComponents</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/DirectOrthogonalization.m"><code>DirectOrthogonalization</code></a></td><td>class</td><td>Remove the largest spectral variation unrelated to the response</td><td><code>NumComponents</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/EPO.m"><code>EPO</code></a></td><td>class</td><td>Project out spectral variation measured for an external factor</td><td><code>NumComponents</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/GLSW.m"><code>GLSW</code></a></td><td>class</td><td>Shrink measured nuisance variation by generalized least squares weighting</td><td><code>Alpha</code>, <code>Mode</code>, <code>Normalization</code>, <code>Center</code>, <code>NumComponents</code>, <code>ApplyMean</code></td></tr>
+</tbody>
+</table>
+<h2 id="variable-ranges-and-band-features">Variable ranges and band features</h2>
+<p>Keep part of the spectrum, or replace it by band measurements.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/RangeSelector.m"><code>RangeSelector</code></a></td><td>class</td><td>Keep one contiguous range of variables</td><td><code>Start</code>, <code>End</code>, <code>PositionUnits</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/IndexSelector.m"><code>IndexSelector</code></a></td><td>class</td><td>Keep chosen variables by index, mask or axis value</td><td><code>Features</code>, <code>Axis</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/SpectralBandFeatures.m"><code>SpectralBandFeatures</code></a></td><td>class</td><td>Measure area, height and peak position of named bands</td><td><code>Bands</code>, <code>BandNames</code>, <code>Measures</code>, <code>BaselineCorrection</code></td></tr>
+</tbody>
+</table>
+<h2 id="cleaning-units-and-missing-values">Cleaning, units and missing values</h2>
+<p>Remove spikes, fill gaps and convert intensity units before anything else.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/HampelFilter.m"><code>HampelFilter</code></a></td><td>class</td><td>Replace isolated spikes with the local median</td><td><code>Window</code>, <code>Threshold</code>, <code>MinDeviation</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/FittedImputer.m"><code>FittedImputer</code></a></td><td>class</td><td>Fill missing values from calibration statistics or by interpolation</td><td><code>Strategy</code>, <code>FillValue</code>, <code>AllMissing</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/NonNegativeClip.m"><code>NonNegativeClip</code></a></td><td>class</td><td>Set negative values to zero or to their absolute value</td><td><code>Mode</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+preprocessing/IntensityConverter.m"><code>IntensityConverter</code></a></td><td>class</td><td>Convert between absorbance, transmittance and reflectance units</td><td><code>InputUnit</code>, <code>OutputUnit</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/preprocessing.md">docs/methods/preprocessing.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

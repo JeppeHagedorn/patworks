@@ -1,0 +1,19 @@
+# Core objects
+
+`patworks`: Spectra with their axis, preprocessing steps, pipelines and path setup.
+
+Guides: [Getting started: from spectra to a validated calibration](../GETTING_STARTED.md), [Steps, fitted steps and pipelines](../concepts/PIPELINES.md), [Working with spectral data](../DATA.md).
+
+Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, `help patworks.<name>` shows the same.
+
+| Name | Kind | What it does | Options |
+| --- | --- | --- | --- |
+| [`GettingStarted`](../../+patworks/GettingStarted.m) | function | Run the introductory preprocessing and PLS selection walkthrough |  |
+| [`Pipeline`](../../+patworks/Pipeline.m) | class | Chain preprocessing steps and an optional final model |  |
+| [`setup`](../../+patworks/setup.m) | function | Add PATworks to the MATLAB path for this session |  |
+| [`SpectralData`](../../+patworks/SpectralData.m) | class | Spectra with their axis, responses and sample metadata | `Axis`, `AxisName`, `AxisUnits`, `Y`, `ResponseNames`, `ResponseUnits`, `Samples`, `SampleIDs`, and 4 more |
+| [`Transformer`](../../+patworks/Transformer.m) | class | Base class for preprocessing steps: fit once, then transform |  |
+
+---
+
+Generated from the help text by `tools/methodCatalogue.py`; edit the help text or `tools/methodCatalogue.json`, not this page.

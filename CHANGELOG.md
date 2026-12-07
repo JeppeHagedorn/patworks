@@ -5,6 +5,12 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Method catalogue (`docs/methods/`): every public class and function, by
+  namespace, with its one-line summary, its options and a link to its source;
+  preprocessing, regression and model selection are grouped by purpose.
+  Generated from the help text by `tools/methodCatalogue.py` (run by
+  `tools/buildDocs.py`); `MethodCatalogueTest` checks that every public file
+  is listed exactly once.
 - Concept pages (`docs/concepts/`): pipelines and fitted steps, leakage, and
   the optimism of choosing the best of many. Each has a runnable example
   that `ConceptPagesTest` executes, checking what the page claims.

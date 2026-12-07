@@ -83,6 +83,9 @@ gates with `matlab -batch "runPATworksTests"` or `buildtool`. Set
   `tools/auditMethods.py` / `tools/auditPort.py`; regenerate, don't hand-edit.
 - `doc/html/` (MATLAB documentation browser, registered by `info.xml`) is
   generated from `docs/*.md`: after editing any guide run
-  `python3 tools/buildDocs.py` and commit both.
+  `python3 tools/buildDocs.py` and commit both. The same command regenerates
+  the method catalogue `docs/methods/` from help text; a new public file in
+  `preprocessing`, `regression` or `modelSelection` also needs a group in
+  `tools/methodCatalogue.json`.
 
 See `CONTRIBUTING.md` for the full contributor checklist and quality gates.

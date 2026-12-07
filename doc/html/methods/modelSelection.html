@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Model selection and validation | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="model-selection-and-validation">Model selection and validation</h1>
+<p><code>patworks.modelSelection</code>: Folds, cross-validation, searches and screens, resampling and the choice of samples to assay.</p>
+<p>Guides: <a href="../MODEL_SELECTION.html">Choosing preprocessing, latent variables and wavelengths</a>, <a href="../VALIDATION.html">Validating a calibration: cross-validation, nested CV and test sets</a>, <a href="../concepts/OPTIMISM.html">The best of many is optimistic</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.modelSelection.&lt;name&gt;</code> shows the same.</p>
+<h2 id="folds-and-cross-validation">Folds and cross-validation</h2>
+<p>Split the rows and estimate prediction error honestly.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/makeSplits.m"><code>makeSplits</code></a></td><td>function</td><td>Create cross-validation folds or a test split of the sample rows</td><td><code>Method</code>, <code>NumFolds</code>, <code>Seed</code>, <code>Groups</code>, <code>Labels</code>, <code>NumRepeats</code>, <code>FoldIDs</code>, <code>BlockSize</code>, and 4 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/crossValidate.m"><code>crossValidate</code></a></td><td>function</td><td>Cross-validate one model or pipeline on given folds</td><td><code>Scoring</code>, <code>Aggregation</code>, <code>Groups</code>, <code>SampleWeights</code>, <code>Metadata</code>, <code>SampleMetadata</code>, <code>ReturnModels</code>, <code>ReturnIndices</code>, and 2 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/imputedCrossValidate.m"><code>imputedCrossValidate</code></a></td><td>function</td><td>Cross-validate a model on data with missing values</td><td><code>Imputer</code>, <code>Scoring</code>, <code>Aggregation</code>, <code>Groups</code>, <code>SampleWeights</code>, <code>ReturnModels</code>, <code>ReturnIndices</code>, <code>Seed</code>, and 1 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/nestedValidate.m"><code>nestedValidate</code></a></td><td>function</td><td>Validate a complete model search on outer folds (nested cross-validation)</td><td><code>Splits</code>, <code>NumInnerFolds</code>, <code>InnerDesign</code>, <code>InnerSplitsFcn</code>, <code>Groups</code>, <code>Seed</code>, <code>Scoring</code>, <code>Aggregation</code>, and 4 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/selectSamples.m"><code>selectSamples</code></a></td><td>function</td><td>Pick a representative subset of samples (Kennard-Stone or DUPLEX)</td><td><code>Method</code>, <code>Groups</code>, <code>IncludedRows</code>, <code>Scale</code></td></tr>
+</tbody>
+</table>
+<h2 id="choosing-preprocessing-and-latent-variables">Choosing preprocessing and latent variables</h2>
+<p>Compare preprocessing recipes and numbers of components with every step refitted per fold.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/plsPathSearch.m"><code>plsPathSearch</code></a></td><td>function</td><td>Choose preprocessing and the number of PLS components by cross-validation</td><td><code>Scoring</code>, <code>ScoreTolerance</code>, <code>Direction</code>, <code>Aggregation</code>, <code>ModelOptions</code>, <code>Refit</code>, <code>ErrorAction</code>, <code>Groups</code>, and 3 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/plsdaPathSearch.m"><code>plsdaPathSearch</code></a></td><td>function</td><td>Choose preprocessing and the number of PLS-DA components by cross-validation</td><td><code>Scoring</code>, <code>ScoreTolerance</code>, <code>Direction</code>, <code>Aggregation</code>, <code>ModelOptions</code>, <code>Refit</code>, <code>ErrorAction</code>, <code>Groups</code>, and 3 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/screenPLS.m"><code>screenPLS</code></a></td><td>function</td><td>Screen many preprocessing combinations for PLS and rank them</td><td><code>Choose</code>, <code>RMSECVTolerance</code>, <code>MaxRatio</code>, <code>TopK</code>, <code>Mode</code>, <code>MaxPipelines</code>, <code>NumPipelines</code>, <code>Seed</code>, and 8 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/screenPLSDA.m"><code>screenPLSDA</code></a></td><td>function</td><td>Screen many preprocessing combinations for PLS-DA and rank them</td><td><code>Choose</code>, <code>ErrorTolerance</code>, <code>MaxRatio</code>, <code>TopK</code>, <code>Mode</code>, <code>MaxPipelines</code>, <code>NumPipelines</code>, <code>Seed</code>, and 8 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/screeningPlan.m"><code>screeningPlan</code></a></td><td>function</td><td>List the pipelines a screen will evaluate, as a table you can edit</td><td><code>Exclude</code>, <code>Labels</code>, <code>Metadata</code>, <code>Mode</code>, <code>MaxPipelines</code>, <code>NumPipelines</code>, <code>Seed</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/stepGrid.m"><code>stepGrid</code></a></td><td>function</td><td>Create one preprocessing step for every combination of settings</td><td><code>Filter</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/intervalSteps.m"><code>intervalSteps</code></a></td><td>function</td><td>Create variable-window selector steps for screenPLS</td><td><code>Width</code>, <code>Step</code>, <code>PhysicalIntervals</code>, <code>Metadata</code>, <code>MandatoryFeatures</code>, <code>ExcludedFeatures</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/reconstructScreenedPipeline.m"><code>reconstructScreenedPipeline</code></a></td><td>function</td><td>Rebuild the pipeline of any model in a screenPLS or screenPLSDA result</td><td></td></tr>
+</tbody>
+</table>
+<h2 id="tuning-settings">Tuning settings</h2>
+<p>Search the settings of any model or pipeline.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/gridSearch.m"><code>gridSearch</code></a></td><td>function</td><td>Tune model settings by cross-validating every candidate</td><td><code>Scoring</code>, <code>Direction</code>, <code>Aggregation</code>, <code>Refit</code>, <code>ErrorAction</code>, <code>Groups</code>, <code>SampleWeights</code>, <code>Seed</code>, and 1 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/randomSearch.m"><code>randomSearch</code></a></td><td>function</td><td>Tune model settings on a random subset of the candidates</td><td><code>NumCandidates</code>, <code>Seed</code>, <code>Scoring</code>, <code>Direction</code>, <code>Aggregation</code>, <code>Refit</code>, <code>ErrorAction</code>, <code>Groups</code>, and 2 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/parameterGrid.m"><code>parameterGrid</code></a></td><td>function</td><td>List every combination of the given setting values</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/sampleParameters.m"><code>sampleParameters</code></a></td><td>function</td><td>Draw random settings from ranges or lists of values</td><td><code>NumCandidates</code>, <code>Seed</code></td></tr>
+</tbody>
+</table>
+<h2 id="spectral-windows">Spectral windows</h2>
+<p>Find the window or windows that predict best.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/intervalPLSSearch.m"><code>intervalPLSSearch</code></a></td><td>function</td><td>Find the best single spectral window for PLS (interval PLS)</td><td><code>Width</code>, <code>Step</code>, <code>PhysicalIntervals</code>, <code>Components</code>, <code>MandatoryFeatures</code>, <code>ExcludedFeatures</code>, <code>PreprocessingFactory</code>, <code>PreprocessingCandidates</code>, and 12 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/multiIntervalPLSSearch.m"><code>multiIntervalPLSSearch</code></a></td><td>function</td><td>Find the best combination of spectral windows for PLS</td><td><code>Strategy</code>, <code>MinIntervals</code>, <code>MaxIntervals</code>, <code>MaxCandidates</code>, <code>StopOnNoImprovement</code>, <code>ImprovementTolerance</code>, <code>PopulationSize</code>, <code>NumGenerations</code>, and 16 more</td></tr>
+</tbody>
+</table>
+<h2 id="resampling-and-significance">Resampling and significance</h2>
+<p>Confidence intervals, permutation tests and the stability of a selection.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/bootstrapPLS.m"><code>bootstrapPLS</code></a></td><td>function</td><td>Bootstrap confidence intervals for PLS coefficients, VIP and loadings</td><td><code>NumBootstraps</code>, <code>Confidence</code>, <code>Method</code>, <code>Resample</code>, <code>Groups</code>, <code>BlockLength</code>, <code>QueryX</code>, <code>QueryMetadata</code>, and 9 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/bootstrapPCA.m"><code>bootstrapPCA</code></a></td><td>function</td><td>Bootstrap confidence intervals for PCA loadings and scores</td><td><code>NumBootstraps</code>, <code>Confidence</code>, <code>Method</code>, <code>Resample</code>, <code>Groups</code>, <code>BlockLength</code>, <code>Quantities</code>, <code>ExtraComponents</code>, and 8 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/permutationTest.m"><code>permutationTest</code></a></td><td>function</td><td>Test whether a model beats chance by shuffling the responses</td><td><code>Direction</code>, <code>NumPermutations</code>, <code>Seed</code>, <code>ExchangeabilityBlocks</code>, <code>Groups</code>, <code>Permutations</code>, <code>ReturnPermutations</code>, <code>NJobs</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/plsCVWorkflow.m"><code>plsCVWorkflow</code></a></td><td>function</td><td>Cross-validated PLS workflow that permutationTest can run fast</td><td><code>NumComponents</code>, <code>Splits</code>, <code>FoldIDs</code>, <code>Scale</code>, <code>Scoring</code>, <code>Aggregation</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/selectionStability.m"><code>selectionStability</code></a></td><td>function</td><td>Measure how stable a variable selection is across subsamples</td><td><code>NumResamples</code>, <code>SampleFraction</code>, <code>Resamples</code>, <code>Groups</code>, <code>Threshold</code>, <code>BandGroups</code>, <code>Seed</code>, <code>ErrorAction</code>, and 4 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/plsSelectionWorkflow.m"><code>plsSelectionWorkflow</code></a></td><td>function</td><td>PLS variable selector that selectionStability runs fast</td><td><code>Method</code>, <code>NumComponents</code>, <code>Scale</code>, <code>Threshold</code>, <code>TopK</code></td></tr>
+</tbody>
+</table>
+<h2 id="choosing-samples-to-assay">Choosing samples to assay</h2>
+<p>Decide which samples to send for reference analysis next.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/nextReferenceSample.m"><code>nextReferenceSample</code></a></td><td>function</td><td>Choose the next sample to send for reference analysis</td><td><code>Method</code>, <code>CalibrationGroups</code>, <code>PoolGroups</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+modelSelection/selectAssayBatch.m"><code>selectAssayBatch</code></a></td><td>function</td><td>Choose a batch of distinct specimens to send for reference analysis</td><td><code>BatchSize</code>, <code>Noise</code></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/modelSelection.md">docs/methods/modelSelection.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

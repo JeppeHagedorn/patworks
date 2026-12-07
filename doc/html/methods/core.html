@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Core objects | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="core-objects">Core objects</h1>
+<p><code>patworks</code>: Spectra with their axis, preprocessing steps, pipelines and path setup.</p>
+<p>Guides: <a href="../GETTING_STARTED.html">Getting started: from spectra to a validated calibration</a>, <a href="../concepts/PIPELINES.html">Steps, fitted steps and pipelines</a>, <a href="../DATA.html">Working with spectral data</a>.</p>
+<p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.&lt;name&gt;</code> shows the same.</p>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/GettingStarted.m"><code>GettingStarted</code></a></td><td>function</td><td>Run the introductory preprocessing and PLS selection walkthrough</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/Pipeline.m"><code>Pipeline</code></a></td><td>class</td><td>Chain preprocessing steps and an optional final model</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/setup.m"><code>setup</code></a></td><td>function</td><td>Add PATworks to the MATLAB path for this session</td><td></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/SpectralData.m"><code>SpectralData</code></a></td><td>class</td><td>Spectra with their axis, responses and sample metadata</td><td><code>Axis</code>, <code>AxisName</code>, <code>AxisUnits</code>, <code>Y</code>, <code>ResponseNames</code>, <code>ResponseUnits</code>, <code>Samples</code>, <code>SampleIDs</code>, and 4 more</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/Transformer.m"><code>Transformer</code></a></td><td>class</td><td>Base class for preprocessing steps: fit once, then transform</td><td></td></tr>
+</tbody>
+</table>
+<hr>
+<p>Generated from the help text by <code>tools/methodCatalogue.py</code>; edit the help text or <code>tools/methodCatalogue.json</code>, not this page.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/methods/core.md">docs/methods/core.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>
