@@ -7,7 +7,7 @@
 
 <p align="center">
   <img alt="MATLAB R2026b" src="https://img.shields.io/badge/MATLAB-R2026b-E16737">
-  <img alt="Version 0.19.0" src="https://img.shields.io/badge/version-0.19.0-4E79A7">
+  <img alt="Version 0.20.0" src="https://img.shields.io/badge/version-0.20.0-4E79A7">
   <img alt="Dependencies: base MATLAB" src="https://img.shields.io/badge/dependencies-base%20MATLAB-59A14F">
   <a href="LICENSE"><img alt="License: MIT with third-party exceptions" src="https://img.shields.io/badge/license-MIT%20%2B%20exceptions-79706E"></a>
 </p>

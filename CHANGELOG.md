@@ -2,7 +2,7 @@
 
 All notable changes to **PATworks** are documented in this file.
 
-## [Unreleased]
+## [0.20.0] - 2026-12-07
 
 ### Highlights
 - Neural networks in base MATLAB: MLP, 1-D CNN and two autoencoders.
