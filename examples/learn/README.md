@@ -4,8 +4,10 @@ Short lessons, each a plain-text Live Script (`<name>.m`) for MATLAB
 R2026b. Open one in the Live Editor for formatted text and inline figures, or
 run it as an ordinary script; there is nothing to build. Every section asks
 one question a chemometrician would ask, answers it with one or two calls and
-says how to read the result. Each lesson ends with a short "Try this" section
-and leaves `learnResult` with its key numbers in the workspace.
+says how to read the result. Each lesson ends with a "Recap" of what to
+remember and a short "Try this" section, and leaves `learnResult` with its key
+numbers in the workspace. `LearnSheetStructureTest` keeps every lesson to this
+outline.
 
 Data come from `patworks.datasets.load` as `patworks.SpectralData` (spectra,
 axis, references and a sample table with roles, instruments or batches);

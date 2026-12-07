@@ -11,8 +11,13 @@ All notable changes to **PATworks** are documented in this file.
   Generated from the help text by `tools/methodCatalogue.py` (run by
   `tools/buildDocs.py`); `MethodCatalogueTest` checks that every public file
   is listed exactly once.
-- Concept pages (`docs/concepts/`): pipelines and fitted steps, leakage, and
-  the optimism of choosing the best of many. Each has a runnable example
+- Every Learn lesson ends with a Recap section before "Try this";
+  `LearnSheetStructureTest` checks the outline of every lesson (title,
+  introduction, outline, numbered sections, Recap, Try this).
+- Concept pages (`docs/concepts/`): spectra and their axis, pipelines and
+  fitted steps, leakage, the optimism of choosing the best of many, reading a
+  latent-variable model, and why orthogonal filters (OPLS) reorganise a model
+  rather than improve its predictions. Each has a runnable example
   that `ConceptPagesTest` executes, checking what the page claims.
 - `docs/README.md` opens with a workflow map (`docs/figures/workflow-map.svg`),
   three entry points and a stage-by-stage table of guides and concepts;
@@ -22,7 +27,9 @@ All notable changes to **PATworks** are documented in this file.
   **Supplemental Software > PATworks**; desktop MATLAB only). `doc/html` is
   generated from `docs/*.md` by `tools/buildDocs.py`, registered by
   `info.xml`, shipped in the toolbox and checked by
-  `DocumentationBrowserTest`.
+  `DocumentationBrowserTest`. Packaging builds the search index
+  (`builddocsearchdb`), so the documentation browser's search finds them in
+  the installed toolbox.
 - `modelSelection.screenPLSDA` screens preprocessing pipelines for PLS-DA with
   the same stages, plans, `Exclude`, `Labels` and `Choose` as `screenPLS`. It
   ranks by the cross-validated balanced error rate (`ErrorTolerance`, absolute

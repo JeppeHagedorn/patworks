@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading a latent-variable model | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="reading-a-latent-variable-model">Reading a latent-variable model</h1>
+<p><strong>The idea.</strong> PLS and PCR do not regress the response on hundreds of
+correlated wavelengths directly. They first compress the spectra into a few
+<em>latent variables</em> (LVs), and the prediction is a linear function of those.
+Each part of a fitted model answers a different question:</p>
+<table>
+<thead><tr><th>Part</th><th>Size</th><th>Answers</th></tr></thead>
+<tbody>
+<tr><td>Scores <code>XScores</code> (T)</td><td>samples × LVs</td><td>Where is each sample along each LV? Groups, trends, outliers</td></tr>
+<tr><td>Loadings <code>XLoadings</code> (P)</td><td>variables × LVs</td><td>Which spectral shape does each LV stand for?</td></tr>
+<tr><td>Weights <code>XWeights</code> (W)</td><td>variables × LVs</td><td>Which combination of variables was chosen to covary with the response?</td></tr>
+<tr><td>Response loadings <code>YLoadings</code> (q)</td><td>responses × LVs</td><td>How much of the response each LV carries</td></tr>
+<tr><td>Regression vector <code>Coef</code> (b)</td><td>responses × variables</td><td>The net effect of every variable on the prediction</td></tr>
+</tbody>
+</table>
+<p>The prediction runs through the scores: centre a spectrum, project it onto
+the LVs to get its scores, and combine the scores with <code>YLoadings</code>. The
+regression vector is that chain collapsed into one vector, which is why it
+mixes all LVs and is the hardest part to read.</p>
+<h2 id="see-it">See it</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = fit(patworks.regression.PLS(NumComponents=3), cal);
+
+T = model.XScores;                 % 40 x 3
+gram = T.&#x27; * T;                    % the scores of different LVs are uncorrelated
+offDiagonal = max(abs(gram - diag(diag(gram))), [], &quot;all&quot;) / max(diag(gram));
+
+% The prediction goes through the scores ...
+throughScores = model.YMean + T * model.YLoadings.&#x27;;
+% ... and the regression vector is the same chain in one step.
+b = model.XRotations * model.YLoadings.&#x27;;      % variables x 1, equals model.Coef.&#x27;
+
+fprintf(&quot;Largest score correlation term: %.1e\n&quot;, offDiagonal);
+fprintf(&quot;Response variance explained by LV 1..3: %s\n&quot;, mat2str(cumsum(model.ExplainedYVarianceRatio), 3));
+fprintf(&quot;Spectral variance explained by LV 1..3: %s\n&quot;, mat2str(cumsum(model.ExplainedXVarianceRatio), 3));</code></pre>
+<p>The scores of different LVs are uncorrelated (the off-diagonal terms are at
+rounding level), so a score plot of LV 1 against LV 2 shows two independent
+views of the samples. <code>throughScores</code> equals <code>predict(model, cal)</code>, and <code>b</code>
+equals <code>model.Coef.&#x27;</code>: the regression vector is the rotations (the weights
+expressed for the original, undeflated spectra) times the response loadings.
+The first LV often explains far more of the spectra than of the response, or
+the reverse; the two explained-variance rows answer different questions.</p>
+<h2 id="how-to-read-each-part">How to read each part</h2>
+<ul>
+<li><strong>Scores first.</strong> Plot LV 1 against LV 2, coloured by the response and by
+metadata (batch, day, instrument). Structure that follows a batch rather
+than the response is variation the model has to work around.</li>
+<li><strong>Loadings and weights for chemistry.</strong> A loading is the spectral shape
+of an LV, comparable with known band positions. Weights show which
+variables were used to build the LV. They are similar for the first LV and
+can differ more for later ones, which describe what is left after the
+earlier LVs were removed.</li>
+<li><strong>The regression vector last.</strong> It contains the analyte signal <em>and</em> the
+contrast that cancels interferents, so it often has sharp positive and
+negative features where neither the analyte nor the interferent has a
+band. A noisy regression vector usually means too many LVs. Read it for
+where the model looks, not as a spectrum of the analyte.</li>
+<li><strong>Explained variance is not prediction.</strong> A high share of response
+variance explained on the calibration set says how well the model fits,
+not how well it predicts. Choose the number of LVs by cross-validation
+(<a href="../concepts/OPTIMISM.html">Optimism</a>).</li>
+</ul>
+<details>
+<summary>The algebra in one place</summary>
+<p>With centred spectra X (n × p) and response y, A LVs give scores
+T = X·R, where R = W·(PᵀW)⁻¹ are the rotations. The response loadings are
+q = (TᵀT)⁻¹Tᵀy, and the prediction is ŷ = ȳ + T·q = ȳ + X·(R·q). So the
+regression vector is b = R·q, and a new spectrum x is predicted as
+ȳ + (x − x̄)·b. Because the scores are orthogonal, q is the set of
+separate regressions of y on each score, and each LV's share of the
+response variance is qₐ²·tₐᵀtₐ / yᵀy.</p>
+</details>
+<h2 id="in-patworks">In PATworks</h2>
+<ul>
+<li><code>patworks.regression.PLS</code>: <code>XScores</code>, <code>XLoadings</code>, <code>XWeights</code>,
+<code>XRotations</code>, <code>YLoadings</code>, <code>Coef</code>, <code>Intercept</code>, the explained-variance
+ratios, and <code>transform(model, X)</code> for the scores of new samples. <code>PCR</code>
+has scores and loadings too (its LVs are principal components of X).</li>
+<li>Plots: <code>patworks.plot.scores</code>, <code>loadings</code> (<code>Kind=&quot;weights&quot;</code> for the weights),
+<code>coefficients</code>, <code>scree</code>, <code>innerRelation</code>, <code>biplot</code>; the
+<code>patworks.inspector.PLSInspector</code> links them.</li>
+<li>Variable importance with uncertainty: <code>featureSelection.VIPSelector</code>,
+<code>modelSelection.bootstrapPLS</code> (<a href="../UNCERTAINTY.html">Uncertainty</a>).</li>
+</ul>
+<h2 id="further-reading">Further reading</h2>
+<ul>
+<li><a href="../MODELS.html">Models</a> and <a href="../DIAGNOSTICS.html">Diagnostics</a> guides.</li>
+<li>Wold S., Sjöström M., Eriksson L. (2001). PLS-regression: a basic tool of
+chemometrics. <em>Chemometrics and Intelligent Laboratory Systems</em> 58,
+109–130.</li>
+<li>de Jong S. (1993). SIMPLS: an alternative approach to partial least squares
+regression. <em>Chemometrics and Intelligent Laboratory Systems</em> 18, 251–263.</li>
+<li>Kjeldahl K., Bro R. (2010). Some common misunderstandings in chemometrics.
+<em>Journal of Chemometrics</em> 24, doi:10.1002/cem.1346. Includes the
+interpretation of component models such as PLS.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/concepts/LATENT_VARIABLES.md">docs/concepts/LATENT_VARIABLES.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

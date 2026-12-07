@@ -49,6 +49,12 @@ learnResult = struct('Name', "beerInnerRelations", 'Status', "passed", ...
         'TestRMSE', testRMSE), ...
     'Figures', [lv1Plot.Figure, lv4Plot.Figure, testPlot.Figure]);
 %%
+%[text] ## Recap
+%[text] - Each PLS latent variable pairs an X score $t_a$ with a Y score $u_a$, and the model assumes a straight-line relation between them; plotting $u_a$ against $t_a$ checks that assumption and shows samples that pull the line.
+%[text] - With the default scaling the calibration slope is 1 by construction, so judge an inner relation by the scatter around the line, curvature and isolated samples, never by its slope.
+%[text] - Later latent variables explain less of the remaining response; one whose inner relation is essentially a cloud fits little more than noise.
+%[text] - Calibration correlations are optimistic because the latent variables were built to maximise them; inner relations of test samples, which need measured reference values, show whether a component generalises.
+%%
 %[text] ## Try this
 %[text] - Draw the inner relations of LV2 and LV3. At which component does the relation turn into a cloud, and does that agree with the number of LVs cross-validation chooses in `beerPLSCalibration`?
 %[text] - Compute `plsInnerRelations(model, cal.X, cal.Y, YScoreMode="projection")`. Why are the projected response scores of a single response collinear across components?

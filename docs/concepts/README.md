@@ -8,9 +8,12 @@ but not PATworks, or when a result looks better than it should.
 
 | Concept | The idea in one line |
 | --- | --- |
+| [Spectra carry their axis](SPECTRA.md) | Positions are axis values, derivatives are per variable step, and metadata stays with its rows |
 | [Steps, fitted steps and pipelines](PIPELINES.md) | `fit` returns a new fitted object and leaves the template alone, so every fold can fit its own copy |
 | [Leakage](LEAKAGE.md) | Rows that helped build a model, or choose its variables, cannot validate it |
 | [The best of many is optimistic](OPTIMISM.md) | The lowest RMSECV of a search is a selection score; nested CV or a test set gives the honest number |
+| [Reading a latent-variable model](LATENT_VARIABLES.md) | Scores, loadings, weights and the regression vector each answer a different question |
+| [Orthogonal filters reorganise, they do not add](ORTHOGONAL.md) | OPLS with K filter components and PLS with K + 1 LVs predict identically; measured nuisance is different |
 
 Each page has the same parts: the idea, an example (**See it**), what goes
 wrong if you ignore it, the maths folded away, where it lives in PATworks,

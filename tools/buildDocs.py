@@ -443,8 +443,14 @@ def build(output: Path) -> None:
     rendered: dict[PurePosixPath, tuple[Page, Context]] = {}
     assets: set[PurePosixPath] = set()
     if output.exists():
-        shutil.rmtree(output)
-    output.mkdir(parents=True)
+        for child in output.iterdir():   # keep a local search index (helpsearch*)
+            if child.name.startswith("helpsearch"):
+                continue
+            if child.is_dir():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+    output.mkdir(parents=True, exist_ok=True)
     for path in sources:
         relative = PurePosixPath(path.relative_to(DOCS).as_posix())
         ctx = Context(source=relative, pages=pages)
@@ -536,7 +542,10 @@ def table_of_contents(rendered: dict) -> str:
 def compare(expected: Path, actual: Path) -> list[str]:
     differences = []
     expected_files = {p.relative_to(expected) for p in expected.rglob("*") if p.is_file()}
-    actual_files = {p.relative_to(actual) for p in actual.rglob("*") if p.is_file()} if actual.exists() else set()
+    # A local search index (builddocsearchdb, git-ignored) is not part of the build.
+    actual_files = {p.relative_to(actual) for p in actual.rglob("*")
+                    if p.is_file() and not p.relative_to(actual).parts[0].startswith("helpsearch")
+                    } if actual.exists() else set()
     for missing in sorted(expected_files - actual_files):
         differences.append(f"missing: doc/html/{missing.as_posix()}")
     for extra in sorted(actual_files - expected_files):

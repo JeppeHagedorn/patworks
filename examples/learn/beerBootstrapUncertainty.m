@@ -74,6 +74,12 @@ learnResult = struct('Name', "beerBootstrapUncertainty", 'Status', "passed", ...
         'NominalCoverage', 0.95, 'ObservedJaBCoverage', coverage, ...
         'ExchangeabilityEstablished', false));
 %%
+%[text] ## Recap
+%[text] - The bootstrap refits the whole pipeline on every resampled calibration set, so its bands describe the uncertainty of one fixed model specification, not of how that specification was chosen.
+%[text] - A pointwise band covers each wavelength on its own; a simultaneous (sup-t) band covers all wavelengths at once and is the one to use before claiming that a particular wavelength matters.
+%[text] - The resampling scheme encodes where the noise comes from (independent samples, noisy reference values, correlated neighbours); choose it from how the samples were collected, not from which gives the narrowest bands.
+%[text] - JaB+ prediction intervals adapt their width from sample to sample and need no samples set aside, but they assume that calibration and new samples are exchangeable.
+%%
 %[text] ## Try this
 %[text] - Raise `NumBootstraps` to 500 and add `NJobs="auto"`: with the same `Seed` the results do not depend on the number of workers.
 %[text] - Redraw section 2 with `Bands="pointwise"` for VIP and count how many more wavelengths clear the threshold.

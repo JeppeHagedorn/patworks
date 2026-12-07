@@ -86,6 +86,12 @@ learnResult = struct('Name', "glucoseValidationDesign", 'Status', "passed", ...
         'RMSECV', rmsecv.', 'RMSEPNewRuns', rmsep.', ...
         'RMSEPChosenModel', patworks.metrics.rmse(newRuns.Y, newPrediction)));
 %%
+%[text] ## Recap
+%[text] - The fold design decides which samples count as unseen; random folds, venetian blinds and contiguous blocks can all test a model on runs it has already seen.
+%[text] - Designs that split runs tend to report a small RMSECV and choose more latent variables, because the extra components fit run-specific detail that test spectra share with their training neighbours.
+%[text] - A tight out-of-fold scatter under a leaky design shows only that the model can interpolate within runs it has seen.
+%[text] - Report the error of the design that mimics how the model will be used, here leave one run out, and check it against runs that took part in no choice.
+%%
 %[text] ## Try this
 %[text] - Give venetian blinds a block size: `Method="venetian", BlockSize=20` keeps 20 neighbouring spectra together. How large must a block be before RMSECV approaches the leave-one-run-out value?
 %[text] - Use all 786 spectra (remove the `rows` call). Which numbers change, and does the ranking of the designs?

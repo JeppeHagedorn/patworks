@@ -43,6 +43,12 @@ learnResult = struct('Name', "beerInfluenceDiagnostics", 'Status', "passed", ...
         'TestRMSE', testRMSE), ...
     'Figures', [outlierPlot.Figure, cooksPlot.Figure, contributionPlot.Figure]);
 %%
+%[text] ## Recap
+%[text] - Hotelling $T^2$ flags samples that are extreme but well described by the model; the Q residual flags spectral structure the model does not describe.
+%[text] - Cook's distance also uses the reference values and exists only for calibration samples: it measures how much the fitted values move when one sample is left out, and the 4/n line is a screening rule, not a test.
+%[text] - With 95 % limits estimated from the calibration samples, about one calibration sample in twenty is expected above each limit by chance alone.
+%[text] - Q contributions show where in the spectrum a sample differs, and an unusual spectrum is not the same as a large prediction error; diagnostics say where to look, not what to delete.
+%%
 %[text] ## Try this
 %[text] - Draw `patworks.plot.contributions(model, d, worst, Statistic="t2")`. Which wavelengths make this beer extreme *within* the model, and are they the same as those behind its $Q$?
 %[text] - Refit with 2 and with 6 LVs. Which beers move from the $Q$ axis to the $T^2$ axis as LVs are added, and why?

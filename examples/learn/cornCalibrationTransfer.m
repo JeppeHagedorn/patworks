@@ -55,6 +55,12 @@ scenario = ["m5 (master instrument)"; "mp5, no correction"; "mp5 + DS"; "mp5 + P
 table(scenario, rmsep, 'VariableNames', ["Scenario", "RMSEP"])
 %[text] With 20 test samples these RMSEP values carry a sampling uncertainty of roughly 15 % of their size, so treat small differences between DS and PDS as ties. To deploy, keep the fitted map *and* the master model: transform each new mp5 spectrum, then predict.
 %%
+%[text] ## Recap
+%[text] - A transfer study needs disjoint roles fixed before any fit: calibration samples for the master model, transfer standards measured on both instruments, and held-out test samples.
+%[text] - Transfer changes the spectra, not the model: a map learned from the standards makes slave spectra look like master spectra, and the master model is used unchanged.
+%[text] - DS learns one global map that is heavily underdetermined with few standards and can transfer noise; PDS maps each wavelength from a small window of neighbours and needs far fewer standards.
+%[text] - A closer spectral match is not the goal; judge a transfer by prediction error on samples that played no part in any fit, and deploy the fitted map together with the master model.
+%%
 %[text] ## Try this
 %[text] - Transfer to the third instrument: replace `"mp5"` by `"mp6"` in section 1 and rerun.
 %[text] - Choose the PDS window without touching the test set: refit PDS for `WindowLength` 1 to 10 and compare the RMS spectral difference of the standards in a leave-one-standard-out loop.

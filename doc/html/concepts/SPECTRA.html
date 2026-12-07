@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spectra carry their axis | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="spectra-carry-their-axis">Spectra carry their axis</h1>
+<p><strong>The idea.</strong> A spectrum is not just a row of numbers: every column has a
+position on an axis (a wavelength, a wavenumber, a shift), a unit, and a step
+to its neighbour. <code>patworks.SpectralData</code> keeps the matrix, its axis, the
+responses and a table of sample metadata together, and every step, model and
+plot that receives it keeps them together too. Two practical consequences
+follow. Positions such as "keep up to 500 nm" are read as axis values, not
+column numbers. And anything computed per column step, such as a derivative,
+is in units of that step, not of the axis.</p>
+<h2 id="see-it">See it</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+fprintf(&quot;%d variables, %g to %g %s\n&quot;, cal.NumVariables, cal.Axis(1), cal.Axis(end), cal.AxisUnits);
+
+% The same step, two kinds of input.
+step = patworks.preprocessing.RangeSelector(End=500);
+withAxis = transform(fit(step, cal), cal);       % SpectralData: End is 500 nm
+asMatrix = transform(fit(step, cal.X), cal.X);   % plain matrix: End is column 500
+fprintf(&quot;Kept with the axis: %d variables; from the bare matrix: %d\n&quot;, ...
+    withAxis.NumVariables, size(asMatrix, 2));
+
+% Derivatives are per variable step. The beer axis has 2 nm steps.
+ramp = patworks.SpectralData(3 * cal.Axis, Axis=cal.Axis, AxisUnits=&quot;nm&quot;);   % slope 3 per nm
+slope = transform(fit(patworks.preprocessing.SavGol(Window=5, PolyOrder=2, Derivative=1), ramp), ramp);
+fprintf(&quot;Derivative per step: %.1f; per nm: %.1f\n&quot;, slope.X(100), slope.X(100) / 2);</code></pre>
+<p>The beer spectra run from 400 to 2250 nm in 2 nm steps. <code>RangeSelector(End=500)</code>
+keeps 400 to 500 nm (51 variables) when it gets the spectra with their axis,
+and the first 499 columns (up to 1396 nm) when it gets the bare matrix,
+where the only positions it knows are column numbers. The ramp rises by 3 per
+nm; its Savitzky-Golay derivative is 6, because the filter differentiates per
+column, and each column is 2 nm.</p>
+<h2 id="what-goes-wrong-otherwise">What goes wrong otherwise</h2>
+<ul>
+<li><strong>Column numbers in place of axis values.</strong> A range written as columns
+silently selects a different region on an instrument with another
+resolution or start, or after an earlier step has cut the spectrum. Axis
+values mean the same region everywhere.</li>
+<li><strong>Derivative units.</strong> Comparing derivative spectra from instruments with
+different steps, or reading a derivative as "absorbance per nm", needs the
+division by the step (raised to the derivative order). The model does not
+care, as long as every spectrum it sees has the same step.</li>
+<li><strong>Spectra that do not share an axis.</strong> Two instruments rarely sample the
+same positions. Stacking their matrices column by column pairs different
+wavelengths. Interpolate onto one axis first (<code>resample</code>), and check the
+axis of new spectra at prediction time.</li>
+<li><strong>Metadata that drifts away from its rows.</strong> Sorting, deleting or
+averaging a matrix and its sample table separately is how batch labels end
+up on the wrong spectra. Selecting rows of a <code>SpectralData</code> keeps them
+aligned.</li>
+</ul>
+<details>
+<summary>Why a derivative has the step in it</summary>
+<p>A Savitzky-Golay filter fits a polynomial in the column index k to each
+window and returns the derivative of that polynomial with respect to k. If the
+axis is λ = λ₀ + h·k with step h, then d/dλ = (1/h)·d/dk, and the D-th
+derivative with respect to λ is the D-th derivative with respect to k divided
+by hᴰ. For the beer data, h = 2 nm: a first derivative per nm is half the
+filter output, a second derivative a quarter.</p>
+</details>
+<h2 id="in-patworks">In PATworks</h2>
+<ul>
+<li><code>patworks.SpectralData(X, Axis=..., AxisUnits=..., Y=..., Samples=...)</code>;
+<code>role</code>, <code>where</code>, <code>window</code>, <code>rows</code>, <code>average</code> and <code>resample</code> return new,
+aligned objects (<a href="../DATA.html">Data</a>).</li>
+<li>Steps that take positions (<code>RangeSelector</code>, <code>IndexSelector</code>,
+<code>ConstantBaseline</code>, <code>SNIPBaseline</code>, ...) read them as axis values when the
+data carry an axis; <code>PositionUnits=&quot;index&quot;</code> or <code>&quot;axis&quot;</code> makes the choice
+explicit.</li>
+<li><code>patworks.io.FeatureSchema</code> records the axis and units at calibration and
+checks them when new spectra arrive.</li>
+<li>Every <code>patworks.plot</code> function labels its axes from the data.</li>
+</ul>
+<h2 id="further-reading">Further reading</h2>
+<ul>
+<li><a href="../DATA.html">Data</a> and <a href="../PREPROCESSING.html">Preprocessing</a> guides.</li>
+<li>Savitzky A., Golay M. J. E. (1964). Smoothing and differentiation of data
+by simplified least squares procedures. <em>Analytical Chemistry</em> 36,
+1627–1639.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/concepts/SPECTRA.md">docs/concepts/SPECTRA.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

@@ -132,6 +132,12 @@ standardsNeeded = table(counts, curve(:, 1), curve(:, 2), curve(:, 3), curve(:, 
 %[text] - The poor DS and CCA results are a property of these standards (narrow API range), not of the methods in general.
 %[text] - To deploy a mapping method keep the fitted map and the unchanged primary model; to deploy a projection method keep the fitted projection and the refitted model, and project every new spectrum from either instrument.
 %%
+%[text] ## Recap
+%[text] - Mapping methods (DS, PDS, SST, CCA) turn second-instrument spectra into first-instrument spectra and keep the primary model unchanged; projection methods (TOP, EPO) remove instrument directions and require a refitted model.
+%[text] - Methods that rebuild spectra from the standards, such as DS and CCA, need standards that span the calibration range; methods that work on instrument differences tolerate a narrow range.
+%[text] - With few standards each local PDS model rests on a handful of rows; DW-PDS pools neighbouring channels to stabilise it, and a low-parameter method such as SST needs fewer standards if the instrument difference is low-dimensional.
+%[text] - Judge a transfer by RMSEP, bias and slope on test samples, with the primary instrument's own error as the target, and choose the method and its settings on the standards, not by test RMSEP.
+%%
 %[text] ## Try this
 %[text] - Choose the PDS window without the test set: for `WindowLength` 1 to 8, leave one standard out, fit PDS on the other 39 and measure the RMS spectral difference of the left-out standard.
 %[text] - Score the TOP and EPO models on instrument 1 (`predict(topModel, transform(top, test1))`): what does removing the instrument directions cost on the original instrument?

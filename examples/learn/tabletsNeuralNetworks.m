@@ -145,6 +145,12 @@ learnResult = struct('Name', "tabletsNeuralNetworks", 'Status', "passed", ...
         'SeedRMSECV', seedRMSECV, 'BestEpoch', mlpStep.BestEpoch, ...
         'RMSEP', rmsep, 'PValuesAgainstPLS', pAgainstPLS));
 %%
+%[text] ## Recap
+%[text] - Compression (PLS, PCA or autoencoder scores) is part of the model and goes inside the pipeline; scores computed once from all samples let held-out samples shape their own inputs, and the leaking error does not show by how much.
+%[text] - The number of scores is a setting of the whole nonlinear model and is tuned together with the network, because a nonlinear model may need fewer or more scores than linear PLS.
+%[text] - A network's result depends on its seed; a difference between models smaller than the seed-to-seed spread, or small next to the reference uncertainty, is not a difference.
+%[text] - Keep PLS unless a nonlinear model wins clearly in both cross-validation and the test set: PLS has loadings, a regression vector, $T^2$ and Q limits, and no seed.
+%%
 %[text] ## Try this
 %[text] - Replace the PLS step in `scoresThenNet` by `patworks.decomposition.PCA(NumComponents=numScores)` and rerun section 4 with more scores in the grid. How many PCA scores does the network need to match PLS scores?
 %[text] - Give the MLP two hidden layers (`HiddenLayerSizes=[16 8]`) or `Dropout=0.2`. Does the gap between the two curves of section 8 change, and does the RMSECV move by more than the seed spread?

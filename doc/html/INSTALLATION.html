@@ -70,6 +70,11 @@ the path (installed, or a checkout after <code>patworks.setup</code>), open the
 documentation browser with <code>doc</code> and choose <strong>Supplemental Software &gt;
 PATworks</strong>. MATLAB Online does not display custom documentation; read the
 guides on GitHub there.</p>
+<p>The installed toolbox also brings a search index, so the documentation
+browser's search box finds the guides. A checkout has no index (it is
+generated when the toolbox is packaged); to build one for a checkout, run
+<code>builddocsearchdb(fullfile(pwd, &quot;doc&quot;, &quot;html&quot;))</code> from the repository root.
+The index files are ignored by git.</p>
 <h2 id="dependencies-and-data">Dependencies and data</h2>
 <p>Serial native models, preprocessing and spectral readers use base MATLAB.
 No PLS_Toolbox or DataSet installation is used by the new

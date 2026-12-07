@@ -50,6 +50,12 @@ table(["Unfiltered"; "GLSW"], rmsep([1; 3]), rmsep([2; 4]), ...
     'VariableNames', ["Model", "RMSEP_m5", "RMSEP_mp5"])
 %[text] Read both columns. The mp5 error shows how much of the instrument effect the filter removed; the m5 error shows what the filter cost on the original instrument. GLSW assumes that the standards' differences are pure nuisance: if a nuisance direction also carries moisture information, shrinking it hurts both instruments, and the m5 error rises. With 20 test samples, differences of a few percent are within noise.
 %%
+%[text] ## Recap
+%[text] - GLSW learns the directions in which paired standards differ between instruments and shrinks them in every spectrum before the model is fitted, so the model cannot rely on them.
+%[text] - Paired differences of the same samples contain no chemistry, only instrument effects; a small $\\alpha$ shrinks them strongly, and `Center=false` also removes the systematic offset between instruments.
+%[text] - For deployment the fitted filter and the fitted model are chained into one pipeline, so spectra from either instrument are filtered and predicted in one call.
+%[text] - Check the error on both instruments: if a nuisance direction also carries analyte information, shrinking it raises the error on the original instrument too.
+%%
 %[text] ## Try this
 %[text] - Choose $\\alpha$ without the test set: for $\\alpha$ in `[0.01 0.03 0.1 0.3 1]` refit the filter and the model and compare the cross-validated error of the filtered calibration (folds over `cal`), or the RMS difference of filtered standards in a leave-one-standard-out loop.
 %[text] - Repeat with `Center=true`: the mean instrument difference is then left in the spectra. Which instrument's error changes?

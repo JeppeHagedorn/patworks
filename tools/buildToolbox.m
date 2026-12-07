@@ -70,6 +70,8 @@ function report = buildToolbox(settings)
         copyfile(source,target);
         stagedFiles(index) = target;
     end
+    [searchFiles, docSearch] = buildDocumentationSearch(stage);
+    stagedFiles = [stagedFiles; searchFiles];
     publicPaths=[string(stage);string(fullfile(stage,'examples')); ...
         string(fullfile(stage,'examples','learn'))];
     options = matlab.addons.toolbox.ToolboxOptions(stage,spec.toolbox.identifier, ...
@@ -106,7 +108,7 @@ function report = buildToolbox(settings)
     report = struct('Name',spec.toolbox.name,'Version',spec.toolbox.version, ...
         'Identifier',spec.toolbox.identifier,'OutputFile',options.OutputFile, ...
         'Bytes',output.bytes,'StageRoot',string(stage),'PayloadRoot',payloadRoot, ...
-        'FileCount',numel(files), ...
+        'FileCount',numel(files),'DocumentationSearch',docSearch, ...
         'MatlabPath',publicPaths, ...
         'Files',files,'MatlabRelease',string(version('-release')), ...
         'Validation',"Packaging only; quality gates belong to buildtool package", ...
@@ -152,4 +154,32 @@ function writeText(file, contents)
     end
     cleanup = onCleanup(@() fclose(fileID));
     fprintf(fileID,'%s\n',contents);
+end
+
+function [files, status] = buildDocumentationSearch(stage)
+    % Index the staged doc/html pages for the documentation browser's search
+    % box (builddocsearchdb). The index is generated, so it lives only in the
+    % package, never in the repository. Without it the pages still open from
+    % the Contents pane, so a failure is a warning, not a packaging error.
+    files = strings(0,1);
+    html = fullfile(stage,'doc','html');
+    if ~isfolder(html)
+        status = "no doc/html";
+        return
+    end
+    try
+        evalc('builddocsearchdb(html)');
+        listing = dir(fullfile(html,'helpsearch*','**','*'));
+        listing = listing(~[listing.isdir]);
+        files = string(fullfile({listing.folder},{listing.name})).';
+        if isempty(files)
+            error('patworks:build:EmptyDocSearch','builddocsearchdb wrote no index files.');
+        end
+        status = "built (" + numel(files) + " files)";
+    catch err
+        warning('patworks:build:NoDocSearch', ...
+            'The documentation search index was not built (%s); the pages are packaged without it.', ...
+            err.message);
+        status = "not built: " + string(err.message);
+    end
 end

@@ -3,9 +3,12 @@
 <tocitem target="index.html">PATworks
     <tocitem target="index.html#start-here">Start here
         <tocitem target="concepts/index.html">Concepts
+            <tocitem target="concepts/SPECTRA.html">Spectra carry their axis</tocitem>
             <tocitem target="concepts/PIPELINES.html">Steps, fitted steps and pipelines</tocitem>
             <tocitem target="concepts/LEAKAGE.html">Leakage</tocitem>
             <tocitem target="concepts/OPTIMISM.html">The best of many is optimistic</tocitem>
+            <tocitem target="concepts/LATENT_VARIABLES.html">Reading a latent-variable model</tocitem>
+            <tocitem target="concepts/ORTHOGONAL.html">Orthogonal filters reorganise, they do not add</tocitem>
         </tocitem>
         <tocitem target="GETTING_STARTED.html">Getting started</tocitem>
         <tocitem target="INSTALLATION.html">Installation</tocitem>

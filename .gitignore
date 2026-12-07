@@ -8,3 +8,4 @@ __pycache__/
 *.asv
 *.m~
 /.claude/worktrees/
+doc/html/helpsearch*/

@@ -83,6 +83,12 @@ documentation browser with `doc` and choose **Supplemental Software >
 PATworks**. MATLAB Online does not display custom documentation; read the
 guides on GitHub there.
 
+The installed toolbox also brings a search index, so the documentation
+browser's search box finds the guides. A checkout has no index (it is
+generated when the toolbox is packaged); to build one for a checkout, run
+`builddocsearchdb(fullfile(pwd, "doc", "html"))` from the repository root.
+The index files are ignored by git.
+
 ## Dependencies and data
 
 Serial native models, preprocessing and spectral readers use base MATLAB.

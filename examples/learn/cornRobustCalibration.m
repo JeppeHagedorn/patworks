@@ -18,7 +18,7 @@ fprintf("Calibration %d samples, test %d samples, moisture %.2f-%.2f %%\n", ...
     cal.NumSamples, test.NumSamples, min(corn.Y), max(corn.Y));
 %%
 %[text] ## 2. The clean model
-%[text] A seven-component PLS model on mean-centred absorbance, the setting used in the other corn lessons (cross-validation keeps improving slowly beyond seven components on these raw spectra; the count is fixed so that every model below is compared at the same complexity). This is the reference: what the calibration achieves when nothing is wrong with it.
+%[text] A seven-component PLS model on mean-centred absorbance, as in `cornTransferWithoutStandards` (cross-validation keeps improving slowly beyond seven components on these raw spectra; the count is fixed so that every model below is compared at the same complexity). This is the reference: what the calibration achieves when nothing is wrong with it.
 template = patworks.regression.PLS(NumComponents=7);
 clean = fit(template, cal);
 cleanRMSEP = patworks.metrics.rmse(test.Y, predict(clean, test));
@@ -101,6 +101,12 @@ performance = table(["PLS"; "RobustPLS"; "HuberPLS"; "PLS after screening"], ...
 %[text] - Robust models are a good second opinion: fit one next to PLS, and if their predictions or coefficients disagree, find out why. Disagreement points at the samples that matter.
 %[text] - A robust model is not a substitute for looking. It hides the outliers inside the fit, and the next calibration will have new ones.
 %[text] - This sheet planted errors in one public data set at known rows. Real outliers are rarely so clear, and some of them carry the information the model needs most.
+%%
+%[text] ## Recap
+%[text] - A few gross errors in a calibration set, such as swapped reference values, a scaled spectrum or a spike, can bend an ordinary PLS model, and every future prediction pays for it.
+%[text] - The outlier map ($T^2$ and Q) sees only the spectra; a wrong reference value shows only through the response residual, for example in Cook's distance, so look at both kinds of diagnostic.
+%[text] - Some correct samples exceed a 95 % limit by chance, so a flag is a reason to check the sample and its laboratory record; removing every flagged sample also removes correct, informative ones.
+%[text] - `RobustPLS` fits from the most consistent subset and `HuberPLS` down-weights large response residuals; compare them with PLS on clean data as well, because they can lose precision when nothing is wrong.
 %%
 %[text] ## Try this
 %[text] - Plant a milder swap: exchange two samples whose moisture differs by about 0.3 % and see whether Cook's distance still finds them.

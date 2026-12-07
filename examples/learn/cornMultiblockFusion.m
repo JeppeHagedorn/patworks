@@ -72,6 +72,12 @@ paired = patworks.metrics.pairedModelComparison(m5Only, allBlocks, ...
 errors = patworks.plot.comparison(paired);
 %[text] Weigh the answer against the cost: the fused model needs three measurements of every sample, and it fails if any instrument is unavailable. A small gain on 20 samples rarely justifies that.
 %%
+%[text] ## Recap
+%[text] - Low-level fusion joins blocks measured on the same samples side by side; it pays only if the blocks carry complementary information, and every future sample must then be measured on every instrument.
+%[text] - Split by sample, not by spectrum, so that a held-out sample is held out on all instruments at once.
+%[text] - `MultiBlockRegressor` joins blocks by sample ID rather than row position and scales each block to unit total variance, so no instrument dominates just because its signal is larger.
+%[text] - With a small test set, compare models sample by sample; if the bootstrap interval of the RMSE difference includes zero, the test set cannot tell the models apart.
+%%
 %[text] ## Try this
 %[text] - Fuse only m5 and mp5 (remove `"mp6"` from `instruments`) and compare with m5 alone.
 %[text] - Set `BlockScaling="none"` and see whether one block now dominates.

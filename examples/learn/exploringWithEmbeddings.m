@@ -61,6 +61,12 @@ catch problem
     disp(problem.message)
 end
 %%
+%[text] ## Recap
+%[text] - PCA scores keep distances honest, so far apart means spectrally different; UMAP and t-SNE preserve who is next to whom, not distances between groups, group sizes or densities.
+%[text] - Neighbourhood purity measures whether groups form separate neighbourhoods and can be compared across maps; distance ratios between groups in a t-SNE map change with perplexity and seed.
+%[text] - A cluster that survives across t-SNE perplexities is more believable than one that appears at a single setting; a small perplexity can break a group into islands.
+%[text] - t-SNE cannot place new samples, while UMAP can; neither map has residuals, limits or loadings, so confirm what it suggests with PCA, a model or the spectra.
+%%
 %[text] ## Try this
 %[text] - Run UMAP on SNV-corrected corn spectra (`patworks.Pipeline({patworks.preprocessing.SNV(), patworks.decomposition.UMAP(NumNeighbors=15, Seed=7, NJobs=1)})`). Does the instrument purity drop, and does the moisture colouring become smoother?
 %[text] - Change `NumNeighbors` to 5 and to 50 for corn. Which setting splits an instrument into islands, and which merges instruments?

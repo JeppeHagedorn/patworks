@@ -64,6 +64,12 @@ learnResult = struct('Name', "beerPredictionIntervals", 'Status', "passed", ...
         'ObservedTestCoverage', coverage, 'TestRMSE', testRMSE, ...
         'ExchangeabilityEstablished', false));
 %%
+%[text] ## Recap
+%[text] - Split conformal prediction keeps three roles apart: proper-training rows build the model, including the number of latent variables, calibration rows only score it, and test rows only check the result.
+%[text] - The interval half-width is a high-ranked calibration error; when there are too few calibration errors for the requested coverage, the method returns unbounded intervals instead of pretending.
+%[text] - The model is not refitted on all samples afterwards, because the stored calibration errors describe that exact fitted model.
+%[text] - The coverage guarantee holds on average over new samples, with one width for every sample, and only if calibration and future samples are exchangeable.
+%%
 %[text] ## Try this
 %[text] - Change `Seed=7501` in section 2 to two or three other values, decided in advance, and compare the half-widths. Ten calibration errors give a coarse quantile; never pick the split with the nicest test coverage.
 %[text] - Set `TestFraction=0.5`: twenty calibration beers make 95 % intervals finite, at the price of a model fitted on fewer beers.

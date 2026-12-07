@@ -77,6 +77,12 @@ learnResult = struct('Name', "glucoseMonitoring", 'Status', "passed", ...
         'RMSECVByRun', byRun.PooledScore, 'RMSECVRandomFolds', shuffled.PooledScore, ...
         'RMSEPNewRuns', patworks.metrics.rmse(newRuns.Y, predict(model, newRuns))));
 %%
+%[text] ## Recap
+%[text] - Spectra from one run are taken minutes apart and look alike, so cross-validation must hold out whole runs; random folds put near-twins on both sides and report an error that is too good.
+%[text] - The preprocessing is refitted inside every training fold, and `ScoreTolerance` picks the smallest model whose RMSECV is within an absolute tolerance of the best.
+%[text] - Runs set aside entirely stand in for future runs: if their RMSEP is close to the run-wise RMSECV, the cross-validation told the truth.
+%[text] - In operation the model gives a predicted trajectory per run; comparing it with the off-line references shows stretches where the predictions drift away.
+%%
 %[text] ## Try this
 %[text] - Rotate the roles: calibrate on runs 2–5 and treat run 1 as the new run. Does the RMSEP stay close to the run-wise RMSECV?
 %[text] - Add `Chart="ewma"` to the trajectory plot with `ChartReference` set to the first spectra of a run, and see when the chart signals as glucose is consumed.

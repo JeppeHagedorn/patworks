@@ -77,6 +77,12 @@ learnResult = struct('Name', "coffeeClassification", 'Status', "passed", ...
         'NumComponents', search.BestNumComponents, 'CVBalancedAccuracy', search.BestScore, ...
         'TestAccuracy', testAccuracy, 'TestBalancedAccuracy', testBalanced));
 %%
+%[text] ## Recap
+%[text] - Reserve a stratified test set first, choose the preprocessing and the number of latent variables by cross-validation inside the training set, and look at the test set once at the end.
+%[text] - PCA scores are computed without the labels, so colouring them by class is an unsupervised check of whether preprocessing makes the classes form tighter groups.
+%[text] - Balanced accuracy is the mean of the per-class recalls (guessing gives about 1/3 with three classes); with 12 test spectra each mistake moves the accuracy by about 8 percentage points.
+%[text] - PLS-DA assigns each spectrum to the nearest class centre in score space; a class-distance plot shows which spectra sit near the boundary, where a small change could flip the assignment.
+%%
 %[text] ## Try this
 %[text] - Compare `classes(2:3)` in section 7: which pair of origins is hardest to tell apart?
 %[text] - Drop the derivative from `prepFactory` and rerun sections 3 and 4. Does the cross-validated accuracy follow what the PCA plots suggest?

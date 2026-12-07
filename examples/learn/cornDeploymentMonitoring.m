@@ -54,6 +54,12 @@ end
 rmsep = sqrt(mean((prediction - m5.Y(test, 1)).^2, 1));
 array2table(rmsep, 'VariableNames', "RMSEP_" + instruments)
 %%
+%[text] ## Recap
+%[text] - Monitor at two levels: Hotelling T² and Q flag individual samples outside the model's space, and a `BatchMonitor` summary flags an incoming cohort that has shifted as a whole.
+%[text] - The model and the monitor are fitted on reference data only and are not updated by what they see later; a cohort from the reference instrument shows what "no shift" looks like.
+%[text] - A spectrum from another instrument often shows up as high Q, because the instrument adds structure the model has never seen.
+%[text] - Flags call for investigation, not automatic rejection: a shift in directions the regression vector ignores can leave predictions unaffected, so check whether alarms coincide with worse predictions.
+%%
 %[text] ## Try this
 %[text] - Pass the reference itself to `monitor.compare(ref)`: every number is now in-sample. Why is that not evidence that the monitor works?
 %[text] - Raise `Confidence` to 0.99 and count how many test samples still exceed the Q limit on each instrument.

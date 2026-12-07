@@ -123,6 +123,12 @@ summaryFiles = onePage.save(fullfile(folder, "tablets-api-summary.html"), Overwr
 fprintf("One-page summary: %s\n", summaryFiles.HTMLFile);
 %[text] Open the one-page summary with `web(summaryFiles.HTMLFile)`. In MATLAB Online the folder under `tempdir` is not shown in the Files panel: copy it next to your work with `copyfile(folder, fullfile(pwd, "tablets-report"))`, or pass a path on your MATLAB Drive as `OutputFile` (and to `save`) in the first place.
 %%
+%[text] ## Recap
+%[text] - Fix the folds before fitting anything and compare every recipe on the same folds; `ScoreTolerance` trades a little RMSECV for fewer latent variables, which are easier to defend.
+%[text] - `summary` and `patworks.plot.pipeline` show what each fitted step learned from the calibration data; row-wise steps such as SNV learn nothing that could leak between samples.
+%[text] - `patworks.report.calibration` documents a model without refitting it, and its checks state their own rules, so they can be reproduced by hand from the reported numbers.
+%[text] - With a large test set a statistically flagged slope or bias can be practically negligible, so compare it with the reference uncertainty; some samples fall outside 95 % $T^2$ and Q limits by chance.
+%%
 %[text] ## Try this
 %[text] - Pass `Sections=["summary", "performance", "diagnostics"]` to `patworks.report.calibration` for a shorter report, or `OutputFolder=fullfile(tempdir, "tablets-report")` to get `index.html`, `report.json`, every figure as PNG and every plotted number as CSV.
 %[text] - Run the report on the instrument-2 test tablets (`d.role("test").where("Instrument", 2)`): which checks flag the instrument change first?

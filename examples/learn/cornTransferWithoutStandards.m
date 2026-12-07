@@ -90,6 +90,12 @@ performance = movevars(performance, "Uses", "After", "Method")
 %[text] - The corrected methods are within a few hundredths of each other, and with 20 test samples (RMSEP uncertainty roughly 15 %) that is a tie. None reaches the m5 error. Look at the bias column: the correction estimated on samples 41–60 does not fully fit samples 61–80, an effect that standards from samples 41–60 cannot see either.
 %[text] - So here the standards are not a ceiling the other methods fail to reach. On an instrument pair whose difference is a shift or broadening of bands rather than an offset, a local map like PDS has much more to offer than a bias correction.
 %%
+%[text] ## Recap
+%[text] - Without transfer standards, a few new-instrument samples with reference values support a bias correction or DOP, and new-instrument spectra alone support di-PLS; GLSW and PDS need samples measured on both instruments.
+%[text] - A plain bias correction is the baseline every transfer method has to beat; it is enough when the instrument difference is mostly an offset, while a local map such as PDS helps more when bands shift or broaden.
+%[text] - DOP builds virtual standards from calibration spectra of similar response, so its kernel width must be small relative to the response range, or the projection removes analyte signal too.
+%[text] - Fitting di-PLS with and without its penalty shows which part does the work; centring new-instrument spectra on their own mean is itself a bias correction that needs no references.
+%%
 %[text] ## Try this
 %[text] - Widen the DOP kernel (`KernelScale=1`) and watch the slope: the projection starts to remove moisture information.
 %[text] - Give the methods fewer new-instrument samples: use `mp5.rows(41:45)` for `mp5New` (and `m5.rows(41:45)` for `m5Partners`). Which estimates hold up with five samples?

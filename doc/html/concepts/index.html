@@ -16,9 +16,12 @@ but not PATworks, or when a result looks better than it should.</p>
 <table>
 <thead><tr><th>Concept</th><th>The idea in one line</th></tr></thead>
 <tbody>
+<tr><td><a href="../concepts/SPECTRA.html">Spectra carry their axis</a></td><td>Positions are axis values, derivatives are per variable step, and metadata stays with its rows</td></tr>
 <tr><td><a href="../concepts/PIPELINES.html">Steps, fitted steps and pipelines</a></td><td><code>fit</code> returns a new fitted object and leaves the template alone, so every fold can fit its own copy</td></tr>
 <tr><td><a href="../concepts/LEAKAGE.html">Leakage</a></td><td>Rows that helped build a model, or choose its variables, cannot validate it</td></tr>
 <tr><td><a href="../concepts/OPTIMISM.html">The best of many is optimistic</a></td><td>The lowest RMSECV of a search is a selection score; nested CV or a test set gives the honest number</td></tr>
+<tr><td><a href="../concepts/LATENT_VARIABLES.html">Reading a latent-variable model</a></td><td>Scores, loadings, weights and the regression vector each answer a different question</td></tr>
+<tr><td><a href="../concepts/ORTHOGONAL.html">Orthogonal filters reorganise, they do not add</a></td><td>OPLS with K filter components and PLS with K + 1 LVs predict identically; measured nuisance is different</td></tr>
 </tbody>
 </table>
 <p>Each page has the same parts: the idea, an example (<strong>See it</strong>), what goes

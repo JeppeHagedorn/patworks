@@ -56,6 +56,12 @@ learnResult = struct('Name', "beerIntervalSelection", 'Status', "passed", ...
         'OuterRMSE', outerRMSE, 'HoldoutRMSE', holdoutRMSE), ...
     'Figures', [corrPlot.Figure, regionPlot.Figure, testPlot.Figure]);
 %%
+%[text] ## Recap
+%[text] - Choosing a spectral interval is model selection, like choosing the number of latent variables, so the winning window's cross-validated error is biased low.
+%[text] - Nested cross-validation repeats the whole search (window and number of latent variables, with fresh inner folds) inside each outer fold and estimates the error of the procedure, not of the winner.
+%[text] - Outer folds may choose different windows; that variation shows how firm the choice is and is not a reason to prefer the fold with the best error.
+%[text] - PLS combines many channels, so the best interval need not contain the strongest single-wavelength correlation.
+%%
 %[text] ## Try this
 %[text] - Halve the window width. Does the selection RMSECV improve, and does the nested estimate follow it? What does a larger candidate grid do to the gap between the two?
 %[text] - Exclude the opaque region with `ExcludedFeatures=find(cal.Axis >= 1330)` in `searchIntervals` and repeat sections 3 and 4.

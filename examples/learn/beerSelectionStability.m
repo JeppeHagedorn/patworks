@@ -57,6 +57,12 @@ learnResult = struct('Name', "beerSelectionStability", 'Status', "passed", ...
         'SelectedVariables', numel(search.SelectedIndices), 'HoldoutRMSE', holdoutRMSE), ...
     'Figures', [frequencyPlot.Figure, regionPlot.Figure, testPlot.Figure]);
 %%
+%[text] ## Recap
+%[text] - Neighbouring channels are strongly correlated, so several windows can predict almost equally well, and which one wins can depend on which samples are in the calibration set.
+%[text] - `selectionStability` reruns the complete search (folds, centring, window and number of latent variables) on subsamples; the selection frequencies describe the procedure and are not a significance test.
+%[text] - Jaccard agreement measures the overlap of the selections, not of their predictive information: two different windows that carry the same chemistry score 0.
+%[text] - Stability and accuracy are separate questions; the stability study does not change the model, which is the same search run once on all calibration samples and tested once.
+%%
 %[text] ## Try this
 %[text] - Increase to 30 subsamples and repeat with another `Seed`. Which frequencies change by more than 1/6?
 %[text] - Use overlapping windows (`Step=windowWidth/2` in `searchIntervals`). Why can the Jaccard agreement rise even when the predictive information has barely changed?

@@ -94,6 +94,12 @@ rankCorrelation = array2table(corrcoef(ranks), 'VariableNames', views, 'RowNames
 %[text] - **ALE of one channel** is $b_j$ times that channel's spread: a single-channel, interventional view that ignores the band around it.
 %[text] None of them is causal, and agreement between them is not proof of chemistry; it only says the model and the data point the same way. To learn whether a region *matters for prediction*, remove it and validate (see `beerIntervalSelection`).
 %%
+%[text] ## Recap
+%[text] - Regression vectors, VIP, Shapley values and ALE all describe one fitted model, not the chemistry, and none of them is causal.
+%[text] - With strongly correlated neighbouring channels a single large coefficient is not a single important wavelength; VIP has no sign, and its squares average to 1 over all channels.
+%[text] - Shapley values add up exactly to the prediction; for a linear model a window's value is its coefficients times the sample's deviation from the background mean, so windows that vary a lot can rank high with modest coefficients.
+%[text] - Agreement between explanation methods only says that the model and the data point the same way; to learn whether a region matters for prediction, remove it and validate.
+%%
 %[text] ## Try this
 %[text] - Use the test beers as their own background (`permutationShapley(model, test.X, test.X, ...)`). Which windows change rank, and why does every window's Shapley value now average to zero over the beers?
 %[text] - Fit `patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4, Scale=false)})` instead. SNV removes scatter offsets; does the Shapley ranking move away from the windows dominated by them? (SNV makes the model nonlinear in raw absorbance, so the closed form no longer holds and the number of permutations starts to matter.)

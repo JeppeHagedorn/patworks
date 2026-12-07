@@ -57,6 +57,34 @@ classdef ConceptPagesTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(v.honest.Score - v.leaky.Score, 0.1 * sd);
         end
 
+        function positionsAreAxisValuesAndDerivativesPerStep(testCase)
+            v = runPage(testCase, "SPECTRA.md");
+            % "keeps 400 to 500 nm (51 variables) ... and the first 499 columns"
+            testCase.verifyEqual(v.withAxis.NumVariables, 51);
+            testCase.verifyEqual(v.withAxis.Axis([1 end]), [400 500], AbsTol=1e-9);
+            testCase.verifyEqual(size(v.asMatrix, 2), 499);
+            testCase.verifyEqual(v.cal.Axis(499), 1396, AbsTol=1e-9);
+            % "its Savitzky-Golay derivative is 6"
+            testCase.verifyEqual(v.slope.X(100), 6, AbsTol=1e-9);
+        end
+
+        function aLatentVariableModelIsOneChain(testCase)
+            v = runPage(testCase, "LATENT_VARIABLES.md");
+            ySD = std(v.cal.Y);
+            % "the off-diagonal terms are at rounding level"
+            testCase.verifyLessThan(v.offDiagonal, 1e-8);
+            % "throughScores equals predict(model, cal), and b equals model.Coef.'"
+            testCase.verifyEqual(v.throughScores, predict(v.model, v.cal), AbsTol=1e-8 * ySD);
+            testCase.verifyEqual(v.b, v.model.Coef.', AbsTol=1e-10 * max(abs(v.model.Coef), [], "all"));
+        end
+
+        function orthogonalFilteringGivesThePLSPredictions(testCase)
+            v = runPage(testCase, "ORTHOGONAL.md");
+            % "The test predictions agree to rounding error"
+            testCase.verifyLessThan(v.difference, 1e-6 * std(v.test.Y));
+            testCase.verifyGreaterThan(v.oplsModel.Steps{1}.RemovedVarianceRatio, 0);
+        end
+
         function theLowestScoreOfAScreenIsOptimistic(testCase)
             v = runPage(testCase, "OPTIMISM.md");
             testCase.verifyEqual(v.screen.NumPipelines, 14);

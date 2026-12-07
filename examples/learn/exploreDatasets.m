@@ -87,6 +87,12 @@ learnResult = struct('Name', "exploreDatasets", 'Status', "passed", ...
         'BeerCalibration', cal.NumSamples, 'TabletsTest', tabletsTest.NumSamples, ...
         'GlucoseRuns', numel(unique(glucose.Samples.Batch)), 'CoffeeSpectra', coffee.NumSamples));
 %%
+%[text] ## Recap
+%[text] - `patworks.datasets.load(name)` returns a `SpectralData` holding the spectra (samples in rows), their axis, the reference values, provenance and a `Samples` table with one row per spectrum.
+%[text] - `role`, `where`, `rows` and `window` return new objects in which spectra, references, sample information and axis stay aligned, so no separate index vector has to be kept in sync.
+%[text] - The `Samples` table records the structure that validation must respect: instruments, replicate sample codes and fermentation runs that belong together when splitting, and classes.
+%[text] - Data that `load` does not cover become a `SpectralData` in one call, and plots then read labels and units from the object.
+%%
 %[text] ## Try this
 %[text] - Plot the corn spectra of one instrument coloured by oil: `patworks.plot.spectra(corn.where("Instrument", "m5"), ColorBy="oil")`.
 %[text] - Use `window` to compare the visible (400–1098 nm) and NIR (1100–2496 nm) parts of the straw spectra.

@@ -84,6 +84,12 @@ if exist("candexch", "file") == 2 && license("test", "Statistics_Toolbox")
         size(unique(doptimal.PhysicalRuns{:, :}, "rows"), 1));
 end
 %%
+%[text] ## Recap
+%[text] - Declare each factor with physical bounds and work in coded units on $[-1, 1]$, so that effects of factors with different units can be compared directly.
+%[text] - A quadratic model in two factors has six terms; replicated settings give a pure-error estimate, and a randomized run order keeps slow drifts from lining up with a factor.
+%[text] - Lack of fit is tested against pure error; a large p-value gives no reason to doubt the model but does not prove it, especially with few lack-of-fit degrees of freedom.
+%[text] - The fitted surface is most precise near the centre of the design, and proposed optimum settings remain predictions until verification runs confirm them.
+%%
 %[text] ## Try this
 %[text] - Simulate the three proposed runs (use the truth formula of section 4 with new noise) and check whether they fall inside the prediction interval (`Interval="prediction"`).
 %[text] - Add a linear drift with run order to `response` (for example `0.05*runSheet.RunOrder`, mapped back with `StandardOrder`) and see whether the lack-of-fit test notices. Why does randomization protect the coefficients but not the error estimate?

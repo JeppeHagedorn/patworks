@@ -52,6 +52,12 @@ learnResult = struct('Name', "beerPLSCalibration", 'Status', "passed", ...
         'TestR2', patworks.metrics.r2(test.Y, testPrediction)), ...
     'Figures', [splitPlot.Figure, curvePlot.Figure, testPlot.Figure, coefPlot.Figure]);
 %%
+%[text] ## Recap
+%[text] - RMSEC always falls as latent variables are added; RMSECV falls while a new latent variable carries real information and flattens or rises once it fits noise.
+%[text] - RMSEC describes the model's own data, RMSECV is the honest estimate during development, and RMSEP on untouched test samples is used once, for the final model.
+%[text] - Passing the preprocessing as a factory gives every fold a fresh, unfitted pipeline, so each fold learns its own centring from its own training rows.
+%[text] - The minimum RMSECV is slightly optimistic because it is the best of several candidates, and a high R² can coexist with an error too large for the intended use.
+%%
 %[text] ## Try this
 %[text] - Rerun the search with `ScoreTolerance=0.05`, which picks the smallest model whose RMSECV is within 0.05 (in the response units) of the best. How many LVs does it choose, and what does that cost in RMSECV?
 %[text] - Change the seed of `makeSplits` to 7202 and 7203. Does the chosen number of LVs stay the same? What does that tell you about the precision of RMSECV with 40 samples?

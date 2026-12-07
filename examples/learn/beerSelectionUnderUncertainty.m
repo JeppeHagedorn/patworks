@@ -97,6 +97,12 @@ learnResult = struct('Name', "beerSelectionUnderUncertainty", 'Status', "passed"
         'NestedRMSEVIP', nestedVIP.Score, 'NestedRMSEAll', nestedAll.Score, ...
         'RMSEPVIP', rmsepVIP, 'RMSEPAll', rmsepAll));
 %%
+%[text] ## Recap
+%[text] - A variable selection needs separate evidence for four questions: is it stable across calibration subsets, does the importance score clear resampling noise, does the model beat chance, and does selection help once validated as a procedure?
+%[text] - A VIP value above 1 is a point estimate; only channels whose simultaneous bootstrap band lies entirely above 1 exceed the threshold beyond resampling noise.
+%[text] - A permutation test must rerun the whole procedure, selection included, on shuffled responses; passing it shows that the selected channels carry information, not that they are the right channels.
+%[text] - Reading a selection as chemistry and using a model are separate claims: a model can predict well from an unstable selection when many correlated channels carry the same information.
+%%
 %[text] ## Try this
 %[text] - Raise the VIP threshold to 1.5 in `vip`. Does the selection become more stable, and does the nested RMSE suffer?
 %[text] - Build a model from the stable channels only (`stability.StableIndices`). Where would that rule have to run for its error to be validated honestly?

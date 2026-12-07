@@ -112,6 +112,12 @@ learnResult = struct('Name', "coffeeSVMTuning", 'Status', "passed", ...
         'PLSDANested', nestedPLSDA.Score, 'PLSDATest', plsdaTest, ...
         'PermutationPValue', nullTest.PValue));
 %%
+%[text] ## Recap
+%[text] - An RBF SVM has two settings to tune, the kernel scale and the box constraint $C$; read the tuning landscape for a plateau or an isolated peak, and for a best region that touches the edge of the grid.
+%[text] - The best cross-validated score of a grid search is optimistic; nested cross-validation reruns the whole search inside each outer fold and so charges the model for its own tuning.
+%[text] - Compare classifiers on nested estimates computed with the same outer folds, inner design and seed; a more flexible model is worth its extra tuning only if it wins clearly there.
+%[text] - A permutation test with the tuned settings held fixed tests the chosen model, not the tuning; a significant result is a necessary condition, not proof that the tuning is sound.
+%%
 %[text] ## Try this
 %[text] - Widen the grid to `KernelScale=[10 30 100 300 1000 3000]`. Does the best cross-validated score rise, and does the nested estimate follow it?
 %[text] - Replace the RBF kernel with `Kernel="linear"` and tune `BoxConstraint` only. `patworks.plot.tuning` then draws a line instead of a heatmap.

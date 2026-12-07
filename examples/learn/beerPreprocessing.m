@@ -66,6 +66,12 @@ learnResult = struct('Name', "beerPreprocessing", 'Status', "passed", ...
         'RMSECV', search.BestScore, 'TestRMSE', testRMSE), ...
     'Figures', [rawPlot.Figure, snvPlot.Figure, curvePlot.Figure, testPlot.Figure]);
 %%
+%[text] ## Recap
+%[text] - A correction can make spectra look tidy and still remove useful information; SNV, for example, also removes any part of the analyte signal that acts as an overall scale.
+%[text] - SNV works on each spectrum alone, whereas EMSC learns a reference spectrum; anything that learns from data is fitted on training samples only and applied unchanged to new samples.
+%[text] - Declare the candidate recipes before seeing any result, compare them on the same folds, and choose by RMSECV, never by RMSEC.
+%[text] - There is no universally best correction, and the test set is predicted once: changing the recipe after seeing the test result makes the test set part of the tuning.
+%%
 %[text] ## Try this
 %[text] - Restrict the data to the informative region with `cal.window(400, 1328)` and rerun sections 3 and 5. Does SNV look different, and does the ranking change?
 %[text] - Add a fourth recipe with `patworks.preprocessing.WhittakerFilter(Lambda=1e3)` instead of Savitzky-Golay. Declare it before you look at the new ranking.

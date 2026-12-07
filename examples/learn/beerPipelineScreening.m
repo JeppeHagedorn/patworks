@@ -126,6 +126,12 @@ learnResult = struct('Name', "beerPipelineScreening", 'Status', "passed", ...
         'RMSECParityDelta', rmsecDelta, 'RMSECVParityDelta', rmsecvDelta, ...
         'HighConsensusChannels', nnz(consensus), 'TestRMSE', testRMSE));
 %%
+%[text] ## Recap
+%[text] - Steps that learn from data (VSN and EMSC references, scaling, VIP or selectivity-ratio selection) are refitted inside each training fold, so no screened pipeline sees its own validation samples.
+%[text] - The order of steps matters: a Savitzky-Golay filter applied after cutting an interval uses one-sided fits at its edges, and SNV or VSN applied before cutting normalise with channels that are later discarded.
+%[text] - The lowest RMSECV of a large screen is optimistic; the sweet spot also requires an RMSECV/RMSEC ratio near 1 and, by default, prefers the model with the fewest latent variables among those close to the best.
+%[text] - `screenPLS` stores choices rather than fitted pipelines; `reconstructScreenedPipeline` rebuilds the chosen model exactly, and the test set is predicted once without feeding back into the screen.
+%%
 %[text] ## Try this
 %[text] - Rerun section 3 with `Mode="random", NumPipelines=120, Seed=7702` and compare the cloud with the full grid.
 %[text] - Replace `RMSECVTolerance=0.32` with `RMSECVTolerance="1se"`: the limit becomes one standard error of the fold RMSEs of the best model. Compare `screening.Thresholds` and the chosen model.
