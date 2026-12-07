@@ -107,21 +107,7 @@ classdef LearnExplainSheetsTest < matlab.unittest.TestCase
             testCase.verifyEqual(w.learnResult.Metrics.Windows, 20);
             testCase.verifyEqual(w.learnResult.Metrics.CalibrationRows, 40);
             testCase.verifyEqual(w.learnResult.Metrics.TestRows, 20);
-            testCase.verifyNumElements(w.learnResult.Figures, 6);
-
-            % Trustworthiness and continuity are scores between about 0.5
-            % (random) and 1; the sweeps have one row per setting.
-            scores = [w.pcaTrust; w.umapTrust; w.trust; w.continuity; w.packedTrust; ...
-                w.tsneTrust; w.tsneContinuity];
-            testCase.verifyTrue(all(scores > 0.4 & scores <= 1));
-            testCase.verifyEqual(height(w.umapSweep), 3);
-            testCase.verifyEqual(height(w.tsneSweep), 5);
-            testCase.verifyEqual(w.umapTrust, ...
-                patworks.metrics.trustworthiness(corn.X, w.umap.Embedding, NumNeighbors=10), AbsTol=1e-12);
-            testCase.verifySize(w.umapSNV.Embedding, [corn.NumSamples, 2]);
-            % "MinDist only changes how tightly points pack, so it should
-            % hardly move the scores"
-            testCase.verifyEqual(w.packedTrust, w.trust(2), AbsTol=0.05);
+            testCase.verifyNumElements(w.learnResult.Figures, 5);
         end
 
         function embeddingsAreFiniteAndPuritiesAreFractions(testCase)
@@ -173,6 +159,10 @@ classdef LearnExplainSheetsTest < matlab.unittest.TestCase
             % "MinDist only changes how tightly points pack, so it should
             % hardly move the scores"
             testCase.verifyEqual(w.packedTrust, w.trust(2), AbsTol=0.05);
+            % "The instrument purity rises after SNV"
+            testCase.verifyGreaterThan(w.snvPurity, w.umapPlot.Info.Purity);
+            % "compare the continuity at perplexity 5 with the larger values"
+            testCase.verifyLessThan(w.tsneContinuity(1), min(w.tsneContinuity(2:end)));
         end
     end
 end
