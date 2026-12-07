@@ -518,6 +518,14 @@ newCoords = transform(umap, Xtest);              % training coordinates stay fix
 <p>UMAP maps new samples onto the fixed training layout, so it can be a pipeline
 step if it is fitted inside each fold. t-SNE is transductive: it cannot map
 new samples, so never put it in front of a predictive model.</p>
+<p>Score a map without labels with <code>metrics.trustworthiness</code>: it compares each
+sample's neighbours in the map with its neighbours in the data (1 for a map
+that keeps them all, about 0.5 for a random map), and its <code>Continuity</code>
+output shows groups torn into islands. Use it to choose <code>NumNeighbors</code> or
+<code>Perplexity</code> and the preprocessing in front of the map:</p>
+<pre><code class="language-matlab">[t, details] = patworks.metrics.trustworthiness(Xtrain, umap, NumNeighbors=[5 10 20]);</code></pre>
+<p>When to use a map, which settings to try and what not to read from it:
+<a href="concepts/EMBEDDINGS.html">Maps keep neighbours, not distances</a>.</p>
 <h2 id="linear-or-nonlinear-choosing-a-model-family">Linear or nonlinear? Choosing a model family</h2>
 <p>Start with PLS (PLS-DA for classes): spectra are many correlated variables
 and few samples, the relation to a concentration is close to linear, and

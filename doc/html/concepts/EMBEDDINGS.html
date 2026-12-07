@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Maps keep neighbours, not distances | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="maps-keep-neighbours-not-distances">Maps keep neighbours, not distances</h1>
+<p><strong>The idea.</strong> UMAP and t-SNE draw a two-dimensional map in which every
+sample sits next to its nearest neighbours in the spectra. They do not try
+to keep anything else: how far apart two groups are, how large a group is,
+or how dense it looks. PCA scores are the opposite trade: distances are
+honest (a linear projection), but samples that differ in many small ways
+pile up on top of each other. So use PCA to ask <em>how different</em>, and a
+neighbour map to ask <em>who belongs with whom</em>. Score a map with
+trustworthiness, which needs no labels, rather than by how clean it looks.</p>
+<h2 id="see-it">See it</h2>
+<p>Two groups of 100 samples in five variables: one tight, one ten times as
+spread out, and far apart.</p>
+<pre><code class="language-matlab">stream = RandStream(&quot;mt19937ar&quot;, &quot;Seed&quot;, 4);
+tight = randn(stream, 100, 5);
+loose = 10 * randn(stream, 100, 5) + 60;
+X = [tight; loose];
+group = [repmat(&quot;tight&quot;, 100, 1); repmat(&quot;loose&quot;, 100, 1)];
+
+pcaModel = fit(patworks.decomposition.PCA(NumComponents=2), X);
+tsne = fit(patworks.decomposition.TSNE(Perplexity=30, Seed=1, NJobs=1), X);
+
+spread = @(Z, g) mean(std(Z(group == g, :), 0, 1));
+dataRatio = spread(X, &quot;loose&quot;) / spread(X, &quot;tight&quot;);
+pcaRatio = spread(pcaModel.XScores, &quot;loose&quot;) / spread(pcaModel.XScores, &quot;tight&quot;);
+mapRatio = spread(tsne.Embedding, &quot;loose&quot;) / spread(tsne.Embedding, &quot;tight&quot;);
+fprintf(&quot;Spread of loose / tight: data %.1f, PCA %.1f, t-SNE %.1f\n&quot;, dataRatio, pcaRatio, mapRatio);
+
+[t, details] = patworks.metrics.trustworthiness(X, tsne, NumNeighbors=10);
+fprintf(&quot;t-SNE trustworthiness %.2f, continuity %.2f (a random map: about 0.5)\n&quot;, ...
+    t, details.Continuity);</code></pre>
+<p>The PCA scores keep the tenfold difference in spread. The t-SNE map draws
+the two groups at about the same size, because it gives every sample about
+the same number of close neighbours whatever the density. Yet the map is
+trustworthy, well above the 0.5 of a random map: a sample's neighbours in
+the map really are its neighbours in the data. The map is right about
+membership and wrong about size, by design.</p>
+<h2 id="when-to-use-one">When to use one</h2>
+<ol>
+<li><strong>Start with PCA.</strong> Scores, loadings, T² and Q tell you how large the main
+sources of variation are and which wavelengths carry them. If the scores
+plot already shows the groups, stop there.</li>
+<li><strong>Reach for UMAP or t-SNE when the PCA scores are crowded:</strong> many samples
+overlap in the first components, you suspect groups or a curved
+trajectory that no single pair of components shows, or the differences
+that matter are spread over many small components.</li>
+<li><strong>Read only membership from the map.</strong> Which samples gather together,
+which sit on their own, whether a colour (a reference value, a batch, an
+instrument) changes smoothly across a region. Go back to PCA or the
+spectra for how different groups are.</li>
+<li><strong>Not for prediction.</strong> t-SNE cannot place a new sample at all. UMAP can,
+and can be a <code>Pipeline</code> step fitted inside each fold, but a neighbour map
+in front of a model rarely beats PLS scores and has no loadings to
+explain it.</li>
+<li><strong>Not with very few samples.</strong> With a few dozen samples there are too few
+neighbours for the map to show anything a PCA scores plot does not.</li>
+</ol>
+<h2 id="choosing-the-settings">Choosing the settings</h2>
+<table>
+<thead><tr><th>Setting</th><th>What it controls</th><th>Where to start</th><th>How to choose</th></tr></thead>
+<tbody>
+<tr><td>Preprocessing</td><td>What "similar" means: both maps use Euclidean distance on the centred spectra</td><td>The preprocessing of your PLS model (derivative, SNV)</td><td>Raw NIR neighbours are decided by baseline and scatter. Fit the map on preprocessed spectra (a <code>Pipeline</code>) and colour it by what you want to see</td></tr>
+<tr><td>Compression</td><td>Noise in the distances</td><td>Optional: PCA to 10–50 components first</td><td>Removes noisy directions and speeds up large sets; keep enough components to hold the structure you care about</td></tr>
+<tr><td>UMAP <code>NumNeighbors</code></td><td>Local detail (small) or global shape (large)</td><td>15</td><td>Try 5, 15 and 50. Fewer than the size of the smallest group you hope to see</td></tr>
+<tr><td>UMAP <code>MinDist</code></td><td>How tightly points pack in the drawing</td><td>0.1</td><td>Cosmetic: it changes the look, not who is next to whom. Raise it if points pile up</td></tr>
+<tr><td>t-SNE <code>Perplexity</code></td><td>Roughly the number of neighbours each point keeps</td><td>30</td><td>Try 5 to 50 (always below the number of samples). Small values break groups into islands</td></tr>
+<tr><td>t-SNE <code>LearningRate</code></td><td>Step size</td><td>200</td><td>Enough for hundreds of samples; for many thousands raise it (published advice is about n/12)</td></tr>
+<tr><td><code>Seed</code></td><td>The random start</td><td>Any fixed value</td><td>Refit with two or three seeds: structure that survives is real, the rest is layout</td></tr>
+<tr><td><code>Initialization</code></td><td>Where the layout starts</td><td><code>&quot;pca&quot;</code> (t-SNE), <code>&quot;spectral&quot;</code> (UMAP)</td><td>Keep the default: a structured start keeps more of the global arrangement than a random one</td></tr>
+</tbody>
+</table>
+<h2 id="how-to-check-a-map">How to check a map</h2>
+<ul>
+<li><strong>Trustworthiness and continuity</strong> (<code>patworks.metrics.trustworthiness</code>)
+for each setting you try. Trustworthiness falls when the map puts
+unrelated samples together; continuity falls when it tears true
+neighbours apart, which is how spurious islands show up. Prefer the
+setting where both are high, and compare at the neighbourhood size you
+care about (<code>NumNeighbors=[5 10 20]</code> gives one score each).</li>
+<li><strong>Stability.</strong> A cluster that appears at every setting and seed is more
+believable than one that appears at a single setting.</li>
+<li><strong>Purity, when you have labels.</strong> <code>patworks.plot.embedding</code> with
+<code>ColorBy</code> reports the share of each sample's neighbours in the map that
+share its label, and what chance would give.</li>
+<li><strong>Back to the spectra.</strong> Average the spectra of a cluster and compare them:
+a cluster that has no visible spectral difference is a layout artefact
+until shown otherwise.</li>
+</ul>
+<h2 id="what-goes-wrong-otherwise">What goes wrong otherwise</h2>
+<ul>
+<li><strong>Reading distances.</strong> Two clusters far apart in a t-SNE map need not be
+more different than two that touch; the gap depends on the perplexity and
+the seed.</li>
+<li><strong>Reading sizes and densities.</strong> A large, diffuse cluster may be a tight
+group in the data, as in the example above.</li>
+<li><strong>Tuning until it looks good.</strong> The cleanest-looking map is the one with
+the most islands, which is the classic t-SNE artefact at small
+perplexity. Choose the setting by trustworthiness and stability, not by
+eye.</li>
+<li><strong>Fitting on all samples, then validating with the map.</strong> Like any step
+that learns from data, a UMAP that feeds a model must be fitted inside
+each training fold (<a href="../concepts/LEAKAGE.html">Leakage</a>).</li>
+</ul>
+<details>
+<summary>How trustworthiness is computed</summary>
+<p>For each sample i, rank all other samples by their distance to i in the
+data: r(i, j) is the position of j (1 = nearest). Let U(i) be the samples
+among the k nearest of i in the map that are <em>not</em> among its k nearest in
+the data. Then (Venna and Kaski 2001)</p>
+<p>T(k) = 1 − 2 / (n k (2n − 3k − 1)) · Σᵢ Σ_{j ∈ U(i)} (r(i, j) − k)</p>
+<p>so a false neighbour costs how far down the true list it was. The
+normalisation puts a perfect map at 1 and a random one at about
+(n − k)/(2n − 3k − 1), close to 0.5. Continuity swaps the roles of the data
+and the map: true neighbours that the map moved away (Venna and Kaski 2006).</p>
+</details>
+<h2 id="in-patworks">In PATworks</h2>
+<ul>
+<li><code>patworks.decomposition.UMAP</code> (<code>transform</code> places new samples on the
+training map) and <code>patworks.decomposition.TSNE</code> (training samples only).</li>
+<li><code>patworks.metrics.trustworthiness</code> scores a map, from its coordinates or
+the fitted object.</li>
+<li><code>patworks.plot.embedding</code> draws a map, with purity when coloured by
+groups and <code>ShowReference=true</code> to show new samples on a UMAP map.</li>
+<li>The <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/exploringWithEmbeddings.m">exploring with embeddings</a>
+Learn lesson compares PCA, UMAP and t-SNE on corn and iris and sweeps the
+settings.</li>
+</ul>
+<h2 id="further-reading">Further reading</h2>
+<ul>
+<li><a href="../MODELS.html#explore-pca-umap-and-t-sne">Models</a> guide.</li>
+<li>McInnes L., Healy J., Melville J. (2018). UMAP: Uniform Manifold
+Approximation and Projection for Dimension Reduction. arXiv:1802.03426.</li>
+<li>van der Maaten L., Hinton G. (2008). Visualizing data using t-SNE.
+<em>Journal of Machine Learning Research</em> 9, 2579–2605.</li>
+<li>Wattenberg M., Viégas F., Johnson I. (2016). How to use t-SNE effectively.
+<em>Distill</em>. doi:10.23915/distill.00002.</li>
+<li>Kobak D., Berens P. (2019). The art of using t-SNE for single-cell
+transcriptomics. <em>Nature Communications</em> 10, 5416.</li>
+<li>Belkina A. C. et al. (2019). Automated optimized parameters for
+t-distributed stochastic neighbor embedding improve visualization and
+analysis of large datasets. <em>Nature Communications</em> 10, 5415.</li>
+<li>Venna J., Kaski S. (2001). Neighborhood preservation in nonlinear
+projection methods: an experimental study. <em>ICANN 2001</em>, Lecture Notes in
+Computer Science 2130, 485–491.</li>
+<li>Venna J., Kaski S. (2006). Local multidimensional scaling. <em>Neural
+Networks</em> 19, 889–899.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/concepts/EMBEDDINGS.md">docs/concepts/EMBEDDINGS.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

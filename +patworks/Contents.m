@@ -27,7 +27,7 @@
 %
 % Model Selection, Metrics & Method Validation
 %   patworks.modelSelection         - Make CV folds, cross-validate a model, choose preprocessing and LVs (plsPathSearch, screenPLS and screenPLSDA with screeningPlan, gridSearch, interval searches), validate a search (nestedValidate), bootstrap and permutation tests (plsCVWorkflow for a fast PLS permutation test), selection stability (plsSelectionWorkflow for a fast PLS selection), pick samples to assay
-%   patworks.metrics                - Prediction errors (rmse, sep, syx, slope, r2, ...), class scores, error tables (regressionStatistics), paired model comparison and randomisation test, detection performance and limits, spectral distances
+%   patworks.metrics                - Prediction errors (rmse, sep, syx, slope, r2, ...), class scores, error tables (regressionStatistics), paired model comparison and randomisation test, detection performance and limits, spectral distances, neighbourhood scores of maps (trustworthiness)
 %   patworks.report                 - One-call calibration and classification reports, and a Report builder (HTML, JSON, Markdown, PDF)
 %   patworks.validation             - Assess an analytical method's accuracy, precision and range (plot, app, report), simulate instrument errors in predictions, export model, validation and comparison reports
 %

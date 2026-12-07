@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | 1 Load data | [Data](DATA.md) | [Spectra and their axis](concepts/SPECTRA.md) |
 | 2 Preprocess | [Preprocessing](PREPROCESSING.md) | [Pipelines](concepts/PIPELINES.md), [Leakage](concepts/LEAKAGE.md), [Orthogonal filters](concepts/ORTHOGONAL.md) |
-| 3 Model | [Models](MODELS.md) | [Reading a latent-variable model](concepts/LATENT_VARIABLES.md) |
+| 3 Model | [Models](MODELS.md) | [Reading a latent-variable model](concepts/LATENT_VARIABLES.md), [Maps keep neighbours](concepts/EMBEDDINGS.md) |
 | 4 Validate and choose | [Validation](VALIDATION.md), [Model selection](MODEL_SELECTION.md) | [Leakage](concepts/LEAKAGE.md), [Optimism](concepts/OPTIMISM.md) |
 | 5 Diagnose and explain | [Diagnostics](DIAGNOSTICS.md), [Explainability](EXPLAINABILITY.md), [Uncertainty](UNCERTAINTY.md) | |
 | 6 Report and hand over | [Reports](REPORTS.md), [Validation reports](VALIDATION_REPORTS.md) | |

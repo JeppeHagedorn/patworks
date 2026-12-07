@@ -5,6 +5,18 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.metrics.trustworthiness` scores a low-dimensional map (UMAP,
+  t-SNE, PCA scores) without labels: whether each sample's neighbours in the
+  map are its neighbours in the data (Venna and Kaski 2001), with continuity
+  (torn neighbourhoods) as a second output. Accepts map coordinates or a
+  fitted `UMAP`/`TSNE`, which it scores in the space the map was fitted in.
+- Concept page [Maps keep neighbours, not distances](docs/concepts/EMBEDDINGS.md):
+  when to use UMAP or t-SNE, how to choose their settings, how to check a
+  map, and what not to read from it.
+- The `exploringWithEmbeddings` Learn lesson now says when a map is worth
+  making, shows preprocessing (SNV) before UMAP, sweeps UMAP's
+  `NumNeighbors` and `MinDist` and t-SNE's `Perplexity`, and scores every map
+  by trustworthiness and continuity as well as purity.
 - Plot gallery (`docs/methods/plot-gallery.md`): every `patworks.plot`
   function with the example from its help text, and its picture once
   `tools/renderPlotGallery.m` has rendered it (CI job for pushes tagged

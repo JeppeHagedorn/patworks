@@ -795,6 +795,13 @@
       {"name": "PrettyJSON", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
+  "patworks.metrics.trustworthiness": {
+    "inputs": [
+      {"name": "X", "kind": "required"},
+      {"name": "map", "kind": "required"},
+      {"name": "NumNeighbors", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]}
+    ]
+  },
   "patworks.metrics.sep": {
     "inputs": [
       {"name": "yTrue", "kind": "required", "type": ["numeric", "2d"]},

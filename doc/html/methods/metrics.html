@@ -9,7 +9,7 @@
 <header class="site"><a href="../index.html">PATworks documentation</a></header>
 <h1 id="metrics">Metrics</h1>
 <p><code>patworks.metrics</code>: Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances.</p>
-<p>Guides: <a href="../VALIDATION.html">Validating a calibration: cross-validation, nested CV and test sets</a>, <a href="../UNCERTAINTY.html">Quantifying uncertainty and method performance</a>, <a href="../PAIRED_MODEL_COMPARISON.html">Compare two models on the same observations</a>.</p>
+<p>Guides: <a href="../VALIDATION.html">Validating a calibration: cross-validation, nested CV and test sets</a>, <a href="../UNCERTAINTY.html">Quantifying uncertainty and method performance</a>, <a href="../PAIRED_MODEL_COMPARISON.html">Compare two models on the same observations</a>, <a href="../MODELS.html">Choosing a model</a>.</p>
 <p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.metrics.&lt;name&gt;</code> shows the same.</p>
 <table>
 <thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
@@ -32,6 +32,7 @@
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+metrics/slope.m"><code>slope</code></a></td><td>function</td><td>Slope of predicted against reference values</td><td><code>SampleWeights</code>, <code>VectorAsSamples</code></td></tr>
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+metrics/spectralDistance.m"><code>spectralDistance</code></a></td><td>function</td><td>Distances between every pair of spectra in two sets</td><td><code>Method</code>, <code>Calibration</code>, <code>Regularization</code></td></tr>
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+metrics/syx.m"><code>syx</code></a></td><td>function</td><td>Residual standard deviation about the predicted-vs-reference line</td><td><code>SampleWeights</code>, <code>VectorAsSamples</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+metrics/trustworthiness.m"><code>trustworthiness</code></a></td><td>function</td><td>How well a low-dimensional map keeps the true neighbours</td><td><code>NumNeighbors</code></td></tr>
 </tbody>
 </table>
 <hr>

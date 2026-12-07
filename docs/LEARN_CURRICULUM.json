@@ -218,11 +218,11 @@
     {
       "Number": 17,
       "Name": "exploringWithEmbeddings",
-      "Title": "Explore neighbourhoods with UMAP and t-SNE, and know their limits",
+      "Title": "When to use UMAP and t-SNE, how to set them, and what not to read from them",
       "Track": "Exploration",
       "Dataset": "corn, iris",
       "PLSDemos": [],
-      "Objective": "Contrast PCA scores with UMAP and t-SNE maps, score maps by neighbourhood purity, sweep perplexity, and show that cluster distances, sizes and seeds are not meaningful and that t-SNE is transductive.",
+      "Objective": "Start from PCA, preprocess before mapping, choose NumNeighbors and Perplexity by trustworthiness and continuity rather than by eye, score maps by neighbourhood purity, and show that cluster distances, sizes and seeds are not meaningful and that t-SNE is transductive.",
       "File": "examples/learn/exploringWithEmbeddings.m"
     },
     {

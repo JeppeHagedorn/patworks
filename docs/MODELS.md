@@ -620,6 +620,19 @@ UMAP maps new samples onto the fixed training layout, so it can be a pipeline
 step if it is fitted inside each fold. t-SNE is transductive: it cannot map
 new samples, so never put it in front of a predictive model.
 
+Score a map without labels with `metrics.trustworthiness`: it compares each
+sample's neighbours in the map with its neighbours in the data (1 for a map
+that keeps them all, about 0.5 for a random map), and its `Continuity`
+output shows groups torn into islands. Use it to choose `NumNeighbors` or
+`Perplexity` and the preprocessing in front of the map:
+
+```matlab
+[t, details] = patworks.metrics.trustworthiness(Xtrain, umap, NumNeighbors=[5 10 20]);
+```
+
+When to use a map, which settings to try and what not to read from it:
+[Maps keep neighbours, not distances](concepts/EMBEDDINGS.md).
+
 ## Linear or nonlinear? Choosing a model family
 
 Start with PLS (PLS-DA for classes): spectra are many correlated variables

@@ -9,6 +9,7 @@
             <tocitem target="concepts/OPTIMISM.html">The best of many is optimistic</tocitem>
             <tocitem target="concepts/LATENT_VARIABLES.html">Reading a latent-variable model</tocitem>
             <tocitem target="concepts/ORTHOGONAL.html">Orthogonal filters reorganise, they do not add</tocitem>
+            <tocitem target="concepts/EMBEDDINGS.html">Maps keep neighbours, not distances</tocitem>
         </tocitem>
         <tocitem target="GETTING_STARTED.html">Getting started</tocitem>
         <tocitem target="INSTALLATION.html">Installation</tocitem>

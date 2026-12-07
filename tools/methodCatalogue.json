@@ -197,7 +197,7 @@
     "metrics": {
       "title": "Metrics",
       "summary": "Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances.",
-      "guides": ["VALIDATION.md", "UNCERTAINTY.md", "PAIRED_MODEL_COMPARISON.md"]
+      "guides": ["VALIDATION.md", "UNCERTAINTY.md", "PAIRED_MODEL_COMPARISON.md", "MODELS.md"]
     },
     "validation": {
       "title": "Method validation",

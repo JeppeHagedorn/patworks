@@ -2,7 +2,7 @@
 
 `patworks.metrics`: Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances.
 
-Guides: [Validating a calibration: cross-validation, nested CV and test sets](../VALIDATION.md), [Quantifying uncertainty and method performance](../UNCERTAINTY.md), [Compare two models on the same observations](../PAIRED_MODEL_COMPARISON.md).
+Guides: [Validating a calibration: cross-validation, nested CV and test sets](../VALIDATION.md), [Quantifying uncertainty and method performance](../UNCERTAINTY.md), [Compare two models on the same observations](../PAIRED_MODEL_COMPARISON.md), [Choosing a model](../MODELS.md).
 
 Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, `help patworks.metrics.<name>` shows the same.
 
@@ -26,6 +26,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`slope`](../../+patworks/+metrics/slope.m) | function | Slope of predicted against reference values | `SampleWeights`, `VectorAsSamples` |
 | [`spectralDistance`](../../+patworks/+metrics/spectralDistance.m) | function | Distances between every pair of spectra in two sets | `Method`, `Calibration`, `Regularization` |
 | [`syx`](../../+patworks/+metrics/syx.m) | function | Residual standard deviation about the predicted-vs-reference line | `SampleWeights`, `VectorAsSamples` |
+| [`trustworthiness`](../../+patworks/+metrics/trustworthiness.m) | function | How well a low-dimensional map keeps the true neighbours | `NumNeighbors` |
 
 ---
 

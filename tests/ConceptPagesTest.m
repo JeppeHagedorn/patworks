@@ -85,6 +85,17 @@ classdef ConceptPagesTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(v.oplsModel.Steps{1}.RemovedVarianceRatio, 0);
         end
 
+        function aMapKeepsNeighboursButNotSizes(testCase)
+            v = runPage(testCase, "EMBEDDINGS.md");
+            % "The PCA scores keep the tenfold difference in spread"
+            testCase.verifyEqual(v.dataRatio, 10, RelTol=0.2);
+            testCase.verifyEqual(v.pcaRatio, v.dataRatio, RelTol=0.3);
+            % "The t-SNE map draws the two groups at about the same size"
+            testCase.verifyLessThan(v.mapRatio, 3);
+            % "Yet the map is trustworthy, well above the 0.5 of a random map"
+            testCase.verifyGreaterThan(v.t, 0.75);
+        end
+
         function theLowestScoreOfAScreenIsOptimistic(testCase)
             v = runPage(testCase, "OPTIMISM.md");
             testCase.verifyEqual(v.screen.NumPipelines, 14);

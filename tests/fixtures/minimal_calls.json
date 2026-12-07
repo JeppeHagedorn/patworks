@@ -201,6 +201,15 @@
       "dummy": false
     },
     {
+      "name": "patworks.metrics.trustworthiness",
+      "args": [
+        "ctx.X",
+        "ctx.scores"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.metrics.sep",
       "args": [
         "ctx.y",
