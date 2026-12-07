@@ -2,11 +2,11 @@
 
 Every `patworks.plot` function with the example from its help text, which runs on the bundled datasets. Paste an example into MATLAB to draw the figure; the [Plotting](../PLOTTING.md) guide says which plot answers which question.
 
-Pictures are shown for 0 of the 41 plots; the others appear here once `tools/renderPlotGallery.m` has rendered them.
-
 ## biplot
 
 Plot sample scores and variable loadings of two components together. [Source](../../+patworks/+plot/biplot.m).
+
+![biplot](../figures/gallery/biplot.png)
 
 ```matlab
 d = patworks.datasets.load("iris");
@@ -19,6 +19,8 @@ h.Info.ExplainedVariance
 
 Bland-Altman plot of agreement between prediction and reference. [Source](../../+patworks/+plot/blandAltman.m).
 
+![blandAltman](../figures/gallery/blandAltman.png)
+
 ```matlab
 d = patworks.datasets.load("beer");
 model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
@@ -28,6 +30,8 @@ patworks.plot.blandAltman(model, d.role("test"));
 ## bootstrap
 
 Plot bootstrap confidence bands along the spectral axis. [Source](../../+patworks/+plot/bootstrap.m).
+
+![bootstrap](../figures/gallery/bootstrap.png)
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -39,6 +43,8 @@ patworks.plot.bootstrap(result, cal, Quantity="coefficients");
 ## candidates
 
 Plot the CV curve of every preprocessing candidate. [Source](../../+patworks/+plot/candidates.m).
+
+![candidates](../figures/gallery/candidates.png)
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -55,6 +61,8 @@ patworks.plot.candidates(search, cal);
 
 Plot each sample's distance to two classes (Coomans plot). [Source](../../+patworks/+plot/classScores.m).
 
+![classScores](../figures/gallery/classScores.png)
+
 ```matlab
 d = patworks.datasets.load("iris");
 model = fit(patworks.classification.SIMCA(NumComponents=2), d);
@@ -64,6 +72,8 @@ patworks.plot.classScores(model, d, Classes=["versicolor" "virginica"]);
 ## coefficients
 
 Plot the regression vector along the spectral axis. [Source](../../+patworks/+plot/coefficients.m).
+
+![coefficients](../figures/gallery/coefficients.png)
 
 ```matlab
 d = patworks.datasets.load("tablets");
@@ -76,6 +86,8 @@ patworks.plot.coefficients(model, cal);
 ## comparison
 
 Plot a paired comparison of two models' prediction errors. [Source](../../+patworks/+plot/comparison.m).
+
+![comparison](../figures/gallery/comparison.png)
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -92,6 +104,8 @@ patworks.plot.comparison(r, Units="%");
 
 Plot the confusion matrix of a classifier. [Source](../../+patworks/+plot/confusion.m).
 
+![confusion](../figures/gallery/confusion.png)
+
 ```matlab
 d = patworks.datasets.load("iris");
 model = fit(patworks.classification.PLSDA(NumComponents=3), d);
@@ -101,6 +115,8 @@ patworks.plot.confusion(model, d);
 ## contributions
 
 Plot one sample's Q or T² contribution along the spectral axis. [Source](../../+patworks/+plot/contributions.m).
+
+![contributions](../figures/gallery/contributions.png)
 
 ```matlab
 d = patworks.datasets.load("tablets");
@@ -117,6 +133,8 @@ patworks.plot.contributions(model, test, Row=worst, ...
 
 Plot the correlation of each variable with a response. [Source](../../+patworks/+plot/correlation.m).
 
+![correlation](../figures/gallery/correlation.png)
+
 ```matlab
 d = patworks.datasets.load("tablets");
 patworks.plot.correlation(d.role("calibration"), Exclude=[1720 1898]);
@@ -125,6 +143,8 @@ patworks.plot.correlation(d.role("calibration"), Exclude=[1720 1898]);
 ## correlationLoadings
 
 Plot each variable's correlation with two component scores. [Source](../../+patworks/+plot/correlationLoadings.m).
+
+![correlationLoadings](../figures/gallery/correlationLoadings.png)
 
 ```matlab
 d = patworks.datasets.load("iris");
@@ -136,6 +156,8 @@ h.Data(:, ["Label" "ExplainedFraction"])
 ## cvCurve
 
 Plot RMSECV (and RMSEC) against the number of components. [Source](../../+patworks/+plot/cvCurve.m).
+
+![cvCurve](../figures/gallery/cvCurve.png)
 
 ```matlab
 d = patworks.datasets.load("tablets");
@@ -151,6 +173,8 @@ patworks.plot.cvCurve(search, cal);
 
 Compare cross-validation designs side by side. [Source](../../+patworks/+plot/cvSchemes.m).
 
+![cvSchemes](../figures/gallery/cvSchemes.png)
+
 ```matlab
 d = patworks.datasets.load("glucose");
 patworks.plot.cvSchemes(d, ["venetian" "contiguous" "random" "group"], ...
@@ -160,6 +184,8 @@ patworks.plot.cvSchemes(d, ["venetian" "contiguous" "random" "group"], ...
 ## designSpace
 
 Plot DoE design points, optionally over a response surface. [Source](../../+patworks/+plot/designSpace.m).
+
+![designSpace](../figures/gallery/designSpace.png)
 
 ```matlab
 schema = patworks.doe.FactorSchema(["Temperature","pH"], ...
@@ -174,6 +200,8 @@ patworks.plot.designSpace(plan, surface, ResponseName="Yield", ResponseUnits="%"
 
 Plot Hotelling T², Q residual or Cook's distance per sample. [Source](../../+patworks/+plot/distances.m).
 
+![distances](../figures/gallery/distances.png)
+
 ```matlab
 d = patworks.datasets.load("beer");
 cal = d.role("calibration");
@@ -186,6 +214,8 @@ patworks.plot.distances(model, cal, Statistic="cooks");
 
 Plot partial dependence and accumulated local effect curves. [Source](../../+patworks/+plot/effects.m).
 
+![effects](../figures/gallery/effects.png)
+
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
 model = fit(patworks.regression.PLS(NumComponents=4), cal);
@@ -197,6 +227,8 @@ patworks.plot.effects({pdp, ale}, cal.rows(1:20));
 ## embedding
 
 Plot a two-dimensional UMAP or t-SNE map of the samples. [Source](../../+patworks/+plot/embedding.m).
+
+![embedding](../figures/gallery/embedding.png)
 
 ```matlab
 d = patworks.datasets.load("tablets");
@@ -211,6 +243,8 @@ patworks.plot.embedding(model, d.role("test"), ShowReference=true);
 
 Plot VIP scores or selectivity ratios along the spectral axis. [Source](../../+patworks/+plot/importance.m).
 
+![importance](../figures/gallery/importance.png)
+
 ```matlab
 d = patworks.datasets.load("tablets");
 cal = d.role("calibration");
@@ -224,6 +258,8 @@ patworks.plot.importance(model, cal, Method="sr");
 
 Plot X scores against Y scores for one PLS component. [Source](../../+patworks/+plot/innerRelation.m).
 
+![innerRelation](../figures/gallery/innerRelation.png)
+
 ```matlab
 d = patworks.datasets.load("tablets");
 cal = d.role("calibration");
@@ -234,6 +270,8 @@ patworks.plot.innerRelation(model, cal, Component=2);
 ## intervals
 
 Plot prediction intervals against reference values. [Source](../../+patworks/+plot/intervals.m).
+
+![intervals](../figures/gallery/intervals.png)
 
 ```matlab
 d = patworks.datasets.load("beer");
@@ -248,6 +286,8 @@ patworks.plot.intervals(conformal, d.role("test"));
 
 Plot a two-dimensional landscape or image map. [Source](../../+patworks/+plot/landscape.m).
 
+![landscape](../figures/gallery/landscape.png)
+
 ```matlab
 s = patworks.datasets.loadStudy("dorrit");
 patworks.plot.landscape(s, Sample=1, Contours=8);
@@ -259,6 +299,8 @@ patworks.plot.landscape(residual, XAxis=s.Axes{3}, YAxis=s.Axes{2}, ...
 ## loadings
 
 Plot component loadings (or weights) along the spectral axis. [Source](../../+patworks/+plot/loadings.m).
+
+![loadings](../figures/gallery/loadings.png)
 
 ```matlab
 d = patworks.datasets.load("tablets");
@@ -272,6 +314,8 @@ patworks.plot.loadings(model, cal, Components=1:2);
 
 Plot loadings of many components as a variables-by-components map. [Source](../../+patworks/+plot/loadingsHeatmap.m).
 
+![loadingsHeatmap](../figures/gallery/loadingsHeatmap.png)
+
 ```matlab
 d = patworks.datasets.load("beer");
 cal = d.role("calibration");
@@ -283,6 +327,8 @@ patworks.plot.loadingsHeatmap(model, cal, Normalize="component");
 ## multiwayLoadings
 
 Plot the loadings of one mode of a PARAFAC or Tucker model. [Source](../../+patworks/+plot/multiwayLoadings.m).
+
+![multiwayLoadings](../figures/gallery/multiwayLoadings.png)
 
 ```matlab
 s = patworks.datasets.loadStudy("dorrit");
@@ -297,6 +343,8 @@ patworks.plot.multiwayLoadings(model, Mode=modes(1), ...
 
 Plot score distance (Hotelling T²) against orthogonal distance (Q). [Source](../../+patworks/+plot/outlierMap.m).
 
+![outlierMap](../figures/gallery/outlierMap.png)
+
 ```matlab
 d = patworks.datasets.load("tablets");
 model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
@@ -307,6 +355,8 @@ patworks.plot.outlierMap(model, d.role(["calibration","test"]), ColorBy="role");
 ## permutation
 
 Plot a response-permutation null distribution. [Source](../../+patworks/+plot/permutation.m).
+
+![permutation](../figures/gallery/permutation.png)
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -323,6 +373,8 @@ patworks.plot.permutation(result, StatisticLabel="RMSECV (% Plato)");
 
 Draw how a fitted model was built, step by step. [Source](../../+patworks/+plot/pipeline.m).
 
+![pipeline](../figures/gallery/pipeline.png)
+
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
 model = fit(patworks.Pipeline({patworks.preprocessing.SavGol(Window=15, ...
@@ -336,6 +388,8 @@ h.Data(:, ["Stage", "Name", "WidthIn", "WidthOut"])
 
 Plot predicted against reference values. [Source](../../+patworks/+plot/predicted.m).
 
+![predicted](../figures/gallery/predicted.png)
+
 ```matlab
 d = patworks.datasets.load("beer");
 model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
@@ -345,6 +399,8 @@ patworks.plot.predicted(model, d.role("calibration"), d.role("test"));
 ## preprocessing
 
 Plot the spectra before and after each preprocessing step. [Source](../../+patworks/+plot/preprocessing.m).
+
+![preprocessing](../figures/gallery/preprocessing.png)
 
 ```matlab
 d = patworks.datasets.load("tablets");
@@ -360,6 +416,8 @@ patworks.plot.preprocessing(pipe, cal, Steps=2);   % after SNV only
 
 Plot the selected wavelength regions over the mean spectrum. [Source](../../+patworks/+plot/regions.m).
 
+![regions](../figures/gallery/regions.png)
+
 ```matlab
 d = patworks.datasets.load("beer");
 cal = d.role("calibration");
@@ -373,6 +431,8 @@ patworks.plot.regions(result, cal);
 
 Plot prediction residuals against prediction, reference, order or time. [Source](../../+patworks/+plot/residuals.m).
 
+![residuals](../figures/gallery/residuals.png)
+
 ```matlab
 d = patworks.datasets.load("tablets");
 model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
@@ -385,6 +445,8 @@ patworks.plot.residuals(model, d.role("test"), Versus="reference", ...
 
 Plot sample scores on two latent components. [Source](../../+patworks/+plot/scores.m).
 
+![scores](../figures/gallery/scores.png)
+
 ```matlab
 d = patworks.datasets.load("tablets"); cal = d.role("calibration");
 model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
@@ -396,6 +458,8 @@ patworks.plot.scores(model, cal, ColorBy="API");
 
 Plot explained variance per component with its cumulative sum. [Source](../../+patworks/+plot/scree.m).
 
+![scree](../figures/gallery/scree.png)
+
 ```matlab
 d = patworks.datasets.load("tablets");
 model = fit(patworks.regression.PLS(NumComponents=8), d.role("calibration"));
@@ -405,6 +469,8 @@ patworks.plot.scree(model);
 ## screening
 
 Plot a screen's cloud: cross-validated error against the overfit ratio. [Source](../../+patworks/+plot/screening.m).
+
+![screening](../figures/gallery/screening.png)
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -417,6 +483,8 @@ patworks.plot.screening(result, ColorBy="components", Units=cal.ResponseUnits(1)
 ## searchPath
 
 Draw how a model-selection search arrived at its recipe. [Source](../../+patworks/+plot/searchPath.m).
+
+![searchPath](../figures/gallery/searchPath.png)
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -434,6 +502,8 @@ h.Data(h.Data.OnChosenPath, :)
 
 Plot Shapley attributions or permutation importance of a model. [Source](../../+patworks/+plot/shapley.m).
 
+![shapley](../figures/gallery/shapley.png)
+
 ```matlab
 d = patworks.datasets.load("beer");
 cal = d.role("calibration"); test = d.role("test");
@@ -450,6 +520,8 @@ patworks.plot.shapley(R, test.rows(1:4), View="sample", Sample=2);
 
 Plot spectra against their axis. [Source](../../+patworks/+plot/spectra.m).
 
+![spectra](../figures/gallery/spectra.png)
+
 ```matlab
 d = patworks.datasets.load("tablets");
 patworks.plot.spectra(d.role("calibration"), ColorBy="API", Exclude=[1720 1898]);
@@ -458,6 +530,8 @@ patworks.plot.spectra(d.role("calibration"), ColorBy="API", Exclude=[1720 1898])
 ## splits
 
 Plot which samples are in which cross-validation split. [Source](../../+patworks/+plot/splits.m).
+
+![splits](../figures/gallery/splits.png)
 
 ```matlab
 d = patworks.datasets.load("glucose");
@@ -470,6 +544,8 @@ patworks.plot.splits(s, d, GroupBy="Batch");
 ## stability
 
 Plot how often each variable is selected across resamples. [Source](../../+patworks/+plot/stability.m).
+
+![stability](../figures/gallery/stability.png)
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -484,6 +560,8 @@ patworks.plot.stability(result, cal);
 
 Plot how transfer standards differ between two instruments. [Source](../../+patworks/+plot/transfer.m).
 
+![transfer](../figures/gallery/transfer.png)
+
 ```matlab
 d = patworks.datasets.load("tablets");
 standards = d.role("transfer");
@@ -494,6 +572,8 @@ patworks.plot.transfer(standards.where("Instrument", 1), ...
 ## tuning
 
 Plot the cross-validated score over the tuned hyperparameters. [Source](../../+patworks/+plot/tuning.m).
+
+![tuning](../figures/gallery/tuning.png)
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");

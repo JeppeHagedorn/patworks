@@ -18,7 +18,7 @@ classdef LearnBeerSheetsTest < matlab.unittest.TestCase
     methods (Test)
         function liveScriptsTeachWithPublicData(testCase,liveSheet)
             contents = fileread(sheetFile(liveSheet));
-            sections = regexp(contents,'(?m)^%\[text\] ## ','match');
+            sections = regexp(contents, '(?m)^%\[text\] ## (?!Recap\s*$)', 'match');  % lesson sections; the Recap is outline
 
             testCase.verifyTrue(startsWith(contents,'%[text] # '));
             testCase.verifyGreaterThanOrEqual(numel(sections),5);
@@ -39,7 +39,7 @@ classdef LearnBeerSheetsTest < matlab.unittest.TestCase
             source = sheetFile(liveSheetName);
             testCase.assertTrue(isfile(source),'The Live Script is missing.');
             contents = fileread(source);
-            sections = regexp(contents,'(?m)^%\[text\] ## ','match');
+            sections = regexp(contents, '(?m)^%\[text\] ## (?!Recap\s*$)', 'match');  % lesson sections; the Recap is outline
 
             testCase.verifyGreaterThanOrEqual(numel(sections),5);
             testCase.verifyLessThanOrEqual(numel(sections),10);

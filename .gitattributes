@@ -5,5 +5,6 @@ doc/html/**/*.css text eol=lf linguist-generated=true
 doc/html/**/*.xml text eol=lf linguist-generated=true
 doc/html/**/*.svg text eol=lf linguist-generated=true
 doc/html/**/*.png binary
+docs/**/*.png binary
 # Figures copied into doc/html byte for byte.
 docs/**/*.svg text eol=lf

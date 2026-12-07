@@ -25,7 +25,7 @@ classdef LearnReportSheetsTest < matlab.unittest.TestCase
     methods (Test)
         function sheetIsAStructuredLiveScript(testCase)
             contents = fileread(sheetFile(testCase.Sheet));
-            sections = regexp(contents, '(?m)^%\[text\] ## ', 'match');
+            sections = regexp(contents, '(?m)^%\[text\] ## (?!Recap\s*$)', 'match');  % lesson sections; the Recap is outline
 
             testCase.verifyTrue(startsWith(contents, '%[text] # '));
             testCase.verifyGreaterThanOrEqual(numel(sections), 5);

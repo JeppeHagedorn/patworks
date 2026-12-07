@@ -22,7 +22,7 @@ classdef LearnExplainSheetsTest < matlab.unittest.TestCase
             source = sheetFile(sheet);
             testCase.assertTrue(isfile(source), 'The Live Script is missing.');
             contents = fileread(source);
-            sections = regexp(contents, '(?m)^%\[text\] ## ', 'match');
+            sections = regexp(contents, '(?m)^%\[text\] ## (?!Recap\s*$)', 'match');  % lesson sections; the Recap is outline
 
             testCase.verifyTrue(startsWith(contents, '%[text] # '));
             testCase.verifyGreaterThanOrEqual(numel(sections), 5);

@@ -25,7 +25,7 @@ classdef LearnMixtureSheetsTest < matlab.unittest.TestCase
     methods (Test)
         function sheetsAreStructuredLiveScripts(testCase, sheet)
             contents = fileread(sheetFile(sheet));
-            sections = regexp(contents, '(?m)^%\[text\] ## ', 'match');
+            sections = regexp(contents, '(?m)^%\[text\] ## (?!Recap\s*$)', 'match');  % lesson sections; the Recap is outline
 
             testCase.verifyTrue(startsWith(contents, '%[text] # '));
             testCase.verifyGreaterThanOrEqual(numel(sections), 5);

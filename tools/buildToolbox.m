@@ -167,6 +167,11 @@ function [files, status] = buildDocumentationSearch(stage)
         status = "no doc/html";
         return
     end
+    % builddocsearchdb indexes documentation that MATLAB has registered, i.e.
+    % whose info.xml is on the path: put the staged root there while it runs.
+    oldPath = path;
+    restorePath = onCleanup(@() path(oldPath));
+    addpath(stage);
     try
         evalc('builddocsearchdb(html)');
         listing = dir(fullfile(html,'helpsearch*','**','*'));
@@ -178,8 +183,8 @@ function [files, status] = buildDocumentationSearch(stage)
         status = "built (" + numel(files) + " files)";
     catch err
         warning('patworks:build:NoDocSearch', ...
-            'The documentation search index was not built (%s); the pages are packaged without it.', ...
-            err.message);
-        status = "not built: " + string(err.message);
+            'The documentation search index was not built (%s: %s); the pages are packaged without it.', ...
+            err.identifier, err.message);
+        status = "not built: " + string(err.identifier) + ": " + string(err.message);
     end
 end
