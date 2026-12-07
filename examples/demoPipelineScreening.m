@@ -7,16 +7,19 @@ function result = demoPipelineScreening(options)
     %   paths on the bundled beer study's 40 calibration spectra, keeping the
     %   20 external test spectra strictly outside screening.
     %
-    %   The Barry Wise / Diviner overfit-ratio plot (RMSECV/RMSEC vs. RMSECV)
-    %   and interactive ScreeningInspector highlight the non-dominated Pareto
-    %   frontier, sweet-spot models, and wavelength inclusion consensus, before
-    %   reconstructScreenedPipeline proves standalone <= 1e-13 parity and runs
-    %   a single-shot check on the untouched test set.
+    %   The stages are named (Derivative, Scatter, Scaling, Wavelengths), so
+    %   each becomes a column of RESULT.Screening.Models. The overfit-ratio
+    %   plot (RMSECV/RMSEC vs. RMSECV), the search path and the interactive
+    %   ScreeningInspector show the Pareto front, the sweet spot and the
+    %   wavelength consensus. The top-ranked model (BestModelID: the sweet-spot
+    %   model with the fewest LVs) is rebuilt with reconstructScreenedPipeline,
+    %   checked for <= 1e-13 parity and scored once on the untouched test set.
     %
     %   See also patworks.modelSelection.screenPLS,
+    %       patworks.modelSelection.screeningPlan,
     %       patworks.modelSelection.stepGrid,
     %       patworks.modelSelection.reconstructScreenedPipeline,
-    %       patworks.plot.screening,
+    %       patworks.plot.screening, patworks.plot.searchPath,
     %       patworks.inspector.ScreeningInspector
 
     arguments
@@ -27,7 +30,7 @@ function result = demoPipelineScreening(options)
 
     demoSupport.reviewStep(options.PauseBetweenSteps, 1, ...
         "Define composable preprocessing & variable-selection stage grids", ...
-        "Restrict to the linear < 2.5 AU detector region from calibration only, then declare +/- bypasses and sweeps across derivatives, scatter, scaling, and wavelength selection.");
+        "Restrict to the linear < 2.5 AU detector region from calibration only, then name four stages, each a list of options ([] = skip): derivative, scatter, scaling and wavelength selection.");
     % @demo 1
     % Calibration-only < 2.5 AU mask excludes the saturated O-H water band (> 1326 nm)
     beer = patworks.datasets.load("beer");
@@ -43,15 +46,17 @@ function result = demoPipelineScreening(options)
     iplsSteps = patworks.modelSelection.intervalSteps( ...
         cal.NumVariables, Width=40, Step=40, Metadata=meta);
 
-    stages = { ...
-        [{[]}, sgSteps], ...
-        {[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()}, ...
-        {[], patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()}, ...
-        [{[]}, iplsSteps, ...
-         {patworks.featureSelection.FoldPLSSelector(Method="vip", Threshold=1.0, ...
-             ModelFactory=@() patworks.regression.PLS(NumComponents=4)), ...
-          patworks.featureSelection.FoldPLSSelector(Method="sr", TopK=40, ...
-             ModelFactory=@() patworks.regression.PLS(NumComponents=4))}]};
+    % One field per stage, in the order the steps are applied. Fixed windows
+    % (iplsSteps) learn nothing; the VIP/SR selectors are refitted per fold.
+    stages = struct();
+    stages.Derivative = {[], sgSteps};
+    stages.Scatter = {[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()};
+    stages.Scaling = {[], patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()};
+    stages.Wavelengths = {[], iplsSteps, ...
+        patworks.featureSelection.FoldPLSSelector(Method="vip", Threshold=1.0, ...
+            ModelFactory=@() patworks.regression.PLS(NumComponents=4)), ...
+        patworks.featureSelection.FoldPLSSelector(Method="sr", TopK=40, ...
+            ModelFactory=@() patworks.regression.PLS(NumComponents=4))};
     % @end
     inputPlot = patworks.plot.spectra(cal, ColorBy="original extract", ...
         Title="Calibration beer spectra (< 2.5 AU region)", Visible=options.Visible);
@@ -61,36 +66,39 @@ function result = demoPipelineScreening(options)
         "Screen all valid pipeline x LV combinations via prefix-tree PLS paths", ...
         "Row-stateless prefixes are hoisted once without leakage, fold-dependent references/selectors fit strictly inside training splits, and LVs 2:6 score in one vectorized pass.");
     % @demo 2
-    % Bound RMSECV / RMSEC <= 1.25 within practical CV tolerance and pick the lowest-LV sweet-spot model
+    % Sweet spot: RMSECV / RMSEC <= 1.25 and RMSECV within 32 % of the lowest
+    % (RMSECVTolerance="1se" derives the limit from the fold spread instead).
+    % Rank 1 (BestModelID) is the sweet-spot model with the fewest LVs.
     screening = patworks.modelSelection.screenPLS( ...
         stages, 2:6, cal.X, cal.Y, Splits=splits, ...
         Metadata=meta, MaxRatio=1.25, RMSECVTolerance=0.32, TopK=20, NJobs=options.NJobs);
 
-    sweetRows = sortrows(screening.Models(screening.Models.InSweetSpot, :), ...
-        ["NumComponents", "RMSECV", "Ratio"]);
-    chosenModelID = sweetRows.ModelID(1);
+    chosenModelID = screening.BestModelID;
     topTable = sortrows(screening.Models(screening.Models.Rank <= 5, ...
-        ["Rank", "ModelID", "Recipe", "NumComponents", "NumVariables", "RMSEC", "RMSECV", "Ratio"]), "Rank");
+        ["Rank", "ModelID", "Derivative", "Scatter", "Scaling", "Wavelengths", ...
+        "NumComponents", "NumVariables", "RMSEC", "RMSECV", "Ratio"]), "Rank");
+    bestPerScatter = groupsummary(screening.Models, "Scatter", "min", "RMSECV");
     % @end
     demoSupport.observe(options.PauseBetweenSteps, topTable);
 
     demoSupport.reviewStep(options.PauseBetweenSteps, 3, ...
-        "Inspect the RMSECV vs. (RMSECV / RMSEC) Pareto frontier & consensus bands", ...
-        "Models in the lower-left sweet spot combine low cross-validated error with a healthy overfit ratio near unity and fewer latent variables.");
+        "Inspect the RMSECV vs. (RMSECV / RMSEC) Pareto frontier, the search path & consensus bands", ...
+        "Models in the lower-left sweet spot combine low cross-validated error with a healthy overfit ratio near unity; the search path shows which option of each stage mattered.");
     % @demo 3
     ratioPlot = patworks.plot.screening(screening, ColorBy="selection", Chosen=chosenModelID, ...
         Units=cal.ResponseUnits(1), Visible=options.Visible);
+    pathPlot = patworks.plot.searchPath(screening, Units=cal.ResponseUnits(1), Visible=options.Visible);
 
-    inspector = patworks.inspector.ScreeningInspector( ...
-        screening, cal.X, cal.Y, XTest=test.X, YTest=test.Y, Axis=cal.Axis);
+    inspector = patworks.inspector.ScreeningInspector(screening, cal, XTest=test);
     inspectorFig = inspector.inspect(Visible=options.Visible);
     inspector.selectModel(chosenModelID);
     % @end
     demoSupport.observe(options.PauseBetweenSteps, ratioPlot.Figure);
+    demoSupport.observe(options.PauseBetweenSteps, pathPlot.Figure);
 
     demoSupport.reviewStep(options.PauseBetweenSteps, 4, ...
         "Verify standalone pipeline parity (<= 1e-13) and score the untouched test set once", ...
-        "Materialize the parsimonious sweet-spot candidate from compact stage indices, confirm exact RMSEC/RMSECV agreement against crossValidate, and evaluate external RMSEP once.");
+        "Rebuild the top-ranked model as an ordinary Pipeline, confirm exact RMSEC/RMSECV agreement against crossValidate, and evaluate external RMSEP once.");
     % @demo 4
     chosenRow = screening.Models(screening.Models.ModelID == chosenModelID, :);
     rebuiltTemplate = patworks.modelSelection.reconstructScreenedPipeline(screening, chosenModelID);
@@ -132,13 +140,15 @@ function result = demoPipelineScreening(options)
         "ExternalRMSEP", rmsep, ...
         "ExternalR2", r2Test);
 
-    result = demoSupport.result(mfilename, [inputPlot.Figure, ratioPlot.Figure, inspectorFig, predictedPlot.Figure], metrics, ...
+    result = demoSupport.result(mfilename, [inputPlot.Figure, ratioPlot.Figure, pathPlot.Figure, inspectorFig, predictedPlot.Figure], metrics, ...
         "Combinatorial screening evaluates arbitrary PATworks preprocessing and variable-selection grids strictly inside calibration splits, proves <= 1e-13 standalone reconstruction parity, and verifies generalization once on the external test set.");
     result.Screening = screening;
     result.ReconstructedPipeline = rebuiltFitted;
     result.Inspector = inspector;
+    result.BestPerScatter = bestPerScatter;
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(topTable);
+        disp(bestPerScatter);
         disp(result.Metrics);
     end
 end

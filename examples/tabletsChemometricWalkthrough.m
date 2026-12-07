@@ -88,7 +88,7 @@ patworks.plot.contributions(baseModel, cal, outliers.Data.SampleID(worstQ), Excl
 patworks.plot.innerRelation(baseModel, cal, Component=1);
 %%
 %[text] ## 7. Does variable selection beat the full spectrum?
-%[text] Five selectors run with the same preprocessing (50-channel windows for the interval methods) and at most 5 LVs, each validated inside the same folds: single-interval PLS, forward and backward interval PLS, and VIP or selectivity ratio above 1 refitted inside every fold (`FoldPLSSelector`, so the selection never sees the test fold).
+%[text] Six variable sets with the same preprocessing and at most 5 LVs: the full spectrum, single-interval PLS, forward and backward interval PLS (50-channel windows), and VIP or selectivity ratio above 1. The interval searches choose their windows with the same ten folds that score them, so their RMSECV is the score that did the choosing: it is optimistic. The honest number repeats the whole selection inside every training fold (`IntervalPLSSelector` and `FoldPLSSelector` in the pipeline) and scores it on the fold it never saw. VIP and SR are only ever run that way here.
 maxLVs = 5;
 common = {'Width', 50, 'Step', 50, 'Components', 1:maxLVs, 'Splits', splits, 'PreprocessingFactory', prepFactory, ...
     'PreprocessingCandidates', struct('Name', "base"), 'Aggregation', "pooled", ...
@@ -100,58 +100,71 @@ forward = patworks.modelSelection.multiIntervalPLSSearch(cal, common{:}, ...
     Strategy="forward", MaxIntervals=5);
 backward = patworks.modelSelection.multiIntervalPLSSearch(cal, common{:}, ...
     Strategy="backward", MinIntervals=2, MaxCandidates=120);
-vip = foldSelectorSearch("vip", prepFactory, maxLVs, cal, splits);
-sr = foldSelectorSearch("sr", prepFactory, maxLVs, cal, splits);
+
+% The same selections, refitted inside every training fold.
+plsForSelection = @() patworks.regression.PLS(NumComponents=maxLVs, Scale=false);
+foldLocal = { ...
+    patworks.featureSelection.IntervalPLSSelector(Strategy="single", Width=50, Components=1:maxLVs), ...
+    patworks.featureSelection.IntervalPLSSelector(Strategy="forward", Width=50, MaxIntervals=5, ...
+        Components=1:maxLVs), ...
+    patworks.featureSelection.IntervalPLSSelector(Strategy="backward", Width=50, MinIntervals=2, ...
+        Components=1:maxLVs), ...
+    patworks.featureSelection.FoldPLSSelector(Method="vip", Threshold=1.0, ModelFactory=plsForSelection), ...
+    patworks.featureSelection.FoldPLSSelector(Method="sr", Threshold=1.0, ModelFactory=plsForSelection)};
+honest = cellfun(@(selector) foldLocalSearch(selector, prepFactory, maxLVs, cal, splits), ...
+    foldLocal, UniformOutput=false);
+vip = honest{4};
+sr = honest{5};
 
 masks = {true(1, cal.NumVariables), oneInterval.SupportMask, forward.SupportMask, ...
     backward.SupportMask, selectedMask(vip), selectedMask(sr)};
 selection = table(["Full spectrum"; "iPLS"; "Forward iPLS"; "Backward iPLS"; "VIP > 1"; "SR > 1"], ...
     cellfun(@nnz, masks(:)), ...
     cellfun(@bestLVs, {fullSpectrum; oneInterval; forward; backward; vip; sr}), ...
-    [fullSpectrum.BestScore; oneInterval.BestScore; forward.BestScore; backward.BestScore; vip.BestScore; sr.BestScore], ...
-    'VariableNames', ["Method", "Channels", "LVs", "RMSECV"]);
-sortrows(selection, "RMSECV")
+    [fullSpectrum.BestScore; oneInterval.BestScore; forward.BestScore; backward.BestScore; NaN; NaN], ...
+    [fullSpectrum.BestScore; cellfun(@(h) h.BestScore, honest(:))], ...
+    'VariableNames', ["Method", "Channels", "LVs", "RMSECV_chosenOnAllData", "RMSECV_foldLocal"]);
+sortrows(selection, "RMSECV_foldLocal")
 
 patworks.plot.regions(forward, calSNV, YLabel="SNV intensity");
 patworks.plot.regions(masks{6}, calSNV, YLabel="SNV intensity", Title="Selectivity ratio > 1");
-%[text] Interval selection that drops the noisy wall usually helps; VIP and SR keep the strongest API bands but can discard useful context. The differences of a few hundredths of a mg are within the CV noise, so they are inputs to the screening below rather than decisions on their own.
+%[text] Compare the two RMSECV columns. The gap is the optimism of choosing windows with the folds that score them; the fold-local column is the one to compare with the full spectrum. Interval selection that drops the noisy wall usually still helps; VIP and SR keep the strongest API bands but can discard useful context. Differences of a few hundredths of a mg are within the CV noise.
 %%
 %[text] ## 8. Screening preprocessing pipelines
-%[text] `screenPLS` crosses four stages (smoothing or derivative, scatter correction, centring or autoscaling, and the variable sets from section 7) with 1 to 6 LVs and cross-validates every combination. Each point in the cloud is one model at (RMSECV, RMSECV/RMSEC): good models sit low and left. The ratio guards against overfitting; the coral lines are the sweet-spot limits.
+%[text] `screenPLS` crosses four named stages (smoothing or derivative, scatter correction, centring or autoscaling, and a variable set) with 1 to 6 LVs and cross-validates every combination. Each point in the cloud is one model at (RMSECV, RMSECV/RMSEC): good models sit low and left. The ratio guards against overfitting; the coral lines are the sweet-spot limits.
+%[text] The variable stage must not reuse the masks of section 7, which were chosen with all calibration tablets: the screen would then score them on tablets that helped to choose them. It holds steps that are refitted in every fold instead: VIP or SR above 1 (`FoldPLSSelector`), and a fixed physical cut below the noisy wall (`RangeSelector`), which learns nothing from the data. `Labels` names the options in the plots and in the `Wavelengths` column of `screen.Models`. Fold-local interval PLS would fit here too, but its inner search would run in every fold of every preprocessing prefix.
 sgSweep = patworks.modelSelection.stepGrid(@patworks.preprocessing.SavGol, ...
     Window=7:4:31, PolyOrder=1:3, Derivative=0:2);
 whittakerSweep = patworks.modelSelection.stepGrid(@patworks.preprocessing.WhittakerFilter, ...
     Lambda=10.^(1:6));
 emscSweep = patworks.modelSelection.stepGrid(@patworks.preprocessing.EMSC, Order=1:3);
 normSweep = patworks.modelSelection.stepGrid(@patworks.preprocessing.VectorNormalizer, LNorm=[1, 2, Inf]);
-setNames = ["Full spectrum", "Forward iPLS", "Backward iPLS", "VIP > 1", "SR > 1"];
-setSteps = [{[]}, cellfun(@(m) {patworks.preprocessing.IndexSelector(Features=find(m))}, masks([3 4 5 6]))];
-stages = { ...
-    [{[]}, sgSweep, whittakerSweep], ...
-    [{[]}, emscSweep, {patworks.preprocessing.SNV(), ...
-        patworks.preprocessing.VSN(NumIterations=20, Seed=42)}, normSweep], ...
-    {patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()}, ...
-    setSteps};
+stages = struct();
+stages.Smoothing = [{[]}, sgSweep, whittakerSweep];
+stages.Scatter = [{[]}, emscSweep, {patworks.preprocessing.SNV(), ...
+    patworks.preprocessing.VSN(NumIterations=20, Seed=42)}, normSweep];
+stages.Scaling = {patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()};
+stages.Wavelengths = {[], foldLocal{4}, foldLocal{5}, ...
+    patworks.preprocessing.RangeSelector(End=noisyWall(1) - 2)};
+labels = struct('Wavelengths', ["Full spectrum", "VIP > 1", "SR > 1", "Below " + noisyWall(1) + " nm"]);
 
-screen = patworks.modelSelection.screenPLS(stages, 1:6, cal, Splits=splits, ...
+screen = patworks.modelSelection.screenPLS(stages, 1:6, cal, Splits=splits, Labels=labels, ...
     MaxRatio=1.18, RMSECVTolerance=0.05, TopK=30);
-screen.Models.VarSelection = setNames(screen.ChoiceMatrix(screen.Models.PipelineID, 4)).';
 fprintf("%d models from %d pipelines\n", screen.NumModels, screen.NumPipelines);
 top = sortrows(screen.Models(screen.Models.Rank <= 10, :), "Rank");
-top(:, ["Rank", "ModelID", "Recipe", "VarSelection", "NumComponents", "RMSEC", "RMSECV", "Ratio"])
+top(:, ["Rank", "ModelID", "Smoothing", "Scatter", "Scaling", "Wavelengths", "NumComponents", ...
+    "RMSEC", "RMSECV", "Ratio"])
+%[text] Each stage is a categorical column of `screen.Models`, so standard table tools answer questions such as "which variable set gives the best model?" directly.
+groupsummary(screen.Models, "Wavelengths", "min", "RMSECV")
 
 patworks.plot.screening(screen, Units="mg");
-patworks.plot.screening(screen, ColorBy="selection", Units="mg", Title="Pipeline screening by variable set");
+patworks.plot.screening(screen, ColorBy="Wavelengths", Units="mg", Title="Pipeline screening by variable set");
 %[text] The search path shows how the top-ranked recipe was reached: one column per stage, one node per option coloured by the best RMSECV any model with that option achieved, the chosen model as a thick line and the next ten as faint lines; a column whose nodes share one colour is a stage that hardly mattered.
 patworks.plot.searchPath(screen, Units="mg");
 %%
 %[text] ## 9. Choose a candidate and quantify its uncertainty
-%[text] The top-ranked model is not automatically the one to deploy. Here we pick a parsimonious 3-LV pipeline from the sweet spot (change `chosenID` to inspect any other row of `screen.Models`). `reconstructScreenedPipeline` rebuilds it as an ordinary `Pipeline`, and refitting it must reproduce the screened numbers exactly.
-chosenID = 14151;
-if ~ismember(chosenID, screen.Models.ModelID)   % grid changed: take the smallest sweet-spot model
-    sweet = sortrows(screen.Models(screen.Models.InSweetSpot, :), ["NumComponents", "Rank"]);
-    chosenID = sweet.ModelID(1);
-end
+%[text] With the default `Choose="fewest-components"`, the top-ranked model (`screen.BestModelID`) is the sweet-spot model with the fewest LVs, ties broken by RMSECV, rather than the lowest RMSECV of thousands of candidates, which is the most optimistic number of the screen. It is still not automatically the one to deploy: change `chosenID` to inspect any other row of `screen.Models`. `reconstructScreenedPipeline` rebuilds it as an ordinary `Pipeline`, and refitting it must reproduce the screened numbers exactly.
+chosenID = screen.BestModelID;
 chosenRow = screen.Models(screen.Models.ModelID == chosenID, :);
 template = patworks.modelSelection.reconstructScreenedPipeline(screen, chosenID);
 model = fit(template, cal);
@@ -214,13 +227,11 @@ reportFile = fullfile(tempname, "tablets-calibration.html");
 fprintf("Report written to %s\n", reportFiles.HTMLFile);
 %%
 %[text] ## Local functions
-function search = foldSelectorSearch(method, prepFactory, maxLVs, cal, splits)
-    % CV search for a VIP or SR selector refitted inside every training fold.
+function search = foldLocalSearch(selector, prepFactory, maxLVs, cal, splits)
+    % CV search for a selector that is refitted inside every training fold.
     prep = prepFactory([]);
-    factory = @(~) patworks.Pipeline([prep.Steps, ...
-        {patworks.featureSelection.FoldPLSSelector(Method=method, Threshold=1.0, ...
-            ModelFactory=@() patworks.regression.PLS(NumComponents=maxLVs, Scale=false))}]);
-    search = patworks.modelSelection.plsPathSearch(factory, struct('Name', upper(method)), ...
+    factory = @(~) patworks.Pipeline([prep.Steps, {selector}]);
+    search = patworks.modelSelection.plsPathSearch(factory, struct('Name', class(selector)), ...
         1:maxLVs, cal, Splits=splits, Aggregation="pooled", ModelOptions=struct('Scale', false));
 end
 

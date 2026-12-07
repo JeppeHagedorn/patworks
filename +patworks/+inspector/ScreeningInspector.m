@@ -324,7 +324,7 @@ classdef ScreeningInspector < handle
             axPred = obj.DashboardAxes.PredAxes;
             axCons = obj.DashboardAxes.ConsensusAxes;
 
-            % Panel 1: Barry Wise / Diviner Ratio Plot with click-to-select callback
+            % Panel 1: RMSECV vs. RMSECV/RMSEC ratio plot with click-to-select callback
             cla(axRatio, 'reset');
             T = obj.ScreeningResult.Models;
             passed = T.Status == "passed" & isfinite(T.RMSECV);

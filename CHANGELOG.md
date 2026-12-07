@@ -4,7 +4,55 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `screenPLS` takes named stages: a struct with one field per stage, in the
+  order the steps are applied (`stages.Scatter = {[], SNV(), MSC()}`). Each
+  stage becomes a categorical column of `Models` with the label of the option
+  used, so `groupsummary(result.Models, "Scatter", "min", "RMSECV")` and
+  `plot.screening(result, ColorBy="Scatter")` work directly. Cell stages still
+  work (named `Stage1`, `Stage2`, ...).
+- `modelSelection.screeningPlan` lists the pipelines of a screen as an editable
+  table before anything is fitted: delete rows, add columns (copied to
+  `Models`), or stack plans with different step orders (`orderfields`), then
+  pass the table to `screenPLS`. `Exclude=@(c) ...` leaves combinations out by
+  their labels (or steps) and `Labels` names the options; both also work in
+  `screenPLS` directly.
+- `screenPLS` options `Choose` (`"fewest-components"` or `"lowest-rmsecv"`),
+  `RMSECVTolerance="1se"` (one standard error of the fold RMSEs of the
+  lowest-RMSECV model) and `NumPipelines`; results `StageNames`,
+  `StageLabels`, `StageOrder`, `Plan`, `Summary`, `Thresholds.Rule` and
+  `Thresholds.RMSECVStandardError`.
+- `featureSelection.IntervalPLSSelector` runs single, forward or backward
+  interval PLS on the data it is fitted on, with its own inner folds, so
+  interval selection can sit in a `Pipeline`, `crossValidate` or a screen
+  stage without seeing the held-out samples.
+- `ScreeningInspector(result, cal)` accepts `SpectralData` (responses, axis
+  and metadata are taken from it; `XTest` may be `SpectralData` too).
+- A `Transformer` subclass can declare that it treats each row on its own
+  (Hidden method `isRowWise` returning true); `screenPLS` then applies it once
+  to all rows instead of per fold.
+
 ### Changed
+- `screenPLS` ranks the sweet spot by fewest LVs, then lowest RMSECV
+  (`Choose="fewest-components"`). Up to 0.20 it ranked by lowest RMSECV, then
+  ratio, then LVs; pass `Choose="lowest-rmsecv"` for the old `BestModelID` and
+  `Rank`.
+- `screenPLS` `Models` has the stage columns (and any plan columns) after
+  `PipelineID`.
+- `Mode="random"` draws `NumPipelines` pipelines (default 500);
+  `MaxPipelines` still sets the draw size when `NumPipelines` is not given.
+- The same step listed twice in a stage is screened once; different steps with
+  the same generated label get " #2", " #3", ...
+- `reconstructScreenedPipeline(result)` rebuilds `BestModelID` when no ID is
+  given.
+- `plot.searchPath` uses the stage names and the option labels of the screen;
+  `plot.screening` notes in its subtitle that the lowest RMSECV is optimistic.
+- The tablets walkthrough no longer screens wavelength masks chosen on all
+  calibration data (a leak): section 7 reports the optimistic and the
+  fold-local RMSECV of each selection, and section 8 screens fold-local VIP/SR
+  selectors and a fixed cut below the noisy region. The beer screening demo and
+  learn page use named stages, one stacked plan for the step-order comparison
+  and `BestModelID`.
 - CI attaches the packaged `.mltbx` to the GitHub release of a version tag once
   the package job and every test job of that tag have passed.
 

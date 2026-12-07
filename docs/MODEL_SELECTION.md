@@ -21,7 +21,9 @@ whole procedure with nested CV or an independent test set
 | Pipeline screening | Many preprocessing combinations × LVs, with an overfitting check | `screenPLS(stages, 1:8, X, y, Splits=s)` |
 | Interval PLS (iPLS) | Is one spectral window enough? | `intervalPLSSearch(X, y, Width=50, Components=1:6, Splits=s)` |
 | Multi-interval PLS | Which combination of windows? | `multiIntervalPLSSearch(X, y, Width=50, Strategy="forward", Splits=s)` |
+| Pipeline screening, exact set | Only some combinations, several step orders, your own grouping columns | `screenPLS(screeningPlan(stages, Exclude=f), 1:8, X, y)` |
 | Fold-local VIP / SR / coefficient | Keep variables important to a PLS model, refitted in every fold | `featureSelection.FoldPLSSelector(Method="vip", Threshold=1)` |
+| Fold-local (multi-)interval PLS | Interval selection inside a pipeline, CV or screen | `featureSelection.IntervalPLSSelector(Strategy="forward", Width=50)` |
 | CARS | Few wavelengths may carry the signal (one response) | `featureSelection.CARSSelector(NumIterations=20)` |
 | CovSel | One wavelength panel for several responses | `featureSelection.CovSelSelector(TopK=12)` |
 | SPA | Variables with little collinearity | `featureSelection.SPASelector(NumVariables=12)` |
@@ -161,42 +163,128 @@ fraction of the cost.
 
 ## Screen many pipelines
 
-`screenPLS` crosses stages of preprocessing (each stage a list of steps;
-`[]` means "skip this stage") with a range of LVs and cross-validates every
-combination:
+`screenPLS` crosses stages of preprocessing with a range of LVs and
+cross-validates every combination. Give the stages as a struct, one field per
+stage in the order the steps are applied; each stage lists candidate steps,
+and `[]` means "skip this stage":
 
 ```matlab
-stages = { ...
-    [{[]}, patworks.modelSelection.stepGrid(@patworks.preprocessing.SavGol, ...
-        Window=7:4:23, PolyOrder=2, Derivative=0:2)], ...
-    {[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()}, ...
-    {patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()}};
-screen = patworks.modelSelection.screenPLS(stages, 1:8, cal, Splits=splits, ...
-    MaxRatio=1.2, RMSECVTolerance=0.05);
-patworks.plot.screening(screen, Units=cal.ResponseUnits(1));
-template = patworks.modelSelection.reconstructScreenedPipeline(screen, screen.BestModelID);
+sg = patworks.modelSelection.stepGrid(@patworks.preprocessing.SavGol, ...
+    Window=7:4:23, PolyOrder=2, Derivative=0:2);
+stages = struct();
+stages.Smoothing = {[], sg};
+stages.Scatter = {[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()};
+stages.Scaling = {patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()};
+screen = patworks.modelSelection.screenPLS(stages, 1:8, cal, Splits=splits);
+patworks.plot.screening(screen, ColorBy="Scatter", Units=cal.ResponseUnits(1));
+patworks.plot.searchPath(screen);
+template = patworks.modelSelection.reconstructScreenedPipeline(screen);   % BestModelID
 ```
 
-Each point is one model at (RMSECV, RMSECV/RMSEC). Good models sit low and
-left. The ratio guards against overfitting: a model that predicts its own
-calibration much better than held-out samples has learned noise. The coral
-lines bound the **sweet spot**: RMSECV within `RMSECVTolerance` (a fraction,
-default 0.05 = 5 %) of the lowest RMSECV and ratio at most `MaxRatio`
-(default 1.25). Sweet-spot models rank first (by RMSECV, then ratio, then
-fewer LVs); `BestModelID` is the top one. The dark line is the Pareto front.
+Each stage becomes a categorical column of `screen.Models` holding the
+label of the option used (`"SNV"`, `"SavGol(W=11,P=2,D=1)"`, `"None"` when
+skipped), so ordinary table tools answer questions about the screen:
+
+```matlab
+groupsummary(screen.Models, "Scatter", "min", "RMSECV")          % best per scatter option
+screen.Models(screen.Models.Smoothing == "None" & screen.Models.InSweetSpot, :)
+```
+
+Each point of the screening plot is one model at (RMSECV, RMSECV/RMSEC).
+Good models sit low and left. The ratio guards against overfitting: a model
+that predicts its own calibration much better than held-out samples has
+learned noise. The coral lines bound the **sweet spot**: RMSECV within
+`RMSECVTolerance` of the lowest RMSECV and ratio at most `MaxRatio` (default
+1.25). The dark line is the Pareto front.
+
+- `RMSECVTolerance` is a **fraction** (default 0.05: within 5 % of the
+  lowest RMSECV), or `"1se"`: within one standard error of the fold RMSEs of
+  the lowest-RMSECV model (std / sqrt(K)), the one-standard-error rule. Use
+  `"1se"` when you do not have a tolerance in mind; it adapts to the noise
+  of your folds. `screen.Thresholds` records the rule and the limit used.
+- `Choose` decides which sweet-spot model ranks first (`BestModelID`):
+  `"fewest-components"` (default: fewest LVs, then lowest RMSECV) or
+  `"lowest-rmsecv"` (the rule up to 0.20). Sweet-spot models always rank
+  above the rest.
+- `screen.Summary` states in one paragraph what was screened and chosen.
+
+### Say exactly which combinations to screen
+
+The struct of stages screens every combination. Three tools narrow or
+reshape it, from the lightest to the most explicit:
+
+- `Labels` names the options:
+  `Labels=struct('Scaling', ["Centre", "Autoscale"])`. Names appear in the
+  stage columns, the plots and `Exclude`.
+- `Exclude=@(c) ...` leaves combinations out. `c` holds the label of each
+  stage's option, e.g.
+  `Exclude=@(c) c.Scatter == "None" && c.Scaling == "AutoScale"`. A function
+  of two inputs, `@(c, steps)`, also gets the steps
+  (`steps.Smoothing.Derivative`).
+- `screeningPlan(stages, ...)` returns the pipelines as a table (one row
+  each) **before** anything is fitted: check `height(plan)`, delete rows,
+  add your own columns, or append another plan, then screen exactly that
+  table with `screenPLS(plan, 1:8, cal, ...)`. Columns you add are copied to
+  `screen.Models`.
+
+To compare step orders, build one plan per order and stack them:
+
+```matlab
+planA = patworks.modelSelection.screeningPlan(stages);
+planB = patworks.modelSelection.screeningPlan(orderfields(stages, ["Scatter", "Smoothing", "Scaling"]));
+planA.Order = repmat("smooth first", height(planA), 1);
+planB.Order = repmat("scatter first", height(planB), 1);
+screen = patworks.modelSelection.screenPLS([planA; planB], 1:8, cal, Splits=splits);
+groupsummary(screen.Models, "Order", "min", "RMSECV")
+```
+
+Shared prefixes are fitted once, so a plan costs what its distinct
+pipelines cost, not more.
+
+### Notes on screening
 
 - `stepGrid(@Constructor, Name=values, ...)` expands a parameter grid into
   steps and drops invalid combinations (e.g. derivative > polynomial order).
-  `intervalSteps` makes window-selection steps for a stage.
-- `screen.Models` has one row per pipeline × LV count with `RMSEC`, `RMSECV`,
+  `intervalSteps` makes fixed window steps for a stage.
+- A stage may hold selectors that learn from the data (`FoldPLSSelector`,
+  `IntervalPLSSelector`, CARS, ...): they are refitted in every training
+  fold, after the preprocessing before them. **Never** put an `IndexSelector`
+  built from a selection made on all calibration data into a stage: the
+  screen would then score it on samples that chose it.
+- Stage names must be valid MATLAB names and must not clash with the
+  `Models` columns (`Recipe`, `RMSECV`, ...) or with `Steps`, `Variables`,
+  `Properties` and `Row`.
+- `screen.Models` also has `Recipe`, `NumComponents`, `RMSEC`, `RMSECV`,
   `Ratio`, `R2CV`, `BiasCV`, `SEPCV`, `SyxCV`, `SlopeCV`, `IsPareto`,
   `InSweetSpot` and `Rank`.
-- `reconstructScreenedPipeline` rebuilds any row as an ordinary unfitted
-  `Pipeline`; refitting it reproduces the screened numbers.
+- `reconstructScreenedPipeline(screen, id)` rebuilds any row as an ordinary
+  unfitted `Pipeline`; refitting it reproduces the screened numbers.
 - Without `Splits`, `screenPLS` uses 5 venetian folds (grouped when you
-  pass `Groups`). `Mode="random"` with `MaxPipelines` screens a subset.
-- The top-ranked model is not automatically the one to deploy; prefer a
-  simple sweet-spot model and confirm on a test set.
+  pass `Groups`). `Mode="random"` with `NumPipelines` screens a seeded
+  subset; `MaxPipelines` caps a grid.
+- The lowest RMSECV of thousands of pipelines is the most optimistic number
+  of the screen. The whole screen is one selection procedure: estimate its
+  error with `nestedValidate` (next section) or a test set, and prefer a simple
+  sweet-spot model.
+
+### How good is the whole screen? Nested CV
+
+`nestedValidate` repeats the screen inside each outer training set and
+predicts the outer test rows with the model that inner screen ranked first,
+so the outer score is the error of the procedure "screen, then take
+`BestModelID`":
+
+```matlab
+search = @(Xt, yt, inner, ctx) patworks.modelSelection.screenPLS(stages, 1:8, Xt, yt, ...
+    Splits=inner, RMSECVTolerance="1se", NJobs=1);
+outer = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+nested = patworks.modelSelection.nestedValidate(search, cal, Splits=outer, NumInnerFolds=5);
+[screen.BestScore, nested.Score]     % selection RMSECV vs. honest outer RMSE
+```
+
+It costs one screen per outer fold; screen a smaller plan or use
+`Mode="random"` inside the callback if the full grid is slow. See
+[VALIDATION.md](VALIDATION.md#estimate-the-error-of-a-tuned-model-nested-cv).
 
 ## Select spectral intervals
 
@@ -232,6 +320,12 @@ check they cover real absorption bands rather than noise.
 - Results hold `SelectedIndices`, `SupportMask`, `Intervals`,
   `BestIntervalIndex` and the fitted `BestEstimator`, which takes full
   spectra and selects the columns itself.
+- The search chooses windows with the same folds that score them, so its
+  `BestScore` is optimistic, and a mask taken from it must not be
+  cross-validated or screened again as if it were fixed. To validate
+  interval selection honestly, or to put it in a `screenPLS` stage, use
+  `featureSelection.IntervalPLSSelector(Strategy=..., Width=...)`: it runs
+  the search on each training fold, with its own inner folds.
 
 ## Select variables inside the folds
 
@@ -258,6 +352,7 @@ therefore rejected by CV and searches; use `FoldPLSSelector`.
 | `FoldPLSSelector(Method="vip")` | VIP of a PLS model fitted on the training fold; keeps scores strictly above `Threshold` (default 1) or the `TopK` best. `Method="sr"` and `"coefficient"` have no standard cut-off and need `Threshold` or `TopK` (`patworks:featureSelection:ThresholdRequired`) |
 | `FoldPLSSelector(Method="sr")` | Selectivity ratio (explained / residual variance per variable) of the fold model |
 | `FoldPLSSelector(Method="coefficient")` | Norm across responses of regression coefficients scaled by training predictor and response SDs; also accepts `RobustPLS`/`HuberPLS` support models |
+| `IntervalPLSSelector` | Interval PLS run on the training fold with its own inner folds: one window (`Strategy="single"`), or windows added (`"forward"`) or removed (`"backward"`) one at a time |
 | `CARSSelector` | Competitive adaptive reweighted sampling (below) |
 | `CovSelSelector` | Sequential covariance with all responses (below) |
 | `SPASelector(NumVariables=k)` | Successive projections: start at the largest centered column (or `StartIndex`), then repeatedly the column with the largest norm after projecting out earlier choices |

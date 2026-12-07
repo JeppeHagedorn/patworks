@@ -183,6 +183,8 @@ How to read it:
 
 The search callback receives `(Xtrain, ytrain, innerSplits, context)` and
 must return a struct whose `BestEstimator` is fitted on those rows only.
+Every search in `patworks.modelSelection` does, `screenPLS` included
+([MODEL_SELECTION.md](MODEL_SELECTION.md#how-good-is-the-whole-screen-nested-cv)).
 `context` holds the training slices of `SampleMetadata` and `SampleWeights`,
 static `Metadata`, training `Groups`, the seed and the original training row
 numbers; forward them to the search. Outer test rows are never passed to the
