@@ -103,10 +103,13 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
             testCase.verifyEqual(reference.Steps{1}.Mean,mean(X,1),AbsTol=1e-13);
         end
         function learnedVariableSelectionFailsWithAClearError(testCase)
-            % A selector refitted per replicate models other variables than the
-            % full fit: every replicate fails, and the bootstrap says so.
-            [X,Y]=data();
-            template=patworks.Pipeline({testSupport.DuplicateRowSelector(), ...
+            % A selector refitted per replicate keeps other variables than the
+            % full fit: every replicate fails, and the bootstrap says so. On 200
+            % noise variables, VIP > 1 keeps dozens of them, and a replicate
+            % that repeats the full fit's exact set does not occur.
+            stream=RandStream('mt19937ar','Seed',41);
+            X=randn(stream,30,200);Y=randn(stream,30,1);
+            template=patworks.Pipeline({patworks.featureSelection.FoldPLSSelector(), ...
                 patworks.regression.PLS(NumComponents=2,Scale=false)});
             testCase.verifyError(@() patworks.modelSelection.bootstrapPLS(template,X,Y, ...
                 NumBootstraps=50,Method="percentile",Seed=5,NJobs=1), ...
