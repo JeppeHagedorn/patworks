@@ -48,6 +48,12 @@ classdef Plot < handle
             obj.Data = data;
             obj.Info = info;
             obj.OwnsFigure = ownsFigure;
+            % Draw a visible figure now. MATLAB otherwise renders it only
+            % when the code pauses or ends, so in a long script (notably in
+            % MATLAB Online) the windows stay empty while later steps run.
+            if isscalar(fig) && isgraphics(fig, 'figure') && string(fig.Visible) == "on"
+                drawnow;
+            end
         end
 
         function save(obj, file, options)

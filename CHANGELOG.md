@@ -123,6 +123,12 @@ All notable changes to **PATworks** are documented in this file.
 - CI attaches the packaged `.mltbx` to the GitHub release of a version tag once
   the package job and every test job of that tag have passed.
 
+### Fixed
+- Every `patworks.plot` function draws a visible figure before it returns
+  (`drawnow`). MATLAB otherwise renders figures only when a script pauses or
+  ends, so the figures of a long walkthrough stayed empty while later
+  sections ran (reported in MATLAB Online).
+
 ## [0.20.0] - 2026-12-07
 
 ### Highlights
