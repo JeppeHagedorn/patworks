@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 516" width="960" height="516" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Choosing a short list of preprocessing steps</title>
+<desc id="d">Five questions: spikes, scatter, baseline, noise, scaling. Each yes adds candidate steps; the short list is then screened with screenPLS and judged by nested cross-validation or a test set.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/></marker></defs>
+<rect width="960" height="516" fill="#ffffff"/>
+<rect x="16" y="20" width="500" height="58" rx="8" fill="#ffffff" stroke="#4E79A7" stroke-width="2"/>
+<text x="32" y="45" font-size="15" font-weight="bold" fill="#1f2328">1. Spikes (cosmic rays) or dead channels?</text>
+<text x="32" y="65" font-size="12.5" fill="#59636e">Fix them first: later steps spread them</text>
+<line x1="518" y1="49.0" x2="577" y2="49.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="530" y="42.0" font-size="12" fill="#59636e">yes</text>
+<rect x="580" y="26" width="364" height="46" rx="8" fill="#f6f8fa" stroke="#59A14F" stroke-width="2"/>
+<text x="594" y="54.0" font-size="13.5" font-family="Menlo, Consolas, monospace" fill="#1f2328">HampelFilter · FittedImputer</text>
+<line x1="56" y1="80" x2="56" y2="101" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="66" y="95" font-size="12" fill="#59636e">then</text>
+<rect x="16" y="104" width="500" height="58" rx="8" fill="#ffffff" stroke="#4E79A7" stroke-width="2"/>
+<text x="32" y="129" font-size="15" font-weight="bold" fill="#1f2328">2. Same composition, different offset or gain?</text>
+<text x="32" y="149" font-size="12.5" fill="#59636e">Scatter, path length, packing; try SNV first</text>
+<line x1="518" y1="133.0" x2="577" y2="133.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="530" y="126.0" font-size="12" fill="#59636e">yes</text>
+<rect x="580" y="110" width="364" height="46" rx="8" fill="#f6f8fa" stroke="#59A14F" stroke-width="2"/>
+<text x="594" y="138.0" font-size="13.5" font-family="Menlo, Consolas, monospace" fill="#1f2328">SNV · MSC · EMSC</text>
+<line x1="56" y1="164" x2="56" y2="185" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="66" y="179" font-size="12" fill="#59636e">then</text>
+<rect x="16" y="188" width="500" height="58" rx="8" fill="#ffffff" stroke="#4E79A7" stroke-width="2"/>
+<text x="32" y="213" font-size="15" font-weight="bold" fill="#1f2328">3. A sloping or curved baseline left?</text>
+<text x="32" y="233" font-size="12.5" fill="#59636e">Derivative for offset and slope; AsLS for curves</text>
+<line x1="518" y1="217.0" x2="577" y2="217.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="530" y="210.0" font-size="12" fill="#59636e">yes</text>
+<rect x="580" y="194" width="364" height="46" rx="8" fill="#f6f8fa" stroke="#59A14F" stroke-width="2"/>
+<text x="594" y="222.0" font-size="13.5" font-family="Menlo, Consolas, monospace" fill="#1f2328">SavGol derivative · AsLS</text>
+<line x1="56" y1="248" x2="56" y2="269" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="66" y="263" font-size="12" fill="#59636e">then</text>
+<rect x="16" y="272" width="500" height="58" rx="8" fill="#ffffff" stroke="#4E79A7" stroke-width="2"/>
+<text x="32" y="297" font-size="15" font-weight="bold" fill="#1f2328">4. High-frequency noise, e.g. after a derivative?</text>
+<text x="32" y="317" font-size="12.5" fill="#59636e">Smooth in the derivative window where possible</text>
+<line x1="518" y1="301.0" x2="577" y2="301.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="530" y="294.0" font-size="12" fill="#59636e">yes</text>
+<rect x="580" y="278" width="364" height="46" rx="8" fill="#f6f8fa" stroke="#59A14F" stroke-width="2"/>
+<text x="594" y="306.0" font-size="13.5" font-family="Menlo, Consolas, monospace" fill="#1f2328">SavGol smoothing · WhittakerFilter</text>
+<line x1="56" y1="332" x2="56" y2="353" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="66" y="347" font-size="12" fill="#59636e">then</text>
+<rect x="16" y="356" width="500" height="58" rx="8" fill="#ffffff" stroke="#4E79A7" stroke-width="2"/>
+<text x="32" y="381" font-size="15" font-weight="bold" fill="#1f2328">5. Variables in different units, or weak bands matter?</text>
+<text x="32" y="401" font-size="12.5" fill="#59636e">Otherwise MeanCenter: the default for spectra</text>
+<line x1="518" y1="385.0" x2="577" y2="385.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="530" y="378.0" font-size="12" fill="#59636e">yes</text>
+<rect x="580" y="362" width="364" height="46" rx="8" fill="#f6f8fa" stroke="#59A14F" stroke-width="2"/>
+<text x="594" y="390.0" font-size="13.5" font-family="Menlo, Consolas, monospace" fill="#1f2328">StandardScaler · ParetoScaler</text>
+<line x1="56" y1="416" x2="56" y2="437" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<text x="66" y="431" font-size="12" fill="#59636e">then</text>
+<rect x="16" y="440" width="928" height="58" rx="8" fill="#ffffff" stroke="#F28E2B" stroke-width="2"/>
+<text x="32" y="465" font-size="15" font-weight="bold" fill="#1f2328">Screen the short list with screenPLS: one stage per question, [] to skip it</text>
+<text x="32" y="485" font-size="12.5" fill="#59636e">Derivative before or after scatter correction? Screen both orders (screeningPlan). Judge the winner by nested CV or a test set.</text>
+</svg>

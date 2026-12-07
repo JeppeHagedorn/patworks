@@ -10,6 +10,17 @@ inside the training folds only**. Put the steps in a `patworks.Pipeline` and
 give the unfitted pipeline to `crossValidate` or a search; every fold then
 fits its own statistics.
 
+## Where to start
+
+![Five questions, each adding candidate steps: spikes, scatter, baseline, noise, scaling; then screen the short list](figures/preprocessing-flowchart.svg)
+
+The five questions narrow the methods below to a few candidates per stage.
+Keep the candidates you cannot rule out by looking at the spectra, put each
+question's candidates (and "skip") in one stage, and let
+[`screenPLS`](MODEL_SELECTION.md#screen-many-pipelines) compare the
+combinations on the same folds. The winner's RMSECV is a selection score
+([why](concepts/OPTIMISM.md)); confirm it with nested CV or a test set.
+
 ## Which one do I use?
 
 | Problem in the spectra | Method | Use it when | Call |

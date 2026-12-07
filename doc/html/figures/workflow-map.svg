@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" width="960" height="410" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">The PATworks workflow</title>
+<desc id="d">Eight stages in two rows. Build a calibration: load data, preprocess, model, validate and choose. Then diagnose and explain, report and hand over, transfer, monitor. SpectralData, Pipeline and patworks.plot run across all stages.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/></marker></defs>
+<rect width="960" height="410" fill="#ffffff"/>
+<text x="32" y="32" font-size="15" font-weight="bold" fill="#1f2328">Build a calibration</text>
+<text x="32" y="206" font-size="15" font-weight="bold" fill="#1f2328">Check it, hand it over, keep it working</text>
+<rect x="32" y="48" width="208" height="100" rx="8" fill="#ffffff" stroke="#4E79A7" stroke-width="2"/>
+<rect x="32" y="48" width="6" height="100" rx="3" fill="#4E79A7"/>
+<text x="50" y="76" font-size="15" font-weight="bold" fill="#1f2328">1  Load data</text>
+<text x="50" y="100" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">SpectralData</text>
+<text x="50" y="118" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">datasets · io</text>
+<line x1="242" y1="98.0" x2="261" y2="98.0" stroke="#8c959f" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="264" y="48" width="208" height="100" rx="8" fill="#ffffff" stroke="#4E79A7" stroke-width="2"/>
+<rect x="264" y="48" width="6" height="100" rx="3" fill="#4E79A7"/>
+<text x="282" y="76" font-size="15" font-weight="bold" fill="#1f2328">2  Preprocess</text>
+<text x="282" y="100" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">preprocessing</text>
+<text x="282" y="118" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">augmentation</text>
+<line x1="474" y1="98.0" x2="493" y2="98.0" stroke="#8c959f" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="496" y="48" width="208" height="100" rx="8" fill="#ffffff" stroke="#4E79A7" stroke-width="2"/>
+<rect x="496" y="48" width="6" height="100" rx="3" fill="#4E79A7"/>
+<text x="514" y="76" font-size="15" font-weight="bold" fill="#1f2328">3  Model</text>
+<text x="514" y="100" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">regression</text>
+<text x="514" y="118" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">classification</text>
+<text x="514" y="136" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">decomposition · multiway</text>
+<line x1="706" y1="98.0" x2="725" y2="98.0" stroke="#8c959f" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="728" y="48" width="208" height="100" rx="8" fill="#ffffff" stroke="#4E79A7" stroke-width="2"/>
+<rect x="728" y="48" width="6" height="100" rx="3" fill="#4E79A7"/>
+<text x="746" y="76" font-size="15" font-weight="bold" fill="#1f2328">4  Validate and choose</text>
+<text x="746" y="100" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">modelSelection</text>
+<text x="746" y="118" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">featureSelection</text>
+<rect x="32" y="222" width="208" height="100" rx="8" fill="#ffffff" stroke="#F28E2B" stroke-width="2"/>
+<rect x="32" y="222" width="6" height="100" rx="3" fill="#F28E2B"/>
+<text x="50" y="250" font-size="15" font-weight="bold" fill="#1f2328">5  Diagnose and explain</text>
+<text x="50" y="274" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">outliers · inspector</text>
+<text x="50" y="292" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">explain · metrics</text>
+<line x1="242" y1="272.0" x2="261" y2="272.0" stroke="#8c959f" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="264" y="222" width="208" height="100" rx="8" fill="#ffffff" stroke="#F28E2B" stroke-width="2"/>
+<rect x="264" y="222" width="6" height="100" rx="3" fill="#F28E2B"/>
+<text x="282" y="250" font-size="15" font-weight="bold" fill="#1f2328">6  Report and hand over</text>
+<text x="282" y="274" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">report · validation</text>
+<text x="282" y="292" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">io</text>
+<line x1="474" y1="272.0" x2="493" y2="272.0" stroke="#8c959f" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="496" y="222" width="208" height="100" rx="8" fill="#ffffff" stroke="#59A14F" stroke-width="2"/>
+<rect x="496" y="222" width="6" height="100" rx="3" fill="#59A14F"/>
+<text x="514" y="250" font-size="15" font-weight="bold" fill="#1f2328">7  Transfer</text>
+<text x="514" y="274" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">adaptation</text>
+<line x1="706" y1="272.0" x2="725" y2="272.0" stroke="#8c959f" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="728" y="222" width="208" height="100" rx="8" fill="#ffffff" stroke="#59A14F" stroke-width="2"/>
+<rect x="728" y="222" width="6" height="100" rx="3" fill="#59A14F"/>
+<text x="746" y="250" font-size="15" font-weight="bold" fill="#1f2328">8  Monitor</text>
+<text x="746" y="274" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">monitoring</text>
+<text x="746" y="292" font-size="12.5" font-family="Menlo, Consolas, monospace" fill="#59636e">detection</text>
+<path d="M832.0,150 V175.0 H14 V272.0 H28" fill="none" stroke="#8c959f" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="32" y="346" width="904" height="40" rx="8" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="48" y="371" font-size="13" fill="#1f2328"><tspan font-family="Menlo, Consolas, monospace" font-weight="bold">SpectralData</tspan> carries axis and samples</text>
+<text x="349" y="371" font-size="13" fill="#1f2328"><tspan font-family="Menlo, Consolas, monospace" font-weight="bold">Pipeline</tspan> is refitted in every fold</text>
+<text x="650" y="371" font-size="13" fill="#1f2328"><tspan font-family="Menlo, Consolas, monospace" font-weight="bold">patworks.plot</tspan> returns the plotted data</text>
+</svg>

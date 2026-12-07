@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The best of many is optimistic | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="the-best-of-many-is-optimistic">The best of many is optimistic</h1>
+<p><strong>The idea.</strong> A cross-validated error is an estimate, with noise. Compare
+many candidates on the same folds (preprocessing recipes, numbers of LVs,
+windows, a whole screen) and the one with the lowest error is partly the
+best model and partly the one whose noise happened to point downwards. Its
+RMSECV is therefore a <em>selection score</em>: it was used to make the choice, and
+it is biased low. The more candidates, the larger the bias. It is not
+leakage in the usual sense (each candidate was validated correctly), but the
+<em>choice</em> was made on the same folds that score it.</p>
+<h2 id="see-it">See it</h2>
+<p>The same noise as in <a href="../concepts/LEAKAGE.html">Leakage</a>, smaller, and a modest screen of
+14 pipelines with 1 to 6 LVs. Each candidate is cross-validated correctly;
+only the choice among them is made on the same folds.</p>
+<pre><code class="language-matlab">stream = RandStream(&quot;mt19937ar&quot;, Seed=11);
+X = randn(stream, 40, 80);           % noise again: nothing to predict
+y = randn(stream, 40, 1);
+stages = struct();
+stages.Smoothing = [{[]}, patworks.modelSelection.stepGrid(@patworks.preprocessing.SavGol, ...
+    Window=[5 9 15], PolyOrder=2, Derivative=0:1)];
+stages.Scaling = {patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()};
+splits = patworks.modelSelection.makeSplits(40, NumFolds=5, Seed=11);
+options = {&quot;Choose&quot;, &quot;lowest-rmsecv&quot;, &quot;MaxRatio&quot;, 100};   % take the lowest RMSECV
+
+screen = patworks.modelSelection.screenPLS(stages, 1:6, X, y, options{:}, Splits=splits);
+
+% The honest number: run the whole screen again inside every outer training set.
+search = @(Xt, yt, inner, ~) patworks.modelSelection.screenPLS(stages, 1:6, Xt, yt, ...
+    options{:}, Splits=inner, NJobs=1);
+nested = patworks.modelSelection.nestedValidate(search, X, y, Splits=splits, NumInnerFolds=4);
+
+fprintf(&quot;Predict the mean:              %.2f\n&quot;, std(y));
+fprintf(&quot;Lowest RMSECV of %d models:    %.2f\n&quot;, screen.NumModels, screen.BestScore);
+fprintf(&quot;Nested CV of the whole screen: %.2f\n&quot;, nested.Score);</code></pre>
+<p>The lowest RMSECV of the screen is lower than the nested estimate of the same
+procedure. The difference is the optimism of choosing: what you would have
+reported for the screen's winner, minus what the procedure actually achieves
+on samples it did not choose with. In simulations with other random draws
+the nested estimate was higher every time, typically by about a fifth of the
+standard deviation of <code>y</code>. With real signal the gap is smaller in relative
+terms but has the same sign, and it grows with the size of the screen.</p>
+<h2 id="what-to-do-about-it">What to do about it</h2>
+<ol>
+<li><strong>Prefer the simplest model that is about as good.</strong> The one-standard-error
+rule takes the fewest LVs (or the simplest recipe) whose error is within
+one standard error of the lowest. <code>screenPLS</code> ranks this way by default
+(<code>Choose=&quot;fewest-components&quot;</code> within <code>RMSECVTolerance</code>, which can be
+<code>&quot;1se&quot;</code>); <code>plsPathSearch</code> does it with <code>ScoreTolerance</code>. It does not
+remove the bias, but it stops spending it on complexity.</li>
+<li><strong>Check the overfit ratio.</strong> RMSECV / RMSEC near 1 means the model fits
+the calibration about as well as it predicts new rows; a large ratio is a
+model that memorised. <code>screenPLS</code> puts that limit in its sweet spot
+(<code>MaxRatio</code>).</li>
+<li><strong>Report an honest number.</strong> Either an independent test set that played no
+part in any choice, or <code>nestedValidate</code> around the whole search. Report
+the selection score as what it is.</li>
+<li><strong>Screen what you would actually consider.</strong> A thousand recipes you would
+never deploy add optimism and no information. <code>screeningPlan</code> with
+<code>Exclude</code> keeps the screen to plausible combinations.</li>
+</ol>
+<details>
+<summary>How large is the bias?</summary>
+<p>Suppose K candidates are equally good and their CV errors scatter around the
+same value with standard error σ. The lowest of K independent estimates is
+about σ·√(2·ln K) below that value: about 2σ for K = 10 and 3σ for K = 100.
+Real candidates share folds and samples, so their errors are correlated and
+the bias is smaller, but it does not go away, and it is largest exactly when
+the candidates are similar, which is the usual case in a preprocessing
+screen. The standard error σ of an RMSECV from n samples is roughly
+RMSECV / √(2n) for normal residuals: about 0.1 × RMSECV for 50 samples.</p>
+</details>
+<h2 id="in-patworks">In PATworks</h2>
+<ul>
+<li><code>screenPLS</code> and <code>screenPLSDA</code>: <code>Choose</code>, <code>RMSECVTolerance</code> or
+<code>ErrorTolerance</code> (both accept <code>&quot;1se&quot;</code>), <code>MaxRatio</code>; <code>plsPathSearch</code>:
+<code>ScoreTolerance</code>.</li>
+<li><code>nestedValidate</code> for the honest estimate of a whole search; <code>Searches</code>
+shows what each outer fold chose, which is also a check of how stable the
+choice is.</li>
+<li><code>patworks.plot.screening</code> (the cloud of RMSECV against the overfit ratio)
+and <code>patworks.plot.searchPath</code> (how the top-ranked model was reached).</li>
+</ul>
+<h2 id="further-reading">Further reading</h2>
+<ul>
+<li><a href="../MODEL_SELECTION.html">Model selection</a> and <a href="../VALIDATION.html">Validation</a>
+guides.</li>
+<li>Varma S., Simon R. (2006). Bias in error estimation when using
+cross-validation for model selection. <em>BMC Bioinformatics</em> 7, 91.</li>
+<li>Cawley G. C., Talbot N. L. C. (2010). On over-fitting in model selection and
+subsequent selection bias in performance evaluation. <em>Journal of Machine
+Learning Research</em> 11, 2079–2107.</li>
+<li>Breiman L., Friedman J. H., Olshen R. A., Stone C. J. (1984).
+<em>Classification and Regression Trees</em>. Wadsworth. The one-standard-error
+rule.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/concepts/OPTIMISM.md">docs/concepts/OPTIMISM.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Concepts: how PATworks thinks | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="concepts-how-patworks-thinks">Concepts: how PATworks thinks</h1>
+<p>The guides say <em>how</em> to do something. These pages say <em>why</em> PATworks works
+the way it does, one idea per page, each with a short example you can run on
+your own machine (a test runs every one of them on each change, and checks
+what the page claims). Read them before the guides if you know chemometrics
+but not PATworks, or when a result looks better than it should.</p>
+<table>
+<thead><tr><th>Concept</th><th>The idea in one line</th></tr></thead>
+<tbody>
+<tr><td><a href="../concepts/PIPELINES.html">Steps, fitted steps and pipelines</a></td><td><code>fit</code> returns a new fitted object and leaves the template alone, so every fold can fit its own copy</td></tr>
+<tr><td><a href="../concepts/LEAKAGE.html">Leakage</a></td><td>Rows that helped build a model, or choose its variables, cannot validate it</td></tr>
+<tr><td><a href="../concepts/OPTIMISM.html">The best of many is optimistic</a></td><td>The lowest RMSECV of a search is a selection score; nested CV or a test set gives the honest number</td></tr>
+</tbody>
+</table>
+<p>Each page has the same parts: the idea, an example (<strong>See it</strong>), what goes
+wrong if you ignore it, the maths folded away, where it lives in PATworks,
+and further reading.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/concepts/README.md">docs/concepts/README.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

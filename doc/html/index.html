@@ -8,14 +8,42 @@
 <body>
 <header class="site"><a href="index.html">PATworks documentation</a></header>
 <h1 id="patworks-guides">PATworks guides</h1>
-<p>Start with <a href="GETTING_STARTED.html">Getting started</a>: it goes from bundled spectra
-to a cross-validated, test-set-checked PLS model and its plots in about ten
-minutes. Each guide below opens with a "Which one do I use?" table and a
-runnable example on bundled data, then gives the details and references.</p>
+<p><img src="figures/workflow-map.svg" alt="The PATworks workflow: load data, preprocess, model, validate and choose; then diagnose and explain, report and hand over, transfer, monitor"></p>
+<p><strong>Where to start</strong></p>
+<ul>
+<li><strong>New to PATworks?</strong> <a href="GETTING_STARTED.html">Getting started</a> goes from
+bundled spectra to a cross-validated, test-set-checked PLS model and its
+plots in about ten minutes.</li>
+<li><strong>Know chemometrics, new to the toolbox?</strong> Read the
+<a href="concepts/index.html">Concepts</a>: pipelines, leakage and the optimism of
+choosing, each in a page with a runnable example.</li>
+<li><strong>Looking for a method?</strong> The "Which one do I use?" table at the top of
+each guide below lists the methods for its stage, with the call.</li>
+</ul>
+<p><strong>The workflow, stage by stage</strong></p>
+<table>
+<thead><tr><th>Stage</th><th>Guides</th><th>Concepts</th></tr></thead>
+<tbody>
+<tr><td>1 Load data</td><td><a href="DATA.html">Data</a></td><td><a href="concepts/PIPELINES.html">Pipelines</a></td></tr>
+<tr><td>2 Preprocess</td><td><a href="PREPROCESSING.html">Preprocessing</a></td><td><a href="concepts/PIPELINES.html">Pipelines</a>, <a href="concepts/LEAKAGE.html">Leakage</a></td></tr>
+<tr><td>3 Model</td><td><a href="MODELS.html">Models</a></td><td></td></tr>
+<tr><td>4 Validate and choose</td><td><a href="VALIDATION.html">Validation</a>, <a href="MODEL_SELECTION.html">Model selection</a></td><td><a href="concepts/LEAKAGE.html">Leakage</a>, <a href="concepts/OPTIMISM.html">Optimism</a></td></tr>
+<tr><td>5 Diagnose and explain</td><td><a href="DIAGNOSTICS.html">Diagnostics</a>, <a href="EXPLAINABILITY.html">Explainability</a>, <a href="UNCERTAINTY.html">Uncertainty</a></td><td></td></tr>
+<tr><td>6 Report and hand over</td><td><a href="REPORTS.html">Reports</a>, <a href="VALIDATION_REPORTS.html">Validation reports</a></td><td></td></tr>
+<tr><td>7 Transfer</td><td><a href="CALIBRATION_TRANSFER.html">Calibration transfer</a></td><td></td></tr>
+<tr><td>8 Monitor</td><td><a href="MONITORING.html">Monitoring</a></td><td></td></tr>
+</tbody>
+</table>
+<p>Every figure comes from a <code>patworks.plot</code> function (<a href="PLOTTING.html">Plotting</a>).
+Each guide opens with a "Which one do I use?" table and a runnable example on
+bundled data, then gives the details and references. The same pages are in
+MATLAB's documentation browser: <code>doc</code>, then <strong>Supplemental Software &gt;
+PATworks</strong> (desktop MATLAB).</p>
 <h2 id="start-here">Start here</h2>
 <table>
 <thead><tr><th>Guide</th><th>Read it when you want to</th></tr></thead>
 <tbody>
+<tr><td><a href="concepts/index.html">Concepts</a></td><td>Understand how PATworks works: pipelines, leakage, the optimism of choosing</td></tr>
 <tr><td><a href="GETTING_STARTED.html">Getting started</a></td><td>Go from data to a validated model and plots, and find the next guide</td></tr>
 <tr><td><a href="INSTALLATION.html">Installation</a></td><td>Install the toolbox or run from a checkout; names removed since 0.19</td></tr>
 <tr><td><a href="DATA.html">Data</a></td><td>Load bundled studies, wrap your own spectra in <code>SpectralData</code>, read SPC/OPUS/text files</td></tr>

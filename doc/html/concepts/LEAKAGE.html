@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Leakage: when the held-out rows help to build the model | PATworks</title>
+<link rel="stylesheet" href="../patworks.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">PATworks documentation</a></header>
+<h1 id="leakage-when-the-held-out-rows-help-to-build-the-model">Leakage: when the held-out rows help to build the model</h1>
+<p><strong>The idea.</strong> A validation error is honest only if the rows it is computed on
+had no say in building the model, <em>including every decision made before the
+model was fitted</em>. Leakage is any route by which they did: a mean, a scaling,
+a reference spectrum, a variable selection, a window or a number of
+components chosen with all samples and then "validated" on some of the same
+samples. Small statistics leak a little. Selections leak a lot, because a
+selection is a search, and a search on enough variables finds a pattern in
+anything, including noise.</p>
+<h2 id="see-it">See it</h2>
+<p>Forty samples, 500 variables of pure noise, and a response that has nothing
+to do with them. No model can predict it: the best honest RMSE is the
+standard deviation of <code>y</code> itself (predict the mean).</p>
+<pre><code class="language-matlab">stream = RandStream(&quot;mt19937ar&quot;, Seed=7);
+X = randn(stream, 40, 500);          % 40 samples, 500 variables of noise
+y = randn(stream, 40, 1);            % a response that X cannot predict
+splits = patworks.modelSelection.makeSplits(40, NumFolds=5, Seed=7);
+model = patworks.regression.PLS(NumComponents=2);
+selector = patworks.featureSelection.FoldPLSSelector(TopK=10);
+
+% Leaky: choose the 10 most important variables with all 40 samples,
+% then cross-validate a model on those 10.
+chosen = fit(selector, X, y);
+leaky = patworks.modelSelection.crossValidate(model, X(:, chosen.SupportMask), y, ...
+    Splits=splits, Scoring=&quot;rmse&quot;, Aggregation=&quot;pooled&quot;);
+
+% Honest: the selector is a step of the pipeline, refitted in every training fold.
+pipe = patworks.Pipeline({selector, model});
+honest = patworks.modelSelection.crossValidate(pipe, X, y, ...
+    Splits=splits, Scoring=&quot;rmse&quot;, Aggregation=&quot;pooled&quot;);
+
+fprintf(&quot;Predict the mean: %.2f\nLeaky RMSECV:     %.2f\nHonest RMSECV:    %.2f\n&quot;, ...
+    std(y), leaky.Score, honest.Score);</code></pre>
+<p>The leaky RMSECV comes out clearly <em>below</em> the standard deviation of <code>y</code>, so
+the model looks as if it predicts something. The honest RMSECV is at or above
+it, as it must be for noise. The only difference between the two is <em>where</em>
+the ten variables were chosen. (A test runs this page on every change and
+checks both statements; in simulations with other random draws the leaky
+estimate was below the SD every time, typically by about 30 %.)</p>
+<h2 id="what-goes-wrong-otherwise">What goes wrong otherwise</h2>
+<ul>
+<li><strong>Variable and window selection on all data</strong> (VIP, SR, iPLS, CARS,
+correlation filters), then cross-validation of the reduced model. This is
+the example above, and a common, serious mistake: the error it hides grows
+with the number of variables searched.</li>
+<li><strong>Preprocessing fitted on all data</strong>: a mean or reference spectrum, MSC,
+VSN, autoscaling, OSC/OPLS filters. Usually milder, sometimes not (OSC
+learns directions from <code>y</code>).</li>
+<li><strong>Replicates split across folds</strong>: three scans of one tablet in different
+folds let the model recognise the tablet, not predict it. Keep groups
+together (<code>makeSplits(..., Method=&quot;group&quot;, Groups=g)</code>).</li>
+<li><strong>Time and drift</strong>: random folds on a process that drifts let the model
+interpolate between neighbours in time that it would never have in use.
+Use blocked or time-ordered folds.</li>
+<li><strong>Re-using the test set</strong>: every time the test set changes a decision, it
+becomes part of training. Look at it once, at the end.</li>
+</ul>
+<h2 id="how-to-avoid-it">How to avoid it</h2>
+<p>Put everything that learns from data into the <code>Pipeline</code> you cross-validate:
+preprocessing, selectors (<code>FoldPLSSelector</code>, <code>IntervalPLSSelector</code>, CARS,
+...), and the model. Searches (<code>gridSearch</code>, <code>plsPathSearch</code>, <code>screenPLS</code>)
+refit the whole pipeline in every fold. Choices that the search makes <em>between</em>
+pipelines are a selection too: their cost is the subject of
+<a href="../concepts/OPTIMISM.html">Optimism</a>.</p>
+<details>
+<summary>Why noise looks predictive</summary>
+<p>With n samples, the correlation between y and one unrelated variable is
+roughly normal with standard deviation 1/√n. The largest of p such
+correlations is about √(2·ln p / n): for n = 40 and p = 500 that is about
+0.56, an R² of 0.3 from a single variable that means nothing. Select the ten
+best and fit a model on them, and the fit is good on these 40 samples <em>and</em>
+on any subset of them, because the selection already saw every one.
+Cross-validating after the selection only checks the last step of a
+procedure whose first step was fitted on the test rows.</p>
+</details>
+<h2 id="in-patworks">In PATworks</h2>
+<ul>
+<li><code>patworks.Pipeline</code>, <code>crossValidate</code>, and the <code>featureSelection</code> selectors
+as pipeline steps.</li>
+<li>The selectors that reuse a model fitted on all data (<code>VIPSelector</code>,
+<code>SRSelector</code>) are for exploration; inside validation use
+<code>FoldPLSSelector</code>, which fits its own model on the rows it is given.</li>
+<li><code>makeSplits</code> with <code>Groups</code> (replicates, batches) and the time-aware
+methods (<a href="../VALIDATION.html">Validation</a>).</li>
+<li>The tablets walkthrough (section 7) shows the gap on real NIR data for
+interval PLS, VIP and SR.</li>
+</ul>
+<h2 id="further-reading">Further reading</h2>
+<ul>
+<li>Ambroise C., McLachlan G. J. (2002). Selection bias in gene extraction on
+the basis of microarray gene-expression data. <em>PNAS</em> 99, 6562–6566.</li>
+<li>Hastie T., Tibshirani R., Friedman J. (2009). <em>The Elements of Statistical
+Learning</em>, 2nd ed., section 7.10.2, "The wrong and right way to do
+cross-validation".</li>
+<li>Kaufman S., Rosset S., Perlich C., Stitelman O. (2012). Leakage in data
+mining: formulation, detection, and avoidance. <em>ACM Transactions on
+Knowledge Discovery from Data</em> 6(4), 15.</li>
+<li>Esbensen K. H., Geladi P. (2010). Principles of proper validation: use and
+abuse of re-sampling for validation. <em>Journal of Chemometrics</em> 24, 168–187.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/concepts/LEAKAGE.md">docs/concepts/LEAKAGE.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

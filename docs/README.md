@@ -1,14 +1,42 @@
 # PATworks guides
 
-Start with [Getting started](GETTING_STARTED.md): it goes from bundled spectra
-to a cross-validated, test-set-checked PLS model and its plots in about ten
-minutes. Each guide below opens with a "Which one do I use?" table and a
-runnable example on bundled data, then gives the details and references.
+![The PATworks workflow: load data, preprocess, model, validate and choose; then diagnose and explain, report and hand over, transfer, monitor](figures/workflow-map.svg)
+
+**Where to start**
+
+- **New to PATworks?** [Getting started](GETTING_STARTED.md) goes from
+  bundled spectra to a cross-validated, test-set-checked PLS model and its
+  plots in about ten minutes.
+- **Know chemometrics, new to the toolbox?** Read the
+  [Concepts](concepts/README.md): pipelines, leakage and the optimism of
+  choosing, each in a page with a runnable example.
+- **Looking for a method?** The "Which one do I use?" table at the top of
+  each guide below lists the methods for its stage, with the call.
+
+**The workflow, stage by stage**
+
+| Stage | Guides | Concepts |
+| --- | --- | --- |
+| 1 Load data | [Data](DATA.md) | [Pipelines](concepts/PIPELINES.md) |
+| 2 Preprocess | [Preprocessing](PREPROCESSING.md) | [Pipelines](concepts/PIPELINES.md), [Leakage](concepts/LEAKAGE.md) |
+| 3 Model | [Models](MODELS.md) | |
+| 4 Validate and choose | [Validation](VALIDATION.md), [Model selection](MODEL_SELECTION.md) | [Leakage](concepts/LEAKAGE.md), [Optimism](concepts/OPTIMISM.md) |
+| 5 Diagnose and explain | [Diagnostics](DIAGNOSTICS.md), [Explainability](EXPLAINABILITY.md), [Uncertainty](UNCERTAINTY.md) | |
+| 6 Report and hand over | [Reports](REPORTS.md), [Validation reports](VALIDATION_REPORTS.md) | |
+| 7 Transfer | [Calibration transfer](CALIBRATION_TRANSFER.md) | |
+| 8 Monitor | [Monitoring](MONITORING.md) | |
+
+Every figure comes from a `patworks.plot` function ([Plotting](PLOTTING.md)).
+Each guide opens with a "Which one do I use?" table and a runnable example on
+bundled data, then gives the details and references. The same pages are in
+MATLAB's documentation browser: `doc`, then **Supplemental Software >
+PATworks** (desktop MATLAB).
 
 ## Start here
 
 | Guide | Read it when you want to |
 | --- | --- |
+| [Concepts](concepts/README.md) | Understand how PATworks works: pipelines, leakage, the optimism of choosing |
 | [Getting started](GETTING_STARTED.md) | Go from data to a validated model and plots, and find the next guide |
 | [Installation](INSTALLATION.md) | Install the toolbox or run from a checkout; names removed since 0.19 |
 | [Data](DATA.md) | Load bundled studies, wrap your own spectra in `SpectralData`, read SPC/OPUS/text files |

@@ -5,6 +5,13 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Concept pages (`docs/concepts/`): pipelines and fitted steps, leakage, and
+  the optimism of choosing the best of many. Each has a runnable example
+  that `ConceptPagesTest` executes, checking what the page claims.
+- `docs/README.md` opens with a workflow map (`docs/figures/workflow-map.svg`),
+  three entry points and a stage-by-stage table of guides and concepts;
+  `PREPROCESSING.md` opens with a flowchart from five questions to a short
+  list for `screenPLS`.
 - The guides are also MATLAB documentation browser pages (`doc`, then
   **Supplemental Software > PATworks**; desktop MATLAB only). `doc/html` is
   generated from `docs/*.md` by `tools/buildDocs.py`, registered by
