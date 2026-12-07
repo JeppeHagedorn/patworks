@@ -85,6 +85,14 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
                 ModelFactory=@() patworks.regression.PLS(NumComponents=3));
             suffixed = patworks.modelSelection.screeningPlan({{vipA, vipB}});
             testCase.verifyEqual(string(categories(suffixed.Stage1)).', ["VIP(>1)", "VIP(>1) #2"]);
+
+            % Steps with NaN-valued properties (VSN.ToleranceFitted) are still
+            % the same step when listed twice, and a plan of them compiles.
+            vsn = patworks.preprocessing.VSN(NumIterations=3, Seed=1);
+            twice = patworks.modelSelection.screeningPlan({{vsn, vsn}, {[], vsn}});
+            testCase.verifyEqual(height(twice), 2);
+            compiled = patworks.modelSelection.internal.compileScreeningTree(twice, struct());
+            testCase.verifyEqual(numel(compiled.StageCells{1}), 1);
         end
 
         function planInputsAreChecked(testCase)

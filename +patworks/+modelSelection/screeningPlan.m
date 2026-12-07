@@ -282,7 +282,7 @@ function [kept, keptLabels] = dedupeOptions(opts, labels, userGiven, stageName)
         same = find(keptBase == base);
         duplicate = false;
         for i = same
-            if isequal(kept{i}, opts{j})
+            if isequaln(kept{i}, opts{j})
                 duplicate = true;
                 break
             end

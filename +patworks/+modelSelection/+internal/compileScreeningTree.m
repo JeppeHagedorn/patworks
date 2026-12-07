@@ -293,7 +293,7 @@ function [names, stageCells, stageLabels, choiceMatrix, order] = poolPlanOptions
             end
             pool = options(firstRow).';
             for p = 1:nPipes
-                if p ~= firstRow(code(p)) && ~isequal(options{p}, pool{code(p)})
+                if p ~= firstRow(code(p)) && ~isequaln(options{p}, pool{code(p)})
                     error('patworks:modelSelection:AmbiguousPlanLabel', ...
                         ['Stage %s uses the label "%s" for two different steps (rows %d ' ...
                          'and %d). Give them distinct Labels in screeningPlan.'], ...
@@ -308,7 +308,7 @@ function [names, stageCells, stageLabels, choiceMatrix, order] = poolPlanOptions
             for p = 1:nPipes
                 match = 0;
                 for j = 1:numel(pool)
-                    if isequal(pool{j}, options{p})
+                    if isequaln(pool{j}, options{p})
                         match = j;
                         break
                     end
