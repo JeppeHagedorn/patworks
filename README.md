@@ -91,7 +91,7 @@ PATworks requires **MATLAB R2026b**. Base MATLAB runs every serial algorithm and
 | Option | How |
 | --- | --- |
 | **Source checkout** | Clone the repository, `cd` to its root in MATLAB and run `patworks.setup`. This adds only the folder that contains `+patworks` to the path and does not save it. |
-| **Toolbox installer** | Run `buildtool package` to produce a versioned `.mltbx` under `release/`, then double-click it to install. |
+| **Toolbox installer** | Download the `.mltbx` attached to a [release](https://github.com/JeppeHagedorn/patworks/releases), or run `buildtool package` to build one under `release/`; double-click it to install. |
 
 Two optional toolboxes add features:
 

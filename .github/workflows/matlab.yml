@@ -169,3 +169,45 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # Attaches the packaged toolbox to the GitHub release of a version tag (v*),
+  # once the package job and every test job of that tag have passed. This is
+  # the only job that may write to the repository, and it runs no repository
+  # code: it downloads the package artifact and uploads the .mltbx. The release
+  # must exist; if it does not, create it and re-run this job.
+  attach:
+    needs: [validate, package]
+    if: startsWith(github.ref, 'refs/tags/v')
+    name: Attach the .mltbx to the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Download the package
+        uses: actions/download-artifact@v4
+        with:
+          name: patworks-package
+          path: package
+
+      - name: Attach the toolbox to the release of this tag
+        run: |
+          mapfile -t files < <(find package -type f -name '*.mltbx')
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one .mltbx in the package artifact, found ${#files[@]}."
+            exit 1
+          fi
+          file="${files[0]}"
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error title=No release for this tag::Create the GitHub release for $TAG, then re-run this job to attach ${file##*/}."
+            exit 1
+          fi
+          gh release upload "$TAG" "$file" --clobber
+          {
+            echo "Attached \`${file##*/}\` to release \`$TAG\`."
+            echo
+            echo "SHA-256: \`$(sha256sum "$file" | cut -d' ' -f1)\`"
+          } >> "$GITHUB_STEP_SUMMARY"

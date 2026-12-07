@@ -2,6 +2,12 @@
 
 All notable changes to **PATworks** are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- CI attaches the packaged `.mltbx` to the GitHub release of a version tag once
+  the package job and every test job of that tag have passed.
+
 ## [0.20.0] - 2026-12-07
 
 ### Highlights

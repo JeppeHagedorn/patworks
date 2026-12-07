@@ -37,6 +37,16 @@ Work through the items that apply before reporting a change as done.
 - [ ] `buildtool package` builds; `tools/smokePackagedToolbox.m` checks the
       installed result.
 
+## Publishing a release
+
+- [ ] The version commit on `main` is green in CI on both platforms.
+- [ ] The owner creates tag `vX.Y.Z` and the GitHub release (a cloud session
+      cannot push tags or create releases).
+- [ ] The tag's CI run builds and smoke-tests the `.mltbx` (job `package`)
+      and, once every test job has passed, attaches it to the release (job
+      `attach`). If the release did not exist yet, create it and re-run that
+      job.
+
 ## Third-party material
 
 - [ ] Adapted code keeps its author header and names its source, version and
