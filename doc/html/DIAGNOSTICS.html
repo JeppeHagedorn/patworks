@@ -201,7 +201,7 @@ written down and rerun:</p>
 calibration = T(T.Cohort == &quot;train&quot;, :);
 influential = calibration.SampleID(calibration.CooksDistance &gt; 4/height(calibration));
 select(inspector, influential);       % marked in every open figure
-inspector.Selection                   % Cohort, Row, SampleID, DataRow
+inspector.Selection                   % Cohort, CohortRow, SampleID, DataRow
 fig = showDiagnostic(inspector, X=&quot;Predicted&quot;, Y=&quot;Residual&quot;, ColorBy=&quot;Role&quot;);
 setDiagnosticAxes(inspector, fig, X=&quot;LV1&quot;, Y=&quot;LV2&quot;);
 closeFigures(inspector);</code></pre>

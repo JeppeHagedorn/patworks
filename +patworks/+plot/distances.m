@@ -36,16 +36,16 @@ function h = distances(model, data, options)
     %   samples, A(n²-1)/(n(n-A)) F (patworks.outliers.HotellingT2
     %   PredictionLimit).
     %
+    %   To explore instead (step through components, click a sample to mark
+    %   it in every view, plot any two diagnostics), use
+    %   patworks.inspect(MODEL,D).
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
     %       patworks.plot.distances(model, d, Statistic="q", ColorBy="role");
     %       patworks.plot.distances(model, cal, Statistic="cooks");
-    %
-    %   To explore instead (step through components, click a sample to mark
-    %   it in every view, plot any two diagnostics), use
-    %   patworks.inspect(MODEL,D).
     %
     %   See also patworks.plot.outlierMap, patworks.plot.contributions,
     %       patworks.inspect

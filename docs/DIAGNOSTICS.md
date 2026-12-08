@@ -230,7 +230,7 @@ T = diagnostics(inspector);           % one row per sample, every quantity above
 calibration = T(T.Cohort == "train", :);
 influential = calibration.SampleID(calibration.CooksDistance > 4/height(calibration));
 select(inspector, influential);       % marked in every open figure
-inspector.Selection                   % Cohort, Row, SampleID, DataRow
+inspector.Selection                   % Cohort, CohortRow, SampleID, DataRow
 fig = showDiagnostic(inspector, X="Predicted", Y="Residual", ColorBy="Role");
 setDiagnosticAxes(inspector, fig, X="LV1", Y="LV2");
 closeFigures(inspector);

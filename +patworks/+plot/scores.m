@@ -32,15 +32,15 @@ function h = scores(model, data, options)
     %   each plotted component, sqrt(T2Limit·var)), EllipseCenter,
     %   Covariance and NumOutside.
     %
+    %   To explore instead (step through components, click a sample to mark
+    %   it in every view, plot any two diagnostics), use
+    %   patworks.inspect(MODEL,D).
+    %
     %   Example:
     %       d = patworks.datasets.load("tablets"); cal = d.role("calibration");
     %       model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
     %           patworks.decomposition.PCA(NumComponents=4)}), cal);
     %       patworks.plot.scores(model, cal, ColorBy="API");
-    %
-    %   To explore instead (step through components, click a sample to mark
-    %   it in every view, plot any two diagnostics), use
-    %   patworks.inspect(MODEL,D).
     %
     %   See also patworks.plot.loadings, patworks.plot.scree, patworks.inspect
     arguments

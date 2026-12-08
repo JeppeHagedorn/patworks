@@ -62,6 +62,10 @@ function h = biplot(model, data, options)
     %   (n-by-2), Loadings (p-by-2, scaled), Selected (drawn variables),
     %   LoadingDisplayFactor and Arrows.
     %
+    %   To explore instead (step through components, click a sample to mark
+    %   it in every view, plot any two diagnostics), use
+    %   patworks.inspect(MODEL,D).
+    %
     %   Example:
     %       d = patworks.datasets.load("iris");
     %       model = fit(patworks.decomposition.PCA(NumComponents=2), d);
@@ -79,10 +83,6 @@ function h = biplot(model, data, options)
     %       norm of the scaled loadings in the two components.
     %       Reference: Gabriel (1971) Biometrika 58:453-467; Gower, Lubbe
     %       and le Roux (2011) Understanding Biplots, Wiley.
-    %
-    %   To explore instead (step through components, click a sample to mark
-    %   it in every view, plot any two diagnostics), use
-    %   patworks.inspect(MODEL,D).
     %
     %   See also patworks.plot.scores, patworks.plot.loadings,
     %       patworks.plot.correlationLoadings, patworks.plot.loadingsHeatmap,

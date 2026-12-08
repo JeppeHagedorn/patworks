@@ -94,7 +94,7 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             T = diagnostics(inspector);
 
             testCase.verifyEqual(string(T.Properties.VariableNames(1:10)), ...
-                ["Cohort" "Row" "SampleID" "DataRow" "PC1" "PC2" "PC3" "T2" "Q" "Conc"]);
+                ["Cohort" "CohortRow" "SampleID" "DataRow" "PC1" "PC2" "PC3" "T2" "Q" "Conc"]);
             testCase.verifyTrue(all(ismember(["Role" "Batch"], string(T.Properties.VariableNames))));
         end
     end
@@ -145,7 +145,7 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             selection = inspector.Selection;
             testCase.verifyEqual(selection.SampleID, ["S3"; "S24"]);
             testCase.verifyEqual(selection.Cohort, ["train"; "test"]);
-            testCase.verifyEqual(selection.Row, [3; 4]);
+            testCase.verifyEqual(selection.CohortRow, [3; 4]);
             testCase.verifyEqual(selection.DataRow, [3; 24]);
             testCase.verifyEqual(changes, 1);
             scores = inspector.getLatentScores("train");
@@ -201,7 +201,7 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
 
             inspector.pickAt(ax, [testCase.Data.Axis(16) X(peak, 16)], "replace");
 
-            testCase.verifyEqual(inspector.Selection.Row, peak);
+            testCase.verifyEqual(inspector.Selection.CohortRow, peak);
             marks = findall(figures.raw_spectra, 'Tag', 'PATworksSelectionMark');
             testCase.verifyEqual(marks.YData(1:40), X(peak, :), AbsTol=1e-12);
         end

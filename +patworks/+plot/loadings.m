@@ -22,16 +22,16 @@ function h = loadings(model, data, options)
     %   drawn 1-by-p vector); H.Info holds Kind, Components, Axis and the
     %   explained X (and Y) variance in percent.
     %
+    %   To explore instead (step through components, click a sample to mark
+    %   it in every view, plot any two diagnostics), use
+    %   patworks.inspect(MODEL,D).
+    %
     %   Example:
     %       d = patworks.datasets.load("tablets");
     %       cal = d.role("calibration");
     %       model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
     %           patworks.decomposition.PCA(NumComponents=4)}), cal);
     %       patworks.plot.loadings(model, cal, Components=1:2);
-    %
-    %   To explore instead (step through components, click a sample to mark
-    %   it in every view, plot any two diagnostics), use
-    %   patworks.inspect(MODEL,D).
     %
     %   See also patworks.plot.scores, patworks.plot.scree, patworks.plot.coefficients,
     %       patworks.inspect

@@ -702,7 +702,7 @@ classdef ModelInspector < handle
                 dataRow = [dataRow; data.DataRows(chosen)]; %#ok<AGROW>
             end
             value = table(cohort,row,id,dataRow, ...
-                'VariableNames',{'Cohort','Row','SampleID','DataRow'});
+                'VariableNames',{'Cohort','CohortRow','SampleID','DataRow'});
         end
 
         function select(obj, ids, options)
@@ -719,7 +719,7 @@ classdef ModelInspector < handle
             %   Clicking a point or a spectrum does the same: a click selects
             %   the nearest sample, Shift-click adds or removes it, a click
             %   on empty axes clears the selection. OBJ.Selection lists the
-            %   selected samples (Cohort, Row, SampleID, DataRow); with a
+            %   selected samples (Cohort, CohortRow, SampleID, DataRow); with a
             %   SpectralData input, D(OBJ.Selection.DataRow) returns them.
             %
             %   See also clearSelection, diagnostics, showDiagnostic
@@ -775,7 +775,7 @@ classdef ModelInspector < handle
         function T = diagnostics(obj)
             %diagnostics - One row of model diagnostics per sample
             %   T = diagnostics(OBJ) returns a table with one row per sample
-            %   of every cohort: Cohort ("train", "test", "val"), Row (row in
+            %   of every cohort: Cohort ("train", "test", "val"), CohortRow (row in
             %   the cohort), SampleID, DataRow (row of the SpectralData the
             %   inspector was given), the scores (PC1.. or LV1..), Hotelling's
             %   T2 and Q of the fitted model with its calibration limits, and
@@ -957,7 +957,7 @@ classdef ModelInspector < handle
             data = obj.getDataset(name);
             count = size(data.X,1);
             T = table(repmat(string(name),count,1),(1:count).',data.SampleIDs,data.DataRows, ...
-                'VariableNames',{'Cohort','Row','SampleID','DataRow'});
+                'VariableNames',{'Cohort','CohortRow','SampleID','DataRow'});
             scores = double(obj.getLatentScores(name));
             for component = 1:size(scores,2)
                 T.(char(obj.ComponentLabel+component)) = scores(:,component);
@@ -1030,7 +1030,7 @@ classdef ModelInspector < handle
                 'StudentizedResidual',"Studentized residual",'CooksDistance',"Cook's distance", ...
                 'Measured',"Measured",'Predicted',"Predicted", ...
                 'Residual',"Residual (measured - predicted)", ...
-                'Row',"Row in cohort",'DataRow',"Row in data");
+                'CohortRow',"Row in cohort",'DataRow',"Row in data");
             component = regexp(char(name),['^' char(obj.ComponentLabel) '(\d+)$'],'tokens','once');
             if ~isempty(component)
                 k = str2double(component{1});
@@ -1097,7 +1097,7 @@ classdef ModelInspector < handle
                 patworks.plotting.internal.attachDataTips(points, ...
                     {"Sample",T.SampleID(rows);"Cohort",T.Cohort(rows)}, ...
                     XLabel=labelX,YLabel=labelY);
-                obj.addSelectable(axesHandle,"points",name,T.Row(rows),x(rows),y(rows));
+                obj.addSelectable(axesHandle,"points",name,T.CohortRow(rows),x(rows),y(rows));
             end
             if ~byCohort
                 if info.IsCategorical
