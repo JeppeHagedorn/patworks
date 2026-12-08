@@ -197,6 +197,7 @@ benchmarkVSN('native')
 benchmarkModelExpansion
 benchmarkNativeModels(Name="native_current",Reference=false,Profile=true)
 benchmarkFastPLS1(Quick=true)
+benchmarkPreprocessingApp          % app startup and redraw; needs a visible window
 ```
 
 `benchmarkFastPLS1` times every call site of the batched PLS1 resampling

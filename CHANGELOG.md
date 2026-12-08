@@ -5,6 +5,16 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.inspector.PreprocessingApp` (experimental): an app to build a
+  preprocessing recipe on calibration spectra. Add, reorder and remove steps
+  from a catalogue of 15 and edit their settings; the raw and preprocessed
+  spectra are redrawn after every change (only the edited step and the later
+  ones are refitted), and the Code box holds the equivalent `Pipeline` script.
+  Every action is also a method (`addStep`, `setOption`, `moveStep`,
+  `removeStep`, `processed`, `generateCode`), and `Timings` records the
+  refit and redraw time of each change. It is a prototype for judging how a
+  PATworks app looks and responds; `tools/benchmarkPreprocessingApp.m` times
+  startup and typical edits on 500 x 2000 generated spectra.
 - `patworks.inspect(model, d)` opens a fitted PCA or PLS model on a
   `SpectralData` in its inspector, one window per view. `PCAInspector` and
   `PLSInspector` now also take a `SpectralData` (split by `Samples.Role`;

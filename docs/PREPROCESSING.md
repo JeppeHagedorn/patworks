@@ -116,6 +116,41 @@ any step. Row-wise corrections (SNV, RNV, derivatives, smoothing, baselines)
 learn nothing; MSC, EMSC, VSN, PQN, every column scaler and every
 orthogonal filter learn from the rows they are fitted on.
 
+## Try recipes interactively (experimental)
+
+<!-- not run -->
+```matlab
+app = patworks.inspector.PreprocessingApp(cal);   % opens the window
+```
+
+`PreprocessingApp` opens calibration spectra (a `SpectralData` or a matrix) in
+a window with the raw spectra above and the preprocessed spectra below. Add
+steps from the list, reorder or remove them and change their settings; the
+lower plot is redrawn after every change and the Code box holds the
+equivalent `patworks.Pipeline` script. Drag to pan and scroll to zoom along
+the axis; the vertical range follows the visible part. A setting that a step
+rejects (for example `PolyOrder` not below `Window`) is reported in the status
+line and the recipe stays as it was.
+
+Everything the window does is also a method, so a session can be scripted:
+
+```matlab
+app = patworks.inspector.PreprocessingApp(cal, Steps=["SNV" "SavGol"], Visible="off");
+setOption(app, 2, "Window", 21);      % the same as editing Window in the window
+addStep(app, "MeanCenter");
+Xp = processed(app);                  % spectra after every step
+disp(generateCode(app))               % the recipe as a Pipeline script
+delete(app)
+```
+
+The app is a prototype for judging how a PATworks app looks and responds:
+it offers 15 common steps (`patworks.inspector.PreprocessingApp.catalogue()`)
+with their main settings, and names and layout may change. `app.Timings`
+records, for every change, the time spent refitting (`ComputeMs`) and
+updating the window (`DrawMs`); a change to step K refits steps K and later
+only. Each step is fitted on the spectra the app was given, so pass
+calibration spectra and judge the recipe by cross-validation as below.
+
 ## Compare recipes without leakage
 
 - Declare the candidate recipes before you look at any result.

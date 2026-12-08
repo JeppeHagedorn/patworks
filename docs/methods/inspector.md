@@ -14,6 +14,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`PCAInspector`](../../+patworks/+inspector/PCAInspector.m) | class | Explore a fitted PCA model in linked diagnostic figures | `Axis`, `Confidence`, `Metadata`, `StepNames` |
 | [`plsInnerRelations`](../../+patworks/+inspector/plsInnerRelations.m) | function | X scores against response scores for each PLS latent variable | `Components`, `YScoreMode`, `Metadata` |
 | [`PLSInspector`](../../+patworks/+inspector/PLSInspector.m) | class | Explore a fitted PLS model in linked diagnostic figures | `Axis`, `Confidence`, `Metadata`, `StepNames` |
+| [`PreprocessingApp`](../../+patworks/+inspector/PreprocessingApp.m) | class | Build a preprocessing recipe interactively on live spectra | `Axis`, `Steps`, `Renderer`, `MaxSpectra`, `Visible` |
 | [`PreprocessingInspector`](../../+patworks/+inspector/PreprocessingInspector.m) | class | Show the spectra after each step of a fitted pipeline | `Axis`, `Metadata`, `StepNames` |
 | [`regressionInfluence`](../../+patworks/+inspector/regressionInfluence.m) | function | Cook's distance and leverage of each calibration sample | `Method`, `Components`, `NJobs`, `Metadata`, `SampleMetadata` |
 | [`ScreeningInspector`](../../+patworks/+inspector/ScreeningInspector.m) | class | Explore a screenPLS result and pick a model interactively | `MaxRatio`, `RMSECVTolerance`, `Axis`, `Metadata` |

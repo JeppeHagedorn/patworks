@@ -184,6 +184,17 @@
       "dummy": false
     },
     {
+      "name": "patworks.inspector.PreprocessingApp",
+      "args": [
+        "ctx.X"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.inspector.PreprocessingInspector",
       "args": [
         "ctx.snvPipe",
