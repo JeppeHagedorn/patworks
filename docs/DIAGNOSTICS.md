@@ -282,9 +282,12 @@ figure has a title. For a PLS inspector:
   "X weight", "X rotation", "Regression coefficient"); the coefficient
   legend names responses. `patworks.plotting.LoadingsPlot` takes the name as
   `ValueLabel`.
-- `x_vs_y_scores_k`: X score against Y score for the calibration set and the
-  selected test/validation sets, with the calibration line and r and RMSE
-  per set (the display of `createInnerRelationsPlot`).
+- `x_vs_y_scores`: X score against Y score of one component for the train
+  set and the selected test/validation sets, with the calibration line and r
+  and RMSE per set (the display of `createInnerRelationsPlot`). One window:
+  its component menu and Previous/Next buttons, or
+  `setXYScoresComponent(inspector, figures.x_vs_y_scores, 2)`, change the
+  component.
 - `distances_hotelling_q`, `distances_q_y_residuals`,
   `distances_leverage_studentized`, and `distances_cooks`: Cook's distance of
   each calibration sample against its row number, with the 4/N screening

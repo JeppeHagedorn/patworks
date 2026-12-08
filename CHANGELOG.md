@@ -117,6 +117,12 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- Inspector legends name the cohorts Train, Test and Validation in every
+  view (some said train/test, the diagnostic scatter Calibration).
+- The PLS inspector's X-vs-Y score views are one window, `x_vs_y_scores`
+  (was `x_vs_y_scores_1`, `_2`, ...), showing X-LVk against Y-LVk with a
+  component menu and Previous/Next buttons; `setXYScoresComponent` does the
+  same from code. The first view used to plot X-LV1 against Y-LV2.
 - Inspectors draw one scores window by default (LV1/PC1 against the second
   component); its menus and Previous/Next buttons reach every pair. Pass
   `ComponentsScores={[1 2],[2 3]}` for more windows.

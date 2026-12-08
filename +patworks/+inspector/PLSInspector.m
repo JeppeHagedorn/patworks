@@ -53,6 +53,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       inspect, inspectSpectra, closeFigures - standard figure sets
     %       createLatentScoresFigures, setScoreComponents(FIG, [A B]) - score
     %       views, and another component pair in an open scores figure
+    %       setXYScoresComponent(FIG, K) - another component in the
+    %       x_vs_y_scores window of inspect
     %       createPredictedVsActualPlot, createResidualsPlot, createQQPlot,
     %       createResidualDistributionPlot - prediction plots
     %       createInnerRelationsPlot, createLatentDiagnosticsPlot,
@@ -217,6 +219,39 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     obj.Datasets.train.X,obj.Datasets.train.Y,Metadata=obj.Metadata);
             end
             detector = obj.StudentizedDetectorCache;
+        end
+
+        function axesHandle = setXYScoresComponent(obj, figureHandle, component)
+            %setXYScoresComponent - Show another component in the X-vs-Y scores window
+            %   setXYScoresComponent(OBJ,FIG,K) redraws FIG (the
+            %   x_vs_y_scores figure of inspect) with the X score of
+            %   component K against its Y score, for every cohort of the
+            %   view, with the calibration line, statistics card, legend
+            %   and the shared selection. The component menu and the
+            %   Previous/Next buttons of the window call this method.
+            %   AX = setXYScoresComponent(...) returns the new axes.
+            %
+            %   See also inspect, setScoreComponents
+            if ~isa(figureHandle,'matlab.ui.Figure') || ~isscalar(figureHandle) || ...
+                    ~isgraphics(figureHandle,'figure') || ...
+                    ~isappdata(figureHandle,'PATworksXYView') || ...
+                    ~any(obj.TrackedFigures == figureHandle)
+                error('patworks:inspector:InvalidScoresFigure', ...
+                    'Supply the open X-vs-Y scores figure of this inspector.');
+            end
+            if ~isnumeric(component) || ~isscalar(component) || ~isreal(component) || ...
+                    component ~= round(component) || component < 1 || component > obj.NumComponents
+                error('patworks:inspector:InvalidComponent', ...
+                    'Supply one component number from 1 to %d.', obj.NumComponents);
+            end
+            state = getappdata(figureHandle,'PATworksXYView');
+            state.Component = double(component);
+            setappdata(figureHandle,'PATworksXYView',state);
+            axesHandle = obj.fillXYScores(figureHandle);
+            if state.HasControls
+                set(findall(figureHandle,'Tag','PATworksXYComponent'),'Value',state.Component);
+            end
+            obj.refreshSelection(figureHandle);
         end
 
         function scores = getXScores(obj, dataset)
@@ -838,10 +873,12 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   (ShowControls); setScoreComponents(OBJ,FIGS.scores_1,[2 3])
             %   does the same from code.
             %
-            %   x_vs_y_scores_k plot the X score of the first component of
-            %   score view k against the Y score of its second component for
-            %   the calibration set and the selected test/validation sets,
-            %   with the least-squares line of the calibration points.
+            %   x_vs_y_scores plots the X score of one component against its
+            %   Y score for the train set and the selected test/validation
+            %   sets, with the least-squares line of the train points; its
+            %   menu and Previous/Next buttons (or setXYScoresComponent)
+            %   change the component. Legends name the cohorts Train, Test
+            %   and Validation.
             %
             %   distances_cooks is Cook's distance of each calibration
             %   sample for Response with all fitted components, against the
@@ -928,13 +965,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             figures.regression_coefficients = obj.drawLoading(coefficients, ...
                 1:size(coefficients,2),'Regression Coefficients', ...
                 'Regression coefficient',"Response ",config,options.Visible);
-            for index = 1:numel(views)
-                pair = views{index};
-                if numel(pair) == 2
-                    figures.(['x_vs_y_scores_' num2str(index)]) = ...
-                        obj.drawXYScores(names,pair,colorBy,options,config);
-                end
-            end
+            figures.x_vs_y_scores = obj.drawXYScores(names,1,colorBy,options,config);
             figures.distances_hotelling_q = obj.createLatentDistanceFigure(names, ...
                 ColorBy=colorBy,AnnotateBy=options.AnnotateBy, ...
                 FigSize=config.DistancesFigSize,ColorMode=options.ColorMode,Visible=options.Visible);
@@ -947,7 +978,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 X=statistics.Leverages,ColorBy=obj.targetColors( ...
                 separatedColorBy,'train',1,options.Response), ...
                 ConfidenceLines=[obj.LeverageDetector.CriticalValue limit], ...
-                ColorMode=options.ColorMode,Label="train", ...
+                ColorMode=options.ColorMode,Label=obj.cohortLabel("train"), ...
                 Color=cohortColor,Marker=cohortMarker);
             [figures.distances_leverage_studentized,axesHandle] = ...
                 plotObject.render(Visible=options.Visible);
@@ -1124,16 +1155,16 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                             nLVs = obj.NumComponents;
                         end
                         plotObject = patworks.plotting.PredictedVsActualPlot(ytrue,ypred, ...
-                            ColorBy=colors,Label=names(index),AddIdealLine=index == 1, ...
+                            ColorBy=colors,Label=obj.cohortLabel(names(index)),AddIdealLine=index == 1, ...
                             NumComponents=nLVs,ColorMode=options.ColorMode);
                     case 'residuals'
                         plotObject = patworks.plotting.YResidualsPlot(residual, ...
                             XValues=ypred,ColorBy=colors,Annotations=annotations, ...
                             AddConfidenceBand=2,ColorMode=options.ColorMode, ...
-                            Label=names(index),Color=cohortColor);
+                            Label=obj.cohortLabel(names(index)),Color=cohortColor);
                     case 'qq'
                         plotObject = patworks.plotting.QQPlot(residual, ...
-                            AddConfidenceBand=obj.Confidence,Label=names(index),Color=cohortColor);
+                            AddConfidenceBand=obj.Confidence,Label=obj.cohortLabel(names(index)),Color=cohortColor);
                     case 'distribution'
                         plotObject = patworks.plotting.ResidualDistributionPlot(residual,Bins=30, ...
                             Color=cohortColor);
@@ -1188,11 +1219,35 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             obj.sizeFigure(figureHandle,config.LoadingsFigSize);
         end
 
-        function figureHandle = drawXYScores(obj, names, pair, colorBy, options, config)
-            %drawXYScores - X score of one component against Y score of another
-            %   Drawn by InnerRelationsPlot on axes labelled here, so the
-            %   view shares its cohort markers, calibration line, statistics
-            %   card, legend, data tips and click selection.
+        function figureHandle = drawXYScores(obj, names, component, colorBy, options, config)
+            %drawXYScores - X score against Y score of one component, in one
+            %   window whose menu and Previous/Next buttons step through the
+            %   components (setXYScoresComponent)
+            figureHandle = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
+                'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
+                Visible=options.Visible);
+            patworks.plotting.internal.lightFigure(figureHandle);
+            obj.sizeFigure(figureHandle,config.ScoresFigSize);
+            state = struct();   % field by field: a cell value would expand struct()
+            state.Names = names;
+            state.Component = component;
+            state.ColorBy = colorBy;
+            state.Options = options;
+            state.HasControls = obj.controlsShown(options.ShowControls,options.Visible);
+            setappdata(figureHandle,'PATworksXYView',state);
+            if state.HasControls
+                obj.addXYControls(figureHandle,component);
+            end
+            obj.fillXYScores(figureHandle);
+        end
+
+        function axesHandle = fillXYScores(obj, figureHandle)
+            %fillXYScores - Draw the recorded X-vs-Y score view on fresh axes
+            state = getappdata(figureHandle,'PATworksXYView');
+            names = state.Names;
+            component = state.Component;
+            colorBy = state.ColorBy;
+            options = state.Options;
             includeTest = any(names == "test");
             includeValidation = any(names == "val");
             cohortCount = 1+double(includeTest)+double(includeValidation);
@@ -1208,34 +1263,86 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             end
             if includeTest
                 external = obj.getXScores('test');
-                settings.XTestScores = external(:,pair(1));
+                settings.XTestScores = external(:,component);
                 external = obj.getYScores('test');
-                settings.YTestScores = external(:,pair(2));
+                settings.YTestScores = external(:,component);
                 settings.TestColorBy = obj.targetColors(colorBy,'test',cohortCount,options.Response);
                 settings.TestAnnotations = obj.annotationValues(options.AnnotateBy,'test');
             end
             if includeValidation
                 external = obj.getXScores('val');
-                settings.XValidationScores = external(:,pair(1));
+                settings.XValidationScores = external(:,component);
                 external = obj.getYScores('val');
-                settings.YValidationScores = external(:,pair(2));
+                settings.YValidationScores = external(:,component);
                 settings.ValidationColorBy = obj.targetColors(colorBy,'val',cohortCount,options.Response);
                 settings.ValidationAnnotations = obj.annotationValues(options.AnnotateBy,'val');
             end
             args = namedargs2cell(settings);
             relation = patworks.plotting.InnerRelationsPlot( ...
-                xScores(:,pair(1)),yScores(:,pair(2)),args{:});
-            figureHandle = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
-                'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
-                Visible=options.Visible);
-            patworks.plotting.internal.lightFigure(figureHandle);
-            obj.sizeFigure(figureHandle,config.ScoresFigSize);
-            axesHandle = axes(figureHandle);
+                xScores(:,component),yScores(:,component),args{:});
+            delete(findall(figureHandle,'Type','legend'));
+            delete(findall(figureHandle,'Type','colorbar'));
+            delete(findall(figureHandle,'Type','axes'));
+            if state.HasControls
+                axesHandle = axes(figureHandle,'OuterPosition',[0 0.09 1 0.91]);
+            else
+                axesHandle = axes(figureHandle);
+            end
             % render keeps labels and a title that are already set.
-            xlabel(axesHandle,obj.blockScoreLabel("X",pair(1)),'Interpreter','none');
-            ylabel(axesHandle,obj.blockScoreLabel("Y",pair(2)),'Interpreter','none');
+            xlabel(axesHandle,obj.blockScoreLabel("X",component),'Interpreter','none');
+            ylabel(axesHandle,obj.blockScoreLabel("Y",component),'Interpreter','none');
             title(axesHandle,'X Scores vs Y Scores','Interpreter','none');
             relation.render(axesHandle);
+            % The inspector names the calibration cohort "Train" in every view.
+            drawn = findall(axesHandle,'-property','DisplayName');
+            for handle = reshape(drawn,1,[])
+                label = string(handle.DisplayName);
+                if startsWith(label,"Calibration")
+                    handle.DisplayName = "Train"+extractAfter(label,strlength("Calibration"));
+                end
+            end
+            patworks.plotting.internal.updateLegend(axesHandle);
+            obj.addSelectable(axesHandle,"points","train",[],xScores(:,component),yScores(:,component));
+            for name = ["test" "val"]
+                if any(names == name)
+                    external = obj.getXScores(name);
+                    externalY = obj.getYScores(name);
+                    obj.addSelectable(axesHandle,"points",name,[], ...
+                        external(:,component),externalY(:,component));
+                end
+            end
+        end
+
+        function addXYControls(obj, figureHandle, component)
+            %addXYControls - Component menu and step buttons below the view
+            S = patworks.plotting.Style;
+            items = cellstr(obj.ComponentLabel+string(1:obj.NumComponents));
+            shared = {'Units','normalized','FontName',S.FontName,'FontSize',10};
+            uicontrol(figureHandle,'Style','text',shared{:}, ...
+                'Position',[0.02 0.018 0.15 0.045],'String','Component', ...
+                'HorizontalAlignment','right','BackgroundColor','white', ...
+                'Tag','PATworksXYControlLabel');
+            uicontrol(figureHandle,'Style','popupmenu',shared{:}, ...
+                'Position',[0.18 0.02 0.17 0.055],'String',items,'Value',component, ...
+                'Tooltip','Component of the X and Y scores','Tag','PATworksXYComponent', ...
+                'Callback',@(source,~) obj.setXYScoresComponent(figureHandle,source.Value));
+            uicontrol(figureHandle,'Style','pushbutton',shared{:}, ...
+                'Position',[0.63 0.02 0.16 0.055],'String','< Previous', ...
+                'Tooltip','One component back','Tag','PATworksXYPrevious', ...
+                'Callback',@(~,~) obj.stepXYComponent(figureHandle,-1));
+            uicontrol(figureHandle,'Style','pushbutton',shared{:}, ...
+                'Position',[0.80 0.02 0.16 0.055],'String','Next >', ...
+                'Tooltip','One component on','Tag','PATworksXYNext', ...
+                'Callback',@(~,~) obj.stepXYComponent(figureHandle,1));
+        end
+
+        function stepXYComponent(obj, figureHandle, step)
+            %stepXYComponent - One component back or on; nothing at the ends
+            state = getappdata(figureHandle,'PATworksXYView');
+            component = state.Component+step;
+            if component >= 1 && component <= obj.NumComponents
+                obj.setXYScoresComponent(figureHandle,component);
+            end
         end
 
         function label = blockScoreLabel(obj, block, component)
@@ -1291,7 +1398,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             axesHandle.ColorOrderIndex = 1;
             plotObject = patworks.plotting.DistancesPlot(cooks,X=sampleRows, ...
                 ColorBy=colors,ColorMode=options.ColorMode,Annotations=annotations, ...
-                SampleIDs=compose("Sample %d",sampleRows),Label="train", ...
+                SampleIDs=compose("Sample %d",sampleRows),Label=obj.cohortLabel("train"), ...
                 Marker=S.DatasetMarkers.train,ConfidenceLines=[NaN influence.Threshold]);
             if isempty(colors)
                 plotObject.render(axesHandle,Color=S.DatasetColors.train, ...
@@ -1333,7 +1440,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     ColorBy=obj.targetColors( ...
                     options.ColorBy,names(index),numel(names),options.Response), ...
                     Annotations=obj.annotationValues(options.AnnotateBy,names(index)), ...
-                    Label=names(index),Color=cohortColor,Marker=cohortMarker, ...
+                    Label=obj.cohortLabel(names(index)),Color=cohortColor,Marker=cohortMarker, ...
                     ColorMode=options.ColorMode);
                 plotObject.render(axesHandle);
                 obj.addSelectable(axesHandle,"points",names(index),[],residual,q);

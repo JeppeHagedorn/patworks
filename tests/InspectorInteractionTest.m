@@ -264,7 +264,7 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
 
             lgd = findall(figures.raw_spectra, 'Type', 'legend');
             testCase.assertNumElements(lgd, 1);
-            testCase.verifyTrue(all(ismember(["train" "test"], string(lgd.String))));
+            testCase.verifyTrue(all(ismember(["Train" "Test"], string(lgd.String))));
             keys = findall(figures.raw_spectra, 'Tag', 'PATworksCohortKey');
             testCase.verifyNumElements(keys, 2);
         end

@@ -122,10 +122,10 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
             testCase.verifyTrue(contains(string(xAxis.Title.String),"allocation"));
             testCase.verifyTrue(contains(string(yAxis.Title.String),"allocation"));
             testCase.verifyEqual(string(yAxis.YLabel.String),"Allocated Y Variance Ratio");
-            scoreAxis=findobj(figures.x_vs_y_scores_1,'Type','axes');
+            scoreAxis=findobj(figures.x_vs_y_scores,'Type','axes');
             % The labels may carry the allocated variance of the coordinate.
             testCase.verifyTrue(startsWith(string(scoreAxis.XLabel.String),"X-RC1"));
-            testCase.verifyTrue(startsWith(string(scoreAxis.YLabel.String),"Y-RC2"));
+            testCase.verifyTrue(startsWith(string(scoreAxis.YLabel.String),"Y-RC1"));
             artists=findobj(figures.loadings_weights,'-property','DisplayName');
             names=string({artists.DisplayName});
             testCase.verifyTrue(all(ismember(["RC1" "RC2"],names)));

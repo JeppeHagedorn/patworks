@@ -249,9 +249,12 @@ code. <code>ShowControls=true</code> or <code>false</code> decides explicitly; h
 "X weight", "X rotation", "Regression coefficient"); the coefficient
 legend names responses. <code>patworks.plotting.LoadingsPlot</code> takes the name as
 <code>ValueLabel</code>.</li>
-<li><code>x_vs_y_scores_k</code>: X score against Y score for the calibration set and the
-selected test/validation sets, with the calibration line and r and RMSE
-per set (the display of <code>createInnerRelationsPlot</code>).</li>
+<li><code>x_vs_y_scores</code>: X score against Y score of one component for the train
+set and the selected test/validation sets, with the calibration line and r
+and RMSE per set (the display of <code>createInnerRelationsPlot</code>). One window:
+its component menu and Previous/Next buttons, or
+<code>setXYScoresComponent(inspector, figures.x_vs_y_scores, 2)</code>, change the
+component.</li>
 <li><code>distances_hotelling_q</code>, <code>distances_q_y_residuals</code>,
 <code>distances_leverage_studentized</code>, and <code>distances_cooks</code>: Cook's distance of
 each calibration sample against its row number, with the 4/N screening

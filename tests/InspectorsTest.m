@@ -251,7 +251,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             testCase.verifyTrue(isgraphics(figures.qq_plot,'figure'));
             testCase.verifyTrue(isgraphics(figures.distances_leverage_studentized,'figure'));
             testCase.verifyTrue(isgraphics(figures.preprocessed_spectra,'figure'));
-            testCase.verifyTrue(isgraphics(figures.x_vs_y_scores_1,'figure'));
+            testCase.verifyTrue(isgraphics(figures.x_vs_y_scores,'figure'));
         end
 
         function oneComponentScoresSupportExplicitSampleIndexAndAnnotations(testCase)

@@ -34,7 +34,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             testCase.verifyTitles(figures);
             expected = ["scores_1" "variance_x" "variance_y" "loadings_x" ...
                 "loadings_weights" "loadings_rotations" "regression_coefficients" ...
-                "x_vs_y_scores_1" "x_vs_y_scores_2" "distances_hotelling_q" ...
+                "x_vs_y_scores" "distances_hotelling_q" ...
                 "distances_q_y_residuals" "distances_leverage_studentized" ...
                 "distances_cooks" "predicted_vs_actual" "residuals" "qq_plot" ...
                 "residual_distribution" "raw_spectra" "diagnostics"];
@@ -73,7 +73,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             for view = views
                 shown = findall(figures.(view), 'Type', 'legend');
                 testCase.assertNumElements(shown, 1, view);
-                testCase.verifyTrue(all(ismember(string(shown.String), ["train" "test"])), view);
+                testCase.verifyTrue(all(ismember(string(shown.String), ["Train" "Test"])), view);
             end
         end
 
@@ -193,7 +193,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             entries = string(shown.Legend.String);
             expected = "95% Hotelling T" + char(178) + " ellipse";
             testCase.verifyEqual(nnz(contains(entries, "ellipse", IgnoreCase=true)), 1);
-            testCase.verifyTrue(all(ismember(["train" "test" expected], entries)));
+            testCase.verifyTrue(all(ismember(["Train" "Test" expected], entries)));
             curve = findall(shown, 'Tag', 'PATworksScoreEllipse');
             testCase.assertNumElements(curve, 1);
             % A line has a line as its legend icon; the patch had a box.
@@ -221,11 +221,11 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             calibration = model.transform(X);
             external = model.transform(Xtest);
             testCase.verifyEqual(findobj(shownFigure, 'Type', 'axes'), shown);
-            points = findobj(shown, 'Type', 'scatter', 'DisplayName', 'train');
+            points = findobj(shown, 'Type', 'scatter', 'DisplayName', 'Train');
             testCase.assertNumElements(points, 1);
             testCase.verifyEqual(points.XData(:), calibration(:, 3), AbsTol=1e-12);
             testCase.verifyEqual(points.YData(:), calibration(:, 1), AbsTol=1e-12);
-            testPoints = findobj(shown, 'Type', 'scatter', 'DisplayName', 'test');
+            testPoints = findobj(shown, 'Type', 'scatter', 'DisplayName', 'Test');
             testCase.assertNumElements(testPoints, 1);
             testCase.verifyEqual(testPoints.XData(:), external(:, 3), AbsTol=1e-12);
             testCase.verifyEqual(testPoints.YData(:), external(:, 1), AbsTol=1e-12);
@@ -242,7 +242,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             testCase.verifyGreaterThanOrEqual(shown.XLim(2), max([calibration(:, 3); external(:, 3)]));
             entries = string(shown.Legend.String);
             expected = "90% Hotelling T" + char(178) + " ellipse";
-            testCase.verifyTrue(all(ismember(["train" "test" expected], entries)));
+            testCase.verifyTrue(all(ismember(["Train" "Test" expected], entries)));
             testCase.verifyEqual(nnz(contains(entries, "ellipse")), 1);
 
             curve = findall(shown, 'Tag', 'PATworksScoreEllipse');
@@ -261,8 +261,8 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
 
             calibration = model.transformLatent(X);   % raw scores, as the inspector
             external = model.transformLatent(Xtest);
-            points = findobj(shown, 'Type', 'scatter', 'DisplayName', 'train');
-            testPoints = findobj(shown, 'Type', 'scatter', 'DisplayName', 'test');
+            points = findobj(shown, 'Type', 'scatter', 'DisplayName', 'Train');
+            testPoints = findobj(shown, 'Type', 'scatter', 'DisplayName', 'Test');
             testCase.assertNumElements(points, 1);
             testCase.assertNumElements(testPoints, 1);
             testCase.verifyEqual([points.XData(:) points.YData(:)], calibration(:, [2 3]), AbsTol=1e-12);
@@ -413,13 +413,13 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
 
             figures = inspector.inspect(["train" "test"], Visible="off");
 
-            shown = findobj(figures.x_vs_y_scores_1, 'Type', 'axes');
+            shown = findobj(figures.x_vs_y_scores, 'Type', 'axes');
             testCase.assertNumElements(shown, 1);
             testCase.verifyEqual(string(shown.Title.String), "X Scores vs Y Scores");
             testCase.verifyEqual(string(shown.XLabel.String), ...
                 sprintf("X-LV1 (%.1f%% X)", 100*model.ExplainedXVarianceRatio(1)));
             testCase.verifyEqual(string(shown.YLabel.String), ...
-                sprintf("Y-LV2 (%.1f%% Y)", 100*model.ExplainedYVarianceRatio(2)));
+                sprintf("Y-LV1 (%.1f%% Y)", 100*model.ExplainedYVarianceRatio(1)));
             [xScores, yScores] = model.transform(X, y);
             [xExternal, yExternal] = model.transform(Xtest, ytest);
             points = findobj(shown, 'Tag', 'InnerRelationsCalibration');
@@ -427,16 +427,26 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             testCase.assertNumElements(points, 1);
             testCase.assertNumElements(testPoints, 1);
             testCase.verifyEqual(points.XData(:), xScores(:, 1), AbsTol=1e-12);
-            testCase.verifyEqual(points.YData(:), yScores(:, 2), AbsTol=1e-12);
+            testCase.verifyEqual(points.YData(:), yScores(:, 1), AbsTol=1e-12);
             testCase.verifyEqual(testPoints.XData(:), xExternal(:, 1), AbsTol=1e-12);
-            testCase.verifyEqual(testPoints.YData(:), yExternal(:, 2), AbsTol=1e-12);
+            testCase.verifyEqual(testPoints.YData(:), yExternal(:, 1), AbsTol=1e-12);
             testCase.verifyNumElements(findobj(shown, 'Tag', 'InnerRelationsCalibrationFit'), 1);
             testCase.verifyNotEmpty(findall(shown, 'Tag', 'InnerRelationsStatistics'));
-            testCase.verifyTrue(all(ismember(["Calibration" "Test" "Calibration fit"], ...
+            testCase.verifyTrue(all(ismember(["Train" "Test" "Train fit"], ...
                 string(shown.Legend.String))));
-            second = findobj(figures.x_vs_y_scores_2, 'Type', 'axes');
+            % One window; the component is stepped, not opened anew.
+            testCase.verifyFalse(isfield(figures, 'x_vs_y_scores_2'));
+            second = inspector.setXYScoresComponent(figures.x_vs_y_scores, 2);
+            testCase.verifyEqual(findobj(figures.x_vs_y_scores, 'Type', 'axes'), second);
             testCase.verifyTrue(startsWith(string(second.XLabel.String), "X-LV2 ("));
-            testCase.verifyTrue(startsWith(string(second.YLabel.String), "Y-LV3 ("));
+            testCase.verifyTrue(startsWith(string(second.YLabel.String), "Y-LV2 ("));
+            points = findobj(second, 'Tag', 'InnerRelationsCalibration');
+            testCase.verifyEqual(points.XData(:), xScores(:, 2), AbsTol=1e-12);
+            testCase.verifyEqual(points.YData(:), yScores(:, 2), AbsTol=1e-12);
+            testCase.verifyError(@() inspector.setXYScoresComponent(figures.x_vs_y_scores, 9), ...
+                'patworks:inspector:InvalidComponent');
+            testCase.verifyError(@() inspector.setXYScoresComponent(figures.scores_1, 1), ...
+                'patworks:inspector:InvalidScoresFigure');
         end
 
         function xScoreVersusYScoreViewDrawsTheValidationSet(testCase)
@@ -446,13 +456,13 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
 
             figures = inspector.inspect(["train" "val"], Visible="off");
 
-            shown = findobj(figures.x_vs_y_scores_1, 'Type', 'axes');
+            shown = findobj(figures.x_vs_y_scores, 'Type', 'axes');
             testCase.assertNumElements(shown, 1);
             [xScores, yScores] = model.transform(Xvalidation, yvalidation);
             points = findobj(shown, 'Tag', 'InnerRelationsValidation');
             testCase.assertNumElements(points, 1);
             testCase.verifyEqual(points.XData(:), xScores(:, 1), AbsTol=1e-12);
-            testCase.verifyEqual(points.YData(:), yScores(:, 2), AbsTol=1e-12);
+            testCase.verifyEqual(points.YData(:), yScores(:, 1), AbsTol=1e-12);
             testCase.verifyEmpty(findobj(shown, 'Tag', 'InnerRelationsTest'));
             % Cook's distance belongs to the calibration samples only.
             cooks = findobj(figures.distances_cooks, 'Type', 'scatter');
@@ -481,7 +491,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             % The calibration points of the scores figure are the columns PAIR.
             shown = findobj(shownFigure, 'Type', 'axes');
             testCase.assertNumElements(shown, 1);
-            points = findobj(shown, 'Type', 'scatter', 'DisplayName', 'train');
+            points = findobj(shown, 'Type', 'scatter', 'DisplayName', 'Train');
             testCase.assertNumElements(points, 1);
             testCase.verifyEqual([points.XData(:) points.YData(:)], calibration(:, pair), AbsTol=1e-12);
             testCase.verifyTrue(startsWith(string(shown.XLabel.String), "LV" + string(pair(1)) + " ("));

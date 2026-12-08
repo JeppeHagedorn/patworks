@@ -646,7 +646,7 @@ classdef ModelInspector < handle
                 t2Values = hotelling.predictResiduals(data.X,Metadata=obj.Metadata);
                 [cohortColor,cohortMarker] = obj.cohortStyle(names(index));
                 plotObject = patworks.plotting.DistancesPlot(qValues,X=t2Values, ...
-                    ColorBy=colors,Annotations=labels,Label=names(index), ...
+                    ColorBy=colors,Annotations=labels,Label=obj.cohortLabel(names(index)), ...
                     Color=cohortColor,Marker=cohortMarker,ColorMode=options.ColorMode, ...
                     ConfidenceLines=[hotelling.CriticalValue q.CriticalValue]);
                 plotObject.render(axesHandle);
@@ -1598,7 +1598,7 @@ classdef ModelInspector < handle
                 plotObject = patworks.plotting.ScoresPlot(plotted,Components=pair, ...
                     ComponentLabel=obj.ComponentLabel, ...
                     ExplainedVariance=expX,ExplainedYVariance=expY, ...
-                    ColorBy=colors,Annotations=labels,Label=names(index), ...
+                    ColorBy=colors,Annotations=labels,Label=obj.cohortLabel(names(index)), ...
                     ColorMode=options.ColorMode);
                 if isempty(colors)
                     plotObject.render(axesHandle, ...
@@ -1746,7 +1746,7 @@ classdef ModelInspector < handle
                     % One legend entry per cohort, not one per spectrum.
                     set(setdiff(findall(axesHandle,'Type','line'),before),'HandleVisibility','off');
                     line(axesHandle,NaN,NaN,'Color',patworks.plotting.internal.colorRgb(cohortColor), ...
-                        'LineWidth',1.5,'DisplayName',names(index),'Tag','PATworksCohortKey');
+                        'LineWidth',1.5,'DisplayName',obj.cohortLabel(names(index)),'Tag','PATworksCohortKey');
                 else
                     plotObject.render(axesHandle);
                 end
@@ -1764,6 +1764,16 @@ classdef ModelInspector < handle
                 title(axesHandle,'Raw Spectra');
             end
             obj.sizeFigure(figureHandle,options.FigSize);
+        end
+
+        function show = controlsShown(~, value, visible)
+            %controlsShown - ShowControls resolved: [] follows the visibility
+            show = showControlsValue(value, visible);
+        end
+
+        function label = cohortLabel(~, name)
+            %cohortLabel - Legend name of a cohort: "Train", "Test", "Validation"
+            label = cohortTitle(name);
         end
 
         function [color, marker] = cohortStyle(~, name)
@@ -1869,7 +1879,7 @@ end
 function title = cohortTitle(name)
     switch string(name)
         case "train"
-            title = "Calibration";
+            title = "Train";
         case "test"
             title = "Test";
         case "val"
