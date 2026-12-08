@@ -245,6 +245,9 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             orange = patworks.plotting.internal.colorRgb(S.DatasetColors.test);
 
             testCase.verifyFalse(isfield(figures, 'scores_2'));
+            % Leverage and Cook's distance (the default axes) exist for the
+            % train rows only; scores show both cohorts.
+            inspector.setDiagnosticAxes(figures.diagnostics, X="LV1", Y="LV2");
             views = ["scores_1" "distances_hotelling_q" "distances_q_y_residuals" ...
                 "predicted_vs_actual" "residuals" "qq_plot" "diagnostics"];
             for view = views
