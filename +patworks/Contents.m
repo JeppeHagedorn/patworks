@@ -33,7 +33,8 @@
 %
 % Diagnostics, Monitoring, DoE, I/O & Datasets
 %   patworks.outliers               - Flag unusual samples: T2 (HotellingT2), Q (QResiduals), DModX, Leverage, StudentizedResiduals, Cook's distance (CooksDistance), one-class SVM novelty detection (OneClassSVM), Monte Carlo CV outlier map (mccvOutlierMap)
-%   patworks.inspector              - Explore fitted models in linked figures (PCAInspector, PLSInspector, PreprocessingInspector, ScreeningInspector); Q/T2 contributions and paths, inner relations, Cook's distance, workflow summary
+%   patworks.inspect                - Explore a fitted PCA or PLS model on SpectralData: linked figures, a click selects a sample in all of them, any two diagnostics against each other
+%   patworks.inspector              - Explore fitted models in linked figures (PCAInspector, PLSInspector, PreprocessingInspector, ScreeningInspector); per-sample diagnostics table and diagnostic scatter; Q/T2 contributions and paths, inner relations, Cook's distance, workflow summary
 %   patworks.explain                - Explain a fitted model: permutation importance, Shapley values, PDP/ICE and ALE, MATLAB shapley/lime bridge
 %   patworks.detection              - Find known materials in spectral images (iterativeTargetDetection), net analyte signal, SAM/GSAM/ACE similarity, streaming RX anomalies, pure-pixel unmixing
 %   patworks.monitoring             - Watch a running model: EWMA/CUSUM residual charts, batch-shift checks (BatchMonitor), two-sample MMD test, blend end point (movingBlockSD), process variogram and sampling error (variogram), replay and trace reference-scan runs

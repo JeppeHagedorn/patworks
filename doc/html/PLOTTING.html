@@ -18,6 +18,11 @@ pass the test set or out-of-fold predictions, not only the calibration data,
 whenever the question is about prediction.</p>
 <p>The <a href="methods/plot-gallery.html">plot gallery</a> shows every function with the
 runnable example from its help text.</p>
+<p>These functions are for scripts and reports: each call draws one fixed
+figure. To explore a PCA or PLS model, open it in the inspector with
+<code>patworks.inspect(model, d)</code>: menus step through the components and put any
+two diagnostics against each other, and a click on a sample marks it in every
+view (<a href="DIAGNOSTICS.html#explore-interactively">Diagnostics</a>).</p>
 <h2 id="which-one-do-i-use">Which one do I use?</h2>
 <p><code>d</code> is a <code>SpectralData</code>, <code>model</code> a fitted estimator or pipeline. Every
 function also takes <code>Title</code>, <code>Subtitle</code>, <code>Parent</code> and <code>Visible</code>.</p>

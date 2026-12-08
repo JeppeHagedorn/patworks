@@ -153,6 +153,18 @@
       "dummy": false
     },
     {
+      "name": "patworks.inspect",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.inspector.PCAInspector",
       "args": [
         "ctx.pca",

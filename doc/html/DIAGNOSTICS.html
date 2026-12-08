@@ -29,7 +29,8 @@ the reason.</p>
 <tr><td>How do T² and Q change with the LV count?</td><td>Cumulative Q/T² paths</td><td><code>patworks.inspector.latentDiagnostics(model, Xcal)</code></td></tr>
 <tr><td>Which samples predict badly whichever subset trains the model?</td><td>Monte Carlo CV outlier map</td><td><code>patworks.outliers.mccvOutlierMap(template, X, y)</code></td></tr>
 <tr><td>Flag new samples in code</td><td>Detector objects</td><td><code>patworks.outliers.QResiduals(model).fit(Xcal)</code></td></tr>
-<tr><td>Explore linked views by clicking</td><td>Inspectors</td><td><code>patworks.inspector.PLSInspector(model, Xcal, Ycal)</code></td></tr>
+<tr><td>Explore linked views by clicking</td><td>Inspector</td><td><code>patworks.inspect(model, d)</code></td></tr>
+<tr><td>Plot any two diagnostics against each other</td><td>Diagnostic scatter</td><td><code>showDiagnostic(patworks.inspect(model, d))</code></td></tr>
 </tbody>
 </table>
 <h2 id="worked-example">Worked example</h2>
@@ -167,8 +168,53 @@ whole <code>Groups</code>), so it finds samples whose prediction is poor whichev
 samples the model learns from. Plot it with
 <code>patworks.plotting.plotMCCVOutliers</code>.</p>
 <h2 id="explore-interactively">Explore interactively</h2>
-<p><code>patworks.inspector.PLSInspector(model, Xcal, Ycal, XTest=Xt, YTest=Yt)</code>
-gives linked views: <code>createLatentDiagnosticsPlot</code> (Q/T² by component count),
+<p>The <code>patworks.plot</code> functions draw one fixed figure from their arguments, for
+scripts and reports. To explore, open the model in its inspector instead:</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+model = fit(patworks.regression.PLS(NumComponents=4), d.role(&quot;calibration&quot;));
+inspector = patworks.inspect(model, d);</code></pre>
+<p><code>patworks.inspect</code> takes a fitted PCA or PLS model (or a pipeline ending in
+one) and the whole data set. It splits the data by <code>Samples.Role</code> into
+calibration, test and validation rows, sets every limit on the calibration
+rows and opens one window per view: scores, loadings, explained variance,
+T²/Q distances, spectra, the regression views of a PLS model, and a
+<strong>diagnostic scatter</strong>.</p>
+<ul>
+<li><strong>Scores.</strong> The menus under the scores and the Previous/Next buttons step
+through the components.</li>
+<li><strong>Diagnostic scatter.</strong> Its menus put any two per-sample quantities on the
+axes and colour the points by a third: the scores, T², Q, measured,
+predicted, residual, leverage, studentized residual, Cook's distance, the
+row number and every column of <code>d.Samples</code> (batch, day, instrument). Cook's
+distance against leverage, residual against run order or Q coloured by
+batch are all the same view. The model's limits are coral lines: the
+<code>Confidence</code> limits of T², Q, leverage and the studentized residual, and
+the 4/N screening line of Cook's distance.</li>
+<li><strong>Selection.</strong> A click on a point or a spectrum selects that sample in
+every view: a dark ring on the points and a dark trace among the spectra.
+Shift-click adds or removes a sample, and a click on empty axes clears the
+selection.</li>
+</ul>
+<p>Everything a click or a menu does is also a method, so what you find can be
+written down and rerun:</p>
+<pre><code class="language-matlab">T = diagnostics(inspector);           % one row per sample, every quantity above
+calibration = T(T.Cohort == &quot;train&quot;, :);
+influential = calibration.SampleID(calibration.CooksDistance &gt; 4/height(calibration));
+select(inspector, influential);       % marked in every open figure
+inspector.Selection                   % Cohort, Row, SampleID, DataRow
+fig = showDiagnostic(inspector, X=&quot;Predicted&quot;, Y=&quot;Residual&quot;, ColorBy=&quot;Role&quot;);
+setDiagnosticAxes(inspector, fig, X=&quot;LV1&quot;, Y=&quot;LV2&quot;);
+closeFigures(inspector);</code></pre>
+<p><code>d(inspector.Selection.DataRow)</code> returns the selected samples as
+SpectralData. Leverage, the studentized residual and Cook's distance describe
+the calibration fit, so test and validation rows have none (NaN); the
+diagnostic scatter leaves such rows out and counts them in its subtitle.
+<code>select</code> and the clicks never remove samples or refit the model.</p>
+<p><code>patworks.inspector.PLSInspector(model, d)</code> and
+<code>patworks.inspector.PCAInspector(model, d)</code> build the inspector without
+opening figures; with matrices they take
+<code>(model, Xcal, Ycal, XTest=Xt, YTest=Yt)</code>. The PLS inspector also gives
+linked views of their own: <code>createLatentDiagnosticsPlot</code> (Q/T² by component count),
 <code>createCooksDistancePlot</code>, and <code>createInnerRelationsPlot</code>.
 <code>patworks.plotting.InfluenceExplorer(model, Xcal, XTest=Xt, Axis=w)</code> links a
 Q-versus-T² overview to the selected samples' spectra and contributions.

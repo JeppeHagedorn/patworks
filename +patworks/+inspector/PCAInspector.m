@@ -9,14 +9,21 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %   selects samples. Use it to explore a PCA model interactively; use
     %   patworks.plot.scores and patworks.plot.outlierMap for single figures.
     %
+    %   INSPECTOR = patworks.inspector.PCAInspector(MODEL, D) takes the
+    %   SpectralData D instead: its Samples.Role column splits it into
+    %   calibration, test and validation rows (all rows are calibration rows
+    %   without a Role), and the responses, axis, sample IDs and sample table
+    %   come from D. patworks.inspect(MODEL, D) does this and opens inspect.
+    %
     %   Inputs:
     %       MODEL - fitted PCA, RotatedPCA or SparsePCA, or a fitted Pipeline
     %               ending in one
-    %       XCAL  - numeric calibration spectra
+    %       XCAL  - numeric calibration spectra, or a SpectralData D
     %       YCAL  - optional third input: values used to colour the plots
     %
     %   Options:
-    %       XTest, YTest - test spectra and their colour values
+    %       XTest, YTest - test spectra and their colour values (XTest may
+    %                      be a SpectralData)
     %       XValidation, YValidation - validation spectra and their colour values
     %       Axis         - one coordinate per raw variable, e.g. wavelengths
     %       Confidence   - confidence of the T² and Q limits (0.95)
@@ -26,7 +33,9 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %       ComponentsScores   - score views: a component, a pair or a cell
     %       LoadingsComponents - components in the loadings figure ([] = all)
     %       VarianceThreshold  - line in the variance figure (0.95)
-    %       ColorBy, AnnotateBy - "y", "sample_index" or a vector per sample
+    %       ColorBy, AnnotateBy - "y", "sample_index" or a vector per sample;
+    %                          ColorBy also takes a response name or a
+    %                          column of the sample table (SpectralData)
     %       ColorMode          - "continuous" (default) or "categorical"
     %       PlotConfig         - figure sizes (InspectorPlotConfig)
     %       Visible            - "on" (default) or "off"
@@ -47,6 +56,12 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %       createInfluenceExplorer, createLatentDiagnosticsPlot - linked views
     %       getScores, getLoadings, getExplainedVarianceRatio,
     %       getPreprocessedData, getPreprocessedXAxis, summary - data
+    %       diagnostics - one row per sample: scores, T², Q, responses and
+    %       the sample table
+    %       showDiagnostic, setDiagnosticAxes - any two of those columns
+    %       against each other, chosen from menus
+    %       select, clearSelection, Selection - the samples selected in
+    %       every open view (a click selects, Shift-click adds or removes)
     %
     %   Notes:
     %       The inspector is a handle object; closeFigures closes the figures
@@ -73,7 +88,7 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
         function obj = PCAInspector(model, XTrain, YTrain, options)
             arguments
                 model
-                XTrain {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                XTrain
                 YTrain = []
                 options.XTest = []
                 options.YTest = []
@@ -88,6 +103,12 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
                 options.StepNames = []
             end
             options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.PCAInspector", []);
+            if isa(XTrain,'patworks.SpectralData')
+                [XTrain,YTrain,options] = patworks.inspector.internal.fromSpectralData( ...
+                    XTrain,YTrain,options,"pca");
+            else
+                mustBeNumeric(XTrain); mustBeReal(XTrain); mustBeFinite(XTrain); mustBeNonempty(XTrain);
+            end
             obj@patworks.inspector.internal.ModelInspector( ...
                 model,XTrain,YTrain,options,"pca");
         end
@@ -166,6 +187,9 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
             %   setScoreComponents(OBJ,FIGS.scores_1,[2 3]) does the same
             %   from code. The dashed ellipse is the Hotelling T² limit of
             %   the two plotted components for a new sample.
+            %   diagnostics is showDiagnostic: T² against Q, with menus for
+            %   any two columns of diagnostics(OBJ). Clicking a sample in
+            %   any figure selects it in all of them (see select).
             %
             %   See also inspectSpectra, InspectorPlotConfig, closeFigures,
             %       setScoreComponents
@@ -188,6 +212,7 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
             if isempty(colorBy) && numel(names) == 1
                 colorBy = "y";
             end
+            options.ColorMode = obj.colorModeFor(colorBy,options.ColorMode);
             obj.closeFigures();
             config = options.PlotConfig;
             components = options.LoadingsComponents;
@@ -211,6 +236,9 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
                 FigSize=config.SpectraFigSize,ColorMode=options.ColorMode, ...
                 Visible=options.Visible);
             figures = obj.merge(figures,spectra);
+            figures.diagnostics = obj.showDiagnostic(Datasets=names, ...
+                FigSize=config.DistancesFigSize,Visible=options.Visible, ...
+                ShowControls=options.ShowControls);
             obj.trackFigures(figures);
         end
     end

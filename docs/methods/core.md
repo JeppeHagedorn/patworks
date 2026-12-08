@@ -9,6 +9,7 @@ Each name links to its source, whose help text has the full description, the opt
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
 | [`GettingStarted`](../../+patworks/GettingStarted.m) | function | Run the introductory preprocessing and PLS selection walkthrough |  |
+| [`inspect`](../../+patworks/inspect.m) | function | Explore a fitted PCA or PLS model in linked interactive figures | `Confidence`, `ColorBy`, `Visible`, `ShowControls` |
 | [`Pipeline`](../../+patworks/Pipeline.m) | class | Chain preprocessing steps and an optional final model |  |
 | [`setup`](../../+patworks/setup.m) | function | Add PATworks to the MATLAB path for this session |  |
 | [`SpectralData`](../../+patworks/SpectralData.m) | class | Spectra with their axis, responses and sample metadata | `Axis`, `AxisName`, `AxisUnits`, `Y`, `ResponseNames`, `ResponseUnits`, `Samples`, `SampleIDs`, and 4 more |

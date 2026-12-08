@@ -1,0 +1,257 @@
+classdef InspectorInteractionTest < matlab.unittest.TestCase
+    %InspectorInteractionTest - SpectralData input, diagnostics table,
+    %   diagnostic scatter and the selection shared by the inspector views
+
+    properties
+        Data
+        Model
+    end
+
+    methods (TestMethodSetup)
+        function makeData(testCase)
+            [testCase.Data, testCase.Model] = InspectorInteractionTest.synthetic();
+            before = findall(groot, 'Type', 'figure');
+            testCase.addTeardown(@() delete(setdiff(findall(groot, 'Type', 'figure'), before)));
+        end
+    end
+
+    methods (Test)
+        function spectralDataIsSplitByRole(testCase)
+            d = testCase.Data;
+            inspector = patworks.inspector.PLSInspector(testCase.Model, d);
+            calibration = d.role("calibration");
+            test = d.role("test");
+
+            testCase.verifyEqual(inspector.NumSamples, struct('train', 20, 'test', 10));
+            testCase.verifyEqual(inspector.Axis, d.Axis);
+            testCase.verifyEqual(inspector.getDataset("train").X, calibration.X);
+            testCase.verifyEqual(inspector.getDataset("test").Y, test.Y);
+            testCase.verifyEqual(inspector.getDataset("test").SampleIDs, string(test.SampleID));
+            testCase.verifyEqual(inspector.getDataset("test").DataRows, (21:30).');
+            testCase.verifyEqual(inspector.ResponseNames, "Conc");
+
+            numeric = patworks.inspector.PLSInspector(testCase.Model, calibration.X, calibration.Y, ...
+                XTest=test.X, YTest=test.Y);
+            testCase.verifyEqual(inspector.RMSETest, numeric.RMSETest, AbsTol=1e-12);
+        end
+
+        function spectralDataInputsAreChecked(testCase)
+            d = testCase.Data;
+            testCase.verifyError(@() patworks.inspector.PLSInspector(testCase.Model, d, d.Y), ...
+                "patworks:inspector:ResponsesInData");
+            testCase.verifyError(@() patworks.inspector.PLSInspector(testCase.Model, ...
+                d.role("calibration"), XTest=d.role("test").X), "patworks:inspector:MixedInputs");
+            testCase.verifyError(@() patworks.inspector.PLSInspector(testCase.Model, d, ...
+                XTest=d.role("test")), "patworks:inspector:CohortTwice");
+            y = d.Y; y(25) = NaN;
+            missing = patworks.SpectralData(d.X, Axis=d.Axis, Y=y, Samples=d.Samples);
+            testCase.verifyError(@() patworks.inspector.PLSInspector(testCase.Model, missing), ...
+                "patworks:inspector:MissingReferences");
+            samples = d.Samples; samples.Role(:) = "transfer";
+            noCalibration = patworks.SpectralData(d.X, Y=d.Y, Samples=samples);
+            testCase.verifyError(@() patworks.inspector.PLSInspector(testCase.Model, noCalibration), ...
+                "patworks:inspector:NoCalibration");
+            samples = d.Samples; samples.Role(29:30) = "transfer";
+            extra = patworks.SpectralData(d.X, Y=d.Y, Samples=samples);
+            inspector = testCase.verifyWarning(@() patworks.inspector.PLSInspector(testCase.Model, extra), ...
+                "patworks:inspector:RolesLeftOut");
+            testCase.verifyEqual(inspector.NumSamples.test, 8);
+        end
+
+        function diagnosticsMatchIndependentCalculations(testCase)
+            d = testCase.Data;
+            calibration = d.role("calibration");
+            test = d.role("test");
+            inspector = patworks.inspector.PLSInspector(testCase.Model, d);
+
+            T = diagnostics(inspector);
+
+            testCase.verifyEqual(height(T), 30);
+            testCase.verifyEqual(T.Cohort, [repmat("train", 20, 1); repmat("test", 10, 1)]);
+            testCase.verifyEqual(T.SampleID, string(d.SampleID));
+            testCase.verifyEqual(T.DataRow, (1:30).');
+            testCase.verifyEqual(T.Batch, d.Samples.Batch);
+            testCase.verifyEqual(T.Measured, d.Y);
+            testCase.verifyEqual(T.Predicted(21:30), predict(testCase.Model, test.X), AbsTol=1e-10);
+            testCase.verifyEqual(T.Residual, T.Measured - T.Predicted, AbsTol=1e-12);
+            influence = patworks.inspector.regressionInfluence(testCase.Model, calibration.X, calibration.Y);
+            testCase.verifyEqual(T.CooksDistance(1:20), influence.CooksDistance(:, 1, end), AbsTol=1e-10);
+            leverage = fit(patworks.outliers.Leverage(testCase.Model), calibration.X);
+            testCase.verifyEqual(T.Leverage(1:20), reshape(predictResiduals(leverage, calibration.X), [], 1), AbsTol=1e-10);
+            testCase.verifyTrue(all(isnan(T.CooksDistance(21:30))));
+            testCase.verifyTrue(all(isnan(T.Leverage(21:30))));
+            hotelling = fit(patworks.outliers.HotellingT2(testCase.Model), calibration.X);
+            testCase.verifyEqual(T.T2(21:30), reshape(predictResiduals(hotelling, test.X), [], 1), AbsTol=1e-10);
+            scores = testCase.Model.transform(test.X);
+            testCase.verifyEqual([T.LV1(21:30) T.LV2(21:30)], scores(:, 1:2), AbsTol=1e-10);
+        end
+
+        function pcaDiagnosticsCarryResponsesAndSampleColumns(testCase)
+            d = testCase.Data;
+            model = fit(patworks.decomposition.PCA(NumComponents=3), d.role("calibration"));
+            inspector = patworks.inspector.PCAInspector(model, d);
+
+            T = diagnostics(inspector);
+
+            testCase.verifyEqual(string(T.Properties.VariableNames(1:10)), ...
+                ["Cohort" "Row" "SampleID" "DataRow" "PC1" "PC2" "PC3" "T2" "Q" "Conc"]);
+            testCase.verifyTrue(all(ismember(["Role" "Batch"], string(T.Properties.VariableNames))));
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function diagnosticViewDrawsTheChosenColumns(testCase)
+            inspector = patworks.inspector.PLSInspector(testCase.Model, testCase.Data);
+            testCase.addTeardown(@() inspector.closeFigures());
+            T = diagnostics(inspector);
+
+            fig = inspector.showDiagnostic(Visible="off", ShowControls=true);
+
+            ax = findobj(fig, 'Type', 'axes');
+            testCase.verifyEqual(string(ax.XLabel.String), "Leverage");
+            testCase.verifyEqual(string(ax.YLabel.String), "Cook's distance");
+            points = findobj(ax, 'Type', 'scatter');
+            testCase.verifyEqual(sort(points.XData(:)), sort(T.Leverage(1:20)), AbsTol=1e-12);
+            testCase.verifyNotEmpty(findobj(ax, 'Tag', 'PATworksDiagnosticLimit'));
+            testCase.verifySubstring(string(ax.Subtitle.String), "10 test");
+
+            inspector.setDiagnosticAxes(fig, X="LV1", Y="LV2", ColorBy="Batch");
+            ax = findobj(fig, 'Type', 'axes');
+            shown = findobj(ax, 'Type', 'scatter');
+            testCase.verifyEqual(sum(arrayfun(@(h) numel(h.XData), shown)), 30);
+            testCase.verifyEqual(string(findobj(fig, 'Tag', 'PATworksDiagnosticX').String( ...
+                findobj(fig, 'Tag', 'PATworksDiagnosticX').Value)), "LV1");
+            legendText = string(findobj(fig, 'Type', 'legend').String);
+            testCase.verifyTrue(all(ismember(["A" "B" "C"], legendText)));
+
+            testCase.verifyError(@() inspector.setDiagnosticAxes(fig, X="Batch"), ...
+                "patworks:inspector:UnknownDiagnostic");
+            testCase.verifyError(@() inspector.showDiagnostic(Y="Nope", Visible="off"), ...
+                "patworks:inspector:UnknownDiagnostic");
+        end
+
+        function selectionIsSharedByEveryView(testCase)
+            inspector = patworks.inspector.PLSInspector(testCase.Model, testCase.Data);
+            testCase.addTeardown(@() inspector.closeFigures());
+            figures = inspector.inspect(["train" "test"], Visible="off");
+            changes = 0;
+            listener = addlistener(inspector, 'SelectionChanged', @(~, ~) count()); %#ok<NASGU>
+            function count()
+                changes = changes + 1;
+            end
+
+            inspector.select(["S3" "S24"]);
+
+            selection = inspector.Selection;
+            testCase.verifyEqual(selection.SampleID, ["S3"; "S24"]);
+            testCase.verifyEqual(selection.Cohort, ["train"; "test"]);
+            testCase.verifyEqual(selection.Row, [3; 4]);
+            testCase.verifyEqual(selection.DataRow, [3; 24]);
+            testCase.verifyEqual(changes, 1);
+            scores = inspector.getLatentScores("train");
+            marks = findall(figures.scores_1, 'Tag', 'PATworksSelectionMark');
+            testCase.verifyTrue(any(arrayfun(@(m) isequal(m.XData, scores(3, 1)) && ...
+                isequal(m.YData, scores(3, 2)), marks)));
+            for name = ["distances_hotelling_q" "predicted_vs_actual" "raw_spectra" "diagnostics"]
+                testCase.verifyNotEmpty(findall(figures.(name), 'Tag', 'PATworksSelectionMark'), name);
+            end
+
+            inspector.setScoreComponents(figures.scores_1, [2 1]);
+            marks = findall(figures.scores_1, 'Tag', 'PATworksSelectionMark');
+            testCase.verifyTrue(any(arrayfun(@(m) isequal(m.XData, scores(3, 2)), marks)));
+
+            inspector.clearSelection();
+            testCase.verifyEmpty(inspector.Selection);
+            testCase.verifyEmpty(findall(figures.raw_spectra, 'Tag', 'PATworksSelectionMark'));
+            testCase.verifyError(@() inspector.select("nobody"), "patworks:inspector:UnknownSample");
+        end
+
+        function clickingSelectsTheNearestSample(testCase)
+            inspector = patworks.inspector.PLSInspector(testCase.Model, testCase.Data);
+            testCase.addTeardown(@() inspector.closeFigures());
+            T = diagnostics(inspector);
+            fig = inspector.showDiagnostic(Visible="off");
+            ax = findobj(fig, 'Type', 'axes');
+
+            inspector.pickAt(ax, [T.Leverage(5) T.CooksDistance(5)], "replace");
+            testCase.verifyEqual(inspector.Selection.SampleID, "S5");
+            inspector.pickAt(ax, [T.Leverage(7) T.CooksDistance(7)], "toggle");
+            testCase.verifyEqual(inspector.Selection.SampleID, ["S5"; "S7"]);
+            inspector.pickAt(ax, [T.Leverage(5) T.CooksDistance(5)], "toggle");
+            testCase.verifyEqual(inspector.Selection.SampleID, "S7");
+            far = [ax.XLim(2) + 10*diff(ax.XLim), ax.YLim(2)];
+            inspector.pickAt(ax, far, "replace");
+            testCase.verifyEmpty(inspector.Selection);
+
+            inspector.select(Cohort="test", Rows=2);
+            testCase.verifyEqual(inspector.Selection.SampleID, "S22");
+            inspector.select("S1", Add=true);
+            testCase.verifyEqual(sort(inspector.Selection.SampleID), ["S1"; "S22"]);
+        end
+
+        function spectraTracesCanBePicked(testCase)
+            inspector = patworks.inspector.PCAInspector( ...
+                fit(patworks.decomposition.PCA(NumComponents=2), testCase.Data.role("calibration")), ...
+                testCase.Data);
+            testCase.addTeardown(@() inspector.closeFigures());
+            figures = inspector.inspectSpectra("train", Visible="off");
+            ax = findobj(figures.raw_spectra, 'Type', 'axes');
+            X = inspector.getDataset("train").X;
+            [~, peak] = max(X(:, 16));
+
+            inspector.pickAt(ax, [testCase.Data.Axis(16) X(peak, 16)], "replace");
+
+            testCase.verifyEqual(inspector.Selection.Row, peak);
+            marks = findall(figures.raw_spectra, 'Tag', 'PATworksSelectionMark');
+            testCase.verifyEqual(marks.YData(1:40), X(peak, :), AbsTol=1e-12);
+        end
+
+        function sampleColumnsColourTheStandardViews(testCase)
+            inspector = patworks.inspector.PLSInspector(testCase.Model, testCase.Data);
+            testCase.addTeardown(@() inspector.closeFigures());
+
+            figures = inspector.inspect(["train" "test"], ColorBy="Batch", Visible="off");
+
+            testCase.verifyTrue(isgraphics(figures.scores_1, 'figure'));
+            testCase.verifyError(@() inspector.inspect("train", ColorBy="Nope", Visible="off"), ...
+                "patworks:inspector:InvalidColors");
+        end
+
+        function inspectChoosesTheInspector(testCase)
+            d = testCase.Data;
+            pls = patworks.inspect(testCase.Model, d, Visible="off");
+            testCase.addTeardown(@() pls.closeFigures());
+            testCase.verifyClass(pls, 'patworks.inspector.PLSInspector');
+            testCase.verifyEqual(pls.NumSamples, struct('train', 20, 'test', 10));
+
+            pca = patworks.inspect(fit(patworks.decomposition.PCA(NumComponents=2), ...
+                d.role("calibration")), d, Visible="off");
+            testCase.addTeardown(@() pca.closeFigures());
+            testCase.verifyClass(pca, 'patworks.inspector.PCAInspector');
+
+            mlr = fit(patworks.regression.MLR(), d.role("calibration").X(:, 1:3), d.role("calibration").Y);
+            testCase.verifyError(@() patworks.inspect(mlr, d, Visible="off"), ...
+                "patworks:inspector:UnsupportedModel");
+        end
+    end
+
+    methods (Static)
+        function [d, model] = synthetic()
+            % Two bands, one of them the response; 20 calibration and 10
+            % test rows; a Batch column for colouring.
+            stream = RandStream('twister', 'Seed', 3);
+            n = 30;
+            axis = 1000 + (1:40);
+            t = linspace(0, 1, 40);
+            conc = rand(stream, n, 1);
+            other = rand(stream, n, 1);
+            X = conc*exp(-((t - 0.4)/0.08).^2) + other*exp(-((t - 0.7)/0.1).^2) + ...
+                0.01*randn(stream, n, 40);
+            samples = table([repmat("calibration", 20, 1); repmat("test", 10, 1)], ...
+                repmat(["A"; "B"; "C"], 10, 1), 'VariableNames', {'Role', 'Batch'});
+            d = patworks.SpectralData(X, Axis=axis, Y=conc, ResponseNames="Conc", ...
+                Samples=samples, SampleIDs="S" + string(1:n));
+            model = fit(patworks.regression.PLS(NumComponents=2), d.role("calibration"));
+        end
+    end
+end

@@ -1,12 +1,12 @@
 # Method catalogue
 
-Every public class and function of PATworks (366 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
+Every public class and function of PATworks (367 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
 
 ## Core workflow
 
 | Namespace | Members | What is in it |
 | --- | ---: | --- |
-| [Core objects](core.md) (`patworks`) | 5 | Spectra with their axis, preprocessing steps, pipelines and path setup. |
+| [Core objects](core.md) (`patworks`) | 6 | Spectra with their axis, preprocessing steps, pipelines and path setup. |
 | [Plots](plot.md) (`patworks.plot`) | 43 | One-call figures with the PATworks look, each returning a plot object. |
 | [Composition](compose.md) (`patworks.compose`) | 3 | Preprocess column blocks differently, join preprocessings, use MATLAB learners in a pipeline. |
 

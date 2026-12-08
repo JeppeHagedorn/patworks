@@ -22,7 +22,8 @@ the reason.
 | How do T² and Q change with the LV count? | Cumulative Q/T² paths | `patworks.inspector.latentDiagnostics(model, Xcal)` |
 | Which samples predict badly whichever subset trains the model? | Monte Carlo CV outlier map | `patworks.outliers.mccvOutlierMap(template, X, y)` |
 | Flag new samples in code | Detector objects | `patworks.outliers.QResiduals(model).fit(Xcal)` |
-| Explore linked views by clicking | Inspectors | `patworks.inspector.PLSInspector(model, Xcal, Ycal)` |
+| Explore linked views by clicking | Inspector | `patworks.inspect(model, d)` |
+| Plot any two diagnostics against each other | Diagnostic scatter | `showDiagnostic(patworks.inspect(model, d))` |
 
 ## Worked example
 
@@ -190,8 +191,62 @@ samples the model learns from. Plot it with
 
 ## Explore interactively
 
-`patworks.inspector.PLSInspector(model, Xcal, Ycal, XTest=Xt, YTest=Yt)`
-gives linked views: `createLatentDiagnosticsPlot` (Q/T² by component count),
+The `patworks.plot` functions draw one fixed figure from their arguments, for
+scripts and reports. To explore, open the model in its inspector instead:
+
+```matlab
+d = patworks.datasets.load("beer");
+model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+inspector = patworks.inspect(model, d);
+```
+
+`patworks.inspect` takes a fitted PCA or PLS model (or a pipeline ending in
+one) and the whole data set. It splits the data by `Samples.Role` into
+calibration, test and validation rows, sets every limit on the calibration
+rows and opens one window per view: scores, loadings, explained variance,
+T²/Q distances, spectra, the regression views of a PLS model, and a
+**diagnostic scatter**.
+
+- **Scores.** The menus under the scores and the Previous/Next buttons step
+  through the components.
+- **Diagnostic scatter.** Its menus put any two per-sample quantities on the
+  axes and colour the points by a third: the scores, T², Q, measured,
+  predicted, residual, leverage, studentized residual, Cook's distance, the
+  row number and every column of `d.Samples` (batch, day, instrument). Cook's
+  distance against leverage, residual against run order or Q coloured by
+  batch are all the same view. The model's limits are coral lines: the
+  `Confidence` limits of T², Q, leverage and the studentized residual, and
+  the 4/N screening line of Cook's distance.
+- **Selection.** A click on a point or a spectrum selects that sample in
+  every view: a dark ring on the points and a dark trace among the spectra.
+  Shift-click adds or removes a sample, and a click on empty axes clears the
+  selection.
+
+Everything a click or a menu does is also a method, so what you find can be
+written down and rerun:
+
+```matlab
+T = diagnostics(inspector);           % one row per sample, every quantity above
+calibration = T(T.Cohort == "train", :);
+influential = calibration.SampleID(calibration.CooksDistance > 4/height(calibration));
+select(inspector, influential);       % marked in every open figure
+inspector.Selection                   % Cohort, Row, SampleID, DataRow
+fig = showDiagnostic(inspector, X="Predicted", Y="Residual", ColorBy="Role");
+setDiagnosticAxes(inspector, fig, X="LV1", Y="LV2");
+closeFigures(inspector);
+```
+
+`d(inspector.Selection.DataRow)` returns the selected samples as
+SpectralData. Leverage, the studentized residual and Cook's distance describe
+the calibration fit, so test and validation rows have none (NaN); the
+diagnostic scatter leaves such rows out and counts them in its subtitle.
+`select` and the clicks never remove samples or refit the model.
+
+`patworks.inspector.PLSInspector(model, d)` and
+`patworks.inspector.PCAInspector(model, d)` build the inspector without
+opening figures; with matrices they take
+`(model, Xcal, Ycal, XTest=Xt, YTest=Yt)`. The PLS inspector also gives
+linked views of their own: `createLatentDiagnosticsPlot` (Q/T² by component count),
 `createCooksDistancePlot`, and `createInnerRelationsPlot`.
 `patworks.plotting.InfluenceExplorer(model, Xcal, XTest=Xt, Axis=w)` links a
 Q-versus-T² overview to the selected samples' spectra and contributions.

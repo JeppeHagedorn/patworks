@@ -43,8 +43,13 @@ function h = outlierMap(model, data, options)
     %           patworks.regression.PLS(NumComponents=5)}), d.role("calibration"));
     %       patworks.plot.outlierMap(model, d.role(["calibration","test"]), ColorBy="role");
     %
+    %   To explore instead (step through components, click a sample to mark
+    %   it in every view, plot any two diagnostics), use
+    %   patworks.inspect(MODEL,D).
+    %
     %   See also patworks.plot.distances, patworks.plot.contributions,
-    %       patworks.outliers.HotellingT2, patworks.outliers.QResiduals
+    %       patworks.outliers.HotellingT2, patworks.outliers.QResiduals,
+    %       patworks.inspect
     arguments
         model
         data

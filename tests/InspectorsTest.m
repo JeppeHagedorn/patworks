@@ -230,7 +230,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             figures = inspector.inspect(["train" "test"],Visible='off');
 
             testCase.verifyEqual(sort(string(fieldnames(figures))), ...
-                sort(["scores_1";"loadings";"variance";"distances";"raw_spectra"]));
+                sort(["scores_1";"loadings";"variance";"distances";"raw_spectra";"diagnostics"]));
             testCase.verifyFalse(isgraphics(previous.scores_1));
             inspector.closeFigures();
             testCase.verifyFalse(isgraphics(figures.scores_1));

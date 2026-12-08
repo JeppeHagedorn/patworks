@@ -10,12 +10,20 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %   interactively; use the patworks.plot functions for single figures in
     %   scripts and reports.
     %
+    %   INSPECTOR = patworks.inspector.PLSInspector(MODEL, D) takes the
+    %   SpectralData D instead: its Samples.Role column splits it into
+    %   calibration, test and validation rows (all rows are calibration rows
+    %   without a Role), and the responses, axis, sample IDs and sample table
+    %   come from D. patworks.inspect(MODEL, D) does this and opens inspect.
+    %
     %   Inputs:
     %       MODEL      - fitted continuous PLS, or a fitted Pipeline ending in one
-    %       XCAL, YCAL - numeric calibration spectra and responses
+    %       XCAL, YCAL - numeric calibration spectra and responses, or a
+    %                    SpectralData D in place of both
     %
     %   Options:
-    %       XTest, YTest - test spectra and responses (both, or neither)
+    %       XTest, YTest - test spectra and responses (both, or neither);
+    %                      XTest may be a SpectralData holding both
     %       XValidation, YValidation - validation spectra and responses
     %       Axis         - one coordinate per raw variable, e.g. wavelengths
     %       Confidence   - confidence of the T², Q, leverage and studentized
@@ -53,6 +61,13 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       getXScores, getYScores, getXLoadings, getXWeights, getXRotations,
     %       getRegressionCoefficients, getPredictions, getInnerRelations,
     %       getRegressionInfluence, getValidationStatistics, summary - data
+    %       diagnostics - one row per sample: scores, T², Q, measured,
+    %       predicted, residual, leverage, studentized residual, Cook's
+    %       distance and the sample table
+    %       showDiagnostic, setDiagnosticAxes - any two of those columns
+    %       against each other, chosen from menus
+    %       select, clearSelection, Selection - the samples selected in
+    %       every open view (a click selects, Shift-click adds or removes)
     %
     %   Notes:
     %       RMSE pools all responses; R2 averages them. The inspector is a
@@ -99,14 +114,16 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
         PredictionsCache = struct()
         LeverageDetectorCache = []
         StudentizedDetectorCache = []
+        InfluenceCache = []
+        InfluenceChecked = false
     end
 
     methods
         function obj = PLSInspector(model, XTrain, YTrain, options)
             arguments
                 model
-                XTrain {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
-                YTrain {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
+                XTrain
+                YTrain = []
                 options.XTest = []
                 options.YTest = []
                 options.XValidation = []
@@ -120,6 +137,13 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 options.StepNames = []
             end
             options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.inspector.PLSInspector", []);
+            if isa(XTrain,'patworks.SpectralData')
+                [XTrain,YTrain,options] = patworks.inspector.internal.fromSpectralData( ...
+                    XTrain,YTrain,options,"pls");
+            else
+                mustBeNumeric(XTrain); mustBeReal(XTrain); mustBeFinite(XTrain); mustBeNonempty(XTrain);
+                mustBeNumeric(YTrain); mustBeReal(YTrain); mustBeFinite(YTrain); mustBeNonempty(YTrain);
+            end
             obj@patworks.inspector.internal.ModelInspector( ...
                 model,XTrain,YTrain,options,"pls");
             names = fieldnames(obj.Datasets);
@@ -826,6 +850,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   or the data: a model other than continuous PLS, or data that
             %   are not the model's calibration set.
             %
+            %   diagnostics is showDiagnostic: leverage against Cook's
+            %   distance, with menus for any two columns of diagnostics(OBJ).
+            %   Clicking a sample in any figure selects it in all of them
+            %   (see select).
+            %
             %   See also InspectorPlotConfig, inspectSpectra, closeFigures,
             %       setScoreComponents, createCooksDistancePlot
             arguments
@@ -852,6 +881,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             if isempty(separatedColorBy)
                 separatedColorBy = "y";
             end
+            options.ColorMode = obj.colorModeFor(colorBy,options.ColorMode);
             obj.targetIndex(options.Response,size(obj.Datasets.train.Y,2));
             views = obj.componentViews(options.ComponentsScores);
             components = options.LoadingsComponents;
@@ -913,6 +943,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 ColorMode=options.ColorMode,Label="train");
             [figures.distances_leverage_studentized,axesHandle] = ...
                 plotObject.render(Visible=options.Visible);
+            obj.addSelectable(axesHandle,"points","train",[], ...
+                statistics.Leverages,statistics.Studentized);
             % The lower limit mirrors the upper one and stays out of the legend.
             yline(axesHandle,-abs(limit),'--', ...
                 'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
@@ -941,11 +973,95 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             figures = obj.merge(figures,obj.inspectSpectra(names, ...
                 ColorBy=colorBy,FigSize=config.SpectraFigSize, ...
                 ColorMode=options.ColorMode,Visible=options.Visible));
+            figures.diagnostics = obj.showDiagnostic(Datasets=names, ...
+                FigSize=config.DistancesFigSize,Visible=options.Visible, ...
+                ShowControls=options.ShowControls);
             obj.trackFigures(figures);
         end
     end
 
+    methods (Access = protected)
+        function T = modelDiagnosticColumns(obj, T, name)
+            %modelDiagnosticColumns - Measured, predicted and residual per
+            %   response; leverage, studentized residual and Cook's distance
+            %   for the calibration rows (NaN elsewhere: they describe the fit)
+            data = obj.getDataset(name);
+            predictions = obj.getPredictions(name);
+            count = size(data.Y,1);
+            responses = size(data.Y,2);
+            labels = obj.responseColumnNames();
+            calibration = string(name) == "train";
+            influence = obj.calibrationInfluence();
+            level = sprintf('%g %% limit',100*obj.Confidence);
+            leverage = NaN(count,1);
+            for response = 1:responses
+                suffix = "";
+                if responses > 1
+                    suffix = "_"+labels(response);
+                end
+                T.(char("Measured"+suffix)) = double(data.Y(:,response));
+                T.(char("Predicted"+suffix)) = double(predictions(:,response));
+                T.(char("Residual"+suffix)) = double(data.Y(:,response)-predictions(:,response));
+                studentized = NaN(count,1);
+                if calibration
+                    statistics = obj.getRegressionStats('train',Response=response);
+                    studentized = double(statistics.Studentized(:));
+                    limit = patworks.outliers.internal.linearPercentile(abs(studentized),obj.Confidence);
+                    obj.DiagnosticLimits.(char("StudentizedResidual"+suffix)) = ...
+                        struct('Values',[-limit limit],'Label',level);
+                    leverage = double(statistics.Leverages(:));
+                end
+                T.(char("StudentizedResidual"+suffix)) = studentized;
+                if ~isempty(influence)
+                    cooks = NaN(count,1);
+                    if calibration
+                        cooks = reshape(influence.CooksDistance(:,response,end),[],1);
+                        obj.DiagnosticLimits.(char("CooksDistance"+suffix)) = ...
+                            struct('Values',influence.Threshold, ...
+                            'Label',sprintf('4/N = %.3g',influence.Threshold));
+                    end
+                    T.(char("CooksDistance"+suffix)) = cooks;
+                end
+            end
+            T.Leverage = leverage;
+            if calibration
+                obj.DiagnosticLimits.Leverage = struct( ...
+                    'Values',obj.LeverageDetector.CriticalValue,'Label',level);
+            end
+        end
+
+        function [x, y] = defaultDiagnosticAxes(obj)
+            x = "Leverage";
+            T = obj.diagnostics();
+            names = string(T.Properties.VariableNames);
+            cooks = names(startsWith(names,"CooksDistance"));
+            if isempty(cooks)
+                y = names(find(startsWith(names,"StudentizedResidual"),1));
+            else
+                y = cooks(1);
+            end
+        end
+    end
+
     methods (Access = private)
+        function influence = calibrationInfluence(obj)
+            %calibrationInfluence - Cook's distance with all components, or []
+            %   [] when regressionInfluence refuses the model or the data (its
+            %   patworks:* errors); any other error is a defect and is passed on.
+            if ~obj.InfluenceChecked
+                try
+                    obj.InfluenceCache = obj.getRegressionInfluence();
+                catch cause
+                    if ~startsWith(string(cause.identifier),"patworks:")
+                        rethrow(cause);
+                    end
+                    obj.InfluenceCache = [];
+                end
+                obj.InfluenceChecked = true;
+            end
+            influence = obj.InfluenceCache;
+        end
+
         function value = optionalMetric(obj, dataset, metric)
             value = [];
             if isfield(obj.Datasets,dataset)
@@ -1017,6 +1133,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                         Marker=patworks.plotting.Style.DatasetMarkers.(char(names(index))));
                 else
                     plotObject.render(axesHandle);
+                end
+                if strcmp(kind,'predicted')
+                    obj.addSelectable(axesHandle,"points",names(index),[],ytrue,ypred);
+                elseif strcmp(kind,'residuals')
+                    obj.addSelectable(axesHandle,"points",names(index),[],ypred,residual);
                 end
                 switch kind
                     case 'predicted'
@@ -1126,13 +1247,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   data (its patworks:* errors), so the other figures of inspect
             %   are still created; any other error is a defect and is passed on.
             figureHandle = [];
-            try
-                influence = obj.getRegressionInfluence();   % last page: all components
-            catch cause
-                if startsWith(string(cause.identifier),"patworks:")
-                    return
-                end
-                rethrow(cause);
+            influence = obj.calibrationInfluence();   % last page: all components
+            if isempty(influence)
+                return
             end
             cooks = reshape(influence.CooksDistance(:,options.Response,end),[],1);
             defined = isfinite(cooks);
@@ -1171,6 +1288,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             else
                 plotObject.render(axesHandle);
             end
+            obj.addSelectable(axesHandle,"points","train",sampleRows,sampleRows,cooks);
             % The 4/N screening line of regressionInfluence, labelled.
             set(findall(axesHandle,'Tag','PATworksDistanceYLimit'), ...
                 'Label',sprintf('4/N = %.3g',influence.Threshold), ...
@@ -1205,6 +1323,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     Annotations=obj.annotationValues(options.AnnotateBy,names(index)), ...
                     Label=names(index),ColorMode=options.ColorMode);
                 plotObject.render(axesHandle);
+                obj.addSelectable(axesHandle,"points",names(index),[],residual,q);
             end
             % Out of the legend, as the limit lines of the sibling views.
             yline(axesHandle,obj.QResidualsLimit,'--', ...

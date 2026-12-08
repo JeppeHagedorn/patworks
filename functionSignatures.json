@@ -722,12 +722,22 @@
       {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
     ]
   },
+  "patworks.inspect": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "data", "kind": "required", "type": [["patworks.SpectralData"], ["numeric", "2d"]]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "ColorBy", "kind": "namevalue"},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]},
+      {"name": "ShowControls", "kind": "namevalue"}
+    ]
+  },
   "patworks.inspector.PCAInspector": {
     "inputs": [
       {"name": "model", "kind": "required"},
-      {"name": "XTrain", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "XTrain", "kind": "required", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
       {"name": "YTrain", "kind": "ordered"},
-      {"name": "XTest", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "XTest", "kind": "namevalue", "type": [["numeric", "2d"], ["patworks.SpectralData"]]},
       {"name": "YTest", "kind": "namevalue"},
       {"name": "XValidation", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "YValidation", "kind": "namevalue"},

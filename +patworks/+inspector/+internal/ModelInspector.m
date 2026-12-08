@@ -20,12 +20,14 @@ classdef ModelInspector < handle
         Metadata = struct()
         StepNames = strings(1,0)
         ComponentLabel = "LV"
+        ResponseNames = strings(1,0)
     end
     properties (Dependent, SetAccess = private)
         NumFeaturesIn
         NumSamples
         HotellingT2Limit
         QResidualsLimit
+        Selection
     end
     properties (Access = protected)
         PreprocessedCache = struct()
@@ -33,6 +35,12 @@ classdef ModelInspector < handle
         HotellingDetectorCache = []
         QDetectorCache = []
         TrackedFigures = gobjects(0)
+        SelectionMasks = struct()
+        DiagnosticsCache = []
+        DiagnosticLimits = struct()
+    end
+    events
+        SelectionChanged % The selected samples changed (select, a click)
     end
 
     methods
@@ -87,6 +95,7 @@ classdef ModelInspector < handle
                 obj.ComponentLabel = "RC";
             end
             obj.StepNames = obj.resolveStepNames(options.StepNames);
+            obj.attachSampleInfo(options);
         end
 
         function value = get.NumFeaturesIn(obj)
@@ -111,7 +120,9 @@ classdef ModelInspector < handle
         function data = getDataset(obj, name)
             %getDataset - Return an immutable copy of an inspector split
             %   DATA = getDataset(OBJ,NAME) returns X, Y, and Labels for
-            %   "train", "test", or "val" without applying preprocessing.
+            %   "train", "test", or "val" without applying preprocessing,
+            %   with SampleIDs, the Samples table and DataRows (the rows of
+            %   the SpectralData the inspector was given; 1..n otherwise).
             %
             %   See also getPreprocessedData, getPreprocessedXAxis
             arguments
@@ -537,6 +548,7 @@ classdef ModelInspector < handle
             end
             options.Visible = patworks.internal.onOff(options.Visible);
             options.ShowControls = showControlsValue(options.ShowControls,options.Visible);
+            options.ColorMode = obj.colorModeFor(options.ColorBy,options.ColorMode);
             names = obj.datasetNames(dataset);
             views = obj.componentViews(components);
             figures = struct();
@@ -588,6 +600,7 @@ classdef ModelInspector < handle
             setappdata(figureHandle,'PATworksScoreView',state);
             axesHandle = obj.fillScoreView(figureHandle);
             obj.syncScoreControls(figureHandle);
+            obj.refreshSelection(figureHandle);
         end
 
         function figureHandle = createLatentDistanceFigure(obj, dataset, options)
@@ -608,6 +621,7 @@ classdef ModelInspector < handle
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
             options.Visible = patworks.internal.onOff(options.Visible);
+            options.ColorMode = obj.colorModeFor(options.ColorBy,options.ColorMode);
             names = obj.datasetNames(dataset);
             obj.ensureDetectors();
             hotelling = obj.HotellingDetectorCache;
@@ -628,13 +642,14 @@ classdef ModelInspector < handle
                 data = obj.getDataset(names(index));
                 colors = obj.colorValues(options.ColorBy,names(index),numel(names));
                 labels = obj.annotationValues(options.AnnotateBy,names(index));
-                plotObject = patworks.plotting.DistancesPlot( ...
-                    q.predictResiduals(data.X,Metadata=obj.Metadata), ...
-                    X=hotelling.predictResiduals(data.X,Metadata=obj.Metadata), ...
+                qValues = q.predictResiduals(data.X,Metadata=obj.Metadata);
+                t2Values = hotelling.predictResiduals(data.X,Metadata=obj.Metadata);
+                plotObject = patworks.plotting.DistancesPlot(qValues,X=t2Values, ...
                     ColorBy=colors,Annotations=labels,Label=names(index), ...
                     ColorMode=options.ColorMode, ...
                     ConfidenceLines=[hotelling.CriticalValue q.CriticalValue]);
                 plotObject.render(axesHandle);
+                obj.addSelectable(axesHandle,"points",names(index),[],t2Values,qValues);
             end
                 xlabel(axesHandle,"Hotelling's T²");
                 ylabel(axesHandle,'Q residuals');
@@ -659,6 +674,7 @@ classdef ModelInspector < handle
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
             options.Visible = patworks.internal.onOff(options.Visible);
+            options.ColorMode = obj.colorModeFor(options.ColorBy,options.ColorMode);
             names = obj.datasetNames(dataset);
             figures = struct('raw_spectra',obj.drawSpectra(names,false,options));
             if ~isempty(obj.Preprocessing)
@@ -666,9 +682,659 @@ classdef ModelInspector < handle
             end
             obj.trackFigures(figures);
         end
+
+        function value = get.Selection(obj)
+            cohort = strings(0,1);
+            row = zeros(0,1);
+            id = strings(0,1);
+            dataRow = zeros(0,1);
+            names = fieldnames(obj.Datasets);
+            for index = 1:numel(names)
+                name = names{index};
+                if ~isfield(obj.SelectionMasks,name)
+                    continue
+                end
+                chosen = find(obj.SelectionMasks.(name));
+                data = obj.Datasets.(name);
+                cohort = [cohort; repmat(string(name),numel(chosen),1)]; %#ok<AGROW>
+                row = [row; chosen]; %#ok<AGROW>
+                id = [id; data.SampleIDs(chosen)]; %#ok<AGROW>
+                dataRow = [dataRow; data.DataRows(chosen)]; %#ok<AGROW>
+            end
+            value = table(cohort,row,id,dataRow, ...
+                'VariableNames',{'Cohort','Row','SampleID','DataRow'});
+        end
+
+        function select(obj, ids, options)
+            %select - Select samples in every open view of the inspector
+            %   select(OBJ,IDS) selects the samples whose SampleID is in IDS
+            %   (in every cohort that has them) and marks them with a dark
+            %   ring in the scores, distances, regression and diagnostic
+            %   figures and as dark traces in the spectra figures. It
+            %   replaces the selection; Add=true adds to it.
+            %
+            %   select(OBJ,Cohort=C,Rows=R) selects rows R of cohort C
+            %   ("train", "test" or "val"), as getDataset numbers them.
+            %
+            %   Clicking a point or a spectrum does the same: a click selects
+            %   the nearest sample, Shift-click adds or removes it, a click
+            %   on empty axes clears the selection. OBJ.Selection lists the
+            %   selected samples (Cohort, Row, SampleID, DataRow); with a
+            %   SpectralData input, D(OBJ.Selection.DataRow) returns them.
+            %
+            %   See also clearSelection, diagnostics, showDiagnostic
+            arguments
+                obj
+                ids = strings(0,1)
+                options.Cohort {mustBeTextScalar} = ""
+                options.Rows {mustBeNumeric,mustBeInteger,mustBePositive} = []
+                options.Add (1,1) logical = false
+            end
+            masks = obj.SelectionMasks;
+            if ~options.Add
+                masks = clearedMasks(masks);
+            end
+            if ~isempty(options.Rows)
+                name = char(options.Cohort);
+                if strlength(options.Cohort) == 0 || ~isfield(masks,name)
+                    error('patworks:inspector:InvalidSelection', ...
+                        'Rows needs Cohort: one of %s.',strjoin(fieldnames(masks),', '));
+                end
+                if any(options.Rows > numel(masks.(name)))
+                    error('patworks:inspector:InvalidSelection', ...
+                        'Cohort "%s" has %d rows.',name,numel(masks.(name)));
+                end
+                masks.(name)(options.Rows) = true;
+            end
+            ids = reshape(string(ids),[],1);
+            names = fieldnames(masks);
+            for k = 1:numel(ids)
+                found = false;
+                for index = 1:numel(names)
+                    hit = obj.Datasets.(names{index}).SampleIDs == ids(k);
+                    masks.(names{index}) = masks.(names{index}) | hit;
+                    found = found || any(hit);
+                end
+                if ~found
+                    error('patworks:inspector:UnknownSample', ...
+                        'No sample has SampleID "%s".',ids(k));
+                end
+            end
+            obj.applySelection(masks);
+        end
+
+        function clearSelection(obj)
+            %clearSelection - Select no samples
+            %   clearSelection(OBJ) removes the selection marks from every
+            %   open view; a click on empty axes does the same.
+            %
+            %   See also select, Selection
+            obj.applySelection(clearedMasks(obj.SelectionMasks));
+        end
+
+        function T = diagnostics(obj)
+            %diagnostics - One row of model diagnostics per sample
+            %   T = diagnostics(OBJ) returns a table with one row per sample
+            %   of every cohort: Cohort ("train", "test", "val"), Row (row in
+            %   the cohort), SampleID, DataRow (row of the SpectralData the
+            %   inspector was given), the scores (PC1.. or LV1..), Hotelling's
+            %   T2 and Q of the fitted model with its calibration limits, and
+            %   the responses. A PLS inspector adds Measured, Predicted and
+            %   Residual, and for the calibration rows only Leverage,
+            %   StudentizedResidual and CooksDistance (NaN for test and
+            %   validation rows: they describe the fit). With several
+            %   responses those columns end in _<response name>. The columns
+            %   of the sample table (Batch, Day, ...) follow. These are the
+            %   axes and colours showDiagnostic offers.
+            %
+            %   See also showDiagnostic, select
+            if isempty(obj.DiagnosticsCache)
+                names = string(fieldnames(obj.Datasets)).';
+                parts = cell(1,numel(names));
+                for index = 1:numel(names)
+                    parts{index} = obj.cohortDiagnostics(names(index));
+                end
+                obj.DiagnosticsCache = stackTables(parts);
+            end
+            T = obj.DiagnosticsCache;
+        end
+
+        function figureHandle = showDiagnostic(obj, options)
+            %showDiagnostic - Plot any two sample diagnostics against each other
+            %   FIG = showDiagnostic(OBJ) opens a scatter of two columns of
+            %   diagnostics(OBJ): T2 against Q for PCA, leverage against
+            %   Cook's distance for PLS. Menus below the axes choose the x
+            %   column, the y column and the colour (Cohort, any column of
+            %   the table or of the sample table). Limits of the fitted model
+            %   (T2, Q, leverage, studentized residual: Confidence; Cook's
+            %   distance: the 4/N screening line) are drawn as coral lines.
+            %   Samples without a value on an axis (test rows have no Cook's
+            %   distance) are left out and counted in the subtitle. Clicking
+            %   selects samples in every view of the inspector (see select).
+            %
+            %   Options:
+            %       X, Y         - column names (defaults above)
+            %       ColorBy      - "Cohort" (default) or a column name
+            %       Datasets     - cohorts to show (default all)
+            %       ShowControls - the menus ([] = only on visible figures)
+            %       Visible, FigSize ([8 6] inches)
+            %
+            %   setDiagnosticAxes(OBJ,FIG,X=..,Y=..,ColorBy=..) changes an open
+            %   view from code (what the menus do).
+            %
+            %   See also diagnostics, setDiagnosticAxes, select
+            arguments
+                obj
+                options.X {mustBeTextScalar} = ""
+                options.Y {mustBeTextScalar} = ""
+                options.ColorBy {mustBeTextScalar} = "Cohort"
+                options.Datasets = []
+                options.FigSize {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = [8 6]
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
+                options.ShowControls = []
+            end
+            options.Visible = patworks.internal.onOff(options.Visible);
+            showControls = showControlsValue(options.ShowControls,options.Visible);
+            T = obj.diagnostics();
+            [defaultX,defaultY] = obj.defaultDiagnosticAxes();
+            state = struct();
+            state.X = obj.diagnosticAxis(T,options.X,defaultX);
+            state.Y = obj.diagnosticAxis(T,options.Y,defaultY);
+            state.ColorBy = obj.diagnosticColor(T,options.ColorBy);
+            if isempty(options.Datasets)
+                state.Names = string(fieldnames(obj.Datasets)).';
+            else
+                state.Names = obj.datasetNames(options.Datasets);
+            end
+            state.HasControls = showControls;
+            figureHandle = figure('DefaultAxesColorOrder',patworks.plotting.internal.colorMap('tab10'), ...
+                'Colormap',patworks.plotting.internal.colorMap('viridis'), ...
+                Visible=options.Visible);
+            patworks.plotting.internal.lightFigure(figureHandle);
+            obj.sizeFigure(figureHandle,options.FigSize);
+            setappdata(figureHandle,'PATworksDiagnosticView',state);
+            if showControls
+                obj.addDiagnosticControls(figureHandle);
+            end
+            obj.fillDiagnosticView(figureHandle);
+            obj.trackFigures(struct('diagnostics',figureHandle));
+        end
+
+        function axesHandle = setDiagnosticAxes(obj, figureHandle, options)
+            %setDiagnosticAxes - Show other columns in an open diagnostic view
+            %   AX = setDiagnosticAxes(OBJ,FIG,X=A,Y=B,ColorBy=C) redraws the
+            %   showDiagnostic figure FIG; options left out keep their value.
+            %   The menus of the figure call this method.
+            %
+            %   See also showDiagnostic, diagnostics
+            arguments
+                obj
+                figureHandle
+                options.X {mustBeTextScalar} = ""
+                options.Y {mustBeTextScalar} = ""
+                options.ColorBy {mustBeTextScalar} = ""
+            end
+            if ~isscalar(figureHandle) || ~isgraphics(figureHandle,'figure') || ...
+                    ~isappdata(figureHandle,'PATworksDiagnosticView') || ...
+                    ~any(obj.TrackedFigures == figureHandle)
+                error('patworks:inspector:InvalidDiagnosticFigure', ...
+                    'Supply an open showDiagnostic figure of this inspector.');
+            end
+            state = getappdata(figureHandle,'PATworksDiagnosticView');
+            T = obj.diagnostics();
+            state.X = obj.diagnosticAxis(T,options.X,state.X);
+            state.Y = obj.diagnosticAxis(T,options.Y,state.Y);
+            if strlength(options.ColorBy) > 0
+                state.ColorBy = obj.diagnosticColor(T,options.ColorBy);
+            end
+            setappdata(figureHandle,'PATworksDiagnosticView',state);
+            axesHandle = obj.fillDiagnosticView(figureHandle);
+            obj.syncDiagnosticControls(figureHandle);
+            obj.refreshSelection(figureHandle);
+        end
+    end
+
+    methods (Hidden)
+        function pickAt(obj, axesHandle, point, mode)
+            %pickAt - Select the sample nearest to POINT in AXES (what a click does)
+            %   MODE "replace" selects only that sample (none when no sample
+            %   lies within 3 % of the axes), "toggle" adds or removes it.
+            arguments
+                obj
+                axesHandle
+                point (1,2) double
+                mode {mustBeMember(mode,["replace","toggle"])} = "replace"
+            end
+            hit = nearestSample(axesHandle,point);
+            masks = obj.SelectionMasks;
+            if mode == "replace"
+                masks = clearedMasks(masks);
+                if ~isempty(hit)
+                    masks.(hit.Cohort)(hit.Row) = true;
+                end
+            elseif ~isempty(hit)
+                masks.(hit.Cohort)(hit.Row) = ~masks.(hit.Cohort)(hit.Row);
+            end
+            obj.applySelection(masks);
+        end
     end
 
     methods (Access = protected)
+        function attachSampleInfo(obj, options)
+            %attachSampleInfo - Sample IDs, sample table and source rows per cohort
+            info = struct();
+            if isfield(options,'SampleInfo')
+                info = options.SampleInfo;
+            end
+            names = fieldnames(obj.Datasets);
+            for index = 1:numel(names)
+                name = names{index};
+                count = size(obj.Datasets.(name).X,1);
+                if isfield(info,name) && ~isempty(info.(name))
+                    obj.Datasets.(name).Labels = info.(name).SampleIDs;
+                    obj.Datasets.(name).SampleIDs = info.(name).SampleIDs;
+                    obj.Datasets.(name).Samples = info.(name).Samples;
+                    obj.Datasets.(name).DataRows = info.(name).DataRows;
+                else
+                    obj.Datasets.(name).SampleIDs = string(name)+"-"+string((1:count).');
+                    obj.Datasets.(name).Samples = array2table(zeros(count,0));
+                    obj.Datasets.(name).DataRows = (1:count).';
+                end
+                obj.SelectionMasks.(name) = false(count,1);
+            end
+            responses = size(obj.Datasets.train.Y,2);
+            if isfield(options,'ResponseNames') && numel(options.ResponseNames) == responses
+                obj.ResponseNames = reshape(string(options.ResponseNames),1,[]);
+            elseif responses == 1
+                obj.ResponseNames = "y";
+            elseif responses > 1
+                obj.ResponseNames = "y"+string(1:responses);
+            end
+        end
+
+        function T = cohortDiagnostics(obj, name)
+            %cohortDiagnostics - The diagnostics rows of one cohort
+            data = obj.getDataset(name);
+            count = size(data.X,1);
+            T = table(repmat(string(name),count,1),(1:count).',data.SampleIDs,data.DataRows, ...
+                'VariableNames',{'Cohort','Row','SampleID','DataRow'});
+            scores = double(obj.getLatentScores(name));
+            for component = 1:size(scores,2)
+                T.(char(obj.ComponentLabel+component)) = scores(:,component);
+            end
+            obj.ensureDetectors();
+            T.T2 = reshape(obj.HotellingDetectorCache.predictResiduals(data.X,Metadata=obj.Metadata),[],1);
+            T.Q = reshape(obj.QDetectorCache.predictResiduals(data.X,Metadata=obj.Metadata),[],1);
+            level = sprintf('%g %% limit',100*obj.Confidence);
+            obj.DiagnosticLimits.T2 = struct('Values',obj.HotellingT2Limit,'Label',level);
+            obj.DiagnosticLimits.Q = struct('Values',obj.QResidualsLimit,'Label',level);
+            T = obj.modelDiagnosticColumns(T,name);
+            T = appendSamples(T,data.Samples);
+        end
+
+        function T = modelDiagnosticColumns(obj, T, name)
+            %modelDiagnosticColumns - Model-specific columns (PCA: the responses)
+            data = obj.getDataset(name);
+            if ~isnumeric(data.Y) || isempty(data.Y)
+                return
+            end
+            labels = matlab.lang.makeUniqueStrings(obj.responseColumnNames(), ...
+                T.Properties.VariableNames);
+            for response = 1:size(data.Y,2)
+                T.(char(labels(response))) = double(data.Y(:,response));
+            end
+        end
+
+        function labels = responseColumnNames(obj)
+            labels = matlab.lang.makeValidName(obj.ResponseNames);
+            labels = matlab.lang.makeUniqueStrings(labels);
+        end
+
+        function [x, y] = defaultDiagnosticAxes(~)
+            x = "T2";
+            y = "Q";
+        end
+
+        function name = diagnosticAxis(~, T, requested, fallback)
+            name = string(requested);
+            if strlength(name) == 0
+                name = string(fallback);
+            end
+            allowed = axisColumns(T);
+            if ~any(allowed == name)
+                error('patworks:inspector:UnknownDiagnostic', ...
+                    '"%s" is not a numeric column of diagnostics(OBJ). Choose one of: %s.', ...
+                    name,strjoin(allowed,', '));
+            end
+        end
+
+        function name = diagnosticColor(~, T, requested)
+            name = string(requested);
+            allowed = colorColumns(T);
+            if ~any(allowed == name)
+                error('patworks:inspector:UnknownDiagnostic', ...
+                    '"%s" is not a colour choice. Choose one of: %s.',name,strjoin(allowed,', '));
+            end
+        end
+
+        function label = diagnosticLabel(obj, name)
+            %diagnosticLabel - Axis and colour-bar text of a diagnostics column
+            name = string(name);
+            parts = split(name,"_");
+            base = parts(1);
+            suffix = "";
+            if numel(parts) > 1
+                suffix = " ("+strjoin(parts(2:end),"_")+")";
+            end
+            known = struct('T2',"Hotelling's T²",'Q',"Q residual",'Leverage',"Leverage", ...
+                'StudentizedResidual',"Studentized residual",'CooksDistance',"Cook's distance", ...
+                'Measured',"Measured",'Predicted',"Predicted", ...
+                'Residual',"Residual (measured - predicted)", ...
+                'Row',"Row in cohort",'DataRow',"Row in data");
+            component = regexp(char(name),['^' char(obj.ComponentLabel) '(\d+)$'],'tokens','once');
+            if ~isempty(component)
+                k = str2double(component{1});
+                variance = obj.getLatentExplainedVariance();
+                label = name;
+                if k <= numel(variance)
+                    label = sprintf('%s (%.1f %%)',name,100*variance(k));
+                end
+            elseif isfield(known,char(base))
+                label = known.(char(base))+suffix;
+            else
+                label = name;
+            end
+            label = string(label);
+        end
+
+        function axesHandle = fillDiagnosticView(obj, figureHandle)
+            %fillDiagnosticView - Draw the recorded diagnostic view on fresh axes
+            state = getappdata(figureHandle,'PATworksDiagnosticView');
+            T = obj.diagnostics();
+            S = patworks.plotting.Style;
+            delete(findall(figureHandle,'Type','legend'));
+            delete(findall(figureHandle,'Type','colorbar'));
+            delete(findall(figureHandle,'Type','axes'));
+            if state.HasControls
+                axesHandle = axes(figureHandle,'OuterPosition',[0 0.09 1 0.91]);
+            else
+                axesHandle = axes(figureHandle);
+            end
+            hold(axesHandle,'on');
+            x = T.(state.X);
+            y = T.(state.Y);
+            labelX = obj.diagnosticLabel(state.X);
+            labelY = obj.diagnosticLabel(state.Y);
+            inView = ismember(T.Cohort,state.Names);
+            shown = inView & isfinite(x) & isfinite(y);
+            byCohort = state.ColorBy == "Cohort";
+            [grey,missingLabel] = patworks.plot.internal.missingColor();
+            if ~byCohort
+                values = T.(state.ColorBy);
+                present = ~ismissing(values);
+                if isstring(values)
+                    present = present & strlength(values) > 0;
+                end
+                use = shown & present;
+                info = patworks.plotting.internal.coloring(values(use),nnz(use),[],[]);
+                colors = repmat(grey,height(T),1);
+                colors(use,:) = info.Colors;
+            end
+            for name = state.Names
+                rows = shown & T.Cohort == name;
+                if ~any(rows)
+                    continue
+                end
+                marker = S.DatasetMarkers.(char(name));
+                if byCohort
+                    color = patworks.plotting.internal.colorRgb(S.DatasetColors.(char(name)));
+                    points = scatter(axesHandle,x(rows),y(rows),S.MarkerSize,color,marker,'filled', ...
+                        'MarkerFaceAlpha',0.8,'DisplayName',cohortTitle(name));
+                else
+                    points = scatter(axesHandle,x(rows),y(rows),S.MarkerSize,colors(rows,:),marker, ...
+                        'filled','MarkerFaceAlpha',0.85,'HandleVisibility','off');
+                end
+                patworks.plotting.internal.attachDataTips(points, ...
+                    {"Sample",T.SampleID(rows);"Cohort",T.Cohort(rows)}, ...
+                    XLabel=labelX,YLabel=labelY);
+                obj.addSelectable(axesHandle,"points",name,T.Row(rows),x(rows),y(rows));
+            end
+            if ~byCohort
+                if info.IsCategorical
+                    for group = 1:numel(info.Categories)
+                        first = find(info.Groups == group,1);
+                        line(axesHandle,NaN,NaN,'LineStyle','none','Marker','o', ...
+                            'MarkerFaceColor',info.Colors(first,:),'MarkerEdgeColor',info.Colors(first,:), ...
+                            'DisplayName',info.Categories(group));
+                    end
+                    if any(shown & ~present)
+                        line(axesHandle,NaN,NaN,'LineStyle','none','Marker','o', ...
+                            'MarkerFaceColor',grey,'MarkerEdgeColor',grey,'DisplayName',missingLabel);
+                    end
+                elseif any(use)
+                    colormap(axesHandle,patworks.plotting.internal.colorMap('viridis'));
+                    range = double([min(values(use)) max(values(use))]);
+                    if range(1) == range(2)
+                        range = range+[-0.5 0.5];
+                    end
+                    clim(axesHandle,range);
+                    bar = colorbar(axesHandle);
+                    bar.Label.String = obj.diagnosticLabel(state.ColorBy);
+                end
+                if numel(state.Names) > 1
+                    for name = state.Names
+                        line(axesHandle,NaN,NaN,'LineStyle','none', ...
+                            'Marker',S.DatasetMarkers.(char(name)),'Color',[0.35 0.35 0.35], ...
+                            'DisplayName',cohortTitle(name));
+                    end
+                end
+            end
+            coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+            if isfield(obj.DiagnosticLimits,char(state.X))
+                limit = obj.DiagnosticLimits.(char(state.X));
+                for value = limit.Values
+                    xline(axesHandle,value,'--',limit.Label,'Color',coral,'LineWidth',1.3, ...
+                        'HandleVisibility','off','Tag','PATworksDiagnosticLimit', ...
+                        'LabelVerticalAlignment','top','HitTest','off','PickableParts','none');
+                end
+            end
+            if isfield(obj.DiagnosticLimits,char(state.Y))
+                limit = obj.DiagnosticLimits.(char(state.Y));
+                for value = limit.Values
+                    yline(axesHandle,value,'--',limit.Label,'Color',coral,'LineWidth',1.3, ...
+                        'HandleVisibility','off','Tag','PATworksDiagnosticLimit', ...
+                        'LabelHorizontalAlignment','right','HitTest','off','PickableParts','none');
+                end
+            end
+            xlabel(axesHandle,labelX);
+            ylabel(axesHandle,labelY);
+            title(axesHandle,'Sample diagnostics');
+            hidden = inView & ~(isfinite(x) & isfinite(y));
+            if any(hidden)
+                counts = strings(1,0);
+                for name = state.Names
+                    n = nnz(hidden & T.Cohort == name);
+                    if n > 0
+                        counts(end+1) = sprintf('%d %s',n,lower(cohortTitle(name))); %#ok<AGROW>
+                    end
+                end
+                subtitle(axesHandle,"Not shown, no value on an axis: "+strjoin(counts,", "));
+            end
+            patworks.plotting.internal.styleAxes(axesHandle,Mode="scatter");
+            patworks.plotting.internal.updateLegend(axesHandle);
+        end
+
+        function addDiagnosticControls(obj, figureHandle)
+            %addDiagnosticControls - Menus for the x column, y column and colour
+            state = getappdata(figureHandle,'PATworksDiagnosticView');
+            T = obj.diagnostics();
+            axesItems = cellstr(axisColumns(T));
+            colorItems = cellstr(colorColumns(T));
+            S = patworks.plotting.Style;
+            shared = {'Units','normalized','FontName',S.FontName,'FontSize',10};
+            specs = {"X",[0.01 0.06 0.25],axesItems,state.X,'PATworksDiagnosticX'; ...
+                "Y",[0.33 0.38 0.25],axesItems,state.Y,'PATworksDiagnosticY'; ...
+                "Colour",[0.65 0.73 0.25],colorItems,state.ColorBy,'PATworksDiagnosticColor'};
+            for k = 1:size(specs,1)
+                place = specs{k,2};
+                uicontrol(figureHandle,'Style','text',shared{:}, ...
+                    'Position',[place(1) 0.018 place(2)-place(1)-0.005 0.045], ...
+                    'String',specs{k,1},'HorizontalAlignment','right', ...
+                    'BackgroundColor','white','Tag','PATworksDiagnosticLabel');
+                items = specs{k,3};
+                uicontrol(figureHandle,'Style','popupmenu',shared{:}, ...
+                    'Position',[place(2) 0.02 place(3) 0.055],'String',items, ...
+                    'Value',find(strcmp(items,char(specs{k,4})),1), ...
+                    'Tag',specs{k,5},'Callback',@(source,~) obj.diagnosticControlChanged( ...
+                    figureHandle,specs{k,1},source.String{source.Value}));
+            end
+        end
+
+        function diagnosticControlChanged(obj, figureHandle, which, chosen)
+            switch which
+                case "X"
+                    obj.setDiagnosticAxes(figureHandle,X=chosen);
+                case "Y"
+                    obj.setDiagnosticAxes(figureHandle,Y=chosen);
+                otherwise
+                    obj.setDiagnosticAxes(figureHandle,ColorBy=chosen);
+            end
+        end
+
+        function syncDiagnosticControls(~, figureHandle)
+            state = getappdata(figureHandle,'PATworksDiagnosticView');
+            if ~state.HasControls
+                return
+            end
+            tags = ["PATworksDiagnosticX" "PATworksDiagnosticY" "PATworksDiagnosticColor"];
+            values = [state.X state.Y state.ColorBy];
+            for k = 1:3
+                control = findall(figureHandle,'Tag',tags(k));
+                if ~isempty(control)
+                    control.Value = find(strcmp(control.String,char(values(k))),1);
+                end
+            end
+        end
+
+        function addSelectable(~, axesHandle, kind, cohort, rows, x, y)
+            %addSelectable - Record which sample each plotted point or trace is
+            %   KIND "points": X and Y hold one coordinate per sample; "lines":
+            %   X is the axis and Y holds one spectrum per row. ROWS are the
+            %   cohort rows ([] = all, in order).
+            if kind == "points"
+                x = double(x(:));
+                y = double(y(:));
+                count = numel(x);
+            else
+                if ~isnumeric(x)
+                    return   % a text axis: traces cannot be picked by position
+                end
+                x = double(reshape(x,1,[]));
+                y = double(y);
+                if size(y,2) ~= numel(x)
+                    return
+                end
+                count = size(y,1);
+            end
+            if isempty(rows)
+                rows = (1:count).';
+            end
+            layer = struct('Kind',string(kind),'Cohort',char(cohort), ...
+                'Rows',double(rows(:)),'X',x,'Y',y);
+            if isappdata(axesHandle,'PATworksSelectable')
+                layer = [getappdata(axesHandle,'PATworksSelectable'); layer];
+            end
+            setappdata(axesHandle,'PATworksSelectable',layer);
+        end
+
+        function enableSelection(obj, figureHandle)
+            %enableSelection - Clicks in a figure with selectable axes select samples
+            axesList = findall(figureHandle,'Type','axes');
+            if ~any(arrayfun(@(a) isappdata(a,'PATworksSelectable'),axesList))
+                return
+            end
+            figureHandle.WindowButtonDownFcn = @(source,~) obj.figureClicked(source);
+            obj.refreshSelection(figureHandle);
+        end
+
+        function figureClicked(obj, figureHandle)
+            target = figureHandle.CurrentObject;
+            if isempty(target)
+                return
+            end
+            axesHandle = ancestor(target,'axes');
+            if isempty(axesHandle) || ~isappdata(axesHandle,'PATworksSelectable')
+                return
+            end
+            switch string(figureHandle.SelectionType)
+                case "normal"
+                    mode = "replace";
+                case "extend"
+                    mode = "toggle";
+                otherwise
+                    return
+            end
+            obj.pickAt(axesHandle,axesHandle.CurrentPoint(1,1:2),mode);
+        end
+
+        function applySelection(obj, masks)
+            obj.SelectionMasks = masks;
+            obj.refreshSelection();
+            notify(obj,'SelectionChanged');
+        end
+
+        function refreshSelection(obj, figures)
+            %refreshSelection - Redraw the selection marks in open views
+            if nargin < 2
+                figures = obj.TrackedFigures;
+            end
+            for f = reshape(figures,1,[])
+                if ~isgraphics(f,'figure')
+                    continue
+                end
+                delete(findall(f,'Tag','PATworksSelectionMark'));
+                axesList = findall(f,'Type','axes');
+                for axesHandle = reshape(axesList,1,[])
+                    if ~isappdata(axesHandle,'PATworksSelectable')
+                        continue
+                    end
+                    layers = getappdata(axesHandle,'PATworksSelectable');
+                    for layer = reshape(layers,1,[])
+                        if ~isfield(obj.SelectionMasks,layer.Cohort)
+                            continue
+                        end
+                        chosen = obj.SelectionMasks.(layer.Cohort)(layer.Rows);
+                        if any(chosen)
+                            drawSelectionMark(axesHandle,layer,chosen);
+                        end
+                    end
+                end
+            end
+        end
+
+        function mode = colorModeFor(obj, colorBy, mode)
+            %colorModeFor - Text, categorical or logical colours are groups
+            values = colorBy;
+            if (ischar(colorBy) || isstring(colorBy)) && isscalar(string(colorBy))
+                values = obj.namedColumn(string(colorBy),"train");
+            end
+            if ~isempty(values) && ~isnumeric(values) && ~isstruct(values)
+                mode = 'categorical';
+            end
+        end
+
+        function values = namedColumn(obj, name, dataset)
+            %namedColumn - A response or sample-table column by name ([] if none)
+            values = [];
+            data = obj.getDataset(dataset);
+            response = find(obj.ResponseNames == name,1);
+            if ~isempty(response) && size(data.Y,2) >= response
+                values = data.Y(:,response);
+            elseif isfield(data,'Samples') && any(strcmp(data.Samples.Properties.VariableNames,name))
+                values = data.Samples.(char(name));
+            end
+        end
+
         function data = buildDataset(obj, X, y, supervised, name)
             X = patworks.internal.matrix(X);
             if size(X,2) ~= obj.NumFeatures
@@ -808,6 +1474,13 @@ classdef ModelInspector < handle
                         values = data.Y;
                     case "sample_index"
                         values = (1:size(data.X,1)).';
+                    otherwise
+                        values = obj.namedColumn(string(specification),name);
+                        if isempty(values)
+                            error('patworks:inspector:InvalidColors', ...
+                                ['ColorBy "%s" is not "y", "sample_index", a response ' ...
+                                'name or a column of the sample table.'],string(specification));
+                        end
                 end
             elseif datasetCount == 1
                 values = specification;
@@ -932,6 +1605,8 @@ classdef ModelInspector < handle
                 else
                     plotObject.render(axesHandle);
                 end
+                obj.addSelectable(axesHandle,"points",names(index),[], ...
+                    plotted(:,pair(1)),plotted(:,pair(2)));
             end
             if numel(spec) == 2
                 % A line, so that the legend shows the dashed curve that is
@@ -1066,6 +1741,7 @@ classdef ModelInspector < handle
                 else
                     plotObject.render(axesHandle);
                 end
+                obj.addSelectable(axesHandle,"lines",names(index),[],axisValues,X);
             end
             if ~isempty(options.XLim)
                 xlim(axesHandle,options.XLim);
@@ -1084,6 +1760,7 @@ classdef ModelInspector < handle
                 value = figures.(names{index});
                 if isgraphics(value,'figure')
                     obj.TrackedFigures(end+1) = value;
+                    obj.enableSelection(value);
                 end
             end
         end
@@ -1160,4 +1837,148 @@ function found = containsComposite(steps)
             return
         end
     end
+end
+
+function masks = clearedMasks(masks)
+    names = fieldnames(masks);
+    for index = 1:numel(names)
+        masks.(names{index})(:) = false;
+    end
+end
+
+function title = cohortTitle(name)
+    switch string(name)
+        case "train"
+            title = "Calibration";
+        case "test"
+            title = "Test";
+        case "val"
+            title = "Validation";
+        otherwise
+            title = string(name);
+    end
+end
+
+function names = axisColumns(T)
+    %axisColumns - Numeric vector columns: the possible axes of a diagnostic view
+    names = string(T.Properties.VariableNames);
+    keep = arrayfun(@(n) isnumeric(T.(n)) && size(T.(n),2) == 1 && ...
+        any(isfinite(T.(n))),names);
+    names = names(keep);
+end
+
+function names = colorColumns(T)
+    %colorColumns - "Cohort" and every other one-column variable except SampleID
+    names = string(T.Properties.VariableNames);
+    keep = arrayfun(@(n) size(T.(n),2) == 1 && ~ismember(n,["Cohort" "SampleID"]) && ...
+        (isnumeric(T.(n)) || islogical(T.(n)) || isstring(T.(n)) || ...
+        iscategorical(T.(n)) || iscellstr(T.(n))),names);
+    names = ["Cohort" names(keep)];
+end
+
+function T = appendSamples(T, samples)
+    %appendSamples - The sample-table columns after the model columns
+    if isempty(samples) || width(samples) == 0
+        return
+    end
+    samples.Properties.RowNames = {};
+    names = samples.Properties.VariableNames;
+    samples.Properties.VariableNames = matlab.lang.makeUniqueStrings(names,T.Properties.VariableNames);
+    T = [T samples];
+end
+
+function T = stackTables(parts)
+    %stackTables - Stack cohort tables whose sample tables may differ
+    names = strings(1,0);
+    for k = 1:numel(parts)
+        names = [names setdiff(string(parts{k}.Properties.VariableNames),names,'stable')]; %#ok<AGROW>
+    end
+    for k = 1:numel(parts)
+        part = parts{k};
+        for name = setdiff(names,string(part.Properties.VariableNames),'stable')
+            template = [];
+            for j = 1:numel(parts)
+                if any(string(parts{j}.Properties.VariableNames) == name)
+                    template = parts{j}.(name);
+                    break
+                end
+            end
+            part.(name) = missingLike(template,height(part));
+        end
+        parts{k} = part(:,cellstr(names));
+    end
+    T = vertcat(parts{:});
+end
+
+function value = missingLike(template, count)
+    if isnumeric(template) || islogical(template)
+        value = NaN(count,1);
+    elseif iscategorical(template)
+        value = categorical(NaN(count,1));
+    elseif isdatetime(template)
+        value = NaT(count,1);
+    elseif isduration(template)
+        value = seconds(NaN(count,1));
+    else
+        value = strings(count,1)+missing;
+    end
+end
+
+function hit = nearestSample(axesHandle, point)
+    %nearestSample - The sample within 3 % of the axes nearest to POINT
+    hit = [];
+    if ~isappdata(axesHandle,'PATworksSelectable')
+        return
+    end
+    layers = getappdata(axesHandle,'PATworksSelectable');
+    scaleX = axisScale(axesHandle,'X');
+    scaleY = axisScale(axesHandle,'Y');
+    px = scaleX(point(1));
+    py = scaleY(point(2));
+    best = 0.03;
+    for layer = reshape(layers,1,[])
+        if layer.Kind == "points"
+            distance = hypot(scaleX(layer.X)-px,scaleY(layer.Y)-py);
+        else
+            [~,column] = min(abs(layer.X-point(1)));
+            distance = abs(scaleY(layer.Y(:,column))-py);
+        end
+        if isempty(distance)
+            continue
+        end
+        [value,index] = min(distance);
+        if value < best
+            best = value;
+            hit = struct('Cohort',layer.Cohort,'Row',layer.Rows(index));
+        end
+    end
+end
+
+function scale = axisScale(axesHandle, which)
+    %axisScale - Map data values of one axis to fractions of the axes
+    limits = double(axesHandle.([which 'Lim']));
+    if string(axesHandle.([which 'Scale'])) == "log"
+        limits = log10(limits);
+        scale = @(v) (log10(double(v))-limits(1))/diff(limits);
+    else
+        scale = @(v) (double(v)-limits(1))/diff(limits);
+    end
+end
+
+function drawSelectionMark(axesHandle, layer, chosen)
+    %drawSelectionMark - A dark ring per selected point, a dark trace per spectrum
+    common = {'Tag','PATworksSelectionMark','HitTest','off','PickableParts','none', ...
+        'HandleVisibility','off'};
+    dark = [0.13 0.13 0.13];
+    if layer.Kind == "points"
+        mark = line(axesHandle,layer.X(chosen),layer.Y(chosen),'LineStyle','none', ...
+            'Marker','o','MarkerSize',12,'LineWidth',1.6,'Color',dark,common{:});
+    else
+        traces = layer.Y(chosen,:).';
+        count = size(traces,2);
+        x = repmat([layer.X(:); NaN],count,1);
+        y = [traces; NaN(1,count)];
+        mark = line(axesHandle,x,y(:),'LineStyle','-','LineWidth',1.8,'Color',dark,common{:});
+    end
+    mark.Annotation.LegendInformation.IconDisplayStyle = 'off';
 end

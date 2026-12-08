@@ -43,7 +43,12 @@ function h = distances(model, data, options)
     %       patworks.plot.distances(model, d, Statistic="q", ColorBy="role");
     %       patworks.plot.distances(model, cal, Statistic="cooks");
     %
-    %   See also patworks.plot.outlierMap, patworks.plot.contributions
+    %   To explore instead (step through components, click a sample to mark
+    %   it in every view, plot any two diagnostics), use
+    %   patworks.inspect(MODEL,D).
+    %
+    %   See also patworks.plot.outlierMap, patworks.plot.contributions,
+    %       patworks.inspect
     arguments
         model
         data

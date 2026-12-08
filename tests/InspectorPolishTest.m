@@ -37,7 +37,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
                 "x_vs_y_scores_1" "x_vs_y_scores_2" "distances_hotelling_q" ...
                 "distances_q_y_residuals" "distances_leverage_studentized" ...
                 "distances_cooks" "predicted_vs_actual" "residuals" "qq_plot" ...
-                "residual_distribution" "raw_spectra"];
+                "residual_distribution" "raw_spectra" "diagnostics"];
             testCase.verifyEqual(sort(string(fieldnames(figures))).', sort(expected));
             testCase.verifyEqual(titleOf(figures.distances_leverage_studentized), ...
                 "Studentized Residuals vs Leverage");
@@ -57,7 +57,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
 
             testCase.verifyTitles(figures);
             testCase.verifyEqual(sort(string(fieldnames(figures))).', ...
-                sort(["scores_1" "scores_2" "loadings" "variance" "distances" "raw_spectra"]));
+                sort(["scores_1" "scores_2" "loadings" "variance" "distances" "raw_spectra" "diagnostics"]));
             testCase.verifyEqual(titleOf(figures.loadings), "Loadings");
             testCase.verifyEqual(yLabelOf(figures.loadings), "Loading");
         end

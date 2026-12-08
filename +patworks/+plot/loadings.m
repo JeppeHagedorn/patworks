@@ -29,7 +29,12 @@ function h = loadings(model, data, options)
     %           patworks.decomposition.PCA(NumComponents=4)}), cal);
     %       patworks.plot.loadings(model, cal, Components=1:2);
     %
-    %   See also patworks.plot.scores, patworks.plot.scree, patworks.plot.coefficients
+    %   To explore instead (step through components, click a sample to mark
+    %   it in every view, plot any two diagnostics), use
+    %   patworks.inspect(MODEL,D).
+    %
+    %   See also patworks.plot.scores, patworks.plot.scree, patworks.plot.coefficients,
+    %       patworks.inspect
     arguments
         model
         data = []

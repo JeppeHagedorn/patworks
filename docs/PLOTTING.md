@@ -12,6 +12,12 @@ whenever the question is about prediction.
 The [plot gallery](methods/plot-gallery.md) shows every function with the
 runnable example from its help text.
 
+These functions are for scripts and reports: each call draws one fixed
+figure. To explore a PCA or PLS model, open it in the inspector with
+`patworks.inspect(model, d)`: menus step through the components and put any
+two diagnostics against each other, and a click on a sample marks it in every
+view ([Diagnostics](DIAGNOSTICS.md#explore-interactively)).
+
 ## Which one do I use?
 
 `d` is a `SpectralData`, `model` a fitted estimator or pipeline. Every

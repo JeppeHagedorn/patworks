@@ -5,6 +5,21 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.inspect(model, d)` opens a fitted PCA or PLS model on a
+  `SpectralData` in its inspector, one window per view. `PCAInspector` and
+  `PLSInspector` now also take a `SpectralData` (split by `Samples.Role`;
+  responses, axis, sample IDs and sample table come with it), and `ColorBy`
+  takes a response name or a sample-table column.
+- Inspector `diagnostics()`: one row per sample with the scores, T², Q,
+  measured, predicted, residual, leverage, studentized residual, Cook's
+  distance (the last three for calibration rows only) and the sample table.
+  `showDiagnostic` plots any two of these columns against each other, with
+  menus for the axes and the colour and the model's limits as coral lines;
+  `inspect` opens it as the `diagnostics` figure.
+- Shared selection in the inspectors: a click on a point or a spectrum marks
+  that sample in every open view (Shift-click adds or removes it).
+  `select`, `clearSelection`, `Selection` and the `SelectionChanged` event do
+  the same from code.
 - `GuideExamplesTest` runs the code examples of every guide in `docs/` in
   order, as the concept pages already were, so a renamed option or changed
   output breaks the build instead of the user's copy. Blocks written for the
