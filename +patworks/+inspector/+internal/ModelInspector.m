@@ -644,9 +644,10 @@ classdef ModelInspector < handle
                 labels = obj.annotationValues(options.AnnotateBy,names(index));
                 qValues = q.predictResiduals(data.X,Metadata=obj.Metadata);
                 t2Values = hotelling.predictResiduals(data.X,Metadata=obj.Metadata);
+                [cohortColor,cohortMarker] = obj.cohortStyle(names(index));
                 plotObject = patworks.plotting.DistancesPlot(qValues,X=t2Values, ...
                     ColorBy=colors,Annotations=labels,Label=names(index), ...
-                    ColorMode=options.ColorMode, ...
+                    Color=cohortColor,Marker=cohortMarker,ColorMode=options.ColorMode, ...
                     ConfidenceLines=[hotelling.CriticalValue q.CriticalValue]);
                 plotObject.render(axesHandle);
                 obj.addSelectable(axesHandle,"points",names(index),[],t2Values,qValues);
@@ -1439,7 +1440,8 @@ classdef ModelInspector < handle
                 elseif obj.NumComponents == 2
                     supplied = [1 2];
                 else
-                    supplied = {[1 2],[2 3]};
+                    % One window: its menus and buttons reach every pair.
+                    supplied = [1 2];
                 end
             end
             if iscell(supplied)
@@ -1603,7 +1605,9 @@ classdef ModelInspector < handle
                         Color=patworks.plotting.Style.DatasetColors.(char(names(index))), ...
                         Marker=patworks.plotting.Style.DatasetMarkers.(char(names(index))));
                 else
-                    plotObject.render(axesHandle);
+                    % Coloured by a value, the marker still tells the cohort.
+                    plotObject.render(axesHandle, ...
+                        Marker=patworks.plotting.Style.DatasetMarkers.(char(names(index))));
                 end
                 obj.addSelectable(axesHandle,"points",names(index),[], ...
                     plotted(:,pair(1)),plotted(:,pair(2)));
@@ -1736,12 +1740,20 @@ classdef ModelInspector < handle
                 plotObject = patworks.plotting.SpectraPlot(axisValues,X, ...
                     ColorBy=colors,ColorMode=options.ColorMode);
                 if numel(names) > 1
-                    plotObject.render(axesHandle, ...
-                        Color=patworks.plotting.Style.DatasetColors.(char(names(index))));
+                    before = findall(axesHandle,'Type','line');
+                    [cohortColor,~] = obj.cohortStyle(names(index));
+                    plotObject.render(axesHandle,Color=cohortColor);
+                    % One legend entry per cohort, not one per spectrum.
+                    set(setdiff(findall(axesHandle,'Type','line'),before),'HandleVisibility','off');
+                    line(axesHandle,NaN,NaN,'Color',patworks.plotting.internal.colorRgb(cohortColor), ...
+                        'LineWidth',1.5,'DisplayName',names(index),'Tag','PATworksCohortKey');
                 else
                     plotObject.render(axesHandle);
                 end
                 obj.addSelectable(axesHandle,"lines",names(index),[],axisValues,X);
+            end
+            if numel(names) > 1
+                patworks.plotting.internal.updateLegend(axesHandle);
             end
             if ~isempty(options.XLim)
                 xlim(axesHandle,options.XLim);
@@ -1752,6 +1764,14 @@ classdef ModelInspector < handle
                 title(axesHandle,'Raw Spectra');
             end
             obj.sizeFigure(figureHandle,options.FigSize);
+        end
+
+        function [color, marker] = cohortStyle(~, name)
+            %cohortStyle - Colour and marker of a cohort: calibration blue
+            %   circles, test orange squares, validation green triangles
+            S = patworks.plotting.Style;
+            color = S.DatasetColors.(char(name));
+            marker = S.DatasetMarkers.(char(name));
         end
 
         function trackFigures(obj, figures)

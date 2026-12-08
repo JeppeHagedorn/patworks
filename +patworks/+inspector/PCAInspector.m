@@ -180,7 +180,8 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
             %INSPECT - Create all PCA diagnostic figures for selected datasets
             %   FIGS = INSPECT(OBJ,DATASET) returns a structure of figure
             %   handles. ComponentsScores accepts one-based scalar/pair views
-            %   or a cell vector of views. Visible='off' supports batch work.
+            %   or a cell vector of views; the default is one window of
+            %   PC1 against PC2. Visible='off' supports batch work.
             %   Every figure has a title. scores_k carry popup menus and
             %   Previous/Next buttons for the component on each axis when
             %   the figures are visible (ShowControls);

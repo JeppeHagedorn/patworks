@@ -117,6 +117,15 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- Inspectors draw one scores window by default (LV1/PC1 against the second
+  component); its menus and Previous/Next buttons reach every pair. Pass
+  `ComponentsScores={[1 2],[2 3]}` for more windows.
+- Inspector views with several cohorts and no `ColorBy` keep the cohort
+  styles everywhere (calibration blue circles, test orange squares,
+  validation green triangles): T²/Q and Q/Y-residual distances, residual,
+  Q-Q and histogram tiles now follow them, instead of colouring by y or by
+  the axes colour order. Coloured by a value, the marker still shows the
+  cohort.
 - `plot.screening` draws on the wide canvas with its legend outside the axes,
   so the legend no longer covers the cloud or the metrics card. The subtitle
   is shorter and fits the figure; "the lowest RMSECV is optimistic" moved
@@ -170,6 +179,8 @@ All notable changes to **PATworks** are documented in this file.
   the package job and every test job of that tag have passed.
 
 ### Fixed
+- The inspector's raw and preprocessed spectra of several cohorts have a
+  legend (one entry per cohort).
 - Every `patworks.plot` function draws a visible figure before it returns
   (`drawnow`). MATLAB otherwise renders figures only when a script pauses or
   ends, so in a long walkthrough a figure could stay empty while later

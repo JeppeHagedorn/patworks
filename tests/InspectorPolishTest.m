@@ -32,7 +32,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             figures = inspector.inspect(["train" "test"], Visible="off");
 
             testCase.verifyTitles(figures);
-            expected = ["scores_1" "scores_2" "variance_x" "variance_y" "loadings_x" ...
+            expected = ["scores_1" "variance_x" "variance_y" "loadings_x" ...
                 "loadings_weights" "loadings_rotations" "regression_coefficients" ...
                 "x_vs_y_scores_1" "x_vs_y_scores_2" "distances_hotelling_q" ...
                 "distances_q_y_residuals" "distances_leverage_studentized" ...
@@ -57,7 +57,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
 
             testCase.verifyTitles(figures);
             testCase.verifyEqual(sort(string(fieldnames(figures))).', ...
-                sort(["scores_1" "scores_2" "loadings" "variance" "distances" "raw_spectra" "diagnostics"]));
+                sort(["scores_1" "loadings" "variance" "distances" "raw_spectra" "diagnostics"]));
             testCase.verifyEqual(titleOf(figures.loadings), "Loadings");
             testCase.verifyEqual(yLabelOf(figures.loadings), "Loading");
         end
@@ -361,7 +361,7 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             figures = inspector.inspect(Visible="off", ShowControls=true);
 
             testCase.verifyNumElements(findall(figures.scores_1, 'Style', 'popupmenu'), 2);
-            testCase.verifyNumElements(findall(figures.scores_2, 'Style', 'pushbutton'), 2);
+            testCase.verifyNumElements(findall(figures.scores_1, 'Style', 'pushbutton'), 2);
             testCase.verifyError(@() inspector.createLatentScoresFigures("train", [1 2], ...
                 Visible="off", ShowControls="always"), 'patworks:inspector:InvalidShowControls');
             testCase.verifyError(@() inspector.inspect(Visible="off", ShowControls=2), ...

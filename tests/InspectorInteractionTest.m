@@ -233,6 +233,41 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.inspect(mlr, d, Visible="off"), ...
                 "patworks:inspector:UnsupportedModel");
         end
+
+        function cohortsKeepTheirStyleInEveryView(testCase)
+            % Without ColorBy, calibration is blue circles and test orange
+            % squares in every view that shows both; the spectra get a legend.
+            inspector = patworks.inspector.PLSInspector(testCase.Model, testCase.Data);
+            testCase.addTeardown(@() inspector.closeFigures());
+            figures = inspector.inspect(["train" "test"], Visible="off");
+            S = patworks.plotting.Style;
+            blue = patworks.plotting.internal.colorRgb(S.DatasetColors.train);
+            orange = patworks.plotting.internal.colorRgb(S.DatasetColors.test);
+
+            testCase.verifyFalse(isfield(figures, 'scores_2'));
+            views = ["scores_1" "distances_hotelling_q" "distances_q_y_residuals" ...
+                "predicted_vs_actual" "residuals" "qq_plot" "diagnostics"];
+            for view = views
+                points = findall(figures.(view), 'Type', 'scatter');
+                markers = string(get(points, 'Marker'));
+                calibration = points(markers == "o");
+                test = points(markers == "square");
+                testCase.assertNotEmpty(calibration, view);
+                testCase.assertNotEmpty(test, view);
+                testCase.verifyEqual(double(calibration(1).CData), blue, AbsTol=1e-3, view);
+                testCase.verifyEqual(double(test(1).CData), orange, AbsTol=1e-3, view);
+            end
+            for view = ["distances_leverage_studentized" "distances_cooks"]
+                points = findall(figures.(view), 'Type', 'scatter');
+                testCase.verifyEqual(unique(string(get(points, 'Marker'))), "o", view);
+            end
+
+            lgd = findall(figures.raw_spectra, 'Type', 'legend');
+            testCase.assertNumElements(lgd, 1);
+            testCase.verifyTrue(all(ismember(["train" "test"], string(lgd.String))));
+            keys = findall(figures.raw_spectra, 'Tag', 'PATworksCohortKey');
+            testCase.verifyNumElements(keys, 2);
+        end
     end
 
     methods (Static)

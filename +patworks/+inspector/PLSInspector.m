@@ -827,7 +827,10 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %INSPECT - Create every latent and regression diagnostic figure
             %   FIGS = INSPECT(OBJ,DATASET,Response=I) returns source-style
             %   figure keys. ComponentsScores uses one-based scalar/pair
-            %   views or cells of views. Visible='off' supports batch use.
+            %   views or cells of views; the default is one window of LV1
+            %   against LV2. Visible='off' supports batch use. With several
+            %   cohorts and no ColorBy, every view keeps the cohort styles:
+            %   calibration blue circles, test orange squares.
             %   Every figure has a title.
             %
             %   scores_k carry popup menus and Previous/Next buttons for the
@@ -877,8 +880,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             if isempty(colorBy) && numel(names) == 1
                 colorBy = "y";
             end
+            % With several cohorts and no ColorBy, every view keeps the
+            % cohort colours and markers (calibration blue circles, test
+            % orange squares).
             separatedColorBy = colorBy;
-            if isempty(separatedColorBy)
+            if isempty(separatedColorBy) && numel(names) == 1
                 separatedColorBy = "y";
             end
             options.ColorMode = obj.colorModeFor(colorBy,options.ColorMode);
@@ -936,11 +942,13 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             statistics = obj.getRegressionStats('train',Response=options.Response);
             limit = patworks.outliers.internal.linearPercentile( ...
                 abs(statistics.Studentized),obj.Confidence);
+            [cohortColor,cohortMarker] = obj.cohortStyle("train");
             plotObject = patworks.plotting.DistancesPlot(statistics.Studentized, ...
                 X=statistics.Leverages,ColorBy=obj.targetColors( ...
                 separatedColorBy,'train',1,options.Response), ...
                 ConfidenceLines=[obj.LeverageDetector.CriticalValue limit], ...
-                ColorMode=options.ColorMode,Label="train");
+                ColorMode=options.ColorMode,Label="train", ...
+                Color=cohortColor,Marker=cohortMarker);
             [figures.distances_leverage_studentized,axesHandle] = ...
                 plotObject.render(Visible=options.Visible);
             obj.addSelectable(axesHandle,"points","train",[], ...
@@ -1108,6 +1116,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     colors = [];
                 end
                 annotations = obj.annotationValues(options.AnnotateBy,names(index));
+                [cohortColor,cohortMarker] = obj.cohortStyle(names(index));
                 switch kind
                     case 'predicted'
                         nLVs = [];
@@ -1120,17 +1129,19 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     case 'residuals'
                         plotObject = patworks.plotting.YResidualsPlot(residual, ...
                             XValues=ypred,ColorBy=colors,Annotations=annotations, ...
-                            AddConfidenceBand=2,ColorMode=options.ColorMode);
+                            AddConfidenceBand=2,ColorMode=options.ColorMode, ...
+                            Label=names(index),Color=cohortColor);
                     case 'qq'
                         plotObject = patworks.plotting.QQPlot(residual, ...
-                            AddConfidenceBand=obj.Confidence);
+                            AddConfidenceBand=obj.Confidence,Label=names(index),Color=cohortColor);
                     case 'distribution'
-                        plotObject = patworks.plotting.ResidualDistributionPlot(residual,Bins=30);
+                        plotObject = patworks.plotting.ResidualDistributionPlot(residual,Bins=30, ...
+                            Color=cohortColor);
                 end
                 if strcmp(kind,'predicted') && numel(names) > 1
-                    plotObject.render(axesHandle, ...
-                        Color=patworks.plotting.Style.DatasetColors.(char(names(index))), ...
-                        Marker=patworks.plotting.Style.DatasetMarkers.(char(names(index))));
+                    plotObject.render(axesHandle,Color=cohortColor,Marker=cohortMarker);
+                elseif any(strcmp(kind,{'residuals','qq'}))
+                    plotObject.render(axesHandle,Marker=cohortMarker);
                 else
                     plotObject.render(axesHandle);
                 end
@@ -1281,7 +1292,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             plotObject = patworks.plotting.DistancesPlot(cooks,X=sampleRows, ...
                 ColorBy=colors,ColorMode=options.ColorMode,Annotations=annotations, ...
                 SampleIDs=compose("Sample %d",sampleRows),Label="train", ...
-                ConfidenceLines=[NaN influence.Threshold]);
+                Marker=S.DatasetMarkers.train,ConfidenceLines=[NaN influence.Threshold]);
             if isempty(colors)
                 plotObject.render(axesHandle,Color=S.DatasetColors.train, ...
                     Marker=S.DatasetMarkers.train);
@@ -1317,11 +1328,13 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 residual = data.Y(:,options.Response)- ...
                     predictions(:,options.Response);
                 q = obj.QDetectorCache.predictResiduals(data.X,Metadata=obj.Metadata);
+                [cohortColor,cohortMarker] = obj.cohortStyle(names(index));
                 plotObject = patworks.plotting.DistancesPlot(q,X=residual, ...
                     ColorBy=obj.targetColors( ...
                     options.ColorBy,names(index),numel(names),options.Response), ...
                     Annotations=obj.annotationValues(options.AnnotateBy,names(index)), ...
-                    Label=names(index),ColorMode=options.ColorMode);
+                    Label=names(index),Color=cohortColor,Marker=cohortMarker, ...
+                    ColorMode=options.ColorMode);
                 plotObject.render(axesHandle);
                 obj.addSelectable(axesHandle,"points",names(index),[],residual,q);
             end
