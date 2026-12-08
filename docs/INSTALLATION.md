@@ -64,6 +64,7 @@ patworks.GettingStarted
 With an older add-on installed, put both the checkout and its `examples`
 folder first on the path to run the checkout's demos. From the checkout root:
 
+<!-- not run: changes the path -->
 ```matlab
 patworksRoot = pwd;
 addpath(patworksRoot,fullfile(patworksRoot,'examples'),'-begin')
@@ -193,6 +194,10 @@ scope. The 0.7.0 installer uses `chemotools.*`; the PATworks namespace began
 with 0.8.0. Saved objects with earlier class identities require an explicit
 migration or refitting; an add-on upgrade does not rename serialized classes.
 See [release status](history/RELEASE.md).
+
+For code ported from Python chemotools, `patworks.utils.allEstimators()`,
+`allFunctions()` and `allDisplays()` list the PATworks classes, functions and
+plot classes that have a chemotools counterpart.
 
 Earlier installers are kept unchanged under `release/<version>/`, each with
 its `VALIDATION.json`: the 0.16.1 Windows preview (staged demos and

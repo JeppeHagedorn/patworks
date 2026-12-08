@@ -43,6 +43,7 @@ below) hold the per-fold numbers. The output folder must be new or empty.
 
 `patworks.validation.writeValidationReport` exports existing predictions and split assignments. It accepts results from `crossValidate`, `nestedValidate` and searches that retain `BestCV`. A report on the winning search candidate describes its selection data. A report from nested validation describes predictions made on the independent outer test rows.
 
+<!-- not run: template for your own data -->
 ```matlab
 % cv is a completed run. All row-aligned inputs use its original ordering.
 validation = patworks.validation.writeValidationReport(cv, ...
@@ -52,6 +53,7 @@ web(validation.HTMLFile)
 
 To include the same evidence alongside the calibration and independent external predictions of a fitted PLS model, pass `CrossValidation=cv` to the existing model report. The calibration responses supplied to the model report must correspond to the rows of the validation run.
 
+<!-- not run: template for your own data -->
 ```matlab
 modelReport = patworks.validation.writeModelReport(fitted,X,y, ...
     XTest=Xexternal,YTest=yExternal,OutputFolder="results/beer-model", ...
@@ -72,6 +74,7 @@ Choose a new or empty destination. Reports are prepared in a staging folder and 
 
 For example, a named weighted RMSE can be checked directly from the prediction export for a single response:
 
+<!-- not run: template for your own data -->
 ```matlab
 p = readtable(validation.PredictionsFile);
 w = p.Weight;
@@ -82,6 +85,7 @@ For equal weights use `w = ones(height(p),1)`. Every appearance contributes to t
 
 ## Report the error of a physical specimen
 
+<!-- not run: template for your own data -->
 ```matlab
 report = patworks.validation.writeValidationReport(cv,OutputFolder="results/specimens", ...
     SpecimenIDs=specimen,Conditions=acquisitionMode,Batches=runID, ...

@@ -223,6 +223,11 @@ DUPLEX). <code>demoReferenceAcquisition</code> compares iGS, GSx and random sele
 the beer spectra: at 20 reference assays the median held-out RMSE was 1.381
 °Plato for iGS, 1.499 for GSx and 1.501 for random selection (eight starting
 panels, the same 20 external beers throughout).</p>
+<p>When assays go to the lab in batches, `modelSelection.selectAssayBatch(XCal,
+yCal, XPool, poolIDs, BatchSize=4)` picks several specimens at once. They are
+both uncertain for the current calibration (Gaussian-process variance) and
+different from each other (one per cluster of the pool), so a batch does not
+spend four assays on near-duplicates.</p>
 <h2 id="check-the-stability-of-a-variable-selection">Check the stability of a variable selection</h2>
 <p><code>modelSelection.selectionStability</code> runs a complete selector on training
 subsamples drawn without replacement and reports how often each variable is

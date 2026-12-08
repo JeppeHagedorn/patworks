@@ -324,6 +324,23 @@ correction samples give a warning. <code>Input=&quot;predictions&quot;</code> ta
 instead of spectra. <code>stats</code> (also <code>corrected.Statistics</code>) holds the fitted
 slope, intercept and the RMSE before and after on the correction samples;
 those numbers describe the fit, and only separate samples validate it.</p>
+<h2 id="apply-a-measured-correction-per-call">Apply a measured correction per call</h2>
+<p>Some corrections need a value that arrives with each measurement: a blank
+spectrum recorded with the batch, a reference intensity, a known offset. Four
+small functions do the arithmetic, <code>subtractReference</code>, <code>divideByReference</code>,
+<code>addOffset</code> and <code>scaleByFactor</code> (all in <code>patworks.adaptation</code>). Each takes a
+scalar, one value per spectrum, one value per variable or a matrix the size of
+the spectra. Inside a pipeline, <code>MetadataFunctionTransformer</code> passes the value
+from the call's metadata, so the same fitted pipeline uses each batch's own
+blank:</p>
+<pre><code class="language-matlab">step = patworks.adaptation.MetadataFunctionTransformer( ...
+    Func=&quot;subtractReference&quot;, MetadataFields=&quot;reference&quot;);
+model = fit(patworks.Pipeline({step, patworks.regression.PLS(NumComponents=3)}), ...
+    Xcal, ycal, Metadata=struct(&#x27;reference&#x27;, calBlank));
+yHat = predict(model, Xnew, Metadata=struct(&#x27;reference&#x27;, newBlank));</code></pre>
+<p>To try your own function first, `patworks.adaptation.checkMetadataFunction(F,
+X, Metadata=M)` runs it once the way the step would and checks that the result
+has the size of <code>X</code> and only finite values.</p>
 <h2 id="check-whether-two-spectral-populations-differ">Check whether two spectral populations differ</h2>
 <p>Before choosing a transfer method, or to decide whether one is needed, you
 can test whether two sets of spectra come from the same distribution.

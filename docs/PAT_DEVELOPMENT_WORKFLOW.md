@@ -29,6 +29,7 @@ Use one row per specimen or declared measurement and one column per predictor. S
 
 For a visual walkthrough, run `demoPipelineTuning` with the examples on the MATLAB path. Read the grouped CV error for each preprocessing and PLS component count, then look at the held-out spectra before and after the selected preprocessing (`patworks.plot.preprocessing`). The prediction plot (`patworks.plot.predicted`) shows the holdout RMSEP, SEP, bias, slope and Syx in simulated response units. A negative bias means the predictions were lower than the references on average.
 
+<!-- not run: runs a demo, which DemoSmokeTest covers -->
 ```matlab
 addpath('examples') % Source checkout. The installer adds this path.
 r = demoPATDevelopment;
@@ -59,6 +60,7 @@ Label tuning error, external prediction error, and reference-method performance 
 
 The result from the staged example can be saved and checked in a fresh MATLAB session. The example includes the raw prediction inputs and the expected outputs to make that check concrete.
 
+<!-- not run: runs a demo, which DemoSmokeTest covers -->
 ```matlab
 fitted = r.Fitted;
 metadata = r.Metadata;
@@ -68,6 +70,7 @@ expected = r.Predictions.Prediction;
 save("exampleModel.mat","fitted","metadata","testSpectra","expected")
 ```
 
+<!-- not run: runs a demo, which DemoSmokeTest covers -->
 ```matlab
 saved = load("exampleModel.mat");
 observed = saved.fitted.predict(saved.testSpectra,Metadata=saved.metadata);

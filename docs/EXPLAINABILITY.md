@@ -47,6 +47,7 @@ repeats vary, so read differences between bars against their spread.
 
 ## Select one response or actual class score
 
+<!-- not run: template for your own data -->
 ```matlab
 gateway = patworks.explain.PredictionGateway(fittedPipeline, ...
     Metadata=struct('XAxis',wavelengths,'XAxisUnits',"nm"));
@@ -93,6 +94,7 @@ caller's responsibility; a stable seed alone is not fixed inference.
 
 ## Grouped predictor permutation importance
 
+<!-- not run: template for your own data -->
 ```matlab
 bands = {1:50,51:100,101:150,151:200};
 importance = patworks.explain.permutationImportance( ...
@@ -140,6 +142,7 @@ reruns the complete fitting/selection workflow.
 
 ## Empirical interventional group Shapley approximation
 
+<!-- not run: template for your own data -->
 ```matlab
 local = patworks.explain.permutationShapley( ...
     gateway,Xtest(1:4,:),Xreference(1:16,:), ...
@@ -176,6 +179,7 @@ predictions. These work counts establish a budget, not a speed claim.
 
 ## Raw-coordinate PDP, ICE and one-dimensional ALE
 
+<!-- not run: template for your own data -->
 ```matlab
 pdp = patworks.explain.partialDependence(gateway,Xreference, ...
     Feature=17,NumGridPoints=15,MaxEvaluations=100000);
@@ -235,6 +239,7 @@ validity, nominal confidence or runtime speed on every application.
 
 ## Optional verified MathWorks SHAP and LIME bridges
 
+<!-- not run: template for your own data -->
 ```matlab
 [available,reason] = patworks.explain.mathworksAvailable("shapley");
 if available

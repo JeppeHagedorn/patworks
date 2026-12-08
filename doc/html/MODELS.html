@@ -55,6 +55,9 @@ in that choice.</p>
 <tr><td>A nonlinear model on spectra with fewer samples than variables</td><td>PCA, PLS or PLS-DA scores first, in one <code>Pipeline</code></td><td><code>Pipeline({regression.PLS(NumComponents=6), regression.SVR()})</code> (<a href="#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model">Compress first</a>)</td></tr>
 <tr><td>Nonlinear compression or a learned novelty score</td><td>Autoencoder (dense or convolutional)</td><td><code>decomposition.Autoencoder(LatentDimension=3)</code>, <code>decomposition.ConvAutoencoder(LatentDimension=3)</code></td></tr>
 <tr><td>Explore or visualize</td><td>PCA, UMAP, t-SNE</td><td><code>decomposition.PCA</code>, <code>decomposition.UMAP</code>, <code>decomposition.TSNE</code></td></tr>
+<tr><td>Components that are easier to name</td><td>Varimax and related rotations of PCA, PLS or PCR loadings</td><td><code>decomposition.orthomax(model)</code>, which returns a <code>RotatedPCA</code> for a PCA</td></tr>
+<tr><td>One response from smooth spectra and few samples, as an alternative to PLS</td><td>Predictor envelope</td><td><code>regression.PredictorEnvelope(Dimension=2)</code></td></tr>
+<tr><td>Many specimens measured two ways (two instruments or modes), few assayed</td><td>Paired encoder (Barlow Twins)</td><td><code>regression.PairedBarlowRegressor(Dimension=4)</code>, then <code>fitPaired(model, X1, X2, y)</code></td></tr>
 <tr><td>Use MATLAB's SVM or tree ensembles</td><td>MatlabEstimator (Statistics Toolbox)</td><td><code>compose.MatlabEstimator(Task=&quot;regression&quot;, Method=&quot;svm&quot;)</code></td></tr>
 </tbody>
 </table>
@@ -170,6 +173,7 @@ turns NAS scores into decisions.</p>
 <tr><td>As above, but pathlength, density or total intensity varies between spectra</td><td>IOT with a free scale</td><td><code>CLS(Algorithm=&quot;iot&quot;,PureSpectra=S,EstimateScale=true)</code></td></tr>
 <tr><td>A CLS model meets an interferent, drift or instrument change whose shape you can measure</td><td>PACLS with supplied shapes</td><td><code>PACLS(Augmentation=Q)</code> or <code>predict(model,X,Augmentation=Q)</code></td></tr>
 <tr><td>Unknown interferent present, unquantified, in the calibration spectra</td><td>PACLS with residual shapes</td><td><code>PACLS(NumResidualComponents=r)</code></td></tr>
+<tr><td>Fractions from pure spectra, each with a credible interval</td><td>Bayesian CLS (MCMC)</td><td><code>regression.bayesianCLS(X,S)</code></td></tr>
 </tbody>
 </table>
 <pre><code class="language-matlab">x = linspace(1000,1600,301);
@@ -334,7 +338,9 @@ labels, <code>fit(model, d, labels)</code>, always win. Numeric class codes need
 explicit column: <code>d = d.withClassColumn(&quot;Code&quot;)</code> (or <code>ClassColumn=&quot;Code&quot;</code>
 when you build the data). <code>patworks.plot.confusion</code>, <code>classScores</code> and
 <code>patworks.report.classification</code> read the true classes the same way. The
-matrix form <code>fit(model, X, labels)</code> is unchanged.</p>
+matrix form <code>fit(model, X, labels)</code> is unchanged. For the counts without a
+figure, <code>patworks.metrics.confusionMatrix(trueLabels, predictedLabels)</code>
+returns the matrix and its class order.</p>
 <p>The confusion plot shows true classes in rows and predicted classes in
 columns; here it is a calibration fit, so validate with held-out samples
 (<code>plsdaPathSearch</code> chooses the LVs, see <a href="MODEL_SELECTION.html">Model selection</a>).
@@ -547,7 +553,6 @@ and compare the candidates on the same folds.</p>
 <tr><td>Neural networks (MLP, 1-D CNN, autoencoder)</td><td>hundreds to thousands of samples; nonlinear, heterogeneous relations; learned band features</td><td>tens of samples (PLS wins); training choices and seeds; validate on the same folds as PLS</td><td><code>regression.MLP</code>, <code>regression.CNN1D</code>, <code>classification.MLP</code>, <code>classification.CNN1D</code>, <code>decomposition.Autoencoder</code>, <code>decomposition.ConvAutoencoder</code> (<a href="#neural-networks">Neural networks</a>)</td></tr>
 </tbody>
 </table>
-<p>&lt;!-- Rows for other families are added in their own sections; keep one row per family. --&gt;</p>
 <h2 id="compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model">Compress first: PCA or PLS scores in front of a nonlinear model</h2>
 <p>A spectrum has hundreds of collinear variables and a calibration set tens to
 hundreds of samples. Kernel, neighbour and tree models and dense networks
@@ -852,7 +857,9 @@ early-stopping split) is fitted inside each training fold, so
 any other model. Spectral augmentation (<code>patworks.augmentation</code>: noise,
 baseline and scatter shifts, small axis shifts) applied to the training
 spectra of each fold can make up for part of the missing data; never augment
-test spectra.</p>
+test spectra. Every augmentation step derives from
+<code>patworks.augmentation.Augmenter</code>; subclass it to add a new kind of
+perturbation.</p>
 <p>An MLP has one weight per input and hidden unit, so on raw spectra it has
 more weights than a small calibration set can determine: give it PCA or PLS
 scores through a <code>Pipeline</code>. The convolutional models are the opposite: they

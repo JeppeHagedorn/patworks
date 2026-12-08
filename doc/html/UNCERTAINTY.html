@@ -133,6 +133,14 @@ that did not draw that sample, so all calibration samples still train the
 model — useful when n is small. <code>OOBPrediction</code> holds out-of-bag predictions
 for the calibration samples and their <code>RMSE</code>. Use <code>Resample=&quot;groups&quot;</code> when
 scans belong to specimens. Not available with the wild bootstraps.</p>
+<h3 id="which-instrument-error-limits-the-model">Which instrument error limits the model?</h3>
+<p>`patworks.validation.propagateSpectralUncertainty(model, X, NoiseSD=...,
+ShiftSD=..., BaselineOffsetSD=..., MultiplicativeSD=...)` perturbs each
+spectrum many times with the instrument errors you specify (detector noise,
+axis shift, baseline offset and tilt, gain), predicts every copy and reports
+the spread of the predictions. With <code>DecomposeVariance=true</code> (default) it also
+simulates each error alone, which shows the one to improve first. It covers
+the instrument only; <code>bootstrapPLS</code> covers the choice of calibration samples.</p>
 <h2 id="test-whether-the-model-beats-chance">Test whether the model beats chance</h2>
 <pre><code class="language-matlab">folds = mod((0:cal.NumSamples-1).&#x27;, 5) + 1;
 workflow = @(X, y) patworks.modelSelection.crossValidate( ...

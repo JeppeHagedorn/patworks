@@ -143,6 +143,16 @@ model — useful when n is small. `OOBPrediction` holds out-of-bag predictions
 for the calibration samples and their `RMSE`. Use `Resample="groups"` when
 scans belong to specimens. Not available with the wild bootstraps.
 
+### Which instrument error limits the model?
+
+`patworks.validation.propagateSpectralUncertainty(model, X, NoiseSD=...,
+ShiftSD=..., BaselineOffsetSD=..., MultiplicativeSD=...)` perturbs each
+spectrum many times with the instrument errors you specify (detector noise,
+axis shift, baseline offset and tilt, gain), predicts every copy and reports
+the spread of the predictions. With `DecomposeVariance=true` (default) it also
+simulates each error alone, which shows the one to improve first. It covers
+the instrument only; `bootstrapPLS` covers the choice of calibration samples.
+
 ## Test whether the model beats chance
 
 ```matlab
@@ -217,6 +227,7 @@ set. Full guide: [PAIRED_MODEL_COMPARISON.md](PAIRED_MODEL_COMPARISON.md).
 For a p-value, give the reference values and both models' held-out
 predictions to the randomisation test (van der Voet 1994):
 
+<!-- not run: template for your own data -->
 ```matlab
 predA = predict(modelA, test.X);
 predB = predict(modelB, test.X);
@@ -245,6 +256,7 @@ residuals against the reference, the prediction, row order or time.
 
 ## Report regression statistics
 
+<!-- not run: template for your own data -->
 ```matlab
 r = patworks.metrics.regressionStatistics(observed, predicted, ...
     Cohorts=cohort, Batches=batchID, ResponseNames=["potency" "moisture"], ...
@@ -302,6 +314,7 @@ A single scan, the mean of three scans of one preparation and the mean of
 three preparations have different precision, so start from the reporting
 protocol.
 
+<!-- not run: template for your own data -->
 ```matlab
 T = readtable("study.csv", TextType="string");
 mapping = struct('Reference', "HPLC", 'Result', "PAT", 'ReportID', "SampleResult");

@@ -293,6 +293,26 @@ The `patworks.plotting.*Plot` classes and the interactive inspectors
 them with defaults and the standard output. Use `patworks.plot` in new code
 and the inspectors for interactive exploration.
 
+These lower-level pieces are public for code that builds its own figures:
+
+| Name | What it is |
+| --- | --- |
+| `BasePlot` | Base class of the plot classes: `show` draws in a new figure, `render` on existing axes |
+| `SpectraPlot`, `FeatureSelectionPlot` | Spectra as lines; the second shades excluded variable regions (`patworks.plot.spectra`, `patworks.plot.regions`) |
+| `DistancesPlot` | A distance per sample, or Q against T² (`patworks.plot.distances`, `outlierMap`) |
+| `ScreeningRatioPlot` | Screened pipelines by RMSECV and RMSECV/RMSEC (`patworks.plot.screening`) |
+| `plotCVSplits` | Training and test samples per split (`patworks.plot.splits`) |
+| `SelectionLink` | Keeps the selected samples in step across interactive views; create it with `linkSelections` |
+| `setupFigure` | A figure and axes in the house style, without changing graphics defaults |
+| `getColorsFromLabels` | One tab10 color per sample, by group |
+| `addConfidenceEllipse` | The 95 % normal-theory ellipse of 2-D points |
+| `annotatePoints` | Text labels next to points |
+| `calculateYLimForXLim` | Y limits that fit the curves inside an x range, for zooming |
+| `isDisplayable` | True for objects with `show` and `render` |
+
+`patworks.inspector.InspectorPlotConfig` sets the figure sizes the
+inspectors open: `inspect(inspector, PlotConfig=patworks.inspector.InspectorPlotConfig(ScoresFigSize=[5 4]))`.
+
 ## See also
 
 - [Visual style](VISUAL_STYLE.md), [Getting started](GETTING_STARTED.md),

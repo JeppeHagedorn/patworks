@@ -338,6 +338,7 @@ fitted with `MissingX="em"`), complete test rows by the ordinary
 prediction. The result is the same as a manual loop of `fit` on the
 training rows and `predict` on the test rows.
 
+<!-- not run: template for your own data -->
 ```matlab
 pls = patworks.regression.PLS(NumComponents=3, MissingX="em");
 cv = patworks.modelSelection.crossValidate(pls, XwithNaN, y, FoldIDs=folds, NJobs=1);

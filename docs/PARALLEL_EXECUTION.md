@@ -167,6 +167,7 @@ prediction procedure unless that is an explicitly intended model contract.
 
 For supplied `X`, `y` and training-only splits:
 
+<!-- not run: template for your own data -->
 ```matlab
 prefix = @(s) patworks.preprocessing.StandardScaler(WithStd=s.Scale);
 settings = struct('Scale',{false,true});

@@ -225,6 +225,13 @@ optimum, measured improvement or confidence guarantee. Choose response units,
 bounds, targets and tradeoff weights scientifically and verify proposed runs
 with new experiments. This is distinct from choosing the next experiments to
 reduce model uncertainty.</p>
+<p>To map where the process meets every specification rather than pick one
+setting, <code>patworks.doe.designSpaceMC(model, specs)</code> simulates the fitted
+response surface over a grid of one or two factors and returns, at each point,
+the probability that all responses fall inside their <code>[LSL USL]</code> limits. The
+points above <code>MinProbability</code> form the design space in the ICH Q8 sense. The
+probability covers only the uncertainty of the fitted model, not effects the
+model leaves out.</p>
 <h2 id="export-and-associate-spectral-measurements">Export and associate spectral measurements</h2>
 <pre><code class="language-matlab">patworks.doe.exportPlan(plan,&quot;new_run_sheet.csv&quot;);
 patworks.doe.exportPlan(plan,&quot;new_plan.json&quot;);

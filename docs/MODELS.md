@@ -48,6 +48,9 @@ in that choice.
 | A nonlinear model on spectra with fewer samples than variables | PCA, PLS or PLS-DA scores first, in one `Pipeline` | `Pipeline({regression.PLS(NumComponents=6), regression.SVR()})` ([Compress first](#compress-first-pca-or-pls-scores-in-front-of-a-nonlinear-model)) |
 | Nonlinear compression or a learned novelty score | Autoencoder (dense or convolutional) | `decomposition.Autoencoder(LatentDimension=3)`, `decomposition.ConvAutoencoder(LatentDimension=3)` |
 | Explore or visualize | PCA, UMAP, t-SNE | `decomposition.PCA`, `decomposition.UMAP`, `decomposition.TSNE` |
+| Components that are easier to name | Varimax and related rotations of PCA, PLS or PCR loadings | `decomposition.orthomax(model)`, which returns a `RotatedPCA` for a PCA |
+| One response from smooth spectra and few samples, as an alternative to PLS | Predictor envelope | `regression.PredictorEnvelope(Dimension=2)` |
+| Many specimens measured two ways (two instruments or modes), few assayed | Paired encoder (Barlow Twins) | `regression.PairedBarlowRegressor(Dimension=4)`, then `fitPaired(model, X1, X2, y)` |
 | Use MATLAB's SVM or tree ensembles | MatlabEstimator (Statistics Toolbox) | `compose.MatlabEstimator(Task="regression", Method="svm")` |
 
 All names are under `patworks.`. Models for calibration transfer
@@ -115,6 +118,7 @@ CLS models a mixture as **X = C·S + E**: each row of `S` is a pure-component
 spectrum, each row of `C` a sample's concentrations. There are two ways to fit
 it. No centring or scaling is applied.
 
+<!-- not run: template for your own data -->
 ```matlab
 % Known pure spectra: S is fixed.
 model = fit(patworks.regression.CLS(PureSpectra=S, Algorithm="cnnls", NJobs=1), Xcal);
@@ -144,6 +148,7 @@ IOT estimates them from calibration blends of known composition and keeps
 them. Both solve for nonnegative fractions that sum to one during the fit
 (normalizing an unconstrained fit afterwards gives a different answer).
 
+<!-- not run: template for your own data -->
 ```matlab
 direct = fit(patworks.regression.CLS(Algorithm="iot", PureSpectra=S, NJobs=1), S);
 [fraction, detail] = predict(direct, Xtest);          % fractions, 0-1
@@ -159,6 +164,7 @@ between spectral weights and mass fractions; check it on weighed blends.
 **Unknown pure spectra (MCR-ALS).** `decomposition.MCR` estimates both C and S
 by alternating constrained least squares; prediction keeps S fixed.
 
+<!-- not run: template for your own data -->
 ```matlab
 model = fit(patworks.decomposition.MCR(NumComponents=2, InitialSpectra=S0, ...
     ConcentrationNonnegative=true, SpectrumNonnegative=true, NumStarts=3, ...
@@ -174,6 +180,7 @@ does not prove the resolved spectra are the pure components; known spectra
 the background, fit NAS from an analyte reference, background blanks and
 separate evaluation blanks:
 
+<!-- not run: template for your own data -->
 ```matlab
 m = patworks.detection.fitNetAnalyteSignal(reference, background, EvaluationBlanks=evaluationBlanks);
 r = patworks.detection.applyNetAnalyteSignal(m, Xtest, ReturnNetSpectra=true);
@@ -196,6 +203,7 @@ These methods estimate composition from spectra with few or no reference analyse
 | As above, but pathlength, density or total intensity varies between spectra | IOT with a free scale | `CLS(Algorithm="iot",PureSpectra=S,EstimateScale=true)` |
 | A CLS model meets an interferent, drift or instrument change whose shape you can measure | PACLS with supplied shapes | `PACLS(Augmentation=Q)` or `predict(model,X,Augmentation=Q)` |
 | Unknown interferent present, unquantified, in the calibration spectra | PACLS with residual shapes | `PACLS(NumResidualComponents=r)` |
+| Fractions from pure spectra, each with a credible interval | Bayesian CLS (MCMC) | `regression.bayesianCLS(X,S)` |
 
 ```matlab
 x = linspace(1000,1600,301);
@@ -266,6 +274,7 @@ With no added shapes PACLS is exactly `CLS(Algorithm="ls")`. A shape that is (ne
 Use `regression.HuberPLS` when some reference values may be badly wrong. It
 reweights each sample by its response residual and refits:
 
+<!-- not run: template for your own data -->
 ```matlab
 model = patworks.regression.HuberPLS(NumComponents=3, Scale=true);
 fitted = model.fit(Xcal, ycal);
@@ -281,6 +290,7 @@ outlying spectra and responses together. Both need a fixed `NumComponents`
 (default 2) and take `Alpha` (default 0.75, the fraction of samples the
 estimate relies on), `NumTrials` and `Seed`:
 
+<!-- not run: template for your own data -->
 ```matlab
 plsModel = fit(patworks.regression.RobustPLS(NumComponents=3, Alpha=0.75, Seed=0), Xcal, Ycal);
 Yhat = predict(plsModel, Xtest);
@@ -319,6 +329,7 @@ help there.
 transformer to each block of columns and concatenates the results;
 `compose.FeatureUnion` applies several transformers to all columns.
 
+<!-- not run: template for your own data -->
 ```matlab
 branches = patworks.compose.ColumnTransformer({ ...
     'spectra', patworks.preprocessing.SNV(), 1:512; ...
@@ -357,6 +368,7 @@ patworks.plot.multiwayLoadings(model, Mode=modes(1), Axis=s.Axes{modes(1)}, ...
 | `multiway.MultiwayPCA` | Unfolded (batch-wise) PCA | Ordinary PCA on the unfolded matrix, with Q and T² |
 | `multiway.MLPCA` | PCA weighted by known entrywise uncertainties | Matrix model; no centring |
 
+<!-- not run: template for your own data -->
 ```matlab
 npls = patworks.multiway.NPLS(NumComponents=2, SampleMode=3).fit(Xcal, Ycal);
 prediction = npls.predict(Xtest);
@@ -401,7 +413,9 @@ labels, `fit(model, d, labels)`, always win. Numeric class codes need an
 explicit column: `d = d.withClassColumn("Code")` (or `ClassColumn="Code"`
 when you build the data). `patworks.plot.confusion`, `classScores` and
 `patworks.report.classification` read the true classes the same way. The
-matrix form `fit(model, X, labels)` is unchanged.
+matrix form `fit(model, X, labels)` is unchanged. For the counts without a
+figure, `patworks.metrics.confusionMatrix(trueLabels, predictedLabels)`
+returns the matrix and its class order.
 
 The confusion plot shows true classes in rows and predicted classes in
 columns; here it is a calibration fit, so validate with held-out samples
@@ -410,6 +424,7 @@ PLS-DA encodes the sorted class labels as indicator responses; `predictProba`
 returns softmax pseudo-probabilities from the centroid distances, not
 calibrated probabilities.
 
+<!-- not run: template for your own data -->
 ```matlab
 simca = fit(patworks.classification.SIMCA(NumComponents=2, Rule="both", ...
     Confidence=0.95, PredictionRule="strict", NJobs=1), train);   % train: SpectralData with a Class column
@@ -609,6 +624,7 @@ UMAP and t-SNE are for looking at data. Both return `[coordinates, fitted]`
 from `fitTransform`; layouts can differ by rotation, reflection and stochastic
 optimization, and visual separation does not prove classes exist.
 
+<!-- not run: template for your own data -->
 ```matlab
 [coords, umap] = fitTransform(patworks.decomposition.UMAP(NumNeighbors=15, MinDist=0.1, ...
     Seed=17), Xtrain);
@@ -626,6 +642,7 @@ that keeps them all, about 0.5 for a random map), and its `Continuity`
 output shows groups torn into islands. Use it to choose `NumNeighbors` or
 `Perplexity` and the preprocessing in front of the map:
 
+<!-- not run: template for your own data -->
 ```matlab
 [t, details] = patworks.metrics.trustworthiness(Xtrain, umap, NumNeighbors=[5 10 20]);
 ```
@@ -1004,7 +1021,9 @@ early-stopping split) is fitted inside each training fold, so
 any other model. Spectral augmentation (`patworks.augmentation`: noise,
 baseline and scatter shifts, small axis shifts) applied to the training
 spectra of each fold can make up for part of the missing data; never augment
-test spectra.
+test spectra. Every augmentation step derives from
+`patworks.augmentation.Augmenter`; subclass it to add a new kind of
+perturbation.
 
 An MLP has one weight per input and hidden unit, so on raw spectra it has
 more weights than a small calibration set can determine: give it PCA or PLS
@@ -1212,6 +1231,7 @@ learners so they work in PATworks pipelines, cross-validation and search:
 | `"regression"` | `fitrsvm` | `fitrensemble` (trees) |
 | `"classification"` | `fitcecoc` with SVM learners | `fitcensemble` (trees) |
 
+<!-- not run: template for your own data -->
 ```matlab
 model = patworks.compose.MatlabEstimator(Task="regression", Method="svm", ...
     ModelOptions=struct('KernelFunction', 'gaussian', 'KernelScale', 'auto', 'Standardize', true));
@@ -1233,6 +1253,7 @@ Most models and pipelines need finite data. `PCA`, `PLS`, `PLSDA`,
 (`MissingX="em"`, [below](#gaps-in-the-calibration-data-em-imputation)).
 Otherwise impute inside the training folds:
 
+<!-- not run: template for your own data -->
 ```matlab
 imputer = patworks.preprocessing.FittedImputer(Strategy="mean");
 cv = patworks.modelSelection.imputedCrossValidate(template, XwithNaN, y, ...

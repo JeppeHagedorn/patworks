@@ -67,6 +67,7 @@ beers. In the outlier map, test beers beyond the coral limits are extreme
 Wrap any samples-by-variables matrix so that the axis and references travel
 with it:
 
+<!-- not run: template for your own data -->
 ```matlab
 d = patworks.SpectralData(X, Axis=wavelength, AxisName="Wavelength", ...
     AxisUnits="nm", Y=y, ResponseNames="API", ResponseUnits="mg");

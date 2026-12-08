@@ -209,6 +209,7 @@ spectrum measured at a known temperature into the spectrum at a reference
 temperature. Any measured continuous variable (pressure, flow) can take the
 place of temperature.
 
+<!-- not run: template for your own data -->
 ```matlab
 % designed set: every sample at every level; no reference values needed
 design = struct('SampleIDs', designIDs, 'Temperature', designTemperature);
@@ -224,6 +225,7 @@ for DS and PDS) the step corrects spectra for an existing model. As a
 `Pipeline` step in front of a model, the calibration spectra are `X` and
 the designed set goes in `Metadata.XExternal`, as for EPO:
 
+<!-- not run: template for your own data -->
 ```matlab
 meta = struct('XExternal', designX, 'ExternalSampleIDs', designIDs, ...
     'ExternalTemperature', designTemperature, 'Temperature', calTemperature);
@@ -278,6 +280,7 @@ secondary instrument with reference values; they are the fitted `X` and `y`.
 The primary calibration spectra and responses go in `Metadata.XSource` and
 `Metadata.YSource`.
 
+<!-- not run: template for your own data -->
 ```matlab
 dop = patworks.adaptation.DynamicOrthogonalProjection(NumComponents=4);
 dop = dop.fit(Xnew, yNew, Metadata=struct('XSource', Xcal, 'YSource', yCal));
@@ -365,6 +368,30 @@ correction samples give a warning. `Input="predictions"` takes predictions
 instead of spectra. `stats` (also `corrected.Statistics`) holds the fitted
 slope, intercept and the RMSE before and after on the correction samples;
 those numbers describe the fit, and only separate samples validate it.
+
+## Apply a measured correction per call
+
+Some corrections need a value that arrives with each measurement: a blank
+spectrum recorded with the batch, a reference intensity, a known offset. Four
+small functions do the arithmetic, `subtractReference`, `divideByReference`,
+`addOffset` and `scaleByFactor` (all in `patworks.adaptation`). Each takes a
+scalar, one value per spectrum, one value per variable or a matrix the size of
+the spectra. Inside a pipeline, `MetadataFunctionTransformer` passes the value
+from the call's metadata, so the same fitted pipeline uses each batch's own
+blank:
+
+<!-- not run: template for your own data -->
+```matlab
+step = patworks.adaptation.MetadataFunctionTransformer( ...
+    Func="subtractReference", MetadataFields="reference");
+model = fit(patworks.Pipeline({step, patworks.regression.PLS(NumComponents=3)}), ...
+    Xcal, ycal, Metadata=struct('reference', calBlank));
+yHat = predict(model, Xnew, Metadata=struct('reference', newBlank));
+```
+
+To try your own function first, `patworks.adaptation.checkMetadataFunction(F,
+X, Metadata=M)` runs it once the way the step would and checks that the result
+has the size of `X` and only finite values.
 
 ## Check whether two spectral populations differ
 

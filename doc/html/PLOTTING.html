@@ -287,6 +287,26 @@ the fitted model, not causal effects of the chemistry.</li>
 (<code>patworks.inspector.*</code>) remain and use the same style; <code>patworks.plot</code> wraps
 them with defaults and the standard output. Use <code>patworks.plot</code> in new code
 and the inspectors for interactive exploration.</p>
+<p>These lower-level pieces are public for code that builds its own figures:</p>
+<table>
+<thead><tr><th>Name</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>BasePlot</code></td><td>Base class of the plot classes: <code>show</code> draws in a new figure, <code>render</code> on existing axes</td></tr>
+<tr><td><code>SpectraPlot</code>, <code>FeatureSelectionPlot</code></td><td>Spectra as lines; the second shades excluded variable regions (<code>patworks.plot.spectra</code>, <code>patworks.plot.regions</code>)</td></tr>
+<tr><td><code>DistancesPlot</code></td><td>A distance per sample, or Q against T² (<code>patworks.plot.distances</code>, <code>outlierMap</code>)</td></tr>
+<tr><td><code>ScreeningRatioPlot</code></td><td>Screened pipelines by RMSECV and RMSECV/RMSEC (<code>patworks.plot.screening</code>)</td></tr>
+<tr><td><code>plotCVSplits</code></td><td>Training and test samples per split (<code>patworks.plot.splits</code>)</td></tr>
+<tr><td><code>SelectionLink</code></td><td>Keeps the selected samples in step across interactive views; create it with <code>linkSelections</code></td></tr>
+<tr><td><code>setupFigure</code></td><td>A figure and axes in the house style, without changing graphics defaults</td></tr>
+<tr><td><code>getColorsFromLabels</code></td><td>One tab10 color per sample, by group</td></tr>
+<tr><td><code>addConfidenceEllipse</code></td><td>The 95 % normal-theory ellipse of 2-D points</td></tr>
+<tr><td><code>annotatePoints</code></td><td>Text labels next to points</td></tr>
+<tr><td><code>calculateYLimForXLim</code></td><td>Y limits that fit the curves inside an x range, for zooming</td></tr>
+<tr><td><code>isDisplayable</code></td><td>True for objects with <code>show</code> and <code>render</code></td></tr>
+</tbody>
+</table>
+<p><code>patworks.inspector.InspectorPlotConfig</code> sets the figure sizes the
+inspectors open: <code>inspect(inspector, PlotConfig=patworks.inspector.InspectorPlotConfig(ScoresFigSize=[5 4]))</code>.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="VISUAL_STYLE.html">Visual style</a>, <a href="GETTING_STARTED.html">Getting started</a>,

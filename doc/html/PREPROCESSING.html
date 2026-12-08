@@ -42,7 +42,7 @@ combinations on the same folds. The winner's RMSECV is a selection score
 <tr><td></td><td>SNIP, top-hat</td><td>Many narrow peaks on a slow background (XRF, Raman, MS); one width parameter</td><td><code>SNIPBaseline(MaxHalfWidth=20)</code>, <code>TopHatBaseline(HalfWidth=25)</code></td></tr>
 <tr><td></td><td>I-ModPoly</td><td>Broad fluorescence under Raman peaks</td><td><code>IModPolyBaseline(Order=5)</code></td></tr>
 <tr><td></td><td>BEADS</td><td>Separated peaks on a drifting baseline, with denoising</td><td><code>BEADS(Cutoff=0.006)</code></td></tr>
-<tr><td></td><td>Polynomial, linear, constant, spline, rubberband, reference</td><td>A baseline of known shape or anchor points</td><td><code>PolynomialBaseline(Order=2)</code>, <code>RubberbandBaseline()</code>, ...</td></tr>
+<tr><td></td><td>Polynomial, linear, constant, spline, rubberband, reference</td><td>A baseline of known shape or anchor points</td><td><code>PolynomialBaseline(Order=2)</code>, <code>LinearBaseline()</code> (line through the end points), <code>SplineBaseline(Indices=i)</code> (spline through anchor variables), <code>RubberbandBaseline()</code>, ...</td></tr>
 <tr><td>Measured background (glass, container, solvent)</td><td>BackgroundFit</td><td>Its shape is measured, its amount varies from sample to sample</td><td><code>BackgroundFit(Background=R)</code></td></tr>
 <tr><td>Noise</td><td>Savitzky-Golay, Whittaker, P-splines</td><td>Smoothing that keeps peak shape; Whittaker and P-splines can choose their own smoothness (GCV)</td><td><code>SavGol(Window=11, PolyOrder=2)</code>, <code>WhittakerFilter(Lambda=&quot;gcv&quot;)</code>, <code>PSplineSmoother(NumKnots=100)</code></td></tr>
 <tr><td></td><td>Wavelet denoising</td><td>Sharp and broad features in one spectrum</td><td><code>WaveletDenoiser(Wavelet=&quot;sym8&quot;)</code></td></tr>
@@ -61,6 +61,8 @@ combinations on the same folds. The winner's RMSECV is a selection score
 <tr><td>An uninformative region</td><td>Range or index selection</td><td>Drop opaque, saturated or empty regions</td><td><code>RangeSelector(Start=a, End=b)</code>, <code>d.window(a, b)</code></td></tr>
 <tr><td>Peaks shift between spectra</td><td>Piecewise registration</td><td>Known reference peaks move by a few channels</td><td><code>adaptation.PiecewiseSpectralRegistration(AnchorWindows=W)</code></td></tr>
 <tr><td>You want a few interpretable numbers</td><td>Band features</td><td>Area, height or position of named bands</td><td><code>preprocessing.SpectralBandFeatures(Bands=B)</code></td></tr>
+<tr><td>Spectra in transmittance or reflectance</td><td>Unit conversion</td><td>Bring the signal to a scale linear in concentration (absorbance, Kubelka-Munk)</td><td><code>IntensityConverter(InputUnit=&quot;reflectance&quot;, OutputUnit=&quot;kubelka_munk&quot;)</code></td></tr>
+<tr><td>Negative values where the next step needs none (MCR, a logarithm)</td><td>Clipping</td><td>After baseline removal; adds a small positive bias to noise around zero</td><td><code>NonNegativeClip(Mode=&quot;zero&quot;)</code></td></tr>
 </tbody>
 </table>
 <p>All classes are in <code>patworks.preprocessing</code> unless named otherwise, and all run

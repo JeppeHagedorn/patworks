@@ -67,10 +67,10 @@ A classifier works the same way; true classes come from `Samples.Class`
 
 ```matlab
 iris = patworks.datasets.load("iris");
-cal = iris.rows(1:2:150);
-test = iris.rows(2:2:150);
-plsda = fit(patworks.classification.PLSDA(NumComponents=3), cal.X, cal.Samples.Class);
-patworks.report.classification(plsda, cal, test, OutputFile=fullfile(tempdir, "iris.html"));
+irisCal = iris.rows(1:2:150);
+irisTest = iris.rows(2:2:150);
+plsda = fit(patworks.classification.PLSDA(NumComponents=3), irisCal.X, irisCal.Samples.Class);
+patworks.report.classification(plsda, irisCal, irisTest, OutputFile=fullfile(tempdir, "iris.html"));
 ```
 
 ## What the report needs and what it does without it

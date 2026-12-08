@@ -96,10 +96,13 @@ the 1-based feature number (1–4; stored 0–3 before), so positions such as
 (`d.Info.ReferenceUncertainty`, ± 1.3 mg). The coffee FTIR and fermentation
 data have their own loaders (`loadCoffee`, `loadFermentationTrain`,
 `loadFermentationTest`), which return tables or, with `Output="matrix"`,
-matrices.
+matrices. `loadBjerringGranules(folder)` reads a granule NIR study that is not
+bundled (the same vials at ambient and at controlled humidity) from MAT files
+you already have.
 
 ## Wrap your own spectra
 
+<!-- not run: template for your own data -->
 ```matlab
 samples = table(batch, instrument, 'VariableNames', ["Batch", "Instrument"]);
 d = patworks.SpectralData(X, Axis=wl, AxisName="Wavelength", AxisUnits="nm", ...
@@ -140,6 +143,7 @@ object, so `numel(d)` and `size(d)` are 1: use `d.NumSamples` and
 every response (or the named ones, `d.hasReference("API")`) is finite. Use it to
 fit on the assayed samples and predict the rest:
 
+<!-- not run: template for your own data -->
 ```matlab
 assayed = d.withReferences("API");
 model = fit(template, assayed);
@@ -156,6 +160,7 @@ fitted PCA/PLS with `MissingX="tsr"`; see
 
 ## Combine, average and resample
 
+<!-- not run: template for your own data -->
 ```matlab
 both = [run1; run2];                              % same axis: stack the samples
 both = [run1; run2.resample(run1)];               % different axis: interpolate run2 first
@@ -330,6 +335,7 @@ header, for files without a `SampleID` or other text column.
 The binary readers return a struct; wrap it in `SpectralData` yourself so you
 decide the axis name and the sample table:
 
+<!-- not run: template for your own data -->
 ```matlab
 r = patworks.io.readSPC(["run1.spc", "run2.spc"], SortByTime=true);
 samples = table(r.SampleMetadata.File, r.SampleMetadata.Timestamp, ...
@@ -355,6 +361,7 @@ SpectralData export writes. `readTable` puts the numeric-named columns in `X`
 and their names in `Axis`, uses `SampleID` for the row identities and every
 other column as sample metadata. Responses are not guessed: name them.
 
+<!-- not run: template for your own data -->
 ```matlab
 d = patworks.io.readTable("calibration.xlsx", ResponseColumns=["Moisture" "Fat"], ...
     AxisName="Wavelength", AxisUnits="nm", ResponseUnits=["%" "%"]);
@@ -370,6 +377,7 @@ the same way: `readTable(T)`.
 JCAMP-DX files return the same struct as SPC and OPUS, and a ready
 `SpectralData` as the second output:
 
+<!-- not run: template for your own data -->
 ```matlab
 [r, d] = patworks.io.readJCAMP(["sample1.jdx", "sample2.jdx"]);
 d.AxisName, d.AxisUnits                       % e.g. "Wavenumber", "cm^-1"
@@ -380,6 +388,7 @@ MRSpectra Raman exports (`.mrspectra` float32 binaries with a `.json`
 sidecar of the same name) are read by `readMRSpectra`; leading dimensions
 (channel, repetition, ...) become columns of `R.SampleMetadata`:
 
+<!-- not run: template for your own data -->
 ```matlab
 r = patworks.io.readMRSpectra(["run1.mrspectra", "run2.mrspectra"]);
 r.SampleMetadata(:, ["File" "RowInFile"])

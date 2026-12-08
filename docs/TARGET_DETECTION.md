@@ -17,6 +17,7 @@ acquisition batches kept apart from that fitting.
 
 ## Worked example
 
+<!-- not run: template for your own data -->
 ```matlab
 % cube is height by width by bands. library is materials by bands.
 r = patworks.detection.iterativeTargetDetection(cube,library, ...
@@ -31,6 +32,7 @@ It plants two overlapping synthetic signatures and an unmodeled interferent
 at known locations. The plotting function also accepts results from
 ordinary samples-by-bands matrices.
 
+<!-- not run: runs a demo, which DemoSmokeTest covers -->
 ```matlab
 patworks.setup
 addpath('examples')
@@ -40,6 +42,7 @@ demo.Metrics
 
 ## Score a new acquisition with the fitted detector
 
+<!-- not run: template for your own data -->
 ```matlab
 cal = patworks.detection.iterativeTargetDetection(calibrationCube,library, ...
     TargetNames=["Material A","Material B"],Axis=nm,AxisUnits="nm");

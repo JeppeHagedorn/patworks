@@ -13,6 +13,7 @@ It learns `Metadata.FeatureNames`, `XAxis`, `XAxisUnits` and optional
 learned fields must also be present at prediction. Names and coordinates
 must be unique. Unit strings must match; no unit conversion is guessed.
 
+<!-- not run: template for your own data -->
 ```matlab
 metadata = struct('FeatureNames',["bandA" "bandB" "bandC"], ...
     'XAxis',[900 1000 1100],'XAxisUnits',"nm");
@@ -47,6 +48,7 @@ strictly increasing or decreasing physical `XAxis` and its `XAxisUnits`.
 Nonuniform grids are accepted. Predictions must retain that input grid and
 unit string; use a separate explicit resampling/conversion step when needed.
 
+<!-- not run: template for your own data -->
 ```matlab
 registration = patworks.adaptation.SpectralRegistration(MaxShift=.8);
 registration = registration.fit(Xcal,Metadata=spectralMetadata);
@@ -77,6 +79,7 @@ end-to-end fit/application workload before claiming a speed advantage.
 
 ## Import through native readers
 
+<!-- not run: template for your own data -->
 ```matlab
 data = patworks.io.importSpectra("spectra.csv");
 spc = patworks.io.importSpectra("spectrum.spc");
@@ -100,6 +103,7 @@ no external reader or DataSet implementation is required.
 
 ## Native validation report
 
+<!-- not run: template for your own data -->
 ```matlab
 report = patworks.validation.writeModelReport(fittedModel,Xcal,ycal, ...
     XTest=Xtest,YTest=ytest,OutputFolder="validation_report", ...

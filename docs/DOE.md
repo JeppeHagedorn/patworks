@@ -44,6 +44,7 @@ shows ASCA.
 
 With a balanced one- or two-factor study, ASCA (ANOVA simultaneous component analysis) separates the spectral matrix into the grand mean, main effects, a two-factor interaction and residuals. Each term has its own effect matrix, scores, loadings, degrees of freedom and share of total sum of squares. For a replicated material-by-temperature study, run `demoASCADesign` to see the wavelengths affected by each factor.
 
+<!-- not run: template for your own data -->
 ```matlab
 design = table(material,temperature,VariableNames=["Material","Temperature"]);
 r = patworks.doe.asca(X,design,NumComponents=2);
@@ -227,6 +228,7 @@ valid restricted-randomization inference without that analysis.
 
 ## Fit and predict a response surface
 
+<!-- not run: template for your own data -->
 ```matlab
 model = patworks.doe.fitResponseSurface(plan.Schema, ...
     plan.PhysicalRuns,y,Model="linear");
@@ -247,6 +249,7 @@ validation. Assess future runs and lack of fit using an appropriate protocol.
 
 ## Bound a multiresponse candidate objective
 
+<!-- not run: template for your own data -->
 ```matlab
 % Multiresponse MODEL was fitted earlier; bounds are in response units.
 ranked = patworks.doe.optimizeCandidates(model,candidateRuns, ...
@@ -273,8 +276,17 @@ bounds, targets and tradeoff weights scientifically and verify proposed runs
 with new experiments. This is distinct from choosing the next experiments to
 reduce model uncertainty.
 
+To map where the process meets every specification rather than pick one
+setting, `patworks.doe.designSpaceMC(model, specs)` simulates the fitted
+response surface over a grid of one or two factors and returns, at each point,
+the probability that all responses fall inside their `[LSL USL]` limits. The
+points above `MinProbability` form the design space in the ICH Q8 sense. The
+probability covers only the uncertainty of the fitted model, not effects the
+model leaves out.
+
 ## Export and associate spectral measurements
 
+<!-- not run: template for your own data -->
 ```matlab
 patworks.doe.exportPlan(plan,"new_run_sheet.csv");
 patworks.doe.exportPlan(plan,"new_plan.json");

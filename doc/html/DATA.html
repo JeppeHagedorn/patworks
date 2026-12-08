@@ -93,7 +93,9 @@ the 1-based feature number (1–4; stored 0–3 before), so positions such as
 (<code>d.Info.ReferenceUncertainty</code>, ± 1.3 mg). The coffee FTIR and fermentation
 data have their own loaders (<code>loadCoffee</code>, <code>loadFermentationTrain</code>,
 <code>loadFermentationTest</code>), which return tables or, with <code>Output=&quot;matrix&quot;</code>,
-matrices.</p>
+matrices. <code>loadBjerringGranules(folder)</code> reads a granule NIR study that is not
+bundled (the same vials at ambient and at controlled humidity) from MAT files
+you already have.</p>
 <h2 id="wrap-your-own-spectra">Wrap your own spectra</h2>
 <pre><code class="language-matlab">samples = table(batch, instrument, &#x27;VariableNames&#x27;, [&quot;Batch&quot;, &quot;Instrument&quot;]);
 d = patworks.SpectralData(X, Axis=wl, AxisName=&quot;Wavelength&quot;, AxisUnits=&quot;nm&quot;, ...

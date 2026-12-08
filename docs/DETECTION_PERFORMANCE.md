@@ -4,6 +4,7 @@ Use `patworks.metrics.detectionPerformance` with one binary truth value and one 
 
 ## Worked example
 
+<!-- not run: template for your own data -->
 ```matlab
 % Separate calibration and test measurements from the same scoring model.
 cohort = [repmat("calibration",numel(calScore),1); repmat("test",numel(testScore),1)];
@@ -36,6 +37,7 @@ Click a point in the decisions panel to inspect its spectrum. Shift-click adds o
 
 For a single material in ITD, keep the matching rows of scores, truth, spectra and source indices. Exclude pixels outside the region of interest. Carry genuine no-calls explicitly so that they remain in the denominators. Here `known` is an independently assigned binary truth vector, `specimen` identifies the physical specimens, and `det` is the image's ITD result.
 
+<!-- not run: template for your own data -->
 ```matlab
 k = 1;
 included = det.PixelClass~="excluded";
@@ -52,6 +54,7 @@ For a fitted binary `PLSDA`, `decisionFunction(X)` returns positive scores in fa
 
 Fit the NAS direction and its blank-RMS scale with separate reference and placebo material. Complete the model calibration before generating scores for threshold selection and final evaluation. Here `cohort` contains `"calibration"` for threshold-selection preparations and `"test"` for independently prepared test material. Keep repeat scans of a preparation in the same cohort.
 
+<!-- not run: template for your own data -->
 ```matlab
 scores = patworks.detection.applyNetAnalyteSignal(nasModel,X,Metadata=meta);
 operatingPoint = patworks.metrics.detectionPerformance(isPositive,scores.SignalToError, ...

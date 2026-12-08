@@ -38,7 +38,7 @@ combinations on the same folds. The winner's RMSECV is a selection score
 | | SNIP, top-hat | Many narrow peaks on a slow background (XRF, Raman, MS); one width parameter | `SNIPBaseline(MaxHalfWidth=20)`, `TopHatBaseline(HalfWidth=25)` |
 | | I-ModPoly | Broad fluorescence under Raman peaks | `IModPolyBaseline(Order=5)` |
 | | BEADS | Separated peaks on a drifting baseline, with denoising | `BEADS(Cutoff=0.006)` |
-| | Polynomial, linear, constant, spline, rubberband, reference | A baseline of known shape or anchor points | `PolynomialBaseline(Order=2)`, `RubberbandBaseline()`, ... |
+| | Polynomial, linear, constant, spline, rubberband, reference | A baseline of known shape or anchor points | `PolynomialBaseline(Order=2)`, `LinearBaseline()` (line through the end points), `SplineBaseline(Indices=i)` (spline through anchor variables), `RubberbandBaseline()`, ... |
 | Measured background (glass, container, solvent) | BackgroundFit | Its shape is measured, its amount varies from sample to sample | `BackgroundFit(Background=R)` |
 | Noise | Savitzky-Golay, Whittaker, P-splines | Smoothing that keeps peak shape; Whittaker and P-splines can choose their own smoothness (GCV) | `SavGol(Window=11, PolyOrder=2)`, `WhittakerFilter(Lambda="gcv")`, `PSplineSmoother(NumKnots=100)` |
 | | Wavelet denoising | Sharp and broad features in one spectrum | `WaveletDenoiser(Wavelet="sym8")` |
@@ -57,6 +57,8 @@ combinations on the same folds. The winner's RMSECV is a selection score
 | An uninformative region | Range or index selection | Drop opaque, saturated or empty regions | `RangeSelector(Start=a, End=b)`, `d.window(a, b)` |
 | Peaks shift between spectra | Piecewise registration | Known reference peaks move by a few channels | `adaptation.PiecewiseSpectralRegistration(AnchorWindows=W)` |
 | You want a few interpretable numbers | Band features | Area, height or position of named bands | `preprocessing.SpectralBandFeatures(Bands=B)` |
+| Spectra in transmittance or reflectance | Unit conversion | Bring the signal to a scale linear in concentration (absorbance, Kubelka-Munk) | `IntensityConverter(InputUnit="reflectance", OutputUnit="kubelka_munk")` |
+| Negative values where the next step needs none (MCR, a logarithm) | Clipping | After baseline removal; adds a small positive bias to noise around zero | `NonNegativeClip(Mode="zero")` |
 
 All classes are in `patworks.preprocessing` unless named otherwise, and all run
 in base MATLAB.
@@ -144,6 +146,7 @@ fitted = robust.fit(cal);
 
 ## Correct dilution: PQN and Poisson scaling
 
+<!-- not run: template for your own data -->
 ```matlab
 pqn = patworks.preprocessing.PQN(Variables=20:180).fit(Xcal);
 dilution = pqn.dilutionFactors(Xnew);
@@ -196,6 +199,7 @@ passed to a model as a valid observation.
 
 ## Remove spikes
 
+<!-- not run: template for your own data -->
 ```matlab
 filter = fit(patworks.preprocessing.HampelFilter(Window=7, MinDeviation=0.02), Xcal);
 [corrected, info] = filter.despike(Xnew);
@@ -208,6 +212,7 @@ for each replacement.
 
 ## Missing channels
 
+<!-- not run: template for your own data -->
 ```matlab
 imputer = patworks.preprocessing.FittedImputer(Strategy="interpolate");
 fitted = fit(imputer, Xcal);                                % learns nothing
@@ -229,6 +234,7 @@ structure of the calibration data instead
 
 ## Align shifting peaks
 
+<!-- not run: template for your own data -->
 ```matlab
 m = struct('XAxis', wavelength, 'XAxisUnits', "nm", 'FeatureUnits', "AU");
 align = fit(patworks.adaptation.PiecewiseSpectralRegistration( ...
@@ -246,6 +252,7 @@ a pipeline) rather than guessed.
 
 ## Extract named band features
 
+<!-- not run: template for your own data -->
 ```matlab
 extractor = patworks.preprocessing.SpectralBandFeatures(Bands=[1023 1037; 1063 1077], ...
     BandNames=["A", "B"], Measures=["area", "height", "position"]);
@@ -355,6 +362,7 @@ result = patworks.modelSelection.crossValidate(pipe, cal, Splits=splits);
   temperature and is rebuilt with the loadings at the reference temperature;
   the part outside the loadings is kept.
 
+<!-- not run: template for your own data -->
 ```matlab
 % design: the same samples at several temperatures (no reference values needed)
 meta = struct('XExternal', design.X, 'ExternalSampleIDs', design.SampleID, ...

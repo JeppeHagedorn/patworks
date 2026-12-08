@@ -14,8 +14,8 @@ tools/methodCatalogue.py) from the help text, so both stay current together.
 
 Standard library only. The converter covers the markdown the guides use:
 ATX headings, paragraphs, nested lists, fenced code, pipe tables, block
-quotes, rules, <details> blocks, images, links, autolinks, code spans and
-emphasis. Edit the markdown, never the generated HTML.
+quotes, rules, <details> blocks, HTML comments (dropped), images, links,
+autolinks, code spans and emphasis. Edit the markdown, never the generated HTML.
 """
 from __future__ import annotations
 
@@ -234,7 +234,8 @@ def split_row(line: str) -> list[str]:
 
 def starts_block(line: str) -> bool:
     return bool(HEADING.match(line) or FENCE.match(line) or LIST_ITEM.match(line)
-                or line.lstrip().startswith(">") or RULE.match(line) or HTML_BLOCK.match(line))
+                or line.lstrip().startswith(">") or RULE.match(line) or HTML_BLOCK.match(line)
+                or line.lstrip().startswith("<!--"))
 
 
 def blocks(lines: list[str], ctx: Context, page: Page) -> str:
@@ -243,6 +244,12 @@ def blocks(lines: list[str], ctx: Context, page: Page) -> str:
     while i < len(lines):
         line = lines[i]
         if not line.strip():
+            i += 1
+            continue
+
+        if line.lstrip().startswith("<!--"):   # an HTML comment: an editing note, not shown
+            while i < len(lines) and "-->" not in lines[i]:
+                i += 1
             i += 1
             continue
 

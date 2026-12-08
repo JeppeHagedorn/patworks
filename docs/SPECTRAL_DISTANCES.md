@@ -36,6 +36,7 @@ lies outside the calibration set.
 
 ## Nearest library spectrum and Mahalanobis distance
 
+<!-- not run: template for your own data -->
 ```matlab
 angle = patworks.metrics.spectralDistance(measured,library,Method="spectral-angle");
 [nearestAngle,nearestReference] = min(angle,[],2,"omitmissing");

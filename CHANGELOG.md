@@ -5,6 +5,21 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `GuideExamplesTest` runs the code examples of every guide in `docs/` in
+  order, as the concept pages already were, so a renamed option or changed
+  output breaks the build instead of the user's copy. Blocks written for the
+  user's own data are marked `<!-- not run -->` and skipped. The test also
+  requires every public class and function to be mentioned in at least one
+  guide.
+- Guides now mention the public names they lacked: simple per-call
+  corrections (`subtractReference`, `divideByReference`, `addOffset`,
+  `scaleByFactor`, `checkMetadataFunction`), `LinearBaseline`,
+  `SplineBaseline`, `IntensityConverter`, `NonNegativeClip`, `orthomax`,
+  `PredictorEnvelope`, `PairedBarlowRegressor`, `bayesianCLS`,
+  `confusionMatrix`, `designSpaceMC`, `selectAssayBatch`,
+  `propagateSpectralUncertainty`, `loadBjerringGranules`, the lower-level
+  plotting classes and helpers, `InspectorPlotConfig`, `Augmenter` and the
+  `utils` listings.
 - `patworks.metrics.trustworthiness` scores a low-dimensional map (UMAP,
   t-SNE, PCA scores) without labels: whether each sample's neighbours in the
   map are its neighbours in the data (Venna and Kaski 2001), with continuity

@@ -36,6 +36,15 @@ class ConverterTest(unittest.TestCase):
         self.assertIn("<code>&lt;x&gt;</code>", out)
         self.assertIn('<pre><code class="language-matlab">x = a * b; % &lt;not html&gt;</code></pre>', out)
 
+    def test_html_comments_are_dropped(self):
+        out = render("Text before.\n<!-- not run: a note -->\n```matlab\nx = 1;\n```\n\n<!-- two\nlines -->\nAfter.")
+        self.assertNotIn("not run", out)
+        self.assertNotIn("&lt;!--", out)
+        self.assertNotIn("two", out)
+        self.assertIn("<p>Text before.</p>", out)
+        self.assertIn('<pre><code class="language-matlab">x = 1;</code></pre>', out)
+        self.assertIn("<p>After.</p>", out)
+
     def test_emphasis_wraps_lines_but_not_identifiers(self):
         out = render("The **rule\nthat matters** and *this*; snake_case_name stays.")
         self.assertIn("<strong>rule\nthat matters</strong>", out)

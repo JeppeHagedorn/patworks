@@ -4,6 +4,7 @@ Use this workflow to decide whether changing preprocessing, wavelengths or the r
 
 ## Worked example
 
+<!-- not run: runs a demo, which DemoSmokeTest covers -->
 ```matlab
 addpath('examples')
 r = demoPairedModelComparison;
@@ -24,6 +25,7 @@ Both recipes smooth the spectra and use three PLS components. The second adds a 
 | Same experiment stored in a different order | Supply `SampleInfo` in A's original order and `CandidateSampleInfo` in B's. The comparison checks the original sample set, train/test/gap membership, tested appearances, groups, references and evaluation weights. |
 | External predictions | Supply one table per model. Required columns are `SampleID`, `Observed` and `Predicted`. Optional columns are `Weight`, `SpecimenID` and `Batch`. Each row identifies one scan. Both tables use the same response column order and units. |
 
+<!-- not run: template for your own data -->
 ```matlab
 % cvA and cvB are completed using the same outer plan.
 info = table(scanID,specimenID,batchID,VariableNames=["SampleID","SpecimenID","Batch"]);

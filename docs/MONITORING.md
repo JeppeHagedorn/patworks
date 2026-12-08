@@ -96,6 +96,7 @@ EWMA, limits, CUSUM sums and alarm flag.
 For a chart that runs as data arrive, use the chart object. Residuals are
 prediction minus reference in response units, one row per independent check:
 
+<!-- not run: template for your own data -->
 ```matlab
 chart = patworks.monitoring.ResidualControlChart(Lambda=0.2, Allowance=0.5, DecisionInterval=5);
 chart = chart.fit(baselineResiduals, Target=0);
@@ -150,6 +151,7 @@ their sampling and release times, and records every calibration version.
 `traceRunPrediction` then returns, for any prediction, the contributing scans,
 their weights and the assays behind the calibration.
 
+<!-- not run: runs a demo, which DemoSmokeTest covers -->
 ```matlab
 addpath('examples')
 d = demoReferenceRun;
@@ -162,6 +164,7 @@ In this generated example the second calibration sample is taken at hour 5,
 its result is available at hour 7, and the scan at 7.5 h is the first updated
 prediction. To replay your own run:
 
+<!-- not run: template for your own data -->
 ```matlab
 r = patworks.monitoring.replayReferenceRun(intensity, scans, library, initial, assays, ...
     ReferenceScanID=scans.ScanID(1), ScanAxis=wavelength, LibraryAxis=wavelength, ...
@@ -187,6 +190,7 @@ successive scans still differ and falls to the noise of repeated scans when
 they no longer do. With `Threshold` it reports the end point: the first scan
 at which the value has stayed below the limit for `Consecutive` blocks.
 
+<!-- not run: template for your own data -->
 ```matlab
 pre = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1)}), scans);
@@ -215,6 +219,7 @@ between values `j` steps apart (by default relative to the mean, so a square
 root times 100 reads as % RSD). It is the tool of the theory of sampling (Gy;
 Esbensen) for process sampling and PAT measurement systems:
 
+<!-- not run: template for your own data -->
 ```matlab
 r = patworks.monitoring.variogram(predictedContent, Spacing=0.5);   % one value every 0.5 min
 plot(r.Distance, r.V, "o-"); yline(r.Sill, "--"); yline(r.Nugget, ":")
@@ -246,6 +251,7 @@ sampling (iGS), scores each candidate by its smallest product of predictor
 distance and response distance to the assayed specimens and picks the
 largest score.
 
+<!-- not run: template for your own data -->
 ```matlab
 model = fit(patworks.regression.PLS(NumComponents=2), XCal, yCal);
 [rows, query] = patworks.modelSelection.nextReferenceSample(XCal, yCal, XPool, ...
@@ -263,6 +269,12 @@ DUPLEX). `demoReferenceAcquisition` compares iGS, GSx and random selection on
 the beer spectra: at 20 reference assays the median held-out RMSE was 1.381
 °Plato for iGS, 1.499 for GSx and 1.501 for random selection (eight starting
 panels, the same 20 external beers throughout).
+
+When assays go to the lab in batches, `modelSelection.selectAssayBatch(XCal,
+yCal, XPool, poolIDs, BatchSize=4)` picks several specimens at once. They are
+both uncertain for the current calibration (Gaussian-process variance) and
+different from each other (one per cluster of the pool), so a batch does not
+spend four assays on near-duplicates.
 
 ## Check the stability of a variable selection
 
