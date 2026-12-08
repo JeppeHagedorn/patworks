@@ -254,8 +254,8 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
                 test = points(markers == "square");
                 testCase.assertNotEmpty(calibration, view);
                 testCase.assertNotEmpty(test, view);
-                testCase.verifyEqual(double(calibration(1).CData), blue, AbsTol=1e-3, view);
-                testCase.verifyEqual(double(test(1).CData), orange, AbsTol=1e-3, view);
+                testCase.verifyEqual(double(calibration(1).CData), blue, view, AbsTol=1e-3);
+                testCase.verifyEqual(double(test(1).CData), orange, view, AbsTol=1e-3);
             end
             for view = ["distances_leverage_studentized" "distances_cooks"]
                 points = findall(figures.(view), 'Type', 'scatter');
