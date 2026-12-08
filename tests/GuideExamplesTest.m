@@ -9,7 +9,7 @@ classdef GuideExamplesTest < matlab.unittest.TestCase
     %   licensed (the optional-toolbox CI profile). Every block runs even
     %   after an earlier one fails, so one run reports every broken example.
     %   A line that opens a report with web(file) checks instead that the
-    %   file exists.
+    %   file exists. Guides with no runnable block get no test.
     %   The concept pages have their own test (ConceptPagesTest).
 
     properties (Constant)
@@ -51,7 +51,6 @@ classdef GuideExamplesTest < matlab.unittest.TestCase
     methods (Test, TestTags = {'Graphics', 'GuideExamples'})
         function examplesRun(testCase, Guide)
             [code, numbers, skipped] = guideBlocks(fullfile(testCase.Root, "docs", Guide));
-            testCase.assumeNotEmpty(code, Guide + ": every example is marked not run");
             [failures, seconds] = runBlocks(code, numbers);
             fprintf("%s: ran %d blocks in %.0f s (slowest %.0f s), skipped %d, %d failed\n", ...
                 Guide, numel(code), sum(seconds), max(seconds), skipped, numel(failures));
@@ -95,6 +94,9 @@ classdef GuideExamplesTest < matlab.unittest.TestCase
             files = dir(fullfile(root, 'docs', '*.md'));
             names = string({files.name});
             names = names(~ismember(names, GuideExamplesTest.Excluded));
+            % A guide whose examples are all templates has nothing to run.
+            runnable = arrayfun(@(n) ~isempty(guideBlocks(fullfile(root, 'docs', n))), names);
+            names = names(runnable);
             stems = matlab.lang.makeValidName(erase(names, ".md"));
             guides = cell2struct(cellstr(names), cellstr(stems), 2);
         end
