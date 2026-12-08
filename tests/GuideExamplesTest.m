@@ -4,9 +4,12 @@ classdef GuideExamplesTest < matlab.unittest.TestCase
     %   serially, in a temporary folder and with invisible figures. A block
     %   directly after an HTML comment that starts "not run" is skipped: a
     %   template for the user's own data, or a block that runs a demo that
-    %   DemoSmokeTest already runs. Every block runs even after an earlier
-    %   one fails, so one run reports every broken example. A line that
-    %   opens a report with web(file) checks instead that the file exists.
+    %   DemoSmokeTest already runs. A block after "<!-- needs Statistics -->"
+    %   runs only where the Statistics and Machine Learning Toolbox is
+    %   licensed (the optional-toolbox CI profile). Every block runs even
+    %   after an earlier one fails, so one run reports every broken example.
+    %   A line that opens a report with web(file) checks instead that the
+    %   file exists.
     %   The concept pages have their own test (ConceptPagesTest).
 
     properties (Constant)
@@ -78,10 +81,10 @@ classdef GuideExamplesTest < matlab.unittest.TestCase
             files = dir(fullfile(testCase.Root, "docs", "*.md"));
             for k = 1:numel(files)
                 text = regexprep(fileread(fullfile(files(k).folder, files(k).name)), '\r\n', '\n');
-                markers = numel(regexp(text, '<!--\s*not run', 'start'));
-                attached = numel(regexp(text, '<!--\s*not run[^\n]*-->[ \t]*\n[ \t]*```matlab\n', 'start'));
+                markers = numel(regexp(text, '<!--\s*(not run|needs )', 'start'));
+                attached = numel(regexp(text, '<!--\s*(not run|needs )[^\n]*-->[ \t]*\n[ \t]*```matlab\n', 'start'));
                 testCase.verifyEqual(attached, markers, files(k).name + ...
-                    ": a not run marker must sit on the line just before a ```matlab block");
+                    ": a not run or needs marker must sit on the line just before a ```matlab block");
             end
         end
     end
@@ -106,9 +109,11 @@ function [code, numbers, skipped] = guideBlocks(file)
     code = strings(0, 1);
     numbers = zeros(0, 1);
     skipped = 0;
+    hasStatistics = license('test', 'Statistics_Toolbox') && ~isempty(which('candexch'));
     for k = 1:numel(tokens)
         marker = tokens{k}{1};
-        if ~isempty(regexp(marker, '<!--\s*not run', 'once'))
+        if ~isempty(regexp(marker, '<!--\s*not run', 'once')) || ...
+                (~hasStatistics && ~isempty(regexp(marker, '<!--\s*needs Statistics', 'once')))
             skipped = skipped + 1;
             continue
         end

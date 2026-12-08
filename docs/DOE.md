@@ -154,6 +154,7 @@ The following generated example uses illustrative ranges and a deliberately
 linear model. Establish physical feasibility, interactions, center/replicate
 requirements and the scientific response model before planning real runs.
 
+<!-- needs Statistics -->
 ```matlab
 factors = patworks.doe.FactorSchema( ...
     ["Temperature","pH","Water","Ethanol","Acetone"], ...
@@ -183,6 +184,7 @@ Duplicate avoidance applies to the new base settings; an explicit
 
 ## Terms, aliasing and prediction variance
 
+<!-- needs Statistics -->
 ```matlab
 [C,terms] = patworks.doe.modelMatrix(factors,plan.PhysicalRuns, ...
     Model="quadratic");

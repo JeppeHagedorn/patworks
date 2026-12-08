@@ -104,8 +104,9 @@ data belong in <code>SampleMetadata</code> so that each deletion removes them to
 <p>Undefined cases (zero residual variance, unit leverage, too few residual
 degrees of freedom) are NaN, not zero.</p>
 <h2 id="explain-an-unusual-sample">Explain an unusual sample</h2>
-<pre><code class="language-matlab">patworks.plot.contributions(model, d, &quot;S12&quot;, Statistic=&quot;q&quot;);   % a SampleID
-patworks.plot.contributions(model, d, Row=12);                 % a row number</code></pre>
+<pre><code class="language-matlab">id = d.SampleID(12);                                         % row 12&#x27;s SampleID
+patworks.plot.contributions(model, d, id, Statistic=&quot;q&quot;);    % by SampleID
+patworks.plot.contributions(model, d, Row=12);               % by row number</code></pre>
 <p>Each variable's contribution is its share of the sample's Q (squared
 residual) or T² (squared normalised score amplitude); they sum to the
 sample's total. The grey line is the mean calibration contribution. A

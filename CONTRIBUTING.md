@@ -212,7 +212,9 @@ HTML.
 one workspace. Write examples that run on a bundled dataset where you can. A
 block written for the reader's own data (`X`, `y`, `cube`, ...) gets the line
 `<!-- not run: template for your own data -->` directly above its fence; the
-comment is invisible on GitHub and in the documentation browser. The same
+comment is invisible on GitHub and in the documentation browser. A block that
+needs the Statistics and Machine Learning Toolbox gets `<!-- needs Statistics -->`
+instead and runs only where the toolbox is licensed. The same
 test fails when a public class or function is named in no guide or concept
 page.
 

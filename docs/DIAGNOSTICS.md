@@ -110,8 +110,9 @@ degrees of freedom) are NaN, not zero.
 ## Explain an unusual sample
 
 ```matlab
-patworks.plot.contributions(model, d, "S12", Statistic="q");   % a SampleID
-patworks.plot.contributions(model, d, Row=12);                 % a row number
+id = d.SampleID(12);                                         % row 12's SampleID
+patworks.plot.contributions(model, d, id, Statistic="q");    % by SampleID
+patworks.plot.contributions(model, d, Row=12);               % by row number
 ```
 
 Each variable's contribution is its share of the sample's Q (squared

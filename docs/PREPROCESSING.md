@@ -345,10 +345,17 @@ peaks without noise).
   offset-corrected after OPLEC.
 
 ```matlab
+S = exp(-(((1:200) - [50; 100; 150])/15).^2) + 0.1;   % three pure spectra
+rng(1); C = rand(40, 3);  C = C ./ sum(C, 2);           % closed mixtures
+Xp = (0.6 + rand(40, 1)) .* (C * S);                   % a random path length per sample
 pipe = patworks.Pipeline({patworks.preprocessing.OPLEC(NumComponents=3), ...
     patworks.regression.PLS(NumComponents=3)});
-result = patworks.modelSelection.crossValidate(pipe, cal, Splits=splits);
+folds = patworks.modelSelection.makeSplits(40, NumFolds=5, Seed=1);
+result = patworks.modelSelection.crossValidate(pipe, Xp, C(:, 1), Splits=folds);
 ```
+
+The beer spectra in the first example do not follow this model: there OPLEC
+estimates non-positive path lengths for some spectra and returns them as NaN.
 
 - **Loading space standardisation** (LSS; Chen, Morris and Martin 2005) is
   `patworks.adaptation.LoadingSpaceStandardization`. It converts a spectrum

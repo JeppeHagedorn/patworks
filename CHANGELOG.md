@@ -8,7 +8,11 @@ All notable changes to **PATworks** are documented in this file.
 - `GuideExamplesTest` runs the code examples of every guide in `docs/` in
   order, as the concept pages already were, so a renamed option or changed
   output breaks the build instead of the user's copy. Blocks written for the
-  user's own data are marked `<!-- not run -->` and skipped. The test also
+  user's own data are marked `<!-- not run -->` and skipped; blocks that need
+  the Statistics and Machine Learning Toolbox are marked
+  `<!-- needs Statistics -->` and run only where it is licensed. Two broken
+  examples were fixed (DIAGNOSTICS contributions by SampleID; the OPLEC
+  example, which now uses path-length data instead of the beer spectra). The test also
   requires every public class and function to be mentioned in at least one
   guide.
 - Guides now mention the public names they lacked: simple per-call
