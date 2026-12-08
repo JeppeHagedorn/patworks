@@ -112,12 +112,12 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(ax.YLabel.String), "Cook's distance");
             points = findobj(ax, 'Type', 'scatter');
             testCase.verifyEqual(sort(points.XData(:)), sort(T.Leverage(1:20)), AbsTol=1e-12);
-            testCase.verifyNotEmpty(findobj(ax, 'Tag', 'PATworksDiagnosticLimit'));
+            testCase.verifyNotEmpty(findall(ax, 'Tag', 'PATworksDiagnosticLimit'));
             testCase.verifySubstring(string(ax.Subtitle.String), "10 test");
 
             inspector.setDiagnosticAxes(fig, X="LV1", Y="LV2", ColorBy="Batch");
             ax = findobj(fig, 'Type', 'axes');
-            shown = findobj(ax, 'Type', 'scatter');
+            shown = findall(ax, 'Type', 'scatter');
             testCase.verifyEqual(sum(arrayfun(@(h) numel(h.XData), shown)), 30);
             testCase.verifyEqual(string(findobj(fig, 'Tag', 'PATworksDiagnosticX').String( ...
                 findobj(fig, 'Tag', 'PATworksDiagnosticX').Value)), "LV1");
