@@ -1,6 +1,6 @@
 # Method catalogue
 
-Every public class and function of PATworks (368 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
+Every public class and function of PATworks (373 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
 
 ## Core workflow
 
@@ -42,6 +42,7 @@ Every public class and function of PATworks (368 in all), by namespace. Each nam
 | Namespace | Members | What is in it |
 | --- | ---: | --- |
 | [Outliers](outliers.md) (`patworks.outliers`) | 8 | Flag unusual samples: T², Q, DModX, leverage, residuals, Cook's distance and novelty detection. |
+| [Diagnostics](diagnostics.md) (`patworks.diagnostics`) | 5 | Diagnostic numbers without a GUI: Q/T² paths and contributions, inner relations, Cook's distance, workflow summary. |
 | [Inspectors](inspector.md) (`patworks.inspector`) | 11 | Explore fitted models and screens in linked, interactive figures. |
 | [Explanations](explain.md) (`patworks.explain`) | 8 | Explain a fitted model: permutation importance, Shapley values, PDP, ICE and ALE. |
 | [Detection](detection.md) (`patworks.detection`) | 8 | Find known materials in spectral images, net analyte signal, similarity measures and anomalies. |

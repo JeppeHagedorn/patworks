@@ -19,7 +19,7 @@ the reason.
 | Which calibration samples pull the regression? | Cook's distance | `patworks.plot.distances(model, cal, Statistic="cooks")` |
 | Why is this sample unusual, and where in the spectrum? | Q or T² contributions per variable | `patworks.plot.contributions(model, d, sampleID)` |
 | Is each LV a linear X–Y relation? | Inner relation, t against u | `patworks.plot.innerRelation(model, cal, Component=2)` |
-| How do T² and Q change with the LV count? | Cumulative Q/T² paths | `patworks.inspector.latentDiagnostics(model, Xcal)` |
+| How do T² and Q change with the LV count? | Cumulative Q/T² paths | `patworks.diagnostics.latentDiagnostics(model, Xcal)` |
 | Which samples predict badly whichever subset trains the model? | Monte Carlo CV outlier map | `patworks.outliers.mccvOutlierMap(template, X, y)` |
 | Flag new samples in code | Detector objects | `patworks.outliers.QResiduals(model).fit(Xcal)` |
 | Explore linked views by clicking | Inspector | `patworks.inspect(model, d)` |
@@ -126,7 +126,7 @@ preprocessing (after a `RangeSelector`, only the kept window). After a
 PCA-type step there is no wavelength axis, and contributions are per model
 input.
 
-`patworks.inspector.modelContributions(model, X)` returns the signed
+`patworks.diagnostics.modelContributions(model, X)` returns the signed
 amplitudes (`QAmplitude`, `T2Amplitude`) and their squares. Square signed
 amplitudes before summing. The T² split across variables uses the
 orthonormal polar factor of the loadings: it is one well-defined allocation,
@@ -157,7 +157,7 @@ responses are not a substitute. PCA and PLS-DA have no inner relations.
 ## Follow Q and T² over the LV count
 
 ```matlab
-paths = patworks.inspector.latentDiagnostics(model, cal.X, XTest=d.role("test").X);
+paths = patworks.diagnostics.latentDiagnostics(model, cal.X, XTest=d.role("test").X);
 paths.Calibration.Q     % samples × component count
 ```
 
@@ -168,6 +168,24 @@ variation that no component captures. Supported for native PCA, PCR, PLS,
 RobustPCA and RobustPLS and pipelines ending in them. Its limits are
 descriptive percentiles of the calibration distances (`Confidence` sets the
 percentile), not F or Jackson-Mudholkar limits.
+
+## Diagnostic numbers without a GUI
+
+The numbers behind the plots and the inspector live in `patworks.diagnostics`.
+These functions open no figure or window, so they run in scripts, batch jobs
+and reports, and give the same values as the interactive views:
+
+| Function | Returns |
+| --- | --- |
+| `latentDiagnostics(model, Xcal)` | Cumulative Q and T² for 1, 2, ..., A components, with calibration percentile limits |
+| `modelContributions(model, X)` | Q and T² contributions of every sample and variable |
+| `plsInnerRelations(model, X, Y)` | X scores t and response scores u for each PLS LV |
+| `regressionInfluence(model, Xcal, Ycal)` | Cook's distance, leverage and residuals for every LV count |
+| `summarizeWorkflow(model, Xcal, Ycal)` | A struct and JSON summary: steps, metrics, outlier triage, warnings |
+
+They used to be in `patworks.inspector`; the old names
+(`patworks.inspector.latentDiagnostics`, ...) still work and return the same
+result.
 
 ## Flag samples in code
 
@@ -365,7 +383,7 @@ ones. Test samples use the calibration means, scales and loadings; they are
 not re-centered. Because q_a absorbs the inner coefficient, the
 calibration t–u slope is near 1 by construction.
 
-`patworks.inspector.plsInnerRelations(model, X, Y, YScoreMode=...)` offers
+`patworks.diagnostics.plsInnerRelations(model, X, Y, YScoreMode=...)` offers
 two alternatives:
 
 - `"unit-direction"`: u_a = F_(a−1) q_a / ‖q_a‖. The calibration slope is

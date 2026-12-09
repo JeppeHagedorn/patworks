@@ -5,6 +5,18 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.diagnostics`: the diagnostic functions `latentDiagnostics`,
+  `modelContributions`, `plsInnerRelations`, `regressionInfluence` and
+  `summarizeWorkflow` moved here from `patworks.inspector`, so that code
+  without a GUI no longer depends on the inspector namespace. Results are
+  unchanged and the `patworks.inspector.*` names still work (they pass
+  everything on to the new functions). `validation.writeModelReport` no
+  longer builds a hidden `PLSInspector`: it computes the same numbers
+  directly and draws its predicted-against-reference figures with
+  `patworks.plot.predicted`; a model or test-set input it cannot use now
+  errors with `patworks:validation:*` identifiers instead of
+  `patworks:inspector:*`. `GuiIndependenceTest` checks that no file outside
+  the GUI namespaces refers to the inspectors, the apps or UI components.
 - `patworks.inspector.PreprocessingApp` (experimental): an app to build a
   preprocessing recipe on calibration spectra. Add, reorder and remove steps
   from a catalogue of 15 and edit their settings; the raw and preprocessed

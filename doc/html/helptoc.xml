@@ -33,6 +33,7 @@
             <tocitem target="methods/validation.html">Method validation</tocitem>
             <tocitem target="methods/report.html">Reports</tocitem>
             <tocitem target="methods/outliers.html">Outliers</tocitem>
+            <tocitem target="methods/diagnostics.html">Diagnostics</tocitem>
             <tocitem target="methods/inspector.html">Inspectors</tocitem>
             <tocitem target="methods/explain.html">Explanations</tocitem>
             <tocitem target="methods/detection.html">Detection</tocitem>

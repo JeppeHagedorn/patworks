@@ -1435,7 +1435,7 @@ learns per-column minima and maxima on the calibration rows (unlike the
 row-wise <code>RangeNormalizer</code>). New values can fall outside the range;
 <code>Clip=true</code> bounds them, which <code>inverseTransform</code> cannot undo. Constant
 columns use a divisor of 1.</p>
-<p><strong>Q and T² contributions.</strong> `patworks.inspector.modelContributions(model,
+<p><strong>Q and T² contributions.</strong> `patworks.diagnostics.modelContributions(model,
 X)<code>returns signed per-variable amplitudes (</code>QAmplitude<code>,</code>T2Amplitude`),
 their squares (<code>QContributions</code>, <code>T2Contributions</code>), the row totals
 <code>QResiduals</code> and <code>HotellingT2</code>, and the scores, after applying any fitted

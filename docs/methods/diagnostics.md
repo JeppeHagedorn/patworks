@@ -1,0 +1,19 @@
+# Diagnostics
+
+`patworks.diagnostics`: Diagnostic numbers without a GUI: Q/T² paths and contributions, inner relations, Cook's distance, workflow summary.
+
+Guides: [Finding unusual and influential samples](../DIAGNOSTICS.md), [Reports: hand over a calibration in one file](../REPORTS.md).
+
+Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, `help patworks.diagnostics.<name>` shows the same.
+
+| Name | Kind | What it does | Options |
+| --- | --- | --- | --- |
+| [`latentDiagnostics`](../../+patworks/+diagnostics/latentDiagnostics.m) | function | Q and T² of every sample for 1, 2, ..., A model components | `Components`, `Confidence`, `Metadata` |
+| [`modelContributions`](../../+patworks/+diagnostics/modelContributions.m) | function | Split each sample's Q and T² over the model's input variables | `Axis`, `Metadata`, `Convention` |
+| [`plsInnerRelations`](../../+patworks/+diagnostics/plsInnerRelations.m) | function | X scores against response scores for each PLS latent variable | `Components`, `YScoreMode`, `Metadata` |
+| [`regressionInfluence`](../../+patworks/+diagnostics/regressionInfluence.m) | function | Cook's distance and leverage of each calibration sample | `Method`, `Components`, `NJobs`, `Metadata`, `SampleMetadata` |
+| [`summarizeWorkflow`](../../+patworks/+diagnostics/summarizeWorkflow.m) | function | One struct (and JSON) summarizing a fitted model and its checks | `CrossValidation`, `Groups`, `ResponseUnits`, `Confidence`, `Metadata`, `PrettyJSON` |
+
+---
+
+Generated from the help text by `tools/methodCatalogue.py`; edit the help text or `tools/methodCatalogue.json`, not this page.

@@ -1668,7 +1668,7 @@ row-wise `RangeNormalizer`). New values can fall outside the range;
 `Clip=true` bounds them, which `inverseTransform` cannot undo. Constant
 columns use a divisor of 1.
 
-**Q and T² contributions.** `patworks.inspector.modelContributions(model,
+**Q and T² contributions.** `patworks.diagnostics.modelContributions(model,
 X)` returns signed per-variable amplitudes (`QAmplitude`, `T2Amplitude`),
 their squares (`QContributions`, `T2Contributions`), the row totals
 `QResiduals` and `HotellingT2`, and the scores, after applying any fitted

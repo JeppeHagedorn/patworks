@@ -19,7 +19,7 @@
     },
     {
       "title": "Diagnostics, monitoring and data",
-      "namespaces": ["outliers", "inspector", "explain", "detection", "monitoring", "doe", "io", "datasets", "plotting", "utils"]
+      "namespaces": ["outliers", "diagnostics", "inspector", "explain", "detection", "monitoring", "doe", "io", "datasets", "plotting", "utils"]
     }
   ],
   "namespaces": {
@@ -213,6 +213,11 @@
       "title": "Outliers",
       "summary": "Flag unusual samples: T², Q, DModX, leverage, residuals, Cook's distance and novelty detection.",
       "guides": ["DIAGNOSTICS.md"]
+    },
+    "diagnostics": {
+      "title": "Diagnostics",
+      "summary": "Diagnostic numbers without a GUI: Q/T² paths and contributions, inner relations, Cook's distance, workflow summary.",
+      "guides": ["DIAGNOSTICS.md", "REPORTS.md"]
     },
     "inspector": {
       "title": "Inspectors",
