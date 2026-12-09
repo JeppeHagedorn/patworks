@@ -10,7 +10,8 @@ classdef GuideExamplesTest < matlab.unittest.TestCase
     %   after an earlier one fails, so one run reports every broken example.
     %   A line that opens a report with web(file) checks instead that the
     %   file exists. Guides with no runnable block get no test.
-    %   The concept pages have their own test (ConceptPagesTest).
+    %   The concept pages have their own test (ConceptPagesTest), and the
+    %   usage skill's files run the same way in SkillExamplesTest.
 
     properties (Constant)
         % Contributor guides whose code is not for users.
@@ -50,8 +51,8 @@ classdef GuideExamplesTest < matlab.unittest.TestCase
 
     methods (Test, TestTags = {'Graphics', 'GuideExamples'})
         function examplesRun(testCase, Guide)
-            [code, numbers, skipped] = guideBlocks(fullfile(testCase.Root, "docs", Guide));
-            [failures, seconds] = runBlocks(code, numbers);
+            [code, numbers, skipped] = testSupport.markdownBlocks(fullfile(testCase.Root, "docs", Guide));
+            [failures, seconds] = testSupport.runMarkdownBlocks(code, numbers);
             fprintf("%s: ran %d blocks in %.0f s (slowest %.0f s), skipped %d, %d failed\n", ...
                 Guide, numel(code), sum(seconds), max(seconds), skipped, numel(failures));
             testCase.verifyEmpty(failures, Guide + ":" + newline + strjoin(failures, newline));
@@ -95,54 +96,11 @@ classdef GuideExamplesTest < matlab.unittest.TestCase
             names = string({files.name});
             names = names(~ismember(names, GuideExamplesTest.Excluded));
             % A guide whose examples are all templates has nothing to run.
-            runnable = arrayfun(@(n) ~isempty(guideBlocks(fullfile(root, 'docs', n))), names);
+            runnable = arrayfun(@(n) ~isempty(testSupport.markdownBlocks(fullfile(root, 'docs', n))), names);
             names = names(runnable);
             stems = matlab.lang.makeValidName(erase(names, ".md"));
             guides = cell2struct(cellstr(names), cellstr(stems), 2);
         end
-    end
-end
-
-function [code, numbers, skipped] = guideBlocks(file)
-    % The blocks to run, in order, their numbers in the guide, and the
-    % number marked not run.
-    text = regexprep(fileread(file), '\r\n', '\n');
-    tokens = regexp(text, '(<!--[^\n]*-->[ \t]*\n)?[ \t]*```matlab\n(.*?)```', 'tokens');
-    code = strings(0, 1);
-    numbers = zeros(0, 1);
-    skipped = 0;
-    hasStatistics = license('test', 'Statistics_Toolbox') && ~isempty(which('candexch'));
-    for k = 1:numel(tokens)
-        marker = tokens{k}{1};
-        if ~isempty(regexp(marker, '<!--\s*not run', 'once')) || ...
-                (~hasStatistics && ~isempty(regexp(marker, '<!--\s*needs Statistics', 'once')))
-            skipped = skipped + 1;
-            continue
-        end
-        block = string(tokens{k}{2});
-        % Open no browser: check that the report the block wrote exists.
-        block = regexprep(block, '(?m)^(\s*)web\((.*)\)\s*$', '$1assert(isfile($2), "The report file was not written.")');
-        code(end + 1, 1) = block; %#ok<AGROW>
-        numbers(end + 1, 1) = k; %#ok<AGROW>
-    end
-end
-
-function [zzFailures, zzSeconds] = runBlocks(zzCode, zzNumbers)
-    % Runs the blocks in this function's workspace, so later blocks see the
-    % variables of earlier ones, and collects every failure.
-    zzScope = patworks.internal.serialExecutionScope(1); %#ok<NASGU>
-    zzFailures = strings(0, 1);
-    zzSeconds = zeros(numel(zzCode), 1);
-    for zzK = 1:numel(zzCode)
-        zzStart = tic;
-        try
-            evalc(char(zzCode(zzK)));
-        catch zzError
-            zzLines = splitlines(strtrim(zzCode(zzK)));
-            zzFailures(end + 1, 1) = sprintf("  block %d (%s): %s [%s]", zzNumbers(zzK), ...
-                zzLines(1), zzError.message, zzError.identifier); %#ok<AGROW>
-        end
-        zzSeconds(zzK) = toc(zzStart);
     end
 end
 
