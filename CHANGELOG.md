@@ -14,6 +14,22 @@ All notable changes to **PATworks** are documented in this file.
   (the original is unchanged) and `generateCode(c, name, d)` writes script
   lines with `rows`/`select` (or `window`) whose result is identical to
   `apply`. Errors are `patworks:curation:*`. See `docs/DATA.md`.
+- App review (Data and the shared base): excluded spectra are grey dashed
+  lines on top of the others (#6B7280), counted in the subtitle ("58
+  included · 2 excluded (dashed)") and the legend (cohorts count their
+  included spectra, plus "Excluded · 2"); the legend sits in one row above
+  the plot and names every mark: "Selected · T5", each cut range ("Cut ·
+  1880–2250 nm", "Cuts · 3 ranges" beyond two), the guide ("Guide · 2.5")
+  and, when the list is sorted most atypical first, "10 most atypical"
+  (drawn dark). `SpectraView` gains `setGuide`, `markAtypical` and
+  `setColorValues`; a cohort of more than 100 spectra is drawn light
+  (alpha 0.25). The Undo and Redo tooltips name the change. In the Data
+  window: view buttons "Raw | SNV | Autoscale | Centre" with the active one
+  tinted and bold; "Colour by" cohort or y (`setColorBy`) when the data
+  has a y; "Start the recipe with <view>"; SNV titled "per spectrum,
+  display only"; excluded spectra marked ⊘ in italic grey in the sample
+  list; picking in the Excluded list selects the spectrum; "Include
+  again"; response values with three significant digits.
 - `patworks.app.Data`: the autoscaled and mean-centred display views are
   fitted on the included calibration spectra only (all included spectra
   when the data has no `Role`), and the atypical sort ranks every spectrum

@@ -277,7 +277,12 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             excluded = findall(v.Axes, 'Tag', 'PATworksExcludedMark');
             testCase.verifyEqual(excluded.YData(1:numel(axisValues)), X(5, :));
             testCase.verifyEqual(string(excluded.LineStyle), "--");
-            testCase.verifyEqual(legendText(testCase), ["Calibration · 12", "Selected", "Excluded"]);
+            testCase.verifyEqual(legendText(testCase), ["Calibration · 11", "Selected · Spectrum 3", "Excluded · 1"]);
+            testCase.verifyEqual(string(v.InfoLabel.String), "11 included · 1 excluded (dashed)");
+            % The selection lies on top of the excluded spectra.
+            children = allchild(v.Axes);
+            testCase.verifyLessThan(find(children == mark), find(children == excluded));
+            testCase.verifyEqual(excluded.LineWidth, 1.2);
 
             v.highlight([]);
             v.markExcluded([]);
@@ -353,12 +358,12 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyClass(store('RangeBrushed'), 'patworks.app.internal.SpectraEventData');
         end
 
-        function excludedSpectraAreMutedBehindTheOthers(testCase)
+        function excludedSpectraAreDashedOnTopOfTheOthers(testCase)
             [X, axisValues] = exampleSpectra(12, 61);
             v = testCase.view();
             v.setData(X, axisValues);
             v.markExcluded([5 9]);
-            % Out of the cohort line, into one muted line behind every other.
+            % Out of the cohort line, into one grey dashed line on top.
             testCase.verifyEqual(sort(drawnLines(v)), sort(reshape(X(setdiff(1:12, [5 9]), :), 1, [])));
             mark = findall(v.Axes, 'Tag', 'PATworksExcludedMark');
             T = patworks.app.internal.AppTheme;
@@ -366,7 +371,9 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(mark.YData(~isnan(mark.YData)), reshape(X([5 9], :).', 1, []));
             children = allchild(v.Axes);
             groups = findall(v.Axes, 'Tag', 'PATworksSpectra');
-            testCase.verifyGreaterThan(find(children == mark), max(find(ismember(children, groups)))); %#ok<MXFND>
+            testCase.verifyLessThan(find(children == mark), min(find(ismember(children, groups)))); %#ok<MXFND>
+            testCase.verifyEqual(T.Excluded, [107 114 128] / 255);
+            testCase.verifyEqual(legendText(testCase), ["Calibration · 10", "Excluded · 2"]);
             v.markExcluded([]);
             testCase.verifyEqual(sort(drawnLines(v)), sort(reshape(X, 1, [])));
 
@@ -396,9 +403,15 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             shown = again(arrayfun(@(r) logical(r.Visible), again));
             testCase.assertNumElements(shown, 1);
             testCase.verifyEqual(shown.Value, [1200 1300]);
-            % Outside the axis: nothing to shade.
+            testCase.verifyEqual(legendText(testCase), ["Calibration · 6", "Cut · 1200–1300"]);
+            % Outside the axis: nothing to shade, nothing in the legend.
             v.shadeRanges([3000 3100]);
             testCase.verifyFalse(any(arrayfun(@(r) logical(r.Visible), again)));
+            testCase.verifyEqual(legendText(testCase), "Calibration · 6");
+            v.setGuide(0.5);
+            testCase.verifyEqual(legendText(testCase), ["Calibration · 6", "Guide · 0.5"]);
+            v.setGuide([]);
+            testCase.verifyEqual(legendText(testCase), "Calibration · 6");
             v.shadeRanges([]);
             testCase.verifyEqual(v.ShadedRanges, zeros(0, 2));
             testCase.verifyError(@() v.shadeRanges([1 2 3]), 'patworks:app:RangeSize');

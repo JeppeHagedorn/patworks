@@ -41,9 +41,13 @@ classdef SpectraView < handle
     %   The legend has one entry per cohort ("Calibration · 40"); in the
     %   density view "All N spectra (density)" and "K most atypical
     %   (lines)". An axis labelled in cm⁻¹ (wavenumbers) runs from high to
-    %   low. Excluded spectra (markExcluded) stay visible as muted grey
-    %   dashed lines behind the others; shaded ranges (shadeRanges) are
-    %   coral bands behind every line.
+    %   low. Excluded spectra (markExcluded) are grey dashed lines on top
+    %   of the others ("Excluded · N"; the cohort entries count the
+    %   included spectra and the subtitle says "N included · K excluded
+    %   (dashed)"); shaded ranges (shadeRanges) are coral bands behind
+    %   every line ("Cut · LOW–HIGH UNIT", "Cuts · N ranges" beyond two);
+    %   a guide line (setGuide) is "Guide · LEVEL". The legend sits in one
+    %   row above the plot, never over the spectra.
     %
     %   Mouse (a click is a press and release without moving):
     %       drag            - pan along the axis (zoom only in range mode)
@@ -84,8 +88,11 @@ classdef SpectraView < handle
     %       settle(V)              - show every spectrum as a line
     %       showAllLines(V, TF)    - always draw every line
     %       highlight(V, ROWS)     - draw spectra dark on top ("Selected")
-    %       markExcluded(V, ROWS)  - draw spectra muted, behind the others
-    %                                ("Excluded"); they are never hidden
+    %       markExcluded(V, ROWS)  - draw spectra grey dashed, on top of
+    %                                the others ("Excluded · N")
+    %       markAtypical(V, ROWS)  - draw spectra dark ("N most atypical")
+    %       setGuide(V, LEVEL)     - a dashed horizontal guide line (tag
+    %                                PATworksGuide; NaN removes it)
     %       shadeRanges(V, RANGES) - coral bands over the n-by-2 axis ranges
     %                                (clipped to the axis; [] removes them)
     %       setRangeMode(V, TF)    - a left-drag brushes an axis range
@@ -146,6 +153,8 @@ classdef SpectraView < handle
         NonFinite (:,1) logical = false(0, 1)  % Rows holding NaN or Inf
         Highlighted = zeros(1, 0)           % Highlighted rows
         Excluded = zeros(1, 0)              % Rows marked as excluded
+        TopAtypical = zeros(1, 0)           % Rows drawn dark as the most atypical (markAtypical)
+        Guide (1,1) double = NaN            % Level of the guide line (NaN: none)
         ShadedRanges = zeros(0, 2)          % Axis ranges shaded (shadeRanges)
         RangeMode (1,1) logical = false     % A left-drag brushes an axis range
         Density = struct('Counts', zeros(0, 0), 'XLimits', [NaN NaN], 'YLimits', [NaN NaN])
@@ -193,6 +202,8 @@ classdef SpectraView < handle
         Overlay = gobjects(0)
         SelectedLine = gobjects(0)
         ExcludedLine = gobjects(0)
+        TopLine = gobjects(0)
+        GuideLine = gobjects(0)
         Image = gobjects(0)
         Keys = struct()
         Legend = gobjects(0)
@@ -285,19 +296,46 @@ classdef SpectraView < handle
                 'DisplayName', 'Selected', 'Tag', 'PATworksSelectedKey', common{:});
             obj.Keys.Excluded = line(ax, NaN, NaN, 'LineWidth', 1.2, 'LineStyle', '--', ...
                 'Color', T.Excluded, 'DisplayName', 'Excluded', 'Tag', 'PATworksExcludedKey', common{:});
+            obj.Keys.Top = line(ax, NaN, NaN, 'LineWidth', 1.5, 'Color', T.Text, ...
+                'Tag', 'PATworksTopKey', common{:});
+            coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+            obj.Keys.Cuts = [patch(ax, NaN, NaN, coral, 'FaceAlpha', 0.12, 'EdgeColor', coral, ...
+                'Tag', 'PATworksCutKey', common{:}), patch(ax, NaN, NaN, coral, 'FaceAlpha', 0.12, ...
+                'EdgeColor', coral, 'Tag', 'PATworksCutKey', common{:})];
+            obj.Keys.Guide = line(ax, NaN, NaN, 'LineWidth', 1, 'LineStyle', '--', ...
+                'Color', T.Heading, 'Tag', 'PATworksGuideKey', common{:});
 
-            values = double(options.ColorValues(:));
-            obj.ColorValues = values;
-            if any(isfinite(values))
-                limits = double(options.ColorLimits(:).');
-                if numel(limits) ~= 2 || ~all(isfinite(limits))
-                    limits = [min(values(isfinite(values))), max(values(isfinite(values)))];
-                end
-                if limits(2) <= limits(1)
-                    limits = limits(1) + [-0.5 0.5];
-                end
-                obj.ColorLimits = limits;
+            obj.storeColors(options.ColorValues, options.ColorLimits);
+        end
+
+        function setColorValues(obj, values, limits)
+            %setColorValues - Colour the lines by VALUES, or by cohort ([])
+            %   setColorValues(V, VALUES) colours the spectra by VALUES (one
+            %   per spectrum, viridis) as the ColorValues option does;
+            %   setColorValues(V, VALUES, LIMITS) fixes the colour range;
+            %   setColorValues(V, []) colours them by cohort again. The
+            %   lines are made again and drawn.
+            arguments
+                obj
+                values {mustBeNumeric, mustBeReal} = []
+                limits {mustBeNumeric, mustBeReal} = []
             end
+            obj.storeColors(values, limits);
+            if ~obj.isDrawable() || isempty(obj.X)
+                return
+            end
+            obj.createLines(obj.NumSpectra);
+            obj.LinesCurrent = false;
+            obj.ImageCurrent = false;
+            if obj.Prompt ~= ""
+                return
+            end
+            if obj.Mode == "lines" && obj.fitsBudget()
+                obj.drawLines();
+            else
+                obj.drawDensity();
+            end
+            obj.drawMarks();
         end
 
         function delete(obj)
@@ -432,13 +470,59 @@ classdef SpectraView < handle
             obj.drawMarks();
         end
 
+        function markAtypical(obj, rows)
+            %markAtypical - Draw spectra dark as the most atypical ("N most atypical")
+            %   markAtypical(V, ROWS) draws the spectra ROWS as dark lines
+            %   over the others, for example the first of a list sorted most
+            %   atypical first; markAtypical(V, []) removes them. An aid:
+            %   it selects nothing.
+            obj.TopAtypical = obj.checkRows(rows);
+            obj.drawMarks();
+        end
+
+        function setGuide(obj, level)
+            %setGuide - A dashed horizontal guide line at LEVEL ("Guide · LEVEL")
+            %   setGuide(V, LEVEL) draws the line (tag PATworksGuide);
+            %   setGuide(V, NaN) or setGuide(V, []) removes it. It selects
+            %   nothing.
+            arguments
+                obj
+                level {mustBeNumeric, mustBeReal, mustBeScalarOrEmpty} = NaN
+            end
+            if isempty(level)
+                level = NaN;
+            end
+            obj.Guide = double(level);
+            if ~obj.isDrawable()
+                return
+            end
+            if isnan(obj.Guide)
+                if ~isempty(obj.GuideLine) && isvalid(obj.GuideLine)
+                    obj.GuideLine.Visible = 'off';
+                end
+            elseif isempty(obj.GuideLine) || ~isvalid(obj.GuideLine)
+                T = patworks.app.internal.AppTheme;
+                obj.GuideLine = yline(obj.Axes, obj.Guide, '--', 'Color', T.Heading, 'LineWidth', 1, ...
+                    'HandleVisibility', 'off', 'Tag', 'PATworksGuide');
+                try
+                    set(obj.GuideLine, 'HitTest', 'off', 'PickableParts', 'none');
+                catch
+                    % The line still shows the level.
+                end
+            else
+                set(obj.GuideLine, 'Value', obj.Guide, 'Visible', 'on');
+            end
+            obj.drawMarks();
+        end
+
         function markExcluded(obj, rows)
-            %markExcluded - Draw spectra muted (grey dashed, behind the others)
+            %markExcluded - Draw spectra grey dashed, on top of the others
             %   markExcluded(V, ROWS) takes ROWS out of their cohort's lines
-            %   and draws them as one muted line behind every other
-            %   spectrum ("Excluded" in the legend): an excluded spectrum is
-            %   never hidden. Above the line budget the view shows its
-            %   density view until the window settles it.
+            %   and draws them as one grey dashed line over the other
+            %   spectra ("Excluded · N" in the legend; the cohort entries
+            %   count the included spectra): an excluded spectrum is never
+            %   hidden. Above the line budget the view shows its density
+            %   view until the window settles it.
             rows = obj.checkRows(rows);
             changed = ~isequal(rows, obj.Excluded);
             obj.Excluded = rows;
@@ -474,6 +558,7 @@ classdef SpectraView < handle
             end
             obj.ShadedRanges = sort(double(ranges), 2);
             obj.drawRegions();
+            obj.drawMarks();
         end
 
         function setRangeMode(obj, enabled)
@@ -691,6 +776,23 @@ classdef SpectraView < handle
     end
 
     methods (Access = private)
+        function storeColors(obj, values, limits)
+            % ColorValues and the colour range they map onto.
+            values = double(values(:));
+            obj.ColorValues = values;
+            obj.ColorLimits = [];
+            if any(isfinite(values))
+                limits = double(limits(:).');
+                if numel(limits) ~= 2 || ~all(isfinite(limits))
+                    limits = [min(values(isfinite(values))), max(values(isfinite(values)))];
+                end
+                if limits(2) <= limits(1)
+                    limits = limits(1) + [-0.5 0.5];
+                end
+                obj.ColorLimits = limits;
+            end
+        end
+
         function tf = isDrawable(obj)
             tf = ~isempty(obj.Axes) && isvalid(obj.Axes);
         end
@@ -756,7 +858,7 @@ classdef SpectraView < handle
         function createLines(obj, count)
             % Line objects for COUNT spectra: groups, overlays, marks, keys.
             delete([obj.GroupLines(:); obj.Overlay(:); obj.SelectedLine(:); ...
-                obj.ExcludedLine(:); obj.Keys.Cohorts(:)]);
+                obj.ExcludedLine(:); obj.TopLine(:); obj.Keys.Cohorts(:)]);
             obj.NumSpectra = count;
             obj.buildGroups(count);
             ax = obj.Axes;
@@ -767,15 +869,14 @@ classdef SpectraView < handle
                 width = 1;
                 alpha = 0.6;
             end
+            if ~isempty(obj.CohortOf) && max(accumarray(obj.CohortOf(:), 1)) > 100
+                alpha = 0.25;   % a cohort of more than 100 spectra: light, to see through
+            end
             groups = numel(obj.Groups);
             hidden = {'HandleVisibility', 'off'};
             press = {'ButtonDownFcn', @(~, ~) obj.onPress()};
             T = patworks.app.internal.AppTheme;
             marks = {'HitTest', 'off', 'PickableParts', 'none', hidden{:}};
-            % Made before the spectra, so the muted excluded spectra lie
-            % behind every other line.
-            obj.ExcludedLine = line(ax, NaN, NaN, 'LineWidth', 1.2, 'LineStyle', '--', ...
-                'Color', T.Excluded, 'Tag', 'PATworksExcludedMark', marks{:});
             obj.GroupLines = reshape(plot(ax, nan(2, groups), nan(2, groups), 'LineWidth', width, ...
                 'Tag', 'PATworksSpectra', 'MarkerSize', 4, hidden{:}, press{:}), 1, []);
             set(obj.GroupLines, {'Color'}, num2cell([obj.GroupColors, repmat(alpha, groups, 1)], 2), ...
@@ -786,6 +887,12 @@ classdef SpectraView < handle
                 obj.Overlay = reshape(plot(ax, nan(2, overlays), nan(2, overlays), 'LineWidth', 1.2, ...
                     'Visible', 'off', 'Tag', 'PATworksAtypical', hidden{:}, press{:}), 1, []);
             end
+            % Made after the spectra: excluded spectra (grey dashed) and the
+            % most atypical (dark) on top of them, the selection on top of all.
+            obj.ExcludedLine = line(ax, NaN, NaN, 'LineWidth', 1.2, 'LineStyle', '--', ...
+                'Color', [T.Excluded 0.9], 'Tag', 'PATworksExcludedMark', marks{:});
+            obj.TopLine = line(ax, NaN, NaN, 'LineWidth', 1.5, 'Color', T.Text, ...
+                'Tag', 'PATworksTopAtypical', marks{:});
             obj.SelectedLine = line(ax, NaN, NaN, 'LineWidth', 1.8, 'Color', T.Selection, ...
                 'Tag', 'PATworksSelectionMark', marks{:});
 
@@ -816,6 +923,7 @@ classdef SpectraView < handle
             end
             obj.Highlighted = obj.Highlighted(obj.Highlighted <= count);
             obj.Excluded = obj.Excluded(obj.Excluded <= count);
+            obj.TopAtypical = obj.TopAtypical(obj.TopAtypical <= count);
             obj.ShapeCurrent = false;
         end
 
@@ -910,7 +1018,7 @@ classdef SpectraView < handle
             end
             obj.Mode = "lines";
             obj.Atypical = zeros(1, 0);
-            obj.setInfo(sprintf('%d spectra', size(obj.X, 1)) + obj.nonFiniteNote());
+            obj.setInfo(obj.countText() + obj.nonFiniteNote());
         end
 
         function updateShape(obj)
@@ -957,8 +1065,23 @@ classdef SpectraView < handle
             set(obj.Overlay(shown), 'Visible', 'on');
             set(obj.Overlay([~shown, false(1, numel(obj.Overlay) - numel(shown))]), 'Visible', 'off');
             obj.Mode = "density";
+            excludedNote = "";
+            if ~isempty(obj.Excluded)
+                excludedNote = sprintf(' · %d excluded (dashed)', numel(obj.Excluded));
+            end
             obj.setInfo(sprintf('Density of all %d spectra · lines: %d most atypical', ...
-                size(obj.X, 1), numel(obj.Atypical)) + obj.nonFiniteNote());
+                size(obj.X, 1), numel(obj.Atypical)) + excludedNote + obj.nonFiniteNote());
+        end
+
+        function text = countText(obj)
+            % "12 spectra", or "58 included · 2 excluded (dashed)".
+            count = size(obj.X, 1);
+            excluded = numel(obj.Excluded);
+            if excluded == 0
+                text = string(sprintf('%d spectra', count));
+            else
+                text = string(sprintf('%d included · %d excluded (dashed)', count - excluded, excluded));
+            end
         end
 
         function note = nonFiniteNote(obj)
@@ -1105,31 +1228,69 @@ classdef SpectraView < handle
             end
             setTraces(obj.SelectedLine, obj.AxisValues, obj.X, obj.Highlighted);
             setTraces(obj.ExcludedLine, obj.AxisValues, obj.X, obj.Excluded);
+            setTraces(obj.TopLine, obj.AxisValues, obj.X, obj.TopAtypical);
             if obj.Mode == "density"
                 keys = [obj.Keys.Density, obj.Keys.Atypical];
                 obj.Keys.Density.DisplayName = sprintf('All %d spectra (density)', obj.NumSpectra);
                 obj.Keys.Atypical.DisplayName = sprintf('%d most atypical (lines)', numel(obj.Atypical));
             else
+                % Each cohort counts its included spectra.
                 keys = obj.Keys.Cohorts;
+                included = true(numel(obj.CohortOf), 1);
+                included(obj.Excluded) = false;
                 for c = 1:numel(keys)
-                    name = sprintf('%s · %d', obj.Cohorts(c), nnz(obj.CohortOf == c));
+                    name = sprintf('%s · %d', obj.Cohorts(c), nnz(obj.CohortOf == c & included));
                     if ~strcmp(keys(c).DisplayName, name)
                         keys(c).DisplayName = name;
                     end
                 end
             end
+            keys = reshape(keys, 1, []);
+            if ~isempty(obj.TopAtypical)
+                obj.Keys.Top.DisplayName = sprintf('%d most atypical', numel(obj.TopAtypical));
+                keys = [keys, obj.Keys.Top];
+            end
             if ~isempty(obj.Highlighted)
-                keys(end+1) = obj.Keys.Selected;
+                if isscalar(obj.Highlighted) && numel(obj.SampleIDs) >= obj.Highlighted
+                    obj.Keys.Selected.DisplayName = "Selected · " + obj.SampleIDs(obj.Highlighted);
+                else
+                    obj.Keys.Selected.DisplayName = sprintf('Selected · %d', numel(obj.Highlighted));
+                end
+                keys = [keys, obj.Keys.Selected];
             end
             if ~isempty(obj.Excluded)
-                keys(end+1) = obj.Keys.Excluded;
+                obj.Keys.Excluded.DisplayName = sprintf('Excluded · %d', numel(obj.Excluded));
+                keys = [keys, obj.Keys.Excluded];
+            end
+            ranges = obj.ShadedRanges;
+            if ~isempty(obj.AxisValues) && ~isempty(ranges)
+                % Only the bands drawn: ranges that reach the axis.
+                inside = ranges(:, 1) <= max(obj.AxisValues) & ranges(:, 2) >= min(obj.AxisValues);
+                ranges = ranges(inside, :);
+            end
+            if size(ranges, 1) > 2
+                obj.Keys.Cuts(1).DisplayName = sprintf('Cuts · %d ranges', size(ranges, 1));
+                keys = [keys, obj.Keys.Cuts(1)];
+            else
+                unit = axisUnit(strjoin(string(obj.Axes.XLabel.String), " "));
+                for k = 1:size(ranges, 1)
+                    obj.Keys.Cuts(k).DisplayName = "Cut · " + numberText(ranges(k, 1)) + "–" + ...
+                        numberText(ranges(k, 2)) + unit;
+                    keys = [keys, obj.Keys.Cuts(k)]; %#ok<AGROW>
+                end
+            end
+            if ~isnan(obj.Guide)
+                obj.Keys.Guide.DisplayName = "Guide · " + numberText(obj.Guide);
+                keys = [keys, obj.Keys.Guide];
             end
             % One legend for the life of the view, its fonts fixed when it
             % is made: a mode switch or a mark swaps its entries in place
-            % instead of making MATLAB build and measure a new legend.
+            % instead of making MATLAB build and measure a new legend. It
+            % sits in one row above the plot, never over the spectra.
             if isempty(obj.Legend) || ~isvalid(obj.Legend)
                 S = patworks.plotting.Style;
-                obj.Legend = legend(obj.Axes, keys, 'Location', 'northeast', 'AutoUpdate', 'off', ...
+                obj.Legend = legend(obj.Axes, keys, 'Location', 'northoutside', ...
+                    'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
                     'FontName', S.FontName, 'FontSize', S.LegendFontSize);
                 patworks.plotting.internal.enableInteractiveLegend(obj.Legend);
                 if obj.Prompt ~= ""
@@ -1408,6 +1569,19 @@ function rows = nonFiniteRows(X)
         X = X(:, ~gap);
     end
     rows = ~all(isfinite(X), 2);
+end
+
+function unit = axisUnit(label)
+    % " nm" from "Wavelength (nm)"; "" when the label names no unit.
+    unit = "";
+    token = regexp(label, '\(([^()]+)\)\s*$', 'tokens', 'once');
+    if ~isempty(token)
+        unit = " " + string(token{1});
+    end
+end
+
+function text = numberText(value)
+    text = string(sprintf('%.4g', value));
 end
 
 function extent = finiteExtent(X)

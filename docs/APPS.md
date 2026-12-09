@@ -41,9 +41,10 @@ shows and the line under it which view is drawn (*40 spectra*, or *Density
 of all 500 spectra · lines: 20 most atypical*). `Position=[left bottom width
 height]` opens the window at that size. The axis labels come from the
 data (a `SpectralData` gives, for example, *Absorbance* and *Wavelength
-(nm)*; an axis in cm⁻¹ runs from high to low), and the legend names each
-cohort with its size, for example *Calibration · 40* (the `Role` of a
-`SpectralData`; a plain matrix is *Calibration*).
+(nm)*; an axis in cm⁻¹ runs from high to low), and the legend, in one row
+above the plot (never over the spectra), names each cohort with its size,
+for example *Calibration · 40* (the `Role` of a `SpectralData`; a plain
+matrix is *Calibration*), and every mark drawn on the spectra.
 
 ## Waiting for the result
 
@@ -84,7 +85,8 @@ close(app)
   under the settings and in the status bar, and the recipe stays as it was.
   From code, the same change raises the step's error.
 - `undo` and `redo` (Ctrl+Z, Ctrl+Shift+Z) step through the last 50
-  changes. Selecting an item is not a change.
+  changes; the tooltips of the Undo and Redo buttons name the change
+  (*Undo: Excluded C23 (failed scan)*). Selecting an item is not a change.
 - `app.Timings` has one row per update: `Action` (as the status bar says
   it, for example `SavGol Window → 17`), `ComputeMs`, `DrawMs`, `TotalMs`
   and `UpdateMs`, the part of `DrawMs` spent updating the graphics objects
@@ -198,27 +200,40 @@ and `result(app)` returns a struct with `Data` (the curated data), `Curation`,
   **Exclude selected** (or Delete). Exclusion is per scan: exactly the
   selected spectra go, and other replicate scans with the same `SampleID`
   stay (select them all to leave the specimen out). Excluded spectra stay
-  on the plot, muted and dashed behind the others, and in the **Excluded**
-  list with their reason (and *scan k* for a replicated `SampleID`);
-  **Include back** returns them.
-- **Views change only the display.** The autoscaled and mean-centred
-  views are fitted on the included calibration spectra (every included
+  on the plot as grey dashed lines on top of the others, marked ⊘ in
+  italic grey in the sample list, and in the **Excluded** list with their
+  reason (and *scan k* for a replicated `SampleID`). Picking one there
+  selects it on the plot; **Include again** returns it. The plot's
+  subtitle counts them (*58 included · 2 excluded (dashed)*) and the
+  legend counts the included spectra of each cohort (*Calibration · 38*)
+  plus *Excluded · 2*.
+- **Views change only the display.** **Raw**, **SNV**, **Autoscale** and
+  **Centre** (the active one is tinted, in bold). Autoscale and Centre
+  are fitted on the included calibration spectra (every included
   spectrum when the data has no `Role`) and the kept columns, and then
   drawn for every spectrum: test and validation spectra never enter the
   fit, as for any preprocessing. SNV works on each spectrum alone, so it
   fits nothing. With no included calibration spectrum the window keeps (or
   returns to) the raw view and says so in the status bar. The lines break
-  at each cut range rather than joining across it. Tick **Use as
-  first recipe step** to return the view's step as `SuggestedFirstStep`
-  (for example `patworks.preprocessing.SNV()`); the data itself is never
-  transformed.
+  at each cut range rather than joining across it. Tick **Start the
+  recipe with SNV** (or the view shown) to return the view's step as
+  `SuggestedFirstStep` (for example `patworks.preprocessing.SNV()`): it
+  becomes step 1 when the data goes to Preprocessing; the data itself is
+  never transformed.
+- **Colour by.** With a response, **Colour by** chooses between cohort
+  (the default when there are several) and the response (viridis, with a
+  colour bar; `setColorBy(app, "y")`).
+- **The legend names everything drawn**, in one row above the plot: the
+  cohorts, *Selected · S04*, *Excluded · 2*, each cut range (*Cut ·
+  1880–2250 nm*, or *Cuts · 3 ranges*) and the guide (*Guide · 2.5*).
 - **Aids act on nothing.** A guide line (`setGuide(app, 2.5)`) and sorting
-  the sample list **atypical first** (farthest from the median spectrum of
-  the view) help you look; neither selects or excludes anything.
+  the sample list **atypical first** (farthest from the median calibration
+  spectrum of the view; the ten most atypical are drawn dark, *10 most
+  atypical*) help you look; neither selects or excludes anything.
 
 Every control is a method: `cutRange`, `removeCut`, `setCutMode`,
 `selectSpectra`, `excludeSelected`, `includeSamples`, `setView`,
-`useViewAsFirstStep`, `setGuide`, `sortSamples`. `Curation=c` reopens the
+`useViewAsFirstStep`, `setColorBy`, `setGuide`, `sortSamples`. `Curation=c` reopens the
 window with an earlier record, and `generateCode(app)` writes the load, the
 curation and the suggested step as script lines whose result is identical
 to `result(app)`. See `help patworks.app.Data` for every method.

@@ -43,9 +43,10 @@ shows and the line under it which view is drawn (<em>40 spectra</em>, or <em>Den
 of all 500 spectra · lines: 20 most atypical</em>). `Position=[left bottom width
 height]` opens the window at that size. The axis labels come from the
 data (a <code>SpectralData</code> gives, for example, <em>Absorbance</em> and <em>Wavelength
-(nm)</em>; an axis in cm⁻¹ runs from high to low), and the legend names each
-cohort with its size, for example <em>Calibration · 40</em> (the <code>Role</code> of a
-<code>SpectralData</code>; a plain matrix is <em>Calibration</em>).</p>
+(nm)</em>; an axis in cm⁻¹ runs from high to low), and the legend, in one row
+above the plot (never over the spectra), names each cohort with its size,
+for example <em>Calibration · 40</em> (the <code>Role</code> of a <code>SpectralData</code>; a plain
+matrix is <em>Calibration</em>), and every mark drawn on the spectra.</p>
 <h2 id="waiting-for-the-result">Waiting for the result</h2>
 <pre><code class="language-matlab">r = patworks.app.Preprocessing.pick(cal);   % waits until you press Use recipe
 if ~isempty(r)
@@ -75,7 +76,8 @@ rejects (for example <code>PolyOrder</code> not below <code>Window</code>) is re
 under the settings and in the status bar, and the recipe stays as it was.
 From code, the same change raises the step's error.</li>
 <li><code>undo</code> and <code>redo</code> (Ctrl+Z, Ctrl+Shift+Z) step through the last 50
-changes. Selecting an item is not a change.</li>
+changes; the tooltips of the Undo and Redo buttons name the change
+(<em>Undo: Excluded C23 (failed scan)</em>). Selecting an item is not a change.</li>
 <li><code>app.Timings</code> has one row per update: <code>Action</code> (as the status bar says
 it, for example <code>SavGol Window → 17</code>), <code>ComputeMs</code>, <code>DrawMs</code>, <code>TotalMs</code>
 and <code>UpdateMs</code>, the part of <code>DrawMs</code> spent updating the graphics objects
@@ -177,27 +179,40 @@ the selection) or pick it in the sample list, type a reason and press
 <strong>Exclude selected</strong> (or Delete). Exclusion is per scan: exactly the
 selected spectra go, and other replicate scans with the same <code>SampleID</code>
 stay (select them all to leave the specimen out). Excluded spectra stay
-on the plot, muted and dashed behind the others, and in the <strong>Excluded</strong>
-list with their reason (and <em>scan k</em> for a replicated <code>SampleID</code>);
-<strong>Include back</strong> returns them.</li>
-<li><strong>Views change only the display.</strong> The autoscaled and mean-centred
-views are fitted on the included calibration spectra (every included
+on the plot as grey dashed lines on top of the others, marked ⊘ in
+italic grey in the sample list, and in the <strong>Excluded</strong> list with their
+reason (and <em>scan k</em> for a replicated <code>SampleID</code>). Picking one there
+selects it on the plot; <strong>Include again</strong> returns it. The plot's
+subtitle counts them (<em>58 included · 2 excluded (dashed)</em>) and the
+legend counts the included spectra of each cohort (<em>Calibration · 38</em>)
+plus <em>Excluded · 2</em>.</li>
+<li><strong>Views change only the display.</strong> <strong>Raw</strong>, <strong>SNV</strong>, <strong>Autoscale</strong> and
+<strong>Centre</strong> (the active one is tinted, in bold). Autoscale and Centre
+are fitted on the included calibration spectra (every included
 spectrum when the data has no <code>Role</code>) and the kept columns, and then
 drawn for every spectrum: test and validation spectra never enter the
 fit, as for any preprocessing. SNV works on each spectrum alone, so it
 fits nothing. With no included calibration spectrum the window keeps (or
 returns to) the raw view and says so in the status bar. The lines break
-at each cut range rather than joining across it. Tick <strong>Use as
-first recipe step</strong> to return the view's step as <code>SuggestedFirstStep</code>
-(for example <code>patworks.preprocessing.SNV()</code>); the data itself is never
-transformed.</li>
+at each cut range rather than joining across it. Tick <strong>Start the
+recipe with SNV</strong> (or the view shown) to return the view's step as
+<code>SuggestedFirstStep</code> (for example <code>patworks.preprocessing.SNV()</code>): it
+becomes step 1 when the data goes to Preprocessing; the data itself is
+never transformed.</li>
+<li><strong>Colour by.</strong> With a response, <strong>Colour by</strong> chooses between cohort
+(the default when there are several) and the response (viridis, with a
+colour bar; <code>setColorBy(app, &quot;y&quot;)</code>).</li>
+<li><strong>The legend names everything drawn</strong>, in one row above the plot: the
+cohorts, <em>Selected · S04</em>, <em>Excluded · 2</em>, each cut range (<em>Cut ·
+1880–2250 nm</em>, or <em>Cuts · 3 ranges</em>) and the guide (<em>Guide · 2.5</em>).</li>
 <li><strong>Aids act on nothing.</strong> A guide line (<code>setGuide(app, 2.5)</code>) and sorting
-the sample list <strong>atypical first</strong> (farthest from the median spectrum of
-the view) help you look; neither selects or excludes anything.</li>
+the sample list <strong>atypical first</strong> (farthest from the median calibration
+spectrum of the view; the ten most atypical are drawn dark, <em>10 most
+atypical</em>) help you look; neither selects or excludes anything.</li>
 </ul>
 <p>Every control is a method: <code>cutRange</code>, <code>removeCut</code>, <code>setCutMode</code>,
 <code>selectSpectra</code>, <code>excludeSelected</code>, <code>includeSamples</code>, <code>setView</code>,
-<code>useViewAsFirstStep</code>, <code>setGuide</code>, <code>sortSamples</code>. <code>Curation=c</code> reopens the
+<code>useViewAsFirstStep</code>, <code>setColorBy</code>, <code>setGuide</code>, <code>sortSamples</code>. <code>Curation=c</code> reopens the
 window with an earlier record, and <code>generateCode(app)</code> writes the load, the
 curation and the suggested step as script lines whose result is identical
 to <code>result(app)</code>. See <code>help patworks.app.Data</code> for every method.</p>

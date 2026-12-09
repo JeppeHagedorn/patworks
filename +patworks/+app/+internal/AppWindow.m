@@ -134,6 +134,8 @@ classdef (Abstract) AppWindow < handle
     properties (Access = private)
         UndoStack = {}
         RedoStack = {}
+        UndoActions = strings(1, 0)   % What each UndoStack entry undoes (the tooltip)
+        RedoActions = strings(1, 0)
         Chrome = struct()         % Status bar, footer and help controls
         Parts = {}                % Handle objects deleted with the window
         FigureListener = []
@@ -483,10 +485,13 @@ classdef (Abstract) AppWindow < handle
             obj.State = candidate;
             if options.Record && ~isequal(previous, candidate)
                 obj.UndoStack{end+1} = previous;
+                obj.UndoActions(end+1) = action;
                 if numel(obj.UndoStack) > obj.MaxHistory
                     obj.UndoStack(1) = [];
+                    obj.UndoActions(1) = [];
                 end
                 obj.RedoStack = {};
+                obj.RedoActions = strings(1, 0);
             end
             obj.setDirty(~obj.sameResult(obj.State, obj.CommittedState));
             budget = obj.EditBudgetMs;
@@ -519,6 +524,17 @@ classdef (Abstract) AppWindow < handle
                 obj.draw();
                 obj.Chrome.Undo.Enable = matlab.lang.OnOffSwitchState(obj.CanUndo);
                 obj.Chrome.Redo.Enable = matlab.lang.OnOffSwitchState(obj.CanRedo);
+                % The tooltips name the change (Undo: Excluded C23 (failed scan)).
+                undoTip = "Undo the last change (Ctrl+Z)";
+                if ~isempty(obj.UndoActions)
+                    undoTip = "Undo: " + obj.UndoActions(end) + " (Ctrl+Z)";
+                end
+                redoTip = "Redo (Ctrl+Shift+Z)";
+                if ~isempty(obj.RedoActions)
+                    redoTip = "Redo: " + obj.RedoActions(end) + " (Ctrl+Shift+Z)";
+                end
+                obj.Chrome.Undo.Tooltip = undoTip;
+                obj.Chrome.Redo.Tooltip = redoTip;
                 obj.phase("other updates");
                 obj.PhaseStart = [];
                 updated = toc(stopwatch);
@@ -729,9 +745,17 @@ classdef (Abstract) AppWindow < handle
             if action == "undo"
                 obj.RedoStack{end+1} = obj.State;
                 obj.UndoStack(end) = [];
+                if ~isempty(obj.UndoActions)
+                    obj.RedoActions(end+1) = obj.UndoActions(end);
+                    obj.UndoActions(end) = [];
+                end
             else
                 obj.UndoStack{end+1} = obj.State;
                 obj.RedoStack(end) = [];
+                if ~isempty(obj.RedoActions)
+                    obj.UndoActions(end+1) = obj.RedoActions(end);
+                    obj.RedoActions(end) = [];
+                end
             end
             obj.State = target;
             obj.setDirty(~obj.sameResult(obj.State, obj.CommittedState));

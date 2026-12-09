@@ -151,10 +151,19 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(mark.YData(~isnan(mark.YData)), reshape(d.X([3 7], :).', 1, []));
             testCase.verifyEqual(sort(drawnValues(view.Axes)), ...
                 sort(reshape(d.X(setdiff(1:12, [3 7]), :), 1, [])));
-            testCase.verifyEqual(legendText(view), ["Calibration · 8", "Test · 4", "Excluded"]);
+            testCase.verifyEqual(legendText(view), ["Calibration · 6", "Test · 4", "Excluded · 2"]);
+            testCase.verifyEqual(string(view.InfoLabel.String), "10 included · 2 excluded (dashed)");
             excludedList = control(app, 'ExcludedList');
             testCase.verifyEqual(string(excludedList.Items), ["S03 — air spectrum", "S07 — air spectrum"]);
-            testCase.verifyEqual(string(control(app, 'SampleList').Items{3}), "S03 · API 1.5 · excluded");
+            testCase.verifyEqual(string(control(app, 'SampleList').Items{3}), "⊘ S03 · API 1.5");
+            % Picking in the Excluded list selects the spectrum (Selected style).
+            setListValue(excludedList, 2);
+            excludedList.ValueChangedFcn(excludedList, []);
+            testCase.verifyEqual(app.Selected, 7);
+            testCase.verifyEqual(view.Highlighted, 7);
+            app.clearSelection();
+            testCase.verifyEqual(string(control(app, 'Undo').Tooltip), ...
+                "Undo: Excluded S03, S07 (air spectrum) (Ctrl+Z)");
 
             % Include back from the list.
             setListValue(excludedList, 1);
@@ -203,6 +212,72 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Views.Spectra.Excluded, [3 5]);
             app.includeSamples("P2");
             testCase.verifyEqual(app.result().Data, cal);
+        end
+
+        function legendNamesEverythingDrawn(testCase)
+            d = exampleData();   % axis in nm
+            app = testCase.launch(d);
+            view = app.Views.Spectra;
+            app.cutRange(1100, 1150);
+            testCase.verifyEqual(legendText(view), ["Calibration · 8", "Test · 4", "Cut · 1100–1150 nm"]);
+            app.cutRange(1300, 1350);
+            testCase.verifyEqual(legendText(view), ["Calibration · 8", "Test · 4", ...
+                "Cut · 1100–1150 nm", "Cut · 1300–1350 nm"]);
+            app.cutRange(1500, 1550);
+            testCase.verifyEqual(legendText(view), ["Calibration · 8", "Test · 4", "Cuts · 3 ranges"]);
+            lgd = view.Axes.Legend;
+            testCase.verifyEqual(string(lgd.Location), "northoutside");
+            testCase.verifyEqual(string(lgd.Orientation), "horizontal");
+        end
+
+        function viewButtonsShowTheActiveView(testCase)
+            d = exampleData();
+            app = testCase.launch(d);
+            T = patworks.app.internal.AppTheme;
+            names = ["ViewRaw", "ViewSNV", "ViewAutoscaled", "ViewMeanCentred"];
+            testCase.verifyEqual(arrayfun(@(n) string(control(app, n).Text), names), ...
+                ["Raw", "SNV", "Autoscale", "Centre"]);
+            raw = control(app, 'ViewRaw');
+            testCase.verifyEqual(raw.BackgroundColor, T.ListSelection, AbsTol=1e-12);
+            testCase.verifyEqual(raw.FontColor, T.Accent, AbsTol=1e-12);
+            testCase.verifyEqual(string(raw.FontWeight), "bold");
+            app.setView("snv");
+            testCase.verifyEqual(string(raw.FontWeight), "normal");
+            testCase.verifyEqual(string(control(app, 'ViewSNV').FontWeight), "bold");
+            testCase.verifySubstring(string(app.Views.Spectra.Axes.Title.String), ...
+                "SNV view (per spectrum, display only)");
+            testCase.verifyEqual(string(control(app, 'UseView').Text), "Start the recipe with SNV");
+            app.useViewAsFirstStep(true);
+            testCase.verifySubstring(app.Status, "SNV becomes step 1 when this data goes to Preprocessing");
+            app.setView("autoscaled");
+            testCase.verifySubstring(string(app.Views.Spectra.Axes.Title.String), ...
+                "Autoscale view · fitted on the 8 included calibration spectra");
+        end
+
+        function colourByCohortOrResponse(testCase)
+            d = exampleData();   % two cohorts and a y: cohort by default
+            app = testCase.launch(d);
+            view = app.Views.Spectra;
+            testCase.verifyEqual(app.ColorBy, "cohort");
+            testCase.verifyFalse(view.ColoredByValue);
+            testCase.verifyEqual(string(control(app, 'ColorBy').Parent.Visible), "on");
+            testCase.verifyEqual(string(control(app, 'ColorBy').Items), ["Cohort", "API"]);
+            app.setColorBy("y");
+            testCase.verifyTrue(view.ColoredByValue);
+            testCase.verifyNumElements(findall(app.Figure, 'Tag', 'ColorScale'), 1);
+            app.setColorBy("cohort");
+            testCase.verifyFalse(view.ColoredByValue);
+            testCase.verifyEmpty(findall(app.Figure, 'Tag', 'ColorScale'));
+            testCase.verifyError(@() app.setColorBy("batch"), 'patworks:app:ColorBy');
+
+            % One cohort with a y: by y. No y: no choice.
+            single = testCase.launch(d.role("calibration"));
+            testCase.verifyEqual(single.ColorBy, "y");
+            testCase.verifyTrue(single.Views.Spectra.ColoredByValue);
+            bare = testCase.launch(patworks.SpectralData(d.X));
+            testCase.verifyEqual(bare.ColorBy, "cohort");
+            testCase.verifyEqual(string(control(bare, 'ColorBy').Parent.Visible), "off");
+            testCase.verifyError(@() bare.setColorBy("y"), 'patworks:app:ColorBy');
         end
 
         function everyMethodAndControlReportsWhatItDid(testCase)
@@ -427,23 +502,33 @@ classdef AppDataTest < matlab.unittest.TestCase
             app = testCase.launch(d);
             app.selectSpectra(4);
             app.setGuide(2.5);
-            guide = findall(app.Views.Spectra.Axes, 'Tag', 'DataGuide');
+            guide = findall(app.Views.Spectra.Axes, 'Tag', 'PATworksGuide');
             testCase.assertNumElements(guide, 1);
             testCase.verifyEqual(guide.Value, 2.5);
             testCase.verifyEqual(string(guide.Visible), "on");
             testCase.verifyEqual(app.Selected, 4);
             testCase.verifyEqual(app.result().Data, d);
+            view = app.Views.Spectra;
+            testCase.verifyEqual(legendText(view), ["Calibration · 8", "Test · 4", "Selected · S04", "Guide · 2.5"]);
 
             app.sortSamples("atypical");
             list = control(app, 'SampleList');
             Xf = d.X;
-            distance = sum((Xf - median(Xf, 1)) .^ 2, 2);
+            % Distances from the median of the calibration spectra (rows 1-8).
+            distance = sum((Xf - median(Xf(1:8, :), 1)) .^ 2, 2);
             [~, expected] = sort(distance, 'descend');
             testCase.verifyEqual(list.ItemsData(1), 7);
             testCase.verifyEqual(list.ItemsData, reshape(expected, 1, []));
             testCase.verifyEqual(app.Selected, 4);
             testCase.verifyEqual(app.result().Data, d);
-            testCase.verifyEqual(patworks.app.internal.SpectraView.rankAtypical(Xf), reshape(expected, 1, []));
+            testCase.verifyEqual(patworks.app.internal.SpectraView.rankAtypical(Xf, (1:12).' <= 8), ...
+                reshape(expected, 1, []));
+            % The ten most atypical are drawn dark.
+            testCase.verifyEqual(view.TopAtypical, sort(reshape(expected(1:10), 1, [])));
+            testCase.verifyEqual(legendText(view), ["Calibration · 8", "Test · 4", "10 most atypical", ...
+                "Selected · S04", "Guide · 2.5"]);
+            app.sortSamples("row");
+            testCase.verifyEmpty(view.TopAtypical);
 
             % Typed guide level; an empty field removes the line.
             field = control(app, 'GuideLevel');

@@ -63,6 +63,8 @@ classdef Data < patworks.app.internal.AppWindow
     %       useViewAsFirstStep(APP, TF) - suggest the view's transform as
     %                                    the first recipe step in result()
     %       setGuide(APP, LEVEL)       - a horizontal guide line (NaN: none)
+    %       setColorBy(APP, BY)        - colour the lines by "cohort" or
+    %                                    "y" (offered when there is a y)
     %       sortSamples(APP, ORDER)    - sample list in "row" order or
     %                                    "atypical" first
     %       showAllLines(APP, TF), resetView(APP), undo(APP), redo(APP)
@@ -94,9 +96,10 @@ classdef Data < patworks.app.internal.AppWindow
     %       with a break in the lines at each cut; a view never changes
     %       the data, the curation or the result. With no included
     %       calibration spectrum the window stays on (or returns to) the
-    %       raw view and says so. "Use as first recipe step" only names it in
+    %       raw view and says so. "Start the recipe with ..." only names it in
     %       result() and in the code, for patworks.app.Preprocessing.
-    %       Excluded spectra stay visible as muted dashed lines. Exclusion
+    %       Excluded spectra stay visible as grey dashed lines on top of
+    %       the others, and ⊘ in italic grey in the sample list. Exclusion
     %       is per scan: the selected rows go and other scans with the
     %       same SampleID stay (the Curation records SampleID and
     %       occurrence). Mouse actions and keys: F1 in the window. Guide:
@@ -122,6 +125,7 @@ classdef Data < patworks.app.internal.AppWindow
         Guide                % Level of the horizontal guide line (NaN = none)
         Selected             % Selected spectra: rows of Original
         SortOrder            % Sample list: "row" or "atypical"
+        ColorBy              % Line colours: "cohort" or "y" (the first response)
     end
 
     properties (SetAccess = private)
@@ -135,7 +139,7 @@ classdef Data < patworks.app.internal.AppWindow
 
     properties (Constant, Hidden)
         ViewNames = ["raw", "snv", "autoscaled", "meancentred"]
-        ViewLabels = ["Raw", "SNV", "Autoscaled", "Mean-centred"]
+        ViewLabels = ["Raw", "SNV", "Autoscale", "Centre"]
         ViewSteps = ["", "patworks.preprocessing.SNV", "patworks.preprocessing.StandardScaler", ...
             "patworks.preprocessing.MeanCenter"]
     end
@@ -162,7 +166,10 @@ classdef Data < patworks.app.internal.AppWindow
         SampleKey = {}                      % What the sample list items were made from
         ExcludedKey = {}
         CutKey = []
-        GuideLine = []
+        ScanOf = zeros(0, 1)                % Occurrence of each row among the rows with its SampleID
+        ColoredBy (1,1) string = ""         % Colouring the view was last given
+        Scale = []                          % ColorScale while the lines are coloured by y
+        ViewButtonStyle = struct()          % Colours of an inactive view button
     end
 
     methods
@@ -199,8 +206,13 @@ classdef Data < patworks.app.internal.AppWindow
             end
             visible = patworks.internal.onOff(options.Visible);
             obj.readData(data, y, options.Axis);
+            % Colour by cohort when there are several, else by y (if any).
+            colorBy = "cohort";
+            if ~isempty(obj.Responses) && isscalar(unique(obj.Cohort))
+                colorBy = "y";
+            end
             first = struct('Curation', options.Curation, 'View', "raw", 'UseView', false, ...
-                'Guide', NaN, 'Selected', zeros(1, 0), 'Sort', "row");
+                'Guide', NaN, 'Selected', zeros(1, 0), 'Sort', "row", 'ColorBy', colorBy);
             obj.apply(first);   % a Curation that does not fit the data is an error here
             obj.State = first;
 
@@ -237,6 +249,37 @@ classdef Data < patworks.app.internal.AppWindow
 
         function value = get.SortOrder(obj)
             value = obj.State.Sort;
+        end
+
+        function value = get.ColorBy(obj)
+            value = obj.State.ColorBy;
+        end
+
+        function setColorBy(obj, by)
+            %setColorBy - Colour the lines by "cohort" or by "y" (the first response)
+            %   setColorBy(APP, "y") colours the spectra by their first
+            %   response (viridis, with a colour bar); setColorBy(APP,
+            %   "cohort") by cohort. The "Colour by" control does the same;
+            %   it is offered only when the data has a response. A view
+            %   option: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Data
+                by {mustBeTextScalar}
+            end
+            by = lower(string(by));
+            if ~ismember(by, ["cohort", "y"])
+                error('patworks:app:ColorBy', 'Colour by "cohort" or "y".');
+            end
+            if by == "y" && isempty(obj.Responses)
+                error('patworks:app:ColorBy', 'The data has no response to colour by.');
+            end
+            candidate = obj.State;
+            candidate.ColorBy = by;
+            action = "Lines coloured by cohort";
+            if by == "y"
+                action = "Lines coloured by " + obj.ResponseName;
+            end
+            obj.transact(action, candidate, Record=false);
         end
 
         function cutRange(obj, low, high)
@@ -380,7 +423,7 @@ classdef Data < patworks.app.internal.AppWindow
         function includeSamples(obj, ids, options)
             %includeSamples - Take excluded scans back
             %   includeSamples(APP, IDS) takes every excluded scan with
-            %   SampleID in IDS back ("Include back");
+            %   SampleID in IDS back ("Include again");
             %   includeSamples(APP, IDS, Occurrence=K) only scan K of each
             %   (one value for all or one per ID).
             %
@@ -450,8 +493,9 @@ classdef Data < patworks.app.internal.AppWindow
             candidate = obj.State;
             candidate.UseView = enabled;
             action = "No first recipe step suggested";
-            if enabled
-                action = "Suggest the view's transform as the first recipe step";
+            if enabled && candidate.View ~= "raw"
+                action = obj.viewLabel(candidate.View) + ...
+                    " becomes step 1 when this data goes to Preprocessing";
             end
             obj.transact(action, candidate);
         end
@@ -537,7 +581,7 @@ classdef Data < patworks.app.internal.AppWindow
             %       Original           - the data as given (a matrix wrapped
             %                            as SpectralData)
             %       SuggestedFirstStep - the view's unfitted preprocessing
-            %                            step when "Use as first recipe step"
+            %                            step when "Start the recipe with ..."
             %                            is on, else []
             %   They are identical (isequal) to what generateCode(APP) makes.
             %
@@ -653,6 +697,9 @@ classdef Data < patworks.app.internal.AppWindow
             % Bring the plot and the controls up to date with the state.
             state = obj.State;
             view = obj.Views.Spectra;
+            if obj.ColoredBy ~= state.ColorBy
+                obj.applyColors(state.ColorBy);
+            end
             if obj.DrawnStamp ~= obj.DisplayStamp
                 view.setData(obj.Display.X, obj.Display.Axis, Cohort=obj.Cohort, ...
                     SampleIDs=obj.SampleIDs);
@@ -676,8 +723,19 @@ classdef Data < patworks.app.internal.AppWindow
             if ~isequal(view.ShadedRanges, ranges)
                 view.shadeRanges(ranges);
             end
+            top = zeros(1, 0);
+            if state.Sort == "atypical" && ~isempty(obj.Display.Order)
+                % The ten most atypical included spectra, drawn dark.
+                order = obj.Display.Order(~ismember(obj.Display.Order, obj.ExcludedRows));
+                top = sort(order(1:min(10, end)));
+            end
+            if ~isequal(view.TopAtypical, top)
+                view.markAtypical(top);
+            end
             view.setTitle(obj.viewTitle());
-            obj.drawGuide();
+            if ~isequaln(view.Guide, state.Guide)
+                view.setGuide(state.Guide);
+            end
             obj.phase("marks");
             obj.syncControls();
             obj.phase("controls");
@@ -813,6 +871,13 @@ classdef Data < patworks.app.internal.AppWindow
                 obj.SignalLabel = string(data.Info.SignalLabel);
             end
             obj.SampleIDs = reshape(string(data.SampleID), [], 1);
+            [~, ~, group] = unique(obj.SampleIDs, 'stable');
+            obj.ScanOf = zeros(numel(group), 1);
+            counts = zeros(max([group; 0]), 1);
+            for k = 1:numel(group)
+                counts(group(k)) = counts(group(k)) + 1;
+                obj.ScanOf(k) = counts(group(k));
+            end
             samples = data.Samples;
             if ismember('Role', samples.Properties.VariableNames)
                 roles = string(samples.Role);
@@ -883,12 +948,10 @@ classdef Data < patworks.app.internal.AppWindow
                 text = "Raw spectra";
             else
             elseif obj.needsFit(state.View)
-                text = obj.viewLabel(state.View) + " view · fitted on " + ...
-                    nnz(obj.fitRows(obj.ExcludedRows)) + " included calibration spectra, " + ...
-                    obj.Curated.NumVariables + " kept variables";
+                text = obj.viewLabel(state.View) + " view · fitted on the " + ...
+                    nnz(obj.fitRows(obj.ExcludedRows)) + " included calibration spectra (display only)";
             else
-                text = obj.viewLabel(state.View) + " view · each spectrum on its own, " + ...
-                    obj.Curated.NumVariables + " kept variables";
+                text = obj.viewLabel(state.View) + " view (per spectrum, display only)";
             end
         end
 
@@ -915,7 +978,8 @@ classdef Data < patworks.app.internal.AppWindow
             elseif isscalar(rows)
                 text = obj.SampleIDs(rows) + " · row " + rows;
                 if ~isempty(obj.Responses)
-                    text = text + " · " + obj.ResponseName + " = " + numberText(obj.Responses(rows));
+                    text = text + " · " + obj.ResponseName + " = " + ...
+                        string(sprintf('%.3g', obj.Responses(rows)));
                 end
                 if ismember(rows, obj.ExcludedRows)
                     text = text + " · excluded";
@@ -964,13 +1028,22 @@ classdef Data < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, heading, row, row, row, heading, row, 60, row, ...
+            data = obj.Original;
+            dense = numel(data.X) > lineBudget;
+            colorRow = 0;
+            if ~isempty(obj.Responses)
+                colorRow = row;
+            end
+            linesRow = 0;
+            if dense
+                linesRow = row;
+            end
+            side.RowHeight = {row, heading, row, row, row, colorRow, linesRow, heading, row, 60, row, ...
                 heading, row, '1x', row, heading, 60, row};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
 
-            data = obj.Original;
             summary = data.NumSamples + " spectra × " + data.NumVariables + " variables";
             if strlength(data.Name) > 0
                 summary = data.Name + "  ·  " + summary;
@@ -983,7 +1056,7 @@ classdef Data < patworks.app.internal.AppWindow
             views = uigridlayout(side, [1 4], 'ColumnWidth', {'1x', '1x', '1x', '1x'}, plain{:});
             tags = ["ViewRaw", "ViewSNV", "ViewAutoscaled", "ViewMeanCentred"];
             tips = ["The spectra as measured", ...
-                "Standard normal variate of each spectrum", ...
+                "Standard normal variate of each spectrum on its own (nothing fitted)", ...
                 "Each variable centred and scaled to unit variance (fitted on the included calibration spectra)", ...
                 "Each variable centred (fitted on the included calibration spectra)"];
             obj.UI.ViewButtons = gobjects(1, numel(obj.ViewNames));
@@ -993,20 +1066,33 @@ classdef Data < patworks.app.internal.AppWindow
                     'Tag', tags(k), 'Tooltip', tips(k), 'Value', name == "raw", ...
                     'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.setView(name)));
             end
+            obj.ViewButtonStyle = struct('Background', obj.UI.ViewButtons(1).BackgroundColor, ...
+                'Font', obj.UI.ViewButtons(1).FontColor);
             options = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, plain{:});
-            obj.UI.UseView = uicheckbox(options, 'Tag', 'UseView', 'Text', 'Use as first recipe step', ...
+            obj.UI.UseView = uicheckbox(options, 'Tag', 'UseView', 'Text', 'Start the recipe with this view', ...
                 'Tooltip', 'result() suggests this view''s transform as the first preprocessing step; the data is not changed', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.useViewAsFirstStep(source.Value)));
             obj.UI.Reset = uibutton(options, 'Text', 'Reset view', 'Tag', 'ResetView', ...
                 'Tooltip', 'Show the whole axis (or double-click the plot)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
-            aids = uigridlayout(side, [1 3], 'ColumnWidth', {'fit', 64, '1x'}, plain{:});
+            aids = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', 64}, plain{:});
             uilabel(aids, 'Text', 'Guide line at', 'FontColor', T.Text);
             obj.UI.Guide = uieditfield(aids, 'text', 'Tag', 'GuideLevel', 'Placeholder', 'e.g. 2.5', ...
                 'Tooltip', 'A horizontal line at this level, to judge by eye; it selects nothing', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onGuideTyped(source.Value)));
-            dense = numel(data.X) > lineBudget;
-            obj.UI.AllLines = uicheckbox(aids, 'Tag', 'AllLines', 'Text', 'Every line while editing', ...
+            % Colour by cohort or by y (only when the data has a y).
+            coloring = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', '1x'}, plain{:}, ...
+                'Visible', matlab.lang.OnOffSwitchState(~isempty(obj.Responses)));
+            uilabel(coloring, 'Text', 'Colour by', 'FontColor', T.Text);
+            responseName = char(obj.ResponseName);
+            if isempty(responseName)
+                responseName = 'y';
+            end
+            obj.UI.ColorBy = uidropdown(coloring, 'Tag', 'ColorBy', 'Items', {'Cohort', responseName}, ...
+                'ItemsData', {'cohort', 'y'}, 'Value', char(obj.State.ColorBy), ...
+                'Tooltip', 'Colour the spectra by cohort or by the response', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setColorBy(source.Value)));
+            obj.UI.AllLines = uicheckbox(side, 'Tag', 'AllLines', 'Text', 'Every line while editing', ...
                 'Tooltip', 'Above the line budget, edits show a density image of every spectrum first', ...
                 'Visible', matlab.lang.OnOffSwitchState(dense), ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showAllLines(source.Value)));
@@ -1037,7 +1123,7 @@ classdef Data < patworks.app.internal.AppWindow
             sorting = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, plain{:});
             obj.UI.Sort = uidropdown(sorting, 'Tag', 'SortOrder', ...
                 'Items', {'Row order', 'Most atypical first'}, 'ItemsData', {'row', 'atypical'}, ...
-                'Value', 'row', 'Tooltip', 'Atypical: farthest from the median spectrum of the view (an aid; it selects nothing)', ...
+                'Value', 'row', 'Tooltip', 'Atypical: farthest from the median calibration spectrum of the view; the 10 most atypical are drawn dark (an aid; it selects nothing)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.sortSamples(source.Value)));
             obj.UI.Clear = uibutton(sorting, 'Text', 'Clear selection', 'Tag', 'ClearSelection', ...
                 'Tooltip', 'Select no spectrum (Esc)', ...
@@ -1053,12 +1139,13 @@ classdef Data < patworks.app.internal.AppWindow
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.excludeSelected(string(obj.UI.Reason.Value))));
 
             T.heading(side, 'Excluded spectra');
-            obj.UI.Excluded = uilistbox(side, 'Tag', 'ExcludedList', 'Items', {}, 'Multiselect', 'on');
+            obj.UI.Excluded = uilistbox(side, 'Tag', 'ExcludedList', 'Items', {}, 'Multiselect', 'on', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onExcludedPicked(source.Value)));
             including = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, plain{:});
             obj.UI.ExcludedCount = uilabel(including, 'Text', '', 'FontColor', T.MutedText, ...
                 'Tag', 'ExcludedCount');
-            obj.UI.Include = uibutton(including, 'Text', 'Include back', 'Tag', 'IncludeBack', ...
-                'Tooltip', 'Take the selected samples back into the data', ...
+            obj.UI.Include = uibutton(including, 'Text', 'Include again', 'Tag', 'IncludeBack', ...
+                'Tooltip', 'Take the selected spectra back into the data', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onIncludePressed()));
 
             % One plot.
@@ -1077,41 +1164,65 @@ classdef Data < patworks.app.internal.AppWindow
             obj.DrawnStamp = NaN;
         end
 
-        function drawGuide(obj)
-            % The guide line: made on first use, then moved or hidden.
-            level = obj.State.Guide;
-            if isnan(level)
-                if ~isempty(obj.GuideLine) && isvalid(obj.GuideLine)
-                    obj.GuideLine.Visible = 'off';
-                end
-                return
+        function applyColors(obj, by)
+            % Colour the view's lines by cohort or by y, with a colour bar for y.
+            view = obj.Views.Spectra;
+            if ~isempty(obj.Scale) && isvalid(obj.Scale)
+                delete(obj.Scale);
             end
-            label = "Guide " + numberText(level);
-            if isempty(obj.GuideLine) || ~isvalid(obj.GuideLine)
-                T = patworks.app.internal.AppTheme;
-                obj.GuideLine = yline(obj.Views.Spectra.Axes, level, '--', label, ...
-                    'Color', T.Heading, 'LineWidth', 1, 'HandleVisibility', 'off', ...
-                    'LabelHorizontalAlignment', 'left', 'FontName', T.FontName, 'Tag', 'DataGuide');
-                try
-                    set(obj.GuideLine, 'HitTest', 'off', 'PickableParts', 'none');
-                catch
-                    % The line still shows the level.
-                end
-                return
+            obj.Scale = [];
+            values = [];
+            if by == "y"
+                values = obj.Responses;
             end
-            set(obj.GuideLine, 'Value', level, 'Label', label, 'Visible', 'on');
+            finite = values(isfinite(values));
+            limits = [];
+            if ~isempty(finite)
+                limits = [min(finite), max(finite)];
+                if limits(2) <= limits(1)
+                    limits = limits(1) + [-0.5 0.5];
+                end
+            end
+            view.setColorValues(values, limits);
+            if ~isempty(limits)
+                obj.Scale = patworks.app.internal.ColorScale(view.Axes, limits, obj.ResponseName, ...
+                    Tag="ColorScale");
+                obj.own(obj.Scale);
+            end
+            obj.ColoredBy = by;
         end
 
         function syncControls(obj)
             state = obj.State;
+            T = patworks.app.internal.AppTheme;
             for k = 1:numel(obj.ViewNames)
                 active = obj.ViewNames(k) == state.View;
-                if obj.UI.ViewButtons(k).Value ~= active
-                    obj.UI.ViewButtons(k).Value = active;
+                button = obj.UI.ViewButtons(k);
+                if button.Value ~= active
+                    button.Value = active;
+                end
+                % The active view: accent tint, accent text, bold (grey
+                % would read as disabled).
+                if active
+                    set(button, 'BackgroundColor', T.ListSelection, 'FontColor', T.Accent, ...
+                        'FontWeight', 'bold');
+                else
+                    set(button, 'BackgroundColor', obj.ViewButtonStyle.Background, ...
+                        'FontColor', obj.ViewButtonStyle.Font, 'FontWeight', 'normal');
                 end
             end
             obj.UI.UseView.Value = state.UseView;
             obj.UI.UseView.Enable = matlab.lang.OnOffSwitchState(state.View ~= "raw");
+            text = 'Start the recipe with this view';
+            if state.View ~= "raw"
+                text = char("Start the recipe with " + obj.viewLabel(state.View));
+            end
+            if ~strcmp(obj.UI.UseView.Text, text)
+                obj.UI.UseView.Text = text;
+            end
+            if isfield(obj.UI, 'ColorBy') && ~strcmp(obj.UI.ColorBy.Value, state.ColorBy)
+                obj.UI.ColorBy.Value = char(state.ColorBy);
+            end
             obj.UI.AllLines.Value = obj.Views.Spectra.AllLines;
             typed = "";
             if ~isnan(state.Guide)
@@ -1177,12 +1288,23 @@ classdef Data < patworks.app.internal.AppWindow
             if ~isequal(key, obj.SampleKey)
                 labels = reshape(obj.SampleIDs(order), 1, []);
                 if ~isempty(obj.Responses)
-                    values = reshape(compose("%.6g", obj.Responses(order)), 1, []);
+                    values = reshape(compose("%.3g", obj.Responses(order)), 1, []);
                     labels = labels + " · " + obj.ResponseName + " " + values;
                 end
                 isExcluded = ismember(order, excluded);
-                labels(isExcluded) = labels(isExcluded) + " · excluded";
+                labels(isExcluded) = "⊘ " + labels(isExcluded);
                 set(list, 'Items', cellstr(labels), 'ItemsData', order);
+                % Excluded spectra in italic grey, as a bypassed step.
+                try
+                    removeStyle(list);
+                    if any(isExcluded)
+                        T = patworks.app.internal.AppTheme;
+                        addStyle(list, uistyle('FontAngle', 'italic', 'FontColor', T.Excluded), ...
+                            'item', find(isExcluded));
+                    end
+                catch
+                    % The ⊘ mark still says it.
+                end
                 obj.SampleKey = key;
             end
             selected = obj.State.Selected;
@@ -1283,6 +1405,20 @@ classdef Data < patworks.app.internal.AppWindow
             else
                 obj.selectSpectra(value);
             end
+        end
+
+        function onExcludedPicked(obj, picked)
+            % Picking in the Excluded list selects those spectra (on the plot too).
+            if iscell(picked)
+                picked = cell2mat(picked);
+            end
+            samples = obj.State.Curation.ExcludedSamples;
+            rows = zeros(1, 0);
+            for k = reshape(picked, 1, [])
+                rows = [rows, reshape(find(obj.SampleIDs == samples.SampleID(k) & ...
+                    obj.ScanOf == samples.Occurrence(k)), 1, [])]; %#ok<AGROW>
+            end
+            obj.selectSpectra(rows);
         end
 
         function onIncludePressed(obj)

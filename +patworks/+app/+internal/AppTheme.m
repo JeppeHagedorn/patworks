@@ -24,7 +24,7 @@ classdef AppTheme
     %       ListSelection - tint of the selected list item (#DCE6F0)
     %       DensityLight, DensityDark - neutral ramp of a density image
     %                       (#E3E6EA to #6B7280)
-    %       Excluded      - muted grey of excluded spectra (#A9AEB6)
+    %       Excluded      - grey of the dashed excluded spectra (#6B7280)
     %       Border        - 1 px frame of overlays (#D0D5DB)
     %       Text, MutedText, Sidebar, StatusBackground, Background, Selection
     %
@@ -62,7 +62,7 @@ classdef AppTheme
         ListSelection = [220 230 240] / 255
         DensityLight = [227 230 234] / 255
         DensityDark = [107 114 128] / 255
-        Excluded = [169 174 182] / 255
+        Excluded = [107 114 128] / 255
         Border = [208 213 219] / 255
         Text = [0.13 0.15 0.18]
         MutedText = [0.42 0.45 0.50]
