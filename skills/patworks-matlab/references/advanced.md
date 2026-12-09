@@ -2,7 +2,7 @@
 
 The other modules cover spectra, preprocessing, PLS calibration, validation,
 diagnostics, PCA and reports. This module names the tool for everything
-else. Only classification has a full example here; for the rest, **read the
+else. Classification and calibration transfer have examples here; for the rest, **read the
 MATLAB help of the named function before writing code**
 (`help patworks.classification.SIMCA`): each help text lists the options and
 has a runnable example. Do not guess options.
@@ -34,6 +34,26 @@ no class), `patworks.classification.SVMDA`. Number of components:
 `patworks.modelSelection.plsdaPathSearch`. Report:
 `patworks.report.classification`.
 
+## Calibration transfer (piecewise direct standardization)
+
+The transfer step is fitted on the **secondary** spectra of the transfer
+samples; the same samples on the primary instrument go in `Metadata`.
+
+```matlab
+tablets = patworks.datasets.load("tablets");
+standards = tablets.role("transfer");              % same tablets on both instruments
+primary   = standards.where("Instrument", 1);
+secondary = standards.where("Instrument", 2);
+pds = fit(patworks.adaptation.PiecewiseDirectStandardization(WindowLength=5), ...
+    secondary, Metadata=struct('XSource', primary.X));
+
+model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=5)}), tablets.role("calibration"));
+test2 = tablets.role("test").where("Instrument", 2);
+rmsepBefore = patworks.metrics.rmse(test2.Y, predict(model, test2));
+rmsepAfter  = patworks.metrics.rmse(test2.Y, predict(model, transform(pds, test2)));
+```
+
 ## Where to look for the rest
 
 | Task | Start with |
@@ -45,7 +65,7 @@ no class), `patworks.classification.SVMDA`. Number of components:
 | Uncertainty of coefficients or predictions | `patworks.modelSelection.bootstrapPLS`, `patworks.regression.SplitConformalRegressor` |
 | Is the model better than chance? | `patworks.modelSelection.permutationTest` |
 | Compare two models on the same samples | `patworks.metrics.pairedModelComparison` |
-| Move a model to another instrument | `patworks.adaptation.PiecewiseDirectStandardization`, `patworks.adaptation.DirectStandardization` |
+| Other transfer methods | `patworks.adaptation.DirectStandardization`, `patworks.plot.transfer` |
 | Monitor predictions or residuals over time | `patworks.monitoring.ResidualControlChart`, `patworks.plot.trajectory` |
 | Monitor batches | `patworks.monitoring.BatchMonitor` |
 | Blend end point | `patworks.monitoring.movingBlockSD` |
@@ -59,9 +79,8 @@ no class), `patworks.classification.SVMDA`. Number of components:
 `help patworks.<namespace>` lists everything in a namespace, for example
 `help patworks.preprocessing`.
 
-The skill's `scripts` folder holds `patworksRecipe.m`: add that folder to the
-path and call `patworksRecipe("basic")` (also `"nested"`, `"uncertainty"`,
-`"monitoring"`, `"multiway"`, ...) for worked examples on generated data.
+`patworksRecipe("basic")` in the skill's `scripts` folder runs worked
+examples on generated data (`"nested"`, `"uncertainty"`, `"monitoring"`, ...).
 
 ## Rules that still apply
 

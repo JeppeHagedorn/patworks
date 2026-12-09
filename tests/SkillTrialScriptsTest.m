@@ -86,6 +86,7 @@ classdef SkillTrialScriptsTest < matlab.unittest.TestCase
                 case "compareInstruments", check_compareInstruments(testCase, variables);
                 case "releaseDecision", check_releaseDecision(testCase, variables);
                 case "predictUnassayed", check_predictUnassayed(testCase, variables);
+                case "transferProbe", check_transferProbe(testCase, variables);
                 otherwise, testCase.assertFail("No check for task " + Task);
             end
         end
@@ -341,6 +342,17 @@ function check_predictUnassayed(testCase, ~)
     [found, row] = ismember(string(unassayed.SampleID), string(predictions.SampleID));
     testCase.assertTrue(all(found));
     testCase.verifyEqual(predictions.Predicted(row), expected, RelTol=1e-6);
+end
+
+function check_transferProbe(testCase, ~)
+    % First written as a probe from a one-line pointer: the script ran but
+    % the transfer step was an identity (a warning only). The skill now
+    % shows the call; the transfer must lower the error on instrument 2.
+    saved = loadResults(testCase, "transfer_results.mat");
+    before = findNumber(testCase, saved, "^rmsep_before$");
+    after = findNumber(testCase, saved, "^rmsep_after$");
+    testCase.verifyTrue(isfinite(before) && isfinite(after) && after > 0);
+    testCase.verifyLessThan(after, before, "The transfer did not lower the RMSEP on instrument 2.");
 end
 
 % ----- helpers ------------------------------------------------------------

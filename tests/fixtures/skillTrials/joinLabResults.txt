@@ -1,26 +1,29 @@
-%% Join laboratory moisture to spectra and keep the assayed samples
-% Purpose : combine spectra.csv with lab_results.xlsx by SampleID, keep only assayed samples.
-% Data    : spectra.csv (SampleID, then one column per wavelength in nm);
-%           lab_results.xlsx (SampleID, Moisture in %), rows in a different order.
+%% Join laboratory moisture to NIR spectra
+% Purpose : attach lab moisture (%) to each spectrum by SampleID and keep assayed samples.
+% Data    : spectra.csv (SampleID + one column per wavelength in nm);
+%           lab_results.xlsx (SampleID, Moisture). Rows may be in any order and
+%           not every sample has been assayed.
 % Outputs : spectra_by_moisture.png, joined_data.mat (variable "data")
 % Requires: MATLAB R2026b, PATworks
 
-%% Load spectra (no response columns yet; moisture comes from the lab file)
-spectra = patworks.io.readTable("spectra.csv", ...
-    AxisName="Wavelength", AxisUnits="nm", ResponseUnits="%");
+%% Load spectra (no response yet: the moisture column is joined next)
+spectraFile = "spectra.csv";
+spectra = patworks.io.readTable(spectraFile, AxisName="Wavelength", AxisUnits="nm");
 
-%% Join laboratory results by SampleID (row order does not matter)
-lab = readtable("lab_results.xlsx");          % columns SampleID, Moisture
-joined = spectra.join(lab, Key="SampleID");   % adds Moisture to joined.Samples
+%% Load laboratory results
+lab = readtable("lab_results.xlsx");
 
-%% Make Moisture the response, then keep only samples that have a value
+%% Join by SampleID (matching is by identifier, never by row position)
+joined = spectra.join(lab, Key="SampleID");   % adds Moisture to Samples, NaN where not assayed
+
+%% Make Moisture the response and keep only assayed samples
 data = patworks.SpectralData(joined.X, Axis=joined.Axis, ...
     AxisName=joined.AxisName, AxisUnits=joined.AxisUnits, ...
     Y=joined.Samples.Moisture, ResponseNames="Moisture", ResponseUnits="%", ...
     Samples=joined.Samples);
-data = data.withReferences();                 % drops samples not yet assayed
+data = data.withReferences();
 
-fprintf("%d assayed samples\n", data.NumSamples);
+fprintf("Assayed samples: %d\n", data.NumSamples);
 
 %% Plot spectra coloured by moisture and save the figure
 spectraPlot = patworks.plot.spectra(data, ColorBy="Moisture");

@@ -22,8 +22,10 @@ outputFolder = "handover";
 if ~isfolder(outputFolder), mkdir(outputFolder); end
 
 % 1. The report: one self-contained HTML file.
+notes = "Fixed recipe: SNV + PLS, 4 LVs, not tuned on the test set. " + ...
+    "5-fold CV on " + cal.NumSamples + " calibration beers, seed " + splitSeed + ".";   % join text with +
 [report, files] = patworks.report.calibration(model, cal, test, CrossValidation=cv, ...
-    Author="Your name", Notes="Fixed recipe: SNV + PLS, 4 LVs. 5-fold CV, seed 1.", ...
+    Author="Your name", Notes=notes, ...
     OutputFile=fullfile(outputFolder, "calibration-report.html"), Overwrite=true);
 fprintf("Report: %s\n", files.HTMLFile);
 
@@ -70,6 +72,8 @@ it contains the preprocessing.
 
 ## Mistakes to avoid
 
+- A long `Notes` text written as `sprintf(["part one " "part two"], ...)`:
+  brackets make a string array and `sprintf` fails. Join the parts with `+`.
 - Passing a model to the report that is not the one you save.
 - Handing over only the report: a report describes a model, it cannot
   predict. Save `model` as well.

@@ -67,7 +67,6 @@
     },
     {
       "id": "transferProbe",
-      "probe": true,
       "prompt": "On the bundled tablets data, a model for API is built on instrument 1 (SNV + PLS, 5 latent variables). Move it to instrument 2 with piecewise direct standardization, using the transfer samples measured on both instruments, and compare the RMSEP on the instrument 2 test set before and after the transfer. Save the two errors as rmsep_before and rmsep_after in transfer_results.mat."
     }
   ],

@@ -53,17 +53,24 @@ d = patworks.SpectralData(raw.X, Axis=raw.Metadata.XAxis, ...
     SampleIDs=raw.Metadata.SampleIDs);
 ```
 
-## Add laboratory reference values
+## Add laboratory reference values from another file
 
-Join by sample identifier, then make the joined column the response:
+The spectra file has no reference column, so read it **without**
+`ResponseColumns` and `ResponseUnits` (units need a response). Join the lab
+table by sample identifier, then make the joined column the response:
 
-<!-- not run: needs your own files -->
 ```matlab
-lab = readtable("lab-results.xlsx");               % columns SampleID, Moisture
-d = d.join(lab, Key="SampleID");                   % adds Moisture to d.Samples
+spectraFile = fullfile(tempdir, "patworks-skill-spectra.csv");
+export(patworks.SpectralData(spectra, Axis=wavelength), spectraFile);   % SampleID,1100,1102,...
+lab = table([3; 1; 2; 7], [9.1; 8.2; 8.7; 11.4], VariableNames=["SampleID" "Moisture"]);
+% In practice: lab = readtable("lab-results.xlsx");  any row order, not every sample
+
+d = patworks.io.readTable(spectraFile, AxisName="Wavelength", AxisUnits="nm");
+d = d.join(lab, Key="SampleID");                   % adds Moisture to d.Samples (NaN where missing)
 d = patworks.SpectralData(d.X, Axis=d.Axis, AxisName=d.AxisName, AxisUnits=d.AxisUnits, ...
     Y=d.Samples.Moisture, ResponseNames="Moisture", ResponseUnits="%", Samples=d.Samples);
-d = d.withReferences();                            % keep the assayed samples
+d = d.withReferences();                            % keep the assayed samples: here 4 of 12
+delete(spectraFile);
 ```
 
 ## Combine

@@ -107,6 +107,10 @@ Write a plain script: no `clear`, `clc` or `close all`, no `try`/`catch`
 around analysis steps, no code the task does not need. Names say what a
 value is (`rmsecv`, `numComponents`), comments say why.
 
+Text pitfall: `["a " "b"]` is an array of two strings, not one string, and
+`sprintf(["a %d " "b %s"], n, s)` fails with "Invalid format". Join with `+`:
+`sprintf("a %d " + "b %s", n, s)` or `"RMSEP " + rmsep + " " + units`.
+
 ## 4. Setup
 
 - An installed toolbox is already on the path. From a downloaded folder,
