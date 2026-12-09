@@ -171,7 +171,7 @@ classdef NativeLatentDiagnosticsTest < matlab.unittest.TestCase
             [X,~,~]=spectralFixture();prefix=latentdiagnosticstest.FixedPrefix(5,true);
             model=patworks.Pipeline.fromFittedSteps({prefix,patworks.decomposition.PCA(NumComponents=2).fit(X)});
             testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X), ...
-                'patworks:inspector:SampleCountChanged');
+                'patworks:diagnostics:SampleCountChanged');
         end
         function nestedTerminalPipelinesMatchTheFlatFittedChain(testCase)
             [X,~,Q]=spectralFixture();axis=1100:2:1108;
@@ -191,15 +191,15 @@ classdef NativeLatentDiagnosticsTest < matlab.unittest.TestCase
             [X,~,~]=spectralFixture();pca=patworks.decomposition.PCA(NumComponents=2).fit(X);
             rotated=patworks.decomposition.orthomax(pca);
             testCase.verifyError(@()patworks.inspector.latentDiagnostics(rotated,X), ...
-                'patworks:inspector:LatentPrefixUnsupported');
+                'patworks:diagnostics:LatentPrefixUnsupported');
             testCase.verifyError(@()patworks.inspector.latentDiagnostics(patworks.decomposition.SparsePCA(),X), ...
-                'patworks:inspector:LatentPrefixUnsupported');
+                'patworks:diagnostics:LatentPrefixUnsupported');
         end
         function invalidRequestsAndPrematureUseAreRejected(testCase)
             [X,Q]=diagonalFixture();model=patworks.decomposition.PCA(NumComponents=3).fit(X);
             testCase.verifyError(@()patworks.inspector.latentDiagnostics(patworks.decomposition.PCA(),X),'patworks:estimator:NotFitted');
-            testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X,Components=[1 1]),'patworks:inspector:InvalidComponent');
-            testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X,Components=4),'patworks:inspector:InvalidComponent');
+            testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X,Components=[1 1]),'patworks:diagnostics:InvalidComponent');
+            testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X,Components=4),'patworks:diagnostics:InvalidComponent');
             testCase.verifyError(@()patworks.inspector.latentDiagnostics(model,X,XTest=Q(:,1:2)),'patworks:estimator:FeatureMismatch');
         end
     end

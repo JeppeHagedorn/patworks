@@ -75,31 +75,31 @@ classdef NativeCooksDistanceTest < matlab.unittest.TestCase
         function differentCohortOrResponseFitIsRejected(testCase)
             [X,Y]=fixture();model=fit(patworks.regression.PLS(NumComponents=2),X,Y);
             testCase.verifyError(@()patworks.inspector.regressionInfluence(model,X(1:end-1,:),Y(1:end-1,:)), ...
-                'patworks:inspector:InfluenceCalibrationOnly');
+                'patworks:diagnostics:InfluenceCalibrationOnly');
             testCase.verifyError(@()patworks.inspector.regressionInfluence(model,X+1,Y), ...
-                'patworks:inspector:InfluenceCalibrationOnly');
+                'patworks:diagnostics:InfluenceCalibrationOnly');
             testCase.verifyError(@()patworks.inspector.regressionInfluence(model,X,Y+3), ...
-                'patworks:inspector:InfluenceCalibrationOnly');
+                'patworks:diagnostics:InfluenceCalibrationOnly');
         end
         function reorderedCalibrationRowsAreRejectedForLatentModels(testCase)
             [X,Y]=fixture();model=fit(patworks.regression.PCR(NumComponents=2,NJobs=1),X,Y);
             order=size(X,1):-1:1;
             testCase.verifyError(@()patworks.inspector.regressionInfluence(model,X(order,:),Y(order,:)), ...
-                'patworks:inspector:InfluenceCalibrationOnly');
+                'patworks:diagnostics:InfluenceCalibrationOnly');
         end
         function ordinaryRegressionRequiresLeastSquaresConsistency(testCase)
             [X,Y]=fixture();model=fit(patworks.regression.MLR(NJobs=1),X,Y);
             changed=Y+X(:,1)*[2 3];
             testCase.verifyError(@()patworks.inspector.regressionInfluence(model,X,changed), ...
-                'patworks:inspector:InfluenceCalibrationOnly');
+                'patworks:diagnostics:InfluenceCalibrationOnly');
         end
         function unsupportedAndUnfittedModelsRejectExplicitly(testCase)
             [X,Y]=fixture();pca=fit(patworks.decomposition.PCA(NumComponents=2),X);
             robust=fit(patworks.regression.RobustPLS(NumComponents=2,Alpha=1,NumTrials=20),X,Y);
             testCase.verifyError(@()patworks.inspector.regressionInfluence(pca,X,Y), ...
-                'patworks:inspector:InfluenceUnsupported');
+                'patworks:diagnostics:InfluenceUnsupported');
             testCase.verifyError(@()patworks.inspector.regressionInfluence(robust,X,Y), ...
-                'patworks:inspector:InfluenceUnsupported');
+                'patworks:diagnostics:InfluenceUnsupported');
             testCase.verifyError(@()patworks.inspector.regressionInfluence(patworks.regression.MLR(),X,Y), ...
                 'patworks:estimator:NotFitted');
         end
@@ -210,7 +210,7 @@ classdef NativeCooksDistanceTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(D.RefitStatus=="ok",'all'));
             testCase.verifyTrue(all(D.Defined,'all'));
             testCase.verifyError(@()patworks.inspector.regressionInfluence(model,X,Y,Metadata=sample,Method="refit",NJobs=1), ...
-                'patworks:inspector:InfluenceMetadata');
+                'patworks:diagnostics:InfluenceMetadata');
         end
         function failedDeletedComponentFitIsExplicitlyUndefined(testCase)
             X=[1;zeros(9,1)];Y=[7;sin((1:9)')];

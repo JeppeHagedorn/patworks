@@ -316,10 +316,10 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             model = fit(patworks.regression.PLS(NumComponents=2), X, y);
             % Two sample IDs for 30 rows make the triage fail.
             summary = testCase.verifyWarning(@() patworks.inspector.summarizeWorkflow( ...
-                model, X, y, SampleIDs=["a"; "b"]), 'patworks:inspector:TriageFailed');
+                model, X, y, SampleIDs=["a"; "b"]), 'patworks:diagnostics:TriageFailed');
             testCase.verifyFalse(summary.OutlierTriage.Available);
             testCase.verifyNotEmpty(summary.OutlierTriage.Error);
-            testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:inspector:TriageFailed"));
+            testCase.verifyTrue(any(string({summary.Warnings.Code}) == "patworks:diagnostics:TriageFailed"));
             testCase.verifyEqual(string(summary.ToolboxVersion), patworks.report.internal.toolboxVersion());
         end
         % ---------------------------------------------------------------- DOE

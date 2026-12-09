@@ -231,7 +231,7 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
 
             mlr = fit(patworks.regression.MLR(), d.role("calibration").X(:, 1:3), d.role("calibration").Y);
             testCase.verifyError(@() patworks.inspect(mlr, d, Visible="off"), ...
-                "patworks:inspector:UnsupportedModel");
+                "patworks:estimator:UnsupportedModel");
         end
 
         function cohortsKeepTheirStyleInEveryView(testCase)

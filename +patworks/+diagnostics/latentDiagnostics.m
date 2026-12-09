@@ -112,7 +112,7 @@ end
 function [estimator,prefix]=extractLatent(model)
     prefix={};estimator=model;
     if ~isscalar(model)
-        error('patworks:inspector:InvalidModel','Supply one fitted native latent model or pipeline.');
+        error('patworks:diagnostics:InvalidModel','Supply one fitted native latent model or pipeline.');
     end
     while isa(estimator,'patworks.Pipeline')
         if ~estimator.IsFitted,error('patworks:estimator:NotFitted','Fit the pipeline first.');end
@@ -121,16 +121,16 @@ function [estimator,prefix]=extractLatent(model)
     end
     if isa(estimator,'patworks.decomposition.RotatedPCA') || ...
             isa(estimator,'patworks.decomposition.RotatedPredictor') || isa(estimator,'patworks.decomposition.SparsePCA')
-        error('patworks:inspector:LatentPrefixUnsupported', ...
+        error('patworks:diagnostics:LatentPrefixUnsupported', ...
             'Rotated and sparse sequential component paths are not implemented. Use their whole-model diagnostics.');
     end
     if ~(isa(estimator,'patworks.decomposition.PCA') || isa(estimator,'patworks.regression.PLS') || ...
             isa(estimator,'patworks.decomposition.RobustPCA') || isa(estimator,'patworks.regression.RobustPLS') || ...
             isa(estimator,'patworks.regression.PCR'))
-        error('patworks:inspector:InvalidModel','Use native PCA, continuous PLS, robust PCA/PLS or PCR.');
+        error('patworks:diagnostics:InvalidModel','Use native PCA, continuous PLS, robust PCA/PLS or PCR.');
     end
     if isa(estimator,'patworks.classification.PLSDA')
-        error('patworks:inspector:InvalidModel','This diagnostic requires a continuous latent model.');
+        error('patworks:diagnostics:InvalidModel','This diagnostic requires a continuous latent model.');
     end
     if ~estimator.IsFitted,error('patworks:estimator:NotFitted','Fit and retain the latent model first.');end
 end
@@ -142,11 +142,11 @@ function [X,metadata]=applyLatentPrefix(X,prefix,metadata)
             continue
         end
         if startsWith(string(class(step)),"patworks.augmentation.")
-            error('patworks:inspector:StochasticPrefix','Diagnostic preprocessing must be deterministic; training augmenters are unsupported.');
+            error('patworks:diagnostics:StochasticPrefix','Diagnostic preprocessing must be deterministic; training augmenters are unsupported.');
         end
         n=size(X,1);transformed=step.transform(X,Metadata=metadata);
         if size(transformed,1)~=n
-            error('patworks:inspector:SampleCountChanged','Diagnostic preprocessing must preserve sample rows and order.');
+            error('patworks:diagnostics:SampleCountChanged','Diagnostic preprocessing must preserve sample rows and order.');
         end
         X=patworks.internal.matrix(transformed);
         metadata=step.transformMetadata(metadata);
@@ -161,7 +161,7 @@ function requested=selectedComponents(requested,count)
     if ~isnumeric(requested) || ~isreal(requested) || ~isvector(requested) || ...
             any(~isfinite(requested)) || any(requested<1 | requested>count | fix(requested)~=requested) || ...
             numel(unique(requested))~=numel(requested)
-        error('patworks:inspector:InvalidComponent','Components must be distinct fitted-path indices in the configured range.');
+        error('patworks:diagnostics:InvalidComponent','Components must be distinct fitted-path indices in the configured range.');
     end
     requested=reshape(double(requested),1,[]);
 end

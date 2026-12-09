@@ -28,7 +28,7 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     nCal = size(XTrain, 1);
     YTrain = patworks.regression.internal.responseMatrix(YTrain, nCal);
     if options.Response > size(YTrain, 2)
-        error('patworks:plotting:InvalidTarget', 'Response (%d) exceeds response columns (%d).', ...
+        error('patworks:diagnostics:InvalidTarget', 'Response (%d) exceeds response columns (%d).', ...
             options.Response, size(YTrain, 2));
     end
 
@@ -68,7 +68,7 @@ function result = outlierTriage(model, XTrain, YTrain, options)
 
     if ~isempty(options.XTest)
         if isempty(options.YTest)
-            error('patworks:plotting:MissingTestResponses', 'Supply YTest alongside XTest for outlier triage.');
+            error('patworks:diagnostics:MissingTestResponses', 'Supply YTest alongside XTest for outlier triage.');
         end
         XTest = patworks.internal.matrix(options.XTest);
         nTe = size(XTest, 1);

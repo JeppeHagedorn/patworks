@@ -136,10 +136,10 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
                 patworks.regression.PLS(NumComponents=2)}).fit(X,y);
             rotated=patworks.decomposition.orthomax(pipeline);
             testCase.verifyError(@()patworks.inspector.plsInnerRelations(rotated,X,y), ...
-                'patworks:inspector:RotatedInnerRelations');
+                'patworks:diagnostics:RotatedInnerRelations');
             terminal=rotated.Steps{end};Z=rotated.Steps{1}.transform(X);
             testCase.verifyError(@()patworks.inspector.plsInnerRelations(terminal,Z,y), ...
-                'patworks:inspector:RotatedInnerRelations');
+                'patworks:diagnostics:RotatedInnerRelations');
         end
         function rotatedPlsdaPreservesLabelsAndRejectsRegressionInspector(testCase)
             X=pcaFixture();labels=repmat("amber",size(X,1),1);labels(X(:,1)>median(X(:,1)))="violet";

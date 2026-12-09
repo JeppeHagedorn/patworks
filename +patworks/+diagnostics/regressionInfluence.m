@@ -84,18 +84,18 @@ function [data,context]=calibration(model,X,Y,options)
     kind=string(class(estimator));
     supported=["patworks.regression.MLR","patworks.regression.PCR","patworks.regression.PLS"];
     if ~ismember(kind,supported)
-        error('patworks:inspector:InfluenceUnsupported', ...
+        error('patworks:diagnostics:InfluenceUnsupported', ...
             'Cook influence requires native MLR, PCR or continuous PLS. Robust/weighted, tensor, mixture and classification fits require separate influence definitions.');
     end
     validatePrefix(prefix);
-    if isempty(Y),error('patworks:inspector:MissingResponses','Calibration response values Y are required.');end
+    if isempty(Y),error('patworks:diagnostics:MissingResponses','Calibration response values Y are required.');end
     Y=patworks.regression.internal.responseMatrix(Y,n,estimator.NumResponses);
     metadata=mergeMetadata(options.Metadata,options.SampleMetadata,n);
     for index=1:numel(prefix)
         X=prefix{index}.transform(X,Metadata=metadata);
         metadata=prefix{index}.transformMetadata(metadata);
         X=patworks.internal.matrix(X);
-        if size(X,1)~=n,error('patworks:inspector:InfluenceRows','Preprocessing must preserve calibration rows and their order.');end
+        if size(X,1)~=n,error('patworks:diagnostics:InfluenceRows','Preprocessing must preserve calibration rows and their order.');end
     end
     if size(X,2)~=estimator.NumFeaturesIn,error('patworks:estimator:FeatureMismatch','The prepared calibration width differs from the fitted estimator.');end
     isMLR=kind==supported(1);isPCR=kind==supported(2);
@@ -113,7 +113,7 @@ function [data,context]=calibration(model,X,Y,options)
     end
     if isMLR
         if ~isempty(options.Components) && (~isscalar(options.Components) || options.Components~=1)
-            error('patworks:inspector:InfluenceComponents','MLR supports the single full-design path Components=1.');
+            error('patworks:diagnostics:InfluenceComponents','MLR supports the single full-design path Components=1.');
         end
         counts=1;features=(X-estimator.XMean)./estimator.XScale;
         modelPredictions=reshape(double(estimator.predict(X)),n,size(Y,2),1);
@@ -124,7 +124,7 @@ function [data,context]=calibration(model,X,Y,options)
         maximum=size(features,2);counts=options.Components;
         if isempty(counts),counts=1:maximum;end
         if ~isvector(counts) || any(counts>maximum) || numel(unique(counts))~=numel(counts)
-            error('patworks:inspector:InfluenceComponents','Components must contain distinct fitted positive component counts.');
+            error('patworks:diagnostics:InfluenceComponents','Components must contain distinct fitted positive component counts.');
         end
         counts=double(reshape(counts,1,[]));modelPredictions=zeros(n,size(Y,2),numel(counts));
         if isPCR
@@ -208,7 +208,7 @@ function validatePrefix(prefix)
         step=prefix{index};name=string(class(step));
         if ~isa(step,'patworks.Transformer') || isa(step,'handle') || ...
                 startsWith(name,"patworks.augmentation.")
-            error('patworks:inspector:InfluencePrefix','A deterministic row-preserving fitted transformer prefix is required.');
+            error('patworks:diagnostics:InfluencePrefix','A deterministic row-preserving fitted transformer prefix is required.');
         end
     end
 end
@@ -217,8 +217,8 @@ function metadata=mergeMetadata(metadata,sample,n)
     names=fieldnames(sample);
     for index=1:numel(names)
         value=sample.(names{index});
-        if size(value,1)~=n,error('patworks:inspector:InfluenceMetadata','SampleMetadata fields must have one leading calibration row.');end
-        if isfield(metadata,names{index}),error('patworks:inspector:InfluenceMetadata','Static and sample metadata field names must be distinct.');end
+        if size(value,1)~=n,error('patworks:diagnostics:InfluenceMetadata','SampleMetadata fields must have one leading calibration row.');end
+        if isfield(metadata,names{index}),error('patworks:diagnostics:InfluenceMetadata','Static and sample metadata field names must be distinct.');end
         metadata.(names{index})=value;
     end
 end
@@ -247,7 +247,7 @@ function checkAgreement(actual,expected,precision,n,message)
 end
 
 function calibrationError(message)
-    error('patworks:inspector:InfluenceCalibrationOnly','%s',message);
+    error('patworks:diagnostics:InfluenceCalibrationOnly','%s',message);
 end
 
 function restoreRandom(stream,state)

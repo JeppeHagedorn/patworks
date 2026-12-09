@@ -10,13 +10,13 @@ function data=influenceRefit(data,context,nJobs)
     for index=1:numel(names)
         value=context.Metadata.(names{index});
         if n>1 && size(value,1)==n && ~ismember(string(names{index}),featureFields)
-            error('patworks:inspector:InfluenceMetadata', ...
+            error('patworks:diagnostics:InfluenceMetadata', ...
                 'Potentially row-aligned Metadata must be moved to SampleMetadata for deletion refits.');
         end
     end
     for index=1:numel(context.Prefix)
         if isprop(context.Prefix{index},'Model') || isprop(context.Prefix{index},'SourceModel')
-            error('patworks:inspector:InfluenceRefitPrefix', ...
+            error('patworks:diagnostics:InfluenceRefitPrefix', ...
                 'A prefix with a previously fitted model dependency needs an explicit fresh-fit definition; it cannot be silently reused during deletion.');
         end
     end
@@ -70,7 +70,7 @@ function result=deletedFit(row,context,reference)
             trainingMetadata=step.transformMetadata(trainingMetadata);
             predictionMetadata=step.transformMetadata(predictionMetadata);
             if size(X,1)~=nnz(keep) || size(query,1)~=n
-                error('patworks:inspector:InfluenceRows','Deleted fits require row-preserving preprocessing.');
+                error('patworks:diagnostics:InfluenceRows','Deleted fits require row-preserving preprocessing.');
             end
         end
         fitted=terminal.fit(X,context.Y(keep,:),Metadata=trainingMetadata);
@@ -105,7 +105,7 @@ end
 
 function value=predictionChange(prediction,reference,path)
     if any(~isfinite(prediction),'all')
-        error('patworks:inspector:InfluenceNumerics','Deleted-fit predictions must remain finite.');
+        error('patworks:diagnostics:InfluenceNumerics','Deleted-fit predictions must remain finite.');
     end
     difference=reference.Predictions(:,:,path)-prediction;
     scaled=difference./reference.ResidualScale(1,:,path);
