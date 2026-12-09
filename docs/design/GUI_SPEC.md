@@ -23,14 +23,51 @@ else is the coordinator's proposal and can be overruled.
 
 ## 2. Window catalogue
 
+Workflow order *(owner)*: **Data → Preprocessing → Variable selection →
+Model**, with the CV-scheme viewer usable from any step that validates.
+
 | Window | Job | Takes | Returns | Phase |
 | --- | --- | --- | --- | --- |
-| `patworks.app.Preprocessing` | Build and inspect a preprocessing recipe | `SpectralData` or `X` (+`y`, `Axis`), optional starting `Pipeline` | unfitted `Pipeline` recipe, fitted pipeline, processed data | 1 (from `PreprocessingApp`) |
-| `patworks.app.Data` | Browse spectra, assign cohorts, exclude samples and bands | `SpectralData` or `X` | `SpectralData` (rows, roles, axis window) | 2 |
-| `patworks.app.Model` | Choose model type and components with cross-validation; predicted vs actual | data + recipe | unfitted and fitted `Pipeline` with estimator, CV result | 2 |
-| `patworks.app.Diagnostics` | Scores, loadings, T²/Q, influence; select and flag samples | fitted model + data | selection (table of rows and reasons) | 3 (successor of PCA/PLS inspectors' window set) |
+| `patworks.app.Data` | First look at the spectra: quick raw / SNV / autoscaled view toggle, cut spectral regions (brush, or a rule such as "absorbance above 2.5 AU"), select and soft-exclude atypical spectra, assign cohorts | `SpectralData` or `X` (+`y`, `Axis`) | `SpectralData` (excluded rows flagged, axis window, roles) | 1 |
+| `patworks.app.Preprocessing` | Build and inspect a preprocessing recipe | data (+ starting `Pipeline`) | unfitted `Pipeline` recipe, fitted pipeline, processed data | 1 (from `PreprocessingApp`) |
+| `patworks.app.CVScheme` | Small viewer: folds as a sample × fold map, group/batch integrity, y and cohort spread per fold; compare schemes | `makeSplits` options or a splits struct, data | splits struct (`makeSplits` call as code) | 2 |
+| `patworks.app.VariableSelection` | Choose selector(s) and settings, run them inside CV, show selection frequency and stability over the spectrum, propose excluded regions | data + recipe + splits | proposed ranges / mask, selector recipe step, stability result | 2 |
+| `patworks.app.Model` | Choose model type and components with cross-validation; predicted vs actual | data + recipe (+ selection) + splits | unfitted and fitted `Pipeline` with estimator, CV result | 2 |
+| `patworks.app.Diagnostics` | Scores, loadings, T²/Q, influence; select and flag samples | fitted model + data | selection (table of rows and reasons) | 3 (successor of the PCA/PLS inspectors' window set) |
 | `patworks.app.Validation` | Test-set and method-performance figures | fitted model + test data | statistics table, report file | 3 |
 | `patworks.app.Workbench` | Wrapper: state, workflow navigation, launch windows, export the whole script | anything above | a `WorkflowState` value and a script | 3 |
+
+### Data window details
+
+- **View toggle** (raw / SNV / autoscaled, plus mean-centred) is a *display*
+  transform for spotting oddities; it does not alter the data or the recipe.
+  "Use as first recipe step" hands it to Preprocessing explicitly.
+- **Region cuts** are stored as explicit axis ranges (e.g. `Exclude=[1350
+  1450]`), whether brushed or produced by a rule. A rule ("exclude where the
+  calibration median absorbance > 2.5 AU") is a one-off human decision made
+  from the calibration spectra, recorded in the generated code as the rule
+  that produced the numbers; it is not refitted per CV fold. This is the
+  standard treatment of detector saturation (instrument physics, X only, no
+  y), but it is data-derived: the window says so, computes the rule on
+  calibration rows only, and the Variable selection window is the place for
+  anything y-informed.
+- **Outliers**: atypical spectra are ranked by a cheap, transparent score
+  (distance from the median spectrum and PCA Q / T² on the current view, via
+  the public API), highlighted, and can be selected by click, brush or "top
+  k". Soft exclusion flags rows (`SpectralData` keeps them, marked excluded
+  with a reason); later windows and the generated code skip them by
+  `SampleID`, so the decision is visible and reversible.
+
+### Variable selection details
+
+- Selectors from `patworks.featureSelection` (iPLS, VIP, CARS, MC-UVE, SPA,
+  CovSel, …) with their main settings; several can run side by side.
+- Selection runs **inside training splits** (`selectionStability`, nested
+  CV); the window shows selection frequency per variable over the mean
+  spectrum, the stable regions, and the CV error with and without the
+  selection. It proposes excluded regions; the user accepts them into the
+  recipe as a selector step (refitted per fold) or as fixed ranges (marked in
+  the code as chosen from a selection run, with the leakage caveat).
 
 Monitoring, DoE and multiway windows are out of scope until the above ship.
 Existing classic-figure inspectors stay as they are and keep working; Phase 3
@@ -127,14 +164,23 @@ title change 108 ms). Targets:
 | Edit a setting (compute + draw) | ≤ 150 ms median, ≤ 300 ms worst |
 | Selection, hover, list navigation | ≤ 50 ms |
 
-Means:
+Means — speed may never hide a spectrum *(owner)*: every spectrum stays
+visible, so outliers and odd shapes show up.
 
-- **Level-of-detail spectra view** (`+app/+internal/SpectraView`): while
-  editing, draw a deterministic representative subset (≤ 100 spectra spread
-  over the data, all cohorts represented) plus the median and 5–95 % band of
-  all spectra; draw the full set on request ("All spectra" toggle) or after
-  400 ms idle. Vertex budget ≤ 2e5 while editing. Lines updated in place.
-- **Staged start-up**: controls and summary view first; secondary panels after
+- **Full line drawing** whenever the stack is within the vertex budget
+  (spectra × points ≤ 2e5; e.g. beer, 60 × 576, is always drawn in full).
+- **Above the budget, while editing**: a density image of *all* spectra
+  (intensity vs. axis, log count, one `image` object, every spectrum
+  contributes and an isolated spectrum stays visible as a faint track),
+  overlaid with full lines for the most atypical spectra (top 20 by distance
+  from the median, recomputed per stage), the selected and the excluded
+  spectra. After 300 ms idle the full line stack replaces the image; an
+  "All lines" toggle keeps lines always on.
+- Lines updated in place; per-spectrum data tips in line mode.
+- Whether the density view is fast and faithful enough is measured, not
+  assumed: the benchmark gains a scenario, and the owner judges a gallery
+  comparison of lines vs density on the benchmark data.
+- **Staged start-up**: controls and the spectra first; secondary panels after
   `drawnow limitrate`.
 - **Stage cache** for recipes (edit step K refits K..end), from the spike.
 - If these miss the budget on the owner's machine, the fallback is a
@@ -160,12 +206,12 @@ Means:
 - 0c *Shared base*: `AppWindow`, `AppTheme`, `SpectraView`, undo stack, status
   bar, help popover, with tests.
 
-**Phase 1** — `patworks.app.Preprocessing` on the shared base: level-of-detail
-view, test/validation cohorts shown transformed with the calibration-fitted
+**Phase 1** — `patworks.app.Data` (§2) and `patworks.app.Preprocessing` on
+the shared base (parallel builders). Preprocessing: the spectra view above, test/validation cohorts shown transformed with the calibration-fitted
 recipe, undo, save/load recipe (`.mat` of the `Pipeline`), start from an
 existing `Pipeline`, per-spectrum data tips in full view.
 
-**Phase 2** — `Data` and `Model` windows (parallel builders).
+**Phase 2** — `CVScheme`, `VariableSelection` and `Model` windows (parallel builders).
 
 **Phase 3** — `Diagnostics`, `Validation`, `Workbench`; decision on the
 classic inspectors; `.mltbx` packaging check; benchmark on the owner's machine.
