@@ -3,7 +3,7 @@ function cohort=latentPathCohort(X,geometry)
     %   C = latentPathCohort(X,G) returns all configured cumulative paths.
     %   Unidentified paths and unrepresentable row values remain NaN.
     %
-    %   See also latentPathGeometry, patworks.inspector.latentDiagnostics
+    %   See also latentPathGeometry, patworks.diagnostics.latentDiagnostics
     if size(X,2)~=geometry.NumFeaturesIn
         error('patworks:estimator:FeatureMismatch','The fitted latent model needs its calibrated feature width.');
     end

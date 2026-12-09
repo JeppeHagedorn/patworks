@@ -32,7 +32,7 @@ classdef RegressionInfluencePlot < patworks.plotting.internal.LinkedDiagnosticsV
     %       v.show(Visible="off");
     %       v.closeFigures();
     %
-    %   See also patworks.plot.distances, patworks.inspector.regressionInfluence, LatentDiagnosticsPlot
+    %   See also patworks.plot.distances, patworks.diagnostics.regressionInfluence, LatentDiagnosticsPlot
     properties (SetAccess=private)
         Response=1 % Observed response column currently displayed
         NumResponses=0 % Number of observed response columns
@@ -57,7 +57,7 @@ classdef RegressionInfluencePlot < patworks.plotting.internal.LinkedDiagnosticsV
                 options.OriginalRows=[]
                 options.Colors=[]
             end
-            obj.Diagnostics=patworks.inspector.regressionInfluence(model,Xcal,Ycal, ...
+            obj.Diagnostics=patworks.diagnostics.regressionInfluence(model,Xcal,Ycal, ...
                 Components=options.Components,Metadata=options.Metadata,Method=options.Method, ...
                 NJobs=options.NJobs,SampleMetadata=options.SampleMetadata);
             data=obj.Diagnostics;

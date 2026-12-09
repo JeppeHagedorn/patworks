@@ -10,7 +10,7 @@ function geometry=latentPathGeometry(model)
     %   after a retained PCA prefix. NIST/SEMATECH, sections 6.3.4.1 and
     %   6.5.4.3, distinguishes covariance metrics from control-limit laws.
     %
-    %   See also patworks.inspector.latentDiagnostics
+    %   See also patworks.diagnostics.latentDiagnostics
     n=size(model.XScores,1);loadings=double(model.XLoadings);fitted=size(loadings,2);
     center=zeros(1,fitted);scale=ones(1,model.NumFeaturesIn);dtype="double";
     if isa(model,'patworks.decomposition.PCA')

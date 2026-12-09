@@ -35,7 +35,7 @@ classdef LatentDiagnosticsPlot < patworks.plotting.internal.LinkedDiagnosticsVie
     %       v.show(Visible="off");
     %       v.closeFigures();
     %
-    %   See also patworks.plot.outlierMap, patworks.inspector.latentDiagnostics, RegressionInfluencePlot
+    %   See also patworks.plot.outlierMap, patworks.diagnostics.latentDiagnostics, RegressionInfluencePlot
     methods
         function obj=LatentDiagnosticsPlot(model,Xcal,options)
             arguments
@@ -59,7 +59,7 @@ classdef LatentDiagnosticsPlot < patworks.plotting.internal.LinkedDiagnosticsVie
                 options.ValidationOriginalRows=[]
                 options.Colors=[]
             end
-            obj.Diagnostics=patworks.inspector.latentDiagnostics(model,Xcal, ...
+            obj.Diagnostics=patworks.diagnostics.latentDiagnostics(model,Xcal, ...
                 XTest=options.XTest,XValidation=options.XValidation, ...
                 Components=options.Components,Metadata=options.Metadata, ...
                 TestMetadata=options.TestMetadata,ValidationMetadata=options.ValidationMetadata, ...

@@ -19,6 +19,7 @@
     {"namespace": "featureSelection", "percent": 88},
     {"namespace": "(top-level)", "percent": 89},
     {"namespace": "augmentation", "percent": 89},
+    {"namespace": "diagnostics", "percent": 89},
     {"namespace": "plot", "percent": 89},
     {"namespace": "inspector", "percent": 90},
     {"namespace": "validation", "percent": 90},

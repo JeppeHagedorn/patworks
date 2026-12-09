@@ -15,7 +15,7 @@ function h = contributions(model, data, sample, options)
     %   (e.g. IDs 2, 4, 6 after d.role) errors with
     %   patworks:plot:AmbiguousSample: pass Row= or the ID as text.
     %
-    %   Contributions come from patworks.inspector.modelContributions: Q
+    %   Contributions come from patworks.diagnostics.modelContributions: Q
     %   contributions sum over the variables to the sample's Q residual, T²
     %   contributions to its Hotelling T². They are in the units of the
     %   model input (after preprocessing), on the axis the preprocessing
@@ -46,7 +46,7 @@ function h = contributions(model, data, sample, options)
     %           Calibration=d.role("calibration"));
     %
     %   See also patworks.plot.outlierMap, patworks.plot.distances,
-    %       patworks.inspector.modelContributions
+    %       patworks.diagnostics.modelContributions
     arguments
         model
         data
@@ -70,8 +70,8 @@ function h = contributions(model, data, sample, options)
             '(or a pipeline ending in one); got %s.'], class(estimator));
     end
     one = d.rows(row);
-    own = patworks.inspector.modelContributions(model, one.X, Metadata=one.metadata());
-    calibration = patworks.inspector.modelContributions(model, reference.X, ...
+    own = patworks.diagnostics.modelContributions(model, one.X, Metadata=one.metadata());
+    calibration = patworks.diagnostics.modelContributions(model, reference.X, ...
         Metadata=reference.metadata());
     if options.Statistic == "q"
         amplitude = own.QAmplitude;

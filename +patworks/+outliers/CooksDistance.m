@@ -31,7 +31,7 @@ classdef CooksDistance
     %
     %   Properties (after fit):
     %       CriticalValue   - the line used by predict (4/N or Threshold)
-    %       Statistics      - struct from patworks.inspector.regressionInfluence:
+    %       Statistics      - struct from patworks.diagnostics.regressionInfluence:
     %                         CooksDistance (N-by-responses[-by-counts]),
     %                         Leverage, Residuals, Predictions, Defined, ...
     %       ComponentCounts, Definition, NumSamples, NumFeaturesIn, IsFitted
@@ -54,7 +54,7 @@ classdef CooksDistance
     %       flags = predict(detector, cal);
     %       fprintf("%d of %d calibration samples above 4/N\n", sum(flags == -1), numel(flags));
     %
-    %   See also patworks.inspector.regressionInfluence, patworks.plot.distances,
+    %   See also patworks.diagnostics.regressionInfluence, patworks.plot.distances,
     %   patworks.outliers.StudentizedResiduals, patworks.outliers.Leverage
 
     properties (SetAccess = private)
@@ -110,7 +110,7 @@ classdef CooksDistance
             end
             [X, Y, options.Metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
             X = patworks.internal.matrix(X);
-            data = patworks.inspector.regressionInfluence( ...
+            data = patworks.diagnostics.regressionInfluence( ...
                 obj.Model, X, Y, Components=obj.Components, ...
                 Metadata=options.Metadata, SampleMetadata=options.SampleMetadata, ...
                 Method=obj.Method, NJobs=obj.NJobs);

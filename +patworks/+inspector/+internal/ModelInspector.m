@@ -383,7 +383,7 @@ classdef ModelInspector < handle
             %   Components selects component counts in requested order.
             %
             %   See also createLatentDiagnosticsPlot,
-            %       patworks.inspector.latentDiagnostics
+            %       patworks.diagnostics.latentDiagnostics
             arguments
                 obj
                 options.Components=[]
@@ -401,7 +401,7 @@ classdef ModelInspector < handle
                 valMetadata=diagnosticCohortMetadata(obj.Metadata, ...
                     obj.Datasets.val.Labels,[],size(Xval,1),"validation");
             end
-            data=patworks.inspector.latentDiagnostics(obj.Model,obj.Datasets.train.X, ...
+            data=patworks.diagnostics.latentDiagnostics(obj.Model,obj.Datasets.train.X, ...
                 XTest=Xtest,XValidation=Xval,Components=options.Components, ...
                 Metadata=obj.Metadata,TestMetadata=testMetadata,ValidationMetadata=valMetadata, ...
                 Confidence=obj.Confidence);

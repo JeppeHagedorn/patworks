@@ -3,7 +3,7 @@ function data=influenceRefit(data,context,nJobs)
     %   D = influenceRefit(D,C,J) refits fixed-setting native regression
     %   definitions independently after deleting each calibration row.
     %
-    %   See also patworks.inspector.regressionInfluence
+    %   See also patworks.diagnostics.regressionInfluence
     n=size(context.RawX,1);paths=numel(context.Counts);q=size(context.Y,2);
     names=fieldnames(context.Metadata);
     featureFields=["XAxis","XAxisUnits","FeatureNames","FeatureUnits"];

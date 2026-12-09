@@ -24,8 +24,8 @@ lv4Plot = patworks.plot.innerRelation(model, cal, Component=numLVs);
 %%
 %[text] ## 4. Do new beers follow the same relations?
 %[text] The same scores can be computed for the test beers, using the model fitted on the calibration set and their *measured* extract (an inner relation needs the reference value; for unknown samples only $t$ exists). Calibration correlations are optimistic because the LVs were built to maximise them; a test correlation that drops sharply for a component means that component does not generalise.
-innerCalibration = patworks.inspector.plsInnerRelations(model, cal.X, cal.Y);
-innerTest = patworks.inspector.plsInnerRelations(model, test.X, test.Y);
+innerCalibration = patworks.diagnostics.plsInnerRelations(model, cal.X, cal.Y);
+innerTest = patworks.diagnostics.plsInnerRelations(model, test.X, test.Y);
 pearson = @(t, u) sum(normalize(t) .* normalize(u), 1) / (size(t, 1) - 1);
 table((1:numLVs).', pearson(innerCalibration.XScores, innerCalibration.YScores).', ...
     pearson(innerTest.XScores, innerTest.YScores).', ...
@@ -35,7 +35,7 @@ testPlot = patworks.plot.innerRelation(model, test, Component=1, Title="Inner re
 %%
 %[text] ## 5. The slope of 1 is a convention
 %[text] Multiplying $u_a$ by $|q_a|$ (the `"unit-direction"` mode) leaves the picture unchanged except for the vertical scale, and the calibration slope becomes $|q_a|$ instead of 1. Same model, different convention: compare inner-relation slopes only within one convention, and never read them as a measure of predictive accuracy.
-unitCalibration = patworks.inspector.plsInnerRelations(model, cal.X, cal.Y, YScoreMode="unit-direction");
+unitCalibration = patworks.diagnostics.plsInnerRelations(model, cal.X, cal.Y, YScoreMode="unit-direction");
 loadingNorm = vecnorm(innerCalibration.ResponseLoadings, 2, 1);
 fprintf("Largest difference between unit-direction and rescaled deflated scores: %.1e\n", ...
     max(abs(unitCalibration.YScores - innerCalibration.YScores .* loadingNorm), [], 'all'));

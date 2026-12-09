@@ -302,7 +302,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     options.YScoreMode,["deflated","unit-direction","direct-scores","projection"])} = "deflated"
             end
             split = obj.getDataset(dataset);
-            data = patworks.inspector.plsInnerRelations(obj.Model,split.X,split.Y, ...
+            data = patworks.diagnostics.plsInnerRelations(obj.Model,split.X,split.Y, ...
                 Components=options.Components,YScoreMode=options.YScoreMode,Metadata=obj.Metadata);
         end
 
@@ -439,14 +439,14 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   same settings, including training-only preprocessing.
             %
             %   See also createCooksDistancePlot,
-            %       patworks.inspector.regressionInfluence
+            %       patworks.diagnostics.regressionInfluence
             arguments
                 obj
                 options.Components=[]
                 options.Method {mustBeTextScalar,mustBeMember(options.Method,["conditional","refit"])}="conditional"
                 options.NJobs {patworks.internal.mustBeParallelJobs}="auto"
             end
-            data=patworks.inspector.regressionInfluence(obj.Model, ...
+            data=patworks.diagnostics.regressionInfluence(obj.Model, ...
                 obj.Datasets.train.X,obj.Datasets.train.Y,Components=options.Components, ...
                 Metadata=obj.Metadata,Method=options.Method,NJobs=options.NJobs);
         end
@@ -885,7 +885,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   calibration row number (as createCooksDistancePlot and
             %   patworks.plot.distances draw it; leverage is already the x
             %   axis of distances_leverage_studentized), with the 4/N
-            %   screening line of patworks.inspector.regressionInfluence.
+            %   screening line of patworks.diagnostics.regressionInfluence.
             %   The figure is left out when that function refuses the model
             %   or the data: a model other than continuous PLS, or data that
             %   are not the model's calibration set.

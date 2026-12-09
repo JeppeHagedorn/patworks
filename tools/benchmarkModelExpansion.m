@@ -32,7 +32,7 @@ function report=benchmarkModelExpansion(options)
         fitted=template.fit(nuisance);
         model=fit(patworks.regression.PLS( ...
             NumComponents=min([5,n-1,p]),Scale=false),X,y);
-        contribution=patworks.inspector.modelContributions(model,X);
+        contribution=patworks.diagnostics.modelContributions(model,X);
         expectedQ=sum((X-model.inverseTransform(model.transform(X))).^2,2);
         qError=max(abs(contribution.QResiduals-expectedQ));
         assert(qError<1e-7,'patworks:benchmark:NumericalMismatch', ...
@@ -46,7 +46,7 @@ function report=benchmarkModelExpansion(options)
         row.DenseMatrixBytesForComparison=8*p*p;
         row.NativeFitSeconds=timeit(@() template.fit(nuisance),1);
         row.NativeTransformSeconds=timeit(@() fitted.transform(X),1);
-        row.NativeContributionsSeconds=timeit(@() patworks.inspector.modelContributions(model,X),1);
+        row.NativeContributionsSeconds=timeit(@() patworks.diagnostics.modelContributions(model,X),1);
         row.ContributionQMaxAbsError=qError;
         results(index)=row;
     end

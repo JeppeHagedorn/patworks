@@ -10,7 +10,7 @@ function result=demoModelExpansion(options)
     %
     %   Demos pause between steps interactively and narrate in batch.
     %   Set PauseBetweenSteps=false to skip narration and pauses.
-    %   See also demoInnerRelations, patworks.inspector.modelContributions
+    %   See also demoInnerRelations, patworks.diagnostics.modelContributions
     arguments
         options.Visible {mustBeTextScalar,mustBeMember(options.Visible,["on","off"])}=demoSupport.defaultVisibility()
         options.PauseBetweenSteps = demoSupport.defaultStepMode()

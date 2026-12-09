@@ -3,7 +3,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
     %   Lower-level interactive view used by the inspectors; for a standard
     %   figure use patworks.plot.innerRelation. OBJ = patworks.plotting.
     %   InnerRelationsPlot(T, U) holds X scores T and response scores U
-    %   (samples by components, e.g. from patworks.inspector.
+    %   (samples by components, e.g. from patworks.diagnostics.
     %   plsInnerRelations) and OBJ.show() draws one panel per component with
     %   the calibration regression line. Click selects a sample in every
     %   panel; Shift-click toggles.
@@ -34,12 +34,12 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
     %       model = fit(patworks.regression.PLS(NumComponents=3), cal.X, cal.Y);
-    %       r = patworks.inspector.plsInnerRelations(model, cal.X, cal.Y);
+    %       r = patworks.diagnostics.plsInnerRelations(model, cal.X, cal.Y);
     %       v = patworks.plotting.InnerRelationsPlot(r.XScores, r.YScores);
     %       v.show(Visible="off", ShareYLim=true);
     %       v.closeFigures();
     %
-    %   See also patworks.plot.innerRelation, patworks.inspector.plsInnerRelations, patworks.inspector.PLSInspector
+    %   See also patworks.plot.innerRelation, patworks.diagnostics.plsInnerRelations, patworks.inspector.PLSInspector
     properties (SetAccess=private)
         Components
         ComponentNumbers

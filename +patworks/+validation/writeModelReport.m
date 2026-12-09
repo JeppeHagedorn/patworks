@@ -49,7 +49,8 @@ function result=writeModelReport(model,X,Y,options)
     %       disp(report.HTMLFile)
     %
     %   See also writeValidationReport, writePairedModelReport,
-    %       patworks.inspector.PLSInspector, patworks.io.FeatureSchema
+    %       patworks.plot.predicted, patworks.diagnostics.plsInnerRelations,
+    %       patworks.io.FeatureSchema
     arguments
         model
         X {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
@@ -86,10 +87,7 @@ function result=exportModel(model,X,Y,options,output,published)
     stream=RandStream.getGlobalStream(); state=stream.State;
     folder=pwd;
     restore=onCleanup(@()restoreCaller(stream,state,folder)); %#ok<NASGU>
-    inspector=patworks.inspector.PLSInspector(model,X,Y, ...
-        XTest=options.XTest,YTest=options.YTest,Metadata=options.Metadata);
-    closeInspector=onCleanup(@()inspector.closeFigures()); %#ok<NASGU>
-    estimator=inspector.Estimator;
+    [estimator,prefix,splits]=reportSplits(model,X,Y,options);
     schema=[];
     if ~isempty(options.FeatureSchema)
         if ~isa(options.FeatureSchema,'patworks.io.FeatureSchema') || ...
@@ -98,8 +96,8 @@ function result=exportModel(model,X,Y,options,output,published)
         end
         schema=options.FeatureSchema.Schema;
     else
-        for index=1:numel(inspector.Preprocessing)
-            step=inspector.Preprocessing{index};
+        for index=1:numel(prefix)
+            step=prefix{index};
             if isa(step,'patworks.io.FeatureSchema')
                 schema=step.Schema;
                 break
@@ -108,11 +106,11 @@ function result=exportModel(model,X,Y,options,output,published)
     end
     description=struct('ModelClass',string(class(model)), ...
         'EstimatorClass',string(class(estimator)), ...
-        'NumComponents',estimator.NumComponents,'NumFeatures',inspector.NumFeatures, ...
+        'NumComponents',estimator.NumComponents,'NumFeatures',size(splits(1).X,2), ...
         'NumTargets',estimator.NumResponses,'NumResponses',estimator.NumResponses,'XMean',estimator.XMean, ...
         'YMean',estimator.YMean,'Coef',estimator.Coef, ...
         'XRotations',estimator.XRotations,'YLoadings',estimator.YLoadings, ...
-        'PreprocessingTypes',string(cellfun(@class,inspector.Preprocessing,'UniformOutput',false)), ...
+        'PreprocessingTypes',string(cellfun(@class,prefix,'UniformOutput',false)), ...
         'Scope',"Public fitted factors and preprocessing types; not full model serialization");
     description.XScale=estimator.XStd;description.YScale=estimator.YStd;
     summary=struct('Title',string(options.Title), ...
@@ -120,12 +118,10 @@ function result=exportModel(model,X,Y,options,output,published)
         'MATLABVersion',string(version),'ModelRefitted',false, ...
         'Provenance',options.Provenance,'FeatureSchema',schema,'Splits',struct(), ...
         'MetricsNote',"Descriptive calibration and supplied held-out errors; no automatic cross-validation");
-    names=fieldnames(inspector.Datasets);
-    for index=1:numel(names)
-        name=names{index}; data=inspector.getDataset(name);
-        prediction=inspector.getPredictions(name);
-        pm=patworks.regression.internal.predictionMetrics(double(data.Y),prediction);
-        summary.Splits.(name)=struct('Samples',size(data.X,1), ...
+    for index=1:numel(splits)
+        data=splits(index);
+        pm=patworks.regression.internal.predictionMetrics(double(data.Y),data.Prediction);
+        summary.Splits.(data.Name)=struct('Samples',size(data.X,1), ...
             'RMSE',pm.RMSE,'MAE',pm.MAE,'Bias',pm.Bias, ...
             'SEP',pm.SEP,'Syx',pm.Syx,'R2',pm.R2, ...
             'Slope',pm.Slope,'Intercept',pm.Intercept);
@@ -144,28 +140,29 @@ function result=exportModel(model,X,Y,options,output,published)
     writelines(string(jsonencode(description,PrettyPrint=true)),descriptionFile,Encoding='UTF-8');
     summary.ModelDescriptionSHA256=patworks.internal.handoffFileHash(descriptionFile);
     images=strings(0,1); imageCaptions=strings(0,1);
-    datasets=string(names).';
+    % The figures come from the public plot API with the predictions above,
+    % so nothing is predicted twice and no inspector window is needed.
+    sets=cell(1,numel(splits)); predictions=cell(1,numel(splits));
+    for index=1:numel(splits)
+        sets{index}=patworks.SpectralData(splits(index).X,Y=double(splits(index).Y));
+        predictions{index}=double(splits(index).Prediction);
+    end
+    more=[];
+    if numel(sets)>1, more=sets{2}; end
     for target=1:estimator.NumResponses
-        fig=inspector.createPredictedVsActualPlot(datasets, ...
-            Response=target,Visible='off',ColorBy=[]);
-        palette=patworks.plotting.internal.colorMap('tab10');
-        for splitIndex=1:numel(datasets)
-            points=findobj(fig,'Type','scatter','DisplayName',datasets(splitIndex));
-            for pointIndex=1:numel(points)
-                points(pointIndex).CData=palette(mod(splitIndex-1,size(palette,1))+1,:);
-            end
-        end
+        plotted=patworks.plot.predicted(model,sets{1},more,Predictions=predictions, ...
+            Names=[splits.Label],Response=target,Visible="off");
         name="predicted-target-"+string(target)+".png";
-        exportFigure(fig,fullfile(output,name));
+        exportFigure(plotted.Figure,fullfile(output,name));
         images(end+1,1)=name; %#ok<AGROW>
         imageCaptions(end+1,1)="Observed and predicted response "+string(target); %#ok<AGROW>
     end
     components=1:min(estimator.NumComponents,options.MaxPlotComponents);
-    cal=patworks.inspector.plsInnerRelations(model,X,Y, ...
+    cal=patworks.diagnostics.plsInnerRelations(model,X,Y, ...
         Components=components,Metadata=options.Metadata);
     testX=[]; testY=[];
     if ~isempty(options.XTest)
-        test=patworks.inspector.plsInnerRelations(model,options.XTest,options.YTest, ...
+        test=patworks.diagnostics.plsInnerRelations(model,options.XTest,options.YTest, ...
             Components=components,Metadata=options.Metadata);
         testX=test.XScores; testY=test.YScores;
     end
@@ -190,6 +187,49 @@ function result=exportModel(model,X,Y,options,output,published)
     if isfield(summary,'ValidationReport')
         result.ValidationReportFile=fullfile(published,'validation','validation.html');
     end
+end
+function [estimator,prefix,splits]=reportSplits(model,X,Y,options)
+    % The fitted PLS, its fitted preprocessing prefix, and the calibration
+    % ("train") and optional test split with their predictions. Predictions
+    % apply the fitted prefix with options.Metadata and then the final
+    % estimator, exactly as PLSInspector.getPredictions did before this
+    % report stopped building an inspector, so the reported numbers are
+    % unchanged. Nothing is refitted.
+    [estimator,prefix]=patworks.outliers.internal.extractModel(model);
+    if patworks.outliers.internal.modelKind(estimator)~="pls" || ...
+            isa(estimator,'patworks.classification.PLSDA') || ...
+            isa(estimator,'patworks.decomposition.RotatedPredictor') && estimator.BaseKind=="plsda"
+        error('patworks:validation:InvalidModel', ...
+            'writeModelReport needs a fitted continuous PLS model or a Pipeline ending in one.');
+    end
+    X=patworks.internal.matrix(X);
+    splits=reportSplit("train","calibration",X,Y,size(X,2));
+    if ~isempty(options.XTest)
+        splits(2)=reportSplit("test","test",options.XTest,options.YTest,size(X,2));
+    end
+    for index=1:numel(splits)
+        splits(index).Prediction=estimator.predict(patworks.outliers.internal.applyPrefix( ...
+            splits(index).X,prefix,options.Metadata));
+    end
+end
+function split=reportSplit(name,label,X,Y,width)
+    X=patworks.internal.matrix(X);
+    if size(X,2)~=width
+        error('patworks:validation:FeatureMismatch', ...
+            'XTest must have the same number of variables as X.');
+    end
+    if isempty(Y)
+        error('patworks:validation:MissingResponses', ...
+            'Response values are required for the %s split.',name);
+    elseif ~ismatrix(Y) || size(Y,1)~=size(X,1)
+        error('patworks:validation:SampleMismatch', ...
+            'Response rows must match predictor rows for the %s split.',name);
+    elseif ~isnumeric(Y)
+        error('patworks:validation:InvalidResponses', ...
+            'The report requires numeric continuous responses.');
+    end
+    mustBeReal(Y); mustBeFinite(Y);
+    split=struct('Name',char(name),'Label',string(label),'X',X,'Y',Y,'Prediction',[]);
 end
 function exportFigure(fig,file)
     cleanup=onCleanup(@()delete(fig));

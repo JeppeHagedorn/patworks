@@ -214,7 +214,27 @@
       "dummy": false
     },
     {
+      "name": "patworks.diagnostics.plsInnerRelations",
+      "args": [
+        "ctx.pls",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.inspector.summarizeWorkflow",
+      "args": [
+        "ctx.pls",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.diagnostics.summarizeWorkflow",
       "args": [
         "ctx.pls",
         "ctx.X",

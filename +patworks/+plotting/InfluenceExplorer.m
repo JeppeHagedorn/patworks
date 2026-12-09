@@ -50,7 +50,7 @@ classdef InfluenceExplorer < handle
     %       v.selectSamples("test", 2);
     %       v.closeFigures();
     %
-    %   See also patworks.plot.outlierMap, patworks.plot.contributions, patworks.inspector.modelContributions
+    %   See also patworks.plot.outlierMap, patworks.plot.contributions, patworks.diagnostics.modelContributions
     properties (SetAccess=private)
         Convention="native" % Explicit diagnostic convention
         ContributionMode="squared" % Signed amplitudes or their squares
@@ -620,7 +620,7 @@ function cohort=makeCohort(estimator,prefix,X,name,metadata,axis,ids,originals,i
             error('patworks:plotting:InfluenceRows','Preprocessing must preserve sample rows.');
         end
     end
-    contributions=patworks.inspector.modelContributions( ...
+    contributions=patworks.diagnostics.modelContributions( ...
         estimator,processed,Metadata=metadata,Convention=convention);
     kept=(1:numel(selected)).';
     contributionLabel="Model-input component / feature index";

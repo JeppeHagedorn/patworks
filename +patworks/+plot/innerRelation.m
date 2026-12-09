@@ -6,7 +6,7 @@ function h = innerRelation(model, data, options)
     %   score u of every sample of D for one component of a fitted PLS (or
     %   pipeline ending in one), with the inner regression line fitted to
     %   the drawn scores (least squares with intercept). Scores come from
-    %   patworks.inspector.plsInnerRelations (deflated response scores).
+    %   patworks.diagnostics.plsInnerRelations (deflated response scores).
     %   Samples without a reference value (NaN) for the modelled response(s)
     %   are left out; missing values of other responses do not matter.
     %
@@ -30,7 +30,7 @@ function h = innerRelation(model, data, options)
     %       model = fit(patworks.regression.PLS(NumComponents=5), cal);
     %       patworks.plot.innerRelation(model, cal, Component=2);
     %
-    %   See also patworks.inspector.plsInnerRelations, patworks.plot.scores
+    %   See also patworks.diagnostics.plsInnerRelations, patworks.plot.scores
     arguments
         model
         data
@@ -76,7 +76,7 @@ function h = innerRelation(model, data, options)
         spec = patworks.plot.internal.subsetSpec(spec, keep);
     end
     c = options.Component;
-    relation = patworks.inspector.plsInnerRelations(model, d.X, Y, Components=c, ...
+    relation = patworks.diagnostics.plsInnerRelations(model, d.X, Y, Components=c, ...
         Metadata=d.metadata());
     t = double(relation.XScores(:, 1));
     u = double(relation.YScores(:, 1));
