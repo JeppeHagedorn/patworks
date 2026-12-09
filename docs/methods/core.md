@@ -14,6 +14,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`setup`](../../+patworks/setup.m) | function | Add PATworks to the MATLAB path for this session |  |
 | [`SpectralData`](../../+patworks/SpectralData.m) | class | Spectra with their axis, responses and sample metadata | `Axis`, `AxisName`, `AxisUnits`, `Y`, `ResponseNames`, `ResponseUnits`, `Samples`, `SampleIDs`, and 4 more |
 | [`Transformer`](../../+patworks/Transformer.m) | class | Base class for preprocessing steps: fit once, then transform |  |
+| [`version`](../../+patworks/version.m) | function | PATworks version as text, for example "0.20.0" |  |
 
 ---
 

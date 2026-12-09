@@ -42,7 +42,8 @@ if ~isfolder(settings.OutputFolder), mkdir(settings.OutputFolder); end
 stream = RandStream("twister", Seed=settings.Seed);
 noise  = 0.01 * randn(stream, 5, 3);               % same numbers on every run
 
-provenance = struct("Created", string(datetime("now")), "MATLAB", string(version));
+provenance = struct("Created", string(datetime("now")), "MATLAB", string(version), ...
+    "PATworks", patworks.version);
 save(fullfile(settings.OutputFolder, "results.mat"), "settings", "provenance", "noise");
 ```
 

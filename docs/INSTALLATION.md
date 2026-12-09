@@ -187,6 +187,16 @@ Not affected:
 - Error identifiers: see [`design/ERROR_IDS.md`](design/ERROR_IDS.md) for
   the 0.18 → 0.19 table.
 
+## Which version is running?
+
+```matlab
+patworks.version                          % for example "0.20.0"
+which('patworks.Pipeline', '-all')        % the copy MATLAB runs
+```
+
+Record `patworks.version` next to `version` (MATLAB) in saved results, so a
+number can be traced to the toolbox that produced it.
+
 ## Earlier versions
 
 The sealed 0.11.0 and earlier installers retain their original code and

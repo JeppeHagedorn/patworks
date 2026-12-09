@@ -6,6 +6,7 @@
 %
 % Core Workflow & Composition
 %   patworks.setup                  - Add PATworks to the MATLAB path for this session
+%   patworks.version                - PATworks version as text, for example "0.20.0"
 %   patworks.GettingStarted         - Run the introductory preprocessing and PLS selection walkthrough
 %   patworks.Transformer            - Base class for preprocessing steps: fit once, then transform
 %   patworks.Pipeline               - Chain preprocessing steps and an optional final model

@@ -43,6 +43,8 @@ classdef TransferOrthogonalProjection < patworks.Transformer
     %       few standards it can also remove analyte signal.
     %       Without Metadata.XSource, fit warns (patworks:adaptation:MissingSource)
     %       and the step returns spectra unchanged.
+    %       Paired standards passed as the third input instead of Metadata.XSource
+    %       are an error (patworks:adaptation:SourceAsResponse), not an identity.
     %       Andrew and Fearn (2004), Chemom. Intell. Lab. Syst. 72, 51-56.
     %       Guide: docs/CALIBRATION_TRANSFER.md.
     %
@@ -84,8 +86,8 @@ classdef TransferOrthogonalProjection < patworks.Transformer
     end
 
     methods (Access = protected)
-        function obj = fitWithContextCore(obj, X, ~, metadata)
-            source = patworks.adaptation.internal.pairedSource(X, metadata);
+        function obj = fitWithContextCore(obj, X, y, metadata)
+            source = patworks.adaptation.internal.pairedSource(X, metadata, y);
             obj.SourceProvided = ~isempty(source);
             obj.XLoadings = zeros(size(X, 2), 0);
             obj.SingularValues = zeros(0, 1);

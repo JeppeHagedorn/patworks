@@ -33,6 +33,8 @@ classdef SpectralSpaceTransform < patworks.Transformer
     %       secondary (the fitted X).
     %       Without Metadata.XSource, fit warns (patworks:adaptation:MissingSource)
     %       and the step returns spectra unchanged; XSource must have the size of X.
+    %       Paired standards passed as the third input instead of Metadata.XSource
+    %       are an error (patworks:adaptation:SourceAsResponse), not an identity.
     %       Guide: docs/CALIBRATION_TRANSFER.md.
     %
     %   Example:
@@ -95,8 +97,8 @@ classdef SpectralSpaceTransform < patworks.Transformer
     end
 
     methods (Access = protected)
-        function obj = fitWithContextCore(obj, X, ~, metadata)
-            source = patworks.adaptation.internal.pairedSource(X, metadata);
+        function obj = fitWithContextCore(obj, X, y, metadata)
+            source = patworks.adaptation.internal.pairedSource(X, metadata, y);
             obj.SourceProvided = ~isempty(source);
             count = size(X, 2);
             obj.TargetMean = zeros(1, count);

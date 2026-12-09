@@ -166,6 +166,11 @@ work and warn <code>patworks:deprecated:&lt;Old&gt;</code> once per session.</li
 <li>Error identifiers: see <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md"><code>design/ERROR_IDS.md</code></a> for
 the 0.18 → 0.19 table.</li>
 </ul>
+<h2 id="which-version-is-running">Which version is running?</h2>
+<pre><code class="language-matlab">patworks.version                          % for example &quot;0.20.0&quot;
+which(&#x27;patworks.Pipeline&#x27;, &#x27;-all&#x27;)        % the copy MATLAB runs</code></pre>
+<p>Record <code>patworks.version</code> next to <code>version</code> (MATLAB) in saved results, so a
+number can be traced to the toolbox that produced it.</p>
 <h2 id="earlier-versions">Earlier versions</h2>
 <p>The sealed 0.11.0 and earlier installers retain their original code and
 scope. The 0.7.0 installer uses <code>chemotools.*</code>; the PATworks namespace began
