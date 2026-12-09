@@ -1,0 +1,191 @@
+# PATworks GUI specification
+
+Status: **draft for owner approval** (2026-12-09). Scope: the interactive
+layer of PATworks up to v1.0. Owner decisions are marked *(owner)*; everything
+else is the coordinator's proposal and can be overruled.
+
+## 1. Product shape
+
+- **Small, single-purpose windows** *(owner)*. Each opens from the command
+  line on plain inputs, does one job visually (drill into preprocessing, pick
+  components, triage outliers, …) and hands back ordinary PATworks objects, so
+  the user returns to scripting with a result rather than a session.
+- **One optional wrapper, the Workbench** *(owner)*. It holds the shared
+  workflow state (data and cohorts, recipe, model, validation settings),
+  launches the single-purpose windows in workflow order and receives what they
+  commit. It adds no numerics of its own and has no capability the windows
+  lack.
+- **Audience** *(owner)*: chemometricians, from code-first to code-light.
+  Dense, fast, keyboard-friendly, honest numbers; no wizards or hand-holding.
+  Teaching value comes from strong visuals and from "Copy as code".
+- **GUIs are optional** *(owner)*. Every toolbox function runs without them and
+  gives the same result (§4).
+
+## 2. Window catalogue
+
+| Window | Job | Takes | Returns | Phase |
+| --- | --- | --- | --- | --- |
+| `patworks.app.Preprocessing` | Build and inspect a preprocessing recipe | `SpectralData` or `X` (+`y`, `Axis`), optional starting `Pipeline` | unfitted `Pipeline` recipe, fitted pipeline, processed data | 1 (from `PreprocessingApp`) |
+| `patworks.app.Data` | Browse spectra, assign cohorts, exclude samples and bands | `SpectralData` or `X` | `SpectralData` (rows, roles, axis window) | 2 |
+| `patworks.app.Model` | Choose model type and components with cross-validation; predicted vs actual | data + recipe | unfitted and fitted `Pipeline` with estimator, CV result | 2 |
+| `patworks.app.Diagnostics` | Scores, loadings, T²/Q, influence; select and flag samples | fitted model + data | selection (table of rows and reasons) | 3 (successor of PCA/PLS inspectors' window set) |
+| `patworks.app.Validation` | Test-set and method-performance figures | fitted model + test data | statistics table, report file | 3 |
+| `patworks.app.Workbench` | Wrapper: state, workflow navigation, launch windows, export the whole script | anything above | a `WorkflowState` value and a script | 3 |
+
+Monitoring, DoE and multiway windows are out of scope until the above ship.
+Existing classic-figure inspectors stay as they are and keep working; Phase 3
+decides whether each is restyled or superseded (deprecated, never silently
+removed).
+
+Namespace: new windows live in `+patworks/+app` (shared code in
+`+app/+internal`). `patworks.inspector.PreprocessingApp` is experimental and
+unreleased, so it moves to `patworks.app.Preprocessing` with no alias.
+
+## 3. Window contract (every window)
+
+Behaviour, enforced by a shared base `patworks.app.internal.AppWindow`
+(handle class) so that windows do not reimplement it:
+
+1. **Constructor**: `w = patworks.app.X(inputs..., Name=Value)`; returns a
+   handle at once. Common options: `Visible` (default `true`), `Title`.
+   Inputs are validated in `arguments` blocks with the toolbox's error IDs
+   (`patworks:app:<Reason>`).
+2. **Scriptable**: every control calls a public method (as `PreprocessingApp`
+   does today). Tests and users can drive a window without clicking.
+3. **Results**: a `result()` method returns value objects; a `Committed` event
+   fires when the user presses the window's primary action ("Use recipe",
+   "Use model", …) and carries the same objects. Closing never loses work
+   silently: unsaved changes prompt, except with `Visible="off"`.
+4. **Copy as code**: `generateCode()` returns a script using only public API;
+   running it on the same inputs reproduces `result()` exactly (§4). A button
+   copies it to the clipboard.
+5. **No numerics in the window**: fits, transforms, metrics and limits call the
+   public API. A window may cache intermediate results (stage cache) but must
+   call the same functions a script would.
+6. **Transactional edits**: a change is evaluated on a candidate, committed
+   and drawn only if it runs; a rejected change leaves state untouched and is
+   reported in the status bar.
+7. **Undo/redo** (`Ctrl+Z` / `Ctrl+Shift+Z`) over committed state, bounded
+   history (50).
+8. **Status bar** at the bottom: last action, errors, timing of the last
+   update (compute / draw, ms).
+9. **Keyboard**: arrow keys move selection in lists; `Delete` removes;
+   `Ctrl+C` copies code when no text field has focus; `F1` opens the window's
+   guide page. Shortcuts are listed in the help popover.
+10. **Lifecycle**: `close(w)` / `delete(w)`; `isvalid` after close is false.
+11. **Timings**: `w.Timings` table (action, compute ms, draw ms), as in the
+    spike; used by benchmarks and the CI gallery.
+
+## 4. Optional-GUI guarantee
+
+Enforced by tests, not by promise:
+
+- **Dependency test** (`GuiIndependenceTest`): no file outside `+app`,
+  `+inspector` and `+plotting` refers to `patworks.app.`,
+  `patworks.inspector.<Class>` windows, `uifigure`, `uicontrol` or `figure(`.
+  Today non-GUI code depends on numerics that live in `+inspector`
+  (`writeModelReport` builds a `PLSInspector`; `CooksDistance`,
+  `plot.contributions`, `plot.innerRelation` call `inspector.*` functions).
+  Phase 0 moves those numerics out (§6) so the test can pass.
+- **Equivalence tests** for every window: drive it through its methods,
+  `eval(generateCode())` on the same inputs, and compare with `isequal`
+  (fitted objects and outputs). Where a stage cache refits step by step, the
+  result must still be `isequal` to `Pipeline.fit` — if floating-point order
+  differs, the window calls `Pipeline.fit` for the committed result and uses
+  the cache only for the preview.
+- **No state leaks**: windows never touch `groot`, the path or global
+  variables; closing a window leaves no timers or listeners.
+
+## 5. Look, feel and speed
+
+### Visual system
+
+`docs/VISUAL_STYLE.md` and `.claude/rules/plotting.md` apply unchanged (light
+theme, Helvetica, `tab10`, cohort colours and markers, coral limits, a legend
+naming the cohort on every axes). Additions for app chrome, implemented once
+in `+app/+internal/AppTheme`:
+
+- 8 px spacing grid; control row height 24 px; sidebar 320–360 px.
+- Chrome text 12 pt, section headers 12 pt bold, status bar 11 pt grey.
+- One accent colour for primary buttons and selection (`#4E79A7`); errors in
+  coral (`#E15759`); no other chrome colours.
+- Layout: sidebar (inputs and settings) left, plots right, status bar bottom.
+  Plots never shrink below 480×300 px; the window opens at 1280×800, clamped to
+  the screen.
+- Titles, statistics and status live in `uilabel`s outside the axes, so
+  changing them does not redraw the plot.
+
+### Speed budget (owner's machine, Apple GPU, WebGL)
+
+Measured with the spike at 500 × 2000: edit 563 ms median, start-up 4.2 s.
+Drawing cost scales with vertices (1e6 vertices: 447 ms; 2.5e5: 209 ms; even a
+title change 108 ms). Targets:
+
+| Action | Budget |
+| --- | --- |
+| Open window to first interactive frame | ≤ 1.5 s |
+| Edit a setting (compute + draw) | ≤ 150 ms median, ≤ 300 ms worst |
+| Selection, hover, list navigation | ≤ 50 ms |
+
+Means:
+
+- **Level-of-detail spectra view** (`+app/+internal/SpectraView`): while
+  editing, draw a deterministic representative subset (≤ 100 spectra spread
+  over the data, all cohorts represented) plus the median and 5–95 % band of
+  all spectra; draw the full set on request ("All spectra" toggle) or after
+  400 ms idle. Vertex budget ≤ 2e5 while editing. Lines updated in place.
+- **Staged start-up**: controls and summary view first; secondary panels after
+  `drawnow limitrate`.
+- **Stage cache** for recipes (edit step K refits K..end), from the spike.
+- If these miss the budget on the owner's machine, the fallback is a
+  `uihtml`/WebGL plot panel; not before.
+
+## 6. Phases
+
+**Phase 0 — foundations** (some parallel):
+
+- 0a *Decouple numerics*: move `latentDiagnostics`, `modelContributions`,
+  `plsInnerRelations`, `regressionInfluence` and the numeric part of
+  `summarizeWorkflow` to a non-GUI namespace (`patworks.diagnostics`), keep
+  the `inspector.*` names as thin wrappers, rewrite `writeModelReport` without
+  `PLSInspector`, and route `PLSInspector`'s inline RMSE/R²/bias through
+  `patworks.metrics`. Add `GuiIndependenceTest`. Numbers must not change
+  (reference fixtures pin them).
+- 0b *App gallery in CI*: `tools/renderAppGallery.m` opens every window in
+  registered states (`+app/+internal/galleryStates.m`) with `Visible="off"`,
+  saves `exportapp` PNGs (1280×800, and 1024×768 for the small-screen check)
+  plus a timings CSV, and a new `app-gallery` job (Ubuntu, R2026b, every push,
+  parallel to `validate`) uploads them as the `app-gallery` artifact. This is
+  how reviewers see the GUIs without a screen.
+- 0c *Shared base*: `AppWindow`, `AppTheme`, `SpectraView`, undo stack, status
+  bar, help popover, with tests.
+
+**Phase 1** — `patworks.app.Preprocessing` on the shared base: level-of-detail
+view, test/validation cohorts shown transformed with the calibration-fitted
+recipe, undo, save/load recipe (`.mat` of the `Pipeline`), start from an
+existing `Pipeline`, per-spectrum data tips in full view.
+
+**Phase 2** — `Data` and `Model` windows (parallel builders).
+
+**Phase 3** — `Diagnostics`, `Validation`, `Workbench`; decision on the
+classic inspectors; `.mltbx` packaging check; benchmark on the owner's machine.
+
+## 7. Process
+
+Per batch: coordinator writes the brief → builder(s) on `claude/gui-*`
+branches (separate worktrees, disjoint files) → CI green on the branch →
+**UX reviewer** (fresh agent: gallery PNGs, timings, code, this spec) →
+fixes → **approver** (fresh agent: design, simplicity, speed, docs, tests,
+conventions) → coordinator fast-forwards `main` after a green run on the
+merged commit. The owner runs the benchmark and a short hands-on checklist at
+the end of each phase; CI cannot judge feel or real-GPU speed.
+
+Every batch also updates `Contents.m`, `functionSignatures.json`,
+`tests/fixtures/minimal_calls.json`, the guide (`docs/APPS.md`, new), the
+`CHANGELOG.md` and regenerated `doc/html`.
+
+## 8. Open points (coordinator decides unless the owner wants a say)
+
+- Names (`patworks.app.*`, "Workbench").
+- Whether `Diagnostics` replaces or wraps `PCAInspector`/`PLSInspector`.
+- Recipe persistence beyond `.mat` (a readable text format) — not planned.
