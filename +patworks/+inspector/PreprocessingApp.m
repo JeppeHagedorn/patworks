@@ -777,6 +777,13 @@ classdef PreprocessingApp < handle
                 ax.Interactions = [panInteraction('Dimensions', 'x'), zoomInteraction('Dimensions', 'x')];
                 ax.XAxis.LimitsChangedFcn = @(~,~) obj.fitY(index);
             end
+            % One legend entry for the cohort, not one per spectrum: the app
+            % holds calibration spectra, which PATworks legends call Train.
+            ax = obj.Axes(1);
+            set(obj.Lines{1}, 'HandleVisibility', 'off');
+            line(ax, NaN, NaN, 'LineWidth', 1.5, 'DisplayName', 'Train', 'Tag', 'PATworksCohortKey', ...
+                'Color', validatecolor(patworks.plotting.Style.DatasetColors.train));
+            patworks.plotting.internal.updateLegend(ax, 'Location', 'northeast');
         end
 
         function drawStage(obj, index, spectra, axisValues)

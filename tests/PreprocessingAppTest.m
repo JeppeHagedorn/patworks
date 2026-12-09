@@ -33,6 +33,14 @@ classdef PreprocessingAppTest < matlab.unittest.TestCase
             [~, processedAxes] = plotAxes(app);
             testCase.verifyEqual(string(processedAxes.Title.String), "No steps yet: raw spectra");
             testCase.verifyEqual(drawnValues(processedAxes), reshape(X.', 1, []));
+
+            % One legend entry names the cohort (calibration spectra: Train).
+            lgd = findall(app.Figure, 'Type', 'legend');
+            testCase.assertNumElements(lgd, 1);
+            testCase.verifyEqual(string(lgd.String), "Train");
+            key = findall(app.Figure, 'Tag', 'PATworksCohortKey');
+            testCase.assertNumElements(key, 1);
+            testCase.verifyEqual(key.Color(1:3), [78 121 167] / 255, AbsTol=1e-3);
         end
 
         function opensTheBundledSpectraWithoutInputs(testCase)
@@ -377,6 +385,7 @@ classdef PreprocessingAppTest < matlab.unittest.TestCase
             scale = findall(app.Figure, 'Type', 'colorbar');
             testCase.assertNumElements(scale, 1);
             testCase.verifyEqual(string(scale.Label.String), "API");
+            testCase.verifyEqual(string(findall(app.Figure, 'Type', 'legend').String), "Train");
             testCase.verifySubstring(control(app, 'Summary').Text, 'demo');
             testCase.verifySubstring(control(app, 'Summary').Text, '12 spectra');
         end
