@@ -32,9 +32,13 @@ state you handed back (or opened with) clears it. The time is shown in coral
 only when an update took longer than its budget (150 ms for an edit, 50 ms
 for a selection).
 
-The plots follow the window size: stacked plots keep their x axes aligned
-(fixed pixel gutters), share one colour bar when the spectra are coloured by
-a value, and stay readable down to 1024 × 768. The axis labels come from the
+The plots follow the window size: they are the tiles of one MATLAB tiled
+layout, so stacked plots keep their x axes aligned and fill the plot area,
+share one colour bar beside the stack when the spectra are coloured by a
+value, and stay readable down to 1024 × 768. Each plot's title says what it
+shows and the line under it which view is drawn (*40 spectra*, or *Density
+of all 500 spectra · lines: 20 most atypical*). `Position=[left bottom width
+height]` opens the window at that size. The axis labels come from the
 data (a `SpectralData` gives, for example, *Absorbance* and *Wavelength
 (nm)*; an axis in cm⁻¹ runs from high to low), and the legend names each
 cohort with its size, for example *Calibration · 40* (the `Role` of a
@@ -81,7 +85,9 @@ close(app)
 - `undo` and `redo` (Ctrl+Z, Ctrl+Shift+Z) step through the last 50
   changes. Selecting an item is not a change.
 - `app.Timings` has one row per update: `Action` (as the status bar says
-  it, for example `SavGol Window → 17`), `ComputeMs`, `DrawMs`, `TotalMs`.
+  it, for example `SavGol Window → 17`), `ComputeMs`, `DrawMs`, `TotalMs`
+  and `UpdateMs`, the part of `DrawMs` spent updating the graphics objects
+  before `drawnow` renders them (`DrawMs - UpdateMs` is the rendering).
 - `close(app)` or `delete(app)` closes the window. Closing it with its close
   button asks first when changes were not handed back with the primary
   button.
@@ -144,7 +150,7 @@ has at most `LineBudget` values (spectra × points, default 2e5; the beer data,
   window draws every line in every plot at once (`settle(app)` does it
   now).
 
-The header of each plot says which view is shown. Tick **Draw every line
+The line under each plot's title says which view is shown. Tick **Draw every line
 while editing** (`showAllLines(app, true)`; offered only above the budget)
 to keep lines on at all times, or pass a larger `LineBudget`. The vertical
 range follows the visible part of the axis.

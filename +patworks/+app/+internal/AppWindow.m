@@ -40,9 +40,11 @@ classdef (Abstract) AppWindow < handle
     %   back to the committed one clears IsDirty) and describeResult(W, R)
     %   (the status line after a commit).
     %
-    %   A subclass constructor calls buildWindow, fills W.Layout.Sidebar and
-    %   W.Layout.Plots, registers its spectra views with addView, and ends
-    %   with showWindow. Its static pick calls waitForResult on a new window.
+    %   A subclass constructor calls buildWindow, fills W.Layout.Sidebar,
+    %   puts its plots into one tiled chart layout from plotStack(W, N)
+    %   (N stacked tiles whose x axes MATLAB lines up), registers its
+    %   spectra views with addView, and ends with showWindow. Its static
+    %   pick calls waitForResult on a new window.
     %
     %   Methods:
     %       undo(W), redo(W)   - step back or forward through committed states
@@ -55,7 +57,9 @@ classdef (Abstract) AppWindow < handle
     %
     %   Properties:
     %       Figure          - the uifigure
-    %       Timings         - one row per update: Action, ComputeMs, DrawMs, TotalMs
+    %       Timings         - one row per update: Action, ComputeMs, DrawMs,
+    %                         TotalMs and UpdateMs (the part of DrawMs spent
+    %                         in draw, before the drawnow renders it)
     %       StartupSeconds  - call to first drawn window
     %       Status          - text of the status bar
     %       IsDirty         - changes not yet committed (marked with a
@@ -83,7 +87,7 @@ classdef (Abstract) AppWindow < handle
 
     properties (SetAccess = private)
         Figure                               % The window (uifigure)
-        Timings                              % Action, ComputeMs, DrawMs, TotalMs per update
+        Timings                              % Action, ComputeMs, DrawMs, TotalMs, UpdateMs per update
         StartupSeconds (1,1) double = NaN    % Call to first drawn window
         Status (1,1) string = ""             % Text of the status bar
         IsDirty (1,1) logical = false        % Changes since opening or the last commit
@@ -136,9 +140,9 @@ classdef (Abstract) AppWindow < handle
 
     methods
         function obj = AppWindow()
-            obj.Timings = table('Size', [0 4], ...
-                'VariableTypes', ["string", "double", "double", "double"], ...
-                'VariableNames', ["Action", "ComputeMs", "DrawMs", "TotalMs"]);
+            obj.Timings = table('Size', [0 5], ...
+                'VariableTypes', ["string", "double", "double", "double", "double"], ...
+                'VariableNames', ["Action", "ComputeMs", "DrawMs", "TotalMs", "UpdateMs"]);
         end
 
         function delete(obj)
@@ -264,6 +268,18 @@ classdef (Abstract) AppWindow < handle
     end
 
     methods (Static, Hidden)
+        function mustBePosition(value)
+            %mustBePosition - Empty, or [left bottom width height] with a positive size
+            if isempty(value)
+                return
+            end
+            if ~(isnumeric(value) && isreal(value) && isvector(value) && numel(value) == 4 && ...
+                    all(isfinite(value)) && all(value(3:4) > 0))
+                error('patworks:app:Position', ...
+                    'Position must be [left bottom width height] in pixels, with a positive width and height.');
+            end
+        end
+
         function previous = pickHook(hook)
             %pickHook - Function run on a picking window before it waits (tests)
             %   OLD = AppWindow.pickHook(FCN) makes waitForResult call
@@ -282,17 +298,21 @@ classdef (Abstract) AppWindow < handle
         function buildWindow(obj, title, options)
             %buildWindow - Create the hidden figure and the standard layout
             %   buildWindow(W, TITLE, PrimaryText=T, HelpTopic=G,
-            %   IdleDelay=D) creates the window: W.Layout.Sidebar (a
-            %   uigridlayout below the title) and W.Layout.Plots (a
-            %   uigridlayout right of it) are for the subclass to fill. G
-            %   names the guide (docs/G.md); D is IdleDelay. The state the
-            %   window holds now is the committed one (IsDirty false).
+            %   IdleDelay=D, Position=P) creates the window: W.Layout.Sidebar
+            %   (a uigridlayout below the title) and W.Layout.Plots (a
+            %   uigridlayout right of it, see plotStack) are for the
+            %   subclass to fill. G names the guide (docs/G.md); D is
+            %   IdleDelay. P is [left bottom width height] in pixels, used as
+            %   given ([] = AppTheme.WindowSize, centred and shrunk to the
+            %   screen). The state the window holds now is the committed one
+            %   (IsDirty false).
             arguments
                 obj
                 title (1,1) string
                 options.PrimaryText (1,1) string = "Use"
                 options.HelpTopic (1,1) string = "APPS"
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
+                options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
             end
             T = patworks.app.internal.AppTheme;
             obj.PrimaryText = options.PrimaryText;
@@ -300,8 +320,12 @@ classdef (Abstract) AppWindow < handle
             obj.IdleDelay = options.IdleDelay;
             obj.Title = title;
             obj.CommittedState = obj.State;
+            position = reshape(double(options.Position), 1, []);
+            if isempty(position)
+                position = T.windowPosition(T.WindowSize);
+            end
             fig = uifigure('Name', char("PATworks | " + title), 'Visible', 'off', ...
-                'Position', T.windowPosition(T.WindowSize));
+                'Position', position);
             obj.Figure = fig;
             patworks.plotting.internal.lightFigure(fig);
             fig.CloseRequestFcn = @(~, ~) obj.requestClose();
@@ -429,19 +453,39 @@ classdef (Abstract) AppWindow < handle
                 budget (1,1) double = 150
             end
             stopwatch = tic;
+            updated = 0;
             if obj.hasWindow()
                 obj.draw();
                 obj.Chrome.Undo.Enable = matlab.lang.OnOffSwitchState(obj.CanUndo);
                 obj.Chrome.Redo.Enable = matlab.lang.OnOffSwitchState(obj.CanRedo);
+                updated = toc(stopwatch);
                 drawnow;
             end
             drawn = toc(stopwatch);
             total = 1000 * (compute + drawn);
-            obj.Timings(end+1, :) = {action, 1000 * compute, 1000 * drawn, total};
+            obj.Timings(end+1, :) = {action, 1000 * compute, 1000 * drawn, total, 1000 * updated};
             obj.setStatus(action);
             obj.setTiming(sprintf('%.0f ms  (compute %.0f · draw %.0f)', ...
                 total, 1000 * compute, 1000 * drawn), total > budget);
             obj.armIdle();
+        end
+
+        function stack = plotStack(obj, count)
+            %plotStack - One tiled chart layout of COUNT stacked tiles in the plot area
+            %   STACK = plotStack(W, COUNT) fills W.Layout.Plots with a
+            %   tiledlayout(COUNT, 1) (compact spacing and padding). Give it
+            %   to the SpectraView of each tile: MATLAB keeps the inner
+            %   widths of the stacked axes equal at any window size, and a
+            %   colour bar in its east tile spans the stack (ColorScale).
+            arguments
+                obj
+                count (1,1) double {mustBeInteger, mustBePositive}
+            end
+            T = patworks.app.internal.AppTheme;
+            holder = uipanel(obj.Layout.Plots, 'BorderType', 'none', ...
+                'BackgroundColor', T.Background, 'Tag', 'PlotArea');
+            stack = tiledlayout(holder, count, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
+            obj.Layout.Stack = stack;
         end
 
         function addView(obj, view)

@@ -8,7 +8,7 @@ Each name links to its source, whose help text has the full description, the opt
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
-| [`Preprocessing`](../../+patworks/+app/Preprocessing.m) | class | Build a preprocessing recipe interactively on live spectra | `Axis`, `Steps`, `LineBudget`, `IdleDelay`, `VariableName`, `Title`, `Visible` |
+| [`Preprocessing`](../../+patworks/+app/Preprocessing.m) | class | Build a preprocessing recipe interactively on live spectra | `Axis`, `Steps`, `LineBudget`, `IdleDelay`, `VariableName`, `Title`, `Position`, `Visible` |
 
 ---
 

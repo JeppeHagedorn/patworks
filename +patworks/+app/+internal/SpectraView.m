@@ -1,12 +1,13 @@
 classdef SpectraView < handle
     %SpectraView - Spectra panel of a PATworks app: every spectrum shown, fast
-    %   V = patworks.app.internal.SpectraView(PARENT, Name=Value) puts a
-    %   spectra plot into the container PARENT: a header with a title and an
-    %   info label (uilabels, so changing them does not redraw the plot) and
-    %   a plot that follows the size of PARENT with fixed pixel gutters
-    %   (AppTheme.PlotGutters), so the x axes of stacked views line up at
-    %   any window size. setData(V, X, AXIS) shows the spectra in the rows
-    %   of X.
+    %   V = patworks.app.internal.SpectraView(LAYOUT, Name=Value) puts a
+    %   spectra plot into the next tile of the tiled chart layout LAYOUT
+    %   (tiledlayout): stack the views of a window in one tiledlayout(N, 1)
+    %   and MATLAB lines up their x axes at any window size. With a
+    %   container (uigridlayout cell, panel) as PARENT the view makes its own
+    %   one-tile layout. The title is the axes title (bold, left) and the
+    %   info text ("40 spectra") its subtitle. setData(V, X, AXIS) shows the
+    %   spectra in the rows of X.
     %
     %   Speed never hides a spectrum (docs/design/GUI_SPEC.md, section 5):
     %   - when X has at most LineBudget values (spectra x points, default
@@ -23,10 +24,11 @@ classdef SpectraView < handle
     %   Lines are updated in place: one line object per cohort and colour
     %   level (at most 64 levels), the spectra of one level joined by NaN.
     %
-    %   Colour: lines coloured by ColorValues (viridis; the window shows
-    %   the scale, see ColorScale) or by cohort (calibration blue, test
-    %   orange, validation green). The density image is grey (#E3E6EA to
-    %   #6B7280) unless the lines are coloured by a single cohort.
+    %   Colour: lines coloured by ColorValues (viridis; the window adds
+    %   one colour bar for the stack, see ColorScale) or by cohort
+    %   (calibration blue, test orange, validation green). The density
+    %   image is grey (#E3E6EA to #6B7280) unless the lines are coloured
+    %   by a single cohort.
     %   The legend has one entry per cohort ("Calibration · 40"); in the
     %   density view "All N spectra (density)" and "K most atypical
     %   (lines)". An axis labelled in cm⁻¹ (wavenumbers) runs from high to
@@ -39,7 +41,7 @@ classdef SpectraView < handle
     %   range. In the line view a data tip names the sample.
     %
     %   Options:
-    %       Title, XLabel, YLabel - text of the header and the axis labels
+    %       Title, XLabel, YLabel - text of the title and the axis labels
     %       ColorValues - one value per spectrum (viridis), or [] to colour
     %                     by cohort
     %       ColorLimits - [low high] of the colour scale (default: the
@@ -51,8 +53,8 @@ classdef SpectraView < handle
     %                     (default "Calibration")
     %       LineBudget  - most values drawn as lines while editing (2e5)
     %       NumAtypical - spectra drawn as lines over the density image (20)
-    %       Tag         - tag of the panel; the labels get Tag+"Title",
-    %                     Tag+"Info" and Tag+"Prompt"
+    %       Tag         - tag of the axes; the title, subtitle and prompt
+    %                     text get Tag+"Title", Tag+"Info" and Tag+"Prompt"
     %
     %   Methods:
     %       setData(V, X, AXIS, Cohort=C, SampleIDs=IDS) - show new spectra;
@@ -61,9 +63,9 @@ classdef SpectraView < handle
     %       settle(V)              - show every spectrum as a line
     %       showAllLines(V, TF)    - always draw every line
     %       highlight(V, ROWS), markExcluded(V, ROWS) - mark spectra
-    %       setTitle(V, TEXT), setInfo(V, TEXT)
-    %       setPrompt(V, TEXT)     - a centred message instead of the plot
-    %                                ("" shows the plot again)
+    %       setTitle(V, TEXT), setInfo(V, TEXT) - title and subtitle
+    %       setPrompt(V, TEXT)     - a centred message instead of the
+    %                                spectra ("" shows them again)
     %       fitY(V)                - fit the vertical range to the visible spectra
     %       resetView(V)           - show the full axis
     %       clickAt(V, X, Y), brush(V, XRANGE, YRANGE), brushRange(V, RANGE)
@@ -78,8 +80,8 @@ classdef SpectraView < handle
     %
     %   Example:
     %       fig = uifigure(Visible="off");
-    %       grid = uigridlayout(fig, [1 1]);
-    %       v = patworks.app.internal.SpectraView(grid, Title="Raw", LineBudget=100);
+    %       stack = tiledlayout(uipanel(fig, Position=[1 1 560 420]), 2, 1);
+    %       v = patworks.app.internal.SpectraView(stack, Title="Raw", LineBudget=100);
     %       setData(v, rand(20, 50), 1:50);
     %       disp(v.Mode)          % "density": 1000 values > 100
     %       settle(v); disp(v.Mode)
@@ -95,12 +97,12 @@ classdef SpectraView < handle
     end
 
     properties (SetAccess = private)
-        Panel                               % uigridlayout with the header and the plot
-        Canvas                              % uipanel holding the axes
+        Panel = []                          % uipanel the view made for its own layout ([] in a shared one)
+        Layout                              % The tiled chart layout holding the axes
         Axes                                % The axes
-        TitleLabel                          % Header title (uilabel)
-        InfoLabel                           % Header info, right (uilabel)
-        PromptLabel                         % Message shown instead of the plot
+        TitleLabel                          % Title (text of the axes title)
+        InfoLabel                           % Info text (the axes subtitle)
+        PromptLabel                         % Message shown instead of the spectra (text)
         Mode (1,1) string = "lines"         % "lines" or "density"
         AllLines (1,1) logical = false      % Lines at all times
         Atypical = zeros(1, 0)              % Rows drawn as lines over the density image
@@ -178,31 +180,15 @@ classdef SpectraView < handle
             obj.NumAtypical = options.NumAtypical;
             obj.DefaultCohort = options.Cohort;
 
-            grid = uigridlayout(parent, [2 2], 'RowHeight', {T.RowHeight, '1x'}, ...
-                'ColumnWidth', {'1x', 'fit'}, 'Padding', [0 0 0 0], 'RowSpacing', 0, ...
-                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Background, 'Tag', options.Tag);
-            obj.Panel = grid;
-            obj.TitleLabel = uilabel(grid, 'Text', options.Title, 'FontName', T.FontName, ...
-                'FontSize', T.FontSize, 'FontWeight', 'bold', 'FontColor', T.Text, ...
-                'Tag', options.Tag + "Title");
-            obj.InfoLabel = uilabel(grid, 'Text', '', 'FontName', T.FontName, ...
-                'FontSize', T.StatusFontSize, 'FontColor', T.MutedText, ...
-                'HorizontalAlignment', 'right', 'Tag', options.Tag + "Info");
-            canvas = uipanel(grid, 'BorderType', 'none', 'BackgroundColor', T.Background, ...
-                'AutoResizeChildren', 'off', 'Tag', options.Tag + "Canvas");
-            canvas.Layout.Row = 2;
-            canvas.Layout.Column = [1 2];
-            obj.Canvas = canvas;
-            % The prompt shares the plot's cell and shows while the plot is hidden.
-            obj.PromptLabel = uilabel(grid, 'Text', '', 'FontName', T.FontName, ...
-                'FontSize', T.FontSize, 'FontColor', T.MutedText, 'HorizontalAlignment', 'center', ...
-                'VerticalAlignment', 'center', 'WordWrap', 'on', 'Visible', 'off', ...
-                'Tag', options.Tag + "Prompt");
-            obj.PromptLabel.Layout.Row = 2;
-            obj.PromptLabel.Layout.Column = [1 2];
-
-            ax = axes(canvas, 'Units', 'normalized', 'PositionConstraint', 'innerposition', ...
-                'InnerPosition', T.plotBox([800 320]));
+            if isa(parent, 'matlab.graphics.layout.TiledChartLayout')
+                layout = parent;
+            else
+                obj.Panel = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', T.Background);
+                layout = tiledlayout(obj.Panel, 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
+            end
+            obj.Layout = layout;
+            ax = nexttile(layout);
+            ax.Tag = options.Tag;
             obj.Axes = ax;
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
@@ -211,6 +197,19 @@ classdef SpectraView < handle
                 ax.Toolbar.Visible = 'off';   % it floats over the data; Reset view is in the window
             catch
             end
+            % Title (bold, left) and info (muted subtitle) are text of the axes.
+            ax.TitleHorizontalAlignment = 'left';
+            obj.TitleLabel = ax.Title;
+            obj.InfoLabel = ax.Subtitle;
+            set(obj.TitleLabel, 'String', options.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', ...
+                'Color', T.Text, 'Tag', options.Tag + "Title");
+            set(obj.InfoLabel, 'String', '', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
+                'Color', T.MutedText, 'Tag', options.Tag + "Info");
+            obj.PromptLabel = text(ax, 0.5, 0.5, '', 'Units', 'normalized', ...
+                'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
+                'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, ...
+                'Visible', 'off', 'HitTest', 'off', 'PickableParts', 'none', ...
+                'HandleVisibility', 'off', 'Tag', options.Tag + "Prompt");
             ax.XAxis.LimitsChangedFcn = @(~, ~) obj.fitY();
             ax.ButtonDownFcn = @(~, ~) obj.onPress();
             if strlength(options.XLabel) > 0
@@ -254,12 +253,13 @@ classdef SpectraView < handle
                 end
                 obj.ColorLimits = limits;
             end
-            canvas.SizeChangedFcn = @(~, ~) obj.layout();
-            obj.layout();
         end
 
         function delete(obj)
-            %DELETE - Remove the panel
+            %DELETE - Remove the axes (and the panel the view made)
+            if ~isempty(obj.Axes) && isvalid(obj.Axes)
+                delete(obj.Axes);
+            end
             if ~isempty(obj.Panel) && isvalid(obj.Panel)
                 delete(obj.Panel);
             end
@@ -325,7 +325,7 @@ classdef SpectraView < handle
             obj.AxisValues = reshape(double(axisValues), 1, []);
             obj.LinesCurrent = false;
             obj.ImageCurrent = false;
-            obj.setPrompt("");
+            obj.hidePrompt();
             if obj.fitsBudget()
                 obj.drawLines();
             else
@@ -340,7 +340,7 @@ classdef SpectraView < handle
             %   markEditing(V) is for a window that wants this view in its
             %   fast view without new spectra. Within the budget it does
             %   nothing.
-            if ~obj.isDrawable() || isempty(obj.X) || obj.fitsBudget()
+            if ~obj.isDrawable() || isempty(obj.X) || obj.fitsBudget() || obj.Prompt ~= ""
                 return
             end
             if obj.Mode == "lines"
@@ -351,7 +351,7 @@ classdef SpectraView < handle
 
         function settle(obj)
             %settle - Replace the density image by every spectrum as a line
-            if obj.isDrawable() && obj.Mode == "density"
+            if obj.isDrawable() && obj.Mode == "density" && obj.Prompt == ""
                 obj.drawLines();
                 obj.drawMarks();
             end
@@ -382,36 +382,50 @@ classdef SpectraView < handle
         end
 
         function setTitle(obj, text)
-            %setTitle - Text of the header title (the plot is not redrawn)
-            if isvalid(obj.TitleLabel) && ~strcmp(obj.TitleLabel.Text, text)
-                obj.TitleLabel.Text = text;
+            %setTitle - Text of the title (only set when it changes)
+            if isvalid(obj.TitleLabel) && ~strcmp(string(obj.TitleLabel.String), text)
+                obj.TitleLabel.String = text;
             end
         end
 
         function setInfo(obj, text)
-            %setInfo - Text of the header info label
-            if isvalid(obj.InfoLabel) && ~strcmp(obj.InfoLabel.Text, text)
-                obj.InfoLabel.Text = text;
+            %setInfo - Text of the info line (the subtitle)
+            if isvalid(obj.InfoLabel) && ~strcmp(string(obj.InfoLabel.String), text)
+                obj.InfoLabel.String = text;
             end
         end
 
         function setPrompt(obj, text)
-            %setPrompt - Show a centred message instead of the plot ("" = the plot)
+            %setPrompt - Show a centred message instead of the spectra ("" = the spectra)
+            %   The title stays; the axis, the spectra and the legend hide.
             arguments
                 obj
                 text (1,1) string
             end
-            if text == obj.Prompt || ~isvalid(obj.PromptLabel)
+            if text == obj.Prompt || ~obj.isDrawable()
+                return
+            end
+            if strlength(text) == 0
+                obj.hidePrompt();
+                if ~isempty(obj.X)
+                    if obj.Mode == "density"
+                        obj.drawDensity();
+                    else
+                        obj.drawLines();
+                    end
+                end
                 return
             end
             obj.Prompt = text;
-            shown = strlength(text) > 0;
-            obj.PromptLabel.Text = text;
-            obj.PromptLabel.Visible = matlab.lang.OnOffSwitchState(shown);
-            obj.Canvas.Visible = matlab.lang.OnOffSwitchState(~shown);
-            if shown
-                obj.setInfo('');
+            obj.PromptLabel.String = text;
+            obj.PromptLabel.Visible = 'on';
+            obj.Axes.Visible = 'off';
+            set([obj.GroupLines(:); obj.Overlay(:); obj.Image(:); obj.SelectedLine(:); ...
+                obj.ExcludedLine(:)], 'Visible', 'off');
+            if ~isempty(obj.Legend) && isvalid(obj.Legend)
+                obj.Legend.Visible = 'off';
             end
+            obj.setInfo('');
         end
 
         function fitY(obj)
@@ -524,17 +538,18 @@ classdef SpectraView < handle
             tf = obj.AllLines || numel(obj.X) <= obj.LineBudget;
         end
 
-        function layout(obj)
-            % Fixed pixel gutters at any size of the canvas.
-            if ~isvalid(obj) || ~obj.isDrawable()
+        function hidePrompt(obj)
+            % Show the axis again; the caller draws the spectra.
+            if obj.Prompt == ""
                 return
             end
-            T = patworks.app.internal.AppTheme;
-            extent = obj.Canvas.InnerPosition(3:4);
-            if any(extent < 50)
-                extent = [800 320];   % not laid out yet
+            obj.Prompt = "";
+            obj.PromptLabel.Visible = 'off';
+            obj.Axes.Visible = 'on';
+            set([obj.SelectedLine(:); obj.ExcludedLine(:)], 'Visible', 'on');
+            if ~isempty(obj.Legend) && isvalid(obj.Legend)
+                obj.Legend.Visible = 'on';
             end
-            obj.Axes.InnerPosition = T.plotBox(extent);
         end
 
         function [names, members] = cohortsOf(obj, given, count)
@@ -794,11 +809,16 @@ classdef SpectraView < handle
             stop(isnan(next)) = start(isnan(next));
             first = [min(start, stop), row(:, end)];
             final = [max(start, stop), row(:, end)];
-            where = repmat(column, count, 1);
+            % Linear indices into a (rows + 1) x columns grid: +1 where a run
+            % opens, -1 just after it closes; a cumulative sum down each
+            % column gives the counts.
+            offset = (column - 1) * (rows + 1);
             valid = ~isnan(first);
-            opens = accumarray([first(valid), where(valid)], 1, [rows + 1, columns]);
-            closes = accumarray([final(valid) + 1, where(valid)], 1, [rows + 1, columns]);
-            counts = cumsum(opens - closes, 1);
+            opens = first + offset;
+            closes = final + 1 + offset;
+            cells = (rows + 1) * columns;
+            change = accumarray(opens(valid), 1, [cells, 1]) - accumarray(closes(valid), 1, [cells, 1]);
+            counts = cumsum(reshape(change, rows + 1, columns), 1);
             counts = counts(1:rows, :);
             obj.Density = struct('Counts', counts, 'XLimits', [axisFirst axisLast], ...
                 'YLimits', [low high]);

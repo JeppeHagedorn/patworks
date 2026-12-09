@@ -15,10 +15,6 @@ classdef AppTheme
     %       MinPlotSize   - smallest plot area [width height] (480 x 300)
     %       HeadingHeight - height of a section heading row: 16 px above
     %                       the text, 4 px below with RowSpacing 4
-    %       PlotGutters   - [left bottom right top] pixels around a plot box
-    %                       (64 40 12 8): stacked plots keep their x axes
-    %                       aligned at any window size
-    %       ScaleWidth    - width of a shared colour scale beside the plots
     %       HelpWidth     - width of the help overlay (300 px)
     %       FontName, FontSize, HeaderFontSize, StatusFontSize, TitleFontSize
     %       CodeFontSize  - size of code text (11)
@@ -35,8 +31,6 @@ classdef AppTheme
     %                              SIZE, centred and clamped to the screen
     %       heading(PARENT, TEXT) - a section header label
     %       codeFont()            - monospace font of this platform
-    %       plotBox(SIZE)         - normalised inner position of a plot in a
-    %                               container of SIZE pixels (PlotGutters)
     %       primary(BUTTON)       - style a button as the primary action
     %
     %   Example:
@@ -51,8 +45,6 @@ classdef AppTheme
         SidebarWidth = 340
         StatusHeight = 28
         HeadingHeight = 26
-        PlotGutters = [64 40 12 8]
-        ScaleWidth = 76
         HelpWidth = 300
         WindowSize = [1280 800]
         MinPlotSize = [480 300]
@@ -116,21 +108,6 @@ classdef AppTheme
             elseif ismac
                 name = 'Menlo';
             end
-        end
-
-        function box = plotBox(containerSize)
-            %plotBox - Normalised inner position of a plot with the pixel gutters
-            %   BOX = plotBox([W H]) is [left bottom width height] in
-            %   normalised units for a container W x H pixels: PlotGutters
-            %   pixels left, below, right and above the plot box.
-            arguments
-                containerSize (1,2) double
-            end
-            T = patworks.app.internal.AppTheme;
-            gutters = T.PlotGutters;
-            containerSize = max(containerSize, gutters(1:2) + gutters(3:4) + 20);
-            inner = containerSize - gutters(1:2) - gutters(3:4);
-            box = [gutters(1:2) ./ containerSize, inner ./ containerSize];
         end
 
         function primary(button)

@@ -34,9 +34,13 @@ were not handed back, the window title ends with •; undoing back to the
 state you handed back (or opened with) clears it. The time is shown in coral
 only when an update took longer than its budget (150 ms for an edit, 50 ms
 for a selection).</p>
-<p>The plots follow the window size: stacked plots keep their x axes aligned
-(fixed pixel gutters), share one colour bar when the spectra are coloured by
-a value, and stay readable down to 1024 × 768. The axis labels come from the
+<p>The plots follow the window size: they are the tiles of one MATLAB tiled
+layout, so stacked plots keep their x axes aligned and fill the plot area,
+share one colour bar beside the stack when the spectra are coloured by a
+value, and stay readable down to 1024 × 768. Each plot's title says what it
+shows and the line under it which view is drawn (<em>40 spectra</em>, or <em>Density
+of all 500 spectra · lines: 20 most atypical</em>). `Position=[left bottom width
+height]` opens the window at that size. The axis labels come from the
 data (a <code>SpectralData</code> gives, for example, <em>Absorbance</em> and <em>Wavelength
 (nm)</em>; an axis in cm⁻¹ runs from high to low), and the legend names each
 cohort with its size, for example <em>Calibration · 40</em> (the <code>Role</code> of a
@@ -72,7 +76,9 @@ From code, the same change raises the step's error.</li>
 <li><code>undo</code> and <code>redo</code> (Ctrl+Z, Ctrl+Shift+Z) step through the last 50
 changes. Selecting an item is not a change.</li>
 <li><code>app.Timings</code> has one row per update: <code>Action</code> (as the status bar says
-it, for example <code>SavGol Window → 17</code>), <code>ComputeMs</code>, <code>DrawMs</code>, <code>TotalMs</code>.</li>
+it, for example <code>SavGol Window → 17</code>), <code>ComputeMs</code>, <code>DrawMs</code>, <code>TotalMs</code>
+and <code>UpdateMs</code>, the part of <code>DrawMs</code> spent updating the graphics objects
+before <code>drawnow</code> renders them (<code>DrawMs - UpdateMs</code> is the rendering).</li>
 <li><code>close(app)</code> or <code>delete(app)</code> closes the window. Closing it with its close
 button asks first when changes were not handed back with the primary
 button.</li>
@@ -130,7 +136,7 @@ are while you edit the recipe;</li>
 window draws every line in every plot at once (<code>settle(app)</code> does it
 now).</li>
 </ul>
-<p>The header of each plot says which view is shown. Tick <strong>Draw every line
+<p>The line under each plot's title says which view is shown. Tick <strong>Draw every line
 while editing</strong> (<code>showAllLines(app, true)</code>; offered only above the budget)
 to keep lines on at all times, or pass a larger <code>LineBudget</code>. The vertical
 range follows the visible part of the axis.</p>

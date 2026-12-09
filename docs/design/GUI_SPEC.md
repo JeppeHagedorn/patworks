@@ -162,8 +162,13 @@ in `+app/+internal/AppTheme`:
 - Layout: sidebar (inputs and settings) left, plots right, status bar bottom.
   Plots never shrink below 480×300 px; the window opens at 1280×800, clamped to
   the screen.
-- Titles, statistics and status live in `uilabel`s outside the axes, so
-  changing them does not redraw the plot.
+- Stacked plots are the tiles of one `tiledlayout(N, 1)` (compact spacing and
+  padding), which lines up their x axes; a shared colour bar is a `colorbar`
+  in its east tile. A plot's title is its axes title (left, bold) and its
+  view line the subtitle (muted); they change only when the drawn spectra
+  change, which redraws anyway. Statistics and status live in `uilabel`s
+  outside the axes. The floating axes toolbar is off (the window has Reset
+  view and double-click).
 
 ### Speed budget (owner's machine, Apple GPU, WebGL)
 

@@ -14,8 +14,10 @@ function [report, data, drawing] = benchmarkPreprocessingApp(options)
     %   [REPORT, DATA, DRAWING] = benchmarkPreprocessingApp(...) also returns
     %   what drawing the preprocessed spectra costs on its own, measured on
     %   the lower plot of the first view's window: the median time of one
-    %   change and the drawnow after it (table with Change, Vertices and
-    %   DrawMs, written to benchmarkPreprocessingAppDrawing.csv).
+    %   change and the drawnow after it (table with Change, Vertices,
+    %   UpdateMs - the change alone, before drawnow: the density image is
+    %   computed here - and DrawMs, written to
+    %   benchmarkPreprocessingAppDrawing.csv).
     %
     %   Views (density vs lines):
     %       density - the app as it opens: above LineBudget values an edit
@@ -38,7 +40,7 @@ function [report, data, drawing] = benchmarkPreprocessingApp(options)
     %
     %   Drawing changes:
     %       nothing            - drawnow with nothing to do
-    %       title label        - the plot title (a uilabel) changes
+    %       title label        - the plot title (the axes title) changes
     %       lines              - new values for every spectrum, all as lines
     %       density            - new values, drawn as the density image and
     %                            the atypical spectra
@@ -175,23 +177,27 @@ function drawing = drawingCost(app, axisValues, repeats)
     names = strings(0, 1);
     vertices = zeros(0, 1);
     times = zeros(0, 1);
+    updates = zeros(0, 1);
     function measure(name, change, prepare)
         if nargin < 3
             prepare = @(k) [];
         end
         drawnow;
         elapsed = zeros(1, repeats);
+        updated = zeros(1, repeats);
         for k = 1:repeats
             prepare(k);
             drawnow;
             stopwatch = tic;
             change(k);
+            updated(k) = 1000 * toc(stopwatch);
             drawnow;
             elapsed(k) = 1000 * toc(stopwatch);
         end
         names(end+1, 1) = name;
         vertices(end+1, 1) = panel.NumVertices;
         times(end+1, 1) = median(elapsed);
+        updates(end+1, 1) = median(updated);
     end
     % New values of the same size: every vertex is sent again.
     nudged = @(k) X * (1 + 1e-6 * (-1) ^ k);
@@ -215,7 +221,8 @@ function drawing = drawingCost(app, axisValues, repeats)
     panel.LineBudget = budget;
     panel.showAllLines(false);
     panel.setData(X, axisValues);
-    drawing = table(names, vertices, times, 'VariableNames', {'Change', 'Vertices', 'DrawMs'});
+    drawing = table(names, vertices, updates, times, ...
+        'VariableNames', {'Change', 'Vertices', 'UpdateMs', 'DrawMs'});
 end
 
 function row = scenario(viewName, name, timings)

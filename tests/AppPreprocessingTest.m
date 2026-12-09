@@ -29,22 +29,22 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Selected, 0);
             testCase.verifyEqual(height(app.Timings), 1);
             testCase.verifyEqual(app.Timings.Properties.VariableNames, ...
-                {'Action', 'ComputeMs', 'DrawMs', 'TotalMs'});
+                {'Action', 'ComputeMs', 'DrawMs', 'TotalMs', 'UpdateMs'});
             testCase.verifyGreaterThan(app.StartupSeconds, 0);
             testCase.verifySubstring(app.generateCode(), "Add a step");
             testCase.verifyEqual(titleOf(app), "Preprocessed spectra");
             % The lower plot asks for a step instead of repeating the raw spectra.
             prompt = control(app, 'ProcessedViewPrompt');
             testCase.verifyEqual(string(prompt.Visible), "on");
-            testCase.verifyEqual(string(prompt.Text), "Add a step to see the preprocessed spectra");
-            testCase.verifyEqual(string(app.Views.Processed.Canvas.Visible), "off");
+            testCase.verifyEqual(string(prompt.String), "Add a step to see the preprocessed spectra");
+            testCase.verifyEqual(string(app.Views.Processed.Axes.Visible), "off");
             r = app.result();
             testCase.verifyEmpty(r.Recipe);
             testCase.verifyEmpty(r.Fitted);
             testCase.verifyEqual(r.Processed, X);
 
             % The legend names the cohort and its size; a matrix is calibration.
-            lgd = findall(app.Views.Raw.Axes.Parent, 'Type', 'legend');
+            lgd = app.Views.Raw.Axes.Legend;
             testCase.assertNumElements(lgd, 1);
             testCase.verifyEqual(string(lgd.String), "Calibration · 12");
             keys = findall(app.Views.Raw.Axes, 'Tag', 'PATworksCohortKey');
@@ -72,7 +72,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(app.Views.Raw.Axes.YLabel.String), "Absorbance");
             testCase.verifyEqual(string(app.Views.Processed.Axes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(string(app.Views.Raw.Axes.XDir), "normal");
-            lgd = findall(app.Views.Raw.Axes.Parent, 'Type', 'legend');
+            lgd = app.Views.Raw.Axes.Legend;
             testCase.verifyEqual(string(lgd.String), "Calibration · 40");
             app.addStep("SNV");
             testCase.verifySubstring(app.generateCode(), "fit(recipe, cal)");
@@ -356,7 +356,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(processedAxes.XLabel.String), "Axis value");
             testCase.verifyEqual(string(processedAxes.XLimitMethod), "tight");
             testCase.verifyEmpty(findall(app.Figure, 'Type', 'colorbar'));
-            testCase.verifyEqual(string(control(app, 'RawViewTitle').Text), "Raw spectra");
+            testCase.verifyEqual(string(control(app, 'RawViewTitle').String), "Raw spectra");
 
             % Colour values: at most one line object per colour level and
             % ONE colour bar beside both plots; the key line is grey.
@@ -567,26 +567,40 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
         end
 
         function plotsFollowTheWindowSize(testCase)
+            % Both plots are tiles of one tiledlayout: their x axes line up
+            % and they fill the plot area at any window size; the colour
+            % bar sits in the east tile, beside both.
             [X, axisValues, y] = exampleSpectra();
             app = testCase.launch(X, y, Axis=axisValues, Steps="SNV");
-            gutters = patworks.app.internal.AppTheme.PlotGutters;
+            stack = findall(app.Figure, 'Type', 'tiledlayout');
+            testCase.assertNumElements(stack, 1);
+            testCase.verifyEqual(stack.GridSize, [2 1]);
+            testCase.verifySameHandle(app.Views.Raw.Axes.Parent, stack);
+            testCase.verifySameHandle(app.Views.Processed.Axes.Parent, stack);
+            bar = findall(app.Figure, 'Type', 'colorbar');
+            testCase.assertNumElements(bar, 1);
+            testCase.verifyEqual(string(bar.Layout.Tile), "east");
+            testCase.verifyEqual(app.Views.Raw.Axes.CLim, app.Views.Processed.Axes.CLim);
             for extent = [1024 768; 1280 800].'
                 app.Figure.Position(3:4) = extent.';
                 drawnow;
-                raw = getpixelposition(app.Views.Raw.Axes, true);
-                processed = getpixelposition(app.Views.Processed.Axes, true);
-                % Stacked plots line up: the same left edge and width.
-                testCase.verifyEqual(processed([1 3]), raw([1 3]), AbsTol=1);
-                testCase.verifyEqual(raw(1) - getpixelposition(app.Views.Raw.Canvas, true) * [1; 0; 0; 0], ...
-                    gutters(1), AbsTol=2);
-                % Plots and the colour bar stay inside the window.
-                bar = findall(app.Figure, 'Type', 'colorbar');
-                inside = getpixelposition(bar.Parent, true);
-                right = inside(1) + bar.Position(1) * inside(3) + bar.Position(3) * inside(3);
-                testCase.verifyLessThan(right, extent(1));
-                testCase.verifyLessThan(raw(1) + raw(3), extent(1) - patworks.app.internal.AppTheme.ScaleWidth + 1);
-                testCase.verifyGreaterThan(raw(3), 300);
+                raw = app.Views.Raw.Axes.InnerPosition;
+                processed = app.Views.Processed.Axes.InnerPosition;
+                testCase.verifyEqual(processed([1 3]), raw([1 3]), ...
+                    sprintf('x axes aligned at %dx%d', extent), AbsTol=1e-6);
+                % No wide empty gutters: the plots take most of the width.
+                testCase.verifyGreaterThan(raw(3), 0.6);
             end
+            % The floating axes toolbar is off in both plots.
+            testCase.verifyEqual(string(app.Views.Raw.Axes.Toolbar.Visible), "off");
+            testCase.verifyEqual(string(app.Views.Processed.Axes.Toolbar.Visible), "off");
+        end
+
+        function windowOpensAtTheGivenPosition(testCase)
+            app = testCase.launch(exampleSpectra(), Position=[40 30 900 640]);
+            testCase.verifyEqual(app.Figure.Position, [40 30 900 640]);
+            testCase.verifyError(@() patworks.app.Preprocessing(Position=[0 0 -1 5], Visible="off"), ...
+                'patworks:app:Position');
         end
 
         function spectralDataSuppliesAxisColourAndName(testCase)
@@ -603,7 +617,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             % Roles name the cohorts; without them the data is calibration.
             withRoles = patworks.datasets.load("beer");
             both = testCase.launch(withRoles, Steps="SNV");
-            lgd = findall(both.Views.Processed.Axes.Parent, 'Type', 'legend');
+            lgd = both.Views.Processed.Axes.Legend;
             testCase.verifyEqual(string(lgd.String), ["Calibration · 40", "Test · 20"]);
             testCase.verifySubstring(control(app, 'Summary').Text, 'demo');
             testCase.verifySubstring(control(app, 'Summary').Text, '12 spectra');
@@ -771,7 +785,7 @@ function recordInto(store, data)
 end
 
 function text = titleOf(app)
-    text = string(control(app, 'ProcessedViewTitle').Text);
+    text = string(control(app, 'ProcessedViewTitle').String);
 end
 
 function [rawAxes, processedAxes] = plotAxes(app)

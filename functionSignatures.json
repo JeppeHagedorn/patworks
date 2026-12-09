@@ -772,6 +772,7 @@
       {"name": "IdleDelay", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },

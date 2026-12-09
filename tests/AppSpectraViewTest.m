@@ -3,9 +3,9 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
     %   Lines within the budget; above it a density image to which every
     %   spectrum contributes (with the vertical run between neighbouring
     %   points filled), the most atypical spectra as lines, and every line
-    %   again on settle. Cohorts, legends, events, data tips, the prompt and
-    %   the pixel layout. Checked against closed forms, always in hidden
-    %   figures.
+    %   again on settle. Cohorts, legends, events, data tips, the prompt,
+    %   the shared tiled layout and its colour bar. Checked against closed
+    %   forms, always in hidden figures.
 
     properties (Access = private)
         Figure
@@ -41,9 +41,14 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyNumElements(spectra, 1);
             testCase.verifyEqual(spectra.XData(1:numel(axisValues)), axisValues);
             testCase.verifyEqual(string(findall(v.Axes, 'Tag', 'PATworksDensity').Visible), "off");
-            testCase.verifyEqual(string(v.TitleLabel.Text), "Raw");
+            % Title and info are the axes title (bold, left) and subtitle.
+            testCase.verifyEqual(string(v.TitleLabel.String), "Raw");
             testCase.verifyEqual(string(v.TitleLabel.Tag), "RawTitle");
-            testCase.verifyEqual(string(v.InfoLabel.Text), "12 spectra");
+            testCase.verifySameHandle(v.TitleLabel, v.Axes.Title);
+            testCase.verifyEqual(string(v.TitleLabel.FontWeight), "bold");
+            testCase.verifyEqual(string(v.Axes.TitleHorizontalAlignment), "left");
+            testCase.verifyEqual(string(v.InfoLabel.String), "12 spectra");
+            testCase.verifySameHandle(v.InfoLabel, v.Axes.Subtitle);
             testCase.verifyEqual(string(v.Axes.XLimitMethod), "tight");
             testCase.verifyEqual(string(v.Axes.YLabel.String), "Absorbance");
             testCase.verifyEqual(string(v.Axes.XDir), "normal");
@@ -89,7 +94,7 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             found = arrayfun(@(h) isequal(h.YData, X(outlier, :)), overlays);
             testCase.verifyEqual(nnz(found), 1);
             testCase.verifyEqual(string(findall(v.Axes, 'Tag', 'PATworksSpectra').Visible), "off");
-            testCase.verifySubstring(string(v.InfoLabel.Text), "Density of all 40 spectra");
+            testCase.verifySubstring(string(v.InfoLabel.String), "Density of all 40 spectra");
             testCase.verifyEqual(legendText(testCase), ...
                 ["All 40 spectra (density)", "20 most atypical (lines)"]);
 
@@ -285,38 +290,80 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             v.setPrompt("Add a step to see the preprocessed spectra");
             testCase.verifyEqual(string(v.PromptLabel.Visible), "on");
             testCase.verifyEqual(string(v.PromptLabel.Tag), "LowerPrompt");
-            testCase.verifyEqual(string(v.Canvas.Visible), "off");
+            testCase.verifyEqual(string(v.PromptLabel.String), "Add a step to see the preprocessed spectra");
+            testCase.verifyEqual(string(v.Axes.Visible), "off");
             v.setData(X, axisValues);
             testCase.verifyEqual(v.Prompt, "");
             testCase.verifyEqual(string(v.PromptLabel.Visible), "off");
-            testCase.verifyEqual(string(v.Canvas.Visible), "on");
+            testCase.verifyEqual(string(v.Axes.Visible), "on");
+            testCase.verifyEqual(string(findall(v.Axes, 'Tag', 'PATworksSpectra').Visible), "on");
+
+            % The prompt again hides the spectra; clearing it shows them.
+            v.setPrompt("Nothing to show");
+            testCase.verifyEqual(string(findall(v.Axes, 'Tag', 'PATworksSpectra').Visible), "off");
+            testCase.verifyEqual(string(v.Axes.Legend.Visible), "off");
+            v.setPrompt("");
+            testCase.verifyEqual(string(findall(v.Axes, 'Tag', 'PATworksSpectra').Visible), "on");
+            testCase.verifyEqual(string(v.Axes.Legend.Visible), "on");
         end
 
-        function plotBoxKeepsItsGuttersWhenResized(testCase)
+        function stackedViewsShareOneTiledLayout(testCase)
+            % Two views in one tiledlayout(2, 1): MATLAB lines up their x
+            % axes, whatever the y labels, at any window size.
             [X, axisValues] = exampleSpectra(6, 30);
-            v = testCase.view();
-            v.setData(X, axisValues);
-            gutters = patworks.app.internal.AppTheme.PlotGutters;
-            for extent = [1024 600; 600 300; 1280 800].'
+            stack = tiledlayout(uipanel(testCase.Parent), 2, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
+            upper = patworks.app.internal.SpectraView(stack, YLabel="Absorbance");
+            testCase.addTeardown(@() deleteView(upper));
+            lower = patworks.app.internal.SpectraView(stack, YLabel="After step 2 (a longer label)", ...
+                XLabel="Wavelength (nm)");
+            testCase.addTeardown(@() deleteView(lower));
+            upper.setData(X, axisValues);
+            lower.setData(1e4 * X, axisValues);
+            testCase.verifySameHandle(upper.Axes.Parent, stack);
+            testCase.verifySameHandle(lower.Axes.Parent, stack);
+            testCase.verifyEmpty(upper.Panel, 'A view in a shared layout makes no panel.');
+            for extent = [1024 600; 640 480; 1280 800].'
                 testCase.Figure.Position(3:4) = extent.';
                 drawnow;
-                canvas = v.Canvas.InnerPosition;
-                box = getpixelposition(v.Axes);
-                testCase.verifyEqual(box(1:2), gutters(1:2), ...
-                    sprintf('Gutters at %dx%d', extent), AbsTol=2);
-                testCase.verifyEqual(box(1) + box(3), canvas(3) - gutters(3), AbsTol=2);
-                testCase.verifyEqual(box(2) + box(4), canvas(4) - gutters(4), AbsTol=2);
+                top = upper.Axes.InnerPosition;
+                bottom = lower.Axes.InnerPosition;
+                testCase.verifyEqual(bottom([1 3]), top([1 3]), ...
+                    sprintf('x axes aligned at %dx%d', extent), AbsTol=1e-6);
+                testCase.verifyGreaterThan(top(2), bottom(2) + bottom(4));
+                % The plots fill most of the width (no wide empty gutters).
+                testCase.verifyGreaterThan(top(3), 0.75);
             end
+            % Deleting one view leaves the other and the layout.
+            delete(upper);
+            testCase.verifyTrue(isvalid(stack));
+            testCase.verifyTrue(isvalid(lower.Axes));
         end
 
-        function colourScaleSpansThePlotBoxes(testCase)
-            scale = patworks.app.internal.ColorScale(testCase.Parent, [1 12], "API", Tag="Scale");
+        function colourScaleSpansTheStack(testCase)
+            stack = tiledlayout(uipanel(testCase.Parent), 2, 1);
+            upper = patworks.app.internal.SpectraView(stack, ColorValues=(1:12).');
+            testCase.addTeardown(@() deleteView(upper));
+            lower = patworks.app.internal.SpectraView(stack, ColorValues=(1:12).');
+            testCase.addTeardown(@() deleteView(lower));
+            scale = patworks.app.internal.ColorScale([upper.Axes, lower.Axes], [1 12], "API", Tag="Scale");
             testCase.addTeardown(@() delete(scale));
             bars = findall(testCase.Figure, 'Type', 'colorbar');
             testCase.assertNumElements(bars, 1);
             testCase.verifyEqual(string(bars.Label.String), "API");
             testCase.verifyEqual(bars.Limits, [1 12]);
-            testCase.verifyEqual(string(bars.Tag), "ScaleBar");
+            testCase.verifyEqual(string(bars.Tag), "Scale");
+            % In the east tile, beside both plots; the same colours in both axes.
+            testCase.verifyEqual(string(bars.Layout.Tile), "east");
+            testCase.verifyEqual(upper.Axes.CLim, [1 12]);
+            testCase.verifyEqual(lower.Axes.CLim, [1 12]);
+            testCase.verifyEqual(upper.Axes.Colormap, lower.Axes.Colormap);
+            scale.setLimits([0 5]);
+            testCase.verifyEqual(upper.Axes.CLim, [0 5]);
+            testCase.verifyEqual(lower.Axes.CLim, [0 5]);
+            drawnow;
+            top = upper.Axes.InnerPosition;
+            bottom = lower.Axes.InnerPosition;
+            testCase.verifyEqual(bottom([1 3]), top([1 3]), AbsTol=1e-6);
         end
 
         function verticalRangeFollowsTheVisibleAxisRange(testCase)

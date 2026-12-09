@@ -45,6 +45,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %                    the name of the variable you passed, else cal for
     %                    a SpectralData and Xcal for a matrix)
     %       Title      - window title (default "Preprocessing")
+    %       Position   - [left bottom width height] of the window in pixels,
+    %                    used as given (default: 1280 x 800, centred and
+    %                    shrunk to fit the screen)
     %       Visible    - "on" (default) or "off" (create the window hidden)
     %
     %   Methods:
@@ -84,7 +87,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %                         on CAL ([] without steps)
     %       PreviewSelected - the lower plot shows the selected step
     %       Timings         - one row per update: Action, ComputeMs (fit and
-    %                         transform), DrawMs (window update), TotalMs
+    %                         transform), DrawMs (window update), TotalMs,
+    %                         UpdateMs (the part of DrawMs before rendering)
     %       StartupSeconds  - time from the call until the window was drawn
     %       Status          - text of the status bar
     %       IsDirty, CanUndo, CanRedo
@@ -170,6 +174,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Preprocessing"
+                options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
             started = tic;
@@ -199,7 +204,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
 
             obj.buildWindow(string(options.Title), PrimaryText="Use recipe", HelpTopic="APPS", ...
-                IdleDelay=options.IdleDelay);
+                IdleDelay=options.IdleDelay, Position=options.Position);
             try
                 obj.buildControls(options.LineBudget);
             catch problem
@@ -895,12 +900,12 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.UI.Code = uitextarea(side, 'Tag', 'Code', 'Editable', 'off', ...
                 'FontName', T.codeFont(), 'FontSize', T.CodeFontSize, 'WordWrap', 'off');
 
-            plots = obj.Layout.Plots;
-            plots.RowHeight = {'1x', '1x'};
-            plots.ColumnWidth = {'1x'};
+            % One tiled layout for both plots: MATLAB lines up their x axes.
+            stack = obj.plotStack(2);
             reverse = patworks.app.internal.SpectraView.isWavenumber(obj.AxisLabel);
             common = {'ColorValues', obj.ColorValues, 'LineBudget', lineBudget, ...
                 'ReverseX', reverse};
+            limits = [];
             if any(isfinite(obj.ColorValues))
                 finite = obj.ColorValues(isfinite(obj.ColorValues));
                 limits = [min(finite), max(finite)];
@@ -908,25 +913,22 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     limits = limits(1) + [-0.5 0.5];
                 end
                 common = [common, {'ColorLimits', limits}];
-                plots.ColumnWidth = {'1x', T.ScaleWidth};
-                scale = patworks.app.internal.ColorScale(plots, limits, obj.ColorLabel, Tag="ColorScale");
-                scale.Panel.Layout.Row = [1 2];
-                scale.Panel.Layout.Column = 2;
-                obj.own(scale);
-                obj.Views.Scale = scale;
             end
             rawLabel = obj.SignalLabel;
             if strlength(rawLabel) == 0
                 rawLabel = "Raw";
             end
-            raw = patworks.app.internal.SpectraView(plots, common{:}, Title="Raw spectra", ...
+            raw = patworks.app.internal.SpectraView(stack, common{:}, Title="Raw spectra", ...
                 YLabel=rawLabel, Tag="RawView");
-            raw.Panel.Layout.Row = 1;
-            raw.Panel.Layout.Column = 1;
-            processedView = patworks.app.internal.SpectraView(plots, common{:}, ...
+            processedView = patworks.app.internal.SpectraView(stack, common{:}, ...
                 YLabel="After step 1", XLabel=obj.AxisLabel, Tag="ProcessedView");
-            processedView.Panel.Layout.Row = 2;
-            processedView.Panel.Layout.Column = 1;
+            if ~isempty(limits)
+                % One colour bar in the east tile spans both plots.
+                scale = patworks.app.internal.ColorScale([raw.Axes, processedView.Axes], limits, ...
+                    obj.ColorLabel, Tag="ColorScale");
+                obj.own(scale);
+                obj.Views.Scale = scale;
+            end
             obj.addView(raw);
             obj.addView(processedView);
             raw.ResetFcn = @() obj.guarded(@() obj.resetView());

@@ -17,7 +17,7 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(w.Figure.Visible), "off");
             testCase.verifyEqual(string(w.Figure.Name), "PATworks | Tally");
             testCase.verifyEqual(w.Timings.Properties.VariableNames, ...
-                {'Action', 'ComputeMs', 'DrawMs', 'TotalMs'});
+                {'Action', 'ComputeMs', 'DrawMs', 'TotalMs', 'UpdateMs'});
             testCase.verifyEqual(w.Timings.Action, "opened");
             testCase.verifyGreaterThan(w.StartupSeconds, 0);
             testCase.verifyTrue(startsWith(w.Status, "Opened in"));
@@ -44,6 +44,7 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(w.count(), 2);
             testCase.verifyEqual(w.Timings.Action(end-1:end), ["set 1"; "set 2"]);
             testCase.verifyTrue(all(w.Timings.TotalMs >= w.Timings.DrawMs));
+            testCase.verifyTrue(all(w.Timings.DrawMs >= w.Timings.UpdateMs));
             testCase.verifyEqual(string(control(w, 'Count').Text), "2");
             testCase.verifyTrue(w.IsDirty);
             testCase.verifyTrue(w.CanUndo);
