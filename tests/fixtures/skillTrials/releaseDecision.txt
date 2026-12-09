@@ -1,0 +1,72 @@
+%% Release decision for the beer extract PLS model
+% Purpose : decide whether the SNV + PLS (4 LVs) extract model meets the release
+%           requirements on the study's held-out test set.
+% Data    : bundled "beer" study; extract in % Plato. Roles fixed by the study:
+%           calibration (builds the model) and test (used once, at the end).
+% Criteria: RMSEP <= 0.5 % Plato, |bias| <= 0.2 % Plato, and no test beer above
+%           the 95 % Q-residual limit set on the calibration beers.
+% Outputs : release_decision.mat (rmsep, bias, numAboveQ, release)
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+numComponents = 4;        % latent variables, as specified for the model
+maxRMSEP      = 0.5;      % % Plato
+maxAbsBias    = 0.2;      % % Plato
+qConfidence   = 0.95;     % Q-residual limit confidence, set on calibration beers
+
+%% Load data and split (before anything is fitted)
+data  = patworks.datasets.load("beer");
+cal   = data.role("calibration");
+test  = data.role("test");
+units = cal.ResponseUnits(1);
+
+%% Define and fit the model on calibration beers only
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=numComponents)});
+model = fit(template, cal);
+
+%% Q-residual limit from the calibration set (not from the test set)
+qDetector = fit(patworks.outliers.QResiduals(model), cal);
+qLimit    = qDetector.CriticalValue;
+
+%% Evaluate on the test set (used once)
+predictedTest = predict(model, test);
+rmsep = patworks.metrics.rmse(test.Y, predictedTest);
+bias  = mean(predictedTest - test.Y);           % prediction minus reference
+
+qTest      = predictResiduals(qDetector, test); % one Q value per test beer
+numAboveQ  = sum(qTest > qLimit);
+
+%% Verdict against each requirement
+passRMSEP = rmsep <= maxRMSEP;
+passBias  = abs(bias) <= maxAbsBias;
+passQ     = numAboveQ == 0;
+release   = passRMSEP && passBias && passQ;
+
+fprintf("Model: SNV + PLS, %d LVs, %d calibration beers, %d test beers\n", ...
+    numComponents, cal.NumSamples, test.NumSamples);
+fprintf("RMSEP        %.3f %s   (limit <= %.2f)   %s\n", ...
+    rmsep, units, maxRMSEP, passFailText(passRMSEP));
+fprintf("Bias         %+.3f %s   (limit |bias| <= %.2f)   %s\n", ...
+    bias, units, maxAbsBias, passFailText(passBias));
+fprintf("Q residuals  %d of %d test beers above the %.0f %% limit %.4g   %s\n", ...
+    numAboveQ, test.NumSamples, 100 * qConfidence, qLimit, passFailText(passQ));
+
+if release
+    fprintf("VERDICT: RELEASE - all three requirements are met.\n");
+else
+    fprintf("VERDICT: DO NOT RELEASE - at least one requirement is not met.\n");
+end
+
+%% Save the decision
+save("release_decision.mat", "rmsep", "bias", "numAboveQ", "release");
+
+function text = passFailText(isPass)
+% Returns the PASS/FAIL label printed next to each requirement.
+if isPass
+    text = "PASS";
+else
+    text = "FAIL";
+end
+end

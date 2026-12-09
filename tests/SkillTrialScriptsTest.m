@@ -46,9 +46,22 @@ classdef SkillTrialScriptsTest < matlab.unittest.TestCase
             testCase.assertTrue(isfile(source), "No generated script for task " + Task);
             if any(Task == ["importCsv" "importToReport"])
                 writeMoistureFile("my_spectra.csv");
+            elseif Task == "joinLabResults"
+                writeSpectraAndLabFiles("spectra.csv", "lab_results.xlsx");
             end
             script = fullfile(pwd, "trial_" + Task + ".m");
             copyfile(source, script);
+            if ismember(Task, SkillTrialScriptsTest.probeNames())
+                % A probe asks for something the skill only points to. Its
+                % outcome is printed, never asserted.
+                try
+                    [~, printed] = runTrialScript(char(script));
+                    fprintf("PROBE %s ran. Output:\n%s\n", Task, printed);
+                catch problem
+                    fprintf("PROBE %s stopped: %s [%s]\n", Task, problem.message, problem.identifier);
+                end
+                return
+            end
             try
                 [variables, printed] = runTrialScript(char(script));
             catch problem
@@ -69,6 +82,10 @@ classdef SkillTrialScriptsTest < matlab.unittest.TestCase
                 case "screen", check_screen(testCase, variables);
                 case "classify", check_classify(testCase, variables);
                 case "importToReport", check_importToReport(testCase, variables);
+                case "joinLabResults", check_joinLabResults(testCase, variables);
+                case "compareInstruments", check_compareInstruments(testCase, variables);
+                case "releaseDecision", check_releaseDecision(testCase, variables);
+                case "predictUnassayed", check_predictUnassayed(testCase, variables);
                 otherwise, testCase.assertFail("No check for task " + Task);
             end
         end
@@ -100,10 +117,15 @@ classdef SkillTrialScriptsTest < matlab.unittest.TestCase
         function names = taskNames()
             file = fullfile(fileparts(mfilename('fullpath')), 'fixtures', 'skillTrials', 'tasks.json');
             plan = jsondecode(fileread(file));
-            names = cell(1, numel(plan.tasks));
-            for k = 1:numel(plan.tasks)
-                names{k} = plan.tasks(k).id;
-            end
+            tasks = taskList(plan);
+            names = cellfun(@(t) t.id, tasks, UniformOutput=false);
+        end
+
+        function names = probeNames()
+            file = fullfile(fileparts(mfilename('fullpath')), 'fixtures', 'skillTrials', 'tasks.json');
+            tasks = taskList(jsondecode(fileread(file)));
+            isProbe = cellfun(@(t) isfield(t, 'probe') && isequal(t.probe, true), tasks);
+            names = string(cellfun(@(t) t.id, tasks(isProbe), UniformOutput=false));
         end
     end
 end
@@ -254,7 +276,96 @@ function check_importToReport(testCase, ~)
     testCase.verifyTrue(isfinite(rmsecv) && rmsecv > 0 && rmsecv < 1);
 end
 
+function check_joinLabResults(testCase, ~)
+    verifyFigure(testCase, "spectra_by_moisture.png");
+    saved = loadResults(testCase, "joined_data.mat");
+    testCase.assertTrue(isfield(saved, 'data') && isa(saved.data, 'patworks.SpectralData'), ...
+        "joined_data.mat holds no SpectralData named data.");
+    data = saved.data;
+    lab = readtable("lab_results.xlsx", TextType="string");
+    testCase.verifyEqual(data.NumSamples, height(lab), "Only the assayed samples should remain.");
+    testCase.assertEqual(data.NumResponses, 1);
+    % Every spectrum carries the moisture of its own SampleID.
+    [found, row] = ismember(string(data.SampleID), lab.SampleID);
+    testCase.assertTrue(all(found));
+    testCase.verifyEqual(data.Y, lab.Moisture(row), AbsTol=1e-10);
+    corn = patworks.datasets.load("corn").where("Instrument", "m5");
+    position = str2double(extractAfter(string(data.SampleID), 1));
+    testCase.verifyEqual(data.X, corn.X(position, :), AbsTol=1e-6, ...
+        "A spectrum does not belong to its SampleID.");
+end
+
+function check_compareInstruments(testCase, ~)
+    verifyFigure(testCase, "instrument_means.png");
+    saved = loadResults(testCase, "instrument_comparison.mat");
+    model = findModel(testCase, saved);
+    testCase.verifyEqual(calibrationRows(model), 60, "The model should be fitted on 60 m5 samples.");
+    same = findNumber(testCase, saved, "^rmsep_m5$");
+    other = findNumber(testCase, saved, "^rmsep_mp6$");
+    testCase.verifyTrue(isfinite(same) && same > 0 && same < 1);
+    testCase.verifyTrue(isfinite(other) && other > same, ...
+        "The error on mp6 should exceed the error on m5 for an m5 model.");
+end
+
+function check_releaseDecision(testCase, ~)
+    saved = loadResults(testCase, "release_decision.mat");
+    data = patworks.datasets.load("beer");
+    cal = data.role("calibration");
+    test = data.role("test");
+    model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+        patworks.regression.PLS(NumComponents=4)}), cal);
+    predicted = predict(model, test);
+    rmsep = patworks.metrics.rmse(test.Y, predicted);
+    bias = mean(predicted - test.Y);
+    detector = fit(patworks.outliers.QResiduals(model), cal);
+    numAboveQ = nnz(predictResiduals(detector, test) > detector.CriticalValue);
+    testCase.verifyEqual(findNumber(testCase, saved, "^rmsep$"), rmsep, RelTol=1e-8);
+    testCase.verifyEqual(abs(findNumber(testCase, saved, "^bias$")), abs(bias), AbsTol=1e-8);
+    testCase.verifyEqual(findNumber(testCase, saved, "^numAboveQ$"), numAboveQ);
+    testCase.verifyEqual(logical(findNumber(testCase, saved, "^release$")), ...
+        rmsep <= 0.5 && abs(bias) <= 0.2 && numAboveQ == 0);
+end
+
+function check_predictUnassayed(testCase, ~)
+    testCase.assertTrue(isfile("predictions.csv"));
+    predictions = readtable("predictions.csv", TextType="string", Delimiter=",");
+    names = string(predictions.Properties.VariableNames);
+    testCase.assertTrue(all(ismember(["SampleID" "Predicted" "Trusted"], names)), ...
+        "predictions.csv needs the columns SampleID, Predicted and Trusted.");
+    data = patworks.datasets.load("barley");
+    unassayed = data.role("unassayed");
+    testCase.verifyEqual(height(predictions), unassayed.NumSamples);
+    model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+        patworks.regression.PLS(NumComponents=8)}), data.role("calibration"));
+    expected = predict(model, unassayed);
+    [found, row] = ismember(string(unassayed.SampleID), string(predictions.SampleID));
+    testCase.assertTrue(all(found));
+    testCase.verifyEqual(predictions.Predicted(row), expected, RelTol=1e-6);
+end
+
 % ----- helpers ------------------------------------------------------------
+
+function tasks = taskList(plan)
+    % jsondecode gives a struct array when all tasks have the same fields
+    % and a cell array otherwise (some carry "probe").
+    tasks = plan.tasks;
+    if isstruct(tasks)
+        tasks = num2cell(tasks);
+    end
+    tasks = reshape(tasks, 1, []);
+end
+
+function writeSpectraAndLabFiles(spectraFile, labFile)
+    % Spectra of 80 corn samples (m5) without reference values, and the
+    % moisture of 60 of them in another row order.
+    corn = patworks.datasets.load("corn").where("Instrument", "m5");
+    n = corn.NumSamples;
+    ids = "S" + string((1:n).');
+    writetable([table(ids, VariableNames="SampleID"), ...
+        array2table(corn.X, VariableNames=string(corn.Axis))], spectraFile);
+    order = randperm(RandStream("twister", Seed=7), n, 60).';
+    writetable(table(ids(order), corn.Y(order, 1), VariableNames=["SampleID" "Moisture"]), labFile);
+end
 
 function [zzVariables, zzPrinted] = runTrialScript(zzFile) %#ok<INUSD>
     % Runs the script in this workspace and returns the variables it left.
@@ -312,7 +423,7 @@ function value = findNumber(testCase, container, pattern)
     for k = 1:size(entries, 1)
         leaf = regexp(entries{k, 1}, '[^.]+$', 'match', 'once');
         candidate = entries{k, 2};
-        if ~isempty(regexpi(leaf, pattern, 'once')) && isnumeric(candidate) && isscalar(candidate)
+        if ~isempty(regexpi(leaf, pattern, 'once')) && (isnumeric(candidate) || islogical(candidate)) && isscalar(candidate)
             value = double(candidate);
             found = true;
             break

@@ -14,7 +14,8 @@ written. **Copy names and options exactly; never invent one.**
 
 Pick the row for the main thing the task asks for and read that module.
 Read a second module only for a part the first one does not show. Do not
-read more "to be safe": the extra text costs attention and adds nothing.
+read more "to be safe", and do not open the `scripts` folder: the extra text
+costs attention and adds nothing.
 
 | Main task | Read | Add only when |
 | --- | --- | --- |

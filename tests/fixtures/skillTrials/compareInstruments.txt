@@ -1,0 +1,70 @@
+%% Moisture model transfer from instrument m5 to instrument mp6 (corn NIR)
+% Purpose : test how an SNV + PLS moisture model built on m5 predicts the
+%           same held-out samples measured on mp6.
+% Data    : bundled "corn" study, 80 samples measured on m5, mp5 and mp6.
+% Split   : 20 random test samples (seeded), fixed before anything is fitted.
+%           Chosen on the m5 rows; the same samples are taken on mp6 by SampleID.
+% Outputs : instrument_means.png, instrument_comparison.mat
+%           (model, rmsep_m5, rmsep_mp6)
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.NumComponents = 6;          % latent variables
+settings.TestFraction  = 0.25;       % 20 of 80 samples held out
+settings.Seed          = 1;          % seed for the random split
+settings.Response      = "moisture"; % response to model
+
+%% Load data
+corn = patworks.datasets.load("corn");
+
+% Find the moisture response by name, so the script does not depend on its position.
+k = find(lower(corn.ResponseNames) == settings.Response, 1);
+assert(~isempty(k), "The corn data have no response named moisture.");
+
+m5  = keepResponse(corn.where("Instrument", "m5"), k);
+mp6 = keepResponse(corn.where("Instrument", "mp6"), k);
+
+% The m5 model is applied to mp6 spectra, so both must share the same variables.
+assert(isequal(m5.Axis, mp6.Axis), "m5 and mp6 must share the same axis.");
+
+%% Plot the mean spectrum of each instrument (all three instruments)
+meanPlot = patworks.plot.spectra(corn, ColorBy="Instrument", Summary="mean", ...
+    Visible="off");
+meanPlot.save("instrument_means.png");
+
+%% Split on m5 before anything is fitted
+% holdout(1) is the single split: TrainIndices are the calibration rows,
+% TestIndices the 20 held-out samples.
+holdout = patworks.modelSelection.makeSplits(m5.NumSamples, Method="holdout", ...
+    TestFraction=settings.TestFraction, Seed=settings.Seed);
+m5Cal  = m5.rows(holdout(1).TrainIndices);
+m5Test = m5.rows(holdout(1).TestIndices);
+
+% The same held-out samples on mp6, matched by SampleID rather than by row order.
+[isOnMp6, mp6Rows] = ismember(m5Test.SampleID, mp6.SampleID);
+assert(all(isOnMp6), "Every held-out m5 sample needs an mp6 spectrum.");
+mp6Test = mp6.rows(mp6Rows);
+
+%% Define the model (unfitted) and fit it on m5 calibration samples only
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=settings.NumComponents)});
+model = fit(template, m5Cal);
+
+%% Test once: same model, same held-out samples, two instruments
+units = m5.ResponseUnits(1);
+rmsep_m5  = patworks.metrics.rmse(m5Test.Y,  predict(model, m5Test));
+rmsep_mp6 = patworks.metrics.rmse(mp6Test.Y, predict(model, mp6Test));
+fprintf("RMSEP on m5 %.3f %s | RMSEP on mp6 %.3f %s | %d test samples\n", ...
+    rmsep_m5, units, rmsep_mp6, units, m5Test.NumSamples);
+
+%% Save the model and both errors
+save("instrument_comparison.mat", "model", "rmsep_m5", "rmsep_mp6");
+
+%% Local functions
+function d = keepResponse(d, k)
+% Return the SpectralData with only response k, so the model is fitted one response at a time.
+d = patworks.SpectralData(d.X, Axis=d.Axis, AxisName=d.AxisName, ...
+    AxisUnits=d.AxisUnits, Y=d.Y(:, k), ResponseNames=d.ResponseNames(k), ...
+    ResponseUnits=d.ResponseUnits(k), Samples=d.Samples, Name="corn moisture");
+end

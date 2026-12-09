@@ -1,0 +1,30 @@
+%% Join laboratory moisture to spectra and keep the assayed samples
+% Purpose : combine spectra.csv with lab_results.xlsx by SampleID, keep only assayed samples.
+% Data    : spectra.csv (SampleID, then one column per wavelength in nm);
+%           lab_results.xlsx (SampleID, Moisture in %), rows in a different order.
+% Outputs : spectra_by_moisture.png, joined_data.mat (variable "data")
+% Requires: MATLAB R2026b, PATworks
+
+%% Load spectra (no response columns yet; moisture comes from the lab file)
+spectra = patworks.io.readTable("spectra.csv", ...
+    AxisName="Wavelength", AxisUnits="nm", ResponseUnits="%");
+
+%% Join laboratory results by SampleID (row order does not matter)
+lab = readtable("lab_results.xlsx");          % columns SampleID, Moisture
+joined = spectra.join(lab, Key="SampleID");   % adds Moisture to joined.Samples
+
+%% Make Moisture the response, then keep only samples that have a value
+data = patworks.SpectralData(joined.X, Axis=joined.Axis, ...
+    AxisName=joined.AxisName, AxisUnits=joined.AxisUnits, ...
+    Y=joined.Samples.Moisture, ResponseNames="Moisture", ResponseUnits="%", ...
+    Samples=joined.Samples);
+data = data.withReferences();                 % drops samples not yet assayed
+
+fprintf("%d assayed samples\n", data.NumSamples);
+
+%% Plot spectra coloured by moisture and save the figure
+spectraPlot = patworks.plot.spectra(data, ColorBy="Moisture");
+spectraPlot.save("spectra_by_moisture.png");
+
+%% Save the combined data set
+save("joined_data.mat", "data");

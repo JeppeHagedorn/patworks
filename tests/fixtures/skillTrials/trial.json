@@ -55,6 +55,22 @@
       "skillCharactersRead": 22496,
       "wroteScript": true
     },
+    "compareInstruments": {
+      "filesRead": [
+        "SKILL.md",
+        "references/calibration.md",
+        "references/data.md",
+        "references/plotting.md",
+        "references/preprocessing.md",
+        "references/validation.md"
+      ],
+      "id": "compareInstruments",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 71,
+      "skillCharactersRead": 27102,
+      "wroteScript": true
+    },
     "comparePreprocessing": {
       "filesRead": [
         "SKILL.md",
@@ -136,6 +152,19 @@
       "skillCharactersRead": 30999,
       "wroteScript": true
     },
+    "joinLabResults": {
+      "filesRead": [
+        "SKILL.md",
+        "references/import-files.md",
+        "references/plotting.md"
+      ],
+      "id": "joinLabResults",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 31,
+      "skillCharactersRead": 13732,
+      "wroteScript": true
+    },
     "plotRaw": {
       "filesRead": [
         "SKILL.md",
@@ -146,6 +175,33 @@
       "readOutsideSkill": [],
       "scriptLines": 17,
       "skillCharactersRead": 10158,
+      "wroteScript": true
+    },
+    "predictUnassayed": {
+      "filesRead": [
+        "SKILL.md",
+        "references/calibration.md",
+        "references/data.md",
+        "references/diagnostics.md"
+      ],
+      "id": "predictUnassayed",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 48,
+      "skillCharactersRead": 18667,
+      "wroteScript": true
+    },
+    "releaseDecision": {
+      "filesRead": [
+        "SKILL.md",
+        "references/calibration.md",
+        "references/diagnostics.md"
+      ],
+      "id": "releaseDecision",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 73,
+      "skillCharactersRead": 14656,
       "wroteScript": true
     },
     "screen": {
@@ -159,6 +215,20 @@
       "readOutsideSkill": [],
       "scriptLines": 55,
       "skillCharactersRead": 14926,
+      "wroteScript": true
+    },
+    "transferProbe": {
+      "filesRead": [
+        "SKILL.md",
+        "references/advanced.md",
+        "references/calibration.md",
+        "references/data.md"
+      ],
+      "id": "transferProbe",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 52,
+      "skillCharactersRead": 18936,
       "wroteScript": true
     }
   }
