@@ -44,6 +44,7 @@ PATworks** (desktop MATLAB).
 | [Installation](INSTALLATION.md) | Install the toolbox or run from a checkout; names removed since 0.19 |
 | [Data](DATA.md) | Load bundled studies, wrap your own spectra in `SpectralData`, read SPC/OPUS/text files |
 | [Plotting](PLOTTING.md) | Find the `patworks.plot` function for your question, combine and save figures |
+| [Apps](APPS.md) | Work in a window (experimental): build a preprocessing recipe on live spectra, then hand back the `Pipeline` and its code |
 | [Method catalogue](methods/README.md) | Look up any class or function: what it does, its options, where its source is |
 
 ## Building a calibration

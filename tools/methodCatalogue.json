@@ -19,7 +19,7 @@
     },
     {
       "title": "Diagnostics, monitoring and data",
-      "namespaces": ["outliers", "diagnostics", "inspector", "explain", "detection", "monitoring", "doe", "io", "datasets", "plotting", "utils"]
+      "namespaces": ["outliers", "diagnostics", "inspector", "app", "explain", "detection", "monitoring", "doe", "io", "datasets", "plotting", "utils"]
     }
   ],
   "namespaces": {
@@ -223,6 +223,11 @@
       "title": "Inspectors",
       "summary": "Explore fitted models and screens in linked, interactive figures.",
       "guides": ["DIAGNOSTICS.md", "PLOTTING.md"]
+    },
+    "app": {
+      "title": "Apps",
+      "summary": "Windows that do one job visually and hand back PATworks objects (experimental).",
+      "guides": ["APPS.md", "PREPROCESSING.md"]
     },
     "explain": {
       "title": "Explanations",

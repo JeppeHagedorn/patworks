@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apps | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="apps">Apps</h1>
+<p>PATworks apps are small windows that each do one job visually and hand back
+ordinary PATworks objects, so you return to your script with a result rather
+than a session. They are <strong>experimental</strong>: names and layout may change until
+they are released.</p>
+<table>
+<thead><tr><th>App</th><th>Job</th><th>Returns</th></tr></thead>
+<tbody>
+<tr><td><code>patworks.app.Preprocessing</code></td><td>Build a preprocessing recipe on live spectra</td><td>the unfitted <code>Pipeline</code>, the fitted one and the processed data</td></tr>
+</tbody>
+</table>
+<p>More windows (data curation, CV scheme, variable selection, model) follow the
+same rules below.</p>
+<h2 id="the-window">The window</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+app = patworks.app.Preprocessing(d.role(&quot;calibration&quot;));</code></pre>
+<p>Every app window has the same layout: inputs and settings in the sidebar on
+the left, plots on the right, and a status bar at the bottom. The status bar
+shows the last action (or, in coral, why a change was not applied) and how
+long the last update took: compute (fits and transforms) and draw (bringing
+the window up to date). At the bottom of the sidebar, <strong>Copy as code</strong> puts
+the script that reproduces the result on the clipboard, and the primary
+button (<strong>Use recipe</strong>) hands the result back.</p>
+<h2 id="every-action-is-a-method">Every action is a method</h2>
+<p>Every control calls a public method, so a session can be scripted, tested or
+replayed without clicking. <code>Visible=&quot;off&quot;</code> creates the window hidden.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+app = patworks.app.Preprocessing(cal, Steps=[&quot;SNV&quot; &quot;SavGol&quot;], Visible=&quot;off&quot;);
+setOption(app, 2, &quot;Window&quot;, 21);    % what editing Window in the window does
+undo(app);                          % Window is 15 again
+redo(app);
+r = result(app);                    % Recipe, Fitted, Processed
+code = generateCode(app);           % the same as Copy as code
+close(app)</code></pre>
+<ul>
+<li><code>result(app)</code> returns value objects. Pressing the primary button also
+fires the <code>Committed</code> event with the same value, for code that waits on
+the window: <code>addlistener(app, &#x27;Committed&#x27;, @(~, e) disp(e.Result))</code>.</li>
+<li>A change is tried first and kept only when it runs. A setting that a step
+rejects (for example <code>PolyOrder</code> not below <code>Window</code>) is reported in the
+status bar, and the recipe stays as it was. From code, the same change
+raises the step's error.</li>
+<li><code>undo</code> and <code>redo</code> (Ctrl+Z, Ctrl+Shift+Z) step through the last 50
+changes. Selecting an item is not a change.</li>
+<li><code>app.Timings</code> has one row per update: <code>Action</code>, <code>ComputeMs</code>, <code>DrawMs</code>,
+<code>TotalMs</code>.</li>
+<li><code>close(app)</code> or <code>delete(app)</code> closes the window. Closing it with its close
+button asks first when changes were not handed back with the primary
+button.</li>
+</ul>
+<h2 id="the-gui-is-optional">The GUI is optional</h2>
+<p>A window only calls the public API, the same functions a script would. Its
+result is identical (<code>isequal</code>) to running its generated code on the same
+inputs, so anything you do in a window you can also do, or redo, in a script:</p>
+<pre><code class="language-matlab">eval(code);                % defines recipe, fitted and pre from cal
+isequal(fitted, r.Fitted)  % true
+isequal(pre, r.Processed)  % true</code></pre>
+<p>The test suite checks this for every window. No function outside the apps
+and plots needs a window, and closing a window leaves no timers or listeners
+behind.</p>
+<h2 id="keyboard">Keyboard</h2>
+<p>Shortcuts work while the focus is not in a text field (keys typed into a
+field are the field's own). F1 lists them in the window.</p>
+<table>
+<thead><tr><th>Key</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td>Ctrl+Z (Cmd+Z)</td><td>Undo</td></tr>
+<tr><td>Ctrl+Shift+Z or Ctrl+Y</td><td>Redo</td></tr>
+<tr><td>↑ ↓</td><td>Select the previous or next item (a step in Preprocessing)</td></tr>
+<tr><td>Delete</td><td>Remove the selected item</td></tr>
+<tr><td>Ctrl+C</td><td>Copy as code</td></tr>
+<tr><td>F1</td><td>Show or hide the shortcuts</td></tr>
+<tr><td>Esc</td><td>Hide the shortcuts</td></tr>
+</tbody>
+</table>
+<h2 id="every-spectrum-stays-visible">Every spectrum stays visible</h2>
+<p>Speed never hides a spectrum, because an outlier or an odd shape is what you
+want to see. Spectra plots draw every spectrum as a line as long as the stack
+has at most <code>LineBudget</code> values (spectra × points, default 2e5; the beer data,
+60 × 576, is always drawn in full). Above the budget, while you edit:</p>
+<ul>
+<li>a density image shows <strong>all</strong> spectra (log count per pixel, so a single
+spectrum on its own is still visible as a faint track);</li>
+<li>the 20 spectra farthest from the median spectrum, and any selected
+spectra, are drawn as lines on top of it;</li>
+<li>0.3 s after the last edit the full line stack replaces the image.</li>
+</ul>
+<p>The header of each plot says which view is shown. Tick <strong>Draw every line
+while editing</strong> (<code>showAllLines(app, true)</code>) to keep lines on at all times, or
+pass a larger <code>LineBudget</code>. Plots pan (drag) and zoom (scroll) along the
+axis; the vertical range follows the visible part.</p>
+<p><code>tools/benchmarkPreprocessingApp.m</code> times start-up, edits and drawing on 500
+× 2000 generated spectra in both views. Draw times depend on the graphics
+hardware: measure with a visible window on the computer you work on.</p>
+<h2 id="preprocessing">Preprocessing</h2>
+<p><code>patworks.app.Preprocessing(cal)</code> opens calibration spectra with the raw
+spectra above and the preprocessed spectra below; see
+<a href="PREPROCESSING.html#try-recipes-interactively-experimental">Preprocessing</a> for
+what it does and <code>help patworks.app.Preprocessing</code> for every method.</p>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,
+<a href="VISUAL_STYLE.html">Visual style</a>.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/APPS.md">docs/APPS.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>
