@@ -302,8 +302,8 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
                 drawnow;
                 canvas = v.Canvas.InnerPosition;
                 box = getpixelposition(v.Axes);
-                testCase.verifyEqual(box(1:2), gutters(1:2), AbsTol=2, ...
-                    sprintf('Gutters at %dx%d', extent));
+                testCase.verifyEqual(box(1:2), gutters(1:2), ...
+                    sprintf('Gutters at %dx%d', extent), AbsTol=2);
                 testCase.verifyEqual(box(1) + box(3), canvas(3) - gutters(3), AbsTol=2);
                 testCase.verifyEqual(box(2) + box(4), canvas(4) - gutters(4), AbsTol=2);
             end
