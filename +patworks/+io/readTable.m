@@ -144,8 +144,12 @@ function data=readTable(source,options)
     if file~=""
         [~,name]=fileparts(file);
     end
+    responseUnits=options.ResponseUnits;
+    if isempty(responses)
+        responseUnits=[];   % blank units with no response: nothing to label
+    end
     data=patworks.SpectralData(X,Axis=xAxis,AxisName=options.AxisName,AxisUnits=options.AxisUnits, ...
-        Y=responseValues,ResponseNames=responseNames,ResponseUnits=options.ResponseUnits, ...
+        Y=responseValues,ResponseNames=responseNames,ResponseUnits=responseUnits, ...
         Samples=samples,Name=name,Info=struct('SpectraColumns',spectra),Provenance=provenance);
 end
 
