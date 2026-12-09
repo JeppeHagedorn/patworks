@@ -95,6 +95,10 @@ classdef (Abstract) AppWindow < handle
         IdleDelay (1,1) double = 0.7         % Seconds after an edit before the views settle
     end
 
+    properties (SetAccess = private, Hidden)
+        Phases                               % Action, Phase, Ms: where the draw time of each update went
+    end
+
     properties (Dependent, SetAccess = private)
         CanUndo   % There is a state to go back to
         CanRedo   % There is an undone state to go forward to
@@ -104,6 +108,7 @@ classdef (Abstract) AppWindow < handle
         MaxHistory = 50        % Undo steps kept
         EditBudgetMs = 150     % An edit drawn within this is on budget
         SelectBudgetMs = 50    % A selection drawn within this is on budget
+        OpenBudgetMs = 1500    % The first frame drawn within this is on budget (spec section 5)
     end
 
     properties (Access = protected)
@@ -126,6 +131,8 @@ classdef (Abstract) AppWindow < handle
         Picking (1,1) logical = false
         Picked (1,1) logical = false
         PickedResult = []
+        PhaseStart = []           % tic of the current phase while draw runs
+        PendingPhases = cell(0, 2)
     end
 
     methods (Abstract)
@@ -143,6 +150,8 @@ classdef (Abstract) AppWindow < handle
             obj.Timings = table('Size', [0 5], ...
                 'VariableTypes', ["string", "double", "double", "double", "double"], ...
                 'VariableNames', ["Action", "ComputeMs", "DrawMs", "TotalMs", "UpdateMs"]);
+            obj.Phases = table('Size', [0 3], 'VariableTypes', ["string", "string", "double"], ...
+                'VariableNames', ["Action", "Phase", "Ms"]);
         end
 
         function delete(obj)
@@ -160,11 +169,14 @@ classdef (Abstract) AppWindow < handle
             %SETTLE - Draw every spectra view in full now, in one drawnow
             %   SETTLE(W) is what the idle timer does IdleDelay seconds
             %   after the last edit: every view that shows its density view
-            %   draws all its lines.
+            %   draws all its lines. When a view changed, Timings gets a
+            %   row "Settled: every line drawn" (DrawMs: the views and the
+            %   drawnow after them).
             obj.stopIdle();
             if ~isvalid(obj) || ~obj.hasWindow()
                 return
             end
+            stopwatch = tic;
             changed = false;
             for k = 1:numel(obj.Views)
                 view = obj.Views{k};
@@ -174,7 +186,11 @@ classdef (Abstract) AppWindow < handle
                 end
             end
             if changed
-                drawnow limitrate;
+                updated = toc(stopwatch);
+                drawnow;
+                drawn = toc(stopwatch);
+                obj.Timings(end+1, :) = {"Settled: every line drawn", 0, 1000 * drawn, ...
+                    1000 * drawn, 1000 * updated};
             end
         end
 
@@ -393,7 +409,7 @@ classdef (Abstract) AppWindow < handle
             %   visible when VISIBLE is "on" and records the time since the
             %   tic STARTED as StartupSeconds.
             try
-                obj.refreshView("opened", 0);
+                obj.refreshView("opened", 0, obj.OpenBudgetMs);
                 obj.Figure.Visible = char(visible);
                 drawnow;
             catch problem
@@ -454,20 +470,50 @@ classdef (Abstract) AppWindow < handle
             end
             stopwatch = tic;
             updated = 0;
+            obj.PendingPhases = cell(0, 2);
             if obj.hasWindow()
+                obj.PhaseStart = tic;
                 obj.draw();
                 obj.Chrome.Undo.Enable = matlab.lang.OnOffSwitchState(obj.CanUndo);
                 obj.Chrome.Redo.Enable = matlab.lang.OnOffSwitchState(obj.CanRedo);
+                obj.phase("other updates");
+                obj.PhaseStart = [];
                 updated = toc(stopwatch);
                 drawnow;
+                obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
             end
             drawn = toc(stopwatch);
             total = 1000 * (compute + drawn);
             obj.Timings(end+1, :) = {action, 1000 * compute, 1000 * drawn, total, 1000 * updated};
+            pending = obj.PendingPhases;
+            if ~isempty(pending)
+                obj.Phases = [obj.Phases; table(repmat(action, size(pending, 1), 1), ...
+                    string(pending(:, 1)), cell2mat(pending(:, 2)), ...
+                    'VariableNames', ["Action", "Phase", "Ms"])];
+            end
             obj.setStatus(action);
             obj.setTiming(sprintf('%.0f ms  (compute %.0f · draw %.0f)', ...
                 total, 1000 * compute, 1000 * drawn), total > budget);
             obj.armIdle();
+        end
+
+        function phase(obj, name, milliseconds)
+            %phase - Log the time since the last phase of this update under NAME
+            %   phase(W, NAME) in draw closes a phase of the update: the
+            %   milliseconds since draw started or since the previous phase
+            %   go to W.Phases (Action, Phase, Ms). phase(W, NAME, MS) logs
+            %   a detail row of MS milliseconds measured elsewhere (part of
+            %   a phase already logged; the clock is not reset). refreshView
+            %   adds "other updates" and "render (drawnow)". Outside an
+            %   update it does nothing.
+            if isempty(obj.PhaseStart)
+                return
+            end
+            if nargin < 3
+                milliseconds = 1000 * toc(obj.PhaseStart);
+                obj.PhaseStart = tic;
+            end
+            obj.PendingPhases(end+1, :) = {string(name), milliseconds};
         end
 
         function stack = plotStack(obj, count)

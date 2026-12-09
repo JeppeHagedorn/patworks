@@ -330,8 +330,16 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
                 testCase.verifyEqual(bottom([1 3]), top([1 3]), ...
                     sprintf('x axes aligned at %dx%d', extent), AbsTol=1e-6);
                 testCase.verifyGreaterThan(top(2), bottom(2) + bottom(4));
-                % The plots fill most of the width (no wide empty gutters).
-                testCase.verifyGreaterThan(top(3), 0.75);
+                % The plot box fills most of the pane, in pixels (what
+                % InnerPosition is normalised to inside a tiled layout is
+                % not the pane). The y label, the tick labels and the
+                % compact padding take about a third at 640 px, less when
+                % wider: 0.6 still catches the wide empty gutters the
+                % pixel-gutter layout drew (about 0.45 of the pane).
+                box = pixelBox(upper.Axes);
+                pane = getpixelposition(stack.Parent, true);
+                testCase.verifyGreaterThan(box(3) / pane(3), 0.6, ...
+                    sprintf('Plot width / pane width at %dx%d', extent));
             end
             % Deleting one view leaves the other and the layout.
             delete(upper);
@@ -412,6 +420,14 @@ function text = legendText(testCase)
     lgd = findall(testCase.Parent, 'Type', 'legend');
     testCase.assertNumElements(lgd, 1);
     text = reshape(string(lgd.String), 1, []);
+end
+
+function box = pixelBox(ax)
+    % Inner position of the axes in pixels (its width is what counts).
+    units = ax.Units;
+    ax.Units = 'pixels';
+    box = ax.InnerPosition;
+    ax.Units = units;
 end
 
 function recordInto(store, name, data)

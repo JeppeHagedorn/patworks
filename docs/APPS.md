@@ -88,6 +88,9 @@ close(app)
   it, for example `SavGol Window → 17`), `ComputeMs`, `DrawMs`, `TotalMs`
   and `UpdateMs`, the part of `DrawMs` spent updating the graphics objects
   before `drawnow` renders them (`DrawMs - UpdateMs` is the rendering).
+  The idle settle that draws every line again adds a row of its own,
+  `Settled: every line drawn`. The status bar shows an edit in coral above
+  150 ms, a selection above 50 ms and the first frame above 1.5 s.
 - `close(app)` or `delete(app)` closes the window. Closing it with its close
   button asks first when changes were not handed back with the primary
   button.

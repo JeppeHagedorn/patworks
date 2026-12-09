@@ -50,7 +50,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             keys = findall(app.Views.Raw.Axes, 'Tag', 'PATworksCohortKey');
             testCase.assertNumElements(keys, 1);
             testCase.verifyEqual(keys.Color(1:3), [78 121 167] / 255, AbsTol=1e-3);
-            testCase.verifyEqual(string(app.Views.Raw.Axes.YLabel.String), "Raw");
+            testCase.verifyEqual(string(app.Views.Raw.Axes.YLabel.String), "Intensity (a.u.)");
             testCase.verifyEqual(string(control(app, 'Primary').Text), "Use recipe");
             % Within the line budget there is no density view to turn off.
             testCase.verifyEqual(string(control(app, 'AllLines').Visible), "off");
@@ -409,7 +409,20 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(timerfindall('Tag', 'PATworksAppIdle')), before, ...
                 'IdleDelay=Inf creates no idle timer.');
 
+            logged = height(app.Timings);
             app.settle();
+            % Settling is an update of its own: one Timings row.
+            testCase.verifyEqual(height(app.Timings), logged + 1);
+            testCase.verifyEqual(app.Timings.Action(end), "Settled: every line drawn");
+            testCase.verifyGreaterThan(app.Timings.DrawMs(end), 0);
+            app.settle();
+            testCase.verifyEqual(height(app.Timings), logged + 1, 'Nothing to settle: no row.');
+            % Each update records where its draw time went.
+            phases = app.Phases;
+            testCase.verifyEqual(phases.Properties.VariableNames, {'Action', 'Phase', 'Ms'});
+            added = phases(phases.Action == "Added SNV", :);
+            testCase.verifyTrue(all(ismember(["controls", "lower plot: setData", "render (drawnow)"], ...
+                added.Phase)));
             centred = X - mean(X, 1);
             expected = (centred - mean(centred, 2)) ./ std(centred, 1, 2);
             testCase.verifyEqual(app.processed(), expected, AbsTol=1e-12);
@@ -581,15 +594,29 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.assertNumElements(bar, 1);
             testCase.verifyEqual(string(bar.Layout.Tile), "east");
             testCase.verifyEqual(app.Views.Raw.Axes.CLim, app.Views.Processed.Axes.CLim);
+            pane = findall(app.Figure, 'Tag', 'PlotArea');
+            testCase.assertNumElements(pane, 1);
             for extent = [1024 768; 1280 800].'
                 app.Figure.Position(3:4) = extent.';
                 drawnow;
+                % A hidden window may be clamped to the screen: report the
+                % size it has, and measure against its own plot pane.
+                actual = round(app.Figure.Position(3:4));
+                where = sprintf(' (asked %dx%d, window %dx%d)', extent, actual);
                 raw = app.Views.Raw.Axes.InnerPosition;
                 processed = app.Views.Processed.Axes.InnerPosition;
                 testCase.verifyEqual(processed([1 3]), raw([1 3]), ...
-                    sprintf('x axes aligned at %dx%d', extent), AbsTol=1e-6);
-                % No wide empty gutters: the plots take most of the width.
-                testCase.verifyGreaterThan(raw(3), 0.6);
+                    "x axes aligned" + where, AbsTol=1e-6);
+                % No wide empty gutters: in pixels, the plot box takes most
+                % of the pane beside the sidebar (about 0.76 at 1024 wide
+                % with the colour bar in the screenshots; the old
+                % pixel-gutter layout gave about 0.45).
+                units = app.Views.Raw.Axes.Units;
+                app.Views.Raw.Axes.Units = 'pixels';
+                box = app.Views.Raw.Axes.InnerPosition;
+                app.Views.Raw.Axes.Units = units;
+                area = getpixelposition(pane, true);
+                testCase.verifyGreaterThan(box(3) / area(3), 0.6, "Plot width / pane width" + where);
             end
             % The floating axes toolbar is off in both plots.
             testCase.verifyEqual(string(app.Views.Raw.Axes.Toolbar.Visible), "off");

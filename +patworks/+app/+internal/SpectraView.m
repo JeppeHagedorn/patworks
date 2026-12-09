@@ -114,6 +114,7 @@ classdef SpectraView < handle
         CohortOf (:,1) double = zeros(0, 1)    % Cohort (index into Cohorts) of each row
         SampleIDs (:,1) string = strings(0, 1) % Names in the data tips
         Prompt (1,1) string = ""            % Message shown instead of the plot
+        LastUpdateMs = struct('Spectra', 0, 'Marks', 0, 'Limits', 0)   % Phases of the last setData (ms)
     end
 
     properties
@@ -138,6 +139,7 @@ classdef SpectraView < handle
 
     properties (Access = private)
         X = zeros(0, 0)
+        Extent = [NaN NaN]          % [lowest highest] finite value of X
         AxisValues = zeros(1, 0)
         ColorValues = []
         ColorLimits = []
@@ -322,17 +324,25 @@ classdef SpectraView < handle
             end
             obj.SampleIDs = ids;
             obj.X = double(X);
+            obj.Extent = finiteExtent(obj.X);
             obj.AxisValues = reshape(double(axisValues), 1, []);
             obj.LinesCurrent = false;
             obj.ImageCurrent = false;
             obj.hidePrompt();
+            phase = tic;
             if obj.fitsBudget()
                 obj.drawLines();
             else
                 obj.drawDensity();
             end
+            spectraMs = 1000 * toc(phase);
+            phase = tic;
             obj.drawMarks();
+            marksMs = 1000 * toc(phase);
+            phase = tic;
             obj.fitY();
+            obj.LastUpdateMs = struct('Spectra', spectraMs, 'Marks', marksMs, ...
+                'Limits', 1000 * toc(phase));
         end
 
         function markEditing(obj)
@@ -433,14 +443,20 @@ classdef SpectraView < handle
             if ~isvalid(obj) || ~obj.isDrawable() || isempty(obj.X)
                 return
             end
-            limits = obj.Axes.XLim;
-            inside = obj.AxisValues >= limits(1) & obj.AxisValues <= limits(2);
-            if ~any(inside)
-                inside(:) = true;
+            ax = obj.Axes;
+            % With automatic x limits the whole axis shows: the stored
+            % extent, without reading XLim (which would make MATLAB lay out
+            % the figure in the middle of an update).
+            yRange = obj.Extent;
+            if ax.XLimMode == "manual"
+                limits = ax.XLim;
+                inside = obj.AxisValues >= limits(1) & obj.AxisValues <= limits(2);
+                if any(inside) && ~all(inside)
+                    yRange = finiteExtent(obj.X(:, inside));
+                end
             end
-            values = obj.X(:, inside);
-            low = min(values, [], 'all');
-            high = max(values, [], 'all');
+            low = yRange(1);
+            high = yRange(2);
             if ~(isfinite(low) && isfinite(high))
                 return
             end
@@ -448,7 +464,12 @@ classdef SpectraView < handle
             if margin == 0
                 margin = 0.05 * max(abs(high), 1);
             end
-            obj.Axes.YLim = [low - margin, high + margin];
+            target = [low - margin, high + margin];
+            % Set only a change: new limits make the tiled layout measure
+            % the tick labels again.
+            if ax.YLimMode ~= "manual" || ~isequal(ax.YLim, target)
+                ax.YLim = target;
+            end
         end
 
         function resetView(obj)
@@ -722,7 +743,7 @@ classdef SpectraView < handle
             % The hidden image keeps the extent of the data, so the tight
             % axis limits never reach beyond it.
             set(obj.Image, 'Visible', 'off');
-            extent = [min(obj.X, [], 'all'), max(obj.X, [], 'all')];
+            extent = obj.Extent;
             if all(isfinite(extent))
                 set(obj.Image, 'XData', [min(obj.AxisValues), max(obj.AxisValues)], 'YData', extent);
             end
@@ -778,9 +799,9 @@ classdef SpectraView < handle
             X = obj.X;
             [count, width] = size(X);
             finite = isfinite(X);
-            low = min(X(finite));
-            high = max(X(finite));
-            if isempty(low)
+            low = obj.Extent(1);
+            high = obj.Extent(2);
+            if ~(isfinite(low) && isfinite(high))
                 low = 0;
                 high = 1;
             elseif high <= low
@@ -884,9 +905,19 @@ classdef SpectraView < handle
             if ~isempty(obj.Excluded)
                 keys(end+1) = obj.Keys.Excluded;
             end
-            if isempty(obj.Legend) || ~isvalid(obj.Legend) || ~isequal(keys(:), obj.Legend.PlotChildren(:))
-                obj.Legend = legend(obj.Axes, keys, 'Location', 'northeast', 'AutoUpdate', 'off');
+            % One legend for the life of the view, its fonts fixed when it
+            % is made: a mode switch or a mark swaps its entries in place
+            % instead of making MATLAB build and measure a new legend.
+            if isempty(obj.Legend) || ~isvalid(obj.Legend)
+                S = patworks.plotting.Style;
+                obj.Legend = legend(obj.Axes, keys, 'Location', 'northeast', 'AutoUpdate', 'off', ...
+                    'FontName', S.FontName, 'FontSize', S.LegendFontSize);
                 patworks.plotting.internal.enableInteractiveLegend(obj.Legend);
+                if obj.Prompt ~= ""
+                    obj.Legend.Visible = 'off';
+                end
+            elseif ~isequal(keys(:), obj.Legend.PlotChildren(:))
+                obj.Legend.PlotChildren = keys;
             end
         end
 
@@ -962,6 +993,22 @@ function [color, marker] = cohortStyle(name, position)
         color = map(1 + mod(position + 2, size(map, 1)), :);
         marker = string(S.CycleMarkers{1 + mod(position + 2, numel(S.CycleMarkers))});
     end
+end
+
+function extent = finiteExtent(X)
+    % [lowest highest] finite value; min and max skip NaN, so the slower
+    % masked pass is only needed when X holds Inf.
+    extent = [min(X, [], 'all'), max(X, [], 'all')];
+    if isempty(extent)
+        extent = [NaN NaN];
+    elseif ~all(isfinite(extent))
+        values = X(isfinite(X));
+        extent = [NaN NaN];
+        if ~isempty(values)
+            extent = [min(values), max(values)];
+        end
+    end
+    extent = double(extent);
 end
 
 function setTraces(target, axisValues, X, rows)

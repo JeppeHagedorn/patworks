@@ -78,7 +78,10 @@ changes. Selecting an item is not a change.</li>
 <li><code>app.Timings</code> has one row per update: <code>Action</code> (as the status bar says
 it, for example <code>SavGol Window → 17</code>), <code>ComputeMs</code>, <code>DrawMs</code>, <code>TotalMs</code>
 and <code>UpdateMs</code>, the part of <code>DrawMs</code> spent updating the graphics objects
-before <code>drawnow</code> renders them (<code>DrawMs - UpdateMs</code> is the rendering).</li>
+before <code>drawnow</code> renders them (<code>DrawMs - UpdateMs</code> is the rendering).
+The idle settle that draws every line again adds a row of its own,
+<code>Settled: every line drawn</code>. The status bar shows an edit in coral above
+150 ms, a selection above 50 ms and the first frame above 1.5 s.</li>
 <li><code>close(app)</code> or <code>delete(app)</code> closes the window. Closing it with its close
 button asks first when changes were not handed back with the primary
 button.</li>

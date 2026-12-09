@@ -140,6 +140,11 @@ writes to `artifacts/app-gallery/`:
 | `manifest.json` | States, descriptions, files, timings, errors, MATLAB version, `rendererinfo`, OS, screen size, commit |
 | `index.html` | Contact sheet of all of the above |
 
+Before each window capture the plot area is captured twice with a `drawnow`
+between: if the two differ, the layout had not settled, and the state fails
+(`patworks:tools:AppGalleryUnstableLayout`), so a squashed or half-laid-out
+plot turns the job red instead of waiting for someone to look.
+
 A state that fails is recorded in the manifest and on the contact sheet, the
 other states still run, the folder is uploaded (artifact `app-gallery`, kept
 14 days) and then the job fails. A new window or state is one entry in

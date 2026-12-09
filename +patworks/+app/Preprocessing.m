@@ -576,6 +576,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             if ~isequal(obj.UI.Code.Value, code)
                 obj.UI.Code.Value = code;
             end
+            obj.phase("controls");
             count = obj.displayStage();
             bottom = obj.Views.Processed;
             stage = [count, obj.StageStamps(count + 1)];
@@ -589,8 +590,16 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     % Every stage keeps the rows: the same cohorts and names.
                     bottom.setData(obj.Stages{count + 1}, axisValues, Cohort=obj.Cohort, ...
                         SampleIDs=obj.SampleIDs);
-                    obj.syncLink(axisValues);
-                    bottom.fitY();
+                    obj.phase("lower plot: setData");
+                    parts = bottom.LastUpdateMs;
+                    obj.phase("  of which spectra (" + bottom.Mode + ")", parts.Spectra);
+                    obj.phase("  of which legend and marks", parts.Marks);
+                    obj.phase("  of which y limits", parts.Limits);
+                    % setData fitted the y range; fit it again only when
+                    % linking changed the x range.
+                    if obj.syncLink(axisValues)
+                        bottom.fitY();
+                    end
                     label = "After step " + count;
                     if ~strcmp(bottom.Axes.YLabel.String, label)
                         ylabel(bottom.Axes, label);
@@ -599,6 +608,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj.DrawnStage = stage;
             end
             bottom.setTitle(obj.stageTitle(count));
+            obj.phase("lower plot: link, labels, title");
         end
 
         function tf = sameResult(~, a, b)
@@ -881,24 +891,35 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.own(obj.Form);
 
             T.heading(side, 'View');
-            obj.UI.Preview = uicheckbox(side, 'Tag', 'Preview', ...
-                'Text', 'Show the spectra after the selected step', 'Value', obj.PreviewSelected, ...
+            previewRow = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', [0 0 0 0], ...
+                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            obj.UI.Preview = uicheckbox(previewRow, 'Tag', 'Preview', ...
+                'Text', 'Show after the selected step', 'Value', obj.PreviewSelected, ...
+                'Tooltip', 'The lower plot shows the spectra after the selected step, not after every step', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.previewSelected(source.Value)));
             options = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', [0 0 0 0], ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
-            % Within the line budget every edit draws every line: no choice to offer.
+            % Within the line budget every edit draws every line: no choice
+            % to offer, its row closes and Reset view joins the row above.
+            dense = numel(obj.X) > lineBudget;
             obj.UI.AllLines = uicheckbox(options, 'Tag', 'AllLines', 'Text', 'Draw every line while editing', ...
                 'Tooltip', 'Above the line budget, edits show a density image of every spectrum first', ...
-                'Visible', matlab.lang.OnOffSwitchState(numel(obj.X) > lineBudget), ...
+                'Visible', matlab.lang.OnOffSwitchState(dense), ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showAllLines(source.Value)));
-            obj.UI.Reset = uibutton(options, 'Text', 'Reset view', 'Tag', 'ResetView', ...
+            resetParent = previewRow;
+            if dense
+                resetParent = options;
+            else
+                side.RowHeight{10} = 0;
+            end
+            obj.UI.Reset = uibutton(resetParent, 'Text', 'Reset view', 'Tag', 'ResetView', ...
                 'Tooltip', 'Show the whole axis (or double-click a plot)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
             obj.UI.Reset.Layout.Column = 2;
 
             T.heading(side, 'Code');
             obj.UI.Code = uitextarea(side, 'Tag', 'Code', 'Editable', 'off', ...
-                'FontName', T.codeFont(), 'FontSize', T.CodeFontSize, 'WordWrap', 'off');
+                'FontName', T.codeFont(), 'FontSize', T.CodeFontSize, 'WordWrap', 'on');
 
             % One tiled layout for both plots: MATLAB lines up their x axes.
             stack = obj.plotStack(2);
@@ -916,7 +937,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
             rawLabel = obj.SignalLabel;
             if strlength(rawLabel) == 0
-                rawLabel = "Raw";
+                rawLabel = "Intensity (a.u.)";
             end
             raw = patworks.app.internal.SpectraView(stack, common{:}, Title="Raw spectra", ...
                 YLabel=rawLabel, Tag="RawView");
@@ -950,10 +971,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
         end
 
-        function syncLink(obj, axisValues)
+        function changed = syncLink(obj, axisValues)
             % Zoom both plots together while they share the raw axis range.
             shared = min(axisValues) >= min(obj.RawAxis) && max(axisValues) <= max(obj.RawAxis);
-            if shared == obj.IsLinked
+            changed = shared ~= obj.IsLinked;
+            if ~changed
                 return
             end
             axesPair = [obj.Views.Raw.Axes, obj.Views.Processed.Axes];

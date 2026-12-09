@@ -14,6 +14,9 @@ function report = renderAppGallery(options)
     %                                    state that failed before capturing)
     %       window-timings.csv         - the Timings table of each window
     %                                    that has one, with a State column
+    %       window-phases.csv          - where the draw time of each update
+    %                                    went (the window's Phases: State,
+    %                                    Action, Phase, Ms)
     %       manifest.json              - states, files, descriptions,
     %                                    timings, errors, MATLAB version,
     %                                    rendererinfo, OS and screen size
@@ -27,6 +30,11 @@ function report = renderAppGallery(options)
     %   for (RequestedWidth/Height), the window's size (Width/Height) and
     %   the image's (ImageWidth/Height), with a note when they differ.
     %   Build timings are those of the first size.
+    %
+    %   Layout check: before each window capture the plot area (the tiled
+    %   layout) is captured, drawn again and captured again. When the two
+    %   differ (more than 0.5 % of the pixels) the layout had not settled:
+    %   the manifest notes it and the state fails, so CI goes red.
     %
     %   REPORT is a table with one row per state: Name, Kind, Status ("ok"
     %   or "failed"), Files, BuildMs, StartupMs, FirstFrameMs, Message.
@@ -136,6 +144,10 @@ function report = renderAppGallery(options)
 
     results = cell(1, numel(states));
     windowTimings = cell(1, numel(states));
+    phaseFile = fullfile(folder, "window-phases.csv");
+    if isfile(phaseFile)
+        delete(phaseFile);
+    end
     for k = 1:numel(states)
         [results{k}, windowTimings{k}] = renderState(states(k), folder, options);
         fprintf("%-30s %-7s build %7.0f ms  first frame %7.0f ms  %d file(s) %s\n", ...
@@ -196,14 +208,20 @@ function [result, timings] = renderState(state, folder, options)
                 if s == 1
                     result = recordBuild(result, measured);
                     timings = windowTimings(state.Name, window);
+                    writePhases(folder, state.Name, window);
                     result.Renderer = rendererOf(appFigure(window));
                 end
-                [captures, notes] = captureApp(state.Name, appFigure(window), folder, sizes(s, :), ...
-                    options, s == 1, result.Captures);
+                [captures, notes, stable] = captureApp(state.Name, appFigure(window), folder, ...
+                    sizes(s, :), options, s == 1, result.Captures);
                 result.Captures = [result.Captures, captures];
                 result.Notes = [result.Notes, notes];
                 closeWindow(window);
                 window = [];
+                if ~stable
+                    error('patworks:tools:AppGalleryUnstableLayout', ...
+                        'At %dx%d the plot area changed between two captures with a drawnow between them: the layout had not settled.', ...
+                        sizes(s, 1), sizes(s, 2));
+                end
             end
         elseif state.Kind == "figures"
             [window, measured] = buildWindow(state, data, []);
@@ -275,6 +293,19 @@ function timings = windowTimings(name, window)
     end
 end
 
+function writePhases(folder, name, window)
+    % Where the draw time of each update went (AppWindow.Phases), appended
+    % to window-phases.csv with a State column.
+    if ~(isobject(window) && isprop(window, 'Phases') && istable(window.Phases)) || ...
+            isempty(window.Phases)
+        return
+    end
+    phases = window.Phases;
+    phases = addvars(phases, repmat(name, height(phases), 1), 'Before', 1, 'NewVariableNames', 'State');
+    file = fullfile(folder, "window-phases.csv");
+    writetable(phases, file, WriteMode="append", WriteVariableNames=~isfile(file));
+end
+
 function closeWindow(window)
     try
         if isobject(window) && isvalid(window)
@@ -298,9 +329,11 @@ function fig = appFigure(window)
     end
 end
 
-function [captures, notes] = captureApp(name, fig, folder, requested, options, withPlots, earlier)
+function [captures, notes, stable] = captureApp(name, fig, folder, requested, options, withPlots, earlier)
     % One window built at REQUESTED: let its layout finish, capture it and
     % name the file by the size of the image, not the size asked for.
+    % STABLE is false when the plot area changes between two captures with
+    % only a drawnow between them (a layout that had not settled).
     captures = cell(1, 0);
     notes = strings(1, 0);
     drawn = tic;
@@ -308,6 +341,10 @@ function [captures, notes] = captureApp(name, fig, folder, requested, options, w
     drawMs = 1000 * toc(drawn);
     pause(0.3);
     drawnow;
+    [stable, note] = layoutIsStable(name, fig, folder, options.Resolution);
+    if strlength(note) > 0
+        notes(end+1) = note;
+    end
     actual = fig.Position(3:4);
     pending = fullfile(folder, sprintf("%s_capture.png", name));
     exported = tic;
@@ -338,6 +375,51 @@ function [captures, notes] = captureApp(name, fig, folder, requested, options, w
             captures{end+1} = plots;
         else
             notes(end+1) = note;
+        end
+    end
+end
+
+function [stable, note] = layoutIsStable(name, fig, folder, resolution)
+    % Capture the plot area, drawnow, capture it again: the two must match
+    % (at most 0.5 % of the pixels differ by more than a little, for
+    % antialiasing). No tiled layout or a capture that fails: not judged.
+    stable = true;
+    note = "";
+    target = findall(fig, 'Type', 'tiledlayout');
+    if isempty(target)
+        return
+    end
+    first = fullfile(folder, name + "_layout-check-1.png");
+    second = fullfile(folder, name + "_layout-check-2.png");
+    cleanup = onCleanup(@() deleteFiles([first, second]));
+    try
+        exportgraphics(target(1), first, Resolution=resolution);
+        drawnow;
+        exportgraphics(target(1), second, Resolution=resolution);
+        before = imread(first);
+        after = imread(second);
+    catch problem
+        note = "Layout check skipped: " + string(problem.message);
+        return
+    end
+    if ~isequal(size(before), size(after))
+        stable = false;
+        note = sprintf("Layout check: the plot area changed size after a drawnow (%dx%d, then %dx%d).", ...
+            size(before, 2), size(before, 1), size(after, 2), size(after, 1));
+        return
+    end
+    changed = any(abs(double(before) - double(after)) > 24, 3);
+    share = nnz(changed) / numel(changed);
+    if share > 0.005
+        stable = false;
+        note = sprintf("Layout check: %.1f %% of the plot area changed after a drawnow.", 100 * share);
+    end
+end
+
+function deleteFiles(files)
+    for file = files
+        if isfile(file)
+            delete(file);
         end
     end
 end
