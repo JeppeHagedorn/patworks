@@ -3,44 +3,78 @@ classdef SpectraView < handle
     %   V = patworks.app.internal.SpectraView(PARENT, Name=Value) puts a
     %   spectra plot into the container PARENT: a header with a title and an
     %   info label (uilabels, so changing them does not redraw the plot) and
-    %   an axes below. setData(V, X, AXIS) shows the spectra in the rows of X.
+    %   a plot that follows the size of PARENT with fixed pixel gutters
+    %   (AppTheme.PlotGutters), so the x axes of stacked views line up at
+    %   any window size. setData(V, X, AXIS) shows the spectra in the rows
+    %   of X.
     %
     %   Speed never hides a spectrum (docs/design/GUI_SPEC.md, section 5):
     %   - when X has at most LineBudget values (spectra x points, default
     %     2e5) every spectrum is drawn as a line;
-    %   - above the budget, after setData or markEditing, the plot shows a
-    %     density image of ALL spectra (log count per pixel; one spectrum on
-    %     its own stays visible as a faint track) with full lines for the
+    %   - above the budget, setData (new spectra) and markEditing show a
+    %     density image of ALL spectra (log count per pixel, the vertical
+    %     run between neighbouring points filled, so one steep spectrum on
+    %     its own is a continuous faint track) with full lines for the
     %     NumAtypical spectra farthest from the median spectrum and for the
-    %     selected and excluded spectra. After IdleDelay seconds without a
-    %     change (a single-shot timer) the full line stack replaces it.
-    %     showAllLines(V, true) keeps lines on at all times.
-    %   Lines are updated in place: one line object per colour level (at
-    %   most 64), the spectra of one level joined by NaN.
+    %     highlighted and excluded spectra. settle(V) draws every line
+    %     again; the window calls it for all its views once the user stops
+    %     editing (patworks.app.internal.AppWindow, IdleDelay). The view has
+    %     no timer of its own. showAllLines(V, true) keeps lines on.
+    %   Lines are updated in place: one line object per cohort and colour
+    %   level (at most 64 levels), the spectra of one level joined by NaN.
+    %
+    %   Colour: lines coloured by ColorValues (viridis; the window shows
+    %   the scale, see ColorScale) or by cohort (calibration blue, test
+    %   orange, validation green). The density image is grey (#E3E6EA to
+    %   #6B7280) unless the lines are coloured by a single cohort.
+    %   The legend has one entry per cohort ("Calibration · 40"); in the
+    %   density view "All N spectra (density)" and "K most atypical
+    %   (lines)". An axis labelled in cm⁻¹ (wavenumbers) runs from high to
+    %   low.
+    %
+    %   Mouse: drag pans and scroll zooms along the axis; double-click
+    %   resets the view (ResetFcn, else resetView); a click fires
+    %   SpectrumClicked; Shift+drag fires SpectraBrushed with the spectra
+    %   crossing the box; right-drag fires RangeBrushed with the axis
+    %   range. In the line view a data tip names the sample.
     %
     %   Options:
     %       Title, XLabel, YLabel - text of the header and the axis labels
-    %       ColorValues - one value per spectrum (viridis, with a colorbar
-    %                     labelled ColorLabel), or [] for the cohort colour
-    %       ColorLabel  - colorbar label
-    %       Cohort      - legend name of the spectra (default "Train": the
-    %                     calibration colour); "Test" and "Validation" use
-    %                     their cohort colours
+    %       ColorValues - one value per spectrum (viridis), or [] to colour
+    %                     by cohort
+    %       ColorLimits - [low high] of the colour scale (default: the
+    %                     range of ColorValues); give the same limits to
+    %                     views that share one scale
+    %       ReverseX    - draw the axis from high to low (default: when
+    %                     XLabel names cm⁻¹, a wavenumber axis)
+    %       Cohort      - cohort of the spectra when setData names none
+    %                     (default "Calibration")
     %       LineBudget  - most values drawn as lines while editing (2e5)
-    %       IdleDelay   - seconds without a change before the full lines
-    %                     replace the density image (0.3; Inf = never)
     %       NumAtypical - spectra drawn as lines over the density image (20)
-    %       Tag         - tag of the panel; the labels get Tag+"Title" and
-    %                     Tag+"Info"
+    %       Tag         - tag of the panel; the labels get Tag+"Title",
+    %                     Tag+"Info" and Tag+"Prompt"
     %
     %   Methods:
-    %       setData(V, X, AXIS)    - show new spectra (same number of rows)
-    %       markEditing(V)         - show the density view until idle again
-    %       settle(V)              - show every line now (what the timer does)
+    %       setData(V, X, AXIS, Cohort=C, SampleIDs=IDS) - show new spectra;
+    %                                C names the cohort of each row
+    %       markEditing(V)         - show the density view (above the budget)
+    %       settle(V)              - show every spectrum as a line
     %       showAllLines(V, TF)    - always draw every line
-    %       setSelected(V, ROWS), setExcluded(V, ROWS) - highlight spectra
+    %       highlight(V, ROWS), markExcluded(V, ROWS) - mark spectra
     %       setTitle(V, TEXT), setInfo(V, TEXT)
+    %       setPrompt(V, TEXT)     - a centred message instead of the plot
+    %                                ("" shows the plot again)
     %       fitY(V)                - fit the vertical range to the visible spectra
+    %       resetView(V)           - show the full axis
+    %       clickAt(V, X, Y), brush(V, XRANGE, YRANGE), brushRange(V, RANGE)
+    %                              - what the mouse gestures do; they fire
+    %                                the events below
+    %       SpectraView.isWavenumber(LABEL) - true for an axis label in cm⁻¹
+    %
+    %   Events (data: patworks.app.internal.SpectraEventData):
+    %       SpectrumClicked - Indices: the spectrum nearest to the click
+    %       SpectraBrushed  - Indices: the spectra crossing the brushed box
+    %       RangeBrushed    - Range: [low high] in axis units
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -51,38 +85,53 @@ classdef SpectraView < handle
     %       settle(v); disp(v.Mode)
     %       delete(v); delete(fig)
     %
-    %   See also patworks.app.internal.AppWindow, patworks.app.Preprocessing
+    %   See also patworks.app.internal.AppWindow,
+    %       patworks.app.internal.ColorScale, patworks.app.Preprocessing
+
+    events
+        SpectrumClicked   % A spectrum was clicked; Indices names it
+        SpectraBrushed    % Spectra were brushed; Indices names them
+        RangeBrushed      % An axis range was brushed; Range is [low high]
+    end
 
     properties (SetAccess = private)
         Panel                               % uigridlayout with the header and the plot
+        Canvas                              % uipanel holding the axes
         Axes                                % The axes
         TitleLabel                          % Header title (uilabel)
         InfoLabel                           % Header info, right (uilabel)
+        PromptLabel                         % Message shown instead of the plot
         Mode (1,1) string = "lines"         % "lines" or "density"
         AllLines (1,1) logical = false      % Lines at all times
         Atypical = zeros(1, 0)              % Rows drawn as lines over the density image
-        Selected = zeros(1, 0)              % Highlighted rows
+        Highlighted = zeros(1, 0)           % Highlighted rows
         Excluded = zeros(1, 0)              % Rows marked as excluded
         Density = struct('Counts', zeros(0, 0), 'XLimits', [NaN NaN], 'YLimits', [NaN NaN])
         NumSpectra (1,1) double = 0
+        Cohorts (1,:) string = strings(1, 0)   % Cohort names, in legend order
+        CohortOf (:,1) double = zeros(0, 1)    % Cohort (index into Cohorts) of each row
+        SampleIDs (:,1) string = strings(0, 1) % Names in the data tips
+        Prompt (1,1) string = ""            % Message shown instead of the plot
     end
 
     properties
         LineBudget (1,1) double {mustBePositive} = 2e5   % Values drawn as lines while editing
+        ResetFcn = []        % Function run on double-click ([] = resetView)
     end
 
     properties (SetAccess = immutable)
-        IdleDelay (1,1) double = 0.3        % Seconds before lines replace the density image
         NumAtypical (1,1) double = 20       % Spectra drawn as lines over the density image
     end
 
     properties (Dependent, SetAccess = private)
-        NumVertices   % Points of the spectra drawn as lines now
+        NumVertices      % Points of the spectra drawn as lines now
+        ColoredByValue   % Lines are coloured by ColorValues
     end
 
     properties (Constant, Access = private)
         DensityRows = 200       % Intensity bins of the density image
         DensityColumns = 2000   % Most axis bins of the density image
+        MarkersPerSpectrum = 8  % Cohort markers on a value-coloured line
     end
 
     properties (Access = private)
@@ -90,9 +139,10 @@ classdef SpectraView < handle
         AxisValues = zeros(1, 0)
         ColorValues = []
         ColorLimits = []
-        CohortColor = [78 121 167] / 255
+        DefaultCohort (1,1) string = "Calibration"
         Groups = {}
         GroupColors = zeros(0, 3)
+        GroupMarkers = strings(0, 1)
         RowColors = zeros(0, 3)
         GroupLines = gobjects(0)
         Overlay = gobjects(0)
@@ -103,8 +153,8 @@ classdef SpectraView < handle
         Legend = gobjects(0)
         LinesCurrent (1,1) logical = false
         ImageCurrent (1,1) logical = false
-        IdleTimer = []
-        PanelListener = []
+        ShapeCurrent (1,1) logical = false
+        Brush = struct('Start', [], 'Kind', "", 'UpFcn', [])
     end
 
     methods
@@ -115,19 +165,18 @@ classdef SpectraView < handle
                 options.XLabel (1,1) string = ""
                 options.YLabel (1,1) string = ""
                 options.ColorValues {mustBeNumeric, mustBeReal} = []
-                options.ColorLabel (1,1) string = ""
-                options.Cohort (1,1) string = "Train"
+                options.ColorLimits {mustBeNumeric, mustBeReal} = []
+                options.ReverseX {mustBeScalarOrEmpty} = []
+                options.Cohort (1,1) string = "Calibration"
                 options.LineBudget (1,1) double {mustBePositive} = 2e5
-                options.IdleDelay (1,1) double {mustBePositive} = 0.3
                 options.NumAtypical (1,1) double {mustBeInteger, mustBeNonnegative} = 20
                 options.Tag (1,1) string = ""
             end
             T = patworks.app.internal.AppTheme;
             S = patworks.plotting.Style;
             obj.LineBudget = options.LineBudget;
-            obj.IdleDelay = options.IdleDelay;
             obj.NumAtypical = options.NumAtypical;
-            obj.CohortColor = cohortColor(options.Cohort);
+            obj.DefaultCohort = options.Cohort;
 
             grid = uigridlayout(parent, [2 2], 'RowHeight', {T.RowHeight, '1x'}, ...
                 'ColumnWidth', {'1x', 'fit'}, 'Padding', [0 0 0 0], 'RowSpacing', 0, ...
@@ -139,19 +188,40 @@ classdef SpectraView < handle
             obj.InfoLabel = uilabel(grid, 'Text', '', 'FontName', T.FontName, ...
                 'FontSize', T.StatusFontSize, 'FontColor', T.MutedText, ...
                 'HorizontalAlignment', 'right', 'Tag', options.Tag + "Info");
-            holder = uipanel(grid, 'BorderType', 'none', 'BackgroundColor', T.Background);
-            holder.Layout.Row = 2;
-            holder.Layout.Column = [1 2];
-            % Fixed relative insets keep the plot areas of stacked views aligned.
-            ax = axes(holder, 'Units', 'normalized', 'PositionConstraint', 'innerposition', ...
-                'InnerPosition', [0.075 0.17 0.9 0.78]);
+            canvas = uipanel(grid, 'BorderType', 'none', 'BackgroundColor', T.Background, ...
+                'AutoResizeChildren', 'off', 'Tag', options.Tag + "Canvas");
+            canvas.Layout.Row = 2;
+            canvas.Layout.Column = [1 2];
+            obj.Canvas = canvas;
+            % The prompt shares the plot's cell and shows while the plot is hidden.
+            obj.PromptLabel = uilabel(grid, 'Text', '', 'FontName', T.FontName, ...
+                'FontSize', T.FontSize, 'FontColor', T.MutedText, 'HorizontalAlignment', 'center', ...
+                'VerticalAlignment', 'center', 'WordWrap', 'on', 'Visible', 'off', ...
+                'Tag', options.Tag + "Prompt");
+            obj.PromptLabel.Layout.Row = 2;
+            obj.PromptLabel.Layout.Column = [1 2];
+
+            ax = axes(canvas, 'Units', 'normalized', 'PositionConstraint', 'innerposition', ...
+                'InnerPosition', T.plotBox([800 320]));
             obj.Axes = ax;
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
             ax.Interactions = [panInteraction('Dimensions', 'x'), zoomInteraction('Dimensions', 'x')];
+            try
+                ax.Toolbar.Visible = 'off';   % it floats over the data; Reset view is in the window
+            catch
+            end
             ax.XAxis.LimitsChangedFcn = @(~, ~) obj.fitY();
+            ax.ButtonDownFcn = @(~, ~) obj.onPress();
             if strlength(options.XLabel) > 0
                 xlabel(ax, options.XLabel);
+            end
+            reverse = options.ReverseX;
+            if isempty(reverse)
+                reverse = patworks.app.internal.SpectraView.isWavenumber(options.XLabel);
+            end
+            if logical(reverse)
+                ax.XDir = 'reverse';
             end
             if strlength(options.YLabel) > 0
                 ylabel(ax, options.YLabel);
@@ -161,44 +231,35 @@ classdef SpectraView < handle
                 'AlphaData', 0, 'Visible', 'off', 'HitTest', 'off', 'PickableParts', 'none', ...
                 'HandleVisibility', 'off', 'Tag', 'PATworksDensity');
 
-            % One legend entry per cohort, not one per spectrum.
+            % Legend entries: one per cohort, not one per spectrum.
             common = {'HitTest', 'off', 'PickableParts', 'none'};
-            obj.Keys.Cohort = line(ax, NaN, NaN, 'LineWidth', S.LineWidth, 'Color', obj.CohortColor, ...
-                'DisplayName', char(options.Cohort), 'Tag', 'PATworksCohortKey', common{:});
+            obj.Keys.Cohorts = gobjects(1, 0);
+            obj.Keys.Density = line(ax, NaN, NaN, 'LineWidth', 8, 'Tag', 'PATworksDensityKey', common{:});
+            obj.Keys.Atypical = line(ax, NaN, NaN, 'LineWidth', S.LineWidth, ...
+                'Tag', 'PATworksAtypicalKey', common{:});
             obj.Keys.Selected = line(ax, NaN, NaN, 'LineWidth', 1.8, 'Color', T.Selection, ...
                 'DisplayName', 'Selected', 'Tag', 'PATworksSelectedKey', common{:});
             obj.Keys.Excluded = line(ax, NaN, NaN, 'LineWidth', 1.5, 'LineStyle', '--', ...
                 'Color', T.Error, 'DisplayName', 'Excluded', 'Tag', 'PATworksExcludedKey', common{:});
-            obj.Legend = legend(ax, obj.Keys.Cohort, 'Location', 'northeast', 'AutoUpdate', 'off');
-            patworks.plotting.internal.enableInteractiveLegend(obj.Legend);
 
             values = double(options.ColorValues(:));
+            obj.ColorValues = values;
             if any(isfinite(values))
-                obj.ColorValues = values;
-                low = min(values(isfinite(values)));
-                high = max(values(isfinite(values)));
-                obj.ColorLimits = [low, high];
-                if high == low
-                    obj.ColorLimits = [low - 0.5, high + 0.5];
+                limits = double(options.ColorLimits(:).');
+                if numel(limits) ~= 2 || ~all(isfinite(limits))
+                    limits = [min(values(isfinite(values))), max(values(isfinite(values)))];
                 end
-                colormap(ax, patworks.plotting.internal.colorMap('viridis'));
-                ax.CLim = obj.ColorLimits;
-                scale = colorbar(ax, 'Location', 'eastoutside');
-                scale.Label.String = options.ColorLabel;
-                % Room on the right for the colorbar and its label.
-                ax.InnerPosition = [0.075 0.17 0.83 0.78];
-            elseif ~isempty(values)
-                obj.ColorValues = values;   % every value missing: grey lines
+                if limits(2) <= limits(1)
+                    limits = limits(1) + [-0.5 0.5];
+                end
+                obj.ColorLimits = limits;
             end
-            obj.PanelListener = listener(grid, 'ObjectBeingDestroyed', @(~, ~) obj.stopTimer(true));
+            canvas.SizeChangedFcn = @(~, ~) obj.layout();
+            obj.layout();
         end
 
         function delete(obj)
-            %DELETE - Remove the panel and its idle timer
-            obj.stopTimer(true);
-            if ~isempty(obj.PanelListener) && isvalid(obj.PanelListener)
-                delete(obj.PanelListener);
-            end
+            %DELETE - Remove the panel
             if ~isempty(obj.Panel) && isvalid(obj.Panel)
                 delete(obj.Panel);
             end
@@ -211,17 +272,28 @@ classdef SpectraView < handle
             else
                 count = numel(obj.Atypical) * width;
             end
-            count = count + (numel(obj.Selected) + numel(obj.Excluded)) * width;
+            count = count + (numel(obj.Highlighted) + numel(obj.Excluded)) * width;
         end
 
-        function setData(obj, X, axisValues)
+        function tf = get.ColoredByValue(obj)
+            tf = obj.NumSpectra > 0 && numel(obj.ColorValues) == obj.NumSpectra && ...
+                any(isfinite(obj.ColorValues));
+        end
+
+        function setData(obj, X, axisValues, options)
             %setData - Show new spectra: lines within the budget, else density first
             %   setData(V, X, AXIS) shows the rows of X against AXIS (one
             %   value per column).
+            %   setData(..., Cohort=C) names the cohort of each row (a
+            %   string per row, or one for all); without it the rows keep
+            %   their cohorts (the view's Cohort when the number of rows
+            %   changes). SampleIDs=IDS names the rows in the data tips.
             arguments
                 obj
                 X {mustBeNumeric, mustBeReal}
                 axisValues {mustBeNumeric, mustBeReal, mustBeVector}
+                options.Cohort {mustBeText} = strings(0, 1)
+                options.SampleIDs = []
             end
             if ~ismatrix(X) || numel(axisValues) ~= size(X, 2)
                 error('patworks:app:AxisSize', 'The axis must hold one value per column of X.');
@@ -229,43 +301,59 @@ classdef SpectraView < handle
             if ~obj.isDrawable()
                 return
             end
-            X = double(X);
-            if size(X, 1) ~= obj.NumSpectra
-                obj.createLines(size(X, 1));
+            count = size(X, 1);
+            [names, members] = obj.cohortsOf(string(options.Cohort), count);
+            ids = obj.SampleIDs;
+            if ~isempty(options.SampleIDs)
+                ids = reshape(string(options.SampleIDs), [], 1);
+                if numel(ids) ~= count
+                    error('patworks:app:SampleIDs', 'Give one sample ID per spectrum.');
+                end
+            elseif numel(ids) ~= count
+                ids = "Spectrum " + string((1:count).');
             end
-            obj.X = X;
+            if count ~= obj.NumSpectra || ~isequal(names, obj.Cohorts) || ~isequal(members, obj.CohortOf)
+                obj.Cohorts = names;
+                obj.CohortOf = members;
+                obj.createLines(count);
+            end
+            if ~isequal(ids, obj.SampleIDs) || size(X, 2) ~= size(obj.X, 2)
+                obj.ShapeCurrent = false;
+            end
+            obj.SampleIDs = ids;
+            obj.X = double(X);
             obj.AxisValues = reshape(double(axisValues), 1, []);
             obj.LinesCurrent = false;
             obj.ImageCurrent = false;
+            obj.setPrompt("");
             if obj.fitsBudget()
                 obj.drawLines();
             else
                 obj.drawDensity();
-                obj.armTimer();
             end
             obj.drawMarks();
             obj.fitY();
         end
 
         function markEditing(obj)
-            %markEditing - Show the density view until the next idle moment
-            %   markEditing(V) is for a view whose spectra did not change
-            %   while another one did: both then show the fast view and
-            %   switch to lines together. Within the budget it does nothing.
+            %markEditing - Show the density view until settle
+            %   markEditing(V) is for a window that wants this view in its
+            %   fast view without new spectra. Within the budget it does
+            %   nothing.
             if ~obj.isDrawable() || isempty(obj.X) || obj.fitsBudget()
                 return
             end
             if obj.Mode == "lines"
                 obj.drawDensity();
+                obj.drawMarks();
             end
-            obj.armTimer();
         end
 
         function settle(obj)
             %settle - Replace the density image by every spectrum as a line
-            obj.stopTimer(false);
             if obj.isDrawable() && obj.Mode == "density"
                 obj.drawLines();
+                obj.drawMarks();
             end
         end
 
@@ -281,14 +369,14 @@ classdef SpectraView < handle
             end
         end
 
-        function setSelected(obj, rows)
-            %setSelected - Highlight spectra (dark lines on top)
-            obj.Selected = obj.checkRows(rows);
+        function highlight(obj, rows)
+            %highlight - Highlight spectra (dark lines on top, "Selected" in the legend)
+            obj.Highlighted = obj.checkRows(rows);
             obj.drawMarks();
         end
 
-        function setExcluded(obj, rows)
-            %setExcluded - Mark spectra as excluded (coral dashed lines)
+        function markExcluded(obj, rows)
+            %markExcluded - Mark spectra as excluded (coral dashed lines)
             obj.Excluded = obj.checkRows(rows);
             obj.drawMarks();
         end
@@ -304,6 +392,25 @@ classdef SpectraView < handle
             %setInfo - Text of the header info label
             if isvalid(obj.InfoLabel) && ~strcmp(obj.InfoLabel.Text, text)
                 obj.InfoLabel.Text = text;
+            end
+        end
+
+        function setPrompt(obj, text)
+            %setPrompt - Show a centred message instead of the plot ("" = the plot)
+            arguments
+                obj
+                text (1,1) string
+            end
+            if text == obj.Prompt || ~isvalid(obj.PromptLabel)
+                return
+            end
+            obj.Prompt = text;
+            shown = strlength(text) > 0;
+            obj.PromptLabel.Text = text;
+            obj.PromptLabel.Visible = matlab.lang.OnOffSwitchState(shown);
+            obj.Canvas.Visible = matlab.lang.OnOffSwitchState(~shown);
+            if shown
+                obj.setInfo('');
             end
         end
 
@@ -329,6 +436,83 @@ classdef SpectraView < handle
             end
             obj.Axes.YLim = [low - margin, high + margin];
         end
+
+        function resetView(obj)
+            %resetView - Show the full axis and fit the vertical range
+            if obj.isDrawable()
+                obj.Axes.XLimMode = 'auto';
+                obj.fitY();
+            end
+        end
+
+        function index = clickAt(obj, x, y)
+            %clickAt - The spectrum drawn nearest to (X, Y); fires SpectrumClicked
+            %   INDEX = clickAt(V, X, Y) returns the row of the spectrum
+            %   that passes closest to the point at the axis value nearest
+            %   X ([] without data). In the density view only the spectra
+            %   drawn as lines count.
+            index = zeros(1, 0);
+            if isempty(obj.X)
+                return
+            end
+            [~, column] = min(abs(obj.AxisValues - x));
+            candidates = 1:obj.NumSpectra;
+            if obj.Mode == "density"
+                candidates = unique([obj.Atypical, obj.Highlighted, obj.Excluded]);
+            end
+            if isempty(candidates)
+                return
+            end
+            [gap, nearest] = min(abs(obj.X(candidates, column) - y));
+            if isnan(gap)
+                return
+            end
+            index = candidates(nearest);
+            notify(obj, 'SpectrumClicked', patworks.app.internal.SpectraEventData(index, []));
+        end
+
+        function indices = brush(obj, xRange, yRange)
+            %brush - Spectra that cross a box; fires SpectraBrushed
+            %   INDICES = brush(V, [X1 X2], [Y1 Y2]) returns the rows of the
+            %   spectra with a point inside the box (every spectrum counts,
+            %   also in the density view).
+            arguments
+                obj
+                xRange (1,2) double
+                yRange (1,2) double
+            end
+            indices = zeros(1, 0);
+            if isempty(obj.X)
+                return
+            end
+            xRange = sort(xRange);
+            yRange = sort(yRange);
+            inside = obj.AxisValues >= xRange(1) & obj.AxisValues <= xRange(2);
+            values = obj.X(:, inside);
+            indices = reshape(find(any(values >= yRange(1) & values <= yRange(2), 2)), 1, []);
+            notify(obj, 'SpectraBrushed', patworks.app.internal.SpectraEventData(indices, []));
+        end
+
+        function range = brushRange(obj, range)
+            %brushRange - An axis range [low high]; fires RangeBrushed
+            arguments
+                obj
+                range (1,2) double
+            end
+            range = sort(range);
+            notify(obj, 'RangeBrushed', patworks.app.internal.SpectraEventData(zeros(1, 0), range));
+        end
+    end
+
+    methods (Static)
+        function tf = isWavenumber(label)
+            %isWavenumber - True for an axis label in reciprocal centimetres
+            %   Such an axis (Raman, mid-IR) is drawn from high to low.
+            arguments
+                label (1,1) string
+            end
+            tf = contains(lower(label), ["cm⁻¹", "cm-1", "cm^-1", "cm^{-1}", "1/cm"]);
+        end
     end
 
     methods (Access = private)
@@ -340,12 +524,48 @@ classdef SpectraView < handle
             tf = obj.AllLines || numel(obj.X) <= obj.LineBudget;
         end
 
+        function layout(obj)
+            % Fixed pixel gutters at any size of the canvas.
+            if ~isvalid(obj) || ~obj.isDrawable()
+                return
+            end
+            T = patworks.app.internal.AppTheme;
+            extent = obj.Canvas.InnerPosition(3:4);
+            if any(extent < 50)
+                extent = [800 320];   % not laid out yet
+            end
+            obj.Axes.InnerPosition = T.plotBox(extent);
+        end
+
+        function [names, members] = cohortsOf(obj, given, count)
+            % Cohort names (first-appearance order) and the cohort of each row.
+            if isempty(given)
+                if count == obj.NumSpectra && ~isempty(obj.Cohorts)
+                    names = obj.Cohorts;
+                    members = obj.CohortOf;
+                    return
+                end
+                given = obj.DefaultCohort;
+            end
+            given = reshape(given, [], 1);
+            if isscalar(given)
+                given = repmat(given, count, 1);
+            elseif numel(given) ~= count
+                error('patworks:app:CohortSize', 'Give one cohort per spectrum, or one for all.');
+            end
+            [names, ~, members] = unique(given, 'stable');
+            names = reshape(names, 1, []);
+            members = reshape(double(members), [], 1);
+        end
+
         function createLines(obj, count)
-            % Line objects for COUNT spectra: colour levels, overlays, marks.
-            delete([obj.GroupLines(:); obj.Overlay(:); obj.SelectedLine(:); obj.ExcludedLine(:)]);
+            % Line objects for COUNT spectra: groups, overlays, marks, keys.
+            delete([obj.GroupLines(:); obj.Overlay(:); obj.SelectedLine(:); ...
+                obj.ExcludedLine(:); obj.Keys.Cohorts(:)]);
             obj.NumSpectra = count;
             obj.buildGroups(count);
             ax = obj.Axes;
+            S = patworks.plotting.Style;
             width = 1.5;
             alpha = 0.75;
             if count > 100
@@ -354,14 +574,16 @@ classdef SpectraView < handle
             end
             groups = numel(obj.Groups);
             hidden = {'HandleVisibility', 'off'};
+            press = {'ButtonDownFcn', @(~, ~) obj.onPress()};
             obj.GroupLines = reshape(plot(ax, nan(2, groups), nan(2, groups), 'LineWidth', width, ...
-                'Tag', 'PATworksSpectra', hidden{:}), 1, []);
-            set(obj.GroupLines, {'Color'}, num2cell([obj.GroupColors, repmat(alpha, groups, 1)], 2));
+                'Tag', 'PATworksSpectra', 'MarkerSize', 4, hidden{:}, press{:}), 1, []);
+            set(obj.GroupLines, {'Color'}, num2cell([obj.GroupColors, repmat(alpha, groups, 1)], 2), ...
+                {'Marker'}, cellstr(obj.GroupMarkers));
             overlays = min(obj.NumAtypical, count);
             obj.Overlay = gobjects(1, 0);
             if overlays > 0
                 obj.Overlay = reshape(plot(ax, nan(2, overlays), nan(2, overlays), 'LineWidth', 1.2, ...
-                    'Visible', 'off', 'Tag', 'PATworksAtypical', hidden{:}), 1, []);
+                    'Visible', 'off', 'Tag', 'PATworksAtypical', hidden{:}, press{:}), 1, []);
             end
             T = patworks.app.internal.AppTheme;
             marks = {'HitTest', 'off', 'PickableParts', 'none', hidden{:}};
@@ -369,42 +591,90 @@ classdef SpectraView < handle
                 'Color', T.Error, 'Tag', 'PATworksExcludedMark', marks{:});
             obj.SelectedLine = line(ax, NaN, NaN, 'LineWidth', 1.8, 'Color', T.Selection, ...
                 'Tag', 'PATworksSelectionMark', marks{:});
-            obj.Selected = obj.Selected(obj.Selected <= count);
+
+            % One legend key per cohort; grey while the lines show the values.
+            byValue = obj.ColoredByValue;
+            several = numel(obj.Cohorts) > 1;
+            obj.Keys.Cohorts = gobjects(1, numel(obj.Cohorts));
+            for c = 1:numel(obj.Cohorts)
+                [color, marker] = cohortStyle(obj.Cohorts(c), c);
+                if byValue
+                    color = T.Heading;
+                end
+                if ~(byValue && several)
+                    marker = 'none';
+                end
+                obj.Keys.Cohorts(c) = line(ax, NaN, NaN, 'LineWidth', S.LineWidth, 'Color', color, ...
+                    'Marker', marker, 'MarkerFaceColor', color, 'HitTest', 'off', ...
+                    'PickableParts', 'none', 'Tag', 'PATworksCohortKey');
+            end
+            neutral = obj.neutralDensity();
+            [color, ~] = cohortStyle(obj.firstCohort(), 1);
+            if neutral
+                set(obj.Keys.Density, 'Color', (T.DensityLight + T.DensityDark) / 2);
+                set(obj.Keys.Atypical, 'Color', T.Heading);
+            else
+                set(obj.Keys.Density, 'Color', 1 - 0.55 * (1 - color));
+                set(obj.Keys.Atypical, 'Color', color);
+            end
+            obj.Highlighted = obj.Highlighted(obj.Highlighted <= count);
             obj.Excluded = obj.Excluded(obj.Excluded <= count);
+            obj.ShapeCurrent = false;
+        end
+
+        function name = firstCohort(obj)
+            name = obj.DefaultCohort;
+            if ~isempty(obj.Cohorts)
+                name = obj.Cohorts(1);
+            end
+        end
+
+        function tf = neutralDensity(obj)
+            % A grey density image unless the lines show one cohort's colour.
+            tf = obj.ColoredByValue || numel(obj.Cohorts) > 1;
         end
 
         function buildGroups(obj, count)
-            % Spectra of one colour level share a line object.
-            values = [];
-            if numel(obj.ColorValues) == count
+            % Spectra of one cohort and colour level share a line object.
+            cohortColors = zeros(numel(obj.Cohorts), 3);
+            cohortMarkers = strings(numel(obj.Cohorts), 1);
+            for c = 1:numel(obj.Cohorts)
+                [cohortColors(c, :), cohortMarkers(c)] = cohortStyle(obj.Cohorts(c), c);
+            end
+            if obj.ColoredByValue
                 values = obj.ColorValues;
-            end
-            finite = isfinite(values);
-            if ~any(finite)
-                colors = repmat(obj.CohortColor, count, 1);
-                if ~isempty(values)
-                    colors(:) = 0.6;
+                finite = isfinite(values);
+                map = patworks.plotting.internal.colorMap('viridis');
+                levels = min(64, count);
+                relative = (values - obj.ColorLimits(1)) / diff(obj.ColorLimits);
+                level = min(levels, max(1, 1 + floor(relative * levels)));
+                centre = (level - 0.5) / levels;
+                colors = repmat([0.6 0.6 0.6], count, 1);
+                colors(finite, :) = map(1 + round(centre(finite) * (size(map, 1) - 1)), :);
+                level(~finite) = levels + 1;
+                markers = repmat("none", numel(obj.Cohorts), 1);
+                if numel(obj.Cohorts) > 1
+                    markers = cohortMarkers;   % the marker still shows the cohort
                 end
-                obj.Groups = {1:count};
-                obj.GroupColors = colors(1, :);
-                obj.RowColors = colors;
-                return
+            else
+                colors = cohortColors(obj.CohortOf, :);
+                if ~isempty(obj.ColorValues)
+                    colors(:) = 0.6;   % every colour value missing: grey
+                end
+                level = ones(count, 1);
+                levels = 1;
+                markers = repmat("none", numel(obj.Cohorts), 1);
             end
-            map = patworks.plotting.internal.colorMap('viridis');
-            levels = min(64, count);
-            relative = (values - obj.ColorLimits(1)) / diff(obj.ColorLimits);
-            level = min(levels, 1 + floor(relative * levels));
-            centre = (level - 0.5) / levels;
-            colors = repmat([0.6 0.6 0.6], count, 1);
-            colors(finite, :) = map(1 + round(centre(finite) * (size(map, 1) - 1)), :);
-            level(~finite) = levels + 1;
-            used = unique(level).';
+            key = (obj.CohortOf - 1) * (levels + 1) + level;
+            used = unique(key).';
             obj.Groups = cell(1, numel(used));
             obj.GroupColors = zeros(numel(used), 3);
+            obj.GroupMarkers = strings(numel(used), 1);
             for g = 1:numel(used)
-                members = find(level == used(g)).';
+                members = find(key == used(g)).';
                 obj.Groups{g} = members;
                 obj.GroupColors(g, :) = colors(members(1), :);
+                obj.GroupMarkers(g) = markers(obj.CohortOf(members(1)));
             end
             obj.RowColors = colors;
         end
@@ -416,6 +686,10 @@ classdef SpectraView < handle
                 xData = cell(count, 1);
                 yData = cell(count, 1);
                 xRow = [obj.AxisValues, NaN];
+                if ~obj.ShapeCurrent
+                    % Marker positions of the old shape may lie beyond the new data.
+                    set(obj.GroupLines(obj.GroupMarkers ~= "none"), 'MarkerIndices', 1);
+                end
                 for g = 1:count
                     members = obj.Groups{g};
                     block = [obj.X(members, :), nan(numel(members), 1)].';
@@ -424,6 +698,9 @@ classdef SpectraView < handle
                 end
                 set(obj.GroupLines, {'XData', 'YData'}, [xData, yData]);
                 obj.LinesCurrent = true;
+                if ~obj.ShapeCurrent
+                    obj.updateShape();
+                end
             end
             set(obj.GroupLines, 'Visible', 'on');
             set(obj.Overlay, 'Visible', 'off');
@@ -436,8 +713,35 @@ classdef SpectraView < handle
             end
             obj.Mode = "lines";
             obj.Atypical = zeros(1, 0);
-            obj.stopTimer(false);
             obj.setInfo(sprintf('%d spectra', size(obj.X, 1)));
+        end
+
+        function updateShape(obj)
+            % Cohort markers and data tips: they depend on the rows of each
+            % line and the number of points, not on the values.
+            width = numel(obj.AxisValues);
+            picks = unique(round(linspace(1, width, obj.MarkersPerSpectrum)));
+            tips = categorical(obj.SampleIDs);
+            xName = string(obj.Axes.XLabel.String);
+            yName = string(obj.Axes.YLabel.String);
+            if strlength(xName) == 0
+                xName = "x";
+            end
+            if strlength(yName) == 0
+                yName = "y";
+            end
+            for g = 1:numel(obj.Groups)
+                members = obj.Groups{g};
+                target = obj.GroupLines(g);
+                if obj.GroupMarkers(g) ~= "none"
+                    starts = (0:numel(members) - 1).' * (width + 1);
+                    target.MarkerIndices = reshape((starts + picks).', 1, []);
+                end
+                rows = {'Sample', tips(repelem(members, width + 1)); ...
+                    xName, 'XData'; yName, 'YData'};
+                patworks.plotting.internal.attachDataTips(target, rows, ReplaceXY=true);
+            end
+            obj.ShapeCurrent = true;
         end
 
         function drawDensity(obj)
@@ -450,12 +754,8 @@ classdef SpectraView < handle
             set(obj.Image, 'Visible', 'on');
             set(obj.Overlay(1:numel(obj.Atypical)), 'Visible', 'on');
             obj.Mode = "density";
-            text = sprintf('Density of all %d spectra · lines: %d most atypical', ...
-                size(obj.X, 1), numel(obj.Atypical));
-            if ~isinf(obj.IdleDelay)
-                text = text + " · every line when idle";
-            end
-            obj.setInfo(text);
+            obj.setInfo(sprintf('Density of all %d spectra · lines: %d most atypical', ...
+                size(obj.X, 1), numel(obj.Atypical)));
         end
 
         function computeDensity(obj)
@@ -473,31 +773,56 @@ classdef SpectraView < handle
                 high = high + 0.5;
             end
             position = obj.AxisValues;
-            first = min(position);
-            last = max(position);
-            if ~(last > first)
+            axisFirst = min(position);
+            axisLast = max(position);
+            if ~(axisLast > axisFirst)
                 position = 1:width;
-                first = 1;
-                last = width;
+                axisFirst = 1;
+                axisLast = width;
             end
             rows = obj.DensityRows;
             columns = min(width, obj.DensityColumns);
-            column = min(columns, 1 + floor((position - first) / (last - first) * columns));
+            column = min(columns, 1 + floor((position - axisFirst) / (axisLast - axisFirst) * columns));
             row = min(rows, 1 + floor((X - low) / (high - low) * rows));
-            index = row + (column - 1) * rows;
-            counts = reshape(accumarray(index(finite), 1, [rows * columns, 1]), rows, columns);
-            obj.Density = struct('Counts', counts, 'XLimits', [first last], 'YLimits', [low high]);
+            row(~finite) = NaN;
+            % Each point fills its axis column from its own bin up to (not
+            % including) the bin of the next point, so a steep spectrum is
+            % a continuous track; the last point fills its own bin.
+            start = row(:, 1:end-1);
+            next = row(:, 2:end);
+            stop = next - sign(next - start);
+            stop(isnan(next)) = start(isnan(next));
+            first = [min(start, stop), row(:, end)];
+            final = [max(start, stop), row(:, end)];
+            where = repmat(column, count, 1);
+            valid = ~isnan(first);
+            opens = accumarray([first(valid), where(valid)], 1, [rows + 1, columns]);
+            closes = accumarray([final(valid) + 1, where(valid)], 1, [rows + 1, columns]);
+            counts = cumsum(opens - closes, 1);
+            counts = counts(1:rows, :);
+            obj.Density = struct('Counts', counts, 'XLimits', [axisFirst axisLast], ...
+                'YLimits', [low high]);
 
             filled = counts > 0;
-            strength = zeros(rows, columns);
+            level = zeros(rows, columns);
             if any(filled, 'all')
-                % One spectrum alone still gets 30 % of the colour.
-                strength(filled) = 0.3 + 0.7 * log1p(counts(filled)) / log1p(max(counts, [], 'all'));
+                level(filled) = log1p(counts(filled)) / log1p(max(counts, [], 'all'));
             end
-            rgb = 1 - strength .* reshape(1 - obj.CohortColor, 1, 1, 3);
-            step = [(last - first) / columns, (high - low) / rows];
-            set(obj.Image, 'CData', rgb, 'AlphaData', double(filled), ...
-                'XData', first + [0.5, columns - 0.5] * step(1), ...
+            T = patworks.app.internal.AppTheme;
+            if obj.neutralDensity()
+                % Grey ramp: the line colours stay the only colours.
+                rgb = reshape(T.DensityLight, 1, 1, 3) + level .* reshape(T.DensityDark - T.DensityLight, 1, 1, 3);
+                alpha = filled .* (0.3 + 0.7 * level);
+            else
+                % One spectrum alone still gets 30 % of the cohort colour.
+                [color, ~] = cohortStyle(obj.firstCohort(), 1);
+                strength = filled .* (0.3 + 0.7 * level);
+                rgb = 1 - strength .* reshape(1 - color, 1, 1, 3);
+                alpha = double(filled);
+            end
+            step = [(axisLast - axisFirst) / columns, (high - low) / rows];
+            set(obj.Image, 'CData', rgb, 'AlphaData', alpha, ...
+                'XData', axisFirst + [0.5, columns - 0.5] * step(1), ...
                 'YData', low + [0.5, rows - 0.5] * step(2));
 
             % The spectra farthest from the median spectrum, as lines.
@@ -514,20 +839,32 @@ classdef SpectraView < handle
         end
 
         function drawMarks(obj)
-            % Selected and excluded spectra on top, with their legend entries.
+            % Highlighted and excluded spectra on top; the legend entries.
             if ~obj.isDrawable() || isempty(obj.SelectedLine)
                 return
             end
-            setTraces(obj.SelectedLine, obj.AxisValues, obj.X, obj.Selected);
+            setTraces(obj.SelectedLine, obj.AxisValues, obj.X, obj.Highlighted);
             setTraces(obj.ExcludedLine, obj.AxisValues, obj.X, obj.Excluded);
-            keys = obj.Keys.Cohort;
-            if ~isempty(obj.Selected)
+            if obj.Mode == "density"
+                keys = [obj.Keys.Density, obj.Keys.Atypical];
+                obj.Keys.Density.DisplayName = sprintf('All %d spectra (density)', obj.NumSpectra);
+                obj.Keys.Atypical.DisplayName = sprintf('%d most atypical (lines)', numel(obj.Atypical));
+            else
+                keys = obj.Keys.Cohorts;
+                for c = 1:numel(keys)
+                    name = sprintf('%s · %d', obj.Cohorts(c), nnz(obj.CohortOf == c));
+                    if ~strcmp(keys(c).DisplayName, name)
+                        keys(c).DisplayName = name;
+                    end
+                end
+            end
+            if ~isempty(obj.Highlighted)
                 keys(end+1) = obj.Keys.Selected;
             end
             if ~isempty(obj.Excluded)
                 keys(end+1) = obj.Keys.Excluded;
             end
-            if ~isequal(keys(:), obj.Legend.PlotChildren(:))
+            if isempty(obj.Legend) || ~isvalid(obj.Legend) || ~isequal(keys(:), obj.Legend.PlotChildren(:))
                 obj.Legend = legend(obj.Axes, keys, 'Location', 'northeast', 'AutoUpdate', 'off');
                 patworks.plotting.internal.enableInteractiveLegend(obj.Legend);
             end
@@ -542,55 +879,69 @@ classdef SpectraView < handle
             rows = unique(rows);
         end
 
-        function armTimer(obj)
-            % Single-shot timer: every call starts the idle wait again.
-            if isinf(obj.IdleDelay)
+        function onPress(obj)
+            % Mouse button on the plot: double-click resets, a click picks a
+            % spectrum, Shift+drag and right-drag brush.
+            fig = ancestor(obj.Axes, 'figure');
+            if isempty(fig)
                 return
             end
-            if isempty(obj.IdleTimer) || ~isvalid(obj.IdleTimer)
-                obj.IdleTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', obj.IdleDelay, ...
-                    'TimerFcn', @(~, ~) obj.onIdle(), 'Tag', 'PATworksSpectraViewIdle', ...
-                    'Name', 'PATworksSpectraViewIdle');
+            point = obj.Axes.CurrentPoint(1, 1:2);
+            switch string(fig.SelectionType)
+                case "open"
+                    if isempty(obj.ResetFcn)
+                        obj.resetView();
+                    else
+                        feval(obj.ResetFcn);
+                    end
+                case "normal"
+                    obj.clickAt(point(1), point(2));
+                case {"extend", "alt"}
+                    obj.Brush = struct('Start', point, 'Kind', string(fig.SelectionType), ...
+                        'UpFcn', {fig.WindowButtonUpFcn});
+                    obj.Axes.Interactions = [];   % no panning while brushing
+                    fig.WindowButtonUpFcn = @(~, ~) obj.onRelease(fig);
             end
-            stop(obj.IdleTimer);
-            start(obj.IdleTimer);
         end
 
-        function stopTimer(obj, remove)
-            if isempty(obj.IdleTimer) || ~isvalid(obj.IdleTimer)
+        function onRelease(obj, fig)
+            if isvalid(fig)
+                fig.WindowButtonUpFcn = obj.Brush.UpFcn;
+            end
+            if ~isvalid(obj) || ~obj.isDrawable()
                 return
             end
-            stop(obj.IdleTimer);
-            if remove
-                delete(obj.IdleTimer);
-                obj.IdleTimer = [];
-            end
-        end
-
-        function onIdle(obj)
-            try
-                if isvalid(obj) && obj.isDrawable()
-                    obj.settle();
-                    drawnow limitrate;
-                end
-            catch
-                % A view closed while the timer was due: nothing to draw.
+            obj.Axes.Interactions = [panInteraction('Dimensions', 'x'), zoomInteraction('Dimensions', 'x')];
+            start = obj.Brush.Start;
+            point = obj.Axes.CurrentPoint(1, 1:2);
+            if obj.Brush.Kind == "extend"
+                obj.brush([start(1) point(1)], [start(2) point(2)]);
+            else
+                obj.brushRange([start(1) point(1)]);
             end
         end
     end
 end
 
-function color = cohortColor(name)
-    colors = patworks.plotting.Style.DatasetColors;
-    switch lower(name)
-        case "test"
-            hex = colors.test;
-        case {"val", "validation"}
-            hex = colors.val;
-        otherwise
-            hex = colors.train;
+function [color, marker] = cohortStyle(name, position)
+    % Calibration, test and validation in their colours and markers;
+    % other cohorts take the next tab10 colours.
+    S = patworks.plotting.Style;
+    key = lower(name);
+    if contains(key, ["cal", "train"])
+        color = validatecolor(S.DatasetColors.train);
+        marker = string(S.DatasetMarkers.train);
+    elseif contains(key, "test")
+        color = validatecolor(S.DatasetColors.test);
+        marker = string(S.DatasetMarkers.test);
+    elseif contains(key, "val")
+        color = validatecolor(S.DatasetColors.val);
+        marker = string(S.DatasetMarkers.val);
+    else
+        map = patworks.plotting.internal.colorMap('tab10');
+        color = map(1 + mod(position + 2, size(map, 1)), :);
+        marker = string(S.CycleMarkers{1 + mod(position + 2, numel(S.CycleMarkers))});
     end
-    color = validatecolor(hex);
 end
 
 function setTraces(target, axisValues, X, rows)

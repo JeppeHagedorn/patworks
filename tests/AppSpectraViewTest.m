@@ -1,11 +1,14 @@
 classdef AppSpectraViewTest < matlab.unittest.TestCase
     %AppSpectraViewTest - The app spectra panel keeps every spectrum visible within a vertex budget
     %   Lines within the budget; above it a density image to which every
-    %   spectrum contributes, with the most atypical spectra as lines, and
-    %   every line again once idle. Checked against closed forms (counts per
-    %   column, the bins of an isolated spectrum), always in hidden figures.
+    %   spectrum contributes (with the vertical run between neighbouring
+    %   points filled), the most atypical spectra as lines, and every line
+    %   again on settle. Cohorts, legends, events, data tips, the prompt and
+    %   the pixel layout. Checked against closed forms, always in hidden
+    %   figures.
 
     properties (Access = private)
+        Figure
         Parent
     end
 
@@ -18,8 +21,9 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
 
     methods (TestMethodSetup)
         function createParent(testCase)
-            fig = uifigure('Visible', 'off');
+            fig = uifigure('Visible', 'off', 'Position', [100 100 900 420]);
             testCase.addTeardown(@() delete(fig));
+            testCase.Figure = fig;
             testCase.Parent = uigridlayout(fig, [1 1]);
         end
     end
@@ -42,25 +46,26 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(v.InfoLabel.Text), "12 spectra");
             testCase.verifyEqual(string(v.Axes.XLimitMethod), "tight");
             testCase.verifyEqual(string(v.Axes.YLabel.String), "Absorbance");
-            lgd = findall(testCase.Parent, 'Type', 'legend');
-            testCase.assertNumElements(lgd, 1);
-            testCase.verifyEqual(string(lgd.String), "Train");
+            testCase.verifyEqual(string(v.Axes.XDir), "normal");
+            testCase.verifyEqual(legendText(testCase), "Calibration · 12");
+            testCase.verifyEqual(spectra.Color(1:3), validatecolor(patworks.plotting.Style.DatasetColors.train));
+            % The floating axes toolbar is off; the window offers Reset view.
+            testCase.verifyEqual(string(v.Axes.Toolbar.Visible), "off");
         end
 
         function aboveTheBudgetEverySpectrumIsInTheDensityImage(testCase)
             [X, axisValues] = exampleSpectra(40, 100);
             outlier = 7;
             X(outlier, :) = X(outlier, :) + 10;   % far above the others
-            v = testCase.view(LineBudget=1000, IdleDelay=Inf);
+            v = testCase.view(LineBudget=1000);
             v.setData(X, axisValues);
 
             testCase.verifyEqual(v.Mode, "density");
             testCase.verifyLessThanOrEqual(v.NumVertices, v.NumAtypical * size(X, 2));
             counts = v.Density.Counts;
-            % Every value lands in the image: each axis bin holds every spectrum.
-            testCase.verifyEqual(sum(counts, 'all'), numel(X));
+            % Every point lands in the image: each axis bin holds every spectrum.
             testCase.verifyEqual(size(counts, 2), size(X, 2));
-            testCase.verifyEqual(sum(counts, 1), repmat(size(X, 1), 1, size(X, 2)));
+            testCase.verifyGreaterThanOrEqual(sum(counts, 1), repmat(size(X, 1), 1, size(X, 2)));
             testCase.verifyEqual(v.Density.YLimits, [min(X, [], 'all'), max(X, [], 'all')]);
 
             % The isolated spectrum is a faint track of single counts.
@@ -85,44 +90,77 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(nnz(found), 1);
             testCase.verifyEqual(string(findall(v.Axes, 'Tag', 'PATworksSpectra').Visible), "off");
             testCase.verifySubstring(string(v.InfoLabel.Text), "Density of all 40 spectra");
+            testCase.verifyEqual(legendText(testCase), ...
+                ["All 40 spectra (density)", "20 most atypical (lines)"]);
 
-            % Once idle, every spectrum is a line again.
+            % settle draws every spectrum as a line again.
             v.settle();
             testCase.verifyEqual(v.Mode, "lines");
             testCase.verifyEqual(v.NumVertices, numel(X));
             testCase.verifyEqual(drawnLines(v), reshape(X.', 1, []));
             testCase.verifyEqual(string(image.Visible), "off");
             testCase.verifyEmpty(v.Atypical);
+            testCase.verifyEqual(legendText(testCase), "Calibration · 40");
         end
 
-        function idleTimerSwitchesToLinesAndIsDeletedWithTheView(testCase)
-            before = numel(timerfindall('Tag', 'PATworksSpectraViewIdle'));
+        function aSteepSpectrumIsAContinuousTrack(testCase)
+            % Two spectra: a flat one and one that jumps from bottom to top
+            % between two neighbouring points. The column of the jump holds
+            % every bin between them, not two dots.
+            width = 20;
+            X = [zeros(1, width); [zeros(1, 10), ones(1, 10)]];
+            v = testCase.view(LineBudget=1, NumAtypical=0);
+            v.setData(X, 1:width);
+            counts = v.Density.Counts;
+            rows = size(counts, 1);
+            testCase.verifyEqual(counts(:, 10), [2; ones(rows - 2, 1); 0]);
+            % Elsewhere each spectrum fills its own bin only.
+            testCase.verifyEqual(counts(:, 5), [2; zeros(rows - 1, 1)]);
+            testCase.verifyEqual(counts(:, 15), [1; zeros(rows - 2, 1); 1]);
+            testCase.verifyEqual(counts(:, width), [1; zeros(rows - 2, 1); 1]);
+        end
+
+        function valueColouredLinesGetAGreyDensityAndKey(testCase)
             [X, axisValues] = exampleSpectra(30, 50);
-            v = testCase.view(LineBudget=100, IdleDelay=0.05);
+            v = testCase.view(ColorValues=(1:30).', LineBudget=100);
             v.setData(X, axisValues);
             testCase.verifyEqual(v.Mode, "density");
-            testCase.verifyEqual(numel(timerfindall('Tag', 'PATworksSpectraViewIdle')), before + 1);
-
-            deadline = tic;
-            while v.Mode == "density" && toc(deadline) < 10
-                pause(0.05);
+            T = patworks.app.internal.AppTheme;
+            image = findall(v.Axes, 'Tag', 'PATworksDensity');
+            filled = v.Density.Counts > 0;
+            for channel = 1:3
+                plane = image.CData(:, :, channel);
+                low = min(T.DensityLight(channel), T.DensityDark(channel));
+                high = max(T.DensityLight(channel), T.DensityDark(channel));
+                testCase.verifyGreaterThanOrEqual(plane(filled), low - 1e-12);
+                testCase.verifyLessThanOrEqual(plane(filled), high + 1e-12);
             end
-            testCase.verifyEqual(v.Mode, "lines");
-            testCase.verifyEqual(drawnLines(v), reshape(X.', 1, []));
+            testCase.verifyGreaterThanOrEqual(image.AlphaData(filled), 0.3 - 1e-12);
+            testCase.verifyEqual(image.AlphaData(~filled), zeros(nnz(~filled), 1));
+            v.settle();
+            key = findall(v.Axes, 'Tag', 'PATworksCohortKey');
+            testCase.verifyEqual(key.Color(1:3), T.Heading, AbsTol=1e-12);
+        end
 
-            delete(v);
-            testCase.verifyEqual(numel(timerfindall('Tag', 'PATworksSpectraViewIdle')), before);
+        function viewHasNoTimerOfItsOwn(testCase)
+            before = numel(timerfindall);
+            [X, axisValues] = exampleSpectra(30, 50);
+            v = testCase.view(LineBudget=100);
+            v.setData(X, axisValues);
+            v.markEditing();
+            testCase.verifyEqual(v.Mode, "density");
+            testCase.verifyEqual(numel(timerfindall), before);
         end
 
         function editingAndAllLinesSwitchTheMode(testCase)
             [X, axisValues] = exampleSpectra(30, 50);
-            v = testCase.view(LineBudget=100, IdleDelay=Inf);
+            v = testCase.view(LineBudget=100);
             v.setData(X, axisValues);
             v.settle();
             testCase.verifyEqual(v.Mode, "lines");
             v.markEditing();
             testCase.verifyEqual(v.Mode, "density");
-            testCase.verifyEqual(sum(v.Density.Counts, 'all'), numel(X));
+            testCase.verifyGreaterThanOrEqual(sum(v.Density.Counts, 'all'), numel(X));
 
             v.showAllLines(true);
             testCase.verifyTrue(v.AllLines);
@@ -139,49 +177,146 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(v.Mode, "lines", 'Within the budget there is no density view.');
         end
 
-        function selectedAndExcludedSpectraAreMarked(testCase)
+        function highlightedAndExcludedSpectraAreMarked(testCase)
             [X, axisValues] = exampleSpectra(12, 61);
             v = testCase.view();
             v.setData(X, axisValues);
-            v.setSelected([3 3]);
-            v.setExcluded(5);
-            testCase.verifyEqual(v.Selected, 3);
+            v.highlight([3 3]);
+            v.markExcluded(5);
+            testCase.verifyEqual(v.Highlighted, 3);
             mark = findall(v.Axes, 'Tag', 'PATworksSelectionMark');
             testCase.verifyEqual(mark.YData(1:numel(axisValues)), X(3, :));
             excluded = findall(v.Axes, 'Tag', 'PATworksExcludedMark');
             testCase.verifyEqual(excluded.YData(1:numel(axisValues)), X(5, :));
             testCase.verifyEqual(string(excluded.LineStyle), "--");
-            lgd = findall(testCase.Parent, 'Type', 'legend');
-            testCase.verifyEqual(string(lgd.String), ["Train", "Selected", "Excluded"]);
+            testCase.verifyEqual(legendText(testCase), ["Calibration · 12", "Selected", "Excluded"]);
 
-            v.setSelected([]);
-            v.setExcluded([]);
+            v.highlight([]);
+            v.markExcluded([]);
             testCase.verifyTrue(all(isnan(mark.YData)));
-            lgd = findall(testCase.Parent, 'Type', 'legend');
-            testCase.verifyEqual(string(lgd.String), "Train");
-            testCase.verifyError(@() v.setSelected(13), 'patworks:app:SpectrumIndex');
-            testCase.verifyError(@() v.setSelected(1.5), 'patworks:app:SpectrumIndex');
+            testCase.verifyEqual(legendText(testCase), "Calibration · 12");
+            testCase.verifyError(@() v.highlight(13), 'patworks:app:SpectrumIndex');
+            testCase.verifyError(@() v.highlight(1.5), 'patworks:app:SpectrumIndex');
             testCase.verifyError(@() v.setData(X, axisValues(1:5)), 'patworks:app:AxisSize');
         end
 
-        function colourValuesGiveLevelsAndAColorbar(testCase)
+        function cohortsGetTheirColoursAndLegendEntries(testCase)
             [X, axisValues] = exampleSpectra(12, 61);
-            y = (1:12).';
-            v = testCase.view(ColorValues=y, ColorLabel="API");
-            v.setData(X, axisValues);
+            cohorts = [repmat("Calibration", 5, 1); repmat("Test", 4, 1); repmat("Validation", 3, 1)];
+            v = testCase.view();
+            v.setData(X, axisValues, Cohort=cohorts);
+            testCase.verifyEqual(v.Cohorts, ["Calibration", "Test", "Validation"]);
+            testCase.verifyEqual(legendText(testCase), ["Calibration · 5", "Test · 4", "Validation · 3"]);
+            colors = patworks.plotting.Style.DatasetColors;
             spectra = findall(v.Axes, 'Tag', 'PATworksSpectra');
-            testCase.verifyGreaterThan(numel(spectra), 1);
-            testCase.verifyLessThanOrEqual(numel(spectra), 12);
+            testCase.verifyNumElements(spectra, 3);
+            drawn = cell2mat(arrayfun(@(h) h.Color(1:3), spectra, 'UniformOutput', false));
+            expected = [validatecolor(colors.train); validatecolor(colors.test); validatecolor(colors.val)];
+            testCase.verifyEqual(sortrows(drawn), sortrows(expected), AbsTol=1e-12);
             testCase.verifyEqual(sort(drawnLines(v)), sort(reshape(X, 1, [])));
-            testCase.verifyEqual(v.Axes.CLim, [1 12]);
-            scale = findall(testCase.Parent, 'Type', 'colorbar');
-            testCase.assertNumElements(scale, 1);
-            testCase.verifyEqual(string(scale.Label.String), "API");
+            % Without new cohorts the rows keep theirs.
+            v.setData(2 * X, axisValues);
+            testCase.verifyEqual(legendText(testCase), ["Calibration · 5", "Test · 4", "Validation · 3"]);
+            testCase.verifyError(@() v.setData(X, axisValues, Cohort=["a", "b"]), 'patworks:app:CohortSize');
 
-            missing = testCase.view(ColorValues=nan(12, 1));
-            missing.setData(X, axisValues);
-            line = findall(missing.Axes, 'Tag', 'PATworksSpectra');
-            testCase.verifyEqual(line.Color(1:3), [0.6 0.6 0.6]);
+            % Coloured by a value, the markers still show the cohort.
+            byValue = testCase.view(ColorValues=(1:12).');
+            byValue.setData(X, axisValues, Cohort=cohorts);
+            keys = findall(byValue.Axes, 'Tag', 'PATworksCohortKey');
+            testCase.verifyEqual(sort(string(get(keys, 'Marker'))), sort(["o"; "s"; "^"]));
+        end
+
+        function wavenumberAxesRunFromHighToLow(testCase)
+            v = testCase.view(XLabel="Raman shift (cm⁻¹)");
+            testCase.verifyEqual(string(v.Axes.XDir), "reverse");
+            testCase.verifyTrue(patworks.app.internal.SpectraView.isWavenumber("Wavenumber (cm-1)"));
+            testCase.verifyFalse(patworks.app.internal.SpectraView.isWavenumber("Wavelength (nm)"));
+            forced = testCase.view(XLabel="Wavelength (nm)", ReverseX=true);
+            testCase.verifyEqual(string(forced.Axes.XDir), "reverse");
+        end
+
+        function clicksAndBrushesFireEvents(testCase)
+            [X, axisValues] = exampleSpectra(12, 61);
+            v = testCase.view();
+            v.setData(X, axisValues);
+            store = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            names = ["SpectrumClicked", "SpectraBrushed", "RangeBrushed"];
+            listeners = arrayfun(@(name) event.listener(v, name, ...
+                @(~, data) recordInto(store, name, data)), names, 'UniformOutput', false);
+            testCase.addTeardown(@() cellfun(@delete, listeners));
+
+            index = v.clickAt(axisValues(30), X(4, 30));
+            testCase.verifyEqual(index, 4);
+            testCase.verifyEqual(store('SpectrumClicked').Indices, 4);
+
+            % A box at one axis value around the highest spectrum only.
+            top = X(:, 20);
+            [~, highest] = max(top);
+            gap = min(top(highest) - top(setdiff(1:12, highest)));
+            found = v.brush(axisValues([20 20]), top(highest) + [-gap / 2, gap / 2]);
+            testCase.verifyEqual(found, highest);
+            testCase.verifyEqual(store('SpectraBrushed').Indices, highest);
+            every = v.brush(axisValues([1 end]), [-Inf Inf]);
+            testCase.verifyEqual(every, 1:12);
+
+            range = v.brushRange([1600 1400]);
+            testCase.verifyEqual(range, [1400 1600]);
+            testCase.verifyEqual(store('RangeBrushed').Range, [1400 1600]);
+            testCase.verifyClass(store('RangeBrushed'), 'patworks.app.internal.SpectraEventData');
+        end
+
+        function dataTipsNameTheSample(testCase)
+            [X, axisValues] = exampleSpectra(6, 30);
+            ids = "S" + string(1:6).';
+            v = testCase.view(XLabel="Wavelength (nm)", YLabel="Absorbance");
+            v.setData(X, axisValues, SampleIDs=ids);
+            spectra = findall(v.Axes, 'Tag', 'PATworksSpectra');
+            rows = spectra.DataTipTemplate.DataTipRows;
+            testCase.verifyEqual(string({rows.Label}), ["Sample", "Wavelength (nm)", "Absorbance"]);
+            values = rows(1).Value;
+            testCase.verifyNumElements(values, numel(spectra.XData));
+            testCase.verifyEqual(string(values(numel(axisValues) + 2)), "S2");
+            testCase.verifyError(@() v.setData(X, axisValues, SampleIDs="S1"), 'patworks:app:SampleIDs');
+        end
+
+        function promptReplacesThePlot(testCase)
+            [X, axisValues] = exampleSpectra(6, 30);
+            v = testCase.view(Tag="Lower");
+            v.setPrompt("Add a step to see the preprocessed spectra");
+            testCase.verifyEqual(string(v.PromptLabel.Visible), "on");
+            testCase.verifyEqual(string(v.PromptLabel.Tag), "LowerPrompt");
+            testCase.verifyEqual(string(v.Canvas.Visible), "off");
+            v.setData(X, axisValues);
+            testCase.verifyEqual(v.Prompt, "");
+            testCase.verifyEqual(string(v.PromptLabel.Visible), "off");
+            testCase.verifyEqual(string(v.Canvas.Visible), "on");
+        end
+
+        function plotBoxKeepsItsGuttersWhenResized(testCase)
+            [X, axisValues] = exampleSpectra(6, 30);
+            v = testCase.view();
+            v.setData(X, axisValues);
+            gutters = patworks.app.internal.AppTheme.PlotGutters;
+            for extent = [1024 600; 600 300; 1280 800].'
+                testCase.Figure.Position(3:4) = extent.';
+                drawnow;
+                canvas = v.Canvas.InnerPosition;
+                box = getpixelposition(v.Axes);
+                testCase.verifyEqual(box(1:2), gutters(1:2), AbsTol=2, ...
+                    sprintf('Gutters at %dx%d', extent));
+                testCase.verifyEqual(box(1) + box(3), canvas(3) - gutters(3), AbsTol=2);
+                testCase.verifyEqual(box(2) + box(4), canvas(4) - gutters(4), AbsTol=2);
+            end
+        end
+
+        function colourScaleSpansThePlotBoxes(testCase)
+            scale = patworks.app.internal.ColorScale(testCase.Parent, [1 12], "API", Tag="Scale");
+            testCase.addTeardown(@() delete(scale));
+            bars = findall(testCase.Figure, 'Type', 'colorbar');
+            testCase.assertNumElements(bars, 1);
+            testCase.verifyEqual(string(bars.Label.String), "API");
+            testCase.verifyEqual(bars.Limits, [1 12]);
+            testCase.verifyEqual(string(bars.Tag), "ScaleBar");
         end
 
         function verticalRangeFollowsTheVisibleAxisRange(testCase)
@@ -194,6 +329,8 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             span = max(visible, [], 'all') - min(visible, [], 'all');
             testCase.verifyEqual(v.Axes.YLim, ...
                 [min(visible, [], 'all') - 0.04 * span, max(visible, [], 'all') + 0.04 * span], AbsTol=1e-12);
+            v.resetView();
+            testCase.verifyEqual(string(v.Axes.XLimMode), "auto");
         end
     end
 
@@ -222,6 +359,16 @@ function values = drawnLines(v)
         y = lines(k).YData;
         values = [values, y(~isnan(y))]; %#ok<AGROW>
     end
+end
+
+function text = legendText(testCase)
+    lgd = findall(testCase.Parent, 'Type', 'legend');
+    testCase.assertNumElements(lgd, 1);
+    text = reshape(string(lgd.String), 1, []);
+end
+
+function recordInto(store, name, data)
+    store(char(name)) = data;
 end
 
 function deleteView(v)
