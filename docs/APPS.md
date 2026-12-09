@@ -201,9 +201,14 @@ and `result(app)` returns a struct with `Data` (the curated data), `Curation`,
   on the plot, muted and dashed behind the others, and in the **Excluded**
   list with their reason (and *scan k* for a replicated `SampleID`);
   **Include back** returns them.
-- **Views change only the display.** Raw, SNV, autoscaled and mean-centred
-  views are fitted on the included spectra and kept columns, and the lines
-  break at each cut range rather than joining across it. Tick **Use as
+- **Views change only the display.** The autoscaled and mean-centred
+  views are fitted on the included calibration spectra (every included
+  spectrum when the data has no `Role`) and the kept columns, and then
+  drawn for every spectrum: test and validation spectra never enter the
+  fit, as for any preprocessing. SNV works on each spectrum alone, so it
+  fits nothing. With no included calibration spectrum the window keeps (or
+  returns to) the raw view and says so in the status bar. The lines break
+  at each cut range rather than joining across it. Tick **Use as
   first recipe step** to return the view's step as `SuggestedFirstStep`
   (for example `patworks.preprocessing.SNV()`); the data itself is never
   transformed.

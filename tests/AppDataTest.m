@@ -340,6 +340,40 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Curation.ExcludedSamples.SampleID, "S01");
         end
 
+        function viewsFitOnIncludedCalibrationSpectraOnly(testCase)
+            % Test rows never enter a fit, the display's included.
+            d = exampleData();   % rows 1-8 calibration, 9-12 test
+            app = testCase.launch(d);
+            app.setView("meancentred");
+            testCase.verifySubstring(app.Status, "fitted on the 8 included calibration spectra");
+            view = app.Views.Spectra;
+            expected = d.X - mean(d.X(1:8, :), 1);
+            testCase.verifyEqual(allDrawn(view), sort(expected(:).'), AbsTol=1e-12);
+            % The atypical sort ranks every row against the calibration median.
+            app.sortSamples("atypical");
+            order = patworks.app.internal.SpectraView.rankAtypical(expected, [true(8, 1); false(4, 1)]);
+            testCase.verifyEqual(reshape(double(control(app, 'SampleList').ItemsData), 1, []), order);
+
+            % Excluding every calibration spectrum returns to the raw view.
+            app.selectSpectra(1:8);
+            app.excludeSelected("all calibration");
+            testCase.verifyEqual(app.View, "raw");
+            testCase.verifySubstring(app.Status, "No calibration spectra to fit the view on");
+            % A fitted view cannot be chosen then; SNV fits nothing and can.
+            app.setView("autoscaled");
+            testCase.verifyEqual(app.View, "raw");
+            testCase.verifySubstring(app.Status, "No calibration spectra to fit the view on");
+            press(control(app, 'ViewAutoscaled'), true);
+            testCase.verifyEqual(app.View, "raw");
+            testCase.verifyFalse(logical(control(app, 'ViewAutoscaled').Value));
+            app.setView("snv");
+            testCase.verifyEqual(app.View, "snv");
+            % Undo brings the calibration spectra and the fitted view back.
+            app.undo();
+            app.undo();
+            testCase.verifyEqual(app.View, "meancentred");
+        end
+
         function viewTransformsAreDisplayOnly(testCase)
             d = exampleData();
             app = testCase.launch(d);
@@ -351,7 +385,7 @@ classdef AppDataTest < matlab.unittest.TestCase
             included = setdiff(1:12, [2 11]);
             keep = ~(d.Axis >= 1900 & d.Axis <= 2000);
             X = d.X(:, keep);
-            Xin = X(included, :);
+            Xin = X(setdiff(1:8, 2), :);   % included calibration rows: the fit's rows
 
             app.setView("snv");
             expected = (X - mean(X, 2)) ./ std(X, 1, 2);   % row-wise: every spectrum
@@ -362,7 +396,7 @@ classdef AppDataTest < matlab.unittest.TestCase
 
             app.setView("autoscaled");
             scale = std(Xin, 1, 1);
-            expected = (X - mean(Xin, 1)) ./ scale;   % fitted on the included spectra
+            expected = (X - mean(Xin, 1)) ./ scale;   % fitted on the included calibration spectra
             testCase.verifyEqual(allDrawn(view), sort(expected(:).'), AbsTol=1e-10);
             app.setView("meancentred");
             expected = X - mean(Xin, 1);

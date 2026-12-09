@@ -86,11 +86,15 @@ classdef Data < patworks.app.internal.AppWindow
     %                   result(APP)
     %
     %   Notes:
-    %       The view transform is fitted with the public preprocessing
-    %       classes on the included spectra and kept variables, and shown
-    %       for every spectrum on the kept variables, with a break in the
-    %       lines at each cut; it never changes the data, the curation or
-    %       the result. "Use as first recipe step" only names it in
+    %       The autoscaled and mean-centred views are fitted with the
+    %       public preprocessing classes on the included calibration
+    %       spectra (Role "calibration"; every included spectrum when the
+    %       data has no Role) and kept variables; SNV works on each
+    %       spectrum alone. Every spectrum is shown on the kept variables,
+    %       with a break in the lines at each cut; a view never changes
+    %       the data, the curation or the result. With no included
+    %       calibration spectrum the window stays on (or returns to) the
+    %       raw view and says so. "Use as first recipe step" only names it in
     %       result() and in the code, for patworks.app.Preprocessing.
     %       Excluded spectra stay visible as muted dashed lines. Exclusion
     %       is per scan: the selected rows go and other scans with the
@@ -149,6 +153,7 @@ classdef Data < patworks.app.internal.AppWindow
         DrawnStamp (1,1) double = NaN
         SampleIDs = strings(0, 1)
         Cohort = "Calibration"
+        IsCalibration (:,1) logical = false(0, 1)   % Role "calibration" (every row without a Role)
         AxisLabel (1,1) string = "Variable"
         SignalLabel (1,1) string = "Intensity (a.u.)"
         ResponseName (1,1) string = ""
@@ -360,6 +365,15 @@ classdef Data < patworks.app.internal.AppWindow
             if strlength(string(reason)) > 0
                 action = action + " (" + string(reason) + ")";
             end
+            if obj.needsFit(candidate.View)
+                excluded = find(~candidate.Curation.keepRows(obj.Original));
+                if ~any(obj.fitRows(excluded))
+                    % Nothing left to fit the view on: back to the raw view.
+                    candidate.View = "raw";
+                    candidate.UseView = false;
+                    action = action + " · " + NoCalibrationText + ": raw view";
+                end
+            end
             obj.transact(action, candidate);
         end
 
@@ -385,10 +399,14 @@ classdef Data < patworks.app.internal.AppWindow
         function setView(obj, name)
             %setView - Show the spectra raw or through a display transform
             %   setView(APP, NAME): "raw", "snv", "autoscaled" or
-            %   "meancentred". The transform is fitted on the included
-            %   spectra and kept variables with the public preprocessing
-            %   class and drawn for every spectrum; it is a view only and
-            %   never changes the data, the curation or the result.
+            %   "meancentred". Autoscaled and mean-centred are fitted on
+            %   the included calibration spectra (all included spectra
+            %   when the data has no Role) and kept variables with the
+            %   public preprocessing class; SNV scales each spectrum on its
+            %   own. Every spectrum is drawn; a view never changes the
+            %   data, the curation or the result. With no included
+            %   calibration spectrum to fit on, the view stays as it was
+            %   and the status bar says so.
             %
             %   See also useViewAsFirstStep
             arguments
@@ -402,10 +420,18 @@ classdef Data < patworks.app.internal.AppWindow
             end
             candidate = obj.State;
             candidate.View = name;
+            fitted = nnz(obj.fitRows(obj.ExcludedRows));
+            if obj.needsFit(name) && fitted == 0
+                obj.setStatus(NoCalibrationText, "error");
+                obj.draw();   % the view buttons show the view that stays
+                return
+            end
             action = "View: raw spectra";
-            if name ~= "raw"
-                action = "View: " + obj.viewLabel(name) + ", fitted on the " + ...
-                    obj.Curated.NumSamples + " included spectra (display only)";
+            if obj.needsFit(name)
+                action = "View: " + obj.viewLabel(name) + ", fitted on the " + fitted + ...
+                    " included calibration spectra (display only)";
+            elseif name ~= "raw"
+                action = "View: " + obj.viewLabel(name) + ", each spectrum on its own (display only)";
             end
             obj.transact(action, candidate);
         end
@@ -577,19 +603,14 @@ classdef Data < patworks.app.internal.AppWindow
             %       % r = patworks.app.Data.pick(d);   % waits for you
             %
             %   See also result, commit
-            named = cellfun(@(a) (isStringScalar(a) || (ischar(a) && isrow(a))) && ...
-                strcmpi(a, 'VariableName'), varargin);
-            if nargin >= 1 && ~any(named)
-                name = "";
-                try
-                    name = string(inputname(1));
-                catch
-                end
-                if strlength(name) > 0
-                    varargin = [varargin, {'VariableName', name}];
-                end
+            name = "";
+            try
+                name = string(inputname(1));   % the caller's name for the data
+            catch
+                % An expression, or no input: the window's default name.
             end
-            app = patworks.app.Data(varargin{:});
+            args = patworks.app.internal.AppWindow.pickArguments(varargin, name);
+            app = patworks.app.Data(args{:});
             value = app.waitForResult();
         end
     end
@@ -609,12 +630,18 @@ classdef Data < patworks.app.internal.AppWindow
             stamp = obj.DisplayStamp;
             key = displayKey(candidate);
             if ~isequal(key, display.Key)
-                [X, axisValues] = obj.displaySpectra(candidate, curated);
+                [X, axisValues] = obj.displaySpectra(candidate, excludedRows);
                 display = struct('Key', {key}, 'X', X, 'Axis', axisValues, 'Order', []);
                 stamp = stamp + 1;
             end
             if candidate.Sort == "atypical" && isempty(display.Order)
-                display.Order = patworks.app.internal.SpectraView.rankAtypical(display.X);
+                % The reference (median) is the included calibration
+                % spectra, as for the view's fit; every row is ranked.
+                reference = obj.fitRows(excludedRows);
+                if ~any(reference)
+                    reference = true(size(reference));
+                end
+                display.Order = patworks.app.internal.SpectraView.rankAtypical(display.X, reference);
             end
             obj.Curated = curated;
             obj.ExcludedRows = excludedRows;
@@ -791,6 +818,9 @@ classdef Data < patworks.app.internal.AppWindow
                 roles = string(samples.Role);
                 roles(ismissing(roles) | strlength(roles) == 0) = "calibration";
                 obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
+                obj.IsCalibration = reshape(lower(roles) == "calibration", [], 1);
+            else
+                obj.IsCalibration = true(data.NumSamples, 1);
             end
             if data.NumResponses > 0
                 obj.Responses = data.Y(:, 1);
@@ -798,22 +828,41 @@ classdef Data < patworks.app.internal.AppWindow
             end
         end
 
-        function [X, axisValues] = displaySpectra(obj, state, curated)
+        function [X, axisValues] = displaySpectra(obj, state, excludedRows)
             % Every spectrum, raw or through the view's transform fitted on
-            % the curated data (included spectra, kept variables). The cut
-            % columns of a view are NaN on the full axis, so the lines break
-            % at a cut (under its shading) instead of bridging it.
+            % the included calibration spectra and kept variables (the
+            % rule for anything learned from data: training rows only).
+            % The cut columns of a view are NaN on the full axis, so the
+            % lines break at a cut (under its shading) instead of
+            % bridging it.
             X = obj.Original.X;
             axisValues = obj.Original.Axis;
             if state.View == "raw"
                 return
             end
             keep = state.Curation.keepColumns(axisValues);
+            rows = obj.fitRows(excludedRows);
+            if ~obj.needsFit(state.View)
+                rows = true(size(rows));   % SNV learns nothing: any rows do
+            elseif ~any(rows)
+                error('patworks:app:NoCalibration', '%s.', NoCalibrationText);
+            end
             step = feval(char(obj.ViewSteps(obj.ViewNames == state.View)));
-            fitted = fit(step, curated.X);
+            fitted = fit(step, X(rows, keep));
             shown = transform(fitted, X(:, keep));
             X = nan(size(X));
             X(:, keep) = shown;
+        end
+
+        function rows = fitRows(obj, excludedRows)
+            % Rows a view is fitted on: included and calibration.
+            rows = obj.IsCalibration;
+            rows(excludedRows) = false;
+        end
+
+        function tf = needsFit(obj, name)
+            % Views that learn from the data (SNV does not).
+            tf = ismember(name, obj.ViewNames(3:4));
         end
 
         function step = suggestedStep(obj, state)
@@ -833,8 +882,13 @@ classdef Data < patworks.app.internal.AppWindow
             if state.View == "raw"
                 text = "Raw spectra";
             else
-                text = obj.viewLabel(state.View) + " view · fitted on " + obj.Curated.NumSamples + ...
-                    " included spectra, " + obj.Curated.NumVariables + " kept variables";
+            elseif obj.needsFit(state.View)
+                text = obj.viewLabel(state.View) + " view · fitted on " + ...
+                    nnz(obj.fitRows(obj.ExcludedRows)) + " included calibration spectra, " + ...
+                    obj.Curated.NumVariables + " kept variables";
+            else
+                text = obj.viewLabel(state.View) + " view · each spectrum on its own, " + ...
+                    obj.Curated.NumVariables + " kept variables";
             end
         end
 
@@ -930,8 +984,8 @@ classdef Data < patworks.app.internal.AppWindow
             tags = ["ViewRaw", "ViewSNV", "ViewAutoscaled", "ViewMeanCentred"];
             tips = ["The spectra as measured", ...
                 "Standard normal variate of each spectrum", ...
-                "Each variable centred and scaled to unit variance (on the included spectra)", ...
-                "Each variable centred (on the included spectra)"];
+                "Each variable centred and scaled to unit variance (fitted on the included calibration spectra)", ...
+                "Each variable centred (fitted on the included calibration spectra)"];
             obj.UI.ViewButtons = gobjects(1, numel(obj.ViewNames));
             for k = 1:numel(obj.ViewNames)
                 name = obj.ViewNames(k);
@@ -1266,4 +1320,8 @@ end
 
 function text = numberText(value)
     text = string(sprintf('%.6g', value));
+end
+
+function text = NoCalibrationText()
+    text = "No calibration spectra to fit the view on";
 end

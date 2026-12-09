@@ -319,8 +319,8 @@ classdef (Abstract) AppWindow < handle
         end
 
         function previous = pickHook(hook)
-            %pickHook - Function run on a picking window before it waits (for tests only)
-            %   For tests only. OLD = AppWindow.pickHook(FCN) makes waitForResult call
+            %pickHook - Function run on a picking window before it waits (for tests)
+            %   OLD = AppWindow.pickHook(FCN) makes waitForResult call
             %   FCN(W) before it waits, so a test can press the primary
             %   action or close the window without blocking; [] removes it.
             %   FCN = AppWindow.pickHook() returns the current one.
@@ -328,6 +328,21 @@ classdef (Abstract) AppWindow < handle
             previous = current;
             if nargin > 0
                 current = hook;
+            end
+        end
+    end
+
+    methods (Static, Access = protected)
+        function args = pickArguments(args, name)
+            %pickArguments - The inputs of a static pick, with the data's name
+            %   ARGS = AppWindow.pickArguments(ARGS, NAME) adds
+            %   VariableName=NAME (the name inputname(1) gave pick) unless
+            %   ARGS is empty, NAME is empty or ARGS already name one, so
+            %   the generated code uses the caller's variable name.
+            named = cellfun(@(a) (isStringScalar(a) || (ischar(a) && isrow(a))) && ...
+                strcmpi(a, 'VariableName'), args);
+            if ~isempty(args) && ~any(named) && strlength(name) > 0
+                args = [args, {'VariableName', name}];
             end
         end
     end

@@ -793,6 +793,31 @@
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },
+  "patworks.app.Preprocessing.bypassStep": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Preprocessing"]},
+      {"name": "index", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "bypassed", "kind": "ordered", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.Preprocessing.previewBefore": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Preprocessing"]},
+      {"name": "enabled", "kind": "ordered", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.Preprocessing.saveRecipe": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Preprocessing"]},
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]}
+    ]
+  },
+  "patworks.app.Preprocessing.loadRecipe": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Preprocessing"]},
+      {"name": "file", "kind": "required", "type": ["file=*.mat"]}
+    ]
+  },
   "patworks.inspector.PreprocessingInspector": {
     "inputs": [
       {"name": "pipeline", "kind": "required"},
@@ -2225,6 +2250,18 @@
       {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
       {"name": "ids", "kind": "required"},
       {"name": "Occurrence", "kind": "namevalue", "type": ["numeric", "integer", "positive"]}
+    ]
+  },
+  "patworks.Curation.keepRows": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "data", "kind": "required", "type": ["patworks.SpectralData"]}
+    ]
+  },
+  "patworks.Curation.keepColumns": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "axisValues", "kind": "required", "type": ["numeric", "vector"]}
     ]
   },
   "patworks.Curation.apply": {

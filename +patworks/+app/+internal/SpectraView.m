@@ -657,7 +657,7 @@ classdef SpectraView < handle
             tf = contains(lower(label), ["cm⁻¹", "cm-1", "cm^-1", "cm^{-1}", "1/cm"]);
         end
 
-        function order = rankAtypical(X)
+        function order = rankAtypical(X, reference)
             %rankAtypical - Rows of X from the most to the least atypical
             %   ORDER = SpectraView.rankAtypical(X) returns every row index
             %   of X: rows holding NaN or Inf first, then by decreasing
@@ -666,13 +666,24 @@ classdef SpectraView < handle
             %   the row order. A column that is NaN in every row is a gap
             %   (a cut range drawn as a break in the lines) and does not
             %   count. An aid for sorting: it selects nothing.
+            %   ORDER = SpectraView.rankAtypical(X, REFERENCE) takes the
+            %   median over the rows REFERENCE (logical, one per row; for
+            %   example the calibration rows only) and still ranks every
+            %   row.
             arguments
                 X {mustBeNumeric, mustBeReal}
+                reference (:,1) logical = true(size(X, 1), 1)
+            end
+            if numel(reference) ~= size(X, 1)
+                error('patworks:app:ReferenceSize', 'Give one reference flag per row of X.');
             end
             X = double(X);
             nonFinite = nonFiniteRows(X);
             X(~isfinite(X)) = NaN;
-            centre = median(X, 1, 'omitnan');
+            if ~any(reference)
+                reference(:) = true;
+            end
+            centre = median(X(reference, :), 1, 'omitnan');
             distance = sum((X - centre) .^ 2, 2, 'omitnan');
             [~, order] = sortrows([double(nonFinite), distance], [-1 -2]);
             order = reshape(order, 1, []);
@@ -1336,7 +1347,7 @@ classdef SpectraView < handle
 
     methods (Hidden)
         function simulateGesture(obj, kind, from, to, options)
-            %simulateGesture - Test seam: a mouse gesture without a mouse
+            %simulateGesture - A mouse gesture without a mouse (for tests)
             %   simulateGesture(V, KIND, FROM, TO) runs what the figure
             %   callbacks run for a press of KIND ("normal", "extend",
             %   "alt" or "open", as fig.SelectionType) at axes point FROM,

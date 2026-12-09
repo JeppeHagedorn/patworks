@@ -786,19 +786,14 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             %       % r = patworks.app.Preprocessing.pick(cal);   % waits for you
             %
             %   See also result, commit
-            named = cellfun(@(a) (isStringScalar(a) || (ischar(a) && isrow(a))) && ...
-                strcmpi(a, 'VariableName'), varargin);
-            if nargin >= 1 && ~any(named)
-                name = "";
-                try
-                    name = string(inputname(1));
-                catch
-                end
-                if strlength(name) > 0
-                    varargin = [varargin, {'VariableName', name}];
-                end
+            name = "";
+            try
+                name = string(inputname(1));   % the caller's name for the data
+            catch
+                % An expression, or no input: the window's default name.
             end
-            app = patworks.app.Preprocessing(varargin{:});
+            args = patworks.app.internal.AppWindow.pickArguments(varargin, name);
+            app = patworks.app.Preprocessing(args{:});
             value = app.waitForResult();
         end
 

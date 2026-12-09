@@ -323,10 +323,11 @@ classdef Curation
             %   (isequal) to apply(C, NAME).
             %
             %   CODE = generateCode(C, NAME, D) also checks the record
-            %   against D (as apply does). When every excluded sample has a
-            %   single scan in D, it writes a plain list of SampleIDs; when
-            %   the kept axis values are one unbroken stretch of D's axis,
-            %   window(LOW, HIGH) instead of the mask.
+            %   against D (as apply does) and, knowing the data, writes
+            %   simpler code: when every excluded sample has a single scan
+            %   in D, a plain list of SampleIDs; when the kept axis values
+            %   are one unbroken stretch of D's axis, window(LOW, HIGH)
+            %   instead of the mask. Pass D when you have it.
             %
             %   See also apply
             arguments

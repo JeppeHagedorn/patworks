@@ -101,7 +101,8 @@ unreleased, so it moves to `patworks.app.Preprocessing` with no alias.
   neighbouring doubles) and writes code with `rows`/`select` only, or
   `window` when one stretch of the axis is kept, so the code's result is
   `isequal` to `apply`.
-- Display views are fitted on the curated rows and columns and drawn on the
+- Display views are fitted on the included calibration rows *(owner: training
+  rows only, display included)* and kept columns, and drawn on the
   full axis with NaN in the cut columns, so the lines break at a cut under
   its shading; the window colours by cohort (`Role`), not by y.
 - Excluded spectra are muted grey dashed lines drawn behind the others

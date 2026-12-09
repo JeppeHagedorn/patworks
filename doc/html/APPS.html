@@ -180,9 +180,14 @@ stay (select them all to leave the specimen out). Excluded spectra stay
 on the plot, muted and dashed behind the others, and in the <strong>Excluded</strong>
 list with their reason (and <em>scan k</em> for a replicated <code>SampleID</code>);
 <strong>Include back</strong> returns them.</li>
-<li><strong>Views change only the display.</strong> Raw, SNV, autoscaled and mean-centred
-views are fitted on the included spectra and kept columns, and the lines
-break at each cut range rather than joining across it. Tick <strong>Use as
+<li><strong>Views change only the display.</strong> The autoscaled and mean-centred
+views are fitted on the included calibration spectra (every included
+spectrum when the data has no <code>Role</code>) and the kept columns, and then
+drawn for every spectrum: test and validation spectra never enter the
+fit, as for any preprocessing. SNV works on each spectrum alone, so it
+fits nothing. With no included calibration spectrum the window keeps (or
+returns to) the raw view and says so in the status bar. The lines break
+at each cut range rather than joining across it. Tick <strong>Use as
 first recipe step</strong> to return the view's step as <code>SuggestedFirstStep</code>
 (for example <code>patworks.preprocessing.SNV()</code>); the data itself is never
 transformed.</li>

@@ -33,7 +33,7 @@ before it is merged.
   `patworks:<area>:<Reason>` (for example `patworks:io:FileNames`), so tests
   can assert on them. One area per namespace: a file in `+patworks/+<ns>/`
   (including `+<ns>/+internal`) uses `<ns>` as the area; `Pipeline` uses
-  `pipeline` and `SpectralData` `data`. Only the cross-cutting areas
+  `pipeline`, `SpectralData` `data` and `Curation` `curation`. Only the cross-cutting areas
   `estimator` (`NotFitted`, `FeatureMismatch`, `MissingResponses`), `data`,
   `arguments`, `parallel`, `robust`, `missing` and `deprecated` may be raised from any
   namespace. No two-part `patworks:<Reason>` IDs. Run

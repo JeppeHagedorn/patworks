@@ -18,7 +18,7 @@ working. Messages and behaviour are unchanged.
    `modelSelection`, `io`, `compose`, `validation`, `plot`, `plotting`, … The
    area is spelled exactly like the namespace folder.
 2. **Root classes.** `Pipeline` raises `patworks:pipeline:*`; `SpectralData`
-   raises `patworks:data:*`.
+   raises `patworks:data:*`; `Curation` raises `patworks:curation:*`.
 3. **Cross-cutting areas** may be raised from any namespace, because they
    belong to a contract every namespace shares:
 

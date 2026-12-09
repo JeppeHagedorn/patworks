@@ -14,6 +14,13 @@ All notable changes to **PATworks** are documented in this file.
   (the original is unchanged) and `generateCode(c, name, d)` writes script
   lines with `rows`/`select` (or `window`) whose result is identical to
   `apply`. Errors are `patworks:curation:*`. See `docs/DATA.md`.
+- `patworks.app.Data`: the autoscaled and mean-centred display views are
+  fitted on the included calibration spectra only (all included spectra
+  when the data has no `Role`), and the atypical sort ranks every spectrum
+  against the calibration median, so test spectra never shape a display
+  fit. Without an included calibration spectrum the window stays on the
+  raw view and says so. `SpectraView.rankAtypical(X, REFERENCE)` takes the
+  reference rows.
 - `patworks.app.Data` (experimental): a window to look at spectra before
   modelling, cut axis ranges (typed, right-drag or **Brush to cut**; shaded
   and listed) and exclude exactly the spectra picked by click, Shift+click,
