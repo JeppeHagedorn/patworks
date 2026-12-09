@@ -170,13 +170,17 @@ and <code>result(app)</code> returns a struct with <code>Data</code> (the curate
 button, or turn on <strong>Brush to cut</strong> and drag. Cut ranges are shaded on the
 plot and listed with <strong>Remove cut</strong>; the ends are included and overlapping
 ranges merge.</li>
-<li><strong>Exclude samples.</strong> Click a spectrum (Shift+click or Shift+drag adds to
+<li><strong>Exclude spectra.</strong> Click a spectrum (Shift+click or Shift+drag adds to
 the selection) or pick it in the sample list, type a reason and press
-<strong>Exclude selected</strong> (or Delete). Excluded spectra stay on the plot, muted and
-dashed behind the others, and in the <strong>Excluded</strong> list with their reason;
+<strong>Exclude selected</strong> (or Delete). Exclusion is per scan: exactly the
+selected spectra go, and other replicate scans with the same <code>SampleID</code>
+stay (select them all to leave the specimen out). Excluded spectra stay
+on the plot, muted and dashed behind the others, and in the <strong>Excluded</strong>
+list with their reason (and <em>scan k</em> for a replicated <code>SampleID</code>);
 <strong>Include back</strong> returns them.</li>
 <li><strong>Views change only the display.</strong> Raw, SNV, autoscaled and mean-centred
-views are fitted on the included spectra and cut columns. Tick <strong>Use as
+views are fitted on the included spectra and kept columns, and the lines
+break at each cut range rather than joining across it. Tick <strong>Use as
 first recipe step</strong> to return the view's step as <code>SuggestedFirstStep</code>
 (for example <code>patworks.preprocessing.SNV()</code>); the data itself is never
 transformed.</li>

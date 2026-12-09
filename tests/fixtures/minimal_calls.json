@@ -195,6 +195,25 @@
       "dummy": false
     },
     {
+      "name": "patworks.Curation.excludeRows",
+      "args": [
+        "patworks.Curation()",
+        "ctx.cal",
+        "1"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.Curation.includeSamples",
+      "args": [
+        "patworks.Curation().excludeSamples(\"S1\")",
+        "\"S1\""
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.Curation.excludeSamples",
       "args": [
         "patworks.Curation()",

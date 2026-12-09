@@ -2205,13 +2205,23 @@
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
       {"name": "ids", "kind": "required"},
+      {"name": "Occurrence", "kind": "namevalue", "type": ["numeric", "integer", "positive"]},
+      {"name": "Reason", "kind": "namevalue", "type": ["string"]}
+    ]
+  },
+  "patworks.Curation.excludeRows": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "data", "kind": "required", "type": ["patworks.SpectralData"]},
+      {"name": "rows", "kind": "required", "type": [["numeric", "vector"], ["logical", "vector"]]},
       {"name": "Reason", "kind": "namevalue", "type": ["string"]}
     ]
   },
   "patworks.Curation.includeSamples": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
-      {"name": "ids", "kind": "required"}
+      {"name": "ids", "kind": "required"},
+      {"name": "Occurrence", "kind": "namevalue", "type": ["numeric", "integer", "positive"]}
     ]
   },
   "patworks.Curation.apply": {

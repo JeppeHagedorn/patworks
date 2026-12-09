@@ -1,7 +1,9 @@
 classdef CurationTest < matlab.unittest.TestCase
     %CurationTest - patworks.Curation records manual decisions and derives the curated data exactly
     %   Cut ranges merge, split and work on ascending and descending axes;
-    %   excluded samples keep their reasons; apply equals the rows and
+    %   exclusion is per scan (SampleID and occurrence), so one replicate
+    %   scan goes and the others stay; excluded scans keep their reasons;
+    %   apply equals the rows and
     %   columns picked by hand, and running generateCode gives the same
     %   SpectralData exactly (verifyEqual without tolerance). Nothing here
     %   needs a window.
@@ -18,7 +20,7 @@ classdef CurationTest < matlab.unittest.TestCase
             d = exampleData();
             c = patworks.Curation();
             testCase.verifyEqual(c.ExcludedRanges, zeros(0, 2));
-            testCase.verifyEqual(c.ExcludedSamples.Properties.VariableNames, {'SampleID', 'Reason'});
+            testCase.verifyEqual(c.ExcludedSamples.Properties.VariableNames, {'SampleID', 'Occurrence', 'Reason'});
             testCase.verifyEqual(height(c.ExcludedSamples), 0);
             testCase.verifyClass(c.ExcludedSamples.SampleID, 'string');
             testCase.verifyEqual(c.apply(d), d);
@@ -98,10 +100,11 @@ classdef CurationTest < matlab.unittest.TestCase
             numeric = patworks.SpectralData(magic(4));   % SampleIDs 1..4
             out = patworks.Curation().excludeSamples([2 4]).apply(numeric);
             testCase.verifyEqual(out.X, numeric.X([1 3], :));
-            % Replicates sharing a SampleID go together.
+            % Per scan: without Occurrence, the first scan with the ID.
             replicates = patworks.SpectralData(magic(4), SampleIDs=["A"; "A"; "B"; "B"]);
             testCase.verifyEqual(patworks.Curation().excludeSamples("A").apply(replicates).X, ...
-                replicates.X(3:4, :));
+                replicates.X(2:4, :));
+            testCase.verifyEqual(c.ExcludedSamples.Occurrence, 1);
             testCase.verifyEqual(patworks.Curation().excludeSamples(strings(0, 1)), patworks.Curation());
         end
 
@@ -179,6 +182,61 @@ classdef CurationTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "excluded = [ ...");
             testCase.verifyEqual(runCode(code, "d", d), c.apply(d), code);
             testCase.verifyEqual(c.apply(d).X, X(9:12, :));
+            % Without the data the scans are listed one per line.
+            code = c.generateCode("d");
+            testCase.verifySubstring(code, "excluded = [ ...   % SampleID, scan");
+            testCase.verifyEqual(runCode(code, "d", d), c.apply(d), code);
+        end
+
+        function exclusionIsPerScan(testCase)
+            % Three scans of S017, two of S043: one bad scan goes, the
+            % other scans with its SampleID stay.
+            X = reshape(1:7 * 4, 7, 4);
+            ids = ["S001"; "S017"; "S017"; "S043"; "S017"; "S050"; "S043"];
+            d = patworks.SpectralData(X, Axis=1:4, SampleIDs=ids);
+            c = patworks.Curation().excludeSamples("S017", Occurrence=2, Reason="air spectrum");
+            testCase.verifyEqual(c.ExcludedSamples.SampleID, "S017");
+            testCase.verifyEqual(c.ExcludedSamples.Occurrence, 2);
+            testCase.verifyEqual(c.keepRows(d), logical([1 1 0 1 1 1 1]).');
+            out = c.apply(d);
+            testCase.verifyEqual(out.X, X([1 2 4 5 6 7], :));
+            testCase.verifyEqual(out.SampleID, ["S001"; "S017"; "S043"; "S017"; "S050"; "S043"]);
+
+            % Rows of the data map to SampleID and occurrence in row order.
+            byRows = patworks.Curation().excludeRows(d, [5 7], Reason=["failed scan" "air"]);
+            testCase.verifyEqual(byRows.ExcludedSamples.SampleID, ["S017"; "S043"]);
+            testCase.verifyEqual(byRows.ExcludedSamples.Occurrence, [3; 2]);
+            testCase.verifyEqual(byRows.ExcludedSamples.Reason, ["failed scan"; "air"]);
+            testCase.verifyEqual(byRows.keepRows(d), logical([1 1 1 1 0 1 0]).');
+            testCase.verifyEqual(patworks.Curation().excludeRows(d, logical([1 0 0 0 0 0 1])).keepRows(d), ...
+                logical([0 1 1 1 1 1 0]).');
+
+            % A whole sample is every one of its scans.
+            whole = patworks.Curation().excludeSamples(["S017" "S017" "S017"], Occurrence=[1 2 3]);
+            testCase.verifyEqual(whole.apply(d).SampleID, ["S001"; "S043"; "S050"; "S043"]);
+            testCase.verifyEqual(whole, patworks.Curation().excludeRows(d, ids == "S017"));
+            testCase.verifyEqual(whole.includeSamples("S017", Occurrence=2).ExcludedSamples.Occurrence, [1; 3]);
+            testCase.verifyEqual(height(whole.includeSamples("S017").ExcludedSamples), 0);
+
+            % The generated code names the scans and gives the same data.
+            for each = {c, byRows, whole}
+                record = each{1};
+                expected = record.apply(d);
+                code = record.generateCode("d", d);
+                testCase.verifyEqual(runCode(code, "d", d), expected, code);
+                code = record.generateCode("d");
+                testCase.verifyEqual(runCode(code, "d", d), expected, code);
+            end
+            testCase.verifySubstring(c.generateCode("d", d), ...
+                "excluded = [""S017"" 2];   % S017 scan 2: air spectrum");
+
+            testCase.verifyError(@() patworks.Curation().excludeSamples("S017", Occurrence=4).apply(d), ...
+                'patworks:curation:UnknownScan');
+            testCase.verifyError(@() whole.includeSamples("S017", Occurrence=4), 'patworks:curation:NotExcluded');
+            testCase.verifyError(@() c.excludeSamples(["S1" "S2"], Occurrence=[1 2 3]), ...
+                'patworks:curation:Occurrence');
+            testCase.verifyError(@() c.excludeRows(d, 8), 'patworks:curation:Rows');
+            testCase.verifyError(@() c.excludeRows(d, true(1, 3)), 'patworks:curation:Rows');
         end
     end
 end

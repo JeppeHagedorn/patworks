@@ -91,14 +91,19 @@ unreleased, so it moves to `patworks.app.Preprocessing` with no alias.
 
 ### Decisions (Phase 1A)
 
+- Exclusion is per scan *(owner)*: replicate scans share a `SampleID`, so a
+  scan is recorded as `SampleID` (compared as text) and `Occurrence` (which
+  scan with that ID, in row order of the original data). The window
+  excludes exactly the rows picked; a whole specimen is all its scans
+  selected.
 - `patworks.Curation` is a value class in the root package (no GUI): it
-  compares samples by `SampleID` as text (replicates sharing an ID go
-  together), keeps ranges as closed intervals (`includeRange` trims to the
+  keeps ranges as closed intervals (`includeRange` trims to the
   neighbouring doubles) and writes code with `rows`/`select` only, or
   `window` when one stretch of the axis is kept, so the code's result is
   `isequal` to `apply`.
 - Display views are fitted on the curated rows and columns and drawn on the
-  kept columns only; the window colours by cohort (`Role`), not by y.
+  full axis with NaN in the cut columns, so the lines break at a cut under
+  its shading; the window colours by cohort (`Role`), not by y.
 - Excluded spectra are muted grey dashed lines drawn behind the others
   (`AppTheme.Excluded`), for every window using `SpectraView`.
 - A click acts on release, and only when the pointer moved at most 3 px, so

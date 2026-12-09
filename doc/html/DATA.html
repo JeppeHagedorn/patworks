@@ -29,7 +29,7 @@ to predict</strong>, and keep replicate scans of one specimen together.</p>
 <tr><td>Read a spreadsheet of spectra and references</td><td>CSV/Excel, one row per sample, spectrum columns named by axis value</td><td><code>d = patworks.io.readTable(file, ResponseColumns=&quot;Moisture&quot;)</code></td></tr>
 <tr><td>Read text or any supported file</td><td>Plain numeric CSV/TSV/TXT tables, or one file of any supported format</td><td><code>patworks.io.importSpectra(file)</code></td></tr>
 <tr><td>Pick a spectral range</td><td>Drop a noisy or uninformative region</td><td><code>d.window(1100, 1700)</code></td></tr>
-<tr><td>Record what you left out</td><td>Excluded samples with reasons and cut ranges, kept apart from the data</td><td><code>c = excludeSamples(patworks.Curation(), &quot;S7&quot;, Reason=&quot;air&quot;); apply(c, d)</code></td></tr>
+<tr><td>Record what you left out</td><td>Excluded scans with reasons and cut ranges, kept apart from the data</td><td><code>c = excludeSamples(patworks.Curation(), &quot;S7&quot;, Reason=&quot;air&quot;); apply(c, d)</code></td></tr>
 <tr><td>Combine two datasets</td><td>Two files, runs or sessions on the same axis</td><td><code>[d1; d2]</code></td></tr>
 <tr><td>Put spectra on one axis</td><td>Different instruments or resolutions</td><td><code>d2.resample(d1)</code>, <code>d.resample(1100:2:1700)</code></td></tr>
 <tr><td>Add sample information</td><td>Lab results, batch records in a table</td><td><code>d.join(lab, Key=&quot;SampleID&quot;)</code></td></tr>
@@ -144,8 +144,8 @@ fitted PCA/PLS with <code>MissingX=&quot;tsr&quot;</code>; see
 <a href="MODELS.html#missing-values"><code>MODELS.md</code></a>.</p>
 <h2 id="record-curation-decisions">Record curation decisions</h2>
 <p>A <code>patworks.Curation</code> is a record of what was left out of a data set and
-why: excluded samples (by <code>SampleID</code>, each with a reason) and cut axis
-ranges. It is a value, kept apart from the data: the original spectra are
+why: excluded scans (each with a reason) and cut axis ranges. It is a
+value, kept apart from the data: the original spectra are
 never changed, <code>apply</code> gives the curated copy, and <code>generateCode</code> writes the
 same decisions as script lines. The data window
 (<a href="APPS.html#data">Apps</a>) hands one back, and a later window or script can
@@ -155,25 +155,33 @@ c = patworks.Curation();
 c = excludeRange(c, 1880, 2250);                        % cut the noisy high-absorbance end
 c = excludeSamples(c, d.SampleID(5), Reason=&quot;air spectrum&quot;);
 curated = apply(c, d);                                  % 59 samples, the cut columns removed
-c.ExcludedSamples                                       % SampleID and Reason
+c.ExcludedSamples                                       % SampleID, Occurrence and Reason
 code = generateCode(c, &quot;d&quot;, d)                          % script lines that give the same data</code></pre>
 <table>
 <thead><tr><th>Method</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>excludeRange(c, low, high)</code></td><td>Cut the axis values in <code>[low, high]</code> (both ends included, in axis units); overlapping or touching ranges merge</td></tr>
 <tr><td><code>includeRange(c, low, high)</code></td><td>Take values in <code>[low, high]</code> back; a range can be split in two</td></tr>
-<tr><td><code>excludeSamples(c, ids, Reason=r)</code></td><td>Exclude samples by <code>SampleID</code> (text or numbers), with one reason or one per ID; excluding again updates the reason</td></tr>
-<tr><td><code>includeSamples(c, ids)</code></td><td>Take excluded samples back (an ID that is not excluded is an error)</td></tr>
+<tr><td><code>excludeSamples(c, ids, Occurrence=k, Reason=r)</code></td><td>Exclude scans by <code>SampleID</code> (text or numbers); <code>Occurrence</code> says which scan of a replicated ID (default 1); one value for all IDs or one per ID; excluding again updates the reason</td></tr>
+<tr><td><code>excludeRows(c, d, rows, Reason=r)</code></td><td>Exclude the scans in rows <code>rows</code> (numbers or a logical mask) of <code>d</code></td></tr>
+<tr><td><code>includeSamples(c, ids, Occurrence=k)</code></td><td>Take excluded scans back: every scan of <code>ids</code>, or only scan <code>k</code> (one that is not excluded is an error)</td></tr>
 <tr><td><code>apply(c, d)</code></td><td>The curated <code>SpectralData</code>: <code>d.rows(...)</code> and <code>d.select(&#x27;:&#x27;, ...)</code>, so samples, responses and axis stay aligned</td></tr>
-<tr><td><code>generateCode(c, name, d)</code></td><td>Lines that make <code>&lt;name&gt;Curated</code> from <code>name</code> with <code>rows</code> and <code>select</code> (or <code>window</code> when one stretch of <code>d</code>'s axis is kept); running them gives a result identical (<code>isequal</code>) to <code>apply(c, d)</code></td></tr>
+<tr><td><code>generateCode(c, name, d)</code></td><td>Lines that make <code>&lt;name&gt;Curated</code> from <code>name</code> with <code>rows</code> and <code>select</code> (or <code>window</code> when one stretch of <code>d</code>'s axis is kept); the excluded scans are a list <code>[&quot;S017&quot; 2; &quot;S043&quot; 1]</code> with the reasons as comments (a plain list of IDs when each has one scan in <code>d</code>); running the lines gives a result identical (<code>isequal</code>) to <code>apply(c, d)</code></td></tr>
 </tbody>
 </table>
 <ul>
-<li>Samples are compared by <code>SampleID</code> as text, so replicate scans that share
-a <code>SampleID</code> are excluded together.</li>
-<li>A <code>SampleID</code> that <code>d</code> does not have is an error
-(<code>patworks:curation:UnknownSampleID</code>), and so is a result without samples
-or variables (<code>patworks:curation:EmptyResult</code>).</li>
+<li>Exclusion is per scan. Replicate scans of one specimen share a
+<code>SampleID</code> (<code>d.average</code> groups by it), so a scan is named by its
+<code>SampleID</code> (compared as text) and its <code>Occurrence</code>: 1 for the first row
+with that ID in <code>d</code>, 2 for the second, and so on. One bad scan (an air
+spectrum, a failed scan) goes and the other scans of the specimen stay;
+to leave the whole specimen out, exclude each of its scans
+(<code>excludeRows(c, d, d.SampleID == &quot;S017&quot;)</code>). A sample with a unique
+<code>SampleID</code> simply has <code>Occurrence</code> 1.</li>
+<li>A <code>SampleID</code> that <code>d</code> does not have
+(<code>patworks:curation:UnknownSampleID</code>), an occurrence beyond its number of
+scans (<code>patworks:curation:UnknownScan</code>) and a result without samples or
+variables (<code>patworks:curation:EmptyResult</code>) are errors.</li>
 <li>Exclusion is a decision made before modelling: record why (an air
 spectrum, a failed scan, a known sampling error), not that a sample fits
 badly. Do not exclude samples by their prediction error.</li>

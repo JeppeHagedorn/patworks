@@ -167,6 +167,62 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyError(@() app.includeSamples("S01"), 'patworks:curation:NotExcluded');
         end
 
+        function replicateScansAreExcludedOneByOne(testCase)
+            % Exclusion is per scan: the rows picked go, other scans with
+            % the same SampleID stay (owner decision).
+            base = exampleData();
+            ids = ["P1"; "P2"; "P2"; "P3"; "P2"; "P4"; "P5"; "P6"; "P7"; "P8"; "P9"; "P10"];
+            cal = patworks.SpectralData(base.X, Axis=base.Axis, SampleIDs=ids);
+            app = patworks.app.Data(cal, Visible="off", IdleDelay=Inf);
+            testCase.addTeardown(@() closeApp(app));
+            app.selectSpectra(3);
+            app.excludeSelected("air spectrum");
+            samples = app.Curation.ExcludedSamples;
+            testCase.verifyEqual(samples.SampleID, "P2");
+            testCase.verifyEqual(samples.Occurrence, 2);
+            testCase.verifyEqual(app.result().Data, cal.rows([1 2 4:12]));
+            testCase.verifyEqual(app.Views.Spectra.Excluded, 3);
+            excludedList = control(app, 'ExcludedList');
+            testCase.verifyEqual(string(excludedList.Items), "P2 (scan 2) — air spectrum");
+            testCase.verifyEqual(string(control(app, 'ExcludedCount').Text), "1 spectrum excluded");
+
+            % A whole sample is all its scans selected.
+            app.selectSpectra([2 5]);
+            app.excludeSelected();
+            testCase.verifyEqual(app.Curation.ExcludedSamples.Occurrence, [2; 1; 3]);
+            r = app.result();
+            testCase.verifyEqual(r.Data, cal.rows([1 4 6:12]));
+            [curated, ~, original] = runScript(app.generateCode(), "cal", [], [], [], cal);
+            testCase.verifyEqual(curated, r.Data);
+            testCase.verifyEqual(original, cal);
+
+            % Include back one scan from the list.
+            setListValue(excludedList, 2);
+            press(control(app, 'IncludeBack'));
+            testCase.verifyEqual(app.Curation.ExcludedSamples.Occurrence, [2; 3]);
+            testCase.verifyEqual(app.Views.Spectra.Excluded, [3 5]);
+            app.includeSamples("P2");
+            testCase.verifyEqual(app.result().Data, cal);
+        end
+
+        function interiorCutsBreakTheLines(testCase)
+            % A transformed view is drawn on the full axis with NaN in the
+            % cut columns: the lines stop at a cut instead of bridging it.
+            d = exampleData();
+            app = testCase.launch(d);
+            app.cutRange(1400, 1600);
+            app.setView("snv");
+            view = app.Views.Spectra;
+            lines = findall(view.Axes, 'Tag', 'PATworksSpectra');
+            x = [lines.XData];
+            y = [lines.YData];
+            inCut = x >= 1400 & x <= 1600;
+            testCase.assertNotEmpty(find(inCut, 1));
+            testCase.verifyTrue(all(isnan(y(inCut))), 'No line crosses the cut.');
+            testCase.verifyTrue(all(isfinite(y(~inCut & ~isnan(x)))));
+            testCase.verifyEqual(view.NonFinite, false(12, 1), 'A cut is not a NaN spectrum.');
+        end
+
         function plotGesturesSelectAndCut(testCase)
             d = exampleData();
             app = testCase.launch(d);

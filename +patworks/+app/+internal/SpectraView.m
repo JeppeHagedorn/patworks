@@ -368,7 +368,7 @@ classdef SpectraView < handle
             obj.SampleIDs = ids;
             obj.X = double(X);
             obj.Extent = finiteExtent(obj.X);
-            obj.NonFinite = ~all(isfinite(obj.X), 2);
+            obj.NonFinite = nonFiniteRows(obj.X);
             obj.AxisValues = reshape(double(axisValues), 1, []);
             obj.LinesCurrent = false;
             obj.ImageCurrent = false;
@@ -612,7 +612,7 @@ classdef SpectraView < handle
                 logical(additive)));
         end
 
-        function indices = brush(obj, xRange, yRange)
+        function indices = brush(obj, xRange, yRange, additive)
             %brush - Spectra that cross a box; fires SpectraBrushed
             %   INDICES = brush(V, [X1 X2], [Y1 Y2]) returns the rows of the
             %   spectra with a point inside the box (every spectrum counts,
@@ -663,12 +663,14 @@ classdef SpectraView < handle
             %   of X: rows holding NaN or Inf first, then by decreasing
             %   squared distance from the median spectrum (the ranking of
             %   the density view on an axis it does not bin); ties keep
-            %   the row order. An aid for sorting: it selects nothing.
+            %   the row order. A column that is NaN in every row is a gap
+            %   (a cut range drawn as a break in the lines) and does not
+            %   count. An aid for sorting: it selects nothing.
             arguments
                 X {mustBeNumeric, mustBeReal}
             end
             X = double(X);
-            nonFinite = ~all(isfinite(X), 2);
+            nonFinite = nonFiniteRows(X);
             X(~isfinite(X)) = NaN;
             centre = median(X, 1, 'omitnan');
             distance = sum((X - centre) .^ 2, 2, 'omitnan');
@@ -1334,6 +1336,16 @@ function [color, marker] = cohortStyle(name, position)
         color = map(1 + mod(position + 2, size(map, 1)), :);
         marker = string(S.CycleMarkers{1 + mod(position + 2, numel(S.CycleMarkers))});
     end
+end
+
+function rows = nonFiniteRows(X)
+    % Rows with NaN or Inf, not counting gap columns (NaN in every row):
+    % those break the lines on purpose, for example at a cut range.
+    gap = all(isnan(X), 1);
+    if size(X, 1) > 1 && any(gap)   % one spectrum: its NaN are its own
+        X = X(:, ~gap);
+    end
+    rows = ~all(isfinite(X), 2);
 end
 
 function extent = finiteExtent(X)

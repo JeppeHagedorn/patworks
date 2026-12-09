@@ -2,7 +2,7 @@ classdef Curation
     %Curation - Record of manual data curation: cut axis ranges and excluded samples
     %   C = patworks.Curation() is an empty record of the decisions a
     %   chemometrician makes by hand on a data set: axis ranges to cut (the
-    %   equivalent of X = X(:, 1:250)) and samples to leave out (an air
+    %   equivalent of X = X(:, 1:250)) and scans to leave out (an air
     %   spectrum, a failed scan), each with an optional reason. apply(C, D)
     %   derives the curated data from the untouched original D, so the
     %   original is never lost and every decision can be reviewed or undone.
@@ -15,8 +15,11 @@ classdef Curation
     %   Properties (read-only):
     %       ExcludedRanges  - n-by-2 axis ranges [low high] to cut, in axis
     %                         units, inclusive, sorted and without overlaps
-    %       ExcludedSamples - table with SampleID (string) and Reason
-    %                         (string), in the order they were excluded
+    %       ExcludedSamples - table with one row per excluded scan:
+    %                         SampleID (string), Occurrence (which scan
+    %                         with that SampleID, 1-based, in row order of
+    %                         the data) and Reason (string), in the order
+    %                         they were excluded
     %
     %   Methods (each returns a new Curation; value semantics):
     %       excludeRange(C, LOW, HIGH)  - cut the axis values in [LOW, HIGH]
@@ -24,25 +27,34 @@ classdef Curation
     %                                     merge into one range
     %       includeRange(C, LOW, HIGH)  - put the axis values in [LOW, HIGH]
     %                                     back (may split a cut in two)
-    %       excludeSamples(C, IDS, Reason=R) - leave the samples IDS out; R
-    %                                     is one reason for all or one per
-    %                                     ID (default ""). Excluding an ID
-    %                                     again replaces its reason
-    %       includeSamples(C, IDS)      - take excluded samples back
+    %       excludeSamples(C, IDS, Occurrence=K, Reason=R) - leave scans
+    %                                     out by SampleID; K says which
+    %                                     scan of a replicated ID (default
+    %                                     1), R why (default ""); each one
+    %                                     value for all or one per ID.
+    %                                     Excluding a scan again replaces
+    %                                     its reason
+    %       excludeRows(C, D, ROWS, Reason=R) - leave the scans in rows
+    %                                     ROWS of the data D out
+    %       includeSamples(C, IDS, Occurrence=K) - take excluded scans
+    %                                     back (all scans of IDS when K is
+    %                                     not given)
     %   Use:
     %       apply(C, D)                 - the curated patworks.SpectralData
     %       keepColumns(C, AXIS)        - logical row: axis values outside
     %                                     every cut range
-    %       keepRows(C, D)              - logical column: rows of D whose
-    %                                     SampleID is not excluded
+    %       keepRows(C, D)              - logical column: rows of D that
+    %                                     are not excluded
     %       generateCode(C, NAME, D)    - script lines that derive the same
     %                                     curated data from the variable NAME
     %
     %   Notes:
-    %       Samples are named by Samples.SampleID (compared as strings, so
-    %       a numeric ID 17 is "17"). Replicate scans that share a SampleID
-    %       are excluded together. Ranges are in axis units and work on
-    %       ascending and descending axes alike. Guide: docs/DATA.md.
+    %       Exclusion is per scan. A scan is named by its Samples.SampleID
+    %       (compared as strings, so a numeric ID 17 is "17") and its
+    %       occurrence among the rows with that ID, so one bad replicate
+    %       scan goes and the others stay. Ranges are in axis units and
+    %       work on ascending and descending axes alike. Guide:
+    %       docs/DATA.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -57,14 +69,14 @@ classdef Curation
 
     properties (SetAccess = private)
         ExcludedRanges (:,2) double = zeros(0, 2)   % Cut axis ranges [low high], inclusive
-        ExcludedSamples table = table()             % SampleID and Reason of each excluded sample
+        ExcludedSamples table = table()             % SampleID, Occurrence and Reason of each excluded scan
     end
 
     methods
         function obj = Curation()
-            %Curation - An empty record: nothing cut, no sample excluded
-            obj.ExcludedSamples = table(strings(0, 1), strings(0, 1), ...
-                'VariableNames', {'SampleID', 'Reason'});
+            %Curation - An empty record: nothing cut, no scan excluded
+            obj.ExcludedSamples = table(strings(0, 1), zeros(0, 1), strings(0, 1), ...
+                'VariableNames', {'SampleID', 'Occurrence', 'Reason'});
         end
 
         function obj = excludeRange(obj, low, high)
@@ -118,60 +130,105 @@ classdef Curation
         end
 
         function obj = excludeSamples(obj, ids, options)
-            %excludeSamples - Leave samples out, with an optional reason
-            %   C = excludeSamples(C, IDS) records the samples whose
-            %   SampleID is in IDS (text or numbers) as excluded.
-            %   C = excludeSamples(C, IDS, Reason=R) records why: one text
-            %   for all, or one per ID. Excluding an ID again replaces its
-            %   reason; the order of the record is the order of exclusion.
+            %excludeSamples - Leave scans out by SampleID, with an optional reason
+            %   C = excludeSamples(C, IDS) records the scans with SampleID
+            %   in IDS (text or numbers) as excluded. Exclusion is per scan:
+            %   when replicate scans share a SampleID, Occurrence names
+            %   which one (1 is the first row with that ID in the data, 2
+            %   the second, ...). A sample with a unique SampleID has
+            %   Occurrence 1, the default.
+            %   C = excludeSamples(C, IDS, Occurrence=K, Reason=R): K and R
+            %   are one value for all IDs or one per ID. Excluding a scan
+            %   again replaces its reason; the order of the record is the
+            %   order of exclusion. To leave out every scan of a sample,
+            %   list each occurrence (or use excludeRows).
             %
-            %   See also includeSamples, keepRows
+            %   See also excludeRows, includeSamples, keepRows
             arguments
                 obj (1,1) patworks.Curation
                 ids
+                options.Occurrence {mustBeNumeric, mustBeFinite, mustBeInteger, mustBePositive} = 1
                 options.Reason {mustBeText} = ""
             end
             ids = sampleIds(ids);
-            reasons = reshape(string(options.Reason), [], 1);
-            if isscalar(reasons)
-                reasons = repmat(reasons, numel(ids), 1);
-            elseif numel(reasons) ~= numel(ids)
-                error('patworks:curation:Reason', ...
-                    'Give one reason for all samples or one per sample (%d).', numel(ids));
-            end
-            reasons(ismissing(reasons)) = "";
-            [ids, first] = unique(ids, 'stable');
-            reasons = reasons(first);
-            record = obj.ExcludedSamples;
-            for k = 1:numel(ids)
-                match = record.SampleID == ids(k);
-                if any(match)
-                    record.Reason(match) = reasons(k);
-                else
-                    record(end+1, :) = {ids(k), reasons(k)}; %#ok<AGROW>
-                end
-            end
-            obj.ExcludedSamples = record;
+            occurrences = perItem(double(options.Occurrence), numel(ids), ...
+                'patworks:curation:Occurrence', "occurrence");
+            reasons = perItem(string(options.Reason), numel(ids), ...
+                'patworks:curation:Reason', "reason");
+            obj = record(obj, ids, occurrences, reasons);
         end
 
-        function obj = includeSamples(obj, ids)
-            %includeSamples - Take excluded samples back
-            %   C = includeSamples(C, IDS) removes the samples IDS from the
-            %   excluded ones. An ID that is not excluded is an error
-            %   (patworks:curation:NotExcluded).
+        function obj = excludeRows(obj, data, rows, options)
+            %excludeRows - Leave rows of the data out, with an optional reason
+            %   C = excludeRows(C, D, ROWS) records the scans in rows ROWS
+            %   (row numbers or a logical mask) of the SpectralData D as
+            %   excluded, each as its SampleID and Occurrence (which scan
+            %   with that ID, in row order of D). Use the data the record
+            %   will be applied to. Reason=R is one text for all rows or
+            %   one per row.
+            %
+            %   See also excludeSamples, keepRows
+            arguments
+                obj (1,1) patworks.Curation
+                data (1,1) patworks.SpectralData
+                rows {mustBeVector}
+                options.Reason {mustBeText} = ""
+            end
+            [ids, scans] = scansOf(data);
+            n = numel(ids);
+            if islogical(rows)
+                if numel(rows) ~= n
+                    error('patworks:curation:Rows', 'A logical mask needs %d values, one per row.', n);
+                end
+                rows = find(rows);
+            elseif ~(isnumeric(rows) && isreal(rows) && all(rows == fix(rows)) && ...
+                    all(rows >= 1 & rows <= n))
+                error('patworks:curation:Rows', 'Rows must be row numbers from 1 to %d.', n);
+            end
+            rows = reshape(double(rows), [], 1);
+            reasons = perItem(string(options.Reason), numel(rows), ...
+                'patworks:curation:Reason', "reason");
+            obj = record(obj, ids(rows), scans(rows), reasons);
+        end
+
+        function obj = includeSamples(obj, ids, options)
+            %includeSamples - Take excluded scans back
+            %   C = includeSamples(C, IDS) takes back every excluded scan
+            %   whose SampleID is in IDS. includeSamples(C, IDS,
+            %   Occurrence=K) takes back only those scans (K one value for
+            %   all IDs or one per ID). A sample or scan that is not
+            %   excluded is an error (patworks:curation:NotExcluded).
             %
             %   See also excludeSamples
             arguments
                 obj (1,1) patworks.Curation
                 ids
+                options.Occurrence {mustBeNumeric, mustBeFinite, mustBeInteger, mustBePositive} = []
             end
             ids = sampleIds(ids);
-            unknown = setdiff(ids, obj.ExcludedSamples.SampleID, 'stable');
-            if ~isempty(unknown)
-                error('patworks:curation:NotExcluded', ...
-                    'These samples are not excluded: %s.', strjoin(unknown.', ", "));
+            samples = obj.ExcludedSamples;
+            if isempty(options.Occurrence)
+                unknown = setdiff(ids, samples.SampleID, 'stable');
+                if ~isempty(unknown)
+                    error('patworks:curation:NotExcluded', ...
+                        'No scan of these samples is excluded: %s.', strjoin(unknown.', ", "));
+                end
+                samples(ismember(samples.SampleID, ids), :) = [];
+            else
+                occurrences = perItem(double(options.Occurrence), numel(ids), ...
+                    'patworks:curation:Occurrence', "occurrence");
+                drop = false(height(samples), 1);
+                for k = 1:numel(ids)
+                    match = samples.SampleID == ids(k) & samples.Occurrence == occurrences(k);
+                    if ~any(match)
+                        error('patworks:curation:NotExcluded', ...
+                            'Scan %d of sample %s is not excluded.', occurrences(k), ids(k));
+                    end
+                    drop = drop | match;
+                end
+                samples(drop, :) = [];
             end
-            obj.ExcludedSamples(ismember(obj.ExcludedSamples.SampleID, ids), :) = [];
+            obj.ExcludedSamples = samples;
         end
 
         function keep = keepColumns(obj, axisValues)
@@ -189,34 +246,46 @@ classdef Curation
         end
 
         function keep = keepRows(obj, data)
-            %keepRows - Rows of DATA whose SampleID is not excluded (logical column)
-            %   KEEP = keepRows(C, D) compares string(D.SampleID) with the
-            %   excluded IDs. An excluded ID that D does not have is an
-            %   error (patworks:curation:UnknownSampleID): the record does
-            %   not belong to D.
+            %keepRows - Rows of DATA that are not excluded (logical column)
+            %   KEEP = keepRows(C, D) is false for the row of each excluded
+            %   scan: the row with its SampleID (compared as text) and
+            %   Occurrence, counted in row order of D. An excluded SampleID
+            %   that D does not have (patworks:curation:UnknownSampleID) or
+            %   an Occurrence beyond the number of scans with that ID in D
+            %   (patworks:curation:UnknownScan) is an error: the record
+            %   does not belong to D.
             %
             %   See also apply, keepColumns
             arguments
                 obj (1,1) patworks.Curation
                 data (1,1) patworks.SpectralData
             end
-            ids = string(data.SampleID);
-            excluded = obj.ExcludedSamples.SampleID;
-            unknown = setdiff(excluded, ids, 'stable');
-            if ~isempty(unknown)
-                error('patworks:curation:UnknownSampleID', ...
-                    'The data has no sample with SampleID %s.', strjoin(unknown.', ", "));
+            [ids, scans] = scansOf(data);
+            keep = true(numel(ids), 1);
+            samples = obj.ExcludedSamples;
+            for k = 1:height(samples)
+                match = ids == samples.SampleID(k);
+                if ~any(match)
+                    error('patworks:curation:UnknownSampleID', ...
+                        'The data has no sample with SampleID %s.', samples.SampleID(k));
+                end
+                hit = match & scans == samples.Occurrence(k);
+                if ~any(hit)
+                    error('patworks:curation:UnknownScan', ...
+                        'The data has %d scan(s) with SampleID %s, so no scan %d.', ...
+                        nnz(match), samples.SampleID(k), samples.Occurrence(k));
+                end
+                keep(hit) = false;
             end
-            keep = ~ismember(ids, excluded);
         end
-
         function out = apply(obj, data)
             %apply - The curated data: excluded samples and cut ranges removed
-            %   OUT = apply(C, D) returns D without the rows whose SampleID
-            %   is excluded and without the columns whose axis value lies
-            %   in a cut range, using SpectralData/rows and
+            %   OUT = apply(C, D) returns D without the rows of the excluded
+            %   scans (see keepRows) and without the columns whose axis
+            %   value lies in a cut range, using SpectralData/rows and
             %   SpectralData/select. D itself is unchanged. An unknown
-            %   SampleID (patworks:curation:UnknownSampleID) or a result
+            %   SampleID (patworks:curation:UnknownSampleID), a scan that D
+            %   does not have (patworks:curation:UnknownScan) or a result
             %   without rows or columns (patworks:curation:EmptyResult) is
             %   an error.
             %
@@ -247,15 +316,17 @@ classdef Curation
             %generateCode - Script lines that derive the curated data
             %   CODE = generateCode(C, NAME) returns MATLAB lines (a string)
             %   that make NAME + "Curated" from the SpectralData variable
-            %   NAME with public SpectralData methods only: the excluded IDs
-            %   (their reasons as comments) through rows, then the cut
-            %   ranges as a column mask through select. Running them gives
-            %   a result identical (isequal) to apply(C, NAME).
+            %   NAME with public SpectralData methods only: the excluded
+            %   scans as a SampleID/occurrence list (their reasons as
+            %   comments) through rows, then the cut ranges as a column
+            %   mask through select. Running them gives a result identical
+            %   (isequal) to apply(C, NAME).
             %
             %   CODE = generateCode(C, NAME, D) also checks the record
-            %   against D (as apply does) and, when the kept axis values
-            %   are one unbroken stretch of D's axis, writes window(LOW,
-            %   HIGH) instead of the mask.
+            %   against D (as apply does). When every excluded sample has a
+            %   single scan in D, it writes a plain list of SampleIDs; when
+            %   the kept axis values are one unbroken stretch of D's axis,
+            %   window(LOW, HIGH) instead of the mask.
             %
             %   See also apply
             arguments
@@ -277,13 +348,22 @@ classdef Curation
             out = name + "Curated";
             samples = obj.ExcludedSamples;
             ranges = obj.ExcludedRanges;
-            lines = "% Data curation: " + plural(height(samples), "sample") + " excluded, " + ...
+            lines = "% Data curation: " + plural(height(samples), "scan") + " excluded, " + ...
                 plural(size(ranges, 1), "axis range") + " cut";
             source = name;
             if height(samples) > 0
-                lines = [lines, excludedLines(samples)];
-                lines(end+1) = out + " = " + source + ".rows(~ismember(string(" + source + ...
-                    ".SampleID), excluded));";
+                if singleScans(samples, data)
+                    lines = [lines, idLines(samples)];
+                    lines(end+1) = out + " = " + source + ".rows(~ismember(string(" + source + ...
+                        ".SampleID), excluded));";
+                else
+                    lines = [lines, scanLines(samples)];
+                    lines(end+1) = "ids = string(" + source + ".SampleID);";
+                    lines(end+1) = "scan = arrayfun(@(k) nnz(ids(1:k) == ids(k)), (1:numel(ids)).');" + ...
+                        "   % 1, 2, ... for the scans of one SampleID";
+                    lines(end+1) = out + " = " + source + ".rows(~ismember(ids + ""/"" + scan, " + ...
+                        "excluded(:, 1) + ""/"" + excluded(:, 2)));";
+                end
                 source = out;
             end
             if ~isempty(ranges)
@@ -294,6 +374,24 @@ classdef Curation
                 lines(end+1) = out + " = " + name + ";   % nothing curated";
             end
             code = strjoin(lines, newline);
+        end
+    end
+
+    methods (Access = private)
+        function obj = record(obj, ids, occurrences, reasons)
+            % Add the scans (ID, occurrence) in order; a scan recorded
+            % before keeps its place and takes the new reason.
+            reasons(ismissing(reasons)) = "";
+            samples = obj.ExcludedSamples;
+            for k = 1:numel(ids)
+                match = samples.SampleID == ids(k) & samples.Occurrence == occurrences(k);
+                if any(match)
+                    samples.Reason(match) = reasons(k);
+                else
+                    samples(end+1, :) = {ids(k), occurrences(k), reasons(k)}; %#ok<AGROW>
+                end
+            end
+            obj.ExcludedSamples = samples;
         end
     end
 end
@@ -373,7 +471,67 @@ function text = plural(count, noun)
     end
 end
 
-function lines = excludedLines(samples)
+function [ids, scans] = scansOf(data)
+    % SampleIDs as a string column and the occurrence of each row among
+    % the rows with its ID (1, 2, ... in row order).
+    ids = reshape(string(data.SampleID), [], 1);
+    scans = zeros(numel(ids), 1);
+    [~, ~, group] = unique(ids, 'stable');
+    counts = zeros(max([group; 0]), 1);
+    for k = 1:numel(ids)
+        counts(group(k)) = counts(group(k)) + 1;
+        scans(k) = counts(group(k));
+    end
+end
+
+function values = perItem(values, count, identifier, noun)
+    % One value for all items or one per item, as a column.
+    values = reshape(values, [], 1);
+    if isscalar(values)
+        values = repmat(values, count, 1);
+    elseif numel(values) ~= count
+        error(identifier, 'Give one %s for all or one per item (%d).', noun, count);
+    end
+end
+
+function tf = singleScans(samples, data)
+    % True when the data is known and every excluded sample has one scan
+    % in it, so that a plain list of SampleIDs says the same.
+    tf = false;
+    if isempty(data) || any(samples.Occurrence ~= 1)
+        return
+    end
+    ids = string(data.SampleID);
+    tf = all(arrayfun(@(id) nnz(ids == id) == 1, samples.SampleID));
+end
+
+function lines = scanLines(samples)
+    % excluded = ["ID" occurrence; ...]; with the reasons as comments.
+    ids = """" + replace(samples.SampleID, """", """""") + """";
+    pairs = ids + " " + compose("%d", samples.Occurrence);
+    reasons = regexprep(samples.Reason, '[\r\n]+', ' ');
+    noted = strlength(reasons) > 0;
+    single = "excluded = [" + strjoin(pairs.', "; ") + "];";
+    if any(noted)
+        notes = samples.SampleID(noted) + " scan " + samples.Occurrence(noted) + ": " + reasons(noted);
+        single = single + "   % " + strjoin(notes.', "; ");
+    end
+    if numel(ids) <= 4 && strlength(single) <= 90
+        lines = single;
+        return
+    end
+    lines = "excluded = [ ...   % SampleID, scan (1, 2, ... among the rows with that ID)";
+    for k = 1:numel(ids)
+        entry = "    " + pairs(k);
+        if noted(k)
+            entry = entry + "   % " + reasons(k);
+        end
+        lines(end+1) = entry; %#ok<AGROW>
+    end
+    lines(end+1) = "    ];";
+end
+
+function lines = idLines(samples)
     % excluded = [...]; with the reasons as comments.
     ids = """" + replace(samples.SampleID, """", """""") + """";
     reasons = regexprep(samples.Reason, '[\r\n]+', ' ');

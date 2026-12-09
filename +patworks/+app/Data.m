@@ -56,7 +56,8 @@ classdef Data < patworks.app.internal.AppWindow
     %       clearSelection(APP)        - select nothing
     %       excludeSelected(APP, REASON) - exclude the selected spectra, with
     %                                    an optional free-text reason
-    %       includeSamples(APP, IDS)   - take excluded samples back
+    %       includeSamples(APP, IDS, Occurrence=K) - take excluded scans
+    %                                    back (all scans of IDS without K)
     %       setView(APP, NAME)         - "raw", "snv", "autoscaled" or
     %                                    "meancentred" (display only)
     %       useViewAsFirstStep(APP, TF) - suggest the view's transform as
@@ -87,13 +88,15 @@ classdef Data < patworks.app.internal.AppWindow
     %   Notes:
     %       The view transform is fitted with the public preprocessing
     %       classes on the included spectra and kept variables, and shown
-    %       for every spectrum on the kept variables; it never changes the
-    %       data, the curation or the result. "Use as first recipe step"
-    %       only names it in result() and in the code, for
-    %       patworks.app.Preprocessing. Excluded spectra stay visible as
-    %       muted dashed lines. Samples are named by their SampleID:
-    %       replicate scans that share one are excluded together. Mouse
-    %       actions and keys: F1 in the window. Guide: docs/APPS.md.
+    %       for every spectrum on the kept variables, with a break in the
+    %       lines at each cut; it never changes the data, the curation or
+    %       the result. "Use as first recipe step" only names it in
+    %       result() and in the code, for patworks.app.Preprocessing.
+    %       Excluded spectra stay visible as muted dashed lines. Exclusion
+    %       is per scan: the selected rows go and other scans with the
+    %       same SampleID stay (the Curation records SampleID and
+    %       occurrence). Mouse actions and keys: F1 in the window. Guide:
+    %       docs/APPS.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -331,11 +334,12 @@ classdef Data < patworks.app.internal.AppWindow
 
         function excludeSelected(obj, reason)
             %excludeSelected - Exclude the selected spectra, with an optional reason
-            %   excludeSelected(APP) records the SampleIDs of the selected
-            %   spectra as excluded; excludeSelected(APP, REASON) records
-            %   why (free text). Excluded spectra stay on the plot, muted,
-            %   and in the Excluded list, from which includeSamples takes
-            %   them back. Replicates sharing a SampleID go together.
+            %   excludeSelected(APP) records the selected spectra (exactly
+            %   those rows: SampleID and occurrence) as excluded;
+            %   excludeSelected(APP, REASON) records why (free text).
+            %   Excluded spectra stay on the plot, muted, and in the
+            %   Excluded list, from which includeSamples takes them back.
+            %   Other scans with the same SampleID stay unless selected.
             %
             %   See also includeSamples, selectSpectra
             arguments
@@ -346,29 +350,35 @@ classdef Data < patworks.app.internal.AppWindow
                 error('patworks:app:NoSelection', ...
                     'Select spectra first: click or Shift+drag on the plot, or pick them in the list.');
             end
-            ids = unique(obj.SampleIDs(obj.State.Selected), 'stable');
+            rows = obj.State.Selected;
+            ids = obj.SampleIDs(rows);
             candidate = obj.State;
-            candidate.Curation = candidate.Curation.excludeSamples(ids, Reason=string(reason));
+            candidate.Curation = candidate.Curation.excludeRows(obj.Original, rows, ...
+                Reason=string(reason));
             candidate.Selected = zeros(1, 0);
-            action = "Excluded " + describeIds(ids);
+            action = "Excluded " + describeIds(unique(ids, 'stable'));
             if strlength(string(reason)) > 0
                 action = action + " (" + string(reason) + ")";
             end
             obj.transact(action, candidate);
         end
 
-        function includeSamples(obj, ids)
-            %includeSamples - Take excluded samples back
-            %   includeSamples(APP, IDS) takes the samples with SampleID in
-            %   IDS out of the excluded ones ("Include back").
+        function includeSamples(obj, ids, options)
+            %includeSamples - Take excluded scans back
+            %   includeSamples(APP, IDS) takes every excluded scan with
+            %   SampleID in IDS back ("Include back");
+            %   includeSamples(APP, IDS, Occurrence=K) only scan K of each
+            %   (one value for all or one per ID).
             %
             %   See also excludeSelected, patworks.Curation/includeSamples
             arguments
                 obj (1,1) patworks.app.Data
                 ids
+                options.Occurrence {mustBeNumeric, mustBeFinite, mustBeInteger, mustBePositive} = []
             end
             candidate = obj.State;
-            candidate.Curation = candidate.Curation.includeSamples(ids);
+            candidate.Curation = candidate.Curation.includeSamples(ids, ...
+                Occurrence=options.Occurrence);
             obj.transact("Included back " + describeIds(reshape(string(ids), [], 1)), candidate);
         end
 
@@ -790,7 +800,9 @@ classdef Data < patworks.app.internal.AppWindow
 
         function [X, axisValues] = displaySpectra(obj, state, curated)
             % Every spectrum, raw or through the view's transform fitted on
-            % the curated data (included spectra, kept variables).
+            % the curated data (included spectra, kept variables). The cut
+            % columns of a view are NaN on the full axis, so the lines break
+            % at a cut (under its shading) instead of bridging it.
             X = obj.Original.X;
             axisValues = obj.Original.Axis;
             if state.View == "raw"
@@ -799,8 +811,9 @@ classdef Data < patworks.app.internal.AppWindow
             keep = state.Curation.keepColumns(axisValues);
             step = feval(char(obj.ViewSteps(obj.ViewNames == state.View)));
             fitted = fit(step, curated.X);
-            X = transform(fitted, X(:, keep));
-            axisValues = axisValues(keep);
+            shown = transform(fitted, X(:, keep));
+            X = nan(size(X));
+            X(:, keep) = shown;
         end
 
         function step = suggestedStep(obj, state)
@@ -1147,7 +1160,7 @@ classdef Data < patworks.app.internal.AppWindow
 
         function syncExcluded(obj)
             samples = obj.State.Curation.ExcludedSamples;
-            key = {samples.SampleID, samples.Reason};
+            key = {samples.SampleID, samples.Occurrence, samples.Reason};
             if isequal(key, obj.ExcludedKey)
                 return
             end
@@ -1157,12 +1170,19 @@ classdef Data < patworks.app.internal.AppWindow
                 obj.UI.ExcludedCount.Text = 'No spectrum excluded';
             else
                 labels = reshape(samples.SampleID, 1, []);
+                % The scan number only where the SampleID has replicates.
+                replicated = arrayfun(@(id) nnz(obj.SampleIDs == id) > 1, labels);
+                labels(replicated) = labels(replicated) + " (scan " + ...
+                    reshape(samples.Occurrence(replicated), 1, []) + ")";
                 reasons = reshape(samples.Reason, 1, []);
                 noted = strlength(reasons) > 0;
                 labels(noted) = labels(noted) + " — " + reasons(noted);
                 set(obj.UI.Excluded, 'Items', cellstr(labels), 'ItemsData', 1:count);
-                obj.UI.ExcludedCount.Text = sprintf('%d excluded (%d spectra)', count, ...
-                    numel(obj.ExcludedRows));
+                if count == 1
+                    obj.UI.ExcludedCount.Text = '1 spectrum excluded';
+                else
+                    obj.UI.ExcludedCount.Text = sprintf('%d spectra excluded', count);
+                end
             end
             obj.UI.Include.Enable = matlab.lang.OnOffSwitchState(count > 0);
             obj.ExcludedKey = key;
@@ -1219,8 +1239,8 @@ classdef Data < patworks.app.internal.AppWindow
             if isempty(picked)
                 error('patworks:app:NoSelection', 'Select samples in the Excluded list first.');
             end
-            ids = obj.State.Curation.ExcludedSamples.SampleID(picked);
-            obj.includeSamples(ids);
+            samples = obj.State.Curation.ExcludedSamples;
+            obj.includeSamples(samples.SampleID(picked), Occurrence=samples.Occurrence(picked));
         end
     end
 end
@@ -1230,7 +1250,8 @@ function key = displayKey(state)
     if state.View == "raw"
         key = {"raw"};
     else
-        key = {state.View, state.Curation.ExcludedRanges, state.Curation.ExcludedSamples.SampleID};
+        key = {state.View, state.Curation.ExcludedRanges, state.Curation.ExcludedSamples.SampleID, ...
+            state.Curation.ExcludedSamples.Occurrence};
     end
 end
 
