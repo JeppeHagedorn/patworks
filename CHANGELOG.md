@@ -5,6 +5,16 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- App gallery in CI: `tools/renderAppGallery.m` opens every window state
+  registered in `tools/appGalleryStates.m` (the preprocessing app as it
+  opens, with a three-step recipe, with preview, with a rejected setting, on
+  the tablets data and on 500 x 2000 spectra; `patworks.inspect` and
+  `PreprocessingInspector` on beer) with a hidden window and saves PNGs at
+  1280x800 and 1024x768, the plot area, `timings.csv`, `manifest.json` and an
+  `index.html` contact sheet. The new `app-gallery` job runs it on every push
+  and uploads the `app-gallery` artifact, so the GUIs can be reviewed without
+  a screen (`docs/design/REVIEW_LOOP.md`, `docs/CI.md`). Its timings are
+  relative only (hidden windows, software rendering).
 - `patworks.inspector.PreprocessingApp` (experimental): an app to build a
   preprocessing recipe on calibration spectra. Add, reorder and remove steps
   from a catalogue of 15 and edit their settings; the raw and preprocessed

@@ -215,6 +215,51 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # Captures every registered app window state (tools/appGalleryStates.m)
+  # with a hidden window: PNGs at 1280x800 and 1024x768, timings.csv,
+  # manifest.json and an index.html contact sheet, uploaded as the
+  # app-gallery artifact even when a state fails. This is how reviewers see
+  # the GUIs; the job fails if any state failed. Ubuntu only: the Windows
+  # runner clamps hidden windows to its 1024x768 screen, so its 1280x800
+  # capture would duplicate the small one and add a second 20+ min
+  # MATLAB setup to every push. Timings are relative (software rendering).
+  app-gallery:
+    needs: licence
+    if: >-
+      needs.licence.outputs.available == 'true' && needs.licence.outputs.token != 'true' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    name: R2026b / ubuntu-24.04 / app gallery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+
+      - name: Render the app gallery
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            patworks.setup;
+            addpath('tools');
+            report = renderAppGallery();
+            disp(report);
+
+      - name: Upload the gallery
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-gallery
+          path: artifacts/app-gallery/
+          if-no-files-found: warn
+          retention-days: 14
+
   # Attaches the packaged toolbox to the GitHub release of a version tag (v*),
   # once the package job and every test job of that tag have passed. This is
   # the only job that may write to the repository, and it runs no repository

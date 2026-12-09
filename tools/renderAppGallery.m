@@ -1,0 +1,539 @@
+function report = renderAppGallery(options)
+    %renderAppGallery - Capture every registered app state to PNG, with timings
+    %   REPORT = renderAppGallery() opens each state of appGalleryStates with
+    %   a hidden window, captures it and writes to artifacts/app-gallery:
+    %
+    %       <state>_<W>x<H>.png        - an "app" state, exportapp of the
+    %                                    whole window at each gallery size
+    %       <state>_<W>x<H>_plots.png  - the plot area of that window
+    %                                    (exportgraphics), first size only
+    %       <state>_<NN>-<figure>_<W>x<H>.png - each figure of a "figures"
+    %                                    state, at its own size
+    %       timings.csv                - one row per capture (one row for a
+    %                                    state that failed before capturing)
+    %       window-timings.csv         - the Timings table of each window
+    %                                    that has one, with a State column
+    %       manifest.json              - states, files, descriptions,
+    %                                    timings, errors, MATLAB version,
+    %                                    rendererinfo, OS and screen size
+    %       index.html                 - contact sheet of all of it
+    %
+    %   REPORT is a table with one row per state: Name, Kind, Status ("ok"
+    %   or "failed"), Files, BuildMs, StartupMs, FirstFrameMs, Message.
+    %
+    %   A state that fails is recorded (status, error, stack) and the next
+    %   state runs. When every state has run and the files are written, an
+    %   error patworks:tools:AppGalleryFailed is thrown if any state failed
+    %   (ThrowOnFailure=false returns the report instead). CI runs this in
+    %   the app-gallery job on every push; see docs/CI.md.
+    %
+    %   Timings (milliseconds):
+    %       BuildMs      - Build: construct the window and drive it to the
+    %                      state (data loading is outside, in Data)
+    %       StartupMs    - the window's own StartupSeconds (call to first
+    %                      drawn window), when it has one
+    %       FirstFrameMs - BuildMs plus the first drawnow after it
+    %       ResizeDrawMs - drawnow after setting the capture size
+    %       ExportMs     - exportapp or exportgraphics
+    %   The windows are hidden and CI renders in software: compare these
+    %   numbers between runs, not with the speed budget. A visible window on
+    %   a real display is judged with benchmarkPreprocessingApp.
+    %
+    %   Options:
+    %       OutputFolder   - default artifacts/app-gallery under the
+    %                        repository root; existing PNGs there are removed
+    %       States         - names of the states to render (default all)
+    %       Sizes          - window sizes [W H], one per row, for "app"
+    %                        states (default [1280 800; 1024 768])
+    %       Registry       - struct array of states (default
+    %                        appGalleryStates()); see appGalleryStates
+    %       Resolution     - dpi of exportgraphics captures (default 96)
+    %       Plots          - also save the plot area of "app" states
+    %                        (default true)
+    %       Warmup         - open and close a throw-away window first, so
+    %                        the first state does not pay MATLAB's one-off
+    %                        graphics start-up (default true)
+    %       ThrowOnFailure - error at the end if a state failed (default true)
+    %
+    %   Example:
+    %       addpath tools
+    %       report = renderAppGallery(States="preprocessing-recipe", Sizes=[1024 768]);
+    %
+    %   See also appGalleryStates, exportapp, exportgraphics,
+    %       benchmarkPreprocessingApp, renderPlotGallery
+    arguments
+        options.OutputFolder {mustBeTextScalar} = ""
+        options.States {mustBeText} = strings(1, 0)
+        options.Sizes (:,2) double {mustBeInteger, mustBePositive} = [1280 800; 1024 768]
+        options.Registry struct = struct([])
+        options.Resolution (1,1) double {mustBePositive} = 96
+        options.Plots (1,1) logical = true
+        options.Warmup (1,1) logical = true
+        options.ThrowOnFailure (1,1) logical = true
+    end
+    root = fileparts(fileparts(mfilename('fullpath')));
+    oldPath = path;
+    restorePath = onCleanup(@() path(oldPath)); %#ok<NASGU>
+    addpath(root);
+    addpath(fullfile(root, 'tools'));
+
+    folder = string(options.OutputFolder);
+    if strlength(folder) == 0
+        folder = fullfile(root, "artifacts", "app-gallery");
+    end
+    if ~isfolder(folder)
+        mkdir(folder);
+    end
+    stale = dir(fullfile(folder, "*.png"));
+    for k = 1:numel(stale)
+        delete(fullfile(stale(k).folder, stale(k).name));
+    end
+
+    states = options.Registry;
+    if isempty(states)
+        states = appGalleryStates();
+    end
+    states = reshape(states, 1, []);
+    names = [states.Name];
+    if numel(unique(names)) ~= numel(names) || ~all(matches(names, regexpPattern("[a-z0-9]+(-[a-z0-9]+)*")))
+        error('patworks:tools:AppGalleryRegistry', ...
+            'State names must be unique, lower case, digits and hyphens.');
+    end
+    wanted = reshape(string(options.States), 1, []);
+    if ~isempty(wanted)
+        unknown = setdiff(wanted, names);
+        if ~isempty(unknown)
+            error('patworks:tools:UnknownAppGalleryState', ...
+                'Unknown state(s): %s. Registered: %s.', strjoin(unknown, ", "), strjoin(names, ", "));
+        end
+        states = states(ismember(names, wanted));
+    end
+
+    oldVisible = get(groot, 'DefaultFigureVisible');
+    restoreVisible = onCleanup(@() set(groot, 'DefaultFigureVisible', oldVisible)); %#ok<NASGU>
+    set(groot, 'DefaultFigureVisible', 'off');
+
+    environment = describeEnvironment();
+    if options.Warmup
+        environment.WarmupMs = warmup();
+    else
+        environment.WarmupMs = NaN;
+    end
+
+    results = cell(1, numel(states));
+    windowTimings = cell(1, numel(states));
+    for k = 1:numel(states)
+        [results{k}, windowTimings{k}] = renderState(states(k), folder, options);
+        fprintf("%-30s %-7s build %7.0f ms  first frame %7.0f ms  %d file(s) %s\n", ...
+            results{k}.Name, results{k}.Status, results{k}.BuildMs, results{k}.FirstFrameMs, ...
+            numel(results{k}.Captures), results{k}.Message);
+    end
+    if environment.Renderer.Source == "probe" && any(cellfun(@(r) isstruct(r.Renderer), results))
+        first = find(cellfun(@(r) isstruct(r.Renderer), results), 1);
+        environment.Renderer = results{first}.Renderer;
+    end
+
+    failed = cellfun(@(r) r.Status ~= "ok", results);
+    writeTimings(folder, results);
+    writeWindowTimings(folder, windowTimings);
+    manifest = struct('Generated', string(datetime('now', TimeZone='UTC', ...
+        Format='yyyy-MM-dd''T''HH:mm:ss''Z''')), ...
+        'Environment', environment, 'Sizes', options.Sizes, ...
+        'NumStates', numel(results), 'NumFailed', nnz(failed), 'States', {results});
+    writeText(fullfile(folder, "manifest.json"), jsonencode(manifest, PrettyPrint=true));
+    writeText(fullfile(folder, "index.html"), contactSheet(manifest));
+
+    report = table(column(results, 'Name'), column(results, 'Kind'), column(results, 'Status'), ...
+        cellfun(@(r) numel(r.Captures), results).', ...
+        column(results, 'BuildMs'), column(results, 'StartupMs'), ...
+        column(results, 'FirstFrameMs'), column(results, 'Message'), ...
+        'VariableNames', {'Name', 'Kind', 'Status', 'Files', 'BuildMs', 'StartupMs', 'FirstFrameMs', 'Message'});
+    fprintf("App gallery: %d state(s), %d failed, written to %s\n", numel(results), nnz(failed), folder);
+    if options.ThrowOnFailure && any(failed)
+        error('patworks:tools:AppGalleryFailed', '%d of %d app gallery state(s) failed: %s.', ...
+            nnz(failed), numel(results), strjoin(report.Name(failed), ", "));
+    end
+end
+
+function values = column(results, name)
+    % One field of every result, as a column (string or double).
+    values = cellfun(@(r) r.(name), results, 'UniformOutput', false);
+    values = reshape([values{:}], [], 1);
+end
+
+% ---- one state ------------------------------------------------------------
+
+function [result, timings] = renderState(state, folder, options)
+    result = struct('Name', state.Name, 'Description', state.Description, 'Kind', state.Kind, ...
+        'Status', "ok", 'Message', "", 'Stack', "", 'BuildMs', NaN, 'StartupMs', NaN, ...
+        'FirstDrawMs', NaN, 'FirstFrameMs', NaN, 'Renderer', [], 'Notes', strings(1, 0), ...
+        'Captures', {cell(1, 0)});
+    timings = table();
+    before = findall(groot, 'Type', 'figure');
+    window = [];
+    try
+        data = state.Data();
+        started = tic;
+        window = state.Build(data);
+        result.BuildMs = 1000 * toc(started);
+        drawn = tic;
+        drawnow;
+        result.FirstDrawMs = 1000 * toc(drawn);
+        result.FirstFrameMs = result.BuildMs + result.FirstDrawMs;
+        if isobject(window) && isprop(window, 'StartupSeconds')
+            result.StartupMs = 1000 * double(window.StartupSeconds);
+        end
+        if isobject(window) && isprop(window, 'Timings') && istable(window.Timings)
+            timings = window.Timings;
+            timings = addvars(timings, repmat(state.Name, height(timings), 1), ...
+                'Before', 1, 'NewVariableNames', 'State');
+        end
+        if state.Kind == "app"
+            [result.Captures, result.Notes, result.Renderer] = captureApp(state.Name, ...
+                appFigure(window), folder, options);
+        elseif state.Kind == "figures"
+            created = setdiff(findall(groot, 'Type', 'figure'), before);
+            if isempty(created)
+                error('patworks:tools:AppGalleryState', 'Build opened no figure.');
+            end
+            [result.Captures, result.Renderer] = captureFigures(state.Name, created, folder, options);
+        else
+            error('patworks:tools:AppGalleryState', 'Unknown Kind "%s".', state.Kind);
+        end
+    catch problem
+        result.Status = "failed";
+        result.Message = string(problem.identifier) + ": " + string(problem.message);
+        stack = problem.stack;
+        if ~isempty(stack)
+            frames = arrayfun(@(s) sprintf('%s:%d', s.name, s.line), ...
+                stack(1:min(end, 8)), 'UniformOutput', false);
+            result.Stack = strjoin(string(frames), " < ");
+        end
+    end
+    result.Notes = cellstr(result.Notes);
+    % Close what the state opened, whatever happened.
+    try
+        if isobject(window) && isvalid(window)
+            delete(window);
+        end
+    catch
+    end
+    leftover = setdiff(findall(groot, 'Type', 'figure'), before);
+    if ~isempty(leftover)
+        delete(leftover);
+    end
+end
+
+function fig = appFigure(window)
+    if isa(window, 'matlab.ui.Figure')
+        fig = window;
+    elseif isobject(window) && isprop(window, 'Figure')
+        fig = window.Figure;
+    else
+        error('patworks:tools:AppGalleryState', ...
+            'An "app" state must return a figure or an object with a Figure property.');
+    end
+    if ~isscalar(fig) || ~isvalid(fig)
+        error('patworks:tools:AppGalleryState', 'The app window is not open.');
+    end
+end
+
+function [captures, notes, renderer] = captureApp(name, fig, folder, options)
+    captures = cell(1, size(options.Sizes, 1));
+    notes = strings(1, 0);
+    renderer = rendererOf(fig);
+    for s = 1:size(options.Sizes, 1)
+        requested = options.Sizes(s, :);
+        fig.Position = [fig.Position(1:2), requested];
+        resized = tic;
+        drawnow;
+        resizeMs = 1000 * toc(resized);
+        actual = fig.Position(3:4);
+        file = sprintf("%s_%dx%d.png", name, requested(1), requested(2));
+        exported = tic;
+        exportapp(fig, fullfile(folder, file));
+        exportMs = 1000 * toc(exported);
+        capture = captureRecord(file, "window", requested, actual, folder, resizeMs, exportMs);
+        if any(abs(actual - requested) > 1)
+            notes(end+1) = sprintf("Asked for %dx%d, the window is %dx%d (clamped to the screen).", ...
+                requested(1), requested(2), round(actual(1)), round(actual(2))); %#ok<AGROW>
+        end
+        captures{s} = capture;
+        if options.Plots && s == 1
+            [plots, note] = capturePlots(name, fig, folder, requested, options.Resolution);
+            if isempty(note)
+                captures{end+1} = plots; %#ok<AGROW>
+            else
+                notes(end+1) = note; %#ok<AGROW>
+            end
+        end
+    end
+end
+
+function [capture, note] = capturePlots(name, fig, folder, requested, resolution)
+    % The plot area alone: the tiled layout if there is one, else the
+    % largest axes. A failure is a note, not a failed state.
+    capture = [];
+    note = "";
+    try
+        target = findall(fig, 'Type', 'tiledlayout');
+        if isempty(target)
+            target = findall(fig, 'Type', 'axes');
+            if isempty(target)
+                note = "No plot area to capture.";
+                return
+            end
+            areas = arrayfun(@pixelArea, target);
+            [~, largest] = max(areas);
+            target = target(largest);
+        end
+        target = target(1);
+        file = sprintf("%s_%dx%d_plots.png", name, requested(1), requested(2));
+        exported = tic;
+        exportgraphics(target, fullfile(folder, file), Resolution=resolution);
+        capture = captureRecord(file, "plots", requested, [NaN NaN], folder, NaN, 1000 * toc(exported));
+    catch problem
+        note = "No plot-area capture: " + string(problem.message);
+    end
+end
+
+function area = pixelArea(ax)
+    position = getpixelposition(ax, true);
+    area = position(3) * position(4);
+end
+
+function [captures, renderer] = captureFigures(name, figures, folder, options)
+    % Oldest figure first, as the inspector opened them.
+    numbers = arrayfun(@figureNumber, figures);
+    [~, order] = sort(numbers);
+    figures = figures(order);
+    captures = cell(1, numel(figures));
+    renderer = rendererOf(figures(1));
+    for k = 1:numel(figures)
+        fig = figures(k);
+        label = lower(regexprep(string(fig.Name), "[^A-Za-z0-9]+", "-"));
+        label = regexprep(label, "^-+|-+$", "");
+        if strlength(label) == 0
+            label = "figure";
+        end
+        if strlength(label) > 40
+            label = extractBetween(label, 1, 40);
+        end
+        actual = fig.Position(3:4);
+        file = sprintf("%s_%02d-%s_%dx%d.png", name, k, label, round(actual(1)), round(actual(2)));
+        drawn = tic;
+        drawnow;
+        drawMs = 1000 * toc(drawn);
+        exported = tic;
+        exportgraphics(fig, fullfile(folder, file), Resolution=options.Resolution);
+        captures{k} = captureRecord(file, "figure", [NaN NaN], actual, folder, drawMs, 1000 * toc(exported));
+        captures{k}.Figure = string(fig.Name);
+    end
+end
+
+function number = figureNumber(fig)
+    number = Inf;
+    if ~isempty(fig.Number)
+        number = double(fig.Number);
+    end
+end
+
+function capture = captureRecord(file, what, requested, actual, folder, drawMs, exportMs)
+    imageSize = [NaN NaN];
+    try
+        info = imfinfo(fullfile(folder, file));
+        imageSize = [info.Width, info.Height];
+    catch
+    end
+    capture = struct('File', string(file), 'What', string(what), ...
+        'RequestedWidth', requested(1), 'RequestedHeight', requested(2), ...
+        'Width', round(actual(1)), 'Height', round(actual(2)), ...
+        'ImageWidth', imageSize(1), 'ImageHeight', imageSize(2), ...
+        'ResizeDrawMs', drawMs, 'ExportMs', exportMs, 'Figure', "");
+end
+
+% ---- environment ----------------------------------------------------------
+
+function environment = describeEnvironment()
+    os = string(computer);
+    if isfile('/etc/os-release')
+        text = string(fileread('/etc/os-release'));
+        pretty = regexp(text, 'PRETTY_NAME="([^"]*)"', 'tokens', 'once');
+        if ~isempty(pretty)
+            os = string(pretty{1}) + " (" + os + ")";
+        end
+    elseif ispc
+        [~, osVersion] = system('ver');
+        os = strtrim(string(osVersion)) + " (" + os + ")";
+    elseif ismac
+        [~, osVersion] = system('sw_vers -productVersion');
+        os = "macOS " + strtrim(string(osVersion)) + " (" + os + ")";
+    end
+    screen = get(groot, 'ScreenSize');
+    environment = struct('MATLAB', string(version), 'Release', string(version('-release')), ...
+        'OS', os, 'ScreenSize', screen(3:4), ...
+        'Display', string(getenv('DISPLAY')), ...
+        'Commit', string(getenv('GITHUB_SHA')), 'Runner', string(getenv('RUNNER_OS')), ...
+        'Renderer', probeRenderer(), 'WarmupMs', NaN);
+end
+
+function renderer = probeRenderer()
+    % rendererinfo of a throw-away hidden uifigure; replaced by that of the
+    % first app window when one opens.
+    renderer = struct('Source', "probe", 'GraphicsRenderer', "", 'Vendor', "", ...
+        'Version', "", 'RendererDevice', "", 'Details', "");
+    fig = [];
+    try
+        fig = uifigure('Visible', 'off');
+        renderer = rendererOf(fig);
+        renderer.Source = "probe";
+    catch problem
+        renderer.Details = "rendererinfo failed: " + string(problem.message);
+    end
+    if ~isempty(fig) && isvalid(fig)
+        delete(fig);
+    end
+end
+
+function renderer = rendererOf(fig)
+    renderer = struct('Source', "window", 'GraphicsRenderer', "", 'Vendor', "", ...
+        'Version', "", 'RendererDevice', "", 'Details', "");
+    try
+        ax = findall(fig, 'Type', 'axes');
+        temporary = isempty(ax);
+        if temporary
+            ax = axes(fig);
+        end
+        info = rendererinfo(ax(1));
+        if temporary
+            delete(ax);
+        end
+        for field = ["GraphicsRenderer", "Vendor", "Version", "RendererDevice"]
+            if isfield(info, field)
+                renderer.(field) = string(info.(field));
+            end
+        end
+        if isfield(info, 'Details')
+            renderer.Details = string(jsonencode(info.Details));
+        end
+    catch problem
+        renderer.Details = "rendererinfo failed: " + string(problem.message);
+    end
+end
+
+function ms = warmup()
+    started = tic;
+    try
+        fig = uifigure('Visible', 'off', 'Position', [100 100 400 300]);
+        ax = axes(uipanel(fig, 'Position', [1 1 400 300]));
+        plot(ax, 1:10, (1:10) .^ 2);
+        uilabel(fig, 'Text', 'warm-up');
+        drawnow;
+        delete(fig);
+    catch
+    end
+    ms = 1000 * toc(started);
+end
+
+% ---- output files ---------------------------------------------------------
+
+function writeTimings(folder, results)
+    rows = cell(0, 15);
+    for k = 1:numel(results)
+        r = results{k};
+        if isempty(r.Captures)
+            rows(end+1, :) = {r.Name, r.Kind, r.Status, "", "", NaN, NaN, NaN, NaN, ...
+                r.BuildMs, r.StartupMs, r.FirstDrawMs, r.FirstFrameMs, NaN, NaN}; %#ok<AGROW>
+        end
+        for c = 1:numel(r.Captures)
+            p = r.Captures{c};
+            rows(end+1, :) = {r.Name, r.Kind, r.Status, p.File, p.What, ...
+                p.RequestedWidth, p.RequestedHeight, p.Width, p.Height, ...
+                r.BuildMs, r.StartupMs, r.FirstDrawMs, r.FirstFrameMs, ...
+                p.ResizeDrawMs, p.ExportMs}; %#ok<AGROW>
+        end
+    end
+    timings = cell2table(rows, 'VariableNames', {'State', 'Kind', 'Status', 'File', 'What', ...
+        'RequestedWidth', 'RequestedHeight', 'Width', 'Height', 'BuildMs', 'StartupMs', ...
+        'FirstDrawMs', 'FirstFrameMs', 'ResizeDrawMs', 'ExportMs'});
+    writetable(timings, fullfile(folder, "timings.csv"));
+end
+
+function writeWindowTimings(folder, windowTimings)
+    present = windowTimings(~cellfun(@isempty, windowTimings));
+    file = fullfile(folder, "window-timings.csv");
+    if isempty(present)
+        writeText(file, "State,Action,Step,ComputeMs,DrawMs,TotalMs" + newline);
+        return
+    end
+    try
+        writetable(vertcat(present{:}), file);
+    catch
+        % Windows with different Timings columns: one block per state.
+        writeText(file, "");
+        for k = 1:numel(present)
+            writetable(present{k}, file, WriteMode="append", WriteVariableNames=true);
+        end
+    end
+end
+
+function writeText(file, text)
+    fid = fopen(file, 'w', 'n', 'UTF-8');
+    if fid < 0
+        error('patworks:tools:AppGalleryWrite', 'Cannot write %s.', file);
+    end
+    closeFile = onCleanup(@() fclose(fid)); %#ok<NASGU>
+    fprintf(fid, "%s", text);
+end
+
+function html = contactSheet(manifest)
+    env = manifest.Environment;
+    parts = strings(0, 1);
+    parts(end+1) = "<!DOCTYPE html><html lang=""en""><head><meta charset=""utf-8"">" + ...
+        "<title>PATworks app gallery</title><style>" + ...
+        "body{font-family:Helvetica,Arial,sans-serif;margin:24px;color:#222;background:#fff}" + ...
+        "h1{font-size:22px}h2{font-size:17px;margin:28px 0 4px}" + ...
+        "p.meta,p.desc{margin:2px 0;color:#555;font-size:13px}" + ...
+        ".failed{color:#E15759;font-weight:bold}" + ...
+        ".shots{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}" + ...
+        "figure{margin:0}figcaption{font-size:12px;color:#555}" + ...
+        "img{max-width:640px;border:1px solid #ccc}" + ...
+        "</style></head><body>";
+    parts(end+1) = "<h1>PATworks app gallery</h1>";
+    parts(end+1) = "<p class=""meta"">" + escape(sprintf( ...
+        "%s | MATLAB %s | %s | renderer %s %s | screen %dx%d | commit %s | %d state(s), %d failed", ...
+        manifest.Generated, env.MATLAB, env.OS, env.Renderer.GraphicsRenderer, ...
+        env.Renderer.RendererDevice, env.ScreenSize(1), env.ScreenSize(2), env.Commit, ...
+        manifest.NumStates, manifest.NumFailed)) + "</p>";
+    parts(end+1) = "<p class=""meta"">Hidden windows, CI software rendering: timings are relative only.</p>";
+    for k = 1:numel(manifest.States)
+        r = manifest.States{k};
+        parts(end+1) = "<h2 id=""" + r.Name + """>" + escape(r.Name) + "</h2>"; %#ok<AGROW>
+        parts(end+1) = "<p class=""desc"">" + escape(r.Description) + "</p>"; %#ok<AGROW>
+        parts(end+1) = "<p class=""meta"">" + escape(sprintf( ...
+            "%s | build %.0f ms | first frame %.0f ms | window start-up %.0f ms", ...
+            r.Kind, r.BuildMs, r.FirstFrameMs, r.StartupMs)) + "</p>"; %#ok<AGROW>
+        if r.Status ~= "ok"
+            parts(end+1) = "<p class=""failed"">FAILED: " + escape(r.Message) + "</p>"; %#ok<AGROW>
+        end
+        for note = reshape(string(r.Notes), 1, [])
+            parts(end+1) = "<p class=""meta"">Note: " + escape(note) + "</p>"; %#ok<AGROW>
+        end
+        parts(end+1) = "<div class=""shots"">"; %#ok<AGROW>
+        for c = 1:numel(r.Captures)
+            p = r.Captures{c};
+            caption = sprintf("%s (%dx%d px image, export %.0f ms)", p.File, ...
+                p.ImageWidth, p.ImageHeight, p.ExportMs);
+            parts(end+1) = "<figure><a href=""" + p.File + """><img src=""" + p.File + ...
+                """ alt=""" + escape(p.File) + """></a><figcaption>" + escape(caption) + ...
+                "</figcaption></figure>"; %#ok<AGROW>
+        end
+        parts(end+1) = "</div>"; %#ok<AGROW>
+    end
+    parts(end+1) = "</body></html>";
+    html = strjoin(parts, newline) + newline;
+end
+
+function text = escape(text)
+    text = replace(string(text), ["&", "<", ">", """"], ["&amp;", "&lt;", "&gt;", "&quot;"]);
+end

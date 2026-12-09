@@ -121,6 +121,58 @@ the `MLM_LICENSE_TOKEN` secret, and without one the MATLAB jobs are skipped.
 Setup uses the maintained MathWorks actions
 ([setup-matlab](https://github.com/matlab-actions/setup-matlab)).
 
+## App gallery
+
+CI runners have no screen, so the GUIs are reviewed from screenshots. The
+`app-gallery` job (R2026b, Ubuntu 24.04, every push and manual run, in
+parallel with the test jobs) calls `tools/renderAppGallery.m`, which opens
+every state registered in `tools/appGalleryStates.m` with a hidden window,
+drives it there through the window's public methods and captures it. It
+writes to `artifacts/app-gallery/`:
+
+| File | What |
+| --- | --- |
+| `<state>_1280x800.png`, `<state>_1024x768.png` | The whole app window (`exportapp`) at the two gallery sizes |
+| `<state>_1280x800_plots.png` | Only the plot area (`exportgraphics`), for judging the lines |
+| `<state>_<NN>-<figure>_<W>x<H>.png` | Each figure of a classic inspector, at its own size |
+| `timings.csv` | Per capture: build, start-up, first frame, resize and export time (ms) |
+| `window-timings.csv` | The window's own `Timings` table (one row per change), with a `State` column |
+| `manifest.json` | States, descriptions, files, timings, errors, MATLAB version, `rendererinfo`, OS, screen size, commit |
+| `index.html` | Contact sheet of all of the above |
+
+A state that fails is recorded in the manifest and on the contact sheet, the
+other states still run, the folder is uploaded (artifact `app-gallery`, kept
+14 days) and then the job fails. A new window or state is one entry in
+`appGalleryStates.m`; `tests/AppGalleryTest.m` covers the tool in the normal
+suite.
+
+To fetch the gallery of a run (`gh` with read access to the repository):
+
+```bash
+gh api "repos/JeppeHagedorn/patworks/actions/runs?head_sha=<sha>" --jq '.workflow_runs[] | [.id, .name, .status, .conclusion] | @tsv'
+gh api repos/JeppeHagedorn/patworks/actions/runs/<run>/artifacts --jq '.artifacts[] | select(.name=="app-gallery") | .archive_download_url'
+gh api <archive_download_url> > app-gallery.zip
+unzip -q app-gallery.zip -d app-gallery
+```
+
+`gh run download <run> -n app-gallery -D app-gallery` does the same in one
+step. **The timings are relative only**: the windows are hidden and the
+runner renders in software, which understates drawing time by about a factor
+of two against a visible window on a real display. Compare them between runs
+to spot a regression; judge speed with `benchmarkPreprocessingApp` on a
+desktop. The Windows runner clamps hidden windows to its 1024×768 screen, so
+the gallery runs on Ubuntu only (a Windows copy would duplicate the small
+size and add a second MATLAB setup to every push); `manifest.json` notes any
+window the runner clamped.
+
+Locally:
+
+```matlab
+addpath('tools')
+report = renderAppGallery(States="preprocessing-recipe", Sizes=[1280 800]);
+web(fullfile('artifacts', 'app-gallery', 'index.html'))
+```
+
 ## Weekly robustness run
 
 A second workflow (`.github/workflows/weekly.yml`) runs every Monday at
