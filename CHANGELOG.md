@@ -75,6 +75,23 @@ All notable changes to **PATworks** are documented in this file.
   with cohorts, click and brush events and data tips by sample; a settings
   form built once per kind of step, with the reason for a rejected value
   under it) that later windows reuse. New guide [Apps](docs/APPS.md).
+- `patworks.app.Preprocessing`, Phase 1: test and validation spectra are
+  shown transformed by the recipe fitted on the calibration rows only (a
+  `SpectralData` is split by `Samples.Role`; a matrix takes `Test=` and
+  `TestY=`), as cohorts of their own, and `result(app).Test` holds them;
+  the generated code splits the data and transforms them the same way.
+  `bypassStep` (the **Bypass** button) switches a step off without removing
+  it (a commented-out line in the code); `previewBefore` (**Before | After**,
+  the B key) shows the spectra before or after the selected step;
+  `saveRecipe` and `loadRecipe` (**Save recipe…**, **Load recipe…**) write
+  and read the unfitted `Pipeline` as `recipe` in a MAT-file; `Recipe=`
+  starts from an unfitted `Pipeline` (`patworks:app:UnsupportedStep`,
+  `patworks:app:FittedRecipe`); a click on a spectrum marks it in both plots
+  and names it in the status bar (`highlightSpectrum`, Esc clears it). The
+  settings forms of the starting recipe's steps are built after the first
+  frame, so selecting a step only switches forms. The lower plot's y label
+  is *Preprocessed (a.u.)*, and a two-step recipe is titled *After both
+  steps*.
 - `patworks.inspect(model, d)` opens a fitted PCA or PLS model on a
   `SpectralData` in its inspector, one window per view. `PCAInspector` and
   `PLSInspector` now also take a `SpectralData` (split by `Samples.Role`;

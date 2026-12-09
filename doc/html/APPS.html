@@ -109,7 +109,8 @@ overlay at the top right of the plots, with a button that opens this guide.</p>
 <tr><td>Delete</td><td>Remove the selected item</td></tr>
 <tr><td>Ctrl+C</td><td>Copy as code</td></tr>
 <tr><td>F1</td><td>Show or hide the help</td></tr>
-<tr><td>Esc</td><td>Hide the help</td></tr>
+<tr><td>Esc</td><td>Hide the help; clear the named spectrum</td></tr>
+<tr><td>B</td><td>Preprocessing: spectra before or after the selected step</td></tr>
 </tbody>
 </table>
 <table>
@@ -118,6 +119,7 @@ overlay at the top right of the plots, with a button that opens this guide.</p>
 <tr><td>Drag</td><td>Pan along the axis</td></tr>
 <tr><td>Scroll</td><td>Zoom along the axis</td></tr>
 <tr><td>Double-click</td><td>Reset the view (the <strong>Reset view</strong> button does the same)</td></tr>
+<tr><td>Click</td><td>Preprocessing: mark the spectrum in both plots and name it in the status bar (<em>S017 · row 17 · y = 12.3</em>)</td></tr>
 </tbody>
 </table>
 <h2 id="every-spectrum-stays-visible">Every spectrum stays visible</h2>
@@ -154,6 +156,40 @@ hardware: measure with a visible window on the computer you work on.</p>
 spectra above and the preprocessed spectra below; see
 <a href="PREPROCESSING.html#try-recipes-interactively-experimental">Preprocessing</a> for
 what it does and <code>help patworks.app.Preprocessing</code> for every method.</p>
+<p><strong>Test and validation spectra.</strong> Pass the whole data set and the recipe is
+still fitted on the calibration rows only: a <code>SpectralData</code> with other roles
+(<code>Samples.Role</code> test, validation, ...) is split into <code>d.role(&quot;calibration&quot;)</code>
+and the rest, and a matrix takes <code>Test=</code> (and <code>TestY=</code> to colour it). The
+other rows are drawn transformed by the calibration-fitted recipe, as cohorts
+of their own (orange squares for test, green triangles for validation when
+the lines are coloured by y), and <code>result(app).Test</code> holds them, transformed
+by <code>result(app).Fitted</code>. Nothing is fitted on them, so the window shows what
+the recipe does to new data.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);                 % 40 calibration, 20 test
+app = patworks.app.Preprocessing(d, Steps=[&quot;SNV&quot; &quot;SavGol&quot;], Visible=&quot;off&quot;);
+r = result(app);
+isequal(r.Test, transform(r.Fitted, d.role(&quot;test&quot;)))   % true
+close(app)</code></pre>
+<p><strong>Bypass, compare, save.</strong></p>
+<ul>
+<li><strong>Bypass</strong> (or <code>bypassStep(app, k)</code>) switches the selected step off without
+removing it: it stays in the list in grey with its settings, is left out of
+the fitted recipe, and the Code box keeps it as a commented-out line
+(<code>... SavGol(...)</code>), so the code still gives <code>result(app)</code>. Undo switches
+it back.</li>
+<li><strong>Show the selected step</strong> with <strong>Before | After</strong> (or the B key,
+<code>previewBefore(app, true)</code>) shows the spectra that reach the selected step
+or leave it: the quickest way to see what one step does.</li>
+<li><strong>Save recipe…</strong> and <strong>Load recipe…</strong> (<code>saveRecipe(app, file)</code>,
+<code>loadRecipe(app, file)</code>) write and read a MAT-file holding the unfitted
+<code>Pipeline</code> as <code>recipe</code>. Loading is one change that undo takes back.
+<code>patworks.app.Preprocessing(cal, Recipe=pipeline)</code> starts from an existing
+unfitted <code>Pipeline</code> of catalogue steps; a step the app does not offer, or a
+setting it cannot edit, raises <code>patworks:app:UnsupportedStep</code>, and a fitted
+<code>Pipeline</code> <code>patworks:app:FittedRecipe</code>.</li>
+<li>Click a spectrum to mark it in both plots and name it in the status bar
+(<code>highlightSpectrum(app, k)</code>); Esc clears it.</li>
+</ul>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,

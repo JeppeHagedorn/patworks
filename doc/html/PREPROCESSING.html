@@ -135,8 +135,11 @@ and later only; <code>result</code> and <code>app.Pipeline</code> fit the whole 
 <code>Pipeline/fit</code>, so they are identical to what the generated code gives.
 <code>app.Timings</code> records, for every change, the time spent refitting
 (<code>ComputeMs</code>) and updating the window (<code>DrawMs</code>). Each step is fitted on the
-spectra the app was given, so pass calibration spectra and judge the recipe
-by cross-validation as below.</p>
+calibration spectra only (test and validation rows of a <code>SpectralData</code>, or a
+<code>Test=</code> matrix, are shown transformed by that fit; see <a href="APPS.html">Apps</a>), so
+judge the recipe by cross-validation as below. Steps can be bypassed,
+compared before and after, saved and loaded (<code>saveRecipe</code>, <code>loadRecipe</code>,
+<code>Recipe=</code>).</p>
 <h2 id="compare-recipes-without-leakage">Compare recipes without leakage</h2>
 <ul>
 <li>Declare the candidate recipes before you look at any result.</li>

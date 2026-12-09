@@ -11,8 +11,8 @@ function summary = ownerCheckApps(options)
     %       Tests     - the app test classes (AppPreprocessingTest,
     %                   AppSpectraViewTest, AppWindowTest, AppGalleryTest,
     %                   GuiIndependenceTest), with the failure diagnostics
-    %       Layout    - opens the recipe, preview and dense-editing windows
-    %                   visibly at 1024x768 and 1280x800, captures each one
+    %       Layout    - opens the recipe, preview, dense-editing and test-cohort
+    %                   windows visibly at 1024x768 and 1280x800, captures each one
     %                   eight times 0.25 s apart and reports the share of
     %                   pixels that changed between captures (a settled
     %                   window shows 0); then opens at 1280x800, resizes to
@@ -87,7 +87,8 @@ function lines = checkLayout(folder)
         AxisName="Wavelength", AxisUnits="nm", Name="synthetic NIR");
     states = {"recipe", @(p) recipeWindow(beer, p)
         "preview", @(p) previewWindow(beer, p)
-        "dense-editing", @(p) denseWindow(dense, p)};
+        "dense-editing", @(p) denseWindow(dense, p)
+        "test-cohort", @(p) testCohortWindow(data, p)};
     for extent = [1024 768; 1280 800].'
         position = [40 40 extent.'];
         for s = 1:size(states, 1)
@@ -159,6 +160,14 @@ end
 function app = previewWindow(data, position)
     app = recipeWindow(data, position);
     previewSelected(app, true);
+end
+
+
+function app = testCohortWindow(data, position)
+    % Beer with its test role: fitted on calibration, test drawn transformed.
+    app = patworks.app.Preprocessing(data, Steps=["SNV", "SavGol"], ...
+        Position=position, Visible="on");
+    highlightSpectrum(app, 45);
 end
 
 

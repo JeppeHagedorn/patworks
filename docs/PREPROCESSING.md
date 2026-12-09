@@ -152,8 +152,11 @@ and later only; `result` and `app.Pipeline` fit the whole recipe with
 `Pipeline/fit`, so they are identical to what the generated code gives.
 `app.Timings` records, for every change, the time spent refitting
 (`ComputeMs`) and updating the window (`DrawMs`). Each step is fitted on the
-spectra the app was given, so pass calibration spectra and judge the recipe
-by cross-validation as below.
+calibration spectra only (test and validation rows of a `SpectralData`, or a
+`Test=` matrix, are shown transformed by that fit; see [Apps](APPS.md)), so
+judge the recipe by cross-validation as below. Steps can be bypassed,
+compared before and after, saved and loaded (`saveRecipe`, `loadRecipe`,
+`Recipe=`).
 
 ## Compare recipes without leakage
 

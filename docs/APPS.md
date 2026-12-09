@@ -125,13 +125,15 @@ overlay at the top right of the plots, with a button that opens this guide.
 | Delete | Remove the selected item |
 | Ctrl+C | Copy as code |
 | F1 | Show or hide the help |
-| Esc | Hide the help |
+| Esc | Hide the help; clear the named spectrum |
+| B | Preprocessing: spectra before or after the selected step |
 
 | Mouse, on a plot | Action |
 | --- | --- |
 | Drag | Pan along the axis |
 | Scroll | Zoom along the axis |
 | Double-click | Reset the view (the **Reset view** button does the same) |
+| Click | Preprocessing: mark the spectrum in both plots and name it in the status bar (*S017 · row 17 · y = 12.3*) |
 
 ## Every spectrum stays visible
 
@@ -171,6 +173,44 @@ hardware: measure with a visible window on the computer you work on.
 spectra above and the preprocessed spectra below; see
 [Preprocessing](PREPROCESSING.md#try-recipes-interactively-experimental) for
 what it does and `help patworks.app.Preprocessing` for every method.
+
+**Test and validation spectra.** Pass the whole data set and the recipe is
+still fitted on the calibration rows only: a `SpectralData` with other roles
+(`Samples.Role` test, validation, ...) is split into `d.role("calibration")`
+and the rest, and a matrix takes `Test=` (and `TestY=` to colour it). The
+other rows are drawn transformed by the calibration-fitted recipe, as cohorts
+of their own (orange squares for test, green triangles for validation when
+the lines are coloured by y), and `result(app).Test` holds them, transformed
+by `result(app).Fitted`. Nothing is fitted on them, so the window shows what
+the recipe does to new data.
+
+```matlab
+d = patworks.datasets.load("beer");                 % 40 calibration, 20 test
+app = patworks.app.Preprocessing(d, Steps=["SNV" "SavGol"], Visible="off");
+r = result(app);
+isequal(r.Test, transform(r.Fitted, d.role("test")))   % true
+close(app)
+```
+
+**Bypass, compare, save.**
+
+- **Bypass** (or `bypassStep(app, k)`) switches the selected step off without
+  removing it: it stays in the list in grey with its settings, is left out of
+  the fitted recipe, and the Code box keeps it as a commented-out line
+  (`... SavGol(...)`), so the code still gives `result(app)`. Undo switches
+  it back.
+- **Show the selected step** with **Before | After** (or the B key,
+  `previewBefore(app, true)`) shows the spectra that reach the selected step
+  or leave it: the quickest way to see what one step does.
+- **Save recipe…** and **Load recipe…** (`saveRecipe(app, file)`,
+  `loadRecipe(app, file)`) write and read a MAT-file holding the unfitted
+  `Pipeline` as `recipe`. Loading is one change that undo takes back.
+  `patworks.app.Preprocessing(cal, Recipe=pipeline)` starts from an existing
+  unfitted `Pipeline` of catalogue steps; a step the app does not offer, or a
+  setting it cannot edit, raises `patworks:app:UnsupportedStep`, and a fitted
+  `Pipeline` `patworks:app:FittedRecipe`.
+- Click a spectrum to mark it in both plots and name it in the status bar
+  (`highlightSpectrum(app, k)`); Esc clears it.
 
 ## See also
 

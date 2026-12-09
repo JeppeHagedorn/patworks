@@ -60,7 +60,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(prompt.Visible), "off");
             [~, processedAxes] = plotAxes(app);
             testCase.verifyEqual(drawnValues(processedAxes), reshape((X - mean(X, 1)).', 1, []), AbsTol=1e-12);
-            testCase.verifyEqual(string(processedAxes.YLabel.String), "After step 1");
+            testCase.verifyEqual(string(processedAxes.YLabel.String), "Preprocessed (a.u.)");
         end
 
         function opensTheBundledSpectraWithoutInputs(testCase)
@@ -504,6 +504,330 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifySubstring(renamed.generateCode(), "transform(fitted, Xtrain)");
             % Every line fits the code box.
             testCase.verifyLessThanOrEqual(max(strlength(splitlines(app.generateCode()))), 60);
+
+            % A Test matrix: transformed in the code too, with the axis.
+            calRows = 1:8;
+            testRows = 9:12;
+            withTest = testCase.launch(X(calRows, :), Axis=axisValues, Test=X(testRows, :), ...
+                Steps=[steps, "RangeSelector"]);
+            withTest.setOption(5, "End", 2000);
+            code = withTest.generateCode();
+            testCase.verifySubstring(code, "XtestPre = transform(fitted, Xtest, Metadata=context);");
+            r = withTest.result();
+            testCase.verifyEqual(r, runScript(code, X(calRows, :), axisValues, [], X(testRows, :)));
+            testCase.verifyEqual(size(r.Test), [numel(testRows), nnz(axisValues <= 2000)]);
+
+            % Bypassed steps, the last one among them: commented out in the code.
+            withTest.bypassStep(2);
+            withTest.bypassStep(5);
+            code = withTest.generateCode();
+            testCase.verifySubstring(code, "    ... SavGol(Window=15, PolyOrder=2, Derivative=1)   (bypassed)");
+            testCase.verifyEqual(withTest.result(), runScript(code, X(calRows, :), axisValues, [], X(testRows, :)));
+
+            % A SpectralData with test and validation rows, split in the code.
+            roles = repmat("calibration", 12, 1);
+            roles([3 7]) = "test";
+            roles([10 12]) = "validation";
+            data = patworks.SpectralData(X, Axis=axisValues, Y=y, Samples=table(roles, 'VariableNames', {'Role'}));
+            byRole = testCase.launch(data, Steps=steps);
+            code = byRole.generateCode();
+            testCase.verifySubstring(code, "cal = data.role(""calibration"");");
+            testCase.verifySubstring(code, "test = data.role([""test"" ""validation""]);");
+            testCase.verifySubstring(code, "testPre = transform(fitted, test);");
+            r = byRole.result();
+            testCase.verifyEqual(r, runScript(code, [], [], [], [], data));
+            testCase.verifyEqual(string(r.Test.Samples.Role), roles([3 7 10 12]));
+            % Named cal: the line that replaces cal comes after the one that reads it.
+            named = testCase.launch(data, Steps="SNV", VariableName="cal");
+            testCase.verifyEqual(named.result(), runScript(named.generateCode(), [], [], data));
+
+            % Every step bypassed: no recipe, the spectra pass unchanged.
+            byRole.bypassStep(1);
+            byRole.bypassStep(2);
+            byRole.bypassStep(3);
+            byRole.bypassStep(4);
+            code = byRole.generateCode();
+            testCase.verifySubstring(code, "recipe = [];");
+            r = byRole.result();
+            testCase.verifyEmpty(r.Recipe);
+            testCase.verifyEqual(r, runScript(code, [], [], [], [], data));
+            testCase.verifyEqual(r.Processed, data.role("calibration"));
+
+            % A recipe given as a Pipeline.
+            given = patworks.Pipeline({patworks.preprocessing.MSC(Method="median"), ...
+                patworks.preprocessing.SavGol(Window=11, PolyOrder=3, Derivative=2)});
+            started = testCase.launch(X, Axis=axisValues, Recipe=given);
+            r = started.result();
+            testCase.verifyEqual(r.Recipe, given);
+            testCase.verifyEqual(r, runScript(started.generateCode(), X, axisValues, []));
+        end
+
+        function testSpectraAreTransformedWithTheCalibrationFit(testCase)
+            % Leak-free: the recipe is fitted on the calibration rows only;
+            % the test rows go through the fitted steps, as transform does.
+            [X, axisValues, ~] = exampleSpectra();
+            Xcal = X(1:8, :);
+            Xtest = X(9:12, :);
+            app = testCase.launch(Xcal, Axis=axisValues, Test=Xtest, Steps="MeanCenter");
+            r = app.result();
+            fitted = fit(r.Recipe, Xcal, [], Metadata=struct('XAxis', axisValues));
+            testCase.verifyEqual(r.Test, transform(fitted, Xtest, Metadata=struct('XAxis', axisValues)));
+            expected = Xtest - mean(Xcal, 1);
+            testCase.verifyEqual(r.Test, expected, AbsTol=1e-12);
+            testCase.verifyEqual(app.processed(), Xcal - mean(Xcal, 1), AbsTol=1e-12);
+            % Centred on every row instead, the test rows would differ.
+            testCase.verifyGreaterThan(max(abs(r.Test - (Xtest - mean(X, 1))), [], 'all'), 1e-3);
+
+            % Drawn as their own cohort (orange), named in the legend with its size.
+            [rawAxes, processedAxes] = plotAxes(app);
+            testCase.verifyEqual(string(processedAxes.Legend.String), ["Calibration · 8", "Test · 4"]);
+            testCase.verifyEqual(string(rawAxes.Legend.String), ["Calibration · 8", "Test · 4"]);
+            orange = validatecolor(patworks.plotting.Style.DatasetColors.test);
+            testLine = cohortLine(processedAxes, orange);
+            testCase.assertNumElements(testLine, 1);
+            testCase.verifyEqual(finiteValues(testLine), reshape(expected.', 1, []), AbsTol=1e-12);
+            testCase.verifyEqual(finiteValues(cohortLine(rawAxes, orange)), reshape(Xtest.', 1, []));
+            testCase.verifySubstring(control(app, 'Summary').Text, '8 calibration + 4 test spectra');
+
+            % An edit refits on the calibration rows and moves the test rows with it.
+            app.addStep("SNV", 1);
+            r = app.result();
+            testCase.verifyEqual(r.Test, transform(fit(r.Recipe, Xcal, [], ...
+                Metadata=struct('XAxis', axisValues)), Xtest, Metadata=struct('XAxis', axisValues)));
+            testCase.verifyEqual(finiteValues(cohortLine(processedAxes, orange)), reshape(r.Test.', 1, []), ...
+                AbsTol=1e-12);
+
+            % Colour values: TestY colours the test spectra.
+            [X, ~, y] = exampleSpectra();
+            colored = testCase.launch(X(1:8, :), y(1:8), Test=X(9:12, :), TestY=y(9:12), Steps="SNV");
+            bar = findall(colored.Figure, 'Type', 'colorbar');
+            testCase.assertNumElements(bar, 1);
+            testCase.verifyEqual(bar.Limits, [min(y), max(y)]);
+        end
+
+        function rolesOfSpectralDataAreSplitIntoCohorts(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Steps=["SNV", "SavGol", "MeanCenter"]);
+            cal = d.role("calibration");
+            test = d.role("test");
+            r = app.result();
+            testCase.verifyEqual(r.Processed, transform(fit(r.Recipe, cal), cal));
+            testCase.verifyEqual(r.Test, transform(fit(r.Recipe, cal), test));
+            testCase.verifyEqual(app.processed(), r.Processed.X, AbsTol=1e-10);
+            testCase.verifyEqual(size(app.processed(0)), size(cal.X));
+            lgd = app.Views.Processed.Axes.Legend;
+            testCase.verifyEqual(string(lgd.String), ["Calibration · 40", "Test · 20"]);
+            testCase.verifySubstring(control(app, 'Summary').Text, '40 calibration + 20 test spectra');
+            code = app.generateCode();
+            testCase.verifySubstring(code, "cal = data.role(""calibration"");");
+            testCase.verifySubstring(code, "test = data.role(""test"");");
+            testCase.verifyEqual(r, runScript(code, [], [], [], [], d));
+        end
+
+        function rolesMustNameTheCalibrationRows(testCase)
+            [X, axisValues, ~] = exampleSpectra();
+            create = @(varargin) patworks.app.Preprocessing(varargin{:}, Visible="off");
+            roles = repmat("test", 12, 1);
+            testCase.verifyError(@() create(patworks.SpectralData(X, Samples=table(roles, ...
+                'VariableNames', {'Role'}))), 'patworks:app:NoCalibration');
+            roles(1:6) = "calibration";
+            roles(7) = "";
+            testCase.verifyError(@() create(patworks.SpectralData(X, Samples=table(roles, ...
+                'VariableNames', {'Role'}))), 'patworks:app:MissingRole');
+            testCase.verifyError(@() create(patworks.SpectralData(X), Test=X), 'patworks:app:TestWithData');
+            testCase.verifyError(@() create(X, Test=X(:, 1:5)), 'patworks:app:TestSize');
+            testCase.verifyError(@() create(X, TestY=1:3), 'patworks:app:TestSize');
+            testCase.verifyError(@() create(X, Test=X, TestY=1:3), 'patworks:app:TestSize');
+            % No Role column, or none set: every row is calibration.
+            app = testCase.launch(patworks.SpectralData(X, Axis=axisValues), Steps="MeanCenter");
+            testCase.verifyEqual(app.processed(), X - mean(X, 1), AbsTol=1e-12);
+            testCase.verifyEmpty(app.result().Test);
+        end
+
+        function bypassedStepsAreLeftOutOfTheRecipe(testCase)
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, Steps=["SNV", "SavGol", "MeanCenter"]);
+            app.bypassStep(2);
+            testCase.verifyTrue(app.Steps(2).Bypassed);
+            testCase.verifyEqual(app.Selected, 2);
+            reference = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.MeanCenter()});
+            r = app.result();
+            testCase.verifyEqual(r.Recipe, reference);
+            testCase.verifyTrue(isequal(app.Pipeline, fit(reference, X)));
+            testCase.verifyEqual(app.processed(2), app.processed(1));
+            testCase.verifyEqual(app.processed(), transform(fit(reference, X), X), AbsTol=1e-12);
+            [~, processedAxes] = plotAxes(app);
+            testCase.verifyEqual(drawnValues(processedAxes), reshape(app.processed().', 1, []), AbsTol=1e-12);
+            testCase.verifySubstring(control(app, 'StepList').Items{2}, '⊘ SavGol');
+            testCase.verifyTrue(control(app, 'Bypass').Value);
+            testCase.verifyEqual(titleOf(app), "After all 3 steps (1 bypassed)");
+            testCase.verifyEqual(app.Timings.Action(end), "Bypassed SavGol");
+            testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, [], []));
+
+            % Undoable, and the control switches it on again.
+            app.undo();
+            testCase.verifyFalse(app.Steps(2).Bypassed);
+            testCase.verifyFalse(control(app, 'Bypass').Value);
+            app.redo();
+            testCase.verifyTrue(app.Steps(2).Bypassed);
+            testCase.change(app, 'Bypass', false);
+            testCase.verifyFalse(app.Steps(2).Bypassed);
+            testCase.verifyEqual(app.Timings.Action(end), "Switched SavGol on again");
+
+            % A bypassed step keeps its settings and can still be edited;
+            % with the last step off the code closes the list on its own line.
+            app.bypassStep(2);
+            app.bypassStep(3);
+            app.setOption(2, "Window", 9);
+            testCase.verifyEqual(app.Steps(2).Values.Window, 9);
+            testCase.verifyTrue(any(splitlines(app.generateCode()) == "    });"));
+            testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, [], []));
+
+            % Every step off: nothing to fit, the spectra pass unchanged.
+            app.bypassStep(1);
+            testCase.verifyEmpty(app.Pipeline);
+            r = app.result();
+            testCase.verifyEmpty(r.Recipe);
+            testCase.verifyEqual(r.Processed, X);
+            testCase.verifyEqual(app.processed(), X);
+            testCase.verifyEqual(r, runScript(app.generateCode(), X, [], []));
+        end
+
+        function recipeOptionStartsFromAPipeline(testCase)
+            [X, axisValues, ~] = exampleSpectra();
+            given = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1), ...
+                patworks.preprocessing.RangeSelector()});
+            app = testCase.launch(X, Axis=axisValues, Recipe=given);
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol", "RangeSelector"]);
+            testCase.verifyEqual(app.Steps(2).Values, struct('Window', 11, 'PolyOrder', 2, 'Derivative', 1));
+            % An empty range keeps every variable: the app writes the axis ends.
+            testCase.verifyEqual(app.Steps(3).Values, struct('Start', axisValues(1), 'End', axisValues(end)));
+            testCase.verifyEqual(app.Selected, 3);
+            testCase.verifyFalse(app.CanUndo, 'The starting recipe is the input, not a change.');
+            context = struct('XAxis', axisValues);
+            testCase.verifyEqual(app.processed(), ...
+                transform(fit(given, X, [], Metadata=context), X, Metadata=context), AbsTol=1e-12);
+
+            create = @(varargin) patworks.app.Preprocessing(X, varargin{:}, Visible="off");
+            withModel = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.regression.PLS(NumComponents=2)});
+            testCase.verifyError(@() create(Recipe=withModel), 'patworks:app:UnsupportedStep');
+            padded = patworks.Pipeline({patworks.preprocessing.SavGol(Window=11, PolyOrder=2, ...
+                PaddingMode="mirror")});
+            testCase.verifyError(@() create(Recipe=padded), 'patworks:app:UnsupportedStep');
+            testCase.verifyError(@() create(Recipe=fit(given, X)), 'patworks:app:FittedRecipe');
+            testCase.verifyError(@() create(Recipe=given, Steps="SNV"), 'patworks:app:RecipeAndSteps');
+            testCase.verifyError(@() create(Recipe="SNV"), 'patworks:app:RecipeType');
+        end
+
+        function recipesAreSavedAndLoaded(testCase)
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, Steps=["SNV", "SavGol"]);
+            app.setOption(2, "Window", 9);
+            file = fullfile(folder, 'recipe.mat');
+            app.saveRecipe(file);
+            saved = load(file);
+            testCase.verifyEqual(fieldnames(saved), {'recipe'});
+            testCase.verifyEqual(saved.recipe, app.result().Recipe);
+            testCase.verifyFalse(saved.recipe.IsFitted);
+
+            other = testCase.launch(X, Steps="MeanCenter");
+            other.loadRecipe(file);
+            testCase.verifyEqual([other.Steps.Name], ["SNV", "SavGol"]);
+            testCase.verifyEqual(other.Steps(2).Values.Window, 9);
+            testCase.verifyEqual(other.result().Recipe, saved.recipe);
+            testCase.verifyEqual(other.Timings.Action(end), "Loaded the recipe recipe.mat");
+            testCase.verifyTrue(isequal(other.Pipeline, app.Pipeline));
+            % One change: undo brings the old recipe back.
+            other.undo();
+            testCase.verifyEqual([other.Steps.Name], "MeanCenter");
+            testCase.verifyNumElements(findall(app.Figure, 'Tag', 'SaveRecipe'), 1);
+            testCase.verifyNumElements(findall(app.Figure, 'Tag', 'LoadRecipe'), 1);
+
+            empty = testCase.launch(X);
+            testCase.verifyError(@() empty.saveRecipe(fullfile(folder, 'none.mat')), 'patworks:app:EmptyRecipe');
+            testCase.verifyError(@() empty.loadRecipe(fullfile(folder, 'missing.mat')), 'patworks:app:RecipeFile');
+            something = 1; %#ok<NASGU>
+            save(fullfile(folder, 'other.mat'), 'something');
+            testCase.verifyError(@() empty.loadRecipe(fullfile(folder, 'other.mat')), 'patworks:app:RecipeFile');
+            testCase.verifyEmpty(empty.Steps);
+        end
+
+        function clickingASpectrumNamesItInBothPlots(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X(1:8, :), y(1:8), Axis=axisValues, Test=X(9:12, :), ...
+                TestY=y(9:12), Steps="SNV");
+            % A click exactly on spectrum 10 (the second test spectrum).
+            app.Views.Raw.clickAt(axisValues(30), X(10, 30));
+            testCase.verifyEqual(app.Highlighted, 10);
+            testCase.verifyEqual(app.Views.Raw.Highlighted, 10);
+            testCase.verifyEqual(app.Views.Processed.Highlighted, 10);
+            testCase.verifyEqual(app.Status, "Test 2 · test row 2 · y = 5");
+            testCase.verifyFalse(app.CanUndo, 'Marking a spectrum is not a change.');
+            % Marks survive an edit; Esc clears them.
+            app.addStep("MeanCenter");
+            testCase.verifyEqual(app.Views.Processed.Highlighted, 10);
+            key(app, 'escape');
+            testCase.verifyEqual(app.Highlighted, 0);
+            testCase.verifyEmpty(app.Views.Raw.Highlighted);
+            testCase.verifyEmpty(app.Views.Processed.Highlighted);
+            app.highlightSpectrum(3);
+            testCase.verifyEqual(app.Status, "Spectrum 3 · row 3 · y = 1.5");
+            testCase.verifyError(@() app.highlightSpectrum(13), 'patworks:app:SpectrumIndex');
+
+            % A SpectralData: the sample's name, its row and its role.
+            d = patworks.datasets.load("beer");
+            beer = testCase.launch(d, Steps="SNV");
+            beer.highlightSpectrum(45);
+            ids = string(d.Samples.SampleID);
+            testCase.verifyTrue(startsWith(beer.Status, ids(45) + " · row 45 · Test"), beer.Status);
+            key(beer, 'f1');
+            texts = string(get(findall(control(beer, 'HelpPanel'), 'Type', 'uilabel'), 'Text'));
+            testCase.verifyTrue(any(texts == "Name the spectrum, mark it in both plots (Esc clears)"));
+            testCase.verifyTrue(any(texts == "Spectra before or after the selected step"));
+        end
+
+        function beforeAndAfterTheSelectedStep(testCase)
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, Steps=["SNV", "SavGol"]);
+            [~, processedAxes] = plotAxes(app);
+            testCase.verifyEqual(string(control(app, 'Compare').Enable), "off");
+            app.selectStep(2);
+            app.previewBefore(true);
+            testCase.verifyTrue(app.PreviewSelected);
+            testCase.verifyTrue(app.PreviewBefore);
+            testCase.verifyEqual(titleOf(app), "Before step 2 of 2: SavGol");
+            testCase.verifyEqual(drawnValues(processedAxes), reshape(app.processed(1).', 1, []), AbsTol=1e-12);
+            testCase.verifyEqual(string(control(app, 'Compare').Value), "Before");
+            testCase.verifyEqual(string(control(app, 'Compare').Enable), "on");
+
+            testCase.change(app, 'Compare', 'After');
+            testCase.verifyFalse(app.PreviewBefore);
+            testCase.verifyEqual(drawnValues(processedAxes), reshape(app.processed(2).', 1, []), AbsTol=1e-12);
+            key(app, 'b');
+            testCase.verifyTrue(app.PreviewBefore);
+            app.selectStep(1);
+            testCase.verifyEqual(titleOf(app), "Before step 1 of 2: SNV");
+            testCase.verifyEqual(drawnValues(processedAxes), reshape(X.', 1, []));
+            app.previewSelected(false);
+            testCase.verifyFalse(app.PreviewBefore);
+            testCase.verifyEqual(titleOf(app), "After both steps");
+            testCase.verifyEqual(string(control(app, 'Compare').Enable), "off");
+        end
+
+        function settingsFormsOfTheRecipeAreBuiltAtOpen(testCase)
+            % Selecting a step of the starting recipe only switches forms.
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, Steps=["SNV", "SavGol", "MSC"]);
+            testCase.verifyEqual(app.Selected, 3);
+            for name = ["SNV", "SavGol", "MSC"]
+                testCase.verifyNumElements(findall(app.Figure, 'Tag', "Settings:" + name), 1, name);
+            end
+            testCase.verifyEqual(string(findall(app.Figure, 'Tag', 'Settings:MSC').Visible), "on");
+            testCase.verifyEqual(string(findall(app.Figure, 'Tag', 'Settings:SavGol').Visible), "off");
+            testCase.verifyEqual(height(app.Timings), 1);
         end
 
         function useRecipeFiresCommitted(testCase)
@@ -703,7 +1027,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             [X, ~, ~] = exampleSpectra();
             app = testCase.launch(X, Steps=["SNV", "SavGol"]);
             [~, processedAxes] = plotAxes(app);
-            testCase.verifyEqual(titleOf(app), "After all 2 steps");
+            testCase.verifyEqual(titleOf(app), "After both steps");
 
             app.previewSelected(true);
             app.selectStep(1);
@@ -923,14 +1247,42 @@ function out = runRecipe(code, Xcal, axisValues, cal) %#ok<INUSD>
     end
 end
 
-function out = runScript(code, Xcal, axisValues, cal) %#ok<INUSD>
-    % Run generated code; return what it makes in the shape of result().
+function out = runScript(code, Xcal, axisValues, cal, Xtest, data) %#ok<INUSD>
+    % Run generated code on the names it documents (Xcal, axisValues, cal,
+    % Xtest, data); return what it makes in the shape of result().
+    if nargin < 5
+        Xtest = []; %#ok<NASGU>
+    end
+    if nargin < 6
+        data = []; %#ok<NASGU>
+    end
     Xpre = [];
     pre = [];
+    XtestPre = [];
+    testPre = [];
     eval(code);
     processedOut = Xpre;
     if ~isempty(pre)
         processedOut = pre;
     end
-    out = struct('Recipe', recipe, 'Fitted', fitted, 'Processed', processedOut);
+    testOut = XtestPre;
+    if ~isempty(testPre)
+        testOut = testPre;
+    end
+    out = struct('Recipe', recipe, 'Fitted', fitted, 'Processed', processedOut, 'Test', testOut);
+end
+
+function line = cohortLine(ax, color)
+    % The spectrum line object drawn in COLOR (one per cohort without colour values).
+    lines = findall(ax, 'Tag', 'PATworksSpectra');
+    keep = false(size(lines));
+    for k = 1:numel(lines)
+        keep(k) = max(abs(lines(k).Color(1:3) - color)) < 1e-3;
+    end
+    line = lines(keep);
+end
+
+function values = finiteValues(line)
+    y = line.YData;
+    values = y(~isnan(y));
 end

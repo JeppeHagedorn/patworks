@@ -2,19 +2,25 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %Preprocessing - Build a preprocessing recipe interactively on live spectra
     %   APP = patworks.app.Preprocessing(CAL) opens a window on the
     %   calibration spectra CAL (a patworks.SpectralData or a matrix with
-    %   samples in rows). Add preprocessing steps from a list, reorder or
-    %   remove them and edit their settings; the raw and the preprocessed
-    %   spectra are redrawn after every change, and the Code box holds the
-    %   patworks.Pipeline script that gives the same result. "Use recipe"
-    %   hands the recipe back (result, Committed event). Use it to try
-    %   recipes on your spectra; use PreprocessingInspector to review a
-    %   pipeline that is already fitted.
+    %   samples in rows). Add preprocessing steps from a list, reorder,
+    %   bypass or remove them and edit their settings; the raw and the
+    %   preprocessed spectra are redrawn after every change, and the Code
+    %   box holds the patworks.Pipeline script that gives the same result.
+    %   "Use recipe" hands the recipe back (result, Committed event). Use it
+    %   to try recipes on your spectra; use PreprocessingInspector to review
+    %   a pipeline that is already fitted.
     %
     %   Experimental: names and layout may change until the apps are
     %   released (docs/APPS.md).
     %
     %   APP = patworks.app.Preprocessing() opens the calibration spectra of
     %   the bundled beer data.
+    %
+    %   APP = patworks.app.Preprocessing(D) with a SpectralData D whose
+    %   Samples.Role names other roles too (test, validation, ...) fits the
+    %   recipe on the rows with Role "calibration" only and shows the other
+    %   rows transformed by that calibration-fitted recipe, each role a
+    %   cohort of its own. Nothing is fitted on them.
     %
     %   APP = patworks.app.Preprocessing(X, Y, Name=Value) colours the
     %   spectra by Y and sets the options below.
@@ -25,16 +31,28 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %
     %   Inputs:
     %       CAL - calibration spectra: SpectralData or numeric matrix
-    %       Y   - one number per spectrum, used only to colour the spectra
-    %             (default: the first response of a SpectralData)
+    %       Y   - one number per spectrum (per row of CAL), used only to
+    %             colour the spectra (default: the first response of a
+    %             SpectralData)
     %
     %   Options:
     %       Axis       - one coordinate per variable, with a matrix only
     %                    ([] = the axis of the data, else 1..p). A
     %                    SpectralData carries its own axis: giving Axis
     %                    with one is an error (patworks:app:AxisWithData)
+    %       Test       - test spectra (same columns), with a matrix CAL
+    %                    only: shown transformed by the recipe fitted on
+    %                    CAL. A SpectralData carries its test rows in its
+    %                    Role column (patworks:app:TestWithData)
+    %       TestY      - one number per test spectrum, to colour them
+    %       Recipe     - an unfitted patworks.Pipeline of catalogue steps to
+    %                    start with (saveRecipe writes one). A step the app
+    %                    does not offer, or a setting it cannot edit, raises
+    %                    patworks:app:UnsupportedStep; a fitted Pipeline
+    %                    raises patworks:app:FittedRecipe
     %       Steps      - names of the steps to start with, e.g.
-    %                    ["SNV" "SavGol"] (default none); see catalogue
+    %                    ["SNV" "SavGol"] (default none; not with Recipe);
+    %                    see catalogue
     %       LineBudget - most values (spectra x points) drawn as lines while
     %                    you edit (default 2e5). Above it, edits show a
     %                    density image of every spectrum with the 20 most
@@ -45,7 +63,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %                    you tick "Draw every line while editing")
     %       VariableName - name of the data in the generated code (default:
     %                    the name of the variable you passed, else cal for
-    %                    a SpectralData and Xcal for a matrix)
+    %                    a SpectralData, data for one with other roles and
+    %                    Xcal for a matrix; Test is always Xtest)
     %       Title      - window title (default "Preprocessing")
     %       Position   - [left bottom width height] of the window in pixels,
     %                    used as given (default: 1280 x 800, centred and
@@ -56,19 +75,30 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %       addStep(APP, NAME, POSITION)   - insert a step (default: at the end)
     %       removeStep(APP, K)             - remove step K
     %       moveStep(APP, K, OFFSET)       - move step K up (-1) or down (+1)
+    %       bypassStep(APP, K, TF)         - switch step K off (TF true) or
+    %                                        on again without removing it
     %       setOption(APP, K, NAME, VALUE) - change one setting of step K
     %       selectStep(APP, K)             - select step K (0 = none)
     %       previewSelected(APP, TF)       - show the spectra after the
     %                                        selected step instead of after
     %                                        the last one
+    %       previewBefore(APP, TF)         - show them before the selected
+    %                                        step instead (TF false: after)
+    %       highlightSpectrum(APP, K)      - mark spectrum K in both plots
+    %                                        and name it in the status bar
+    %                                        (0 = none; a click does it)
     %       showAllLines(APP, TF)          - draw every spectrum as a line
     %                                        at all times
-    %       processed(APP, K)              - spectra after the first K steps
-    %                                        (default: all steps)
+    %       processed(APP, K)              - calibration spectra after the
+    %                                        first K steps (default: all)
     %       result(APP)                    - struct: Recipe (unfitted
     %                                        Pipeline), Fitted (fitted on
-    %                                        CAL) and Processed
+    %                                        CAL), Processed and Test
     %       generateCode(APP)              - the recipe as a MATLAB script
+    %       saveRecipe(APP, FILE)          - save the unfitted recipe in a
+    %                                        .mat file (variable recipe)
+    %       loadRecipe(APP, FILE)          - replace the recipe by the one
+    %                                        in FILE (undo brings it back)
     %       undo(APP), redo(APP)           - step through the changes
     %       commit(APP)                    - "Use recipe": fire Committed
     %       resetView(APP)                 - show the full axis again
@@ -83,11 +113,15 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %
     %   Properties:
     %       Figure          - the window
-    %       Steps           - struct array: Name, Class, Values (the settings)
+    %       Steps           - struct array: Name, Class, Values (the
+    %                         settings), Bypassed
     %       Selected        - index of the selected step (0 = none)
     %       Pipeline        - the recipe fitted with patworks.Pipeline/fit
-    %                         on CAL ([] without steps)
+    %                         on CAL ([] without a step that is on)
     %       PreviewSelected - the lower plot shows the selected step
+    %       PreviewBefore   - ... the spectra before it, not after it
+    %       Highlighted     - the marked spectrum (0 = none): a row of the
+    %                         data, or for a matrix CAL rows then Test rows
     %       Timings         - one row per update: Action, ComputeMs (fit and
     %                         transform), DrawMs (window update), TotalMs,
     %                         UpdateMs (the part of DrawMs before rendering)
@@ -100,23 +134,29 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %                   is result(APP)
     %
     %   Notes:
-    %       Each step is fitted on the spectra it is given. Pass calibration
-    %       spectra only, and refit the recipe inside cross-validation
-    %       (patworks.modelSelection.crossValidate) to judge a model.
+    %       Each step is fitted on the calibration spectra only; test and
+    %       validation spectra are transformed by the fitted steps, as a
+    %       fitted Pipeline transforms new data. Refit the recipe inside
+    %       cross-validation (patworks.modelSelection.crossValidate) to
+    %       judge a model.
+    %       A bypassed step stays in the list but is left out of the fitted
+    %       recipe; the generated code keeps it as a commented-out line.
     %       While you edit, a change to step K refits steps K and later on
     %       the cached result of the earlier steps; result and Pipeline
     %       refit the whole recipe with Pipeline/fit, so they are identical
     %       to what generateCode gives. Drag to pan and scroll to zoom along
-    %       the axis, double-click to see all of it again; the vertical
-    %       range follows the part of the axis that is visible. Keyboard
-    %       shortcuts and mouse actions: F1 in the window.
+    %       the axis, double-click to see all of it again, click a spectrum
+    %       to name it (Esc clears it); the vertical range follows the part
+    %       of the axis that is visible. Keyboard shortcuts and mouse
+    %       actions: F1 in the window.
     %       Guide: docs/APPS.md and docs/PREPROCESSING.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
-    %       app = patworks.app.Preprocessing(d.role("calibration"), Steps=["SNV" "SavGol"], Visible="off");
+    %       app = patworks.app.Preprocessing(d, Steps=["SNV" "SavGol"], Visible="off");
     %       setOption(app, 2, "Window", 21);
-    %       r = result(app);
+    %       bypassStep(app, 1, true);
+    %       r = result(app);       % r.Test: the test rows, transformed
     %       disp(generateCode(app))
     %       close(app)
     %
@@ -131,6 +171,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
 
     properties (SetAccess = private)
         PreviewSelected (1,1) logical = false   % Lower plot shows the selected step
+        PreviewBefore (1,1) logical = false     % ... the spectra before it, not after it
+        Highlighted (1,1) double = 0            % Marked spectrum (0 = none)
     end
 
     properties (SetAccess = private, Hidden)
@@ -138,20 +180,26 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     end
 
     properties (Access = private)
-        Input                   % The data as given (for fit and result)
+        Input                   % The calibration data (for fit and result)
         X                       % Calibration spectra, n-by-p
-        ColorValues = []        % One value per spectrum, or []
+        OtherInput = []         % The other rows (test, validation, ...) as given, or []
+        OtherX = zeros(0, 0)    % Their spectra, m-by-p
+        OtherRoles = strings(1, 0)   % Roles of the other rows of a SpectralData (code)
+        IsCal (:,1) logical = false(0, 1)   % Drawn row is a calibration row
+        RowLabels = strings(0, 1)    % "row 17" of each drawn row (status bar)
+        ColorValues = []        % One value per drawn spectrum, or []
         ColorLabel (1,1) string = ""
         RawAxis                 % Display axis of the raw spectra, 1-by-p
         AxisLabel (1,1) string = "Variable"
         DataName (1,1) string = ""
         VariableName (1,1) string = ""   % Name of the data in the generated code
         SignalLabel (1,1) string = ""    % What the spectra measure (y label)
-        Cohort = "Calibration"           % Cohort of each spectrum (legend)
-        SampleIDs = strings(0, 1)        % Names in the data tips
+        Cohort = "Calibration"           % Cohort of each drawn spectrum (legend)
+        SampleIDs = strings(0, 1)        % Names of the drawn spectra (data tips, status)
         InputKind (1,1) string = "matrix"   % "matrix", "matrix+axis" or "data"
         Library                 % Step catalogue
         Stages = cell(1, 0)     % Stages{k+1}: spectra after k steps (preview cache)
+        OtherStages = cell(1, 0)   % OtherStages{k+1}: the other rows after k fitted steps
         StageMeta = cell(1, 0)  % StageMeta{k+1}: metadata after k steps
         StageStamps = zeros(1, 0)   % Identity of each cached stage
         StampCount (1,1) double = 0
@@ -161,7 +209,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         UI = struct()           % Controls
         Form = []               % SettingsForm of the selected step
         ListLabels = strings(1, 0)
-        TintedItem (1,1) double = 0
+        ListStyle = []          % [selected, bypassed flags] the list styles show
         DrawnStage = [NaN NaN]  % [steps, stamp] behind the lower plot
         IsLinked (1,1) logical = false
         Following (1,1) logical = false   % A plot is being moved to the other's range
@@ -173,6 +221,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 data = []
                 y = []
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Test {mustBeNumeric, mustBeReal} = []
+                options.TestY {mustBeNumeric, mustBeReal} = []
+                options.Recipe {mustBeScalarOrEmpty} = []
                 options.Steps {mustBeText} = strings(1, 0)
                 options.LineBudget (1,1) double {mustBePositive} = 2e5
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
@@ -192,12 +243,24 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
             visible = patworks.internal.onOff(options.Visible);
             obj.Library = stepLibrary();
-            context = obj.readData(data, y, options.Axis);
+            context = obj.readData(data, y, options.Axis, options.Test, options.TestY);
             obj.Stages = {obj.X};
             obj.StageMeta = {context};
+            obj.OtherStages = {obj.OtherX};
             obj.StageStamps = obj.newStamp();
             obj.State = struct('Steps', emptySteps(), 'Selected', 0);
             names = reshape(string(options.Steps), 1, []);
+            if ~isempty(options.Recipe)
+                if ~isempty(names)
+                    error('patworks:app:RecipeAndSteps', ...
+                        'Give the starting recipe either as Recipe or as Steps, not both.');
+                end
+                candidate = obj.State;
+                candidate.Steps = obj.stepsFromRecipe(options.Recipe);
+                candidate.Selected = numel(candidate.Steps);
+                obj.apply(candidate);
+                obj.State = candidate;
+            end
             for k = 1:numel(names)
                 % The starting settings of a step can depend on the axis that reaches it.
                 candidate = obj.State;
@@ -216,6 +279,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 rethrow(problem);
             end
             obj.showWindow(visible, started);
+            % After the first frame: the settings forms of the other step
+            % types in the recipe, so that selecting one only switches forms.
+            obj.warmForms();
         end
 
         function steps = get.Steps(obj)
@@ -227,7 +293,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         end
 
         function pipeline = get.Pipeline(obj)
-            if isempty(obj.State.Steps)
+            if ~obj.hasRecipe()
                 pipeline = [];
                 return
             end
@@ -307,6 +373,31 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.transact("Moved " + obj.Steps(index).Name + " " + direction, candidate);
         end
 
+        function bypassStep(obj, index, bypassed)
+            %bypassStep - Switch a step off without removing it, or on again
+            %   bypassStep(APP, K) switches step K off: it stays in the list
+            %   with its settings but is left out of the fitted recipe, the
+            %   spectra pass it unchanged, and the generated code keeps it as
+            %   a commented-out line. bypassStep(APP, K, false) switches it
+            %   on again. Undo restores the previous state.
+            %
+            %   See also removeStep, generateCode
+            arguments
+                obj (1,1) patworks.app.Preprocessing
+                index (1,1) double
+                bypassed (1,1) logical = true
+            end
+            obj.mustBeStep(index);
+            candidate = obj.State;
+            candidate.Steps(index).Bypassed = bypassed;
+            candidate.Selected = index;
+            action = "Bypassed " + candidate.Steps(index).Name;
+            if ~bypassed
+                action = "Switched " + candidate.Steps(index).Name + " on again";
+            end
+            obj.transact(action, candidate);
+        end
+
         function setOption(obj, index, name, value)
             %setOption - Change one setting of a step
             %   setOption(APP, K, NAME, VALUE) sets option NAME of step K to
@@ -375,8 +466,59 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             action = "Showing the spectra after every step";
             if enabled
                 action = "Showing the spectra after the selected step";
+            else
+                obj.PreviewBefore = false;
             end
             obj.refreshView(action);
+        end
+
+        function previewBefore(obj, enabled)
+            %previewBefore - Show the spectra before the selected step
+            %   previewBefore(APP, true) draws the spectra that reach the
+            %   selected step (what it is given); previewBefore(APP, false)
+            %   draws them after it. Either turns previewSelected on, so
+            %   switching between the two compares the step's input and
+            %   output (the B key in the window).
+            %
+            %   See also previewSelected, selectStep
+            arguments
+                obj (1,1) patworks.app.Preprocessing
+                enabled (1,1) logical = true
+            end
+            obj.PreviewSelected = true;
+            obj.PreviewBefore = enabled;
+            action = "Showing the spectra after the selected step";
+            if enabled
+                action = "Showing the spectra before the selected step";
+            end
+            obj.refreshView(action, 0, obj.SelectBudgetMs);
+        end
+
+        function highlightSpectrum(obj, index)
+            %highlightSpectrum - Mark one spectrum in both plots and name it
+            %   highlightSpectrum(APP, K) draws spectrum K on top in both
+            %   plots and names it in the status bar, for example
+            %   "S017 · row 17 · y = 12.3". K counts the rows of the data
+            %   (for a matrix: the CAL rows, then the Test rows).
+            %   highlightSpectrum(APP, 0) clears the mark (Esc). Clicking a
+            %   spectrum in the window does the same. Not a change of the
+            %   recipe: undo skips it.
+            %
+            %   See also previewSelected
+            arguments
+                obj (1,1) patworks.app.Preprocessing
+                index (1,1) double {mustBeInteger, mustBeNonnegative}
+            end
+            if index > numel(obj.IsCal)
+                error('patworks:app:SpectrumIndex', ...
+                    'Spectra are rows 1 to %d.', numel(obj.IsCal));
+            end
+            obj.Highlighted = index;
+            action = "Spectrum mark cleared";
+            if index > 0
+                action = obj.spectrumText(index);
+            end
+            obj.refreshView(action, 0, obj.SelectBudgetMs);
         end
 
         function showAllLines(obj, enabled)
@@ -405,9 +547,10 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             %PROCESSED - Spectra after the first steps of the recipe
             %   XP = PROCESSED(APP) returns all calibration spectra after
             %   every step. XP = PROCESSED(APP, K) returns them after the
-            %   first K steps (K = 0: the raw spectra). These are the
-            %   spectra the window draws; result(APP) gives the output of
-            %   the fitted Pipeline.
+            %   first K steps (K = 0: the raw spectra; a bypassed step
+            %   passes them unchanged). These are the calibration spectra
+            %   the window draws; result(APP) gives the output of the
+            %   fitted Pipeline, also for the test rows.
             %
             %   See also result, generateCode, patworks.Pipeline
             arguments
@@ -424,22 +567,33 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         function value = result(obj)
             %RESULT - The recipe, fitted on the calibration spectra, and its output
             %   R = RESULT(APP) returns a struct with
-            %       Recipe    - the unfitted patworks.Pipeline ([] without steps)
-            %       Fitted    - fit(Recipe, CAL) ([] without steps)
-            %       Processed - transform(Fitted, CAL) (CAL without steps)
-            %   They are identical (isequal) to what generateCode(APP) makes.
+            %       Recipe    - the unfitted patworks.Pipeline of the steps
+            %                   that are on ([] without one)
+            %       Fitted    - fit(Recipe, CAL) ([] without a step)
+            %       Processed - transform(Fitted, CAL) (CAL without a step)
+            %       Test      - transform(Fitted, TEST): the Test matrix, or
+            %                   the rows of a SpectralData with another Role
+            %                   than calibration (a SpectralData, its Role
+            %                   column kept); [] when there are none
+            %   CAL is the calibration data: for a SpectralData with other
+            %   roles, D.role("calibration"). They are identical (isequal)
+            %   to what generateCode(APP) makes.
             %
             %   See also generateCode, commit
             arguments
                 obj (1,1) patworks.app.Preprocessing
             end
-            value = struct('Recipe', [], 'Fitted', [], 'Processed', obj.Input);
-            if isempty(obj.Steps)
+            value = struct('Recipe', [], 'Fitted', [], 'Processed', obj.Input, ...
+                'Test', obj.OtherInput);
+            if ~obj.hasRecipe()
                 return
             end
             [value.Recipe, fitArgs] = obj.recipe();
             value.Fitted = obj.Pipeline;
             value.Processed = transform(value.Fitted, obj.Input, fitArgs{2:end});
+            if obj.hasOthers()
+                value.Test = transform(value.Fitted, obj.OtherInput, fitArgs{2:end});
+            end
         end
 
         function code = generateCode(obj)
@@ -449,8 +603,13 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             %   patworks.preprocessing, so the steps have their short names.
             %   The data is the variable you passed to the app (cal for a
             %   SpectralData and Xcal for a matrix when it had no name, see
-            %   VariableName); an Axis passed to the app is axisValues. It
-            %   defines recipe, fitted and Xpre (pre for a SpectralData).
+            %   VariableName); an Axis passed to the app is axisValues and a
+            %   Test matrix Xtest. It defines recipe, fitted and Xpre (pre
+            %   for a SpectralData), and XtestPre (testPre) for the test
+            %   rows. A SpectralData with other roles is split first: cal =
+            %   D.role("calibration") and test = D.role(...) for the rest.
+            %   A bypassed step is a commented-out line ("... Step()"), so
+            %   the code still gives result(APP).
             %
             %   See also result, processed, patworks.Pipeline
             arguments
@@ -461,27 +620,139 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 code = strjoin([lines, "% Add a step to build a recipe."], newline);
                 return
             end
-            calls = strings(1, numel(obj.Steps));
-            for k = 1:numel(obj.Steps)
+            count = numel(obj.Steps);
+            calls = strings(1, count);
+            for k = 1:count
                 calls(k) = stepCall(obj.Steps(k));
             end
-            lines(end+1) = "import patworks.preprocessing.*";
-            lines(end+1) = "recipe = patworks.Pipeline({ ...";
-            lines = [lines, "    " + calls(1:end-1) + ", ...", "    " + calls(end) + "});"];
+            bypassed = [obj.Steps.Bypassed];
+
+            % The names of the data in the script.
             name = obj.codeName();
-            switch obj.InputKind
-                case "data"
-                    lines(end+1) = "fitted = fit(recipe, " + name + ");";
-                    lines(end+1) = "pre = transform(fitted, " + name + ");";
-                case "matrix+axis"
-                    lines(end+1) = "context = struct(""XAxis"", axisValues(:).');";
-                    lines(end+1) = "fitted = fit(recipe, " + name + ", [], Metadata=context);";
-                    lines(end+1) = "Xpre = transform(fitted, " + name + ", Metadata=context);";
-                otherwise
-                    lines(end+1) = "fitted = fit(recipe, " + name + ");";
-                    lines(end+1) = "Xpre = transform(fitted, " + name + ");";
+            calName = name;
+            testName = "";
+            roleLines = strings(1, 0);
+            if obj.InputKind == "data"
+                outName = "pre";
+                testOut = "testPre";
+                if obj.hasOthers()
+                    [calName, testName] = deal("cal", "test");
+                    roles = """" + obj.OtherRoles + """";
+                    if numel(roles) > 1
+                        roles = "[" + strjoin(roles, " ") + "]";
+                    end
+                    roleLines = ["cal = " + name + ".role(""calibration"");", ...
+                        "test = " + name + ".role(" + roles + ");"];
+                    if name == "cal"
+                        roleLines = roleLines([2 1]);   % the line that replaces the data comes last
+                    end
+                end
+            else
+                outName = "Xpre";
+                testOut = "XtestPre";
+                if obj.hasOthers()
+                    testName = "Xtest";
+                end
+            end
+            extra = "";
+            if obj.InputKind == "matrix+axis"
+                extra = ", Metadata=context";
+            end
+
+            if all(bypassed)
+                lines = [lines, "% Every step is bypassed: the spectra pass unchanged.", ...
+                    "% " + calls, "recipe = [];", "fitted = [];", roleLines, ...
+                    outName + " = " + calName + ";"];
+                if strlength(testName) > 0
+                    lines(end+1) = testOut + " = " + testName + ";";
+                end
+                code = strjoin(lines, newline);
+                return
+            end
+
+            % One line per step; a bypassed step is a continuation comment
+            % ("... Step()"), which MATLAB reads as part of the statement.
+            lastOn = find(~bypassed, 1, 'last');
+            body = strings(1, count);
+            for k = 1:count
+                if bypassed(k)
+                    body(k) = "    ... " + calls(k) + "   (bypassed)";
+                elseif k < lastOn
+                    body(k) = "    " + calls(k) + ", ...";
+                elseif lastOn == count
+                    body(k) = "    " + calls(k) + "});";
+                else
+                    body(k) = "    " + calls(k) + " ...";
+                end
+            end
+            if lastOn < count
+                body(end+1) = "    });";
+            end
+            lines = [lines, "import patworks.preprocessing.*", "recipe = patworks.Pipeline({ ...", body, roleLines];
+            if obj.InputKind == "matrix+axis"
+                lines(end+1) = "context = struct(""XAxis"", axisValues(:).');";
+                lines(end+1) = "fitted = fit(recipe, " + calName + ", []" + extra + ");";
+            else
+                lines(end+1) = "fitted = fit(recipe, " + calName + ");";
+            end
+            lines(end+1) = outName + " = transform(fitted, " + calName + extra + ");";
+            if strlength(testName) > 0
+                lines(end+1) = testOut + " = transform(fitted, " + testName + extra + ");";
             end
             code = strjoin(lines, newline);
+        end
+
+        function saveRecipe(obj, file)
+            %saveRecipe - Save the unfitted recipe in a .mat file
+            %   saveRecipe(APP, FILE) saves result(APP).Recipe, the unfitted
+            %   patworks.Pipeline of the steps that are on, as the variable
+            %   recipe in the MAT-file FILE. Load it with loadRecipe, with
+            %   patworks.app.Preprocessing(..., Recipe=...), or with
+            %   load(FILE).recipe in a script.
+            %
+            %   See also loadRecipe, result
+            arguments
+                obj (1,1) patworks.app.Preprocessing
+                file {mustBeTextScalar, mustBeNonzeroLengthText}
+            end
+            if ~obj.hasRecipe()
+                error('patworks:app:EmptyRecipe', ...
+                    'The recipe has no step that is on: nothing to save.');
+            end
+            contents = struct('recipe', obj.recipe()); %#ok<NASGU> saved by name
+            save(char(file), '-struct', 'contents', 'recipe');
+            obj.setStatus("Saved the recipe to " + string(file));
+        end
+
+        function loadRecipe(obj, file)
+            %loadRecipe - Replace the recipe by one saved in a .mat file
+            %   loadRecipe(APP, FILE) reads the variable recipe (an unfitted
+            %   patworks.Pipeline, as saveRecipe writes it) from the
+            %   MAT-file FILE and makes it the recipe, fitted on the
+            %   calibration spectra. It is one change: undo brings the
+            %   previous recipe back. Steps the app does not offer raise
+            %   patworks:app:UnsupportedStep and leave the recipe as it was.
+            %
+            %   See also saveRecipe
+            arguments
+                obj (1,1) patworks.app.Preprocessing
+                file {mustBeTextScalar, mustBeNonzeroLengthText}
+            end
+            file = char(file);
+            if ~isfile(file) && isfile([file '.mat'])
+                file = [file '.mat'];
+            end
+            if ~isfile(file) || ~ismember('recipe', who('-file', file))
+                error('patworks:app:RecipeFile', ...
+                    'No variable recipe in "%s": save one with saveRecipe.', file);
+            end
+            contents = load(file, 'recipe');
+            candidate = obj.State;
+            candidate.Steps = obj.stepsFromRecipe(contents.recipe);
+            candidate.Selected = numel(candidate.Steps);
+            [~, base, extension] = fileparts(file);
+            obj.transact("Loaded the recipe " + string(base) + string(extension), candidate);
+            obj.warmForms();
         end
 
         function resetView(obj)
@@ -554,12 +825,13 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             % Refit from the first step that differs; keep the cache only if it all runs.
             previous = obj.State.Steps;
             from = firstChange(previous, candidate.Steps);
-            [stages, meta, fitted, support] = obj.evaluate(candidate.Steps, from);
+            [stages, meta, fitted, support, others] = obj.evaluate(candidate.Steps, from);
             stamps = obj.StageStamps(1:from);
             for k = from + 1:numel(stages)
                 stamps(k) = obj.newStamp();
             end
             obj.Stages = stages;
+            obj.OtherStages = others;
             obj.StageMeta = meta;
             obj.FittedSteps = fitted;
             obj.StepSupport = support;
@@ -574,6 +846,14 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.syncList();
             obj.syncSettings();
             obj.UI.Preview.Value = obj.PreviewSelected;
+            side = 'After';
+            if obj.PreviewBefore
+                side = 'Before';
+            end
+            if ~strcmp(obj.UI.Compare.Value, side)
+                obj.UI.Compare.Value = side;
+            end
+            obj.UI.Compare.Enable = matlab.lang.OnOffSwitchState(obj.PreviewSelected);
             obj.UI.AllLines.Value = obj.Views.Processed.AllLines;
             code = cellstr(splitlines(obj.generateCode()));
             if ~isequal(obj.UI.Code.Value, code)
@@ -588,10 +868,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 % only this view goes to its density view, the raw one stays.
                 if isempty(obj.Steps)
                     bottom.setPrompt("Add a step to see the preprocessed spectra");
+                    stage = [NaN NaN];   % the next step draws, whatever its stage
                 else
                     axisValues = obj.stageAxis(count);
                     % Every stage keeps the rows: the same cohorts and names.
-                    bottom.setData(obj.Stages{count + 1}, axisValues, Cohort=obj.Cohort, ...
+                    bottom.setData(obj.displayed(count), axisValues, Cohort=obj.Cohort, ...
                         SampleIDs=obj.SampleIDs);
                     obj.phase("lower plot: setData");
                     parts = bottom.LastUpdateMs;
@@ -603,15 +884,12 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     if obj.syncLink(axisValues)
                         bottom.fitY();
                     end
-                    label = "After step " + count;
-                    if ~strcmp(bottom.Axes.YLabel.String, label)
-                        bottom.Axes.YLabel.String = label;   % the text object stays; only its string changes
-                    end
                 end
                 obj.DrawnStage = stage;
             end
-            bottom.setTitle(obj.stageTitle(count));
-            obj.phase("lower plot: link, labels, title");
+            obj.syncHighlight();
+            bottom.setTitle(obj.stageTitle());
+            obj.phase("lower plot: link, marks, title");
         end
 
         function tf = sameResult(~, a, b)
@@ -655,15 +933,22 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 "Ctrl+Shift+Z", "Redo"; ...
                 "↑ ↓", "Select the previous or next step"; ...
                 "Delete", "Remove the selected step"; ...
+                "B", "Spectra before or after the selected step"; ...
                 "Ctrl+C", "Copy the recipe as code"; ...
                 "F1", "Show or hide this help"; ...
-                "Esc", "Hide this help"];
+                "Esc", "Hide this help, clear the named spectrum"];
+        end
+
+        function rows = mouseActions(obj)
+            rows = [mouseActions@patworks.app.internal.AppWindow(obj); ...
+                "Click", "Name the spectrum, mark it in both plots (Esc clears)"];
         end
     end
 
     methods (Access = private)
-        function context = readData(obj, data, y, axisValues)
-            % Unwrap the input into spectra, axis, colour values and metadata.
+        function context = readData(obj, data, y, axisValues, test, testY)
+            % Unwrap the input into calibration spectra, the other rows,
+            % axis, colour values and metadata.
             if isnumeric(data) && isempty(data)
                 bundled = patworks.datasets.load("beer");
                 data = bundled.role("calibration");
@@ -671,20 +956,49 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.Input = data;
             context = struct();
             if isa(data, 'patworks.SpectralData')
-                obj.X = patworks.internal.matrix(data.X);
+                if ~isempty(test) || ~isempty(testY)
+                    error('patworks:app:TestWithData', ...
+                        'A SpectralData carries its test rows in its Role column; pass Test only with a matrix.');
+                end
+                count = data.NumSamples;
+                obj.IsCal = true(count, 1);
+                obj.RowLabels = "row " + string((1:count).');
+                samples = data.Samples;
+                if ismember('Role', samples.Properties.VariableNames)
+                    roles = string(samples.Role);
+                    unset = ismissing(roles) | strlength(roles) == 0;
+                    if ~all(unset)
+                        if any(unset)
+                            error('patworks:app:MissingRole', ...
+                                'Rows %s have no Role: give every row one, or pass D.role("calibration").', ...
+                                strjoin(string(find(unset(:).')), ", "));
+                        end
+                        obj.IsCal = lower(roles) == "calibration";
+                        if ~any(obj.IsCal)
+                            error('patworks:app:NoCalibration', ...
+                                'No row has Role "calibration": the recipe is fitted on those rows.');
+                        end
+                    end
+                    roles(unset) = "calibration";
+                    obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
+                    others = ~obj.IsCal;
+                    obj.RowLabels(others) = obj.RowLabels(others) + " · " + obj.Cohort(others);
+                    if any(others)
+                        % Split as the generated code does, with the public API.
+                        obj.OtherRoles = reshape(unique(roles(others), 'stable'), 1, []);
+                        obj.Input = data.role("calibration");
+                        obj.OtherInput = data.role(obj.OtherRoles);
+                        obj.OtherX = patworks.internal.matrix(obj.OtherInput.X);
+                    end
+                end
+                obj.X = patworks.internal.matrix(obj.Input.X);
                 obj.RawAxis = data.Axis;
                 obj.AxisLabel = axisLabel(data);
                 obj.DataName = data.Name;
                 obj.InputKind = "data";
-                context = metadata(data);
+                context = metadata(obj.Input);
                 if isfield(data.Info, 'SignalLabel')
                     obj.SignalLabel = string(data.Info.SignalLabel);
-                end
-                samples = data.Samples;
-                if ismember('Role', samples.Properties.VariableNames)
-                    roles = string(samples.Role);
-                    roles(ismissing(roles) | strlength(roles) == 0) = "calibration";
-                    obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
                 end
                 if ismember('SampleID', samples.Properties.VariableNames)
                     obj.SampleIDs = string(samples.SampleID);
@@ -696,6 +1010,29 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             else
                 obj.X = patworks.internal.matrix(data);
                 obj.RawAxis = 1:size(obj.X, 2);
+                count = size(obj.X, 1);
+                obj.IsCal = true(count, 1);
+                obj.RowLabels = "row " + string((1:count).');
+                if ~isempty(testY) && isempty(test)
+                    error('patworks:app:TestSize', 'TestY needs Test, the test spectra it belongs to.');
+                end
+                if ~isempty(test)
+                    if ~ismatrix(test) || size(test, 2) ~= size(obj.X, 2)
+                        error('patworks:app:TestSize', ...
+                            'Test must have one column per variable of the calibration spectra (%d).', ...
+                            size(obj.X, 2));
+                    end
+                    if ~isempty(testY) && (~isvector(testY) || numel(testY) ~= size(test, 1))
+                        error('patworks:app:TestSize', 'TestY must hold one number per test spectrum.');
+                    end
+                    tests = size(test, 1);
+                    obj.OtherInput = test;
+                    obj.OtherX = patworks.internal.matrix(test);
+                    obj.IsCal = [obj.IsCal; false(tests, 1)];
+                    obj.RowLabels = [obj.RowLabels; "test row " + string((1:tests).')];
+                    obj.Cohort = [repmat("Calibration", count, 1); repmat("Test", tests, 1)];
+                    obj.SampleIDs = ["Spectrum " + string((1:count).'); "Test " + string((1:tests).')];
+                end
             end
             width = size(obj.X, 2);
             if width < 2
@@ -721,28 +1058,45 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 end
             end
             obj.RawAxis = reshape(double(obj.RawAxis), 1, []);
-            if numel(obj.SampleIDs) ~= size(obj.X, 1)
-                obj.SampleIDs = "Spectrum " + string((1:size(obj.X, 1)).');
+            drawn = numel(obj.IsCal);
+            if numel(obj.SampleIDs) ~= drawn
+                obj.SampleIDs = "Spectrum " + string((1:drawn).');
             end
+            % Y has one value per row of the data given as CAL (for a
+            % SpectralData every row, whatever its role); TestY follows.
+            rowsOfY = drawn - (obj.InputKind ~= "data") * size(obj.OtherX, 1);
             if ~isempty(y)
                 if ~(isnumeric(y) || islogical(y)) || ~isreal(y) || ~isvector(y) || ...
-                        numel(y) ~= size(obj.X, 1)
+                        numel(y) ~= rowsOfY
                     error('patworks:app:TargetSize', ...
                         'Y must hold one real number per spectrum.');
                 end
                 obj.ColorValues = double(y(:));
-                if strlength(obj.ColorLabel) == 0
-                    obj.ColorLabel = "y";
+            end
+            if obj.InputKind ~= "data" && drawn > rowsOfY && ~(isempty(y) && isempty(testY))
+                calValues = nan(rowsOfY, 1);
+                if ~isempty(y)
+                    calValues = double(y(:));
                 end
+                testValues = nan(drawn - rowsOfY, 1);
+                if ~isempty(testY)
+                    testValues = double(testY(:));
+                end
+                obj.ColorValues = [calValues; testValues];
+            end
+            if ~isempty(obj.ColorValues) && strlength(obj.ColorLabel) == 0
+                obj.ColorLabel = "y";
             end
         end
 
         function [recipe, fitArgs] = recipe(obj)
             % The unfitted Pipeline, built as generateCode writes it, and
-            % the extra arguments of fit for the kind of input.
-            steps = cell(1, numel(obj.Steps));
-            for k = 1:numel(obj.Steps)
-                steps{k} = obj.makeStep(obj.Steps(k));
+            % the extra arguments of fit for the kind of input. Bypassed
+            % steps are left out; call it only when hasRecipe.
+            on = obj.Steps(~[obj.Steps.Bypassed]);
+            steps = cell(1, numel(on));
+            for k = 1:numel(on)
+                steps{k} = obj.makeStep(on(k));
             end
             recipe = patworks.Pipeline(steps);
             fitArgs = {};
@@ -756,15 +1110,31 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             stamp = obj.StampCount;
         end
 
-        function [stages, meta, fitted, support] = evaluate(obj, steps, from)
-            % Refit steps FROM..end on the cached result of the earlier steps.
+        function [stages, meta, fitted, support, others] = evaluate(obj, steps, from)
+            % Refit steps FROM..end on the cached result of the earlier
+            % steps (calibration rows only) and send the other rows through
+            % the fitted steps. A bypassed step passes everything on.
             stages = obj.Stages(1:from);
             meta = obj.StageMeta(1:from);
+            others = obj.OtherStages(1:from);
             fitted = obj.FittedSteps(1:from-1);
             support = obj.StepSupport(1:from-1);
             for k = from:numel(steps)
+                if steps(k).Bypassed
+                    stages{k+1} = stages{k};
+                    meta{k+1} = meta{k};
+                    others{k+1} = others{k};
+                    fitted{k} = [];
+                    support{k} = [];
+                    continue
+                end
                 [stages{k+1}, fitted{k}] = fitTransform(obj.makeStep(steps(k)), ...
                     stages{k}, [], Metadata=meta{k});
+                if obj.hasOthers()
+                    others{k+1} = transform(fitted{k}, others{k}, Metadata=obj.otherMetadata(meta{k}));
+                else
+                    others{k+1} = zeros(0, size(stages{k+1}, 2));
+                end
                 meta{k+1} = fitted{k}.transformMetadata(meta{k});
                 % Recorded once per fit, so drawing never asks the step.
                 support{k} = [];
@@ -774,25 +1144,105 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
         end
 
-        function step = newStep(obj, name, position)
-            entry = obj.lookup(name);
-            meta = obj.StageMeta{position};
-            width = size(obj.Stages{position}, 2);
-            values = struct();
-            for option = entry.Options
-                value = option.Default;
-                if option.Kind == "position"
-                    % Axis values when an axis reaches the step, else indices
-                    % (End is then the first variable not kept).
-                    range = [1, width + 1];
-                    if isfield(meta, 'XAxis') && numel(meta.XAxis) == width
-                        range = [min(meta.XAxis), max(meta.XAxis)];
-                    end
-                    value = range(1 + (value == "last"));
-                end
-                values.(option.Name) = value;
+        function meta = otherMetadata(obj, meta)
+            % The metadata of a stage for the other rows: their own names.
+            if isfield(meta, 'SampleIDs')
+                meta.SampleIDs = obj.SampleIDs(~obj.IsCal);
             end
-            step = struct('Name', entry.Name, 'Class', entry.Class, 'Values', values);
+        end
+
+        function tf = hasOthers(obj)
+            % There are rows that are not calibration (test, validation, ...).
+            tf = ~all(obj.IsCal);
+        end
+
+        function tf = hasRecipe(obj)
+            % At least one step is on.
+            tf = ~isempty(obj.State.Steps) && ~all([obj.State.Steps.Bypassed]);
+        end
+
+        function spectra = displayed(obj, count)
+            % Every drawn row after COUNT steps, in the order of the data.
+            spectra = obj.Stages{count + 1};
+            if obj.hasOthers()
+                calibration = spectra;
+                spectra = zeros(numel(obj.IsCal), size(calibration, 2));
+                spectra(obj.IsCal, :) = calibration;
+                spectra(~obj.IsCal, :) = obj.OtherStages{count + 1};
+            end
+        end
+
+        function text = spectrumText(obj, index)
+            % "S017 · row 17 · y = 12.3": the status line of a marked spectrum.
+            text = obj.SampleIDs(index) + " · " + obj.RowLabels(index);
+            if numel(obj.ColorValues) == numel(obj.IsCal) && isfinite(obj.ColorValues(index))
+                text = text + " · " + obj.ColorLabel + " = " + ...
+                    string(sprintf('%.4g', obj.ColorValues(index)));
+            end
+        end
+
+        function step = newStep(obj, name, position)
+            step = defaultStep(obj.lookup(name), obj.StageMeta{position}, ...
+                size(obj.Stages{position}, 2));
+        end
+
+        function steps = stepsFromRecipe(obj, pipeline)
+            % The app's steps for an unfitted Pipeline of catalogue steps.
+            % A position left empty (RangeSelector() keeps everything)
+            % gets the app's start value for the axis that reaches it, so
+            % the steps before it are fitted on the calibration spectra.
+            if ~(isa(pipeline, 'patworks.Pipeline') && isscalar(pipeline))
+                error('patworks:app:RecipeType', ...
+                    'The recipe must be a patworks.Pipeline of preprocessing steps.');
+            end
+            given = pipeline.Steps;
+            fitted = pipeline.IsFitted;
+            for k = 1:numel(given)
+                fitted = fitted || (isprop(given{k}, 'IsFitted') && given{k}.IsFitted);
+            end
+            if fitted
+                error('patworks:app:FittedRecipe', ...
+                    ['The recipe is fitted. Pass the unfitted Pipeline (result(app).Recipe, ' ...
+                    'or the Pipeline before fit): the app fits it on the calibration spectra.']);
+            end
+            classes = [obj.Library.Class];
+            steps = emptySteps();
+            spectra = obj.Stages{1};
+            meta = obj.StageMeta{1};
+            for k = 1:numel(given)
+                step = given{k};
+                match = classes == string(class(step));
+                if ~any(match)
+                    error('patworks:app:UnsupportedStep', ...
+                        'Step %d of the recipe, %s, is not one the app offers (see patworks.app.Preprocessing.catalogue).', ...
+                        k, class(step));
+                end
+                entry = obj.Library(match);
+                spec = defaultStep(entry, meta, size(spectra, 2));
+                for option = entry.Options
+                    value = step.(option.Name);
+                    if ~isempty(value)
+                        spec.Values.(option.Name) = normalizeValue(option, value);
+                    end
+                end
+                rebuilt = obj.makeStep(spec);
+                % Every other public setting must be the class default: the
+                % app could not show, edit or reproduce it.
+                fixed = setdiff(string(properties(step)).', ...
+                    [optionNames(entry.Options), "IsFitted", "NumFeaturesIn", "NumFeaturesOut"]);
+                for j = 1:numel(fixed)
+                    if ~sameProperty(rebuilt, step, fixed(j))
+                        error('patworks:app:UnsupportedStep', ...
+                            'Step %d of the recipe, %s, sets %s, which the app cannot edit.', ...
+                            k, entry.Name, fixed(j));
+                    end
+                end
+                steps(end+1) = spec; %#ok<AGROW>
+                if k < numel(given)
+                    [spectra, fittedStep] = fitTransform(rebuilt, spectra, [], Metadata=meta);
+                    meta = fittedStep.transformMetadata(meta);
+                end
+            end
         end
 
         function step = makeStep(obj, spec)
@@ -825,7 +1275,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         function count = displayStage(obj)
             count = numel(obj.Steps);
             if obj.PreviewSelected && obj.Selected > 0
-                count = obj.Selected;
+                count = obj.Selected - obj.PreviewBefore;
             end
         end
 
@@ -846,22 +1296,45 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         function text = dataSummary(obj)
             [count, width] = size(obj.X);
             text = count + " spectra × " + width + " variables";
+            if obj.hasOthers()
+                % "40 calibration + 20 test spectra × 576 variables"
+                names = unique(lower(obj.Cohort(~obj.IsCal)), 'stable');
+                text = count + " calibration + " + nnz(~obj.IsCal) + " " + ...
+                    strjoin(reshape(names, 1, []), "/") + " spectra × " + width + " variables";
+            end
             if strlength(obj.DataName) > 0
                 text = obj.DataName + "  ·  " + text;
             end
         end
 
-        function text = stageTitle(obj, count)
+        function text = stageTitle(obj)
+            % What the lower plot shows: after every step, or before or
+            % after the selected one.
             total = numel(obj.Steps);
             if total == 0
                 text = "Preprocessed spectra";
-            elseif count == total
-                text = "After all " + total + " steps";
-                if total == 1
-                    text = "After " + obj.Steps(1).Name;
+                return
+            end
+            names = [obj.Steps.Name];
+            off = [obj.Steps.Bypassed];
+            names(off) = names(off) + " (bypassed)";
+            selected = obj.Selected;
+            if obj.PreviewSelected && selected > 0 && (obj.PreviewBefore || selected < total)
+                side = "After";
+                if obj.PreviewBefore
+                    side = "Before";
                 end
+                text = side + " step " + selected + " of " + total + ": " + names(selected);
+            elseif total == 1
+                text = "After " + names(1);
             else
-                text = "After step " + count + " of " + total + ": " + obj.Steps(count).Name;
+                text = "After all " + total + " steps";
+                if total == 2
+                    text = "After both steps";
+                end
+                if any(off)
+                    text = text + " (" + nnz(off) + " bypassed)";
+                end
             end
         end
 
@@ -872,7 +1345,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, row, heading, '1x', row, heading, 'fit', ...
+            side.RowHeight = {row, row, heading, '1x', row, row, heading, 'fit', ...
                 heading, row, row, heading, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -890,15 +1363,26 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.selectStep(source.Value)));
 
             % The buttons sit 4 px below the list, as every row of the sidebar.
-            buttons = uigridlayout(side, [1 3], 'ColumnWidth', {44, 44, '1x'}, ...
+            buttons = uigridlayout(side, [1 4], 'ColumnWidth', {44, 44, '1x', '1x'}, ...
                 'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
             obj.UI.Up = uibutton(buttons, 'Text', '↑', 'Tag', 'MoveUp', 'Tooltip', 'Move the step earlier', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.moveStep(obj.Selected, -1)));
             obj.UI.Down = uibutton(buttons, 'Text', '↓', 'Tag', 'MoveDown', 'Tooltip', 'Move the step later', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.moveStep(obj.Selected, 1)));
-            obj.UI.Remove = uibutton(buttons, 'Text', 'Remove step', 'Tag', 'Remove', ...
+            obj.UI.Bypass = uibutton(buttons, 'state', 'Text', 'Bypass', 'Tag', 'Bypass', ...
+                'Tooltip', 'Switch the selected step off without removing it (pressed: off)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.bypassStep(obj.Selected, source.Value)));
+            obj.UI.Remove = uibutton(buttons, 'Text', 'Remove', 'Tag', 'Remove', ...
                 'Tooltip', 'Remove the selected step (Delete)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.removeStep(obj.Selected)));
+            files = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', '1x'}, ...
+                'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            uibutton(files, 'Text', 'Save recipe…', 'Tag', 'SaveRecipe', ...
+                'Tooltip', 'Save the unfitted recipe in a .mat file (variable recipe)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onSaveChosen()));
+            uibutton(files, 'Text', 'Load recipe…', 'Tag', 'LoadRecipe', ...
+                'Tooltip', 'Replace the recipe by one saved in a .mat file (undo brings this one back)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onLoadChosen()));
 
             T.heading(side, 'Settings');
             obj.Form = patworks.app.internal.SettingsForm(side, ...
@@ -909,25 +1393,23 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             previewRow = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', [0 0 0 0], ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
             obj.UI.Preview = uicheckbox(previewRow, 'Tag', 'Preview', ...
-                'Text', 'Show after the selected step', 'Value', obj.PreviewSelected, ...
-                'Tooltip', 'The lower plot shows the spectra after the selected step, not after every step', ...
+                'Text', 'Show the selected step', 'Value', obj.PreviewSelected, ...
+                'Tooltip', 'The lower plot shows the spectra before or after the selected step, not after every step', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.previewSelected(source.Value)));
+            obj.UI.Compare = uiswitch(previewRow, 'slider', 'Items', {'Before', 'After'}, ...
+                'Value', 'After', 'Tag', 'Compare', 'Enable', 'off', ...
+                'Tooltip', 'Spectra before or after the selected step (B)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.previewBefore(strcmp(source.Value, 'Before'))));
             options = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', [0 0 0 0], ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
             % Within the line budget every edit draws every line: no choice
-            % to offer, its row closes and Reset view joins the row above.
-            dense = numel(obj.X) > lineBudget;
+            % to offer, only Reset view shows in this row.
+            dense = numel(obj.IsCal) * size(obj.X, 2) > lineBudget;
             obj.UI.AllLines = uicheckbox(options, 'Tag', 'AllLines', 'Text', 'Draw every line while editing', ...
                 'Tooltip', 'Above the line budget, edits show a density image of every spectrum first', ...
                 'Visible', matlab.lang.OnOffSwitchState(dense), ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showAllLines(source.Value)));
-            resetParent = previewRow;
-            if dense
-                resetParent = options;
-            else
-                side.RowHeight{10} = 0;
-            end
-            obj.UI.Reset = uibutton(resetParent, 'Text', 'Reset view', 'Tag', 'ResetView', ...
+            obj.UI.Reset = uibutton(options, 'Text', 'Reset view', 'Tag', 'ResetView', ...
                 'Tooltip', 'Show the whole axis (or double-click a plot)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
             obj.UI.Reset.Layout.Column = 2;
@@ -957,7 +1439,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             raw = patworks.app.internal.SpectraView(stack, common{:}, Title="Raw spectra", ...
                 YLabel=rawLabel, Tag="RawView");
             processedView = patworks.app.internal.SpectraView(stack, common{:}, ...
-                YLabel="After step 1", XLabel=obj.AxisLabel, Tag="ProcessedView");
+                YLabel="Preprocessed (a.u.)", XLabel=obj.AxisLabel, Tag="ProcessedView");
             if ~isempty(limits)
                 % One colour bar in the east tile spans both plots.
                 scale = patworks.app.internal.ColorScale([raw.Axes, processedView.Axes], limits, ...
@@ -973,8 +1455,78 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             processedView.ResetFcn = raw.ResetFcn;
             obj.Views.Raw = raw;
             obj.Views.Processed = processedView;
-            raw.setData(obj.X, obj.RawAxis, Cohort=obj.Cohort, SampleIDs=obj.SampleIDs);
+            % A click on a spectrum in either plot marks it in both and names it.
+            for view = [raw, processedView]
+                obj.own(listener(view, 'SpectrumClicked', ...
+                    @(~, data) obj.guarded(@() obj.highlightSpectrum(data.Indices(1)))));
+            end
+            % Esc also clears the marked spectrum and B compares before and
+            % after the selected step: keys the shared base does not handle,
+            % run after its own handler.
+            shared = obj.Figure.WindowKeyPressFcn;
+            obj.Figure.WindowKeyPressFcn = @(source, event) obj.onWindowKey(shared, source, event);
+            raw.setData(obj.displayed(0), obj.RawAxis, Cohort=obj.Cohort, SampleIDs=obj.SampleIDs);
             obj.DrawnStage = [NaN NaN];
+        end
+
+        function onWindowKey(obj, shared, source, event)
+            shared(source, event);
+            if ~isvalid(obj) || isTyping(obj.focusedComponent())
+                return
+            end
+            switch lower(string(event.Key))
+                case "escape"
+                    if obj.Highlighted > 0
+                        obj.guarded(@() obj.highlightSpectrum(0));
+                    end
+                case "b"
+                    if isempty(event.Modifier)
+                        obj.guarded(@() obj.previewBefore(~obj.PreviewBefore));
+                    end
+            end
+        end
+
+        function onSaveChosen(obj)
+            [name, folder] = uiputfile('*.mat', 'Save the recipe', 'recipe.mat');
+            if ~isequal(name, 0)
+                obj.saveRecipe(fullfile(folder, name));
+            end
+        end
+
+        function onLoadChosen(obj)
+            [name, folder] = uigetfile('*.mat', 'Load a recipe');
+            if ~isequal(name, 0)
+                obj.loadRecipe(fullfile(folder, name));
+            end
+        end
+
+        function warmForms(obj)
+            % Build the settings form of every step type in the recipe now,
+            % hidden, so that selecting a step only switches forms.
+            if ~obj.hasWindow() || isempty(obj.Steps)
+                return
+            end
+            for name = unique([obj.Steps.Name], 'stable')
+                if name ~= obj.Form.Key
+                    entry = obj.lookup(name);
+                    obj.Form.show(name, entry.Options, struct());
+                end
+            end
+            obj.syncSettings();
+        end
+
+        function syncHighlight(obj)
+            % The marked spectrum in every plot that shows all the rows.
+            rows = zeros(1, 0);
+            if obj.Highlighted > 0
+                rows = obj.Highlighted;
+            end
+            for view = [obj.Views.Raw, obj.Views.Processed]
+                if view.NumSpectra == numel(obj.IsCal) && view.Prompt == "" && ...
+                        ~isequal(reshape(view.Highlighted, 1, []), rows)
+                    view.highlight(rows);
+                end
+            end
         end
 
         function name = codeName(obj)
@@ -984,6 +1536,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 name = "Xcal";
                 if obj.InputKind == "data"
                     name = "cal";
+                    if obj.hasOthers()
+                        name = "data";   % split into cal and test in the code
+                    end
                 end
             end
         end
@@ -1051,16 +1606,31 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     obj.UI.List.Value = {};
                 end
             end
-            if obj.Selected ~= obj.TintedItem
-                % A light accent tint on the selected step.
+            bypassed = false(1, count);
+            if count > 0
+                bypassed = [obj.Steps.Bypassed];
+            end
+            style = [obj.Selected, bypassed];
+            if ~isequal(style, obj.ListStyle)
+                % A light accent tint on the selected step, muted italics
+                % for the bypassed ones.
                 T = patworks.app.internal.AppTheme;
                 removeStyle(obj.UI.List);
                 if obj.Selected > 0
                     addStyle(obj.UI.List, uistyle('BackgroundColor', T.ListSelection), ...
                         'item', obj.Selected);
                 end
-                obj.TintedItem = obj.Selected;
+                if any(bypassed)
+                    addStyle(obj.UI.List, uistyle('FontColor', T.MutedText, 'FontAngle', 'italic'), ...
+                        'item', find(bypassed));
+                end
+                obj.ListStyle = style;
             end
+            selectedOff = obj.Selected > 0 && bypassed(max(1, obj.Selected));
+            if obj.UI.Bypass.Value ~= selectedOff
+                obj.UI.Bypass.Value = selectedOff;
+            end
+            obj.UI.Bypass.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0);
             obj.UI.Remove.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0);
             obj.UI.Up.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 1);
             obj.UI.Down.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0 && obj.Selected < count);
@@ -1111,7 +1681,46 @@ function from = firstChange(previous, steps)
 end
 
 function steps = emptySteps()
-    steps = repmat(struct('Name', "", 'Class', "", 'Values', struct()), 1, 0);
+    steps = repmat(struct('Name', "", 'Class', "", 'Values', struct(), 'Bypassed', false), 1, 0);
+end
+
+function step = defaultStep(entry, meta, width)
+    % A new step of catalogue ENTRY with the app's starting settings for
+    % the spectra that reach it (WIDTH variables, metadata META).
+    values = struct();
+    for option = entry.Options
+        value = option.Default;
+        if option.Kind == "position"
+            % Axis values when an axis reaches the step, else indices
+            % (End is then the first variable not kept).
+            range = [1, width + 1];
+            if isfield(meta, 'XAxis') && numel(meta.XAxis) == width
+                range = [min(meta.XAxis), max(meta.XAxis)];
+            end
+            value = range(1 + (value == "last"));
+        end
+        values.(option.Name) = value;
+    end
+    step = struct('Name', entry.Name, 'Class', entry.Class, 'Values', values, 'Bypassed', false);
+end
+
+function tf = sameProperty(a, b, name)
+    % Property NAME of steps A and B holds the same value (a property that
+    % cannot be read before fit counts as the same).
+    try
+        tf = isequal(a.(name), b.(name));
+    catch
+        tf = true;
+    end
+end
+
+function tf = isTyping(component)
+    % Keys belong to a control that text or numbers are typed into.
+    tf = ~isempty(component) && isvalid(component) && ( ...
+        isa(component, 'matlab.ui.control.EditField') || ...
+        isa(component, 'matlab.ui.control.NumericEditField') || ...
+        isa(component, 'matlab.ui.control.TextArea') || ...
+        isa(component, 'matlab.ui.control.Spinner'));
 end
 
 function text = stepCall(step)
@@ -1129,6 +1738,9 @@ end
 function text = stepLabel(index, step)
     names = string(fieldnames(step.Values)).';
     text = index + "  " + step.Name;
+    if step.Bypassed
+        text = index + "  ⊘ " + step.Name;
+    end
     if ~isempty(names)
         parts = strings(1, numel(names));
         for k = 1:numel(names)
