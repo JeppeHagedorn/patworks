@@ -408,7 +408,9 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             app.addStep("MSC");
             added = app.NumLogged - logged;
             timings = app.Timings;
-            testCase.verifyEqual(added, 1, 'Only the edit logged a row during the edit.');
+            actions = timings.Action(max(1, end - added + 1):end);
+            testCase.verifyEqual(added, 1, "Only the edit logged a row during the edit; logged: " + ...
+                strjoin(actions, " | "));
             testCase.verifyTrue(startsWith(timings.Action(end), "Added"), timings.Action(end));
             testCase.verifyEqual(app.Views.Processed.Mode, "density");
         end

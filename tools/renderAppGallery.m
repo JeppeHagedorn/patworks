@@ -358,7 +358,7 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
     drawMs = 1000 * toc(drawn);
     pause(0.3);
     drawnow;
-    [stable, settleMs, image, exportMs, note] = waitForStableWindow(name, fig, folder, requested);
+    [stable, settleMs, image, exportMs, note, pane] = waitForStableWindow(name, fig, folder, requested);
     if strlength(note) > 0
         notes(end+1) = note;
     end
@@ -379,27 +379,35 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
             requested(1), requested(2), round(actual(1)), round(actual(2)), imageSize(1), imageSize(2));
     end
     if options.Plots && withPlots
-        pane = plotPane(fig, image);
-        if isempty(pane)
+        part = [];
+        if ~isempty(pane)
+            part = cropTo(image, pane);
+        end
+        if isempty(part)
             notes(end+1) = "No plot area (a panel tagged PlotArea) to cut from the window.";
         else
             plots = sprintf("%s_%dx%d_plots.png", name, imageSize(1), imageSize(2));
-            imwrite(image(pane{:}, :), fullfile(folder, plots));
+            imwrite(part, fullfile(folder, plots));
             captures{end+1} = captureRecord(plots, "plots", requested, [NaN NaN], folder, NaN, 0);
         end
     end
 end
 
-function [stable, settleMs, image, exportMs, note] = waitForStableWindow(name, fig, folder, requested)
+function [stable, settleMs, image, exportMs, note, pane] = waitForStableWindow(name, fig, folder, requested)
     % Capture the window (exportapp), then repeat (drawnow, pause 0.2 s,
     % capture) until two captures in a row match in the plot area (the
     % panel tagged PlotArea, else the whole window): at most 0.5 % of its
     % pixels differ by more than a little, for antialiasing. Gives up after
     % about 3 s. A hidden window lays out asynchronously, so a first
     % difference is normal; one that never settles is a defect. IMAGE is
-    % the last capture; SETTLEMS the time to the stable one. When it never
-    % settles, the last two captures are kept as
-    % <state>_<W>x<H>_unstable-a.png and -b.png.
+    % the last capture; SETTLEMS the time to the stable one; PANE the plot
+    % area rows and columns ({} without one). When it never settles, the
+    % last two captures are kept as <state>_<W>x<H>_unstable-a.png and
+    % -b.png, and the note lists the changed fraction of every comparison.
+    %
+    % The plot area is located once, before the loop: getpixelposition
+    % asks MATLAB for a layout, so calling it between captures would
+    % disturb the very layout this measures.
     stable = true;
     settleMs = NaN;
     note = "";
@@ -407,17 +415,20 @@ function [stable, settleMs, image, exportMs, note] = waitForStableWindow(name, f
     cleanup = onCleanup(@() deleteFiles(file));
     started = tic;
     [image, exportMs] = captureWindow(fig, file);
+    pane = plotPane(fig, image);
+    region = pane;
+    if isempty(region)
+        region = {1:size(image, 1), 1:size(image, 2)};
+    end
     previous = image;
+    changes = zeros(1, 0);
     while true
         drawnow;
         pause(0.2);
         [image, exportMs] = captureWindow(fig, file);
-        region = plotPane(fig, image);
-        if isempty(region)
-            region = {1:size(image, 1), 1:size(image, 2)};
-        end
-        if isequal(size(previous), size(image)) && ...
-                sameImage(previous(region{:}, :), image(region{:}, :))
+        [same, changed] = sameImage(cropTo(previous, region), cropTo(image, region));
+        changes(end+1) = changed; %#ok<AGROW>
+        if same
             settleMs = 1000 * toc(started);
             return
         end
@@ -430,8 +441,16 @@ function [stable, settleMs, image, exportMs, note] = waitForStableWindow(name, f
     stem = sprintf("%s_%dx%d_unstable", name, requested(1), requested(2));
     imwrite(previous, fullfile(folder, stem + "-a.png"));
     imwrite(image, fullfile(folder, stem + "-b.png"));
-    note = sprintf("Layout check at %dx%d: the plot area was still changing after %.1f s (%s-a.png, %s-b.png).", ...
-        requested(1), requested(2), toc(started), stem, stem);
+    note = sprintf("Layout check at %dx%d: the plot area was still changing after %.1f s (%s-a.png, %s-b.png; changed %% of the plot area per comparison: %s).", ...
+        requested(1), requested(2), toc(started), stem, stem, strjoin(compose("%.1f", 100 * changes), " "));
+end
+
+function part = cropTo(image, region)
+    % IMAGE cut to REGION; empty when the image is smaller than the region.
+    part = [];
+    if size(image, 1) >= region{1}(end) && size(image, 2) >= region{2}(end)
+        part = image(region{:}, :);
+    end
 end
 
 function [image, exportMs] = captureWindow(fig, file)
@@ -463,12 +482,15 @@ function region = plotPane(fig, image)
     end
 end
 
-function tf = sameImage(a, b)
-    tf = isequal(size(a), size(b));
-    if tf
+function [tf, fraction] = sameImage(a, b)
+    % At most 0.5 % of the pixels differ by more than 24 levels; FRACTION
+    % is the changed share (1 when the sizes differ or an image is empty).
+    fraction = 1;
+    if ~isempty(a) && isequal(size(a), size(b))
         changed = any(abs(double(a) - double(b)) > 24, 3);
-        tf = nnz(changed) / numel(changed) <= 0.005;
+        fraction = nnz(changed) / numel(changed);
     end
+    tf = fraction <= 0.005;
 end
 
 function deleteFiles(files)
@@ -496,7 +518,9 @@ function [captures, renderer] = captureFigures(name, figures, folder, options)
         if strlength(label) > 40
             label = extractBetween(label, 1, 40);
         end
-        actual = fig.Position(3:4);
+        % In pixels, whatever Units the inspector gave the figure.
+        pixels = getpixelposition(fig);
+        actual = pixels(3:4);
         file = sprintf("%s_%02d-%s_%dx%d.png", name, k, label, round(actual(1)), round(actual(2)));
         drawn = tic;
         drawnow;

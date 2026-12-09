@@ -146,8 +146,8 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             X(20, 100) = Inf;
             X(30, 700) = -Inf;
             X(31, 1999) = Inf;
-            steps = 1 + mod(1:numel(axisValues) - 1, 3);
-            cases = {flip(axisValues), 1100 + cumsum(steps)};
+            steps = 1 + mod(0:numel(axisValues) - 2, 3);   % one step between each pair of variables
+            cases = {flip(axisValues), 1100 + [0, cumsum(steps)]};
             for c = 1:numel(cases)
                 position = cases{c};
                 v = testCase.view(LineBudget=1000);

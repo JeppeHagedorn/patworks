@@ -138,6 +138,7 @@ classdef (Abstract) AppWindow < handle
         Title (1,1) string = ""
         Views = {}                % Spectra views settled together
         IdleTimer = []            % The window's single idle timer
+        IdleGeneration (1,1) double = 0   % Changes on every arm and stop; a callback of an older one does nothing
         CommittedState = []       % State at opening or at the last commit
         Picking (1,1) logical = false
         Picked (1,1) logical = false
@@ -821,10 +822,12 @@ classdef (Abstract) AppWindow < handle
             end
             if isempty(obj.IdleTimer) || ~isvalid(obj.IdleTimer)
                 obj.IdleTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', obj.IdleDelay, ...
-                    'TimerFcn', @(~, ~) obj.onIdle(), 'Tag', 'PATworksAppIdle', ...
-                    'Name', 'PATworksAppIdle');
+                    'Tag', 'PATworksAppIdle', 'Name', 'PATworksAppIdle');
             end
             stop(obj.IdleTimer);
+            obj.IdleGeneration = obj.IdleGeneration + 1;
+            generation = obj.IdleGeneration;
+            obj.IdleTimer.TimerFcn = @(~, ~) obj.onIdle(generation);
             start(obj.IdleTimer);
         end
 
@@ -834,14 +837,18 @@ classdef (Abstract) AppWindow < handle
         end
 
         function stopIdle(obj)
+            % stop does not withdraw a callback the timer has already
+            % queued (it runs at the next drawnow, perhaps inside an edit):
+            % the new generation makes that callback do nothing.
+            obj.IdleGeneration = obj.IdleGeneration + 1;
             if ~isempty(obj.IdleTimer) && isvalid(obj.IdleTimer)
                 stop(obj.IdleTimer);
             end
         end
 
-        function onIdle(obj)
+        function onIdle(obj, generation)
             try
-                if isvalid(obj)
+                if isvalid(obj) && generation == obj.IdleGeneration
                     obj.settle();
                 end
             catch
