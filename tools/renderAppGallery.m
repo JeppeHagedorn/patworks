@@ -32,9 +32,12 @@ function report = renderAppGallery(options)
     %   Build timings are those of the first size.
     %
     %   Layout check: before each window capture the plot area (the tiled
-    %   layout) is captured, drawn again and captured again. When the two
-    %   differ (more than 0.5 % of the pixels) the layout had not settled:
-    %   the manifest notes it and the state fails, so CI goes red.
+    %   layout) is captured, then drawn and captured again every 0.2 s
+    %   until two captures in a row match (at most 0.5 % of the pixels
+    %   differ). A hidden window lays out asynchronously, so this wait is
+    %   normal; its length is SettleMs. A layout still changing after 3 s
+    %   keeps its last two captures (<state>_<W>x<H>_unstable-a/-b.png),
+    %   and once every size is captured the state fails, so CI goes red.
     %
     %   REPORT is a table with one row per state: Name, Kind, Status ("ok"
     %   or "failed"), Files, BuildMs, StartupMs, FirstFrameMs, Message.
@@ -52,6 +55,8 @@ function report = renderAppGallery(options)
     %                      drawn window), when it has one
     %       FirstFrameMs - BuildMs plus the first drawnow after it
     %       ResizeDrawMs - the drawnow just before the capture
+    %       SettleMs     - time until the plot area stopped changing (layout
+    %                      check; NaN without a tiled layout)
     %       ExportMs     - exportapp or exportgraphics
     %   The windows are hidden and CI renders in software: compare these
     %   numbers between runs, not with the speed budget. A visible window on
@@ -203,6 +208,7 @@ function [result, timings] = renderState(state, folder, options)
             % A new window at each size, built at that size: a window is
             % never resized before its capture.
             sizes = options.Sizes;
+            unstable = strings(1, 0);
             for s = 1:size(sizes, 1)
                 [window, measured] = buildWindow(state, data, [80 60 sizes(s, :)]);
                 if s == 1
@@ -218,10 +224,15 @@ function [result, timings] = renderState(state, folder, options)
                 closeWindow(window);
                 window = [];
                 if ~stable
-                    error('patworks:tools:AppGalleryUnstableLayout', ...
-                        'At %dx%d the plot area changed between two captures with a drawnow between them: the layout had not settled.', ...
-                        sizes(s, 1), sizes(s, 2));
+                    unstable(end+1) = sprintf("%dx%d", sizes(s, 1), sizes(s, 2)); %#ok<AGROW>
                 end
+            end
+            % Every size is captured first; then the state fails if any
+            % layout never settled.
+            if ~isempty(unstable)
+                error('patworks:tools:AppGalleryUnstableLayout', ...
+                    'The plot area never settled within 3 s at %s (see the _unstable-a/-b images).', ...
+                    strjoin(unstable, ", "));
             end
         elseif state.Kind == "figures"
             [window, measured] = buildWindow(state, data, []);
@@ -332,8 +343,8 @@ end
 function [captures, notes, stable] = captureApp(name, fig, folder, requested, options, withPlots, earlier)
     % One window built at REQUESTED: let its layout finish, capture it and
     % name the file by the size of the image, not the size asked for.
-    % STABLE is false when the plot area changes between two captures with
-    % only a drawnow between them (a layout that had not settled).
+    % STABLE is false when the plot area never settles (waitForStableLayout);
+    % the window capture is taken after it settled.
     captures = cell(1, 0);
     notes = strings(1, 0);
     drawn = tic;
@@ -341,7 +352,7 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
     drawMs = 1000 * toc(drawn);
     pause(0.3);
     drawnow;
-    [stable, note] = layoutIsStable(name, fig, folder, options.Resolution);
+    [stable, settleMs, note] = waitForStableLayout(name, fig, folder, requested, options.Resolution);
     if strlength(note) > 0
         notes(end+1) = note;
     end
@@ -365,6 +376,7 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
     end
     movefile(pending, fullfile(folder, file), 'f');
     captures{1} = captureRecord(file, "window", requested, actual, folder, drawMs, exportMs);
+    captures{1}.SettleMs = settleMs;
     if any(abs(imageSize - requested) > 1) || any(abs(actual - requested) > 1)
         notes(end+1) = sprintf("Asked for %dx%d: the window is %dx%d and the image %dx%d.", ...
             requested(1), requested(2), round(actual(1)), round(actual(2)), imageSize(1), imageSize(2));
@@ -379,40 +391,61 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
     end
 end
 
-function [stable, note] = layoutIsStable(name, fig, folder, resolution)
-    % Capture the plot area, drawnow, capture it again: the two must match
-    % (at most 0.5 % of the pixels differ by more than a little, for
-    % antialiasing). No tiled layout or a capture that fails: not judged.
+function [stable, settleMs, note] = waitForStableLayout(name, fig, folder, requested, resolution)
+    % Capture the plot area, then repeat (drawnow, pause 0.2 s, capture)
+    % until two captures in a row match (at most 0.5 % of the pixels differ
+    % by more than a little, for antialiasing), for at most about 3 s. A
+    % hidden window lays out asynchronously, so a first difference is
+    % normal; one that never settles is a defect. SETTLEMS is the time to
+    % the stable layout. When it never settles, the last two captures are
+    % kept as <state>_<W>x<H>_unstable-a.png and -b.png. No tiled layout
+    % or a capture that fails: not judged (stable, SETTLEMS NaN).
     stable = true;
+    settleMs = NaN;
     note = "";
     target = findall(fig, 'Type', 'tiledlayout');
     if isempty(target)
         return
     end
-    first = fullfile(folder, name + "_layout-check-1.png");
-    second = fullfile(folder, name + "_layout-check-2.png");
-    cleanup = onCleanup(@() deleteFiles([first, second]));
+    files = fullfile(folder, name + ["_layout-check-1.png", "_layout-check-2.png"]);
+    cleanup = onCleanup(@() deleteFiles(files));
+    started = tic;
     try
-        exportgraphics(target(1), first, Resolution=resolution);
-        drawnow;
-        exportgraphics(target(1), second, Resolution=resolution);
-        before = imread(first);
-        after = imread(second);
+        exportgraphics(target(1), files(1), Resolution=resolution);
+        previous = imread(files(1));
+        current = 1;
+        while true
+            drawnow;
+            pause(0.2);
+            current = 3 - current;
+            exportgraphics(target(1), files(current), Resolution=resolution);
+            latest = imread(files(current));
+            if sameImage(previous, latest)
+                settleMs = 1000 * toc(started);
+                return
+            end
+            if toc(started) > 3
+                break
+            end
+            previous = latest;
+        end
     catch problem
         note = "Layout check skipped: " + string(problem.message);
         return
     end
-    if ~isequal(size(before), size(after))
-        stable = false;
-        note = sprintf("Layout check: the plot area changed size after a drawnow (%dx%d, then %dx%d).", ...
-            size(before, 2), size(before, 1), size(after, 2), size(after, 1));
-        return
-    end
-    changed = any(abs(double(before) - double(after)) > 24, 3);
-    share = nnz(changed) / numel(changed);
-    if share > 0.005
-        stable = false;
-        note = sprintf("Layout check: %.1f %% of the plot area changed after a drawnow.", 100 * share);
+    stable = false;
+    stem = sprintf("%s_%dx%d_unstable", name, requested(1), requested(2));
+    copyfile(files(3 - current), fullfile(folder, stem + "-a.png"), 'f');
+    copyfile(files(current), fullfile(folder, stem + "-b.png"), 'f');
+    note = sprintf("Layout check at %dx%d: the plot area was still changing after %.1f s (%s-a.png, %s-b.png).", ...
+        requested(1), requested(2), toc(started), stem, stem);
+end
+
+function tf = sameImage(a, b)
+    tf = isequal(size(a), size(b));
+    if tf
+        changed = any(abs(double(a) - double(b)) > 24, 3);
+        tf = nnz(changed) / numel(changed) <= 0.005;
     end
 end
 
@@ -503,7 +536,7 @@ function capture = captureRecord(file, what, requested, actual, folder, drawMs, 
         'RequestedWidth', requested(1), 'RequestedHeight', requested(2), ...
         'Width', round(actual(1)), 'Height', round(actual(2)), ...
         'ImageWidth', imageSize(1), 'ImageHeight', imageSize(2), ...
-        'ResizeDrawMs', drawMs, 'ExportMs', exportMs, 'Figure', "");
+        'ResizeDrawMs', drawMs, 'ExportMs', exportMs, 'SettleMs', NaN, 'Figure', "");
 end
 
 % ---- environment ----------------------------------------------------------
@@ -592,24 +625,24 @@ end
 % ---- output files ---------------------------------------------------------
 
 function writeTimings(folder, results)
-    rows = cell(0, 15);
+    rows = cell(0, 16);
     for k = 1:numel(results)
         r = results{k};
         if isempty(r.Captures)
             rows(end+1, :) = {r.Name, r.Kind, r.Status, "", "", NaN, NaN, NaN, NaN, ...
-                r.BuildMs, r.StartupMs, r.FirstDrawMs, r.FirstFrameMs, NaN, NaN}; %#ok<AGROW>
+                r.BuildMs, r.StartupMs, r.FirstDrawMs, r.FirstFrameMs, NaN, NaN, NaN}; %#ok<AGROW>
         end
         for c = 1:numel(r.Captures)
             p = r.Captures{c};
             rows(end+1, :) = {r.Name, r.Kind, r.Status, p.File, p.What, ...
                 p.RequestedWidth, p.RequestedHeight, p.Width, p.Height, ...
                 r.BuildMs, r.StartupMs, r.FirstDrawMs, r.FirstFrameMs, ...
-                p.ResizeDrawMs, p.ExportMs}; %#ok<AGROW>
+                p.ResizeDrawMs, p.SettleMs, p.ExportMs}; %#ok<AGROW>
         end
     end
     timings = cell2table(rows, 'VariableNames', {'State', 'Kind', 'Status', 'File', 'What', ...
         'RequestedWidth', 'RequestedHeight', 'Width', 'Height', 'BuildMs', 'StartupMs', ...
-        'FirstDrawMs', 'FirstFrameMs', 'ResizeDrawMs', 'ExportMs'});
+        'FirstDrawMs', 'FirstFrameMs', 'ResizeDrawMs', 'SettleMs', 'ExportMs'});
     writetable(timings, fullfile(folder, "timings.csv"));
 end
 
@@ -676,8 +709,8 @@ function html = contactSheet(manifest)
         parts(end+1) = "<div class=""shots"">"; %#ok<AGROW>
         for c = 1:numel(r.Captures)
             p = r.Captures{c};
-            caption = sprintf("%s (%dx%d px image, export %.0f ms)", p.File, ...
-                p.ImageWidth, p.ImageHeight, p.ExportMs);
+            caption = sprintf("%s (%dx%d px image, layout settled in %.0f ms, export %.0f ms)", p.File, ...
+                p.ImageWidth, p.ImageHeight, p.SettleMs, p.ExportMs);
             parts(end+1) = "<figure><a href=""" + p.File + """><img src=""" + p.File + ...
                 """ alt=""" + escape(p.File) + """></a><figcaption>" + escape(caption) + ...
                 "</figcaption></figure>"; %#ok<AGROW>

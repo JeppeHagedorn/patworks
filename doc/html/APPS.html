@@ -128,7 +128,10 @@ has at most <code>LineBudget</code> values (spectra × points, default 2e5; the 
 <ul>
 <li>a density image shows <strong>all</strong> spectra (log count per pixel; the run
 between neighbouring points is filled, so a single steep spectrum on its
-own is still a continuous faint track). It is grey when the lines are
+own is still a continuous faint track). On an evenly spaced axis with
+more points than the plot is wide (about 600), neighbouring points are
+binned together: each spectrum fills the range from its lowest to its
+highest value there, so no point is left out. It is grey when the lines are
 coloured by y, so that the colours keep one meaning; the legend says
 <em>All N spectra (density)</em> and <em>K most atypical (lines)</em>;</li>
 <li>the 20 spectra farthest from the median spectrum, and any selected

@@ -598,11 +598,14 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.assertNumElements(pane, 1);
             for extent = [1024 768; 1280 800].'
                 app.Figure.Position(3:4) = extent.';
-                drawnow;
+                % A hidden window lays out after drawnow returns: measure
+                % once the plot box has stopped changing.
+                [box, area] = settledWidths(app.Views.Raw.Axes, pane);
                 % A hidden window may be clamped to the screen: report the
                 % size it has, and measure against its own plot pane.
                 actual = round(app.Figure.Position(3:4));
-                where = sprintf(' (asked %dx%d, window %dx%d)', extent, actual);
+                where = sprintf(' (asked %dx%d, window %dx%d; plot box %.0f px, pane %.0f px)', ...
+                    extent, actual, box(3), area(3));
                 raw = app.Views.Raw.Axes.InnerPosition;
                 processed = app.Views.Processed.Axes.InnerPosition;
                 testCase.verifyEqual(processed([1 3]), raw([1 3]), ...
@@ -611,16 +614,32 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 % of the pane beside the sidebar (about 0.76 at 1024 wide
                 % with the colour bar in the screenshots; the old
                 % pixel-gutter layout gave about 0.45).
-                units = app.Views.Raw.Axes.Units;
-                app.Views.Raw.Axes.Units = 'pixels';
-                box = app.Views.Raw.Axes.InnerPosition;
-                app.Views.Raw.Axes.Units = units;
-                area = getpixelposition(pane, true);
                 testCase.verifyGreaterThan(box(3) / area(3), 0.6, "Plot width / pane width" + where);
             end
             % The floating axes toolbar is off in both plots.
             testCase.verifyEqual(string(app.Views.Raw.Axes.Toolbar.Visible), "off");
             testCase.verifyEqual(string(app.Views.Processed.Axes.Toolbar.Visible), "off");
+        end
+
+        function panningOnePlotMovesTheOther(testCase)
+            % Without linkaxes: a pan or zoom (manual limits) in one plot
+            % shows the same range in the other; reset gives both back
+            % their automatic limits.
+            [X, axisValues, ~] = exampleSpectra();
+            app = testCase.launch(X, Axis=axisValues, Steps="SNV");
+            [rawAxes, processedAxes] = plotAxes(app);
+            zoomed = axisValues([10 40]);
+            rawAxes.XLim = zoomed;
+            rawAxes.XAxis.LimitsChangedFcn(rawAxes.XAxis, struct('NewLimits', zoomed));
+            testCase.verifyEqual(processedAxes.XLim, zoomed);
+            testCase.verifyEqual(string(processedAxes.XLimMode), "manual");
+            other = axisValues([20 50]);
+            processedAxes.XLim = other;
+            processedAxes.XAxis.LimitsChangedFcn(processedAxes.XAxis, struct('NewLimits', other));
+            testCase.verifyEqual(rawAxes.XLim, other);
+            app.resetView();
+            testCase.verifyEqual(string(rawAxes.XLimMode), "auto");
+            testCase.verifyEqual(string(processedAxes.XLimMode), "auto");
         end
 
         function windowOpensAtTheGivenPosition(testCase)
@@ -818,6 +837,28 @@ end
 function [rawAxes, processedAxes] = plotAxes(app)
     rawAxes = app.Views.Raw.Axes;
     processedAxes = app.Views.Processed.Axes;
+end
+
+function [box, pane] = settledWidths(ax, holder)
+    % Pixel inner box of AX and pixel position of the pane HOLDER once the
+    % layout has stopped changing: a hidden window lays out asynchronously,
+    % after drawnow returns. Waits at most 3 s.
+    previous = [NaN NaN];
+    started = tic;
+    while true
+        drawnow;
+        pause(0.1);
+        units = ax.Units;
+        ax.Units = 'pixels';
+        box = ax.InnerPosition;
+        ax.Units = units;
+        pane = getpixelposition(holder, true);
+        current = [box(3), pane(3)];
+        if all(abs(current - previous) < 0.5) || toc(started) > 3
+            return
+        end
+        previous = current;
+    end
 end
 
 function useAfterAdding(app, name)

@@ -142,7 +142,10 @@ has at most `LineBudget` values (spectra × points, default 2e5; the beer data,
 
 - a density image shows **all** spectra (log count per pixel; the run
   between neighbouring points is filled, so a single steep spectrum on its
-  own is still a continuous faint track). It is grey when the lines are
+  own is still a continuous faint track). On an evenly spaced axis with
+  more points than the plot is wide (about 600), neighbouring points are
+  binned together: each spectrum fills the range from its lowest to its
+  highest value there, so no point is left out. It is grey when the lines are
   coloured by y, so that the colours keep one meaning; the legend says
   *All N spectra (density)* and *K most atypical (lines)*;
 - the 20 spectra farthest from the median spectrum, and any selected

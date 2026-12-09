@@ -15,7 +15,10 @@ classdef SpectraView < handle
     %   - above the budget, setData (new spectra) and markEditing show a
     %     density image of ALL spectra (log count per pixel, the vertical
     %     run between neighbouring points filled, so one steep spectrum on
-    %     its own is a continuous faint track) with full lines for the
+    %     its own is a continuous faint track; on an evenly spaced axis of
+    %     more than DensityColumns points, groups of neighbouring points
+    %     share an image column and each spectrum fills its envelope, lowest
+    %     to highest value, there) with full lines for the
     %     NumAtypical spectra farthest from the median spectrum and for the
     %     highlighted and excluded spectra. settle(V) draws every line
     %     again; the window calls it for all its views once the user stops
@@ -38,7 +41,10 @@ classdef SpectraView < handle
     %   resets the view (ResetFcn, else resetView); a click fires
     %   SpectrumClicked; Shift+drag fires SpectraBrushed with the spectra
     %   crossing the box; right-drag fires RangeBrushed with the axis
-    %   range. In the line view a data tip names the sample.
+    %   range. In the line view a data tip names the sample. After a pan
+    %   or zoom the view calls XLimitsChangedFcn with the new [low high]
+    %   (a window keeps stacked plots on the same range with it, without
+    %   linkaxes, which makes MATLAB lay the figure out to read limits).
     %
     %   Options:
     %       Title, XLabel, YLabel - text of the title and the axis labels
@@ -120,6 +126,7 @@ classdef SpectraView < handle
     properties
         LineBudget (1,1) double {mustBePositive} = 2e5   % Values drawn as lines while editing
         ResetFcn = []        % Function run on double-click ([] = resetView)
+        XLimitsChangedFcn = []   % Function of the new [low high] after the user pans or zooms
     end
 
     properties (SetAccess = immutable)
@@ -133,7 +140,7 @@ classdef SpectraView < handle
 
     properties (Constant, Access = private)
         DensityRows = 200       % Intensity bins of the density image
-        DensityColumns = 2000   % Most axis bins of the density image
+        DensityColumns = 600    % About the plot's width in pixels: most axis bins of the density image
         MarkersPerSpectrum = 8  % Cohort markers on a value-coloured line
     end
 
@@ -212,7 +219,7 @@ classdef SpectraView < handle
                 'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, ...
                 'Visible', 'off', 'HitTest', 'off', 'PickableParts', 'none', ...
                 'HandleVisibility', 'off', 'Tag', options.Tag + "Prompt");
-            ax.XAxis.LimitsChangedFcn = @(~, ~) obj.fitY();
+            ax.XAxis.LimitsChangedFcn = @(~, event) obj.onXLimits(event);
             ax.ButtonDownFcn = @(~, ~) obj.onPress();
             if strlength(options.XLabel) > 0
                 xlabel(ax, options.XLabel);
@@ -559,6 +566,24 @@ classdef SpectraView < handle
             tf = obj.AllLines || numel(obj.X) <= obj.LineBudget;
         end
 
+        function onXLimits(obj, event)
+            % New x limits: fit y; after a pan or zoom (manual limits) tell
+            % XLimitsChangedFcn, which a window uses to move another plot.
+            obj.fitY();
+            if isempty(obj.XLimitsChangedFcn) || ~obj.isDrawable() || obj.Axes.XLimMode ~= "manual"
+                return
+            end
+            limits = [];
+            try
+                limits = event.NewLimits;
+            catch
+                % Called without event data (tests): nothing to pass on.
+            end
+            if numel(limits) == 2
+                feval(obj.XLimitsChangedFcn, limits);
+            end
+        end
+
         function hidePrompt(obj)
             % Show the axis again; the caller draws the spectra.
             if obj.Prompt == ""
@@ -798,7 +823,9 @@ classdef SpectraView < handle
             % Log-count image (intensity bins x axis bins) and the atypical rows.
             X = obj.X;
             [count, width] = size(X);
-            finite = isfinite(X);
+            if any(isinf(X), 'all')
+                X(isinf(X)) = NaN;   % an infinite value has no bin
+            end
             low = obj.Extent(1);
             high = obj.Extent(2);
             if ~(isfinite(low) && isfinite(high))
@@ -817,24 +844,50 @@ classdef SpectraView < handle
                 axisLast = width;
             end
             rows = obj.DensityRows;
-            columns = min(width, obj.DensityColumns);
-            column = min(columns, 1 + floor((position - axisFirst) / (axisLast - axisFirst) * columns));
-            row = min(rows, 1 + floor((X - low) / (high - low) * rows));
-            row(~finite) = NaN;
-            % Each point fills its axis column from its own bin up to (not
-            % including) the bin of the next point, so a steep spectrum is
-            % a continuous track; the last point fills its own bin.
-            start = row(:, 1:end-1);
-            next = row(:, 2:end);
-            stop = next - sign(next - start);
-            stop(isnan(next)) = start(isnan(next));
-            first = [min(start, stop), row(:, end)];
-            final = [max(start, stop), row(:, end)];
+            bin = @(values) min(rows, 1 + floor((values - low) / (high - low) * rows));
+            % An evenly spaced axis with more variables than the plot has
+            % pixels is binned in groups of GROUP neighbouring variables:
+            % each spectrum contributes the run from its lowest to its
+            % highest value in the group (its envelope), so no point of any
+            % spectrum is left out and the work after this scales with the
+            % image, not the data. Other axes: one variable at a time.
+            steps = diff(position);
+            even = width > 1 && all(abs(steps - steps(1)) <= 1e-6 * abs(steps(1)));
+            group = 1;
+            if even
+                group = max(1, floor(width / obj.DensityColumns));
+            end
+            if group > 1
+                if steps(1) < 0
+                    X = X(:, end:-1:1);   % the image runs from low to high axis values
+                end
+                columns = ceil(width / group);
+                padded = [X, nan(count, columns * group - width)];
+                stacked = reshape(padded, count, group, columns);
+                lowest = reshape(min(stacked, [], 2), count, columns);    % min and max skip NaN
+                highest = reshape(max(stacked, [], 2), count, columns);
+                column = 1:columns;
+            else
+                columns = min(width, obj.DensityColumns);
+                column = min(columns, 1 + floor((position - axisFirst) / (axisLast - axisFirst) * columns));
+                lowest = X;
+                highest = X;
+            end
+            bottomBin = bin(lowest);
+            topBin = bin(highest);
+            % Each group fills its axis column from its lowest to its
+            % highest bin and on towards (not into) the range of the next
+            % group, so a steep spectrum is a continuous track; the last
+            % group fills its own range.
+            nextLow = [bottomBin(:, 2:end), nan(count, 1)];
+            nextHigh = [topBin(:, 2:end), nan(count, 1)];
+            first = min(bottomBin, nextHigh + 1);   % min and max skip NaN
+            final = max(topBin, nextLow - 1);
+            valid = ~isnan(bottomBin);
             % Linear indices into a (rows + 1) x columns grid: +1 where a run
             % opens, -1 just after it closes; a cumulative sum down each
             % column gives the counts.
             offset = (column - 1) * (rows + 1);
-            valid = ~isnan(first);
             opens = first + offset;
             closes = final + 1 + offset;
             cells = (rows + 1) * columns;
@@ -866,10 +919,13 @@ classdef SpectraView < handle
                 'XData', axisFirst + [0.5, columns - 0.5] * step(1), ...
                 'YData', low + [0.5, rows - 0.5] * step(2));
 
-            % The spectra farthest from the median spectrum, as lines.
+            % The spectra farthest from the median spectrum, as lines; the
+            % ranking uses one variable per group (every spectrum is still
+            % in the image).
             shown = min(numel(obj.Overlay), count);
-            centre = median(X, 1, 'omitnan');
-            distance = sum((X - centre) .^ 2, 2, 'omitnan');
+            sample = obj.X(:, 1:group:end);
+            centre = median(sample, 1, 'omitnan');
+            distance = sum((sample - centre) .^ 2, 2, 'omitnan');
             [~, order] = sort(distance, 'descend');
             obj.Atypical = reshape(order(1:shown), 1, []);
             if shown > 0

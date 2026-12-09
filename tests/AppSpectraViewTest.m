@@ -324,22 +324,20 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEmpty(upper.Panel, 'A view in a shared layout makes no panel.');
             for extent = [1024 600; 640 480; 1280 800].'
                 testCase.Figure.Position(3:4) = extent.';
-                drawnow;
+                [box, pane] = settledWidths(upper.Axes, stack.Parent);
                 top = upper.Axes.InnerPosition;
                 bottom = lower.Axes.InnerPosition;
                 testCase.verifyEqual(bottom([1 3]), top([1 3]), ...
                     sprintf('x axes aligned at %dx%d', extent), AbsTol=1e-6);
                 testCase.verifyGreaterThan(top(2), bottom(2) + bottom(4));
-                % The plot box fills most of the pane, in pixels (what
-                % InnerPosition is normalised to inside a tiled layout is
-                % not the pane). The y label, the tick labels and the
+                % The plot box fills most of the pane, in pixels, once the
+                % layout has settled. The y label, the tick labels and the
                 % compact padding take about a third at 640 px, less when
                 % wider: 0.6 still catches the wide empty gutters the
                 % pixel-gutter layout drew (about 0.45 of the pane).
-                box = pixelBox(upper.Axes);
-                pane = getpixelposition(stack.Parent, true);
                 testCase.verifyGreaterThan(box(3) / pane(3), 0.6, ...
-                    sprintf('Plot width / pane width at %dx%d', extent));
+                    sprintf('Plot width / pane width at %dx%d (plot box %.0f px, pane %.0f px)', ...
+                    extent, box(3), pane(3)));
             end
             % Deleting one view leaves the other and the layout.
             delete(upper);
@@ -422,12 +420,26 @@ function text = legendText(testCase)
     text = reshape(string(lgd.String), 1, []);
 end
 
-function box = pixelBox(ax)
-    % Inner position of the axes in pixels (its width is what counts).
-    units = ax.Units;
-    ax.Units = 'pixels';
-    box = ax.InnerPosition;
-    ax.Units = units;
+function [box, pane] = settledWidths(ax, holder)
+    % Pixel inner box of AX and pixel position of the pane HOLDER once the
+    % layout has stopped changing: a hidden window lays out asynchronously,
+    % after drawnow returns. Waits at most 3 s.
+    previous = [NaN NaN];
+    started = tic;
+    while true
+        drawnow;
+        pause(0.1);
+        units = ax.Units;
+        ax.Units = 'pixels';
+        box = ax.InnerPosition;
+        ax.Units = units;
+        pane = getpixelposition(holder, true);
+        current = [box(3), pane(3)];
+        if all(abs(current - previous) < 0.5) || toc(started) > 3
+            return
+        end
+        previous = current;
+    end
 end
 
 function recordInto(store, name, data)

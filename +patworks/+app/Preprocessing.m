@@ -161,6 +161,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         TintedItem (1,1) double = 0
         DrawnStage = [NaN NaN]  % [steps, stamp] behind the lower plot
         IsLinked (1,1) logical = false
+        Following (1,1) logical = false   % A plot is being moved to the other's range
     end
 
     methods
@@ -491,11 +492,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             if ~obj.hasWindow()
                 return
             end
-            if obj.IsLinked
-                xlim(obj.Views.Raw.Axes, [min(obj.RawAxis), max(obj.RawAxis)]);
-            else
-                set([obj.Views.Raw.Axes, obj.Views.Processed.Axes], 'XLimMode', 'auto');
-            end
+            obj.Following = true;
+            set([obj.Views.Raw.Axes, obj.Views.Processed.Axes], 'XLimMode', 'auto');
+            obj.Following = false;
             obj.Views.Raw.fitY();
             obj.Views.Processed.fitY();
         end
@@ -602,7 +601,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     end
                     label = "After step " + count;
                     if ~strcmp(bottom.Axes.YLabel.String, label)
-                        ylabel(bottom.Axes, label);
+                        bottom.Axes.YLabel.String = label;   % the text object stays; only its string changes
                     end
                 end
                 obj.DrawnStage = stage;
@@ -953,6 +952,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.addView(raw);
             obj.addView(processedView);
             raw.ResetFcn = @() obj.guarded(@() obj.resetView());
+            raw.XLimitsChangedFcn = @(limits) obj.followRange(processedView, limits);
+            processedView.XLimitsChangedFcn = @(limits) obj.followRange(raw, limits);
             processedView.ResetFcn = raw.ResetFcn;
             obj.Views.Raw = raw;
             obj.Views.Processed = processedView;
@@ -972,20 +973,45 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         end
 
         function changed = syncLink(obj, axisValues)
-            % Zoom both plots together while they share the raw axis range.
+            % Pan and zoom both plots together while they share the raw
+            % axis range. Not linkaxes: it reads the limits of both axes,
+            % which makes MATLAB lay the whole figure out (hundreds of ms
+            % the first time). A pan or zoom in one plot moves the other
+            % (followRange); automatic limits are left alone.
             shared = min(axisValues) >= min(obj.RawAxis) && max(axisValues) <= max(obj.RawAxis);
             changed = shared ~= obj.IsLinked;
             if ~changed
                 return
             end
-            axesPair = [obj.Views.Raw.Axes, obj.Views.Processed.Axes];
-            if shared
-                linkaxes(axesPair, 'x');
-            else
-                linkaxes(axesPair, 'off');
-                set(axesPair, 'XLimMode', 'auto');
-            end
             obj.IsLinked = shared;
+            raw = obj.Views.Raw.Axes;
+            processedAxes = obj.Views.Processed.Axes;
+            obj.Following = true;
+            if shared && raw.XLimMode == "manual"
+                processedAxes.XLim = raw.XLim;   % manual limits: reading them costs nothing
+            elseif ~shared
+                set([raw, processedAxes], 'XLimMode', 'auto');
+            end
+            obj.Following = false;
+        end
+
+        function followRange(obj, target, limits)
+            % The user panned or zoomed one plot: show the same range in the other.
+            if ~obj.IsLinked || obj.Following || ~isvalid(target) || ~isvalid(target.Axes)
+                return
+            end
+            ax = target.Axes;
+            if ax.XLimMode == "manual" && isequal(ax.XLim, limits)
+                return
+            end
+            obj.Following = true;
+            try
+                ax.XLim = limits;
+            catch problem
+                obj.Following = false;
+                rethrow(problem);
+            end
+            obj.Following = false;
         end
 
         function syncList(obj)

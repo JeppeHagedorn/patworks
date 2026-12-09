@@ -140,10 +140,14 @@ writes to `artifacts/app-gallery/`:
 | `manifest.json` | States, descriptions, files, timings, errors, MATLAB version, `rendererinfo`, OS, screen size, commit |
 | `index.html` | Contact sheet of all of the above |
 
-Before each window capture the plot area is captured twice with a `drawnow`
-between: if the two differ, the layout had not settled, and the state fails
-(`patworks:tools:AppGalleryUnstableLayout`), so a squashed or half-laid-out
-plot turns the job red instead of waiting for someone to look.
+Before each window capture the plot area is captured, then drawn and
+captured again every 0.2 s until two captures in a row match: a hidden window
+lays out asynchronously, and the time this takes is recorded as `SettleMs`
+(`timings.csv`, contact sheet). A layout still changing after 3 s keeps its
+last two captures as `<state>_<W>x<H>_unstable-a.png` and `-b.png`, and once
+every size is captured the state fails
+(`patworks:tools:AppGalleryUnstableLayout`), so a layout that never settles
+turns the job red instead of waiting for someone to look.
 
 A state that fails is recorded in the manifest and on the contact sheet, the
 other states still run, the folder is uploaded (artifact `app-gallery`, kept
