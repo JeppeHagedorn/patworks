@@ -228,7 +228,7 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             byValue = testCase.view(ColorValues=(1:12).');
             byValue.setData(X, axisValues, Cohort=cohorts);
             keys = findall(byValue.Axes, 'Tag', 'PATworksCohortKey');
-            testCase.verifyEqual(sort(string(get(keys, 'Marker'))), sort(["o"; "s"; "^"]));
+            testCase.verifyEqual(sort(string(get(keys, 'Marker'))), sort(["o"; "square"; "^"]));
         end
 
         function wavenumberAxesRunFromHighToLow(testCase)
