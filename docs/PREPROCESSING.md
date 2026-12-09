@@ -128,9 +128,11 @@ matrix) in a window with the raw spectra above and the preprocessed spectra
 below. Add steps from the list, reorder or remove them and change their
 settings; the lower plot is redrawn after every change and the Code box holds
 the equivalent `patworks.Pipeline` script. A setting that a step rejects (for
-example `PolyOrder` not below `Window`) is reported in the status bar and the
-recipe stays as it was. Ctrl+Z undoes a change; **Use recipe** hands the
-recipe back. Window, shortcuts and large data sets: see [Apps](APPS.md).
+example `PolyOrder` not below `Window`) is reported under the settings and in
+the status bar, and the recipe stays as it was. Ctrl+Z undoes a change; **Use
+recipe** hands the recipe back. `r = patworks.app.Preprocessing.pick(cal)`
+waits for it and returns the result (`[]` if you close the window). Window,
+shortcuts and large data sets: see [Apps](APPS.md).
 
 Everything the window does is also a method, so a session can be scripted:
 

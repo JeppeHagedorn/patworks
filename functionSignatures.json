@@ -770,6 +770,7 @@
       {"name": "Steps", "kind": "namevalue", "type": ["string"]},
       {"name": "LineBudget", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "IdleDelay", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]

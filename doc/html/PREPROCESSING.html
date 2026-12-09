@@ -116,9 +116,11 @@ matrix) in a window with the raw spectra above and the preprocessed spectra
 below. Add steps from the list, reorder or remove them and change their
 settings; the lower plot is redrawn after every change and the Code box holds
 the equivalent <code>patworks.Pipeline</code> script. A setting that a step rejects (for
-example <code>PolyOrder</code> not below <code>Window</code>) is reported in the status bar and the
-recipe stays as it was. Ctrl+Z undoes a change; <strong>Use recipe</strong> hands the
-recipe back. Window, shortcuts and large data sets: see <a href="APPS.html">Apps</a>.</p>
+example <code>PolyOrder</code> not below <code>Window</code>) is reported under the settings and in
+the status bar, and the recipe stays as it was. Ctrl+Z undoes a change; <strong>Use
+recipe</strong> hands the recipe back. <code>r = patworks.app.Preprocessing.pick(cal)</code>
+waits for it and returns the result (<code>[]</code> if you close the window). Window,
+shortcuts and large data sets: see <a href="APPS.html">Apps</a>.</p>
 <p>Everything the window does is also a method, so a session can be scripted:</p>
 <pre><code class="language-matlab">app = patworks.app.Preprocessing(cal, Steps=[&quot;SNV&quot; &quot;SavGol&quot;], Visible=&quot;off&quot;);
 setOption(app, 2, &quot;Window&quot;, 21);      % the same as editing Window in the window

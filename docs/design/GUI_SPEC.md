@@ -114,12 +114,14 @@ Behaviour, enforced by a shared base `patworks.app.internal.AppWindow`
    and drawn only if it runs; a rejected change leaves state untouched and is
    reported in the status bar.
 7. **Undo/redo** (`Ctrl+Z` / `Ctrl+Shift+Z`) over committed state, bounded
-   history (50).
+   history (50). Undoing back to the committed state clears the unsaved mark
+   (• in the window title).
 8. **Status bar** at the bottom: last action, errors, timing of the last
    update (compute / draw, ms).
 9. **Keyboard**: arrow keys move selection in lists; `Delete` removes;
-   `Ctrl+C` copies code when no text field has focus; `F1` opens the window's
-   guide page. Shortcuts are listed in the help popover.
+   `Ctrl+C` copies code when no text field has focus; `F1` toggles a help
+   overlay (top right of the plots) that lists the shortcuts and mouse
+   actions and has an "Open the guide" button for the window's guide page.
 10. **Lifecycle**: `close(w)` / `delete(w)`; `isvalid` after close is false.
 11. **Timings**: `w.Timings` table (action, compute ms, draw ms), as in the
     spike; used by benchmarks and the CI gallery.

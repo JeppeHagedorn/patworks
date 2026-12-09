@@ -37,14 +37,26 @@ All notable changes to **PATworks** are documented in this file.
   `result` returns the recipe, `Pipeline/fit` of it and the processed data,
   identical (`isequal`) to running the generated code, and **Use recipe**
   fires the `Committed` event with it. Above `LineBudget` values (2e5) an
-  edit shows a density image of every spectrum with the 20 most atypical
-  spectra as lines, and every line 0.3 s after the last edit.
+  edit shows a density image of every spectrum (grey when the lines show
+  y, the vertical run between neighbouring points filled) with the 20 most
+  atypical spectra as lines, and every line 0.7 s after the last edit
+  (`IdleDelay`); only the plot whose spectra changed switches. The plots
+  follow the window size with fixed pixel gutters, share one colour bar,
+  label the axes from the data (`Absorbance`, `Wavelength (nm)`) and name
+  each cohort with its size in the legend (`Calibration · 40`). The Code
+  box imports `patworks.preprocessing` and uses the name of the variable
+  you passed (`VariableName`). `patworks.app.Preprocessing.pick(cal)` opens
+  the window, waits and returns the result (`[]` when closed).
   `tools/benchmarkPreprocessingApp.m` times start-up, edits and drawing on
   500 x 2000 generated spectra in the density and the all-lines view. The
   window is built on a shared app base (status bar with compute and draw
-  times, undo and redo over 50 changes, keyboard shortcuts with an F1 help
-  panel, Copy as code, a clean close) that later windows reuse. New guide
-  [Apps](docs/APPS.md).
+  times, coral when over budget; undo and redo over 50 changes, with a •
+  in the title while changes are not handed back; keyboard shortcuts and
+  mouse actions in an F1 help overlay; one idle timer for every plot; Copy
+  as code; a blocking pick; a clean close) and shared parts (a spectra view
+  with cohorts, click and brush events and data tips by sample; a settings
+  form built once per kind of step, with the reason for a rejected value
+  under it) that later windows reuse. New guide [Apps](docs/APPS.md).
 - `patworks.inspect(model, d)` opens a fitted PCA or PLS model on a
   `SpectralData` in its inspector, one window per view. `PCAInspector` and
   `PLSInspector` now also take a `SpectralData` (split by `Samples.Role`;
@@ -225,6 +237,10 @@ All notable changes to **PATworks** are documented in this file.
   the package job and every test job of that tag have passed.
 
 ### Fixed
+- `PreprocessingInspector` labelled every axis "Wavenumber (cm⁻¹)", also
+  the beer spectra (Vis-NIR, 400-2250 nm). It now names the axis from
+  `Metadata.XAxisUnits` ("Wavelength (nm)", "Wavenumber (cm⁻¹)") and says
+  "Axis value" when the units are not known.
 - The inspector's raw and preprocessed spectra of several cohorts have a
   legend (one entry per cohort).
 - Every `patworks.plot` function draws a visible figure before it returns
