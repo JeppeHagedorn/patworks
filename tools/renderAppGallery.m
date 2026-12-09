@@ -38,8 +38,10 @@ function report = renderAppGallery(options)
     %   saved. A hidden window lays out asynchronously, so this wait is
     %   normal; its length is SettleMs. No exportgraphics touches an app
     %   window: it lays a panel out again off-screen at its own size. A layout still changing after 3 s
-    %   keeps its last two captures (<state>_<W>x<H>_unstable-a/-b.png),
-    %   and once every size is captured the state fails, so CI goes red.
+    %   keeps its last two captures (<state>_<W>x<H>_unstable-a/-b.png)
+    %   and gets a note; it does not fail the state, because hidden CI
+    %   windows can keep relaying out where a real display holds still
+    %   (tools/ownerCheckApps checks the layout on a real display).
     %
     %   REPORT is a table with one row per state: Name, Kind, Status ("ok"
     %   or "failed"), Files, BuildMs, StartupMs, FirstFrameMs, Message.
@@ -231,12 +233,13 @@ function [result, timings] = renderState(state, folder, options)
                     unstable(end+1) = sprintf("%dx%d", sizes(s, 1), sizes(s, 2)); %#ok<AGROW>
                 end
             end
-            % Every size is captured first; then the state fails if any
-            % layout never settled.
+            % A layout that never settled is reported (a note and the
+            % _unstable-a/-b images), not failed: hidden windows on the CI
+            % runner can keep relaying out where a real display holds still
+            % (ownerCheckApps on the owner's display is the layout gate).
             if ~isempty(unstable)
-                error('patworks:tools:AppGalleryUnstableLayout', ...
-                    'The plot area never settled within 3 s at %s (see the _unstable-a/-b images).', ...
-                    strjoin(unstable, ", "));
+                result.Notes(end+1) = "Layout still changing after 3 s at " + strjoin(unstable, ", ") + ...
+                    " (hidden window; see the _unstable-a/-b images)";
             end
         elseif state.Kind == "figures"
             [window, measured] = buildWindow(state, data, []);

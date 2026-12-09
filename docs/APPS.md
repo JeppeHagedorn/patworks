@@ -29,7 +29,7 @@ the script that reproduces the result on the clipboard, and the primary
 button (**Use recipe**) hands the result back. While there are changes that
 were not handed back, the window title ends with •; undoing back to the
 state you handed back (or opened with) clears it. The time is shown in coral
-only when an update took longer than its budget (150 ms for an edit, 50 ms
+only when an update took longer than its budget (300 ms for an edit, 150 ms
 for a selection).
 
 The plots follow the window size: they are the tiles of one MATLAB tiled
@@ -90,7 +90,7 @@ close(app)
   before `drawnow` renders them (`DrawMs - UpdateMs` is the rendering).
   The idle settle that draws every line again adds a row of its own,
   `Settled: every line drawn`. The status bar shows an edit in coral above
-  150 ms, a selection above 50 ms and the first frame above 1.5 s.
+  300 ms, a selection above 150 ms and the first frame above 3 s.
 - `close(app)` or `delete(app)` closes the window. Closing it with its close
   button asks first when changes were not handed back with the primary
   button.

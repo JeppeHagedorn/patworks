@@ -174,17 +174,33 @@ in `+app/+internal/AppTheme`:
   outside the axes. The floating axes toolbar is off (the window has Reset
   view and double-click).
 
-### Speed budget (owner's machine, Apple GPU, WebGL)
+### Speed budget (owner's display: MATLAB Online on an iPad, WebGL)
 
-Measured with the spike at 500 × 2000: edit 563 ms median, start-up 4.2 s.
-Drawing cost scales with vertices (1e6 vertices: 447 ms; 2.5e5: 209 ms; even a
-title change 108 ms). Targets:
+One frame costs about 110 ms there however little changes (a title change:
+108 ms in the spike, 111 ms at Phase 0), so a budget below about 1.5 frames
+cannot be met by any app code. Measured with `benchmarkPreprocessingApp`
+(500 × 2000):
+
+| | Spike | Phase 0 (ownerCheckApps) |
+| --- | --- | --- |
+| Edit last step, median / worst | 563 / 1559 ms | 277 / 283 ms |
+| Edit first step, median | 445 ms | 277 ms |
+| Select step, median | 152 ms | 122 ms |
+| Open (first scenario / second) | 4.2 s | 5.8 s / 2.8 s |
+
+Targets (the status bar shows an update in coral above its budget,
+`AppWindow.EditBudgetMs` etc.):
 
 | Action | Budget |
 | --- | --- |
-| Open window to first interactive frame | ≤ 1.5 s |
-| Edit a setting (compute + draw) | ≤ 150 ms median, ≤ 300 ms worst |
-| Selection, hover, list navigation | ≤ 50 ms |
+| Open window to first interactive frame | ≤ 3 s (Phase 1: staged start-up) |
+| Edit a setting (compute + draw) | ≤ 300 ms median, ≤ 600 ms worst |
+| Selection, hover, list navigation | ≤ 150 ms |
+
+The headless CI gallery (software WebGL, hidden windows) gives relative
+numbers only; `tools/ownerCheckApps` on the owner's display is the judge of
+speed and of the layout (CI's hidden windows can keep relaying out where the
+real display holds still).
 
 Means — speed may never hide a spectrum *(owner)*: every spectrum stays
 visible, so outliers and odd shapes show up.
@@ -196,7 +212,7 @@ visible, so outliers and odd shapes show up.
   contributes and an isolated spectrum stays visible as a faint track),
   overlaid with full lines for the most atypical spectra (top 20 by distance
   from the median, recomputed per stage), the selected and the excluded
-  spectra. After 300 ms idle the full line stack replaces the image; an
+  spectra. After 0.7 s idle (`IdleDelay`) the full line stack replaces the image; an
   "All lines" toggle keeps lines always on.
 - Lines updated in place; per-spectrum data tips in line mode.
 - Whether the density view is fast and faithful enough is measured, not

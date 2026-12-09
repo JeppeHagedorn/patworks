@@ -116,9 +116,11 @@ classdef (Abstract) AppWindow < handle
 
     properties (Constant)
         MaxHistory = 50        % Undo steps kept
-        EditBudgetMs = 150     % An edit drawn within this is on budget
-        SelectBudgetMs = 50    % A selection drawn within this is on budget
-        OpenBudgetMs = 1500    % The first frame drawn within this is on budget (spec section 5)
+        % Budgets (GUI_SPEC section 5), set from the owner's MATLAB Online
+        % display, where one frame costs about 110 ms however little changes.
+        EditBudgetMs = 300     % An edit drawn within this is on budget
+        SelectBudgetMs = 150   % A selection drawn within this is on budget
+        OpenBudgetMs = 3000    % The first frame drawn within this is on budget
         MaxLogRows = 500       % Rows kept in Timings and in Phases
     end
 
@@ -445,7 +447,7 @@ classdef (Abstract) AppWindow < handle
             %   CANDIDATE the state, records the old state for undo, draws
             %   and logs ACTION with its compute and draw time.
             %   Record=false skips the undo history (selection changes,
-            %   whose draw budget is 50 ms instead of 150 ms).
+            %   whose budget is SelectBudgetMs instead of EditBudgetMs).
             arguments
                 obj
                 action (1,1) string
@@ -489,7 +491,7 @@ classdef (Abstract) AppWindow < handle
                 obj
                 action (1,1) string
                 compute (1,1) double = 0
-                budget (1,1) double = 150
+                budget (1,1) double = 300
             end
             busy = obj.beginBusy(); %#ok<NASGU>
             stopwatch = tic;

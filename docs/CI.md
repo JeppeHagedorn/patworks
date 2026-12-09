@@ -146,10 +146,13 @@ The window is captured with `exportapp`, then drawn and captured again every
 only for classic figures, as it lays a panel out again off-screen at its own
 size): a hidden window lays out asynchronously, and the time this takes is recorded as `SettleMs`
 (`timings.csv`, contact sheet). A layout still changing after 3 s keeps its
-last two captures as `<state>_<W>x<H>_unstable-a.png` and `-b.png`, and once
-every size is captured the state fails
-(`patworks:tools:AppGalleryUnstableLayout`), so a layout that never settles
-turns the job red instead of waiting for someone to look.
+last two captures as `<state>_<W>x<H>_unstable-a.png` and `-b.png` and gets a
+note in the manifest and on the contact sheet, but the state does not fail:
+hidden windows on the CI runner can keep relaying out where a real display
+holds still (seen at 1024×768: unstable in CI, 0 changed pixels on the
+owner's display). The layout gate is `tools/ownerCheckApps`, run by the owner
+on a real display: it captures each window repeatedly, checks that a resize
+keeps the layout and runs `benchmarkPreprocessingApp`.
 
 A state that fails is recorded in the manifest and on the contact sheet, the
 other states still run, the folder is uploaded (artifact `app-gallery`, kept
