@@ -5,6 +5,17 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Usage skill rewritten for small models (`skills/patworks-matlab`):
+  `SKILL.md` is now a short router with the rules, the script template and
+  a table that sends a task to one stand-alone module in `references/`
+  (data, import-files, plotting, preprocessing, calibration, validation,
+  model-selection, diagnostics, exploration, reporting, advanced,
+  readable-scripts). No module needs the source or `docs/`.
+  `SkillExamplesTest` runs every example of the skill, checks every
+  `patworks.*` name and option it mentions and holds each file to a size
+  budget. `tools/runSkillTrial.py` has a small model write scripts for the
+  tasks in `tests/fixtures/skillTrials` from the skill alone and records
+  what it read; `SkillTrialScriptsTest` runs those scripts.
 - `patworks.inspector.PreprocessingApp` (experimental): an app to build a
   preprocessing recipe on calibration spectra. Add, reorder and remove steps
   from a catalogue of 15 and edit their settings; the raw and preprocessed

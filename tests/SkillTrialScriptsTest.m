@@ -74,6 +74,28 @@ classdef SkillTrialScriptsTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Test)
+        function trialReadStaysSmallAndInsideTheSkill(testCase)
+            % What the small model read when it wrote the stored scripts
+            % (recorded by tools/runSkillTrial.py). A task that needs most
+            % of the skill is a sign that the router or a module has grown.
+            folder = fullfile(testCase.Root, "tests", "fixtures", "skillTrials");
+            trial = jsondecode(fileread(fullfile(folder, "trial.json")));
+            tasks = SkillTrialScriptsTest.taskNames();
+            read = zeros(1, numel(tasks));
+            for k = 1:numel(tasks)
+                testCase.assertTrue(isfield(trial.results, tasks{k}), "No trial record for " + tasks{k});
+                record = trial.results.(tasks{k});
+                testCase.verifyTrue(record.wroteScript, tasks{k} + ": no script was written.");
+                testCase.verifyEmpty(record.readOutsideSkill, tasks{k} + ": read files outside the skill.");
+                read(k) = record.skillCharactersRead;
+            end
+            fprintf("Skill characters read per task: median %d, largest %d\n", median(read), max(read));
+            testCase.verifyLessThanOrEqual(median(read), 16000);
+            testCase.verifyLessThanOrEqual(max(read), 32000);
+        end
+    end
+
     methods (Static)
         function names = taskNames()
             file = fullfile(fileparts(mfilename('fullpath')), 'fixtures', 'skillTrials', 'tasks.json');

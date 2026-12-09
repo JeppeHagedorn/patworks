@@ -1,6 +1,6 @@
 # Using PATworks MATLAB with an Agent
 
-Start with the portable [PATworks MATLAB skill](skills/patworks-matlab/SKILL.md) and the [PAT development workflow](docs/PAT_DEVELOPMENT_WORKFLOW.md).
+Start with the portable [PATworks MATLAB skill](skills/patworks-matlab/SKILL.md): it routes a task to one short, stand-alone module with runnable examples. The table below points to the fuller guides in `docs/`, starting with the [PAT development workflow](docs/PAT_DEVELOPMENT_WORKFLOW.md).
 
 ## Quick Routing by Task
 
@@ -18,7 +18,8 @@ Start with the portable [PATworks MATLAB skill](skills/patworks-matlab/SKILL.md)
 
 ## Portable Skill & Contributor Agent Skills
 
-- **End-user / workflow skill (distributable):** [`skills/patworks-matlab/SKILL.md`](skills/patworks-matlab/SKILL.md) alongside its `scripts/patworksRecipe.m` runner. Copy the entire `patworks-matlab` folder into an agent's skill directory if desired; PATworks never modifies personal agent configurations automatically.
+- **End-user / workflow skill (distributable):** [`skills/patworks-matlab/SKILL.md`](skills/patworks-matlab/SKILL.md) is a short router: the rules, the script template and a table that sends a task to one module in [`references/`](skills/patworks-matlab/references/) (data, import-files, plotting, preprocessing, calibration, validation, model-selection, diagnostics, exploration, reporting, advanced, readable-scripts). Each module is a few thousand characters, stands alone and needs neither the source nor `docs/`, so a small model can write a correct script from the router plus one module. It works with any agent: copy the `patworks-matlab` folder into the agent's skill directory, or paste `SKILL.md` and the module it names into the conversation. PATworks never modifies personal agent configurations automatically.
+- **How the skill is kept true:** `tests/SkillExamplesTest.m` runs every MATLAB block of the skill, checks that every `patworks.*` name and option it mentions exists, and holds the router and each module to a size budget. `python3 tools/runSkillTrial.py` gives the tasks in `tests/fixtures/skillTrials/tasks.json` to a small model that can read only the skill, stores the scripts it writes and records which files it read; `tests/SkillTrialScriptsTest.m` runs those scripts. When a script fails, correct the skill text and regenerate; never edit the script.
 - **Repository contributor skill & path-scoped rules (Claude Code):** [`CLAUDE.md`](CLAUDE.md) holds the project conventions, [`.claude/skills/patworks-dev/SKILL.md`](.claude/skills/patworks-dev/SKILL.md) the change workflow, and [`.claude/rules/`](.claude/rules/) the numerics and plotting rules that load when matching files are edited.
 
 Executable generated-data recipes (`patworksRecipe("<name>")`):
