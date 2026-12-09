@@ -89,11 +89,6 @@ function report = renderAppGallery(options)
     if ~isfolder(folder)
         mkdir(folder);
     end
-    stale = dir(fullfile(folder, "*.png"));
-    for k = 1:numel(stale)
-        delete(fullfile(stale(k).folder, stale(k).name));
-    end
-
     states = options.Registry;
     if isempty(states)
         states = appGalleryStates();
@@ -112,6 +107,15 @@ function report = renderAppGallery(options)
                 'Unknown state(s): %s. Registered: %s.', strjoin(unknown, ", "), strjoin(names, ", "));
         end
         states = states(ismember(names, wanted));
+    end
+
+    % Remove only the images this run will write again (<state>_*.png), so
+    % an OutputFolder that holds other files is never cleared.
+    for name = [states.Name]
+        stale = dir(fullfile(folder, name + "_*.png"));
+        for k = 1:numel(stale)
+            delete(fullfile(stale(k).folder, stale(k).name));
+        end
     end
 
     oldVisible = get(groot, 'DefaultFigureVisible');

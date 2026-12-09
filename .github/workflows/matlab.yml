@@ -243,6 +243,8 @@ jobs:
           release: R2026b
 
       - name: Render the app gallery
+        # Below the job limit, so a state that hangs still leaves time to upload.
+        timeout-minutes: 20
         uses: matlab-actions/run-command@v2
         with:
           command: >-
