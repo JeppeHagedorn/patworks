@@ -75,10 +75,8 @@ them: plots and reports print them. A `Role` column in `Samples` makes
 
 ```matlab
 corn = patworks.datasets.load("corn").where("Instrument", "m5");
-k = find(corn.ResponseNames == corn.ResponseNames(1));        % or == "the name you want"
-oneResponse = patworks.SpectralData(corn.X, Axis=corn.Axis, AxisName=corn.AxisName, ...
-    AxisUnits=corn.AxisUnits, Y=corn.Y(:, k), ResponseNames=corn.ResponseNames(k), ...
-    ResponseUnits=corn.ResponseUnits(k), Samples=corn.Samples, Name="corn m5");
+disp(corn.ResponseNames)                       % the names to choose from
+oneResponse = corn.response(1);                % by column number, or by name: corn.response("...")
 ```
 
 ## Mistakes to avoid

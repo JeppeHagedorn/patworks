@@ -43,6 +43,7 @@ classdef SpectralData < matlab.mixin.indexing.RedefinesParen
     %       window(D,LOW,HIGH) - keep columns with LOW <= axis value <= HIGH
     %       select(D,I,J)      - keep rows I and columns J (':' keeps all)
     %       withReferences(D,R) - keep rows with finite responses R (default all)
+    %       response(D,NAMES)  - keep the named responses (one of several)
     %   Combine and reshape:
     %       [D1; D2]           - stack samples on the same axis (vertcat);
     %                            responses are matched by name, gaps are NaN
@@ -224,7 +225,8 @@ classdef SpectralData < matlab.mixin.indexing.RedefinesParen
             end
             if ~ismember('Role', obj.Samples.Properties.VariableNames)
                 error('patworks:data:NoRole', ...
-                    'This dataset has no Role column; use rows or where instead.');
+                    ['This dataset has no Role column. Select rows with rows or where, or make a ' ...
+                    'split with patworks.modelSelection.makeSplits (Method="holdout" for a test set).']);
             end
             values = lower(string(obj.Samples.Role));
             keep = ismember(values, lower(string(names)));
@@ -485,6 +487,24 @@ classdef SpectralData < matlab.mixin.indexing.RedefinesParen
             end
             columns = responseColumns(obj, response);
             tf = all(isfinite(obj.Y(:, columns)), 2);
+        end
+
+        function out = response(obj, names)
+            %response - Keep the named responses (same samples and spectra)
+            %   OUT = response(D,NAMES) keeps the responses NAMES (names or
+            %   column numbers, in the order given) with their units, for
+            %   example to model one constituent of several:
+            %   corn.response("Moisture"). An unknown name is an error that
+            %   lists the responses (patworks:data:UnknownResponse).
+            arguments
+                obj (1,1) patworks.SpectralData
+                names {mustBeNonempty}
+            end
+            columns = responseColumns(obj, names);
+            out = obj;
+            out.Y = obj.Y(:, columns);
+            out.ResponseNames = obj.ResponseNames(columns);
+            out.ResponseUnits = obj.ResponseUnits(columns);
         end
 
         function out = withReferences(obj, response)

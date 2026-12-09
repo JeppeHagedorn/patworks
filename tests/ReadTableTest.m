@@ -92,6 +92,9 @@ classdef ReadTableTest < matlab.unittest.TestCase
             testCase.verifyError(@()patworks.io.readTable(T),'patworks:io:TableSpectra');
             T=table(["a";"b"],[1;2],[3;4],VariableNames={'Batch','100','101'});
             testCase.verifyError(@()patworks.io.readTable(T,ResponseColumns="Batch"),'patworks:io:TableResponses');
+            % Units without a response column: say so, instead of a size error.
+            testCase.verifyError(@()patworks.io.readTable(T,ResponseUnits="%"),'patworks:io:TableResponses');
+            testCase.verifyEqual(patworks.io.readTable(T,ResponseUnits="").NumResponses,0);
             testCase.verifyError(@()patworks.io.readTable(T,SampleIDColumn="Code"),'patworks:io:TableColumn');
             testCase.verifyError(@()patworks.io.readTable(42),'patworks:io:TableInput');
             testCase.verifyError(@()patworks.io.readTable("no-such-file.csv"),'patworks:io:FileNotFound');

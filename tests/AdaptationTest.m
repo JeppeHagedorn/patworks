@@ -31,6 +31,21 @@ classdef AdaptationTest < matlab.unittest.TestCase
                 'patworks:adaptation:MissingSource');
         end
 
+        function pairedSpectraAsResponsesAreRejected(testCase, transferKind)
+            % fit(step, primary, secondary) used to warn and return an
+            % identity step, so a transfer "ran" and changed nothing.
+            template = makeTransfer(transferKind);
+            primary = [1 2 3; 4 5 7; 2 1 0; 3 3 5];
+            secondary = primary + 0.1;
+            testCase.verifyError(@() template.fit(secondary, primary), ...
+                'patworks:adaptation:SourceAsResponse');
+            testCase.verifyError(@() template.fit(patworks.SpectralData(secondary), ...
+                patworks.SpectralData(primary)), 'patworks:adaptation:SourceAsResponse');
+            % Ordinary responses (one column) keep the documented identity warning.
+            testCase.verifyWarning(@() template.fit(secondary, [1; 2; 3; 4]), ...
+                'patworks:adaptation:MissingSource');
+        end
+
         function absentSourceReturnsInput(testCase, transferKind)
             testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
                 'patworks:adaptation:MissingSource'));

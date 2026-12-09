@@ -91,6 +91,11 @@ predict with the unchanged primary model.</p>
 pds = patworks.adaptation.PiecewiseDirectStandardization(WindowLength=5, NumComponents=2);
 pds = pds.fit(std2.X, Metadata=pairs);
 yHat = predict(primaryModel, test2.withX(pds.transform(test2.X)));</code></pre>
+<p>The primary standards go in <code>Metadata</code>, not in the place of the responses:
+<code>fit(pds, std2, std1)</code> raises <code>patworks:adaptation:SourceAsResponse</code>. A fit
+without any source only warns (<code>patworks:adaptation:MissingSource</code>) and
+returns a step that leaves spectra unchanged, so check <code>pds.SourceProvided</code>
+when a transfer seems to do nothing.</p>
 <ul>
 <li><strong>DS</strong> fits one global linear map. With far more variables than standards
 the map is the minimum-norm solution, computed from an SVD of the secondary

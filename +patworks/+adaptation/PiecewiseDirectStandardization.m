@@ -40,6 +40,8 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
     %   Notes:
     %       Without Metadata.XSource, fit warns (patworks:adaptation:MissingSource)
     %       and the step returns spectra unchanged; XSource must have the size of X.
+    %       Paired standards passed as the third input instead of Metadata.XSource
+    %       are an error (patworks:adaptation:SourceAsResponse), not an identity.
     %       Windows too flat or too few standards for NumComponents give one
     %       aggregated patworks:regression:UnstableComponents warning per fit.
     %       WindowLength is a half-width (2W+1 variables), unlike the full-width
@@ -110,8 +112,8 @@ classdef PiecewiseDirectStandardization < patworks.Transformer
     end
 
     methods (Access = protected)
-        function obj = fitWithContextCore(obj, X, ~, metadata)
-            source = patworks.adaptation.internal.pairedSource(X, metadata);
+        function obj = fitWithContextCore(obj, X, y, metadata)
+            source = patworks.adaptation.internal.pairedSource(X, metadata, y);
             obj.SourceProvided = ~isempty(source);
             obj.T = [];
             obj.CoefBand = [];

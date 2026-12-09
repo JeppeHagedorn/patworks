@@ -69,6 +69,45 @@ classdef SpectralDataTest < matlab.unittest.TestCase
             testCase.verifyError(@() plain.role("calibration"), 'patworks:data:NoRole');
         end
 
+        function responseKeepsNamedResponsesWithTheirUnits(testCase)
+            X = magic(4);
+            Y = [1 10 100; 2 20 200; 3 30 300; 4 40 400];
+            d = patworks.SpectralData(X, Y=Y, ResponseNames=["A" "B" "C"], ...
+                ResponseUnits=["mg" "%" "g/L"], SampleIDs=["s1" "s2" "s3" "s4"]);
+            one = d.response("B");
+            testCase.verifyEqual(one.Y, Y(:, 2));
+            testCase.verifyEqual(one.ResponseNames, "B");
+            testCase.verifyEqual(one.ResponseUnits, "%");
+            testCase.verifyEqual(one.X, X);
+            testCase.verifyEqual(one.SampleID, d.SampleID);
+            two = d.response([3 1]);                       % by column, in the order given
+            testCase.verifyEqual(two.Y, Y(:, [3 1]));
+            testCase.verifyEqual(two.ResponseNames, ["C" "A"]);
+            testCase.verifyEqual(d.NumResponses, 3);       % a value: d is unchanged
+            testCase.verifyError(@() d.response("Nope"), 'patworks:data:UnknownResponse');
+            testCase.verifyError(@() d.response(4), 'patworks:data:UnknownResponse');
+        end
+
+        function noRoleErrorPointsToMakeSplits(testCase)
+            plain = patworks.SpectralData(rand(3,2));
+            try
+                plain.role("calibration");
+                testCase.verifyFail("role on data without a Role column must error.");
+            catch problem
+                testCase.verifyEqual(string(problem.identifier), "patworks:data:NoRole");
+                testCase.verifySubstring(problem.message, "makeSplits");
+            end
+        end
+
+        function versionIsTheContentsVersion(testCase)
+            value = patworks.version;
+            testCase.verifyClass(value, 'string');
+            testCase.verifyMatches(value, "^\d+\.\d+\.\d+");
+            root = fileparts(fileparts(mfilename('fullpath')));
+            contents = fileread(fullfile(root, '+patworks', 'Contents.m'));
+            testCase.verifySubstring(contents, "Version " + value);
+        end
+
         function withXKeepsSamplesAndChecksWidth(testCase)
             d = example();
             doubled = d.withX(2*d.X);

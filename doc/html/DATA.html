@@ -34,6 +34,7 @@ to predict</strong>, and keep replicate scans of one specimen together.</p>
 <tr><td>Add sample information</td><td>Lab results, batch records in a table</td><td><code>d.join(lab, Key=&quot;SampleID&quot;)</code></td></tr>
 <tr><td>Average replicate scans</td><td>Several spectra per specimen</td><td><code>d.average(By=&quot;SampleID&quot;)</code></td></tr>
 <tr><td>Keep samples with references</td><td>Some samples not yet assayed</td><td><code>d.withReferences(&quot;API&quot;)</code></td></tr>
+<tr><td>Keep one response of several</td><td>Model or validate one constituent at a time</td><td><code>d.response(&quot;API&quot;)</code>, <code>d.response(1)</code></td></tr>
 <tr><td>Classify</td><td>Class labels in a <code>Samples</code> column</td><td><code>fit(patworks.classification.PLSDA(), d)</code> (labels from <code>Samples.Class</code>)</td></tr>
 <tr><td>Save or share</td><td>CSV for other software, MAT for MATLAB</td><td><code>d.export(&quot;spectra.csv&quot;)</code>, <code>d.toTable()</code></td></tr>
 <tr><td>Check axis and units at prediction</td><td>A model will see spectra from new files</td><td><code>patworks.io.FeatureSchema</code> first in the pipeline</td></tr>
@@ -117,6 +118,7 @@ row per spectrum; a <code>Role</code> column enables <code>d.role(...)</code>. A
 <tr><td><code>d.select(rows, columns)</code></td><td>Both at once; <code>&#x27;:&#x27;</code> keeps all</td></tr>
 <tr><td><code>d.withX(X2, axis2)</code></td><td>Same samples and responses with new spectra (and a new axis when the width changes)</td></tr>
 <tr><td><code>d.withReferences(names)</code></td><td>Rows whose responses <code>names</code> (default all) are finite</td></tr>
+<tr><td><code>d.response(names)</code></td><td>The named responses (names or column numbers) with their units; same samples and spectra</td></tr>
 <tr><td><code>double(d)</code>, <code>d.X</code></td><td>The plain matrix</td></tr>
 </tbody>
 </table>
