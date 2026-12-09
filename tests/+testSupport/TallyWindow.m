@@ -5,6 +5,8 @@ classdef TallyWindow < patworks.app.internal.AppWindow
     %   negative counts are rejected by apply. The window records how often
     %   draw, navigate and removeSelection ran, and focusField(W, TF)
     %   pretends that its edit field has keyboard focus.
+    %   V = testSupport.TallyWindow.pick(...) opens one and waits for it
+    %   (AppWindow.waitForResult).
 
     properties (SetAccess = private)
         Drawn (1,1) double = 0            % Calls of draw
@@ -59,7 +61,18 @@ classdef TallyWindow < patworks.app.internal.AppWindow
         end
     end
 
+    methods (Static)
+        function value = pick(varargin)
+            w = testSupport.TallyWindow(varargin{:});
+            value = w.waitForResult();
+        end
+    end
+
     methods (Access = protected)
+        function text = describeResult(~, value)
+            text = "the count " + value;
+        end
+
         function apply(obj, candidate)
             if candidate < 0
                 error('testSupport:NegativeCount', 'Counts are never negative.');

@@ -13,15 +13,30 @@ classdef AppTheme
     %       StatusHeight  - height of the status bar
     %       WindowSize    - default window size [width height] (1280 x 800)
     %       MinPlotSize   - smallest plot area [width height] (480 x 300)
+    %       HeadingHeight - height of a section heading row: 16 px above
+    %                       the text, 4 px below with RowSpacing 4
+    %       PlotGutters   - [left bottom right top] pixels around a plot box
+    %                       (64 40 12 8): stacked plots keep their x axes
+    %                       aligned at any window size
+    %       ScaleWidth    - width of a shared colour scale beside the plots
+    %       HelpWidth     - width of the help overlay (300 px)
     %       FontName, FontSize, HeaderFontSize, StatusFontSize, TitleFontSize
+    %       CodeFontSize  - size of code text (11)
     %       Accent        - primary buttons and selection (#4E79A7)
     %       Error         - errors (coral #E15759)
+    %       Heading       - section headings (#6B7280)
+    %       ListSelection - tint of the selected list item (#DCE6F0)
+    %       DensityLight, DensityDark - neutral ramp of a density image
+    %                       (#E3E6EA to #6B7280)
     %       Text, MutedText, Sidebar, StatusBackground, Background, Selection
     %
     %   Methods (static):
     %       windowPosition(SIZE) - [left bottom width height] of a window of
     %                              SIZE, centred and clamped to the screen
     %       heading(PARENT, TEXT) - a section header label
+    %       codeFont()            - monospace font of this platform
+    %       plotBox(SIZE)         - normalised inner position of a plot in a
+    %                               container of SIZE pixels (PlotGutters)
     %       primary(BUTTON)       - style a button as the primary action
     %
     %   Example:
@@ -35,15 +50,24 @@ classdef AppTheme
         RowHeight = 24
         SidebarWidth = 340
         StatusHeight = 28
+        HeadingHeight = 26
+        PlotGutters = [64 40 12 8]
+        ScaleWidth = 76
+        HelpWidth = 300
         WindowSize = [1280 800]
         MinPlotSize = [480 300]
         FontName = 'Helvetica'
         FontSize = 12
-        HeaderFontSize = 12
+        HeaderFontSize = 11
+        CodeFontSize = 11
         StatusFontSize = 11
         TitleFontSize = 16
         Accent = [78 121 167] / 255
         Error = [225 87 89] / 255
+        Heading = [107 114 128] / 255
+        ListSelection = [220 230 240] / 255
+        DensityLight = [227 230 234] / 255
+        DensityDark = [107 114 128] / 255
         Text = [0.13 0.15 0.18]
         MutedText = [0.42 0.45 0.50]
         Sidebar = [0.957 0.963 0.972]
@@ -75,10 +99,38 @@ classdef AppTheme
         end
 
         function label = heading(parent, text)
-            %heading - A section header: 12 pt bold, muted
+            %heading - A section header: 11 pt bold, #6B7280, at the bottom of its row
+            %   Give its row HeadingHeight: with RowSpacing 4 that leaves
+            %   16 px above the text and 4 px below it.
             T = patworks.app.internal.AppTheme;
             label = uilabel(parent, 'Text', text, 'FontName', T.FontName, ...
-                'FontSize', T.HeaderFontSize, 'FontWeight', 'bold', 'FontColor', T.MutedText);
+                'FontSize', T.HeaderFontSize, 'FontWeight', 'bold', 'FontColor', T.Heading, ...
+                'VerticalAlignment', 'bottom');
+        end
+
+        function name = codeFont()
+            %codeFont - Monospace font name for code text on this platform
+            name = 'monospace';
+            if ispc
+                name = 'Consolas';
+            elseif ismac
+                name = 'Menlo';
+            end
+        end
+
+        function box = plotBox(containerSize)
+            %plotBox - Normalised inner position of a plot with the pixel gutters
+            %   BOX = plotBox([W H]) is [left bottom width height] in
+            %   normalised units for a container W x H pixels: PlotGutters
+            %   pixels left, below, right and above the plot box.
+            arguments
+                containerSize (1,2) double
+            end
+            T = patworks.app.internal.AppTheme;
+            gutters = T.PlotGutters;
+            containerSize = max(containerSize, gutters(1:2) + gutters(3:4) + 20);
+            inner = containerSize - gutters(1:2) - gutters(3:4);
+            box = [gutters(1:2) ./ containerSize, inner ./ containerSize];
         end
 
         function primary(button)

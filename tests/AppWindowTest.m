@@ -53,17 +53,23 @@ classdef AppWindowTest < matlab.unittest.TestCase
             w.undo();
             testCase.verifyEqual(w.count(), 1);
             testCase.verifyTrue(w.CanRedo);
-            testCase.verifyEqual(w.Timings.Action(end), "undo");
+            testCase.verifyEqual(w.Timings.Action(end), "Undo");
+            testCase.verifyTrue(w.IsDirty);
+            testCase.verifyEqual(string(w.Figure.Name), "PATworks | Tally " + char(8226));
             w.undo();
             testCase.verifyEqual(w.count(), 0);
             testCase.verifyFalse(w.CanUndo);
+            % Back at the committed state: nothing to hand back.
+            testCase.verifyFalse(w.IsDirty);
+            testCase.verifyEqual(string(w.Figure.Name), "PATworks | Tally");
             w.undo();
             testCase.verifyEqual(w.Status, "Nothing to undo.");
             testCase.verifyEqual(w.count(), 0);
 
             w.redo();
             testCase.verifyEqual(w.count(), 1);
-            testCase.verifyEqual(w.Timings.Action(end), "redo");
+            testCase.verifyEqual(w.Timings.Action(end), "Redo");
+            testCase.verifyTrue(w.IsDirty);
             % A new change after undo drops what could be redone.
             w.setCount(5);
             testCase.verifyFalse(w.CanRedo);
@@ -176,7 +182,12 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyTrue(w.HelpShown);
             panel = control(w, 'HelpPanel');
             texts = string(get(findall(panel, 'Type', 'uilabel'), 'Text'));
-            testCase.verifyTrue(all(ismember(["Ctrl+Z", "Ctrl+Shift+Z", "Delete", "F1"], texts)));
+            testCase.verifyTrue(all(ismember(["Ctrl+Z", "Ctrl+Shift+Z", "Delete", "F1", ...
+                "Drag", "Scroll", "Double-click"], texts)));
+            % An overlay on the plots: it takes no width from them.
+            testCase.verifyEqual(panel.Layout.Column, 2);
+            testCase.verifyEqual(panel.Parent.ColumnWidth{2}, patworks.app.internal.AppTheme.HelpWidth);
+            testCase.verifyTrue(all(strcmp(panel.RowHeight, 'fit')));
             testCase.verifyNotEmpty(findall(panel, 'Tag', 'OpenGuide'));
             w.showHelp(false);
             testCase.verifyFalse(w.HelpShown);
@@ -201,9 +212,25 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyClass(data, 'patworks.app.internal.CommittedData');
             testCase.verifyEqual(data.Result, 7);
             testCase.verifyFalse(w.IsDirty);
-            testCase.verifySubstring(w.Status, "committed");
+            testCase.verifyEqual(w.Status, "Handed back the count 7. result(app) returns it.");
             testCase.verifyEqual(w.commit(), 7);
             testCase.verifyEqual(double(received.Count), 2);
+        end
+
+        function pickReturnsTheCommittedResult(testCase)
+            % The hook runs before the window would wait, so nothing blocks.
+            previous = patworks.app.internal.AppWindow.pickHook(@(w) commitAfterChange(w, 4));
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
+            before = findall(groot, 'Type', 'figure');
+            value = testSupport.TallyWindow.pick(Visible="off");
+            testCase.verifyEqual(value, 4);
+            testCase.verifyEmpty(setdiff(findall(groot, 'Type', 'figure'), before), ...
+                'The window closes after the pick.');
+
+            patworks.app.internal.AppWindow.pickHook(@(w) close(w));
+            testCase.verifyEqual(testSupport.TallyWindow.pick(Visible="off"), []);
+            patworks.app.internal.AppWindow.pickHook(@(w) w.Figure.CloseRequestFcn(w.Figure, []));
+            testCase.verifyEqual(testSupport.TallyWindow.pick(Visible="off"), []);
         end
 
         function closingReleasesTheWindow(testCase)
@@ -264,6 +291,11 @@ end
 
 function target = control(w, tag)
     target = findall(w.Figure, 'Tag', tag);
+end
+
+function commitAfterChange(w, value)
+    w.setCount(value);
+    w.commit();
 end
 
 function recordInto(store, data)

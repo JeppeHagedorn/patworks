@@ -10,9 +10,17 @@ classdef (Abstract) AppWindow < handle
     %     records the compute and draw time in Timings and the status bar;
     %   - undo and redo over the committed state (at most 50 steps);
     %   - keyboard shortcuts that stay out of the way while a text field
-    %     has focus, and a help panel that lists them (F1);
+    %     has focus, and a help overlay that lists them and the mouse
+    %     actions (F1);
+    %   - one idle coordinator for every spectra view of the window: an
+    %     edit shows the views whose spectra changed in their fast density
+    %     view, and IdleDelay seconds after the last edit one timer settles
+    %     every view (all lines) in a single drawnow;
     %   - a primary action that fires the Committed event with result(),
-    %     "Copy as code" with generateCode(), and a clean close.
+    %     "Copy as code" with generateCode(), and a clean close;
+    %   - a blocking pick for the command line: a subclass's static pick
+    %     opens the window, waits (uiwait) and returns result() when the
+    %     primary action is pressed, or [] when the window is closed.
     %
     %   A window keeps everything the user decides in one value, State (a
     %   struct, usually). A subclass implements:
@@ -27,16 +35,22 @@ classdef (Abstract) AppWindow < handle
     %       generateCode(W)     - a script of public API calls that
     %                             reproduces result(W).
     %   and may override navigate(W, OFFSET) (arrow keys),
-    %   removeSelection(W) (Delete) and shortcuts(W) (help panel rows).
+    %   removeSelection(W) (Delete), shortcuts(W) (help rows),
+    %   sameResult(W, A, B) (states that hand back the same result: going
+    %   back to the committed one clears IsDirty) and describeResult(W, R)
+    %   (the status line after a commit).
     %
     %   A subclass constructor calls buildWindow, fills W.Layout.Sidebar and
-    %   W.Layout.Plots, and ends with showWindow.
+    %   W.Layout.Plots, registers its spectra views with addView, and ends
+    %   with showWindow. Its static pick calls waitForResult on a new window.
     %
     %   Methods:
     %       undo(W), redo(W)   - step back or forward through committed states
     %       commit(W)          - fire Committed with result(W); returns it
     %       copyCode(W)        - put generateCode(W) on the clipboard
-    %       showHelp(W, TF)    - show or hide the shortcut panel
+    %       showHelp(W, TF)    - show or hide the help overlay
+    %       settle(W)          - draw every view in full now (what the idle
+    %                            timer does)
     %       close(W), delete(W) - close the window (no prompt from code)
     %
     %   Properties:
@@ -44,7 +58,10 @@ classdef (Abstract) AppWindow < handle
     %       Timings         - one row per update: Action, ComputeMs, DrawMs, TotalMs
     %       StartupSeconds  - call to first drawn window
     %       Status          - text of the status bar
-    %       IsDirty         - changes not yet committed
+    %       IsDirty         - changes not yet committed (marked with a
+    %                         bullet after the window title)
+    %       IdleDelay       - seconds after the last edit before the views
+    %                         settle (default 0.7; Inf = never)
     %       CanUndo, CanRedo, HelpShown
     %
     %   Events:
@@ -70,7 +87,8 @@ classdef (Abstract) AppWindow < handle
         StartupSeconds (1,1) double = NaN    % Call to first drawn window
         Status (1,1) string = ""             % Text of the status bar
         IsDirty (1,1) logical = false        % Changes since opening or the last commit
-        HelpShown (1,1) logical = false      % The shortcut panel is open
+        HelpShown (1,1) logical = false      % The help overlay is open
+        IdleDelay (1,1) double = 0.7         % Seconds after an edit before the views settle
     end
 
     properties (Dependent, SetAccess = private)
@@ -79,7 +97,9 @@ classdef (Abstract) AppWindow < handle
     end
 
     properties (Constant)
-        MaxHistory = 50   % Undo steps kept
+        MaxHistory = 50        % Undo steps kept
+        EditBudgetMs = 150     % An edit drawn within this is on budget
+        SelectBudgetMs = 50    % A selection drawn within this is on budget
     end
 
     properties (Access = protected)
@@ -95,6 +115,13 @@ classdef (Abstract) AppWindow < handle
         FigureListener = []
         PrimaryText (1,1) string = "Use"
         HelpTopic (1,1) string = "APPS"
+        Title (1,1) string = ""
+        Views = {}                % Spectra views settled together
+        IdleTimer = []            % The window's single idle timer
+        CommittedState = []       % State at opening or at the last commit
+        Picking (1,1) logical = false
+        Picked (1,1) logical = false
+        PickedResult = []
     end
 
     methods (Abstract)
@@ -122,6 +149,28 @@ classdef (Abstract) AppWindow < handle
             obj.releaseParts();
             if obj.hasWindow()
                 delete(obj.Figure);
+            end
+        end
+
+        function settle(obj)
+            %SETTLE - Draw every spectra view in full now, in one drawnow
+            %   SETTLE(W) is what the idle timer does IdleDelay seconds
+            %   after the last edit: every view that shows its density view
+            %   draws all its lines.
+            obj.stopIdle();
+            if ~isvalid(obj) || ~obj.hasWindow()
+                return
+            end
+            changed = false;
+            for k = 1:numel(obj.Views)
+                view = obj.Views{k};
+                if isvalid(view) && view.Mode == "density"
+                    view.settle();
+                    changed = true;
+                end
+            end
+            if changed
+                drawnow limitrate;
             end
         end
 
@@ -172,9 +221,17 @@ classdef (Abstract) AppWindow < handle
             %
             %   See also result
             value = obj.result();
-            obj.IsDirty = false;
+            obj.CommittedState = obj.State;
+            obj.setDirty(false);
             notify(obj, 'Committed', patworks.app.internal.CommittedData(value));
-            obj.setStatus(obj.PrimaryText + ": committed. result(app) returns it.");
+            obj.setStatus("Handed back " + obj.describeResult(value) + ". result(app) returns it.");
+            if obj.Picking
+                obj.Picked = true;
+                obj.PickedResult = value;
+                if obj.hasWindow()
+                    uiresume(obj.Figure);
+                end
+            end
         end
 
         function copyCode(obj)
@@ -191,21 +248,32 @@ classdef (Abstract) AppWindow < handle
         end
 
         function showHelp(obj, shown)
-            %showHelp - Show or hide the keyboard shortcut panel (F1)
-            %   showHelp(W) toggles the panel; showHelp(W, TF) sets it.
+            %showHelp - Show or hide the help overlay (F1)
+            %   showHelp(W) toggles the overlay (300 px, top right of the
+            %   plots: keyboard shortcuts, mouse actions, "Open the
+            %   guide"); showHelp(W, TF) sets it.
             arguments
                 obj
                 shown (1,1) logical = ~obj.HelpShown
             end
             obj.HelpShown = shown;
             if obj.hasWindow()
-                width = 0;
-                if shown
-                    width = 260;
-                end
-                area = obj.Chrome.Area;
-                area.ColumnWidth = {'1x', width};
                 obj.Chrome.HelpPanel.Visible = matlab.lang.OnOffSwitchState(shown);
+            end
+        end
+    end
+
+    methods (Static, Hidden)
+        function previous = pickHook(hook)
+            %pickHook - Function run on a picking window before it waits (tests)
+            %   OLD = AppWindow.pickHook(FCN) makes waitForResult call
+            %   FCN(W) before it waits, so a test can press the primary
+            %   action or close the window without blocking; [] removes it.
+            %   FCN = AppWindow.pickHook() returns the current one.
+            persistent current
+            previous = current;
+            if nargin > 0
+                current = hook;
             end
         end
     end
@@ -213,19 +281,25 @@ classdef (Abstract) AppWindow < handle
     methods (Access = protected)
         function buildWindow(obj, title, options)
             %buildWindow - Create the hidden figure and the standard layout
-            %   buildWindow(W, TITLE, PrimaryText=T, HelpTopic=G) creates the
-            %   window: W.Layout.Sidebar (a uigridlayout below the title)
-            %   and W.Layout.Plots (a uigridlayout right of it) are for the
-            %   subclass to fill. G names the guide (docs/G.md).
+            %   buildWindow(W, TITLE, PrimaryText=T, HelpTopic=G,
+            %   IdleDelay=D) creates the window: W.Layout.Sidebar (a
+            %   uigridlayout below the title) and W.Layout.Plots (a
+            %   uigridlayout right of it) are for the subclass to fill. G
+            %   names the guide (docs/G.md); D is IdleDelay. The state the
+            %   window holds now is the committed one (IsDirty false).
             arguments
                 obj
                 title (1,1) string
                 options.PrimaryText (1,1) string = "Use"
                 options.HelpTopic (1,1) string = "APPS"
+                options.IdleDelay (1,1) double {mustBePositive} = 0.7
             end
             T = patworks.app.internal.AppTheme;
             obj.PrimaryText = options.PrimaryText;
             obj.HelpTopic = options.HelpTopic;
+            obj.IdleDelay = options.IdleDelay;
+            obj.Title = title;
+            obj.CommittedState = obj.State;
             fig = uifigure('Name', char("PATworks | " + title), 'Visible', 'off', ...
                 'Position', T.windowPosition(T.WindowSize));
             obj.Figure = fig;
@@ -256,13 +330,17 @@ classdef (Abstract) AppWindow < handle
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.commit()));
             T.primary(obj.Chrome.Primary);
 
-            area = uigridlayout(main, [1 2], 'ColumnWidth', {'1x', 0}, 'Padding', [2 1 2 1] * T.Spacing, ...
-                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Background);
+            % The help overlay shares the top right cell with the plots.
+            area = uigridlayout(main, [2 2], 'ColumnWidth', {'1x', T.HelpWidth}, ...
+                'RowHeight', {'fit', '1x'}, 'Padding', [2 1 2 1] * T.Spacing, ...
+                'RowSpacing', 0, 'ColumnSpacing', 0, 'BackgroundColor', T.Background);
             area.Layout.Row = 1;
             area.Layout.Column = 2;
             obj.Chrome.Area = area;
             obj.Layout.Plots = uigridlayout(area, [1 1], 'Padding', [0 0 0 0], ...
                 'RowSpacing', T.Spacing, 'BackgroundColor', T.Background);
+            obj.Layout.Plots.Layout.Row = [1 2];
+            obj.Layout.Plots.Layout.Column = [1 2];
             obj.buildHelp(area);
 
             statusBar = uigridlayout(main, [1 5], 'ColumnWidth', {'1x', 'fit', 52, 52, 28}, ...
@@ -308,7 +386,8 @@ classdef (Abstract) AppWindow < handle
             %   (which throws to reject it, leaving W unchanged), makes
             %   CANDIDATE the state, records the old state for undo, draws
             %   and logs ACTION with its compute and draw time.
-            %   Record=false skips the undo history (selection changes).
+            %   Record=false skips the undo history (selection changes,
+            %   whose draw budget is 50 ms instead of 150 ms).
             arguments
                 obj
                 action (1,1) string
@@ -326,20 +405,28 @@ classdef (Abstract) AppWindow < handle
                     obj.UndoStack(1) = [];
                 end
                 obj.RedoStack = {};
-                obj.IsDirty = true;
             end
-            obj.refreshView(action, compute);
+            obj.setDirty(~obj.sameResult(obj.State, obj.CommittedState));
+            budget = obj.EditBudgetMs;
+            if ~options.Record
+                budget = obj.SelectBudgetMs;
+            end
+            obj.refreshView(action, compute, budget);
         end
 
-        function refreshView(obj, action, compute)
+        function refreshView(obj, action, compute, budget)
             %refreshView - Draw the window and log ACTION with its timing
             %   refreshView(W, ACTION) draws without a state change (a view
             %   option); refreshView(W, ACTION, COMPUTE) also logs COMPUTE
-            %   seconds of computation.
+            %   seconds of computation; refreshView(W, ACTION, COMPUTE,
+            %   BUDGET) shows the time in coral when it took longer than
+            %   BUDGET milliseconds (default 150). Views left in their
+            %   density view settle IdleDelay seconds later.
             arguments
                 obj
                 action (1,1) string
                 compute (1,1) double = 0
+                budget (1,1) double = 150
             end
             stopwatch = tic;
             if obj.hasWindow()
@@ -349,10 +436,56 @@ classdef (Abstract) AppWindow < handle
                 drawnow;
             end
             drawn = toc(stopwatch);
-            obj.Timings(end+1, :) = {action, 1000 * compute, 1000 * drawn, 1000 * (compute + drawn)};
+            total = 1000 * (compute + drawn);
+            obj.Timings(end+1, :) = {action, 1000 * compute, 1000 * drawn, total};
             obj.setStatus(action);
             obj.setTiming(sprintf('%.0f ms  (compute %.0f · draw %.0f)', ...
-                1000 * (compute + drawn), 1000 * compute, 1000 * drawn));
+                total, 1000 * compute, 1000 * drawn), total > budget);
+            obj.armIdle();
+        end
+
+        function addView(obj, view)
+            %addView - Register a spectra view: settled when idle, deleted with the window
+            obj.Views{end+1} = view;
+            obj.own(view);
+        end
+
+        function value = waitForResult(obj)
+            %waitForResult - Block until the primary action or close; return the result
+            %   VALUE = waitForResult(W) waits (uiwait) until the user
+            %   presses the primary action (VALUE = result(W)) or closes
+            %   the window (VALUE = []), then closes the window. A
+            %   subclass's static pick calls it on a window it opened.
+            %   Tests set AppWindow.pickHook to act on the window before it
+            %   waits, so nothing blocks.
+            obj.Picking = true;
+            hook = patworks.app.internal.AppWindow.pickHook();
+            if ~isempty(hook)
+                hook(obj);
+            end
+            if isvalid(obj) && obj.hasWindow() && ~obj.Picked
+                uiwait(obj.Figure);
+            end
+            value = [];
+            if isvalid(obj)
+                if obj.Picked
+                    value = obj.PickedResult;
+                end
+                delete(obj);
+            end
+        end
+
+        function tf = sameResult(~, a, b)
+            %sameResult - True when states A and B hand back the same result
+            %   Going back (undo) to the committed state clears IsDirty.
+            %   Override to ignore parts of the state that are only the
+            %   view (a selection).
+            tf = isequal(a, b);
+        end
+
+        function text = describeResult(~, ~)
+            %describeResult - What a commit handed back, for the status line
+            text = "the result";
         end
 
         function guarded(obj, action)
@@ -415,7 +548,7 @@ classdef (Abstract) AppWindow < handle
         end
 
         function rows = shortcuts(~)
-            %shortcuts - Rows of the help panel: [key, what it does]
+            %shortcuts - Keyboard rows of the help overlay: [key, what it does]
             rows = [ ...
                 "Ctrl+Z", "Undo"; ...
                 "Ctrl+Shift+Z", "Redo"; ...
@@ -424,6 +557,14 @@ classdef (Abstract) AppWindow < handle
                 "Ctrl+C", "Copy as code"; ...
                 "F1", "Show or hide this help"; ...
                 "Esc", "Hide this help"];
+        end
+
+        function rows = mouseActions(~)
+            %mouseActions - Mouse rows of the help overlay: [gesture, what it does]
+            rows = [ ...
+                "Drag", "Pan along the axis"; ...
+                "Scroll", "Zoom along the axis"; ...
+                "Double-click", "Reset the view (or Reset view)"];
         end
 
         function component = focusedComponent(obj)
@@ -449,8 +590,12 @@ classdef (Abstract) AppWindow < handle
                 obj.RedoStack(end) = [];
             end
             obj.State = target;
-            obj.IsDirty = true;
-            obj.refreshView(action, compute);
+            obj.setDirty(~obj.sameResult(obj.State, obj.CommittedState));
+            label = "Undo";
+            if action == "redo"
+                label = "Redo";
+            end
+            obj.refreshView(label, compute);
         end
 
         function onKeyPress(obj, event)
@@ -495,26 +640,25 @@ classdef (Abstract) AppWindow < handle
         end
 
         function buildHelp(obj, area)
+            % An overlay over the top right of the plots: rows fit their text.
             T = patworks.app.internal.AppTheme;
-            rows = obj.shortcuts();
-            count = size(rows, 1);
-            panel = uigridlayout(area, [count + 3, 2], ...
-                'RowHeight', [{T.RowHeight}, repmat({T.RowHeight - 4}, 1, count), {'1x', T.RowHeight}], ...
-                'ColumnWidth', {96, '1x'}, 'Padding', [2 2 2 2] * T.Spacing, ...
+            keys = obj.shortcuts();
+            mouse = obj.mouseActions();
+            count = size(keys, 1) + size(mouse, 1);
+            panel = uigridlayout(area, [count + 3, 2], 'RowHeight', repmat({'fit'}, 1, count + 3), ...
+                'ColumnWidth', {96, '1x'}, 'Padding', [2 1 2 2] * T.Spacing, ...
                 'RowSpacing', T.Spacing / 2, 'BackgroundColor', T.Sidebar, 'Visible', 'off', ...
                 'Tag', 'HelpPanel');
+            panel.Layout.Row = 1;
             panel.Layout.Column = 2;
-            heading = T.heading(panel, 'Keyboard shortcuts');
+            heading = T.heading(panel, 'Keyboard');
             heading.Layout.Column = [1 2];
-            for k = 1:count
-                uilabel(panel, 'Text', rows(k, 1), 'FontName', T.FontName, 'FontWeight', 'bold', ...
-                    'FontColor', T.Text);
-                uilabel(panel, 'Text', rows(k, 2), 'FontName', T.FontName, 'FontColor', T.Text, ...
-                    'WordWrap', 'on');
-            end
-            spacer = uilabel(panel, 'Text', '');
-            spacer.Layout.Column = [1 2];
+            addRows(panel, keys);
+            heading = T.heading(panel, 'Mouse, on a plot');
+            heading.Layout.Column = [1 2];
+            addRows(panel, mouse);
             guide = uibutton(panel, 'Text', 'Open the guide', 'Tag', 'OpenGuide', ...
+                'Tooltip', "docs/" + obj.HelpTopic + ".md", ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.openGuide()));
             guide.Layout.Column = [1 2];
             obj.Chrome.HelpPanel = panel;
@@ -529,9 +673,64 @@ classdef (Abstract) AppWindow < handle
             web(char(page));
         end
 
-        function setTiming(obj, text)
+        function setTiming(obj, text, over)
+            % The time of the last update; coral only when over budget.
             if obj.hasWindow()
-                obj.Chrome.Timing.Text = text;
+                T = patworks.app.internal.AppTheme;
+                color = T.MutedText;
+                if over
+                    color = T.Error;
+                end
+                set(obj.Chrome.Timing, 'Text', text, 'FontColor', color);
+            end
+        end
+
+        function setDirty(obj, dirty)
+            % IsDirty, and a bullet after the window title while it is set.
+            obj.IsDirty = dirty;
+            if obj.hasWindow()
+                name = "PATworks | " + obj.Title;
+                if dirty
+                    name = name + " " + char(8226);
+                end
+                if ~strcmp(obj.Figure.Name, name)
+                    obj.Figure.Name = char(name);
+                end
+            end
+        end
+
+        function armIdle(obj)
+            % One single-shot timer for the window: every edit starts the wait again.
+            needed = false;
+            for k = 1:numel(obj.Views)
+                needed = needed || (isvalid(obj.Views{k}) && obj.Views{k}.Mode == "density");
+            end
+            if ~needed || isinf(obj.IdleDelay) || ~obj.hasWindow()
+                obj.stopIdle();
+                return
+            end
+            if isempty(obj.IdleTimer) || ~isvalid(obj.IdleTimer)
+                obj.IdleTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', obj.IdleDelay, ...
+                    'TimerFcn', @(~, ~) obj.onIdle(), 'Tag', 'PATworksAppIdle', ...
+                    'Name', 'PATworksAppIdle');
+            end
+            stop(obj.IdleTimer);
+            start(obj.IdleTimer);
+        end
+
+        function stopIdle(obj)
+            if ~isempty(obj.IdleTimer) && isvalid(obj.IdleTimer)
+                stop(obj.IdleTimer);
+            end
+        end
+
+        function onIdle(obj)
+            try
+                if isvalid(obj)
+                    obj.settle();
+                end
+            catch
+                % The window closed while the timer was due: nothing to draw.
             end
         end
 
@@ -550,6 +749,9 @@ classdef (Abstract) AppWindow < handle
         function onCloseAnswer(obj, choice)
             if choice == 1
                 obj.commit();
+                if obj.Picking
+                    return   % waitForResult reads the result, then closes
+                end
             end
             if choice <= 2
                 delete(obj);
@@ -557,6 +759,12 @@ classdef (Abstract) AppWindow < handle
         end
 
         function releaseParts(obj)
+            if ~isempty(obj.IdleTimer) && isvalid(obj.IdleTimer)
+                stop(obj.IdleTimer);
+                delete(obj.IdleTimer);
+            end
+            obj.IdleTimer = [];
+            obj.Views = {};
             for k = 1:numel(obj.Parts)
                 part = obj.Parts{k};
                 if isvalid(part)
@@ -565,6 +773,17 @@ classdef (Abstract) AppWindow < handle
             end
             obj.Parts = {};
         end
+    end
+end
+
+function addRows(panel, rows)
+    % Help rows: the key in bold, what it does wrapped beside it.
+    T = patworks.app.internal.AppTheme;
+    for k = 1:size(rows, 1)
+        uilabel(panel, 'Text', rows(k, 1), 'FontName', T.FontName, 'FontWeight', 'bold', ...
+            'FontColor', T.Text, 'VerticalAlignment', 'top');
+        uilabel(panel, 'Text', rows(k, 2), 'FontName', T.FontName, 'FontColor', T.Text, ...
+            'WordWrap', 'on', 'VerticalAlignment', 'top');
     end
 end
 
