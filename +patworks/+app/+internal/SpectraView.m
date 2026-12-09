@@ -35,9 +35,12 @@ classdef SpectraView < handle
     %
     %   Colour: lines coloured by ColorValues (viridis; the window adds
     %   one colour bar for the stack, see ColorScale) or by cohort
-    %   (calibration blue, test orange, validation green). The density
-    %   image is grey (#E3E6EA to #6B7280) unless the lines are coloured
-    %   by a single cohort.
+    %   (calibration blue, test orange, validation green); setColorValues
+    %   switches between the two. Coloured by a value, several cohorts are
+    %   told apart by line style: calibration solid, test dashed,
+    %   validation dash-dot, others dotted. The density image is grey
+    %   (#E3E6EA to #6B7280) unless the lines are coloured by a single
+    %   cohort.
     %   The legend has one entry per cohort ("Calibration · 40"); in the
     %   density view "All N spectra (density)" and "K most atypical
     %   (lines)". An axis labelled in cm⁻¹ (wavenumbers) runs from high to
@@ -83,6 +86,7 @@ classdef SpectraView < handle
     %       markEditing(V)         - show the density view (above the budget)
     %       settle(V)              - show every spectrum as a line
     %       showAllLines(V, TF)    - always draw every line
+    %       setColorValues(V, VALUES) - colour by VALUES, or by cohort ([])
     %       highlight(V, ROWS)     - draw spectra dark on top ("Selected")
     %       markExcluded(V, ROWS)  - draw spectra muted, behind the others
     %                                ("Excluded"); they are never hidden
@@ -188,6 +192,7 @@ classdef SpectraView < handle
         Groups = {}
         GroupColors = zeros(0, 3)
         GroupMarkers = strings(0, 1)
+        GroupStyles = strings(0, 1)   % Line style of each group (the cohort, when coloured by a value)
         RowColors = zeros(0, 3)
         GroupLines = gobjects(0)
         Overlay = gobjects(0)
@@ -424,6 +429,43 @@ classdef SpectraView < handle
             if enabled
                 obj.settle();
             end
+        end
+
+        function setColorValues(obj, values)
+            %setColorValues - Colour the lines by VALUES, or by cohort ([])
+            %   setColorValues(V, VALUES) colours the spectra by VALUES (one
+            %   per spectrum, viridis, on the view's ColorLimits);
+            %   setColorValues(V, []) colours them by cohort. The spectra
+            %   are drawn again in the current view.
+            arguments
+                obj
+                values {mustBeNumeric, mustBeReal} = []
+            end
+            values = double(values(:));
+            obj.ColorValues = values;
+            if isempty(obj.ColorLimits) && any(isfinite(values))
+                finite = values(isfinite(values));
+                limits = [min(finite), max(finite)];
+                if limits(2) <= limits(1)
+                    limits = limits(1) + [-0.5 0.5];
+                end
+                obj.ColorLimits = limits;
+            end
+            if obj.NumSpectra == 0 || ~obj.isDrawable()
+                return
+            end
+            obj.createLines(obj.NumSpectra);
+            obj.LinesCurrent = false;
+            obj.ImageCurrent = false;
+            if obj.Prompt ~= ""
+                return   % drawn when the prompt goes
+            end
+            if obj.Mode == "density"
+                obj.drawDensity();
+            else
+                obj.drawLines();
+            end
+            obj.drawMarks();
         end
 
         function highlight(obj, rows)
@@ -768,7 +810,7 @@ classdef SpectraView < handle
             obj.GroupLines = reshape(plot(ax, nan(2, groups), nan(2, groups), 'LineWidth', width, ...
                 'Tag', 'PATworksSpectra', 'MarkerSize', 4, hidden{:}, press{:}), 1, []);
             set(obj.GroupLines, {'Color'}, num2cell([obj.GroupColors, repmat(alpha, groups, 1)], 2), ...
-                {'Marker'}, cellstr(obj.GroupMarkers));
+                {'Marker'}, cellstr(obj.GroupMarkers), {'LineStyle'}, cellstr(obj.GroupStyles));
             overlays = min(obj.NumAtypical, count);
             obj.Overlay = gobjects(1, 0);
             if overlays > 0
@@ -783,15 +825,16 @@ classdef SpectraView < handle
             several = numel(obj.Cohorts) > 1;
             obj.Keys.Cohorts = gobjects(1, numel(obj.Cohorts));
             for c = 1:numel(obj.Cohorts)
-                [color, marker] = cohortStyle(obj.Cohorts(c), c);
+                color = cohortStyle(obj.Cohorts(c), c);
+                style = "-";
                 if byValue
                     color = T.Heading;
                 end
-                if ~(byValue && several)
-                    marker = 'none';
+                if byValue && several
+                    style = cohortLineStyle(obj.Cohorts(c));
                 end
                 obj.Keys.Cohorts(c) = line(ax, NaN, NaN, 'LineWidth', S.LineWidth, 'Color', color, ...
-                    'Marker', marker, 'MarkerFaceColor', color, 'HitTest', 'off', ...
+                    'LineStyle', style, 'HitTest', 'off', ...
                     'PickableParts', 'none', 'Tag', 'PATworksCohortKey');
             end
             neutral = obj.neutralDensity();
@@ -823,10 +866,10 @@ classdef SpectraView < handle
         function buildGroups(obj, count)
             % Spectra of one cohort and colour level share a line object.
             cohortColors = zeros(numel(obj.Cohorts), 3);
-            cohortMarkers = strings(numel(obj.Cohorts), 1);
             for c = 1:numel(obj.Cohorts)
-                [cohortColors(c, :), cohortMarkers(c)] = cohortStyle(obj.Cohorts(c), c);
+                cohortColors(c, :) = cohortStyle(obj.Cohorts(c), c);
             end
+            styles = repmat("-", numel(obj.Cohorts), 1);
             if obj.ColoredByValue
                 values = obj.ColorValues;
                 finite = isfinite(values);
@@ -840,7 +883,11 @@ classdef SpectraView < handle
                 level(~finite) = levels + 1;
                 markers = repmat("none", numel(obj.Cohorts), 1);
                 if numel(obj.Cohorts) > 1
-                    markers = cohortMarkers;   % the marker still shows the cohort
+                    % The line style still shows the cohort (markers at
+                    % fixed positions would read as spikes).
+                    for c = 1:numel(obj.Cohorts)
+                        styles(c) = cohortLineStyle(obj.Cohorts(c));
+                    end
                 end
             else
                 colors = cohortColors(obj.CohortOf, :);
@@ -856,11 +903,13 @@ classdef SpectraView < handle
             obj.Groups = cell(1, numel(used));
             obj.GroupColors = zeros(numel(used), 3);
             obj.GroupMarkers = strings(numel(used), 1);
+            obj.GroupStyles = strings(numel(used), 1);
             for g = 1:numel(used)
                 members = find(key == used(g)).';
                 obj.Groups{g} = members;
                 obj.GroupColors(g, :) = colors(members(1), :);
                 obj.GroupMarkers(g) = markers(obj.CohortOf(members(1)));
+                obj.GroupStyles(g) = styles(obj.CohortOf(members(1)));
             end
             obj.RowColors = colors;
         end
@@ -1365,6 +1414,21 @@ classdef SpectraView < handle
                 obj.release(fig, to, pressed + 10 * options.Moved);
             end
         end
+    end
+end
+
+function style = cohortLineStyle(name)
+    % Line style of a cohort while the lines are coloured by a value:
+    % calibration solid, test dashed, validation dash-dot, others dotted.
+    key = lower(name);
+    if contains(key, ["cal", "train"])
+        style = "-";
+    elseif contains(key, "test")
+        style = "--";
+    elseif contains(key, "val")
+        style = "-.";
+    else
+        style = ":";
     end
 end
 

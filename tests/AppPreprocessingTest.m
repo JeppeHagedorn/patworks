@@ -455,6 +455,16 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             line = findall(processedAxes, 'Tag', 'PATworksSpectra');
             testCase.verifyEqual(line.XData(1:nnz(kept)), axisValues(kept));
             testCase.verifyEqual(runRecipe(app.generateCode(), X, axisValues, []), X(:, kept));
+            % The raw plot shades what the recipe cuts away.
+            below = axisValues(axisValues < 1500);
+            above = axisValues(axisValues > 1900);
+            testCase.verifyEqual(app.Views.Raw.ShadedRanges, ...
+                [min(below), max(below); min(above), max(above)]);
+            testCase.verifyEmpty(app.Views.Processed.ShadedRanges);
+            app.bypassStep(1);
+            testCase.verifyEmpty(app.Views.Raw.ShadedRanges);
+            app.bypassStep(1, false);
+            testCase.verifyEqual(size(app.Views.Raw.ShadedRanges), [2 2]);
 
             % Without an axis the positions are indices and End is not kept.
             indexed = testCase.launch(X, Steps="RangeSelector");
@@ -466,6 +476,21 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             [~, processedAxes] = plotAxes(indexed);
             line = findall(processedAxes, 'Tag', 'PATworksSpectra');
             testCase.verifyEqual(line.XData(1:8), 3:10);
+            testCase.verifyEqual(indexed.Views.Raw.ShadedRanges, [1 2; 11 size(X, 2)]);
+        end
+
+        function smallValuesPutTheirScaleInTheLabel(testCase)
+            % A derivative-sized scale goes into the y label, not above the axis.
+            [X, axisValues, ~] = exampleSpectra();
+            app = testCase.launch(X * 1e-4, Axis=axisValues, Steps="MeanCenter");
+            power = floor(log10(max(abs(app.processed()), [], 'all')));
+            testCase.assertLessThanOrEqual(power, -3);
+            processedAxes = app.Views.Processed.Axes;
+            testCase.verifyEqual(processedAxes.YAxis.Exponent, power);
+            testCase.verifySubstring(string(processedAxes.YLabel.String), "Preprocessed (×10⁻");
+            testCase.verifySubstring(string(processedAxes.YLabel.String), ", a.u.)");
+            app.addStep("SNV");
+            testCase.verifyEqual(string(processedAxes.YLabel.String), "Preprocessed (a.u.)");
         end
 
         function resultIsIdenticalToTheGeneratedCode(testCase)
@@ -521,7 +546,8 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             withTest.bypassStep(2);
             withTest.bypassStep(5);
             code = withTest.generateCode();
-            testCase.verifySubstring(code, "    ... SavGol(Window=15, PolyOrder=2, Derivative=1)   (bypassed)");
+            testCase.verifySubstring(code, "% Step 2 bypassed (not in the recipe): SavGol(Window=15, PolyOrder=2, Derivative=1)");
+            testCase.verifySubstring(code, "% Step 5 bypassed (not in the recipe): RangeSelector(Start=");
             testCase.verifyEqual(withTest.result(), runScript(code, X(calRows, :), axisValues, [], X(testRows, :)));
 
             % A SpectralData with test and validation rows, split in the code.
@@ -597,12 +623,37 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(finiteValues(cohortLine(processedAxes, orange)), reshape(r.Test.', 1, []), ...
                 AbsTol=1e-12);
 
-            % Colour values: TestY colours the test spectra.
+            % Colour values: with two cohorts the window starts by cohort,
+            % without markers; by y the cohorts differ by line style.
             [X, ~, y] = exampleSpectra();
             colored = testCase.launch(X(1:8, :), y(1:8), Test=X(9:12, :), TestY=y(9:12), Steps="SNV");
+            testCase.verifyEqual(colored.ColorBy, "cohort");
+            testCase.verifyEqual(string(control(colored, 'ColorBy').Value), "cohort");
+            testCase.verifyEqual(string(control(colored, 'ColorBy').Items), ["Cohort", "y"]);
             bar = findall(colored.Figure, 'Type', 'colorbar');
             testCase.assertNumElements(bar, 1);
+            testCase.verifyEqual(string(bar.Visible), "off");
+            [~, processedAxes] = plotAxes(colored);
+            spectra = findall(processedAxes, 'Tag', 'PATworksSpectra');
+            testCase.verifyNumElements(spectra, 2);
+            testCase.verifyEqual(unique(string(get(spectra, 'Marker'))), "none");
+
+            testCase.change(colored, 'ColorBy', 'value');
+            testCase.verifyEqual(colored.ColorBy, "value");
+            testCase.verifyEqual(string(bar.Visible), "on");
             testCase.verifyEqual(bar.Limits, [min(y), max(y)]);
+            spectra = findall(processedAxes, 'Tag', 'PATworksSpectra');
+            testCase.verifyGreaterThan(numel(spectra), 2);
+            testCase.verifyEqual(unique(string(get(spectra, 'Marker'))), "none");
+            testCase.verifyEqual(sort(unique(string(get(spectra, 'LineStyle')))), ["-"; "--"]);
+            testCase.verifyEqual(sort(drawnValues(processedAxes)), ...
+                sort(reshape([colored.processed(); colored.result().Test], 1, [])), AbsTol=1e-12);
+            testCase.verifyFalse(colored.CanUndo, 'Colouring is not a change of the recipe.');
+            colored.colorBy("cohort");
+            testCase.verifyEqual(string(bar.Visible), "off");
+            % No y: only cohort colours.
+            testCase.verifyError(@() app.colorBy("value"), 'patworks:app:NoColorValues');
+            testCase.verifyEqual(string(control(app, 'ColorBy').Enable), "off");
         end
 
         function rolesOfSpectralDataAreSplitIntoCohorts(testCase)
@@ -660,6 +711,9 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(drawnValues(processedAxes), reshape(app.processed().', 1, []), AbsTol=1e-12);
             testCase.verifySubstring(control(app, 'StepList').Items{2}, '⊘ SavGol');
             testCase.verifyTrue(control(app, 'Bypass').Value);
+            testCase.verifyEqual(string(control(app, 'Bypass').Text), "Restore");
+            testCase.verifySubstring(app.generateCode(), ...
+                "% Step 2 bypassed (not in the recipe): SavGol(Window=15, PolyOrder=2, Derivative=1)");
             testCase.verifyEqual(titleOf(app), "After all 3 steps (1 bypassed)");
             testCase.verifyEqual(app.Timings.Action(end), "Bypassed SavGol");
             testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, [], []));
@@ -668,6 +722,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             app.undo();
             testCase.verifyFalse(app.Steps(2).Bypassed);
             testCase.verifyFalse(control(app, 'Bypass').Value);
+            testCase.verifyEqual(string(control(app, 'Bypass').Text), "Bypass");
             app.redo();
             testCase.verifyTrue(app.Steps(2).Bypassed);
             testCase.change(app, 'Bypass', false);
@@ -675,12 +730,12 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Timings.Action(end), "Switched SavGol on again");
 
             % A bypassed step keeps its settings and can still be edited;
-            % with the last step off the code closes the list on its own line.
+            % only the steps that are on are in the Pipeline.
             app.bypassStep(2);
             app.bypassStep(3);
             app.setOption(2, "Window", 9);
             testCase.verifyEqual(app.Steps(2).Values.Window, 9);
-            testCase.verifyTrue(any(splitlines(app.generateCode()) == "    });"));
+            testCase.verifySubstring(app.generateCode(), "recipe = patworks.Pipeline({ ..." + newline + "    SNV()});");
             testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, [], []));
 
             % Every step off: nothing to fit, the spectra pass unchanged.

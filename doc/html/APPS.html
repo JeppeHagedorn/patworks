@@ -206,10 +206,13 @@ still fitted on the calibration rows only: a <code>SpectralData</code> with othe
 (<code>Samples.Role</code> test, validation, ...) is split into <code>d.role(&quot;calibration&quot;)</code>
 and the rest, and a matrix takes <code>Test=</code> (and <code>TestY=</code> to colour it). The
 other rows are drawn transformed by the calibration-fitted recipe, as cohorts
-of their own (orange squares for test, green triangles for validation when
-the lines are coloured by y), and <code>result(app).Test</code> holds them, transformed
-by <code>result(app).Fitted</code>. Nothing is fitted on them, so the window shows what
-the recipe does to new data.</p>
+of their own, and <code>result(app).Test</code> holds them, transformed by
+<code>result(app).Fitted</code>. Nothing is fitted on them, so the window shows what the
+recipe does to new data. <strong>Colour by</strong> (<code>colorBy(app, &quot;cohort&quot;)</code> or
+<code>&quot;value&quot;</code>) starts with the cohort colours (calibration blue, test orange,
+validation green) when there are several cohorts; coloured by y, the cohorts
+keep apart by line style (calibration solid, test dashed, validation
+dash-dot).</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);                 % 40 calibration, 20 test
 app = patworks.app.Preprocessing(d, Steps=[&quot;SNV&quot; &quot;SavGol&quot;], Visible=&quot;off&quot;);
 r = result(app);
@@ -219,9 +222,14 @@ close(app)</code></pre>
 <ul>
 <li><strong>Bypass</strong> (or <code>bypassStep(app, k)</code>) switches the selected step off without
 removing it: it stays in the list in grey with its settings, is left out of
-the fitted recipe, and the Code box keeps it as a commented-out line
-(<code>... SavGol(...)</code>), so the code still gives <code>result(app)</code>. Undo switches
-it back.</li>
+the fitted recipe, and the Code box names it in a comment above the
+<code>Pipeline</code> (<code>% Step 2 bypassed (not in the recipe): SavGol(...)</code>), so the
+code still gives <code>result(app)</code>. With a bypassed step selected the button
+reads <strong>Restore</strong>; undo also switches it back.</li>
+<li>A <code>RangeSelector</code> step shades the variables it cuts away in the raw plot
+(coral bands, as in the Data window). Very small or large preprocessed
+values put their scale in the lower y label (<em>Preprocessed (×10⁻³, a.u.)</em>).
+The Code box has one step per line and does not wrap.</li>
 <li><strong>Show the selected step</strong> with <strong>Before | After</strong> (or the B key,
 <code>previewBefore(app, true)</code>) shows the spectra that reach the selected step
 or leave it: the quickest way to see what one step does.</li>

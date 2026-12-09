@@ -307,11 +307,26 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(legendText(testCase), ["Calibration · 5", "Test · 4", "Validation · 3"]);
             testCase.verifyError(@() v.setData(X, axisValues, Cohort=["a", "b"]), 'patworks:app:CohortSize');
 
-            % Coloured by a value, the markers still show the cohort.
+            % Coloured by a value, the line style still shows the cohort
+            % (no markers: at fixed positions they read as spikes).
             byValue = testCase.view(ColorValues=(1:12).');
             byValue.setData(X, axisValues, Cohort=cohorts);
             keys = findall(byValue.Axes, 'Tag', 'PATworksCohortKey');
-            testCase.verifyEqual(sort(string(get(keys, 'Marker'))), sort(["o"; "square"; "^"]));
+            testCase.verifyEqual(sort(string(get(keys, 'LineStyle'))), sort(["-"; "--"; "-."]));
+            testCase.verifyEqual(unique(string(get(keys, 'Marker'))), "none");
+            spectra = findall(byValue.Axes, 'Tag', 'PATworksSpectra');
+            testCase.verifyEqual(unique(string(get(spectra, 'Marker'))), "none");
+            testCase.verifyEqual(sort(unique(string(get(spectra, 'LineStyle')))), sort(["-"; "--"; "-."]));
+            testCase.verifyEqual(sort(drawnLines(byValue)), sort(reshape(X, 1, [])));
+
+            % setColorValues switches between value and cohort colours in place.
+            byValue.setColorValues([]);
+            spectra = findall(byValue.Axes, 'Tag', 'PATworksSpectra');
+            testCase.verifyNumElements(spectra, 3);
+            testCase.verifyEqual(unique(string(get(spectra, 'LineStyle'))), "-");
+            testCase.verifyEqual(sort(drawnLines(byValue)), sort(reshape(X, 1, [])));
+            byValue.setColorValues((1:12).');
+            testCase.verifyGreaterThan(numel(findall(byValue.Axes, 'Tag', 'PATworksSpectra')), 3);
         end
 
         function wavenumberAxesRunFromHighToLow(testCase)
