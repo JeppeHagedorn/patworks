@@ -7,13 +7,15 @@ function summary = ownerCheckApps(options)
     %
     %       patworks.setup; addpath tools; ownerCheckApps
     %
-    %   It has three parts, each with an option to turn it off:
+    %   It prints its progress. It has three parts, each with an option to
+    %   turn it off:
     %       Tests     - the app test classes (AppPreprocessingTest,
     %                   AppSpectraViewTest, AppWindowTest, AppGalleryTest,
     %                   GuiIndependenceTest), with the failure diagnostics
     %       Layout    - opens the recipe, preview and dense-editing windows
     %                   visibly at 1024x768 and 1280x800, captures each one
-    %                   eight times 0.25 s apart and reports the share of
+    %                   up to eight times 0.25 s apart (stopping once two
+    %                   comparisons in a row are unchanged) and reports the share of
     %                   pixels that changed between captures (a settled
     %                   window shows 0); then opens at 1280x800, resizes to
     %                   1024x768 and compares with the window built at
@@ -43,12 +45,15 @@ function summary = ownerCheckApps(options)
         ""];
 
     if options.Tests
+        fprintf('ownerCheckApps: running the app tests (the slowest part; Tests=false skips it)\n');
         lines = [lines; runAppTests()];
     end
     if options.Layout
+        fprintf('ownerCheckApps: layout check (windows open and close by themselves)\n');
         lines = [lines; checkLayout(folder)];
     end
     if options.Benchmark
+        fprintf('ownerCheckApps: running benchmarkPreprocessingApp\n');
         lines = [lines; "== Benchmark (benchmarkPreprocessingApp)"];
         report = benchmarkPreprocessingApp();
         lines = [lines; splitlines(string(formattedDisplayText(report)))];
@@ -81,6 +86,7 @@ end
 
 function lines = checkLayout(folder)
     lines = "== Layout on this display (changed share of pixels between captures; 0 = settled)";
+    started = tic;
     data = patworks.datasets.load("beer");
     beer = data.role("calibration");
     dense = patworks.SpectralData(denseSpectra(), Axis=linspace(1000, 2500, 2000), ...
@@ -93,9 +99,10 @@ function lines = checkLayout(folder)
         for s = 1:size(states, 1)
             app = states{s, 2}(position);
             cleanup = onCleanup(@() delete(app));
-            changes = captureSeries(app.Figure, 8, 0.25);
+            [changes, last] = captureSeries(app.Figure, 8, 0.25);
             stem = sprintf('%s_%dx%d', states{s, 1}, extent);
-            imwrite(capture(app.Figure), fullfile(folder, stem + ".png"));
+            imwrite(last, fullfile(folder, stem + ".png"));
+            fprintf('  layout %-26s done at %.0f s\n', stem, toc(started));
             lines = [lines; sprintf('%-28s max %.4f   per capture: %s', stem, max(changes), ...
                 strjoin(compose('%.4f', changes), ' '))]; %#ok<AGROW>
             clear cleanup
@@ -109,8 +116,7 @@ function lines = checkLayout(folder)
     delete(built);
     resized = recipeWindow(beer, [40 40 1280 800]);
     resized.Figure.Position = [40 40 1024 768];
-    captureSeries(resized.Figure, 4, 0.25);
-    after = capture(resized.Figure);
+    [~, after] = captureSeries(resized.Figure, 4, 0.25);
     imwrite(after, fullfile(folder, "recipe_resized-to-1024x768.png"));
     delete(resized);
     lines = [lines; sprintf('%-28s %.4f of pixels differ from the window opened at 1024x768', ...
@@ -118,16 +124,21 @@ function lines = checkLayout(folder)
 end
 
 
-function changes = captureSeries(fig, count, pause_s)
+function [changes, current] = captureSeries(fig, count, pause_s)
+    % Up to COUNT captures PAUSE_S apart; stops early once two comparisons
+    % in a row show no change (exportapp is slow on MATLAB Online).
     drawnow;
-    previous = capture(fig);
-    changes = zeros(1, count - 1);
+    current = capture(fig);
+    changes = zeros(1, 0);
     for k = 1:count - 1
         pause(pause_s);
         drawnow;
-        current = capture(fig);
-        changes(k) = changedShare(previous, current);
         previous = current;
+        current = capture(fig);
+        changes(end+1) = changedShare(previous, current); %#ok<AGROW>
+        if numel(changes) >= 2 && all(changes(end-1:end) == 0)
+            break
+        end
     end
 end
 
