@@ -181,8 +181,8 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
                 for name = ["RMSE" "MAE" "Bias" "SEP" "Syx" "R2" "Slope" "Intercept"]
                     % report.json holds the values as decimal text; allow
                     % for that round trip only.
-                    testCase.verifyEqual(actual.(name), expected.(name), RelTol=1e-13, AbsTol=1e-15, ...
-                        split + " " + name);
+                    testCase.verifyEqual(actual.(name), expected.(name), ...
+                        split + " " + name, RelTol=1e-13, AbsTol=1e-15);
                 end
             end
             testCase.verifyTrue(all(isfile(report.FigureFiles)));
