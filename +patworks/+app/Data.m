@@ -1,0 +1,1269 @@
+classdef Data < patworks.app.internal.AppWindow
+    %Data - First look at spectra: cut axis ranges and exclude spectra by hand
+    %   APP = patworks.app.Data(D) opens a window on the spectra of the
+    %   patworks.SpectralData D. Look at them raw or through a display
+    %   transform (SNV, autoscaled, mean-centred), cut axis ranges (brush
+    %   them on the plot or type them) and exclude spectra (click or brush
+    %   them, give a reason). Every decision is yours: the window applies
+    %   no rule, never uses y and never selects or removes anything by
+    %   itself. "Use data" hands back the curated data together with a
+    %   patworks.Curation record of the decisions; the original is never
+    %   changed or lost.
+    %
+    %   Experimental: names and layout may change until the apps are
+    %   released (docs/APPS.md).
+    %
+    %   APP = patworks.app.Data() opens the bundled beer data (calibration
+    %   and test spectra).
+    %
+    %   APP = patworks.app.Data(X, Y, Axis=AXIS) opens the spectra in the
+    %   rows of the matrix X, with the responses Y and the axis AXIS (both
+    %   optional). The window wraps them as patworks.SpectralData(X,
+    %   Axis=AXIS, Y=Y), sample IDs 1..n, and the generated code does the
+    %   same.
+    %
+    %   R = patworks.app.Data.pick(D, ...) opens the window and waits: R is
+    %   result(APP) when you press "Use data", [] when you close the window.
+    %
+    %   Options:
+    %       Curation   - a patworks.Curation to start from, for example the
+    %                    one handed back earlier: every decision is shown
+    %                    again for review or reversal (default: nothing
+    %                    curated)
+    %       Axis       - one coordinate per variable, with a matrix only
+    %       LineBudget - most values (spectra x points) drawn as lines while
+    %                    you edit (default 2e5); above it the plot shows a
+    %                    density image of every spectrum with the most
+    %                    atypical, the selected and the excluded spectra as
+    %                    lines, and every line IdleDelay seconds later
+    %       IdleDelay  - seconds without an edit before every line is drawn
+    %                    again (default 0.7; Inf = only on settle)
+    %       VariableName - name of the data in the generated code (default:
+    %                    the name of the variable you passed, else data, or
+    %                    X for a matrix)
+    %       Title      - window title (default "Data")
+    %       Position   - [left bottom width height] of the window in pixels
+    %       Visible    - "on" (default) or "off"
+    %
+    %   Methods (every control calls one of them):
+    %       cutRange(APP, LOW, HIGH)   - cut the axis values in [LOW, HIGH]
+    %       removeCut(APP, K)          - put cut range K back
+    %       setCutMode(APP, TF)        - a drag on the plot cuts a range
+    %                                    ("Brush to cut") instead of panning
+    %       selectSpectra(APP, ROWS, ADD) - select spectra (rows of the
+    %                                    original); ADD true adds to the
+    %                                    selection
+    %       clearSelection(APP)        - select nothing
+    %       excludeSelected(APP, REASON) - exclude the selected spectra, with
+    %                                    an optional free-text reason
+    %       includeSamples(APP, IDS, Occurrence=K) - take excluded scans
+    %                                    back (all scans of IDS without K)
+    %       setView(APP, NAME)         - "raw", "snv", "autoscaled" or
+    %                                    "meancentred" (display only)
+    %       useViewAsFirstStep(APP, TF) - suggest the view's transform as
+    %                                    the first recipe step in result()
+    %       setGuide(APP, LEVEL)       - a horizontal guide line (NaN: none)
+    %       sortSamples(APP, ORDER)    - sample list in "row" order or
+    %                                    "atypical" first
+    %       showAllLines(APP, TF), resetView(APP), undo(APP), redo(APP)
+    %       result(APP)                - struct: Data (curated SpectralData),
+    %                                    Curation, Original (the untouched
+    %                                    input) and SuggestedFirstStep (an
+    %                                    unfitted patworks.preprocessing step,
+    %                                    or [])
+    %       generateCode(APP)          - the curation as a MATLAB script
+    %       commit(APP)                - "Use data": fire Committed
+    %       close(APP)
+    %
+    %   Properties:
+    %       Original   - the data the window works on (a matrix input
+    %                    wrapped as SpectralData); never changed
+    %       Curation, View, UseViewAsFirstStep, Guide, Selected, SortOrder,
+    %       CutMode, Figure, Timings, Status, IsDirty, CanUndo, CanRedo
+    %
+    %   Events:
+    %       Committed - "Use data" was pressed; the event data's Result is
+    %                   result(APP)
+    %
+    %   Notes:
+    %       The view transform is fitted with the public preprocessing
+    %       classes on the included spectra and kept variables, and shown
+    %       for every spectrum on the kept variables, with a break in the
+    %       lines at each cut; it never changes the data, the curation or
+    %       the result. "Use as first recipe step" only names it in
+    %       result() and in the code, for patworks.app.Preprocessing.
+    %       Excluded spectra stay visible as muted dashed lines. Exclusion
+    %       is per scan: the selected rows go and other scans with the
+    %       same SampleID stay (the Curation records SampleID and
+    %       occurrence). Mouse actions and keys: F1 in the window. Guide:
+    %       docs/APPS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       app = patworks.app.Data(d, Visible="off");
+    %       cutRange(app, 1880, 2250);
+    %       selectSpectra(app, 3);
+    %       excludeSelected(app, "failed scan");
+    %       r = result(app);
+    %       disp(generateCode(app))
+    %       close(app)
+    %
+    %   See also patworks.Curation, patworks.app.Preprocessing,
+    %       patworks.SpectralData
+
+    properties (Dependent, SetAccess = private)
+        Curation             % The decisions (patworks.Curation)
+        View                 % Display transform: "raw", "snv", "autoscaled" or "meancentred"
+        UseViewAsFirstStep   % result() suggests the view's transform as the first recipe step
+        Guide                % Level of the horizontal guide line (NaN = none)
+        Selected             % Selected spectra: rows of Original
+        SortOrder            % Sample list: "row" or "atypical"
+    end
+
+    properties (SetAccess = private)
+        Original                         % The data, as given (a matrix wrapped as SpectralData)
+        CutMode (1,1) logical = false    % A drag on the plot cuts a range
+    end
+
+    properties (SetAccess = private, Hidden)
+        Views = struct('Spectra', [])    % The SpectraView of the plot
+    end
+
+    properties (Constant, Hidden)
+        ViewNames = ["raw", "snv", "autoscaled", "meancentred"]
+        ViewLabels = ["Raw", "SNV", "Autoscaled", "Mean-centred"]
+        ViewSteps = ["", "patworks.preprocessing.SNV", "patworks.preprocessing.StandardScaler", ...
+            "patworks.preprocessing.MeanCenter"]
+    end
+
+    properties (Access = private)
+        InputKind (1,1) string = "data"     % "data", "bundled" or "matrix"
+        VariableName (1,1) string = ""      % Name of the data (or matrix) in the code
+        ResponseVariable (1,1) string = "y" % Name of Y in the code (matrix input)
+        HasAxis (1,1) logical = false
+        HasResponses (1,1) logical = false
+        Curated = []                        % Curation.apply(Original) of the state
+        ExcludedRows = zeros(1, 0)          % Rows of Original that are excluded
+        Display = struct('Key', {{}}, 'X', [], 'Axis', [], 'Order', [])
+        DisplayStamp (1,1) double = 0
+        DrawnStamp (1,1) double = NaN
+        SampleIDs = strings(0, 1)
+        Cohort = "Calibration"
+        AxisLabel (1,1) string = "Variable"
+        SignalLabel (1,1) string = "Intensity (a.u.)"
+        ResponseName (1,1) string = ""
+        Responses = []                      % First response of each row, or []
+        UI = struct()
+        SampleKey = {}                      % What the sample list items were made from
+        ExcludedKey = {}
+        CutKey = []
+        GuideLine = []
+    end
+
+    methods
+        function obj = Data(data, y, options)
+            arguments
+                data = []
+                y = []
+                options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Curation (1,1) {mustBeA(options.Curation, 'patworks.Curation')} = patworks.Curation()
+                options.LineBudget (1,1) double {mustBePositive} = 2e5
+                options.IdleDelay (1,1) double {mustBePositive} = 0.7
+                options.VariableName {mustBeTextScalar} = ""
+                options.Title {mustBeTextScalar} = "Data"
+                options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
+            end
+            started = tic;
+            obj.VariableName = string(options.VariableName);
+            if strlength(obj.VariableName) == 0 && nargin >= 1
+                try
+                    obj.VariableName = string(inputname(1));
+                catch
+                    % Called with an expression: the default name is used.
+                end
+            end
+            if nargin >= 2
+                try
+                    named = string(inputname(2));
+                    if strlength(named) > 0
+                        obj.ResponseVariable = named;
+                    end
+                catch
+                end
+            end
+            visible = patworks.internal.onOff(options.Visible);
+            obj.readData(data, y, options.Axis);
+            first = struct('Curation', options.Curation, 'View', "raw", 'UseView', false, ...
+                'Guide', NaN, 'Selected', zeros(1, 0), 'Sort', "row");
+            obj.apply(first);   % a Curation that does not fit the data is an error here
+            obj.State = first;
+
+            obj.buildWindow(string(options.Title), PrimaryText="Use data", HelpTopic="APPS", ...
+                IdleDelay=options.IdleDelay, Position=options.Position);
+            try
+                obj.buildControls(options.LineBudget);
+            catch problem
+                delete(obj);
+                rethrow(problem);
+            end
+            obj.showWindow(visible, started);
+        end
+
+        function value = get.Curation(obj)
+            value = obj.State.Curation;
+        end
+
+        function value = get.View(obj)
+            value = obj.State.View;
+        end
+
+        function value = get.UseViewAsFirstStep(obj)
+            value = obj.State.UseView;
+        end
+
+        function value = get.Guide(obj)
+            value = obj.State.Guide;
+        end
+
+        function value = get.Selected(obj)
+            value = obj.State.Selected;
+        end
+
+        function value = get.SortOrder(obj)
+            value = obj.State.Sort;
+        end
+
+        function cutRange(obj, low, high)
+            %cutRange - Cut the axis values in [LOW, HIGH]
+            %   cutRange(APP, LOW, HIGH) records the range (axis units,
+            %   either order, inclusive) in the curation; it merges with a
+            %   cut it overlaps. A cut that leaves no variable is rejected.
+            %   Brushing a range on the plot in "Brush to cut" mode does
+            %   the same.
+            %
+            %   See also removeCut, setCutMode, patworks.Curation/excludeRange
+            arguments
+                obj (1,1) patworks.app.Data
+                low (1,1) double {mustBeReal}
+                high (1,1) double {mustBeReal}
+            end
+            candidate = obj.State;
+            candidate.Curation = candidate.Curation.excludeRange(low, high);
+            range = sort([low high]);
+            obj.transact("Cut " + numberText(range(1)) + "–" + numberText(range(2)) + ...
+                obj.unitSuffix(), candidate);
+        end
+
+        function removeCut(obj, index)
+            %removeCut - Put a cut range back
+            %   removeCut(APP, K) removes range K of Curation.ExcludedRanges
+            %   (the K-th item of the list of cuts).
+            %
+            %   See also cutRange
+            arguments
+                obj (1,1) patworks.app.Data
+                index (1,1) double
+            end
+            ranges = obj.State.Curation.ExcludedRanges;
+            if ~(isfinite(index) && index == fix(index) && index >= 1 && index <= size(ranges, 1))
+                error('patworks:app:CutIndex', 'Choose a cut between 1 and %d.', size(ranges, 1));
+            end
+            candidate = obj.State;
+            candidate.Curation = candidate.Curation.includeRange(ranges(index, 1), ranges(index, 2));
+            obj.transact("Put back " + numberText(ranges(index, 1)) + "–" + ...
+                numberText(ranges(index, 2)) + obj.unitSuffix(), candidate);
+        end
+
+        function setCutMode(obj, enabled)
+            %setCutMode - Drag on the plot to cut a range ("Brush to cut")
+            %   setCutMode(APP, true): a left-drag on the plot cuts the axis
+            %   range dragged over (a right-drag always does). false (or
+            %   Esc) makes a drag pan again. A mode of the mouse, not a
+            %   decision: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Data
+                enabled (1,1) logical = true
+            end
+            obj.CutMode = enabled;
+            if obj.hasWindow()
+                obj.Views.Spectra.setRangeMode(enabled);
+            end
+            action = "Drag pans the plot";
+            if enabled
+                action = "Brush to cut: drag over the plot to cut that range (Esc ends)";
+            end
+            obj.refreshView(action, 0, obj.SelectBudgetMs);
+        end
+
+        function selectSpectra(obj, rows, add)
+            %selectSpectra - Select spectra (rows of the original data)
+            %   selectSpectra(APP, ROWS) selects the spectra ROWS (row
+            %   numbers of Original); selectSpectra(APP, ROWS, true) adds
+            %   them to the selection. A click on the plot, a brush and
+            %   the sample list do the same. Selecting changes no data:
+            %   undo skips it.
+            %
+            %   See also excludeSelected, clearSelection
+            arguments
+                obj (1,1) patworks.app.Data
+                rows {mustBeNumeric, mustBeReal}
+                add (1,1) logical = false
+            end
+            rows = obj.checkRows(rows);
+            candidate = obj.State;
+            if add
+                rows = union(candidate.Selected, rows);
+            end
+            if isempty(rows)
+                rows = zeros(1, 0);
+            end
+            candidate.Selected = reshape(rows, 1, []);
+            obj.transact(obj.selectionText(candidate.Selected), candidate, Record=false);
+        end
+
+        function clearSelection(obj)
+            %clearSelection - Select no spectrum (Esc)
+            arguments
+                obj (1,1) patworks.app.Data
+            end
+            candidate = obj.State;
+            candidate.Selected = zeros(1, 0);
+            obj.transact("No spectrum selected", candidate, Record=false);
+        end
+
+        function excludeSelected(obj, reason)
+            %excludeSelected - Exclude the selected spectra, with an optional reason
+            %   excludeSelected(APP) records the selected spectra (exactly
+            %   those rows: SampleID and occurrence) as excluded;
+            %   excludeSelected(APP, REASON) records why (free text).
+            %   Excluded spectra stay on the plot, muted, and in the
+            %   Excluded list, from which includeSamples takes them back.
+            %   Other scans with the same SampleID stay unless selected.
+            %
+            %   See also includeSamples, selectSpectra
+            arguments
+                obj (1,1) patworks.app.Data
+                reason {mustBeTextScalar} = ""
+            end
+            if isempty(obj.State.Selected)
+                error('patworks:app:NoSelection', ...
+                    'Select spectra first: click or Shift+drag on the plot, or pick them in the list.');
+            end
+            rows = obj.State.Selected;
+            ids = obj.SampleIDs(rows);
+            candidate = obj.State;
+            candidate.Curation = candidate.Curation.excludeRows(obj.Original, rows, ...
+                Reason=string(reason));
+            candidate.Selected = zeros(1, 0);
+            action = "Excluded " + describeIds(unique(ids, 'stable'));
+            if strlength(string(reason)) > 0
+                action = action + " (" + string(reason) + ")";
+            end
+            obj.transact(action, candidate);
+        end
+
+        function includeSamples(obj, ids, options)
+            %includeSamples - Take excluded scans back
+            %   includeSamples(APP, IDS) takes every excluded scan with
+            %   SampleID in IDS back ("Include back");
+            %   includeSamples(APP, IDS, Occurrence=K) only scan K of each
+            %   (one value for all or one per ID).
+            %
+            %   See also excludeSelected, patworks.Curation/includeSamples
+            arguments
+                obj (1,1) patworks.app.Data
+                ids
+                options.Occurrence {mustBeNumeric, mustBeFinite, mustBeInteger, mustBePositive} = []
+            end
+            candidate = obj.State;
+            candidate.Curation = candidate.Curation.includeSamples(ids, ...
+                Occurrence=options.Occurrence);
+            obj.transact("Included back " + describeIds(reshape(string(ids), [], 1)), candidate);
+        end
+
+        function setView(obj, name)
+            %setView - Show the spectra raw or through a display transform
+            %   setView(APP, NAME): "raw", "snv", "autoscaled" or
+            %   "meancentred". The transform is fitted on the included
+            %   spectra and kept variables with the public preprocessing
+            %   class and drawn for every spectrum; it is a view only and
+            %   never changes the data, the curation or the result.
+            %
+            %   See also useViewAsFirstStep
+            arguments
+                obj (1,1) patworks.app.Data
+                name {mustBeTextScalar}
+            end
+            name = lower(string(name));
+            if ~ismember(name, obj.ViewNames)
+                error('patworks:app:UnknownView', 'View must be one of: %s.', ...
+                    strjoin(obj.ViewNames, ", "));
+            end
+            candidate = obj.State;
+            candidate.View = name;
+            action = "View: raw spectra";
+            if name ~= "raw"
+                action = "View: " + obj.viewLabel(name) + ", fitted on the " + ...
+                    obj.Curated.NumSamples + " included spectra (display only)";
+            end
+            obj.transact(action, candidate);
+        end
+
+        function useViewAsFirstStep(obj, enabled)
+            %useViewAsFirstStep - Suggest the view's transform as the first recipe step
+            %   useViewAsFirstStep(APP, true) makes result(APP) return the
+            %   view's preprocessing step (unfitted) as SuggestedFirstStep
+            %   and generateCode name it as firstStep, for
+            %   patworks.app.Preprocessing. It is never applied to the data.
+            %   With the raw view there is nothing to suggest.
+            arguments
+                obj (1,1) patworks.app.Data
+                enabled (1,1) logical = true
+            end
+            candidate = obj.State;
+            candidate.UseView = enabled;
+            action = "No first recipe step suggested";
+            if enabled
+                action = "Suggest the view's transform as the first recipe step";
+            end
+            obj.transact(action, candidate);
+        end
+
+        function setGuide(obj, level)
+            %setGuide - A horizontal guide line at LEVEL (an aid; it acts on nothing)
+            %   setGuide(APP, 2.5) draws a dashed line at 2.5 (for example
+            %   absorbance units) to judge saturation by eye; setGuide(APP,
+            %   NaN) or setGuide(APP, []) removes it. The line selects and
+            %   removes nothing.
+            arguments
+                obj (1,1) patworks.app.Data
+                level {mustBeNumeric, mustBeReal, mustBeScalarOrEmpty} = NaN
+            end
+            if isempty(level)
+                level = NaN;
+            end
+            if isinf(level)
+                error('patworks:app:GuideLevel', 'The guide needs a finite level.');
+            end
+            candidate = obj.State;
+            candidate.Guide = double(level);
+            action = "Guide line removed";
+            if ~isnan(level)
+                action = "Guide line at " + numberText(level);
+            end
+            obj.transact(action, candidate);
+        end
+
+        function sortSamples(obj, order)
+            %sortSamples - Order of the sample list: "row" or "atypical" first
+            %   sortSamples(APP, "atypical") lists the spectra farthest
+            %   from the median spectrum of the current view first (NaN/Inf
+            %   first of all), the ranking of the density view. An aid: it
+            %   selects nothing.
+            arguments
+                obj (1,1) patworks.app.Data
+                order {mustBeTextScalar}
+            end
+            order = lower(string(order));
+            if ~ismember(order, ["row", "atypical"])
+                error('patworks:app:SortOrder', 'Order must be "row" or "atypical".');
+            end
+            candidate = obj.State;
+            candidate.Sort = order;
+            action = "Samples in row order";
+            if order == "atypical"
+                action = "Samples sorted: most atypical first";
+            end
+            obj.transact(action, candidate, Record=false);
+        end
+
+        function showAllLines(obj, enabled)
+            %showAllLines - Draw every spectrum as a line, also while editing
+            arguments
+                obj (1,1) patworks.app.Data
+                enabled (1,1) logical = true
+            end
+            obj.Views.Spectra.showAllLines(enabled);
+            action = "Density view while editing";
+            if enabled
+                action = "Every line drawn while editing";
+            end
+            obj.refreshView(action);
+        end
+
+        function resetView(obj)
+            %resetView - Show the full axis again (double-click the plot)
+            arguments
+                obj (1,1) patworks.app.Data
+            end
+            if obj.hasWindow()
+                obj.Views.Spectra.resetView();
+            end
+        end
+
+        function value = result(obj)
+            %RESULT - The curated data, the decisions and the untouched original
+            %   R = RESULT(APP) returns a struct with
+            %       Data               - apply(Curation, Original): the curated
+            %                            patworks.SpectralData
+            %       Curation           - the patworks.Curation record
+            %       Original           - the data as given (a matrix wrapped
+            %                            as SpectralData)
+            %       SuggestedFirstStep - the view's unfitted preprocessing
+            %                            step when "Use as first recipe step"
+            %                            is on, else []
+            %   They are identical (isequal) to what generateCode(APP) makes.
+            %
+            %   See also generateCode, commit
+            arguments
+                obj (1,1) patworks.app.Data
+            end
+            value = struct('Data', obj.Curated, 'Curation', obj.State.Curation, ...
+                'Original', obj.Original, 'SuggestedFirstStep', []);
+            value.SuggestedFirstStep = obj.suggestedStep(obj.State);
+        end
+
+        function code = generateCode(obj)
+            %generateCode - The curation as a MATLAB script
+            %   CODE = generateCode(APP) returns the lines that derive the
+            %   curated data from the original with public SpectralData
+            %   methods (patworks.Curation/generateCode): the excluded
+            %   SampleIDs with their reasons as comments, then the cut
+            %   ranges. The curated data is the data's name + "Curated"
+            %   (dataCurated, for example). A matrix input is first wrapped
+            %   as SpectralData, as the window does; a suggested first
+            %   recipe step is the variable firstStep, not applied.
+            %
+            %   See also result, patworks.Curation/generateCode
+            arguments
+                obj (1,1) patworks.app.Data
+            end
+            name = obj.dataName();
+            lines = "% Decided by hand in patworks.app.Data; the original data is kept";
+            switch obj.InputKind
+                case "bundled"
+                    lines(end+1) = name + " = patworks.datasets.load(""beer"");";
+                case "matrix"
+                    call = name + " = patworks.SpectralData(" + obj.matrixName();
+                    if obj.HasAxis
+                        call = call + ", Axis=axisValues";
+                    end
+                    if obj.HasResponses
+                        call = call + ", Y=" + obj.ResponseVariable;
+                    end
+                    lines(end+1) = "% The app wraps the matrix as SpectralData (SampleIDs 1..n):";
+                    lines(end+1) = call + ");";
+            end
+            lines(end+1) = obj.State.Curation.generateCode(name, obj.Original);
+            step = obj.suggestedStep(obj.State);
+            if ~isempty(step)
+                lines(end+1) = "% Suggested first recipe step (the " + obj.viewLabel(obj.State.View) + ...
+                    " view), not applied:";
+                lines(end+1) = "firstStep = " + class(step) + "();";
+            end
+            code = strjoin(lines, newline);
+        end
+    end
+
+    methods (Static)
+        function value = pick(varargin)
+            %PICK - Open the window, wait, and return the curated data you hand back
+            %   R = patworks.app.Data.pick(D, ...) opens the window like
+            %   patworks.app.Data(D, ...) and waits. R is result(APP) when
+            %   you press "Use data" and [] when you close the window.
+            %
+            %   Example:
+            %       % r = patworks.app.Data.pick(d);   % waits for you
+            %
+            %   See also result, commit
+            named = cellfun(@(a) (isStringScalar(a) || (ischar(a) && isrow(a))) && ...
+                strcmpi(a, 'VariableName'), varargin);
+            if nargin >= 1 && ~any(named)
+                name = "";
+                try
+                    name = string(inputname(1));
+                catch
+                end
+                if strlength(name) > 0
+                    varargin = [varargin, {'VariableName', name}];
+                end
+            end
+            app = patworks.app.Data(varargin{:});
+            value = app.waitForResult();
+        end
+    end
+
+    methods (Access = protected)
+        function apply(obj, candidate)
+            % The curated data and the drawn spectra of CANDIDATE; throws
+            % (leaving everything as it was) when the curation does not run.
+            previous = obj.State;
+            curated = obj.Curated;
+            excludedRows = obj.ExcludedRows;
+            if isempty(previous) || isempty(curated) || ~isequal(previous.Curation, candidate.Curation)
+                curated = candidate.Curation.apply(obj.Original);
+                excludedRows = reshape(find(~candidate.Curation.keepRows(obj.Original)), 1, []);
+            end
+            display = obj.Display;
+            stamp = obj.DisplayStamp;
+            key = displayKey(candidate);
+            if ~isequal(key, display.Key)
+                [X, axisValues] = obj.displaySpectra(candidate, curated);
+                display = struct('Key', {key}, 'X', X, 'Axis', axisValues, 'Order', []);
+                stamp = stamp + 1;
+            end
+            if candidate.Sort == "atypical" && isempty(display.Order)
+                display.Order = patworks.app.internal.SpectraView.rankAtypical(display.X);
+            end
+            obj.Curated = curated;
+            obj.ExcludedRows = excludedRows;
+            obj.Display = display;
+            obj.DisplayStamp = stamp;
+        end
+
+        function draw(obj)
+            % Bring the plot and the controls up to date with the state.
+            state = obj.State;
+            view = obj.Views.Spectra;
+            if obj.DrawnStamp ~= obj.DisplayStamp
+                view.setData(obj.Display.X, obj.Display.Axis, Cohort=obj.Cohort, ...
+                    SampleIDs=obj.SampleIDs);
+                obj.DrawnStamp = obj.DisplayStamp;
+                label = obj.SignalLabel;
+                if state.View ~= "raw"
+                    label = obj.viewLabel(state.View) + " (display only)";
+                end
+                if ~strcmp(string(view.Axes.YLabel.String), label)
+                    view.Axes.YLabel.String = label;
+                end
+            end
+            if ~isequal(view.Excluded, obj.ExcludedRows)
+                view.markExcluded(obj.ExcludedRows);
+            end
+            obj.phase("spectra");
+            if ~isequal(view.Highlighted, state.Selected)
+                view.highlight(state.Selected);
+            end
+            ranges = state.Curation.ExcludedRanges;
+            if ~isequal(view.ShadedRanges, ranges)
+                view.shadeRanges(ranges);
+            end
+            view.setTitle(obj.viewTitle());
+            obj.drawGuide();
+            obj.phase("marks");
+            obj.syncControls();
+            obj.phase("controls");
+        end
+
+        function tf = sameResult(obj, a, b)
+            % The selection and the sort order are only the view.
+            tf = isequal(a.Curation, b.Curation) && ...
+                isequal(class(obj.suggestedStep(a)), class(obj.suggestedStep(b)));
+        end
+
+        function text = describeResult(obj, value)
+            text = sprintf('the curated data (%d of %d spectra, %d of %d variables)', ...
+                value.Data.NumSamples, obj.Original.NumSamples, value.Data.NumVariables, ...
+                obj.Original.NumVariables);
+        end
+
+        function navigate(obj, offset)
+            % Arrow keys: the previous or next spectrum of the sample list.
+            order = obj.listOrder();
+            if isempty(order)
+                return
+            end
+            selected = obj.State.Selected;
+            if isempty(selected)
+                target = order(1 + (offset < 0) * (numel(order) - 1));
+            else
+                position = find(order == selected(end), 1);
+                target = order(min(numel(order), max(1, position + offset)));
+            end
+            obj.selectSpectra(target);
+        end
+
+        function removeSelection(obj)
+            % Delete excludes the selected spectra with the typed reason.
+            if ~isempty(obj.State.Selected)
+                reason = "";
+                if isfield(obj.UI, 'Reason') && isvalid(obj.UI.Reason)
+                    reason = string(obj.UI.Reason.Value);
+                end
+                obj.excludeSelected(reason);
+            end
+        end
+
+        function handled = onKey(obj, event)
+            % Esc ends "Brush to cut" and clears the selection.
+            handled = false;
+            if lower(string(event.Key)) ~= "escape"
+                return
+            end
+            handled = obj.CutMode || ~isempty(obj.State.Selected);
+            if obj.CutMode
+                obj.setCutMode(false);
+            end
+            if ~isempty(obj.State.Selected)
+                obj.clearSelection();
+            end
+        end
+
+        function rows = shortcuts(~)
+            rows = [ ...
+                "Ctrl+Z", "Undo"; ...
+                "Ctrl+Shift+Z", "Redo"; ...
+                "↑ ↓", "Select the previous or next spectrum of the list"; ...
+                "Delete", "Exclude the selected spectra (with the typed reason)"; ...
+                "Ctrl+C", "Copy as code"; ...
+                "F1", "Show or hide this help"; ...
+                "Esc", "Clear the selection, end Brush to cut, hide this help"];
+        end
+
+        function rows = mouseActions(~)
+            rows = [ ...
+                "Click", "Select the nearest spectrum"; ...
+                "Shift+click", "Add a spectrum to the selection"; ...
+                "Shift+drag", "Add the spectra crossing the box"; ...
+                "Drag", "Pan along the axis; with Brush to cut on, cut the range"; ...
+                "Right-drag", "Cut the range dragged over"; ...
+                "Scroll", "Zoom along the axis"; ...
+                "Double-click", "Reset the view"];
+        end
+    end
+
+    methods (Access = private)
+        function readData(obj, data, y, axisValues)
+            % The data as a SpectralData, with the labels the window shows.
+            if isnumeric(data) && isempty(data) && isempty(y) && isempty(axisValues)
+                data = patworks.datasets.load("beer");
+                obj.InputKind = "bundled";
+            elseif isa(data, 'patworks.SpectralData')
+                if ~isscalar(data)
+                    error('patworks:app:DataSize', 'Give one SpectralData.');
+                end
+                if ~isempty(axisValues)
+                    error('patworks:app:AxisWithData', ...
+                        'A SpectralData carries its own axis; pass Axis only with a matrix.');
+                end
+                if ~isempty(y)
+                    error('patworks:app:TargetWithData', ...
+                        'A SpectralData carries its own responses; pass Y only with a matrix.');
+                end
+                obj.InputKind = "data";
+            elseif (isnumeric(data) || islogical(data)) && ismatrix(data) && isreal(data)
+                [count, width] = size(data);
+                if ~isempty(axisValues) && (~isvector(axisValues) || numel(axisValues) ~= width)
+                    error('patworks:app:AxisSize', 'Axis must contain one coordinate per variable.');
+                end
+                if ~isempty(y) && (~(isnumeric(y) || islogical(y)) || ~isreal(y) || ...
+                        ~isvector(y) || numel(y) ~= count)
+                    error('patworks:app:TargetSize', 'Y must hold one real number per spectrum.');
+                end
+                extra = {};
+                if ~isempty(axisValues)
+                    extra = [extra, {'Axis', axisValues}];
+                    obj.HasAxis = true;
+                end
+                if ~isempty(y)
+                    extra = [extra, {'Y', y}];
+                    obj.HasResponses = true;
+                end
+                data = patworks.SpectralData(data, extra{:});
+                obj.InputKind = "matrix";
+            else
+                error('patworks:app:DataType', ...
+                    'Give a patworks.SpectralData or a numeric matrix with samples in rows.');
+            end
+            if data.NumVariables < 2 || data.NumSamples < 1
+                error('patworks:app:TooFewVariables', ...
+                    'The app needs at least one spectrum with at least two variables.');
+            end
+            obj.Original = data;
+            obj.AxisLabel = data.axisLabel();
+            if isfield(data.Info, 'SignalLabel')
+                obj.SignalLabel = string(data.Info.SignalLabel);
+            end
+            obj.SampleIDs = reshape(string(data.SampleID), [], 1);
+            samples = data.Samples;
+            if ismember('Role', samples.Properties.VariableNames)
+                roles = string(samples.Role);
+                roles(ismissing(roles) | strlength(roles) == 0) = "calibration";
+                obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
+            end
+            if data.NumResponses > 0
+                obj.Responses = data.Y(:, 1);
+                obj.ResponseName = data.ResponseNames(1);
+            end
+        end
+
+        function [X, axisValues] = displaySpectra(obj, state, curated)
+            % Every spectrum, raw or through the view's transform fitted on
+            % the curated data (included spectra, kept variables). The cut
+            % columns of a view are NaN on the full axis, so the lines break
+            % at a cut (under its shading) instead of bridging it.
+            X = obj.Original.X;
+            axisValues = obj.Original.Axis;
+            if state.View == "raw"
+                return
+            end
+            keep = state.Curation.keepColumns(axisValues);
+            step = feval(char(obj.ViewSteps(obj.ViewNames == state.View)));
+            fitted = fit(step, curated.X);
+            shown = transform(fitted, X(:, keep));
+            X = nan(size(X));
+            X(:, keep) = shown;
+        end
+
+        function step = suggestedStep(obj, state)
+            % The view's unfitted step when it is to be suggested, else [].
+            step = [];
+            if state.UseView && state.View ~= "raw"
+                step = feval(char(obj.ViewSteps(obj.ViewNames == state.View)));
+            end
+        end
+
+        function label = viewLabel(obj, name)
+            label = obj.ViewLabels(obj.ViewNames == name);
+        end
+
+        function text = viewTitle(obj)
+            state = obj.State;
+            if state.View == "raw"
+                text = "Raw spectra";
+            else
+                text = obj.viewLabel(state.View) + " view · fitted on " + obj.Curated.NumSamples + ...
+                    " included spectra, " + obj.Curated.NumVariables + " kept variables";
+            end
+        end
+
+        function suffix = unitSuffix(obj)
+            suffix = "";
+            if strlength(obj.Original.AxisUnits) > 0
+                suffix = " " + obj.Original.AxisUnits;
+            end
+        end
+
+        function rows = checkRows(obj, rows)
+            rows = reshape(double(rows), 1, []);
+            count = obj.Original.NumSamples;
+            if any(~isfinite(rows) | rows ~= round(rows) | rows < 1 | rows > count)
+                error('patworks:app:SpectrumIndex', 'Spectra are rows 1 to %d.', count);
+            end
+            rows = reshape(unique(rows), 1, []);
+        end
+
+        function text = selectionText(obj, rows)
+            % "S017 · row 17 · y = 12.3" for one spectrum, else a count.
+            if isempty(rows)
+                text = "No spectrum selected";
+            elseif isscalar(rows)
+                text = obj.SampleIDs(rows) + " · row " + rows;
+                if ~isempty(obj.Responses)
+                    text = text + " · " + obj.ResponseName + " = " + numberText(obj.Responses(rows));
+                end
+                if ismember(rows, obj.ExcludedRows)
+                    text = text + " · excluded";
+                end
+            else
+                shown = obj.SampleIDs(rows(1:min(4, end)));
+                text = numel(rows) + " spectra selected: " + strjoin(shown.', ", ");
+                if numel(rows) > 4
+                    text = text + ", …";
+                end
+            end
+        end
+
+        function name = dataName(obj)
+            % The name of the SpectralData in the generated code.
+            name = obj.VariableName;
+            if obj.InputKind == "matrix"
+                name = "data";
+                if obj.matrixName() == "data"
+                    name = "spectra";
+                end
+            elseif strlength(name) == 0 || ~isvarname(name)
+                name = "data";
+            end
+        end
+
+        function name = matrixName(obj)
+            name = obj.VariableName;
+            if strlength(name) == 0 || ~isvarname(name)
+                name = "X";
+            end
+        end
+
+        function order = listOrder(obj)
+            % Rows in the order of the sample list.
+            order = 1:obj.Original.NumSamples;
+            if obj.State.Sort == "atypical" && ~isempty(obj.Display.Order)
+                order = obj.Display.Order;
+            end
+        end
+
+        % ---- window ----------------------------------------------------
+
+        function buildControls(obj, lineBudget)
+            T = patworks.app.internal.AppTheme;
+            row = T.RowHeight;
+            heading = T.HeadingHeight;
+            side = obj.Layout.Sidebar;
+            side.RowHeight = {row, heading, row, row, row, heading, row, 60, row, ...
+                heading, row, '1x', row, heading, 60, row};
+            side.ColumnWidth = {'1x'};
+            side.RowSpacing = T.Spacing / 2;
+            plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
+
+            data = obj.Original;
+            summary = data.NumSamples + " spectra × " + data.NumVariables + " variables";
+            if strlength(data.Name) > 0
+                summary = data.Name + "  ·  " + summary;
+            end
+            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
+                'FontColor', T.MutedText, 'Tag', 'Summary');
+
+            % View: a display transform only.
+            T.heading(side, 'View (display only)');
+            views = uigridlayout(side, [1 4], 'ColumnWidth', {'1x', '1x', '1x', '1x'}, plain{:});
+            tags = ["ViewRaw", "ViewSNV", "ViewAutoscaled", "ViewMeanCentred"];
+            tips = ["The spectra as measured", ...
+                "Standard normal variate of each spectrum", ...
+                "Each variable centred and scaled to unit variance (on the included spectra)", ...
+                "Each variable centred (on the included spectra)"];
+            obj.UI.ViewButtons = gobjects(1, numel(obj.ViewNames));
+            for k = 1:numel(obj.ViewNames)
+                name = obj.ViewNames(k);
+                obj.UI.ViewButtons(k) = uibutton(views, 'state', 'Text', obj.ViewLabels(k), ...
+                    'Tag', tags(k), 'Tooltip', tips(k), 'Value', name == "raw", ...
+                    'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.setView(name)));
+            end
+            options = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, plain{:});
+            obj.UI.UseView = uicheckbox(options, 'Tag', 'UseView', 'Text', 'Use as first recipe step', ...
+                'Tooltip', 'result() suggests this view''s transform as the first preprocessing step; the data is not changed', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.useViewAsFirstStep(source.Value)));
+            obj.UI.Reset = uibutton(options, 'Text', 'Reset view', 'Tag', 'ResetView', ...
+                'Tooltip', 'Show the whole axis (or double-click the plot)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
+            aids = uigridlayout(side, [1 3], 'ColumnWidth', {'fit', 64, '1x'}, plain{:});
+            uilabel(aids, 'Text', 'Guide line at', 'FontColor', T.Text);
+            obj.UI.Guide = uieditfield(aids, 'text', 'Tag', 'GuideLevel', 'Placeholder', 'e.g. 2.5', ...
+                'Tooltip', 'A horizontal line at this level, to judge by eye; it selects nothing', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onGuideTyped(source.Value)));
+            dense = numel(data.X) > lineBudget;
+            obj.UI.AllLines = uicheckbox(aids, 'Tag', 'AllLines', 'Text', 'Every line while editing', ...
+                'Tooltip', 'Above the line budget, edits show a density image of every spectrum first', ...
+                'Visible', matlab.lang.OnOffSwitchState(dense), ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showAllLines(source.Value)));
+
+            % Cut ranges.
+            T.heading(side, 'Cut ranges');
+            cuts = uigridlayout(side, [1 5], 'ColumnWidth', {'1x', 'fit', '1x', 44, 'fit'}, plain{:});
+            obj.UI.CutLow = uieditfield(cuts, 'text', 'Tag', 'CutLow', 'Placeholder', 'from', ...
+                'Tooltip', 'Low end of the range to cut, in axis units');
+            uilabel(cuts, 'Text', '–', 'FontColor', T.Text);
+            obj.UI.CutHigh = uieditfield(cuts, 'text', 'Tag', 'CutHigh', 'Placeholder', 'to', ...
+                'Tooltip', 'High end of the range to cut, in axis units');
+            obj.UI.Cut = uibutton(cuts, 'Text', 'Cut', 'Tag', 'CutButton', ...
+                'Tooltip', 'Cut the typed range', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onCutTyped()));
+            obj.UI.CutMode = uibutton(cuts, 'state', 'Text', 'Brush to cut', 'Tag', 'CutMode', ...
+                'Tooltip', 'Drag over the plot to cut that range (Esc ends; a right-drag always cuts)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setCutMode(source.Value)));
+            obj.UI.CutList = uilistbox(side, 'Tag', 'CutList', 'Items', {});
+            cutFooter = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, plain{:});
+            obj.UI.CutCount = uilabel(cutFooter, 'Text', '', 'FontColor', T.MutedText, 'Tag', 'CutCount');
+            obj.UI.RemoveCut = uibutton(cutFooter, 'Text', 'Remove cut', 'Tag', 'RemoveCut', ...
+                'Tooltip', 'Put the selected range back', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onRemoveCut()));
+
+            % Spectra: select, exclude.
+            T.heading(side, 'Spectra');
+            sorting = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, plain{:});
+            obj.UI.Sort = uidropdown(sorting, 'Tag', 'SortOrder', ...
+                'Items', {'Row order', 'Most atypical first'}, 'ItemsData', {'row', 'atypical'}, ...
+                'Value', 'row', 'Tooltip', 'Atypical: farthest from the median spectrum of the view (an aid; it selects nothing)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.sortSamples(source.Value)));
+            obj.UI.Clear = uibutton(sorting, 'Text', 'Clear selection', 'Tag', 'ClearSelection', ...
+                'Tooltip', 'Select no spectrum (Esc)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.clearSelection()));
+            obj.UI.Samples = uilistbox(side, 'Tag', 'SampleList', 'Items', {}, 'Multiselect', 'on', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onSamplesPicked(source.Value)));
+            excluding = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, plain{:});
+            obj.UI.Reason = uieditfield(excluding, 'text', 'Tag', 'Reason', ...
+                'Placeholder', 'Reason (optional)', ...
+                'Tooltip', 'Why the selected spectra are excluded, for the record and the code');
+            obj.UI.Exclude = uibutton(excluding, 'Text', 'Exclude selected', 'Tag', 'ExcludeSelected', ...
+                'Tooltip', 'Exclude the selected spectra (Delete); they stay visible, muted', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.excludeSelected(string(obj.UI.Reason.Value))));
+
+            T.heading(side, 'Excluded spectra');
+            obj.UI.Excluded = uilistbox(side, 'Tag', 'ExcludedList', 'Items', {}, 'Multiselect', 'on');
+            including = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, plain{:});
+            obj.UI.ExcludedCount = uilabel(including, 'Text', '', 'FontColor', T.MutedText, ...
+                'Tag', 'ExcludedCount');
+            obj.UI.Include = uibutton(including, 'Text', 'Include back', 'Tag', 'IncludeBack', ...
+                'Tooltip', 'Take the selected samples back into the data', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onIncludePressed()));
+
+            % One plot.
+            stack = obj.plotStack(1);
+            view = patworks.app.internal.SpectraView(stack, Title="Raw spectra", ...
+                XLabel=obj.AxisLabel, YLabel=obj.SignalLabel, LineBudget=lineBudget, Tag="DataView");
+            obj.addView(view);
+            view.ResetFcn = @() obj.guarded(@() obj.resetView());
+            obj.Views.Spectra = view;
+            obj.own(addlistener(view, 'SpectrumClicked', ...
+                @(~, event) obj.guarded(@() obj.selectSpectra(event.Indices, event.Additive))));
+            obj.own(addlistener(view, 'SpectraBrushed', ...
+                @(~, event) obj.guarded(@() obj.selectSpectra(event.Indices, event.Additive))));
+            obj.own(addlistener(view, 'RangeBrushed', ...
+                @(~, event) obj.guarded(@() obj.cutRange(event.Range(1), event.Range(2)))));
+            obj.DrawnStamp = NaN;
+        end
+
+        function drawGuide(obj)
+            % The guide line: made on first use, then moved or hidden.
+            level = obj.State.Guide;
+            if isnan(level)
+                if ~isempty(obj.GuideLine) && isvalid(obj.GuideLine)
+                    obj.GuideLine.Visible = 'off';
+                end
+                return
+            end
+            label = "Guide " + numberText(level);
+            if isempty(obj.GuideLine) || ~isvalid(obj.GuideLine)
+                T = patworks.app.internal.AppTheme;
+                obj.GuideLine = yline(obj.Views.Spectra.Axes, level, '--', label, ...
+                    'Color', T.Heading, 'LineWidth', 1, 'HandleVisibility', 'off', ...
+                    'LabelHorizontalAlignment', 'left', 'FontName', T.FontName, 'Tag', 'DataGuide');
+                try
+                    set(obj.GuideLine, 'HitTest', 'off', 'PickableParts', 'none');
+                catch
+                    % The line still shows the level.
+                end
+                return
+            end
+            set(obj.GuideLine, 'Value', level, 'Label', label, 'Visible', 'on');
+        end
+
+        function syncControls(obj)
+            state = obj.State;
+            for k = 1:numel(obj.ViewNames)
+                active = obj.ViewNames(k) == state.View;
+                if obj.UI.ViewButtons(k).Value ~= active
+                    obj.UI.ViewButtons(k).Value = active;
+                end
+            end
+            obj.UI.UseView.Value = state.UseView;
+            obj.UI.UseView.Enable = matlab.lang.OnOffSwitchState(state.View ~= "raw");
+            obj.UI.AllLines.Value = obj.Views.Spectra.AllLines;
+            typed = "";
+            if ~isnan(state.Guide)
+                typed = numberText(state.Guide);
+            end
+            if ~strcmp(string(obj.UI.Guide.Value), typed)
+                obj.UI.Guide.Value = char(typed);
+            end
+            obj.UI.CutMode.Value = obj.CutMode;
+            obj.syncCuts();
+            obj.syncSamples();
+            obj.syncExcluded();
+            obj.UI.Exclude.Enable = matlab.lang.OnOffSwitchState(~isempty(state.Selected));
+            obj.UI.Clear.Enable = matlab.lang.OnOffSwitchState(~isempty(state.Selected));
+            obj.UI.Sort.Value = char(state.Sort);
+            curated = obj.Curated;
+            summary = obj.Original.NumSamples + " spectra × " + obj.Original.NumVariables + ...
+                " variables";
+            if strlength(obj.Original.Name) > 0
+                summary = obj.Original.Name + "  ·  " + summary;
+            end
+            if curated.NumSamples ~= obj.Original.NumSamples || ...
+                    curated.NumVariables ~= obj.Original.NumVariables
+                summary = summary + "  →  " + curated.NumSamples + " × " + curated.NumVariables;
+            end
+            if ~strcmp(obj.UI.Summary.Text, summary)
+                set(obj.UI.Summary, 'Text', summary, 'Tooltip', summary);
+            end
+        end
+
+        function syncCuts(obj)
+            ranges = obj.State.Curation.ExcludedRanges;
+            if isequal(ranges, obj.CutKey)
+                return
+            end
+            count = size(ranges, 1);
+            if count == 0
+                set(obj.UI.CutList, 'Items', {}, 'ItemsData', []);
+                obj.UI.CutCount.Text = 'Nothing cut';
+            else
+                labels = strings(1, count);
+                axisValues = obj.Original.Axis;
+                for k = 1:count
+                    inside = nnz(axisValues >= ranges(k, 1) & axisValues <= ranges(k, 2));
+                    labels(k) = numberText(ranges(k, 1)) + " – " + numberText(ranges(k, 2)) + ...
+                        obj.unitSuffix() + "  ·  " + inside + " variables";
+                end
+                set(obj.UI.CutList, 'Items', cellstr(labels), 'ItemsData', 1:count);
+                obj.UI.CutList.Value = count;
+                kept = nnz(obj.State.Curation.keepColumns(axisValues));
+                obj.UI.CutCount.Text = sprintf('%d of %d variables kept', kept, numel(axisValues));
+            end
+            obj.UI.RemoveCut.Enable = matlab.lang.OnOffSwitchState(count > 0);
+            obj.CutKey = ranges;
+        end
+
+        function syncSamples(obj)
+            % Items only when their text or order changed; the selection always.
+            order = obj.listOrder();
+            excluded = obj.ExcludedRows;
+            key = {order, excluded};
+            list = obj.UI.Samples;
+            if ~isequal(key, obj.SampleKey)
+                labels = reshape(obj.SampleIDs(order), 1, []);
+                if ~isempty(obj.Responses)
+                    values = reshape(compose("%.6g", obj.Responses(order)), 1, []);
+                    labels = labels + " · " + obj.ResponseName + " " + values;
+                end
+                isExcluded = ismember(order, excluded);
+                labels(isExcluded) = labels(isExcluded) + " · excluded";
+                set(list, 'Items', cellstr(labels), 'ItemsData', order);
+                obj.SampleKey = key;
+            end
+            selected = obj.State.Selected;
+            current = list.Value;
+            if iscell(current)
+                current = cell2mat(current);
+            end
+            if ~isequal(sort(reshape(double(current), 1, [])), selected)
+                if isempty(selected)
+                    try
+                        list.Value = {};
+                    catch
+                        list.Value = zeros(1, 0);
+                    end
+                else
+                    try
+                        list.Value = selected;
+                    catch
+                        list.Value = num2cell(selected);
+                    end
+                    try
+                        scroll(list, selected(1));
+                    catch
+                        % Scrolling is a convenience only.
+                    end
+                end
+            end
+        end
+
+        function syncExcluded(obj)
+            samples = obj.State.Curation.ExcludedSamples;
+            key = {samples.SampleID, samples.Occurrence, samples.Reason};
+            if isequal(key, obj.ExcludedKey)
+                return
+            end
+            count = height(samples);
+            if count == 0
+                set(obj.UI.Excluded, 'Items', {}, 'ItemsData', []);
+                obj.UI.ExcludedCount.Text = 'No spectrum excluded';
+            else
+                labels = reshape(samples.SampleID, 1, []);
+                % The scan number only where the SampleID has replicates.
+                replicated = arrayfun(@(id) nnz(obj.SampleIDs == id) > 1, labels);
+                labels(replicated) = labels(replicated) + " (scan " + ...
+                    reshape(samples.Occurrence(replicated), 1, []) + ")";
+                reasons = reshape(samples.Reason, 1, []);
+                noted = strlength(reasons) > 0;
+                labels(noted) = labels(noted) + " — " + reasons(noted);
+                set(obj.UI.Excluded, 'Items', cellstr(labels), 'ItemsData', 1:count);
+                if count == 1
+                    obj.UI.ExcludedCount.Text = '1 spectrum excluded';
+                else
+                    obj.UI.ExcludedCount.Text = sprintf('%d spectra excluded', count);
+                end
+            end
+            obj.UI.Include.Enable = matlab.lang.OnOffSwitchState(count > 0);
+            obj.ExcludedKey = key;
+        end
+
+        function onGuideTyped(obj, text)
+            text = strtrim(string(text));
+            if strlength(text) == 0
+                obj.setGuide(NaN);
+                return
+            end
+            level = str2double(text);
+            if ~isfinite(level)
+                error('patworks:app:GuideLevel', 'Type a number for the guide line, or leave it empty.');
+            end
+            obj.setGuide(level);
+        end
+
+        function onCutTyped(obj)
+            low = str2double(string(obj.UI.CutLow.Value));
+            high = str2double(string(obj.UI.CutHigh.Value));
+            if ~(isfinite(low) && isfinite(high))
+                error('patworks:app:RangeValue', 'Type the two ends of the range to cut as numbers.');
+            end
+            obj.cutRange(low, high);
+            obj.UI.CutLow.Value = '';
+            obj.UI.CutHigh.Value = '';
+        end
+
+        function onRemoveCut(obj)
+            index = obj.UI.CutList.Value;
+            if iscell(index) || isempty(index)
+                error('patworks:app:CutIndex', 'Select a cut in the list first.');
+            end
+            obj.removeCut(index);
+        end
+
+        function onSamplesPicked(obj, value)
+            if iscell(value)
+                value = cell2mat(value);
+            end
+            if isempty(value)
+                obj.clearSelection();
+            else
+                obj.selectSpectra(value);
+            end
+        end
+
+        function onIncludePressed(obj)
+            picked = obj.UI.Excluded.Value;
+            if iscell(picked)
+                picked = cell2mat(picked);
+            end
+            if isempty(picked)
+                error('patworks:app:NoSelection', 'Select samples in the Excluded list first.');
+            end
+            samples = obj.State.Curation.ExcludedSamples;
+            obj.includeSamples(samples.SampleID(picked), Occurrence=samples.Occurrence(picked));
+        end
+    end
+end
+
+function key = displayKey(state)
+    % What the drawn spectra depend on: the raw view on nothing else.
+    if state.View == "raw"
+        key = {"raw"};
+    else
+        key = {state.View, state.Curation.ExcludedRanges, state.Curation.ExcludedSamples.SampleID, ...
+            state.Curation.ExcludedSamples.Occurrence};
+    end
+end
+
+function text = describeIds(ids)
+    ids = reshape(string(ids), 1, []);
+    if numel(ids) <= 3
+        text = strjoin(ids, ", ");
+    else
+        text = numel(ids) + " samples (" + strjoin(ids(1:3), ", ") + ", …)";
+    end
+end
+
+function text = numberText(value)
+    text = string(sprintf('%.6g', value));
+end

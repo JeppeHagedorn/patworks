@@ -779,6 +779,20 @@
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },
+  "patworks.app.Data": {
+    "inputs": [
+      {"name": "data", "kind": "ordered"},
+      {"name": "y", "kind": "ordered", "type": ["numeric", "vector"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
+      {"name": "LineBudget", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "IdleDelay", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
   "patworks.inspector.PreprocessingInspector": {
     "inputs": [
       {"name": "pipeline", "kind": "required"},
@@ -2171,6 +2185,59 @@
       {"name": "Name", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Info", "kind": "namevalue", "type": ["struct"]},
       {"name": "Provenance", "kind": "namevalue", "type": ["struct"]}
+    ]
+  },
+  "patworks.Curation": {
+    "inputs": []
+  },
+  "patworks.Curation.excludeRange": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "low", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "high", "kind": "required", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.Curation.includeRange": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "low", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "high", "kind": "required", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.Curation.excludeSamples": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "ids", "kind": "required"},
+      {"name": "Occurrence", "kind": "namevalue", "type": ["numeric", "integer", "positive"]},
+      {"name": "Reason", "kind": "namevalue", "type": ["string"]}
+    ]
+  },
+  "patworks.Curation.excludeRows": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "data", "kind": "required", "type": ["patworks.SpectralData"]},
+      {"name": "rows", "kind": "required", "type": [["numeric", "vector"], ["logical", "vector"]]},
+      {"name": "Reason", "kind": "namevalue", "type": ["string"]}
+    ]
+  },
+  "patworks.Curation.includeSamples": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "ids", "kind": "required"},
+      {"name": "Occurrence", "kind": "namevalue", "type": ["numeric", "integer", "positive"]}
+    ]
+  },
+  "patworks.Curation.apply": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "data", "kind": "required", "type": ["patworks.SpectralData"]}
+    ]
+  },
+  "patworks.Curation.generateCode": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.Curation"]},
+      {"name": "variableName", "kind": "ordered", "type": ["string", "scalar"]},
+      {"name": "data", "kind": "ordered", "type": ["patworks.SpectralData"]}
     ]
   },
   "patworks.monitoring.movingBlockSD": {

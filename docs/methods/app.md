@@ -8,6 +8,7 @@ Each name links to its source, whose help text has the full description, the opt
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
+| [`Data`](../../+patworks/+app/Data.m) | class | First look at spectra: cut axis ranges and exclude spectra by hand | `Curation`, `Axis`, `LineBudget`, `IdleDelay`, `VariableName`, `Title`, `Position`, `Visible` |
 | [`Preprocessing`](../../+patworks/+app/Preprocessing.m) | class | Build a preprocessing recipe interactively on live spectra | `Axis`, `Test`, `TestY`, `Recipe`, `Steps`, `LineBudget`, `IdleDelay`, `VariableName`, and 3 more |
 
 ---

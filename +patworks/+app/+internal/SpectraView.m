@@ -41,16 +41,25 @@ classdef SpectraView < handle
     %   The legend has one entry per cohort ("Calibration · 40"); in the
     %   density view "All N spectra (density)" and "K most atypical
     %   (lines)". An axis labelled in cm⁻¹ (wavenumbers) runs from high to
-    %   low.
+    %   low. Excluded spectra (markExcluded) stay visible as muted grey
+    %   dashed lines behind the others; shaded ranges (shadeRanges) are
+    %   coral bands behind every line.
     %
-    %   Mouse: drag pans and scroll zooms along the axis; double-click
-    %   resets the view (ResetFcn, else resetView); a click fires
-    %   SpectrumClicked; Shift+drag fires SpectraBrushed with the spectra
-    %   crossing the box; right-drag fires RangeBrushed with the axis
-    %   range. In the line view a data tip names the sample. After a pan
-    %   or zoom the view calls XLimitsChangedFcn with the new [low high]
-    %   (a window keeps stacked plots on the same range with it, without
-    %   linkaxes, which makes MATLAB lay the figure out to read limits).
+    %   Mouse (a click is a press and release without moving):
+    %       drag            - pan along the axis (zoom only in range mode)
+    %       scroll          - zoom along the axis
+    %       double-click    - reset the view (ResetFcn, else resetView)
+    %       click           - SpectrumClicked, the nearest spectrum
+    %       Shift+click     - SpectrumClicked with Additive true
+    %       Shift+drag      - SpectraBrushed: the spectra crossing the box
+    %                         (Additive true)
+    %       drag in range mode (setRangeMode), or right-drag
+    %                       - RangeBrushed: the axis range dragged over
+    %   While a box or range is dragged it is drawn (tag PATworksBrushBox).
+    %   In the line view a data tip names the sample. After a pan or zoom
+    %   the view calls XLimitsChangedFcn with the new [low high] (a window
+    %   keeps stacked plots on the same range with it, without linkaxes,
+    %   which makes MATLAB lay the figure out to read limits).
     %
     %   Options:
     %       Title, XLabel, YLabel - text of the title and the axis labels
@@ -74,21 +83,37 @@ classdef SpectraView < handle
     %       markEditing(V)         - show the density view (above the budget)
     %       settle(V)              - show every spectrum as a line
     %       showAllLines(V, TF)    - always draw every line
-    %       highlight(V, ROWS), markExcluded(V, ROWS) - mark spectra
+    %       highlight(V, ROWS)     - draw spectra dark on top ("Selected")
+    %       markExcluded(V, ROWS)  - draw spectra muted, behind the others
+    %                                ("Excluded"); they are never hidden
+    %       shadeRanges(V, RANGES) - coral bands over the n-by-2 axis ranges
+    %                                (clipped to the axis; [] removes them)
+    %       setRangeMode(V, TF)    - a left-drag brushes an axis range
+    %                                (RangeBrushed) instead of panning
     %       setTitle(V, TEXT), setInfo(V, TEXT) - title and subtitle
     %       setPrompt(V, TEXT)     - a centred message instead of the
     %                                spectra ("" shows them again)
     %       fitY(V)                - fit the vertical range to the visible spectra
     %       resetView(V)           - show the full axis
-    %       clickAt(V, X, Y), brush(V, XRANGE, YRANGE), brushRange(V, RANGE)
-    %                              - what the mouse gestures do; they fire
-    %                                the events below
+    %       clickAt(V, X, Y, ADD), brush(V, XRANGE, YRANGE, ADD),
+    %       brushRange(V, RANGE)   - what the mouse gestures do; they fire
+    %                                the events below (ADD: Additive,
+    %                                default false)
     %       SpectraView.isWavenumber(LABEL) - true for an axis label in cm⁻¹
+    %       SpectraView.rankAtypical(X) - rows of X, most atypical first
+    %                                (NaN/Inf first, then the squared
+    %                                distance from the median spectrum)
     %
-    %   Events (data: patworks.app.internal.SpectraEventData):
-    %       SpectrumClicked - Indices: the spectrum nearest to the click
+    %   Events (data: patworks.app.internal.SpectraEventData, with
+    %   Indices, Range and Additive):
+    %       SpectrumClicked - Indices: the spectrum nearest to the click;
+    %                         Additive: Shift was held (add to the selection)
     %       SpectraBrushed  - Indices: the spectra crossing the brushed box
+    %                         (every spectrum counts, also in the density
+    %                         view); Additive: true for Shift+drag
     %       RangeBrushed    - Range: [low high] in axis units
+    %   A window listens with addlistener(V, 'SpectrumClicked', FCN); FCN
+    %   gets (V, DATA).
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -121,6 +146,8 @@ classdef SpectraView < handle
         NonFinite (:,1) logical = false(0, 1)  % Rows holding NaN or Inf
         Highlighted = zeros(1, 0)           % Highlighted rows
         Excluded = zeros(1, 0)              % Rows marked as excluded
+        ShadedRanges = zeros(0, 2)          % Axis ranges shaded (shadeRanges)
+        RangeMode (1,1) logical = false     % A left-drag brushes an axis range
         Density = struct('Counts', zeros(0, 0), 'XLimits', [NaN NaN], 'YLimits', [NaN NaN])
         NumSpectra (1,1) double = 0
         Cohorts (1,:) string = strings(1, 0)   % Cohort names, in legend order
@@ -172,7 +199,9 @@ classdef SpectraView < handle
         LinesCurrent (1,1) logical = false
         ImageCurrent (1,1) logical = false
         ShapeCurrent (1,1) logical = false
-        Brush = struct('Start', [], 'Kind', "", 'UpFcn', [])
+        Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', [])
+        Regions = gobjects(1, 0)    % xregion pool of shadeRanges
+        BrushBox = gobjects(0)      % Patch drawn while a box or range is dragged
     end
 
     methods
@@ -254,8 +283,8 @@ classdef SpectraView < handle
                 'Tag', 'PATworksAtypicalKey', common{:});
             obj.Keys.Selected = line(ax, NaN, NaN, 'LineWidth', 1.8, 'Color', T.Selection, ...
                 'DisplayName', 'Selected', 'Tag', 'PATworksSelectedKey', common{:});
-            obj.Keys.Excluded = line(ax, NaN, NaN, 'LineWidth', 1.5, 'LineStyle', '--', ...
-                'Color', T.Error, 'DisplayName', 'Excluded', 'Tag', 'PATworksExcludedKey', common{:});
+            obj.Keys.Excluded = line(ax, NaN, NaN, 'LineWidth', 1.2, 'LineStyle', '--', ...
+                'Color', T.Excluded, 'DisplayName', 'Excluded', 'Tag', 'PATworksExcludedKey', common{:});
 
             values = double(options.ColorValues(:));
             obj.ColorValues = values;
@@ -339,7 +368,7 @@ classdef SpectraView < handle
             obj.SampleIDs = ids;
             obj.X = double(X);
             obj.Extent = finiteExtent(obj.X);
-            obj.NonFinite = ~all(isfinite(obj.X), 2);
+            obj.NonFinite = nonFiniteRows(obj.X);
             obj.AxisValues = reshape(double(axisValues), 1, []);
             obj.LinesCurrent = false;
             obj.ImageCurrent = false;
@@ -353,6 +382,9 @@ classdef SpectraView < handle
             spectraMs = 1000 * toc(phase);
             phase = tic;
             obj.drawMarks();
+            if ~isempty(obj.ShadedRanges) || ~isempty(obj.Regions)
+                obj.drawRegions();   % clipped to the new axis
+            end
             marksMs = 1000 * toc(phase);
             phase = tic;
             obj.fitY();
@@ -401,9 +433,63 @@ classdef SpectraView < handle
         end
 
         function markExcluded(obj, rows)
-            %markExcluded - Mark spectra as excluded (coral dashed lines)
-            obj.Excluded = obj.checkRows(rows);
+            %markExcluded - Draw spectra muted (grey dashed, behind the others)
+            %   markExcluded(V, ROWS) takes ROWS out of their cohort's lines
+            %   and draws them as one muted line behind every other
+            %   spectrum ("Excluded" in the legend): an excluded spectrum is
+            %   never hidden. Above the line budget the view shows its
+            %   density view until the window settles it.
+            rows = obj.checkRows(rows);
+            changed = ~isequal(rows, obj.Excluded);
+            obj.Excluded = rows;
+            if changed
+                obj.LinesCurrent = false;
+                obj.ShapeCurrent = false;
+                if obj.isDrawable() && ~isempty(obj.X) && obj.Prompt == ""
+                    if obj.Mode == "lines" && obj.fitsBudget()
+                        obj.drawLines();
+                    else
+                        obj.drawDensity();
+                    end
+                end
+            end
             obj.drawMarks();
+        end
+
+        function shadeRanges(obj, ranges)
+            %shadeRanges - Coral bands behind the spectra over axis ranges
+            %   shadeRanges(V, RANGES) shades each row [low high] of the
+            %   n-by-2 RANGES (axis units), clipped to the axis of the
+            %   data; shadeRanges(V, []) removes them. The bands are
+            %   xregion objects (tag PATworksCutRange) reused from one call
+            %   to the next, so an update only moves them.
+            arguments
+                obj
+                ranges {mustBeNumeric, mustBeReal} = zeros(0, 2)
+            end
+            if isempty(ranges)
+                ranges = zeros(0, 2);
+            elseif ~ismatrix(ranges) || size(ranges, 2) ~= 2
+                error('patworks:app:RangeSize', 'Give the ranges as an n-by-2 matrix [low high].');
+            end
+            obj.ShadedRanges = sort(double(ranges), 2);
+            obj.drawRegions();
+        end
+
+        function setRangeMode(obj, enabled)
+            %setRangeMode - A left-drag brushes an axis range instead of panning
+            %   setRangeMode(V, true): dragging with the left button draws
+            %   a coral band and fires RangeBrushed on release (scroll
+            %   still zooms, a click selects nothing). setRangeMode(V,
+            %   false) restores panning.
+            arguments
+                obj
+                enabled (1,1) logical = true
+            end
+            obj.RangeMode = enabled;
+            if obj.isDrawable() && obj.Brush.Kind == ""
+                obj.Axes.Interactions = obj.interactions();
+            end
         end
 
         function setTitle(obj, text)
@@ -446,7 +532,7 @@ classdef SpectraView < handle
             obj.PromptLabel.Visible = 'on';
             obj.Axes.Visible = 'off';
             set([obj.GroupLines(:); obj.Overlay(:); obj.Image(:); obj.SelectedLine(:); ...
-                obj.ExcludedLine(:)], 'Visible', 'off');
+                obj.ExcludedLine(:); obj.Regions(:)], 'Visible', 'off');
             if ~isempty(obj.Legend) && isvalid(obj.Legend)
                 obj.Legend.Visible = 'off';
             end
@@ -495,12 +581,16 @@ classdef SpectraView < handle
             end
         end
 
-        function index = clickAt(obj, x, y)
+        function index = clickAt(obj, x, y, additive)
             %clickAt - The spectrum drawn nearest to (X, Y); fires SpectrumClicked
             %   INDEX = clickAt(V, X, Y) returns the row of the spectrum
             %   that passes closest to the point at the axis value nearest
             %   X ([] without data). In the density view only the spectra
-            %   drawn as lines count.
+            %   drawn as lines count. clickAt(V, X, Y, true) is a
+            %   Shift+click: the event's Additive is true.
+            if nargin < 4
+                additive = false;
+            end
             index = zeros(1, 0);
             if isempty(obj.X)
                 return
@@ -518,18 +608,21 @@ classdef SpectraView < handle
                 return
             end
             index = candidates(nearest);
-            notify(obj, 'SpectrumClicked', patworks.app.internal.SpectraEventData(index, []));
+            notify(obj, 'SpectrumClicked', patworks.app.internal.SpectraEventData(index, [], ...
+                logical(additive)));
         end
 
-        function indices = brush(obj, xRange, yRange)
+        function indices = brush(obj, xRange, yRange, additive)
             %brush - Spectra that cross a box; fires SpectraBrushed
             %   INDICES = brush(V, [X1 X2], [Y1 Y2]) returns the rows of the
             %   spectra with a point inside the box (every spectrum counts,
-            %   also in the density view).
+            %   also in the density view). brush(..., true) is a Shift+drag:
+            %   the event's Additive is true.
             arguments
                 obj
                 xRange (1,2) double
                 yRange (1,2) double
+                additive (1,1) logical = false
             end
             indices = zeros(1, 0);
             if isempty(obj.X)
@@ -540,7 +633,7 @@ classdef SpectraView < handle
             inside = obj.AxisValues >= xRange(1) & obj.AxisValues <= xRange(2);
             values = obj.X(:, inside);
             indices = reshape(find(any(values >= yRange(1) & values <= yRange(2), 2)), 1, []);
-            notify(obj, 'SpectraBrushed', patworks.app.internal.SpectraEventData(indices, []));
+            notify(obj, 'SpectraBrushed', patworks.app.internal.SpectraEventData(indices, [], additive));
         end
 
         function range = brushRange(obj, range)
@@ -562,6 +655,27 @@ classdef SpectraView < handle
                 label (1,1) string
             end
             tf = contains(lower(label), ["cm⁻¹", "cm-1", "cm^-1", "cm^{-1}", "1/cm"]);
+        end
+
+        function order = rankAtypical(X)
+            %rankAtypical - Rows of X from the most to the least atypical
+            %   ORDER = SpectraView.rankAtypical(X) returns every row index
+            %   of X: rows holding NaN or Inf first, then by decreasing
+            %   squared distance from the median spectrum (the ranking of
+            %   the density view on an axis it does not bin); ties keep
+            %   the row order. A column that is NaN in every row is a gap
+            %   (a cut range drawn as a break in the lines) and does not
+            %   count. An aid for sorting: it selects nothing.
+            arguments
+                X {mustBeNumeric, mustBeReal}
+            end
+            X = double(X);
+            nonFinite = nonFiniteRows(X);
+            X(~isfinite(X)) = NaN;
+            centre = median(X, 1, 'omitnan');
+            distance = sum((X - centre) .^ 2, 2, 'omitnan');
+            [~, order] = sortrows([double(nonFinite), distance], [-1 -2]);
+            order = reshape(order, 1, []);
         end
     end
 
@@ -601,6 +715,7 @@ classdef SpectraView < handle
             obj.PromptLabel.Visible = 'off';
             obj.Axes.Visible = 'on';
             set([obj.SelectedLine(:); obj.ExcludedLine(:)], 'Visible', 'on');
+            obj.drawRegions();
             if ~isempty(obj.Legend) && isvalid(obj.Legend)
                 obj.Legend.Visible = 'on';
             end
@@ -644,6 +759,12 @@ classdef SpectraView < handle
             groups = numel(obj.Groups);
             hidden = {'HandleVisibility', 'off'};
             press = {'ButtonDownFcn', @(~, ~) obj.onPress()};
+            T = patworks.app.internal.AppTheme;
+            marks = {'HitTest', 'off', 'PickableParts', 'none', hidden{:}};
+            % Made before the spectra, so the muted excluded spectra lie
+            % behind every other line.
+            obj.ExcludedLine = line(ax, NaN, NaN, 'LineWidth', 1.2, 'LineStyle', '--', ...
+                'Color', T.Excluded, 'Tag', 'PATworksExcludedMark', marks{:});
             obj.GroupLines = reshape(plot(ax, nan(2, groups), nan(2, groups), 'LineWidth', width, ...
                 'Tag', 'PATworksSpectra', 'MarkerSize', 4, hidden{:}, press{:}), 1, []);
             set(obj.GroupLines, {'Color'}, num2cell([obj.GroupColors, repmat(alpha, groups, 1)], 2), ...
@@ -654,10 +775,6 @@ classdef SpectraView < handle
                 obj.Overlay = reshape(plot(ax, nan(2, overlays), nan(2, overlays), 'LineWidth', 1.2, ...
                     'Visible', 'off', 'Tag', 'PATworksAtypical', hidden{:}, press{:}), 1, []);
             end
-            T = patworks.app.internal.AppTheme;
-            marks = {'HitTest', 'off', 'PickableParts', 'none', hidden{:}};
-            obj.ExcludedLine = line(ax, NaN, NaN, 'LineWidth', 1.5, 'LineStyle', '--', ...
-                'Color', T.Error, 'Tag', 'PATworksExcludedMark', marks{:});
             obj.SelectedLine = line(ax, NaN, NaN, 'LineWidth', 1.8, 'Color', T.Selection, ...
                 'Tag', 'PATworksSelectionMark', marks{:});
 
@@ -760,7 +877,7 @@ classdef SpectraView < handle
                     set(obj.GroupLines(obj.GroupMarkers ~= "none"), 'MarkerIndices', 1);
                 end
                 for g = 1:count
-                    members = obj.Groups{g};
+                    members = obj.drawnMembers(g);
                     block = [obj.X(members, :), nan(numel(members), 1)].';
                     yData{g} = block(:).';
                     xData{g} = repmat(xRow, 1, numel(members));
@@ -800,8 +917,11 @@ classdef SpectraView < handle
                 yName = "y";
             end
             for g = 1:numel(obj.Groups)
-                members = obj.Groups{g};
+                members = obj.drawnMembers(g);
                 target = obj.GroupLines(g);
+                if isempty(members)
+                    continue   % every spectrum of the group is excluded: no data
+                end
                 if obj.GroupMarkers(g) ~= "none"
                     starts = (0:numel(members) - 1).' * (width + 1);
                     target.MarkerIndices = reshape((starts + picks).', 1, []);
@@ -821,7 +941,10 @@ classdef SpectraView < handle
             end
             set(obj.GroupLines, 'Visible', 'off');
             set(obj.Image, 'Visible', 'on');
-            set(obj.Overlay(1:numel(obj.Atypical)), 'Visible', 'on');
+            % Excluded spectra keep their muted line, not a cohort colour.
+            shown = ~ismember(obj.Atypical, obj.Excluded);
+            set(obj.Overlay(shown), 'Visible', 'on');
+            set(obj.Overlay([~shown, false(1, numel(obj.Overlay) - numel(shown))]), 'Visible', 'off');
             obj.Mode = "density";
             obj.setInfo(sprintf('Density of all %d spectra · lines: %d most atypical', ...
                 size(obj.X, 1), numel(obj.Atypical)) + obj.nonFiniteNote());
@@ -1015,45 +1138,231 @@ classdef SpectraView < handle
             rows = unique(rows);
         end
 
+        function members = drawnMembers(obj, group)
+            % Rows of a group drawn in the cohort's line: not the excluded.
+            members = obj.Groups{group};
+            if ~isempty(obj.Excluded)
+                members = members(~ismember(members, obj.Excluded));
+            end
+        end
+
+        function value = interactions(obj)
+            % Zoom along the axis; pan too, unless a left-drag brushes ranges.
+            value = zoomInteraction('Dimensions', 'x');
+            if ~obj.RangeMode
+                value = [panInteraction('Dimensions', 'x'), value];
+            end
+        end
+
+        function drawRegions(obj)
+            % Coral bands over ShadedRanges, clipped to the axis; the
+            % xregion objects are reused and only moved.
+            if ~obj.isDrawable()
+                return
+            end
+            ranges = obj.ShadedRanges;
+            if ~isempty(obj.AxisValues) && ~isempty(ranges)
+                first = min(obj.AxisValues);
+                last = max(obj.AxisValues);
+                ranges = [max(ranges(:, 1), first), min(ranges(:, 2), last)];
+                ranges = ranges(ranges(:, 1) <= ranges(:, 2), :);
+                % A single axis value cut: a band one hairline wide.
+                flat = ranges(:, 1) == ranges(:, 2);
+                hairline = 0.002 * max(last - first, eps);
+                ranges(flat, :) = ranges(flat, :) + [-hairline hairline];
+            end
+            if obj.Prompt ~= ""
+                ranges = zeros(0, 2);
+            end
+            count = size(ranges, 1);
+            coral = patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
+            for k = numel(obj.Regions) + 1:count
+                region = xregion(obj.Axes, ranges(k, 1), ranges(k, 2), 'FaceColor', coral, ...
+                    'FaceAlpha', 0.12, 'EdgeColor', 'none', 'HandleVisibility', 'off', ...
+                    'Tag', 'PATworksCutRange');
+                try
+                    set(region, 'HitTest', 'off', 'PickableParts', 'none');   % clicks reach the axes
+                catch
+                    % A region that cannot be made click-through still shows the range.
+                end
+                obj.Regions(k) = region;
+            end
+            for k = 1:count
+                region = obj.Regions(k);
+                if ~isequal(region.Value, ranges(k, :))
+                    region.Value = ranges(k, :);
+                end
+                if ~logical(region.Visible)
+                    region.Visible = 'on';
+                end
+            end
+            unused = obj.Regions(count + 1:end);
+            if ~isempty(unused)
+                set(unused, 'Visible', 'off');
+            end
+        end
+
         function onPress(obj)
-            % Mouse button on the plot: double-click resets, a click picks a
-            % spectrum, Shift+drag and right-drag brush.
+            % Mouse button on the plot: the figure says which button and
+            % where; press does the rest.
             fig = ancestor(obj.Axes, 'figure');
             if isempty(fig)
                 return
             end
-            point = obj.Axes.CurrentPoint(1, 1:2);
-            switch string(fig.SelectionType)
-                case "open"
-                    if isempty(obj.ResetFcn)
-                        obj.resetView();
-                    else
-                        feval(obj.ResetFcn);
-                    end
-                case "normal"
-                    obj.clickAt(point(1), point(2));
-                case {"extend", "alt"}
-                    obj.Brush = struct('Start', point, 'Kind', string(fig.SelectionType), ...
-                        'UpFcn', {fig.WindowButtonUpFcn});
-                    obj.Axes.Interactions = [];   % no panning while brushing
-                    fig.WindowButtonUpFcn = @(~, ~) obj.onRelease(fig);
+            obj.press(fig, string(fig.SelectionType), obj.Axes.CurrentPoint(1, 1:2), ...
+                double(fig.CurrentPoint));
+        end
+
+        function press(obj, fig, kind, point, pixel)
+            % Double-click resets the view at once; the other gestures act
+            % on release: a click (no move) picks a spectrum, so a drag
+            % that pans never selects.
+            if kind == "open"
+                if isempty(obj.ResetFcn)
+                    obj.resetView();
+                else
+                    feval(obj.ResetFcn);
+                end
+                return
             end
+            if kind == "normal" && ~obj.RangeMode
+                gesture = "click";
+            elseif kind == "normal" || kind == "alt"
+                gesture = "range";
+            elseif kind == "extend"
+                gesture = "brush";
+            else
+                return
+            end
+            % A gesture whose release never arrived keeps the callbacks it saved.
+            saved = {fig.WindowButtonUpFcn, fig.WindowButtonMotionFcn};
+            if obj.Brush.Kind ~= ""
+                saved = {obj.Brush.UpFcn, obj.Brush.MotionFcn};
+            end
+            obj.Brush = struct('Start', point, 'Pixel', pixel, 'Kind', gesture, ...
+                'UpFcn', saved(1), 'MotionFcn', saved(2));
+            if gesture ~= "click"
+                obj.Axes.Interactions = [];   % no panning while brushing
+                fig.WindowButtonMotionFcn = @(~, ~) obj.onDrag();
+            end
+            fig.WindowButtonUpFcn = @(~, ~) obj.onRelease(fig);
+        end
+
+        function onDrag(obj)
+            if ~isvalid(obj)
+                return
+            end
+            obj.dragTo(obj.Axes.CurrentPoint(1, 1:2));
+        end
+
+        function dragTo(obj, point)
+            % Draw the box (Shift+drag) or the band (range) being dragged.
+            if ~obj.isDrawable() || isempty(obj.Brush.Start)
+                return
+            end
+            start = obj.Brush.Start;
+            if ~isempty(obj.AxisValues)
+                limits = [min(obj.AxisValues), max(obj.AxisValues)];
+                start(1) = min(max(start(1), limits(1)), limits(2));
+                point(1) = min(max(point(1), limits(1)), limits(2));
+            end
+            T = patworks.app.internal.AppTheme;
+            if isempty(obj.BrushBox) || ~isvalid(obj.BrushBox)
+                obj.BrushBox = patch(obj.Axes, NaN, NaN, T.Accent, 'FaceAlpha', 0.12, ...
+                    'EdgeColor', T.Accent, 'HitTest', 'off', 'PickableParts', 'none', ...
+                    'HandleVisibility', 'off', 'Tag', 'PATworksBrushBox');
+            end
+            if obj.Brush.Kind == "range"
+                yRange = obj.Axes.YLim;
+                color = patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
+            else
+                yRange = sort([start(2), point(2)]);
+                color = T.Accent;
+            end
+            xRange = sort([start(1), point(1)]);
+            set(obj.BrushBox, 'XData', xRange([1 2 2 1]), 'YData', yRange([1 1 2 2]), ...
+                'FaceColor', color, 'EdgeColor', color, 'Visible', 'on');
         end
 
         function onRelease(obj, fig)
-            if isvalid(fig)
-                fig.WindowButtonUpFcn = obj.Brush.UpFcn;
-            end
-            if ~isvalid(obj) || ~obj.isDrawable()
+            if ~isvalid(obj)
                 return
             end
-            obj.Axes.Interactions = [panInteraction('Dimensions', 'x'), zoomInteraction('Dimensions', 'x')];
-            start = obj.Brush.Start;
-            point = obj.Axes.CurrentPoint(1, 1:2);
-            if obj.Brush.Kind == "extend"
-                obj.brush([start(1) point(1)], [start(2) point(2)]);
-            else
-                obj.brushRange([start(1) point(1)]);
+            pixel = [];
+            if isvalid(fig)
+                pixel = double(fig.CurrentPoint);
+            end
+            obj.release(fig, obj.Axes.CurrentPoint(1, 1:2), pixel);
+        end
+
+        function release(obj, fig, point, pixel)
+            % End of a gesture: restore the figure's callbacks, then act.
+            gesture = obj.Brush;
+            obj.Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', []);
+            if isvalid(fig)
+                fig.WindowButtonUpFcn = gesture.UpFcn;
+                fig.WindowButtonMotionFcn = gesture.MotionFcn;
+            end
+            if ~obj.isDrawable() || isempty(gesture.Start)
+                return
+            end
+            if ~isempty(obj.BrushBox) && isvalid(obj.BrushBox)
+                set(obj.BrushBox, 'XData', NaN, 'YData', NaN, 'Visible', 'off');
+            end
+            obj.Axes.Interactions = obj.interactions();
+            start = gesture.Start;
+            moved = true;
+            if numel(pixel) >= 2 && numel(gesture.Pixel) >= 2
+                moved = norm(pixel(1:2) - gesture.Pixel(1:2)) > 3;
+            end
+            switch gesture.Kind
+                case "click"
+                    if ~moved
+                        obj.clickAt(start(1), start(2), false);
+                    end
+                case "brush"
+                    if moved
+                        obj.brush([start(1) point(1)], [start(2) point(2)], true);
+                    else
+                        obj.clickAt(start(1), start(2), true);
+                    end
+                case "range"
+                    if moved
+                        obj.brushRange([start(1) point(1)]);
+                    end
+            end
+        end
+    end
+
+    methods (Hidden)
+        function simulateGesture(obj, kind, from, to, options)
+            %simulateGesture - Test seam: a mouse gesture without a mouse
+            %   simulateGesture(V, KIND, FROM, TO) runs what the figure
+            %   callbacks run for a press of KIND ("normal", "extend",
+            %   "alt" or "open", as fig.SelectionType) at axes point FROM,
+            %   a drag to TO and the release there. Moved=false releases
+            %   where the button went down (a click); by default the
+            %   gesture moved when FROM and TO differ. Release=false stops
+            %   before the release (a release that never arrived).
+            arguments
+                obj
+                kind (1,1) string
+                from (1,2) double
+                to (1,2) double = from
+                options.Moved (1,1) logical = ~isequal(from, to)
+                options.Release (1,1) logical = true
+            end
+            fig = ancestor(obj.Axes, 'figure');
+            pressed = [100 100];
+            obj.press(fig, kind, from, pressed);
+            if obj.Brush.Kind == ""
+                return
+            end
+            if obj.Brush.Kind ~= "click"
+                obj.dragTo(to);
+            end
+            if options.Release
+                obj.release(fig, to, pressed + 10 * options.Moved);
             end
         end
     end
@@ -1078,6 +1387,16 @@ function [color, marker] = cohortStyle(name, position)
         color = map(1 + mod(position + 2, size(map, 1)), :);
         marker = string(S.CycleMarkers{1 + mod(position + 2, numel(S.CycleMarkers))});
     end
+end
+
+function rows = nonFiniteRows(X)
+    % Rows with NaN or Inf, not counting gap columns (NaN in every row):
+    % those break the lines on purpose, for example at a cut range.
+    gap = all(isnan(X), 1);
+    if size(X, 1) > 1 && any(gap)   % one spectrum: its NaN are its own
+        X = X(:, ~gap);
+    end
+    rows = ~all(isfinite(X), 2);
 end
 
 function extent = finiteExtent(X)

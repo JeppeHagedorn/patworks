@@ -5,6 +5,37 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.Curation`: a value record of curation decisions, excluded
+  scans (each with a reason) and cut axis ranges, kept apart from the
+  data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`
+  (which replicate with that ID, in row order), so one bad replicate goes
+  and the others stay (`excludeSamples(c, ids, Occurrence=, Reason=)`,
+  `excludeRows(c, d, rows)`, `includeSamples`). `apply(c, d)` returns the curated `SpectralData`
+  (the original is unchanged) and `generateCode(c, name, d)` writes script
+  lines with `rows`/`select` (or `window`) whose result is identical to
+  `apply`. Errors are `patworks:curation:*`. See `docs/DATA.md`.
+- `patworks.app.Data` (experimental): a window to look at spectra before
+  modelling, cut axis ranges (typed, right-drag or **Brush to cut**; shaded
+  and listed) and exclude exactly the spectra picked by click, Shift+click,
+  Shift+drag or list, with a reason (excluded spectra stay visible, muted,
+  and can be included back). Raw / SNV / autoscaled / mean-centred views
+  change only the display and break the lines at a cut; **Use as first
+  recipe step** returns the view's step. A guide
+  line and an atypical-first sort are aids that select nothing.
+  `result(app)` returns `Data`, `Curation`, `Original` and
+  `SuggestedFirstStep`; `generateCode` reproduces it exactly; `pick`, undo,
+  F1 help and scriptable methods as in every app. The app gallery adds the
+  states `data-default`, `data-curated`, `data-snv-view` and `data-dense`,
+  and `tools/ownerCheckApps` checks the Data window's layout.
+- App base (`+patworks/+app/+internal`): `SpectraView` selects on click
+  release (a pan no longer selects), adds to the selection with
+  Shift+click and Shift+drag (`SpectraEventData.Additive`), brushes ranges
+  in a range mode (`setRangeMode`), shades ranges (`shadeRanges`), draws
+  excluded spectra muted behind the others and ranks spectra by
+  atypicality (`rankAtypical`). `AppWindow` has a protected `onKey` hook
+  for window-specific keys (called after the shared shortcuts, not while a
+  text field has focus), and the F1 help overlay has a border and a close
+  button.
 - `patworks.diagnostics`: the diagnostic functions `latentDiagnostics`,
   `modelContributions`, `plsInnerRelations`, `regressionInfluence` and
   `summarizeWorkflow` moved here from `patworks.inspector`, so that code

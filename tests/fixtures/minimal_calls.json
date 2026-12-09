@@ -184,6 +184,45 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Data",
+      "args": [
+        "ctx.X"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.Curation.excludeRows",
+      "args": [
+        "patworks.Curation()",
+        "ctx.cal",
+        "1"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.Curation.includeSamples",
+      "args": [
+        "patworks.Curation().excludeSamples(\"S1\")",
+        "\"S1\""
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.Curation.excludeSamples",
+      "args": [
+        "patworks.Curation()",
+        "\"S1\""
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.Preprocessing",
       "args": [
         "ctx.X"

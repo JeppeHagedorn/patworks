@@ -927,6 +927,24 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
         end
 
+        function handled = onKey(obj, event)
+            % Esc clears the named spectrum; B shows the spectra before or
+            % after the selected step.
+            handled = false;
+            switch lower(string(event.Key))
+                case "escape"
+                    handled = obj.Highlighted > 0;
+                    if handled
+                        obj.highlightSpectrum(0);
+                    end
+                case "b"
+                    handled = isempty(event.Modifier);
+                    if handled
+                        obj.previewBefore(~obj.PreviewBefore);
+                    end
+            end
+        end
+
         function rows = shortcuts(~)
             rows = [ ...
                 "Ctrl+Z", "Undo"; ...
@@ -1460,30 +1478,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj.own(listener(view, 'SpectrumClicked', ...
                     @(~, data) obj.guarded(@() obj.highlightSpectrum(data.Indices(1)))));
             end
-            % Esc also clears the marked spectrum and B compares before and
-            % after the selected step: keys the shared base does not handle,
-            % run after its own handler.
-            shared = obj.Figure.WindowKeyPressFcn;
-            obj.Figure.WindowKeyPressFcn = @(source, event) obj.onWindowKey(shared, source, event);
             raw.setData(obj.displayed(0), obj.RawAxis, Cohort=obj.Cohort, SampleIDs=obj.SampleIDs);
             obj.DrawnStage = [NaN NaN];
-        end
-
-        function onWindowKey(obj, shared, source, event)
-            shared(source, event);
-            if ~isvalid(obj) || isTyping(obj.focusedComponent())
-                return
-            end
-            switch lower(string(event.Key))
-                case "escape"
-                    if obj.Highlighted > 0
-                        obj.guarded(@() obj.highlightSpectrum(0));
-                    end
-                case "b"
-                    if isempty(event.Modifier)
-                        obj.guarded(@() obj.previewBefore(~obj.PreviewBefore));
-                    end
-            end
         end
 
         function onSaveChosen(obj)
@@ -1712,15 +1708,6 @@ function tf = sameProperty(a, b, name)
     catch
         tf = true;
     end
-end
-
-function tf = isTyping(component)
-    % Keys belong to a control that text or numbers are typed into.
-    tf = ~isempty(component) && isvalid(component) && ( ...
-        isa(component, 'matlab.ui.control.EditField') || ...
-        isa(component, 'matlab.ui.control.NumericEditField') || ...
-        isa(component, 'matlab.ui.control.TextArea') || ...
-        isa(component, 'matlab.ui.control.Spinner'));
 end
 
 function text = stepCall(step)

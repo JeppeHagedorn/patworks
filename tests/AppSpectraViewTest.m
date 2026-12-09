@@ -353,6 +353,250 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyClass(store('RangeBrushed'), 'patworks.app.internal.SpectraEventData');
         end
 
+        function excludedSpectraAreMutedBehindTheOthers(testCase)
+            [X, axisValues] = exampleSpectra(12, 61);
+            v = testCase.view();
+            v.setData(X, axisValues);
+            v.markExcluded([5 9]);
+            % Out of the cohort line, into one muted line behind every other.
+            testCase.verifyEqual(sort(drawnLines(v)), sort(reshape(X(setdiff(1:12, [5 9]), :), 1, [])));
+            mark = findall(v.Axes, 'Tag', 'PATworksExcludedMark');
+            T = patworks.app.internal.AppTheme;
+            testCase.verifyEqual(mark.Color(1:3), T.Excluded, AbsTol=1e-12);
+            testCase.verifyEqual(mark.YData(~isnan(mark.YData)), reshape(X([5 9], :).', 1, []));
+            children = allchild(v.Axes);
+            groups = findall(v.Axes, 'Tag', 'PATworksSpectra');
+            testCase.verifyGreaterThan(find(children == mark), max(find(ismember(children, groups)))); %#ok<MXFND>
+            v.markExcluded([]);
+            testCase.verifyEqual(sort(drawnLines(v)), sort(reshape(X, 1, [])));
+
+            % Above the budget the view shows its density view until settled.
+            dense = testCase.view(LineBudget=100);
+            dense.setData(X, axisValues);
+            dense.settle();
+            dense.markExcluded(3);
+            testCase.verifyEqual(dense.Mode, "density");
+            dense.settle();
+            testCase.verifyEqual(sort(drawnLines(dense)), sort(reshape(X(setdiff(1:12, 3), :), 1, [])));
+        end
+
+        function rangesAreShadedClippedAndReused(testCase)
+            [X, axisValues] = exampleSpectra(6, 61);   % axis 1100..2300
+            v = testCase.view();
+            v.setData(X, axisValues);
+            v.shadeRanges([1500 1400; 2200 2600]);
+            testCase.verifyEqual(v.ShadedRanges, [1400 1500; 2200 2600]);
+            regions = findall(v.Axes, 'Tag', 'PATworksCutRange');
+            testCase.assertNumElements(regions, 2);
+            values = sortrows(cell2mat(get(regions, {'Value'})));
+            testCase.verifyEqual(values, [1400 1500; 2200 2300]);
+            v.shadeRanges([1200 1300]);
+            again = findall(v.Axes, 'Tag', 'PATworksCutRange');
+            testCase.verifyNumElements(again, 2, 'The bands are reused.');
+            shown = again(arrayfun(@(r) logical(r.Visible), again));
+            testCase.assertNumElements(shown, 1);
+            testCase.verifyEqual(shown.Value, [1200 1300]);
+            % Outside the axis: nothing to shade.
+            v.shadeRanges([3000 3100]);
+            testCase.verifyFalse(any(arrayfun(@(r) logical(r.Visible), again)));
+            v.shadeRanges([]);
+            testCase.verifyEqual(v.ShadedRanges, zeros(0, 2));
+            testCase.verifyError(@() v.shadeRanges([1 2 3]), 'patworks:app:RangeSize');
+        end
+
+        function gesturesCarryAdditiveAndRangeModeStopsPanning(testCase)
+            [X, axisValues] = exampleSpectra(12, 61);
+            v = testCase.view();
+            v.setData(X, axisValues);
+            store = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            listeners = arrayfun(@(name) event.listener(v, name, ...
+                @(~, data) recordInto(store, name, data)), ["SpectrumClicked", "SpectraBrushed"], ...
+                'UniformOutput', false);
+            testCase.addTeardown(@() cellfun(@delete, listeners));
+            v.clickAt(axisValues(30), X(4, 30));
+            testCase.verifyFalse(store('SpectrumClicked').Additive);
+            v.clickAt(axisValues(30), X(4, 30), true);
+            testCase.verifyTrue(store('SpectrumClicked').Additive);
+            v.brush(axisValues([1 end]), [-Inf Inf], true);
+            testCase.verifyTrue(store('SpectraBrushed').Additive);
+            testCase.verifyFalse(patworks.app.internal.SpectraEventData(1, []).Additive);
+
+            testCase.verifyEqual(numel(v.Axes.Interactions), 2);
+            v.setRangeMode(true);
+            testCase.verifyTrue(v.RangeMode);
+            testCase.verifyEqual(numel(v.Axes.Interactions), 1);
+            v.setRangeMode(false);
+            testCase.verifyEqual(numel(v.Axes.Interactions), 2);
+        end
+
+        function mouseGesturesActOnRelease(testCase)
+            % The press, drag and release handlers, driven through the
+            % test seam simulateGesture (fig.SelectionType and axes points
+            % given instead of read from a mouse).
+            [X, axisValues] = exampleSpectra(12, 61);
+            v = testCase.view();
+            v.setData(X, axisValues);
+            fig = testCase.Figure;
+            store = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            listeners = arrayfun(@(name) event.listener(v, name, ...
+                @(~, data) recordInto(store, name, data)), ...
+                ["SpectrumClicked", "SpectraBrushed", "RangeBrushed"], 'UniformOutput', false);
+            testCase.addTeardown(@() cellfun(@delete, listeners));
+
+            % A click (press and release without moving) picks a spectrum.
+            v.simulateGesture("normal", [axisValues(30), X(4, 30)]);
+            testCase.verifyEqual(store('SpectrumClicked').Indices, 4);
+            testCase.verifyFalse(store('SpectrumClicked').Additive);
+            testCase.verifyEmpty(fig.WindowButtonUpFcn, 'The release restores the figure callbacks.');
+            % A drag pans: it selects nothing.
+            remove(store, 'SpectrumClicked');
+            v.simulateGesture("normal", [axisValues(30), X(4, 30)], [axisValues(40), X(4, 30)]);
+            testCase.verifyFalse(isKey(store, 'SpectrumClicked'));
+            % Shift+click adds a spectrum; Shift+drag adds those in the box.
+            v.simulateGesture("extend", [axisValues(30), X(5, 30)]);
+            testCase.verifyEqual(store('SpectrumClicked').Indices, 5);
+            testCase.verifyTrue(store('SpectrumClicked').Additive);
+            v.simulateGesture("extend", [axisValues(1), -10], [axisValues(end), 10]);
+            testCase.verifyEqual(store('SpectraBrushed').Indices, 1:12);
+            testCase.verifyTrue(store('SpectraBrushed').Additive);
+            box = findall(v.Axes, 'Tag', 'PATworksBrushBox');
+            testCase.assertNumElements(box, 1);
+            testCase.verifyEqual(string(box.Visible), "off", 'The box goes with the release.');
+            testCase.verifyEqual(numel(v.Axes.Interactions), 2, 'Panning is back after the gesture.');
+
+            % Right-drag brushes a range; a right click without a move does not.
+            v.simulateGesture("alt", [1300, 0], [1500, 0]);
+            testCase.verifyEqual(store('RangeBrushed').Range, [1300 1500]);
+            remove(store, 'RangeBrushed');
+            v.simulateGesture("alt", [1300, 0]);
+            testCase.verifyFalse(isKey(store, 'RangeBrushed'));
+            % In range mode a plain drag is a range too.
+            v.setRangeMode(true);
+            v.simulateGesture("normal", [1700, 0], [1600, 0]);
+            testCase.verifyEqual(store('RangeBrushed').Range, [1600 1700]);
+            testCase.verifyEqual(numel(v.Axes.Interactions), 1);
+            v.setRangeMode();
+            testCase.verifyTrue(v.RangeMode, 'The default is on.');
+            v.setRangeMode(false);
+
+            % While dragging, the box or band is drawn, clipped to the axis.
+            v.simulateGesture("extend", [axisValues(1), 0], [axisValues(10), 1], Release=false);
+            testCase.verifyEqual(string(box.Visible), "on");
+            testCase.verifyEqual(box.XData(:).', axisValues([1 10 10 1]));
+            testCase.verifyEqual(box.YData(:).', [0 0 1 1]);
+            testCase.verifyEmpty(v.Axes.Interactions, 'No panning while brushing.');
+            % A new press before the release arrived keeps the callbacks
+            % saved by the first one; the band of a range spans the plot.
+            v.simulateGesture("alt", [1000, 0], [1500, 0], Release=false);
+            testCase.verifyEqual(box.XData(:).', [1100 1500 1500 1100]);
+            testCase.verifyEqual(box.YData(:).', v.Axes.YLim([1 1 2 2]));
+            fig.WindowButtonUpFcn(fig, []);   % the release, through the figure
+            testCase.verifyEmpty(fig.WindowButtonUpFcn);
+            testCase.verifyEmpty(fig.WindowButtonMotionFcn);
+            testCase.verifyEqual(string(box.Visible), "off");
+
+            % Double-click resets the view, or runs ResetFcn.
+            v.Axes.XLim = [1200 1300];
+            v.simulateGesture("open", [1250, 0]);
+            testCase.verifyEqual(string(v.Axes.XLimMode), "auto");
+            v.ResetFcn = @() recordInto(store, 'Reset', true);
+            v.simulateGesture("open", [1250, 0]);
+            testCase.verifyTrue(isKey(store, 'Reset'));
+            % Another button does nothing.
+            count = store.Count;
+            v.simulateGesture("other", [1250, 0], [1300, 0]);
+            testCase.verifyEqual(store.Count, count);
+
+            % The figure callbacks themselves: press, drag, release.
+            v.setRangeMode(true);
+            v.Axes.ButtonDownFcn(v.Axes, []);
+            testCase.verifyNotEmpty(fig.WindowButtonUpFcn);
+            fig.WindowButtonMotionFcn(fig, []);
+            fig.WindowButtonUpFcn(fig, []);
+            testCase.verifyEmpty(fig.WindowButtonUpFcn);
+            v.setRangeMode(false);
+            v.Axes.ButtonDownFcn(v.Axes, []);
+            fig.WindowButtonUpFcn(fig, []);
+            testCase.verifyEmpty(fig.WindowButtonUpFcn);
+        end
+
+        function clicksFindNothingWhereThereIsNothing(testCase)
+            empty = testCase.view();
+            testCase.verifyEmpty(empty.clickAt(1, 1));
+            testCase.verifyEmpty(empty.brush([0 1], [0 1]));
+            testCase.verifyEqual(patworks.app.internal.SpectraEventData().Indices, zeros(1, 0));
+            testCase.verifyEmpty(patworks.app.internal.SpectraEventData().Range);
+
+            % A column that is NaN in every spectrum: no spectrum there.
+            [X, axisValues] = exampleSpectra(6, 30);
+            X(:, 10) = NaN;
+            v = testCase.view();
+            v.setData(X, axisValues);
+            testCase.verifyEmpty(v.clickAt(axisValues(10), 1));
+            testCase.verifyEqual(v.NonFinite, false(6, 1), 'A gap column is not a NaN spectrum.');
+            testCase.verifyEqual(v.clickAt(axisValues(11), X(2, 11)), 2);
+
+            % In the density view only the spectra drawn as lines count.
+            dense = testCase.view(LineBudget=10, NumAtypical=0);
+            dense.setData(X, axisValues);
+            testCase.verifyEqual(dense.Mode, "density");
+            testCase.verifyEmpty(dense.clickAt(axisValues(11), X(2, 11)));
+            dense.highlight(3);
+            testCase.verifyEqual(dense.clickAt(axisValues(11), X(2, 11)), 3);
+        end
+
+        function degenerateDataStillDraws(testCase)
+            % Infinite, constant and all-NaN values, a constant axis, a
+            % cohort of its own colour, constant or missing colour values.
+            dense = testCase.view(LineBudget=1);
+            dense.setData([Inf -Inf 1 2; 3 Inf 4 5], [1 2 3 4]);
+            testCase.verifyEqual(dense.Mode, "density");
+            dense.setPrompt("Waiting");
+            dense.shadeRanges([2 3]);
+            testCase.verifyEmpty(findall(dense.Axes, 'Tag', 'PATworksCutRange'), ...
+                'No band while the prompt shows.');
+            dense.setPrompt("Waiting");
+            dense.setPrompt("");
+            dense.setPrompt("");
+            testCase.verifyEqual(dense.Mode, "density");
+            testCase.verifyNumElements(findall(dense.Axes, 'Tag', 'PATworksCutRange'), 1);
+            dense.setData(inf(2, 4), [1 2 3 4]);
+            testCase.verifyEqual(dense.NonFinite, true(2, 1));
+            dense.setData(ones(3, 4), [5 5 5 5]);
+            testCase.verifyEqual(dense.Mode, "density");
+
+            flat = testCase.view();
+            flat.setData(ones(2, 3), [1 2 3]);
+            testCase.verifyEqual(flat.Axes.YLim, [0.95 1.05], AbsTol=1e-12);
+            flat.setData(nan(2, 3), [1 2 3]);
+            flat.showAllLines();
+            testCase.verifyEqual(flat.Mode, "lines");
+
+            [X, axisValues] = exampleSpectra(4, 20);
+            other = testCase.view();
+            other.setData(X, axisValues, Cohort=["Batch A"; "Batch A"; "Batch B"; "Batch B"]);
+            testCase.verifyEqual(reshape(string(other.Axes.Legend.String), 1, []), ["Batch A · 2", "Batch B · 2"]);
+            other.markExcluded(1:4);
+            testCase.verifyEqual(other.Excluded, 1:4);
+            delete(other);
+
+            constant = testCase.view(ColorValues=ones(4, 1));
+            constant.setData(X, axisValues);
+            testCase.verifyTrue(constant.ColoredByValue);
+            delete(constant);
+            missing = testCase.view(ColorValues=nan(4, 1));
+            missing.setData(X, axisValues);
+            testCase.verifyFalse(missing.ColoredByValue);
+        end
+
+        function atypicalRankingPutsNonFiniteFirst(testCase)
+            X = [0 0 0.1; 1 1 1; 0 0 0.5; 0 NaN 0; 0.4 0.4 0.4];
+            % Median spectrum of the finite values per column: [0 0.2 0.4];
+            % squared distances 0.13, 2.0, 0.05, (NaN row), 0.20.
+            order = patworks.app.internal.SpectraView.rankAtypical(X);
+            testCase.verifyEqual(order, [4 2 5 1 3]);
+        end
+
         function dataTipsNameTheSample(testCase)
             [X, axisValues] = exampleSpectra(6, 30);
             ids = "S" + string(1:6).';

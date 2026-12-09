@@ -12,6 +12,7 @@ classdef TallyWindow < patworks.app.internal.AppWindow
         Drawn (1,1) double = 0            % Calls of draw
         Navigated = zeros(1, 0)           % Offsets passed to navigate
         Removed (1,1) double = 0          % Calls of removeSelection
+        Keys = strings(1, 0)              % Keys passed to onKey
         Applied (1,1) double = 0          % Candidates apply accepted
     end
 
@@ -91,6 +92,11 @@ classdef TallyWindow < patworks.app.internal.AppWindow
 
         function removeSelection(obj)
             obj.Removed = obj.Removed + 1;
+        end
+
+        function handled = onKey(obj, event)
+            obj.Keys(end+1) = lower(string(event.Key));
+            handled = true;
         end
 
         function component = focusedComponent(obj)

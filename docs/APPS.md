@@ -7,10 +7,11 @@ they are released.
 
 | App | Job | Returns |
 | --- | --- | --- |
+| `patworks.app.Data` | Look at the spectra, cut axis ranges and exclude samples with a reason | the curated data, the `patworks.Curation` record, the original data and an optional first recipe step |
 | `patworks.app.Preprocessing` | Build a preprocessing recipe on live spectra | the unfitted `Pipeline`, the fitted one and the processed data |
 
-More windows (data curation, CV scheme, variable selection, model) follow the
-same rules below.
+More windows (CV scheme, variable selection, model) follow the same rules
+below.
 
 ## The window
 
@@ -125,12 +126,16 @@ overlay at the top right of the plots, with a button that opens this guide.
 | Delete | Remove the selected item |
 | Ctrl+C | Copy as code |
 | F1 | Show or hide the help |
-| Esc | Hide the help; clear the named spectrum |
+| Esc | Hide the help; clear the named spectrum; in Data also clear the selection and end **Brush to cut** |
 | B | Preprocessing: spectra before or after the selected step |
 
 | Mouse, on a plot | Action |
 | --- | --- |
-| Drag | Pan along the axis |
+| Click | Select the nearest spectrum (Data) |
+| Shift+click | Add the nearest spectrum to the selection (Data) |
+| Shift+drag | Add the spectra crossing the box to the selection (Data) |
+| Right-drag | Cut the range dragged over (Data) |
+| Drag | Pan along the axis (Data with **Brush to cut** on: cut the range) |
 | Scroll | Zoom along the axis |
 | Double-click | Reset the view (the **Reset view** button does the same) |
 | Click | Preprocessing: mark the spectrum in both plots and name it in the status bar (*S017 · row 17 · y = 12.3*) |
@@ -166,6 +171,52 @@ range follows the visible part of the axis.
 `tools/benchmarkPreprocessingApp.m` times start-up, edits and drawing on 500
 × 2000 generated spectra in both views. Draw times depend on the graphics
 hardware: measure with a visible window on the computer you work on.
+
+## Data
+
+<!-- not run -->
+```matlab
+d = patworks.datasets.load("beer");
+r = patworks.app.Data.pick(d);    % waits until you press Use data
+curated = r.Data;                 % the curated SpectralData
+c = r.Curation;                   % what was left out, and why
+```
+
+`patworks.app.Data(d)` opens a `SpectralData` (or `patworks.app.Data(X, y,
+Axis=wl)` a matrix; with no input the bundled beer data) to look at the
+spectra before modelling and record what to leave out. Nothing is deleted:
+the window builds a [`patworks.Curation`](DATA.md#record-curation-decisions)
+and `result(app)` returns a struct with `Data` (the curated data), `Curation`,
+`Original` (the data as opened) and `SuggestedFirstStep`.
+
+- **Cut ranges.** Type a range and press **Cut**, drag with the right mouse
+  button, or turn on **Brush to cut** and drag. Cut ranges are shaded on the
+  plot and listed with **Remove cut**; the ends are included and overlapping
+  ranges merge.
+- **Exclude spectra.** Click a spectrum (Shift+click or Shift+drag adds to
+  the selection) or pick it in the sample list, type a reason and press
+  **Exclude selected** (or Delete). Exclusion is per scan: exactly the
+  selected spectra go, and other replicate scans with the same `SampleID`
+  stay (select them all to leave the specimen out). Excluded spectra stay
+  on the plot, muted and dashed behind the others, and in the **Excluded**
+  list with their reason (and *scan k* for a replicated `SampleID`);
+  **Include back** returns them.
+- **Views change only the display.** Raw, SNV, autoscaled and mean-centred
+  views are fitted on the included spectra and kept columns, and the lines
+  break at each cut range rather than joining across it. Tick **Use as
+  first recipe step** to return the view's step as `SuggestedFirstStep`
+  (for example `patworks.preprocessing.SNV()`); the data itself is never
+  transformed.
+- **Aids act on nothing.** A guide line (`setGuide(app, 2.5)`) and sorting
+  the sample list **atypical first** (farthest from the median spectrum of
+  the view) help you look; neither selects or excludes anything.
+
+Every control is a method: `cutRange`, `removeCut`, `setCutMode`,
+`selectSpectra`, `excludeSelected`, `includeSamples`, `setView`,
+`useViewAsFirstStep`, `setGuide`, `sortSamples`. `Curation=c` reopens the
+window with an earlier record, and `generateCode(app)` writes the load, the
+curation and the suggested step as script lines whose result is identical
+to `result(app)`. See `help patworks.app.Data` for every method.
 
 ## Preprocessing
 

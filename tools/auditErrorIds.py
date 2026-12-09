@@ -64,7 +64,8 @@ CROSS_CUTTING = {"estimator", "data", "arguments", "parallel", "robust", "missin
 CORE_REASONS = {"NotFitted", "FeatureMismatch", "MissingResponses"}
 
 # Root-level files (+patworks/<File>.m).
-ROOT_AREA = {"Pipeline": "pipeline", "SpectralData": "data", "Transformer": "estimator"}
+ROOT_AREA = {"Curation": "curation", "Pipeline": "pipeline", "SpectralData": "data",
+             "Transformer": "estimator"}
 
 # Shared helpers in +patworks/+internal: area of the concern they check.
 FILE_AREA = {
