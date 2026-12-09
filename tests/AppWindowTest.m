@@ -1,0 +1,280 @@
+classdef AppWindowTest < matlab.unittest.TestCase
+    %AppWindowTest - The shared app window: transactions, undo, keys, status, close
+    %   Driven through testSupport.TallyWindow, the smallest AppWindow
+    %   subclass (its state is one count), always with a hidden window.
+
+    methods (TestClassSetup)
+        function addPaths(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function opensWithTheStandardLayout(testCase)
+            w = testCase.launch();
+            testCase.verifyClass(w.Figure, 'matlab.ui.Figure');
+            testCase.verifyEqual(string(w.Figure.Visible), "off");
+            testCase.verifyEqual(string(w.Figure.Name), "PATworks | Tally");
+            testCase.verifyEqual(w.Timings.Properties.VariableNames, ...
+                {'Action', 'ComputeMs', 'DrawMs', 'TotalMs'});
+            testCase.verifyEqual(w.Timings.Action, "opened");
+            testCase.verifyGreaterThan(w.StartupSeconds, 0);
+            testCase.verifyTrue(startsWith(w.Status, "Opened in"));
+            testCase.verifyEqual(w.Status, string(control(w, 'Status').Text));
+            testCase.verifyEqual(w.Drawn, 1);
+            testCase.verifyFalse(w.IsDirty);
+            testCase.verifyEqual(string(control(w, 'WindowTitle').Text), "Tally");
+
+            % Primary action in the accent colour, undo and redo off.
+            T = patworks.app.internal.AppTheme;
+            primary = control(w, 'Primary');
+            testCase.verifyEqual(string(primary.Text), "Use count");
+            testCase.verifyEqual(primary.BackgroundColor, T.Accent, AbsTol=1e-12);
+            testCase.verifyEqual(string(control(w, 'Undo').Enable), "off");
+            testCase.verifyEqual(string(control(w, 'Redo').Enable), "off");
+            position = w.Figure.Position;
+            testCase.verifyLessThanOrEqual(position(3:4), T.WindowSize);
+        end
+
+        function changesAreLoggedAndUndoable(testCase)
+            w = testCase.launch();
+            w.setCount(1);
+            w.setCount(2);
+            testCase.verifyEqual(w.count(), 2);
+            testCase.verifyEqual(w.Timings.Action(end-1:end), ["set 1"; "set 2"]);
+            testCase.verifyTrue(all(w.Timings.TotalMs >= w.Timings.DrawMs));
+            testCase.verifyEqual(string(control(w, 'Count').Text), "2");
+            testCase.verifyTrue(w.IsDirty);
+            testCase.verifyTrue(w.CanUndo);
+            testCase.verifyEqual(string(control(w, 'Undo').Enable), "on");
+            testCase.verifySubstring(string(control(w, 'Timing').Text), "compute");
+
+            w.undo();
+            testCase.verifyEqual(w.count(), 1);
+            testCase.verifyTrue(w.CanRedo);
+            testCase.verifyEqual(w.Timings.Action(end), "undo");
+            w.undo();
+            testCase.verifyEqual(w.count(), 0);
+            testCase.verifyFalse(w.CanUndo);
+            w.undo();
+            testCase.verifyEqual(w.Status, "Nothing to undo.");
+            testCase.verifyEqual(w.count(), 0);
+
+            w.redo();
+            testCase.verifyEqual(w.count(), 1);
+            testCase.verifyEqual(w.Timings.Action(end), "redo");
+            % A new change after undo drops what could be redone.
+            w.setCount(5);
+            testCase.verifyFalse(w.CanRedo);
+            w.redo();
+            testCase.verifyEqual(w.Status, "Nothing to redo.");
+            w.undo();
+            testCase.verifyEqual(w.count(), 1);
+
+            % Setting the value it has is no change: nothing to undo for it.
+            w.setCount(1);
+            w.undo();
+            testCase.verifyEqual(w.count(), 0);
+        end
+
+        function historyKeepsTheLastFiftyChanges(testCase)
+            w = testCase.launch();
+            for k = 1:60
+                w.setCount(k);
+            end
+            undone = 0;
+            while w.CanUndo
+                w.undo();
+                undone = undone + 1;
+            end
+            testCase.verifyEqual(undone, patworks.app.internal.AppWindow.MaxHistory);
+            testCase.verifyEqual(w.count(), 10);
+        end
+
+        function rejectedChangeLeavesEverythingAsItWas(testCase)
+            w = testCase.launch();
+            w.setCount(3);
+            logged = height(w.Timings);
+            drawn = w.Drawn;
+
+            testCase.verifyError(@() w.setCount(-1), 'testSupport:NegativeCount');
+            testCase.verifyEqual(w.count(), 3);
+            testCase.verifyEqual(height(w.Timings), logged);
+            testCase.verifyEqual(w.Drawn, drawn);
+            w.undo();
+            testCase.verifyEqual(w.count(), 0, 'The rejected change must not enter the history.');
+            w.redo();
+
+            % From a control: reported in coral, not thrown, controls redrawn.
+            w.setCountFromControl(-2);
+            testCase.verifyEqual(w.count(), 3);
+            testCase.verifyTrue(startsWith(w.Status, "Not applied: Counts are never negative"));
+            T = patworks.app.internal.AppTheme;
+            testCase.verifyEqual(control(w, 'Status').FontColor, T.Error, AbsTol=1e-12);
+            testCase.verifyEqual(w.Drawn, drawn + 3);
+            w.setCountFromControl(4);
+            testCase.verifyEqual(w.count(), 4);
+            testCase.verifyEqual(control(w, 'Status').FontColor, T.MutedText, AbsTol=1e-12);
+        end
+
+        function keysRunTheShortcuts(testCase)
+            w = testCase.launch();
+            w.setCount(1);
+            w.setCount(2);
+
+            press(w, 'z', {'control'});
+            testCase.verifyEqual(w.count(), 1);
+            press(w, 'z', {'shift', 'control'});
+            testCase.verifyEqual(w.count(), 2);
+            press(w, 'z', {'command'});
+            testCase.verifyEqual(w.count(), 1);
+            press(w, 'y', {'control'});
+            testCase.verifyEqual(w.count(), 2);
+            press(w, 'z', {});
+            testCase.verifyEqual(w.count(), 2, 'Z alone is no shortcut.');
+
+            press(w, 'delete', {});
+            press(w, 'backspace', {});
+            testCase.verifyEqual(w.Removed, 2);
+            press(w, 'uparrow', {});
+            press(w, 'downarrow', {});
+            testCase.verifyEqual(w.Navigated, [-1 1]);
+
+            press(w, 'f1', {});
+            testCase.verifyTrue(w.HelpShown);
+            testCase.verifyEqual(string(control(w, 'HelpPanel').Visible), "on");
+            press(w, 'escape', {});
+            testCase.verifyFalse(w.HelpShown);
+            testCase.verifyEqual(string(control(w, 'HelpPanel').Visible), "off");
+
+            press(w, 'c', {'control'});
+            testCase.verifyTrue(startsWith(w.Status, ["Code copied", "No clipboard"]));
+        end
+
+        function keysTypedIntoATextFieldAreLeftAlone(testCase)
+            w = testCase.launch();
+            w.setCount(1);
+            w.focusField(true);
+            press(w, 'z', {'control'});
+            press(w, 'delete', {});
+            press(w, 'uparrow', {});
+            press(w, 'f1', {});
+            testCase.verifyEqual(w.count(), 1);
+            testCase.verifyEqual(w.Removed, 0);
+            testCase.verifyEmpty(w.Navigated);
+            testCase.verifyFalse(w.HelpShown);
+
+            w.focusField(false);
+            press(w, 'z', {'control'});
+            testCase.verifyEqual(w.count(), 0);
+        end
+
+        function helpPanelListsTheShortcuts(testCase)
+            w = testCase.launch();
+            click(control(w, 'Help'));
+            testCase.verifyTrue(w.HelpShown);
+            panel = control(w, 'HelpPanel');
+            texts = string(get(findall(panel, 'Type', 'uilabel'), 'Text'));
+            testCase.verifyTrue(all(ismember(["Ctrl+Z", "Ctrl+Shift+Z", "Delete", "F1"], texts)));
+            testCase.verifyNotEmpty(findall(panel, 'Tag', 'OpenGuide'));
+            w.showHelp(false);
+            testCase.verifyFalse(w.HelpShown);
+        end
+
+        function buttonsUndoRedoCopyAndCommit(testCase)
+            w = testCase.launch();
+            w.setCount(7);
+            click(control(w, 'Undo'));
+            testCase.verifyEqual(w.count(), 0);
+            click(control(w, 'Redo'));
+            testCase.verifyEqual(w.count(), 7);
+            click(control(w, 'CopyCode'));
+            testCase.verifyTrue(startsWith(w.Status, ["Code copied", "No clipboard"]));
+
+            received = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            listener = event.listener(w, 'Committed', @(~, data) recordInto(received, data));
+            testCase.addTeardown(@() delete(listener));
+            click(control(w, 'Primary'));
+            testCase.assertEqual(double(received.Count), 1);
+            data = received(1);
+            testCase.verifyClass(data, 'patworks.app.internal.CommittedData');
+            testCase.verifyEqual(data.Result, 7);
+            testCase.verifyFalse(w.IsDirty);
+            testCase.verifySubstring(w.Status, "committed");
+            testCase.verifyEqual(w.commit(), 7);
+            testCase.verifyEqual(double(received.Count), 2);
+        end
+
+        function closingReleasesTheWindow(testCase)
+            w = testCase.launch();
+            w.setCount(1);   % uncommitted: a hidden window still closes without asking
+            window = w.Figure;
+            window.CloseRequestFcn(window, []);
+            testCase.verifyFalse(isvalid(w));
+            testCase.verifyFalse(isvalid(window));
+
+            other = testCase.launch();
+            window = other.Figure;
+            close(other);
+            testCase.verifyFalse(isvalid(other));
+            testCase.verifyFalse(isvalid(window));
+
+            % A figure deleted behind the window's back leaves it usable.
+            headless = testCase.launch();
+            delete(headless.Figure);
+            headless.setCount(2);
+            testCase.verifyEqual(headless.count(), 2);
+            testCase.verifyEqual(headless.Timings.Action(end), "set 2");
+            headless.setCountFromControl(-1);
+            testCase.verifyTrue(startsWith(headless.Status, "Not applied"));
+        end
+
+        function themeKeepsTheWindowOnTheScreen(testCase)
+            T = patworks.app.internal.AppTheme;
+            position = T.windowPosition([1280 800]);
+            testCase.verifyNumElements(position, 4);
+            testCase.verifyLessThanOrEqual(position(3:4), [1280 800]);
+            testCase.verifyGreaterThan(position(3:4), 0);
+            screen = get(groot, 'ScreenSize');
+            if screen(3) >= 640 && screen(4) >= 480
+                huge = T.windowPosition([1e5 1e5]);
+                testCase.verifyLessThanOrEqual(huge(3:4), screen(3:4));
+                testCase.verifyGreaterThanOrEqual(huge(1:2), screen(1:2));
+            end
+            testCase.verifyEqual(T.Accent, [78 121 167] / 255);
+            testCase.verifyEqual(T.Error, [225 87 89] / 255);
+            testCase.verifyEqual(mod([T.RowHeight, T.SidebarWidth, T.Spacing], 4), [0 0 0]);
+        end
+    end
+
+    methods (Access = private)
+        function w = launch(testCase)
+            w = testSupport.TallyWindow(Visible="off");
+            testCase.addTeardown(@() closeWindow(w));
+        end
+    end
+end
+
+function closeWindow(w)
+    if isvalid(w)
+        delete(w);
+    end
+end
+
+function target = control(w, tag)
+    target = findall(w.Figure, 'Tag', tag);
+end
+
+function recordInto(store, data)
+    store(double(store.Count) + 1) = data;
+end
+
+function click(button)
+    button.ButtonPushedFcn(button, []);
+end
+
+function press(w, key, modifiers)
+    % What the window receives for a key press, without a keyboard.
+    w.Figure.WindowKeyPressFcn(w.Figure, struct('Key', key, 'Modifier', {modifiers}));
+end

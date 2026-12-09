@@ -184,7 +184,7 @@
       "dummy": false
     },
     {
-      "name": "patworks.inspector.PreprocessingApp",
+      "name": "patworks.app.Preprocessing",
       "args": [
         "ctx.X"
       ],

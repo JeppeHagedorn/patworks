@@ -762,14 +762,14 @@
       {"name": "StepNames", "kind": "namevalue"}
     ]
   },
-  "patworks.inspector.PreprocessingApp": {
+  "patworks.app.Preprocessing": {
     "inputs": [
       {"name": "data", "kind": "ordered"},
       {"name": "y", "kind": "ordered", "type": ["numeric", "vector"]},
       {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "Steps", "kind": "namevalue", "type": ["string"]},
-      {"name": "Renderer", "kind": "namevalue", "type": [["choices={'batched','lines'}"]]},
-      {"name": "MaxSpectra", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "LineBudget", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },

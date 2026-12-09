@@ -5,17 +5,24 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
-- `patworks.inspector.PreprocessingApp` (experimental): an app to build a
+- `patworks.app.Preprocessing` (experimental): a window to build a
   preprocessing recipe on calibration spectra. Add, reorder and remove steps
   from a catalogue of 15 and edit their settings; the raw and preprocessed
   spectra are redrawn after every change (only the edited step and the later
-  ones are refitted), and the Code box holds the equivalent `Pipeline` script.
-  Every action is also a method (`addStep`, `setOption`, `moveStep`,
-  `removeStep`, `processed`, `generateCode`), and `Timings` records the
-  refit and redraw time of each change. It is a prototype for judging how a
-  PATworks app looks and responds; `tools/benchmarkPreprocessingApp.m` times
-  startup and typical edits on 500 x 2000 generated spectra and reports what
-  drawing the spectra costs on its own.
+  ones are refitted), and the Code box holds the equivalent `Pipeline`
+  script. Every action is also a method (`addStep`, `setOption`, `moveStep`,
+  `removeStep`, `undo`, `redo`, `processed`, `result`, `generateCode`);
+  `result` returns the recipe, `Pipeline/fit` of it and the processed data,
+  identical (`isequal`) to running the generated code, and **Use recipe**
+  fires the `Committed` event with it. Above `LineBudget` values (2e5) an
+  edit shows a density image of every spectrum with the 20 most atypical
+  spectra as lines, and every line 0.3 s after the last edit.
+  `tools/benchmarkPreprocessingApp.m` times start-up, edits and drawing on
+  500 x 2000 generated spectra in the density and the all-lines view. The
+  window is built on a shared app base (status bar with compute and draw
+  times, undo and redo over 50 changes, keyboard shortcuts with an F1 help
+  panel, Copy as code, a clean close) that later windows reuse. New guide
+  [Apps](docs/APPS.md).
 - `patworks.inspect(model, d)` opens a fitted PCA or PLS model on a
   `SpectralData` in its inspector, one window per view. `PCAInspector` and
   `PLSInspector` now also take a `SpectralData` (split by `Samples.Role`;
