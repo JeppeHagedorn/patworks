@@ -15,11 +15,12 @@ they are released.</p>
 <table>
 <thead><tr><th>App</th><th>Job</th><th>Returns</th></tr></thead>
 <tbody>
+<tr><td><code>patworks.app.Data</code></td><td>Look at the spectra, cut axis ranges and exclude samples with a reason</td><td>the curated data, the <code>patworks.Curation</code> record, the original data and an optional first recipe step</td></tr>
 <tr><td><code>patworks.app.Preprocessing</code></td><td>Build a preprocessing recipe on live spectra</td><td>the unfitted <code>Pipeline</code>, the fitted one and the processed data</td></tr>
 </tbody>
 </table>
-<p>More windows (data curation, CV scheme, variable selection, model) follow the
-same rules below.</p>
+<p>More windows (CV scheme, variable selection, model) follow the same rules
+below.</p>
 <h2 id="the-window">The window</h2>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 app = patworks.app.Preprocessing(d.role(&quot;calibration&quot;));</code></pre>
@@ -109,13 +110,17 @@ overlay at the top right of the plots, with a button that opens this guide.</p>
 <tr><td>Delete</td><td>Remove the selected item</td></tr>
 <tr><td>Ctrl+C</td><td>Copy as code</td></tr>
 <tr><td>F1</td><td>Show or hide the help</td></tr>
-<tr><td>Esc</td><td>Hide the help</td></tr>
+<tr><td>Esc</td><td>Hide the help; in Data also clear the selection and end <strong>Brush to cut</strong></td></tr>
 </tbody>
 </table>
 <table>
 <thead><tr><th>Mouse, on a plot</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td>Drag</td><td>Pan along the axis</td></tr>
+<tr><td>Click</td><td>Select the nearest spectrum (Data)</td></tr>
+<tr><td>Shift+click</td><td>Add the nearest spectrum to the selection (Data)</td></tr>
+<tr><td>Shift+drag</td><td>Add the spectra crossing the box to the selection (Data)</td></tr>
+<tr><td>Right-drag</td><td>Cut the range dragged over (Data)</td></tr>
+<tr><td>Drag</td><td>Pan along the axis (Data with <strong>Brush to cut</strong> on: cut the range)</td></tr>
 <tr><td>Scroll</td><td>Zoom along the axis</td></tr>
 <tr><td>Double-click</td><td>Reset the view (the <strong>Reset view</strong> button does the same)</td></tr>
 </tbody>
@@ -149,6 +154,42 @@ range follows the visible part of the axis.</p>
 <p><code>tools/benchmarkPreprocessingApp.m</code> times start-up, edits and drawing on 500
 × 2000 generated spectra in both views. Draw times depend on the graphics
 hardware: measure with a visible window on the computer you work on.</p>
+<h2 id="data">Data</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+r = patworks.app.Data.pick(d);    % waits until you press Use data
+curated = r.Data;                 % the curated SpectralData
+c = r.Curation;                   % what was left out, and why</code></pre>
+<p><code>patworks.app.Data(d)</code> opens a <code>SpectralData</code> (or `patworks.app.Data(X, y,
+Axis=wl)` a matrix; with no input the bundled beer data) to look at the
+spectra before modelling and record what to leave out. Nothing is deleted:
+the window builds a <a href="DATA.html#record-curation-decisions"><code>patworks.Curation</code></a>
+and <code>result(app)</code> returns a struct with <code>Data</code> (the curated data), <code>Curation</code>,
+<code>Original</code> (the data as opened) and <code>SuggestedFirstStep</code>.</p>
+<ul>
+<li><strong>Cut ranges.</strong> Type a range and press <strong>Cut</strong>, drag with the right mouse
+button, or turn on <strong>Brush to cut</strong> and drag. Cut ranges are shaded on the
+plot and listed with <strong>Remove cut</strong>; the ends are included and overlapping
+ranges merge.</li>
+<li><strong>Exclude samples.</strong> Click a spectrum (Shift+click or Shift+drag adds to
+the selection) or pick it in the sample list, type a reason and press
+<strong>Exclude selected</strong> (or Delete). Excluded spectra stay on the plot, muted and
+dashed behind the others, and in the <strong>Excluded</strong> list with their reason;
+<strong>Include back</strong> returns them.</li>
+<li><strong>Views change only the display.</strong> Raw, SNV, autoscaled and mean-centred
+views are fitted on the included spectra and cut columns. Tick <strong>Use as
+first recipe step</strong> to return the view's step as <code>SuggestedFirstStep</code>
+(for example <code>patworks.preprocessing.SNV()</code>); the data itself is never
+transformed.</li>
+<li><strong>Aids act on nothing.</strong> A guide line (<code>setGuide(app, 2.5)</code>) and sorting
+the sample list <strong>atypical first</strong> (farthest from the median spectrum of
+the view) help you look; neither selects or excludes anything.</li>
+</ul>
+<p>Every control is a method: <code>cutRange</code>, <code>removeCut</code>, <code>setCutMode</code>,
+<code>selectSpectra</code>, <code>excludeSelected</code>, <code>includeSamples</code>, <code>setView</code>,
+<code>useViewAsFirstStep</code>, <code>setGuide</code>, <code>sortSamples</code>. <code>Curation=c</code> reopens the
+window with an earlier record, and <code>generateCode(app)</code> writes the load, the
+curation and the suggested step as script lines whose result is identical
+to <code>result(app)</code>. See <code>help patworks.app.Data</code> for every method.</p>
 <h2 id="preprocessing">Preprocessing</h2>
 <p><code>patworks.app.Preprocessing(cal)</code> opens calibration spectra with the raw
 spectra above and the preprocessed spectra below; see

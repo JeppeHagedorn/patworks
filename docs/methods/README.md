@@ -1,12 +1,12 @@
 # Method catalogue
 
-Every public class and function of PATworks (373 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
+Every public class and function of PATworks (375 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
 
 ## Core workflow
 
 | Namespace | Members | What is in it |
 | --- | ---: | --- |
-| [Core objects](core.md) (`patworks`) | 6 | Spectra with their axis, preprocessing steps, pipelines and path setup. |
+| [Core objects](core.md) (`patworks`) | 7 | Spectra with their axis, preprocessing steps, pipelines and path setup. |
 | [Plots](plot.md) (`patworks.plot`) | 43 | One-call figures with the PATworks look, each returning a plot object. |
 | [Composition](compose.md) (`patworks.compose`) | 3 | Preprocess column blocks differently, join preprocessings, use MATLAB learners in a pipeline. |
 
@@ -44,7 +44,7 @@ Every public class and function of PATworks (373 in all), by namespace. Each nam
 | [Outliers](outliers.md) (`patworks.outliers`) | 8 | Flag unusual samples: T², Q, DModX, leverage, residuals, Cook's distance and novelty detection. |
 | [Diagnostics](diagnostics.md) (`patworks.diagnostics`) | 5 | Diagnostic numbers without a GUI: Q/T² paths and contributions, inner relations, Cook's distance, workflow summary. |
 | [Inspectors](inspector.md) (`patworks.inspector`) | 10 | Explore fitted models and screens in linked, interactive figures. |
-| [Apps](app.md) (`patworks.app`) | 1 | Windows that do one job visually and hand back PATworks objects (experimental). |
+| [Apps](app.md) (`patworks.app`) | 2 | Windows that do one job visually and hand back PATworks objects (experimental). |
 | [Explanations](explain.md) (`patworks.explain`) | 8 | Explain a fitted model: permutation importance, Shapley values, PDP, ICE and ALE. |
 | [Detection](detection.md) (`patworks.detection`) | 8 | Find known materials in spectral images, net analyte signal, similarity measures and anomalies. |
 | [Monitoring](monitoring.md) (`patworks.monitoring`) | 7 | Watch a running model: residual charts, batch shifts, blend end points and sampling error. |

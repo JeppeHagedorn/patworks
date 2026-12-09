@@ -157,6 +157,27 @@ classdef AppWindowTest < matlab.unittest.TestCase
 
             press(w, 'c', {'control'});
             testCase.verifyTrue(startsWith(w.Status, ["Code copied", "No clipboard"]));
+            % Keys the base does not use, and Esc, reach onKey; its own
+            % shortcuts do not.
+            testCase.verifyEqual(w.Keys, ["z", "escape"]);
+            press(w, 'b', {});
+            testCase.verifyEqual(w.Keys, ["z", "escape", "b"]);
+        end
+
+        function helpOverlayHasAFrameAndACloseButton(testCase)
+            w = testCase.launch();
+            w.showHelp(true);
+            panel = control(w, 'HelpPanel');
+            T = patworks.app.internal.AppTheme;
+            testCase.verifyEqual(panel.BackgroundColor, T.Border, AbsTol=1e-12);
+            testCase.verifyEqual(panel.Padding, [1 1 1 1]);
+            content = control(w, 'HelpContent');
+            testCase.verifyEqual(content.Padding(4), 16);
+            closer = control(w, 'HelpClose');
+            testCase.verifyEqual(string(closer.Text), "×");
+            closer.ButtonPushedFcn(closer, []);
+            testCase.verifyFalse(w.HelpShown);
+            testCase.verifyEqual(string(panel.Visible), "off");
         end
 
         function keysTypedIntoATextFieldAreLeftAlone(testCase)

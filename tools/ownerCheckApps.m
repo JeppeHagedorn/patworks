@@ -9,10 +9,12 @@ function summary = ownerCheckApps(options)
     %
     %   It has three parts, each with an option to turn it off:
     %       Tests     - the app test classes (AppPreprocessingTest,
-    %                   AppSpectraViewTest, AppWindowTest, AppGalleryTest,
-    %                   GuiIndependenceTest), with the failure diagnostics
+    %                   AppDataTest, CurationTest, AppSpectraViewTest,
+    %                   AppWindowTest, AppGalleryTest, GuiIndependenceTest),
+    %                   with the failure diagnostics
     %       Layout    - opens the recipe, preview and dense-editing windows
-    %                   visibly at 1024x768 and 1280x800, captures each one
+    %                   of Preprocessing and the curated and dense Data
+    %                   windows visibly at 1024x768 and 1280x800, captures each one
     %                   eight times 0.25 s apart and reports the share of
     %                   pixels that changed between captures (a settled
     %                   window shows 0); then opens at 1280x800, resizes to
@@ -61,8 +63,8 @@ end
 
 
 function lines = runAppTests()
-    names = ["AppPreprocessingTest" "AppSpectraViewTest" "AppWindowTest" ...
-        "AppGalleryTest" "GuiIndependenceTest"];
+    names = ["AppPreprocessingTest" "AppDataTest" "CurationTest" "AppSpectraViewTest" ...
+        "AppWindowTest" "AppGalleryTest" "GuiIndependenceTest"];
     files = fullfile("tests", names + ".m");
     results = runtests(cellstr(files));
     failed = results([results.Failed] | [results.Incomplete]);
@@ -87,7 +89,9 @@ function lines = checkLayout(folder)
         AxisName="Wavelength", AxisUnits="nm", Name="synthetic NIR");
     states = {"recipe", @(p) recipeWindow(beer, p)
         "preview", @(p) previewWindow(beer, p)
-        "dense-editing", @(p) denseWindow(dense, p)};
+        "dense-editing", @(p) denseWindow(dense, p)
+        "data-curated", @(p) dataWindow(data, p)
+        "data-dense", @(p) denseDataWindow(dense, p)};
     for extent = [1024 768; 1280 800].'
         position = [40 40 extent.'];
         for s = 1:size(states, 1)
@@ -167,6 +171,24 @@ function app = denseWindow(data, position)
         Position=position, Visible="on");
     settle(app);
     setOption(app, 2, "Window", 17);
+end
+
+
+function app = dataWindow(data, position)
+    app = patworks.app.Data(data, Position=position, Visible="on");
+    cutRange(app, 1880, 2250);
+    selectSpectra(app, 5);
+    excludeSelected(app, "air spectrum");
+    setGuide(app, 2.5);
+end
+
+
+function app = denseDataWindow(data, position)
+    % An exclusion straight after opening: the density view while editing.
+    app = patworks.app.Data(data, IdleDelay=Inf, Position=position, Visible="on");
+    settle(app);
+    selectSpectra(app, 7);
+    excludeSelected(app, "check");
 end
 
 

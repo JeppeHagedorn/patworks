@@ -35,7 +35,9 @@ classdef (Abstract) AppWindow < handle
     %       generateCode(W)     - a script of public API calls that
     %                             reproduces result(W).
     %   and may override navigate(W, OFFSET) (arrow keys),
-    %   removeSelection(W) (Delete), shortcuts(W) (help rows),
+    %   removeSelection(W) (Delete), onKey(W, EVENT) (any other key, and
+    %   Esc after the help overlay is hidden), shortcuts(W) and
+    %   mouseActions(W) (help rows),
     %   sameResult(W, A, B) (states that hand back the same result: going
     %   back to the committed one clears IsDirty) and describeResult(W, R)
     %   (the status line after a commit).
@@ -662,6 +664,18 @@ classdef (Abstract) AppWindow < handle
             %removeSelection - Delete key: remove the selected item
         end
 
+        function handled = onKey(~, ~)
+            %onKey - A key the base shortcuts did not use: HANDLED = onKey(W, EVENT)
+            %   The window's key handler calls onKey(W, EVENT) for every key
+            %   that is none of the base shortcuts (Ctrl+Z, Ctrl+Shift+Z,
+            %   Ctrl+Y, Ctrl+C, Delete, arrows, F1), and for Esc after it
+            %   has hidden the help overlay; never while a text field has
+            %   focus. EVENT has Key and Modifier (as WindowKeyPressFcn
+            %   gets them). Return true when the key did something. The
+            %   default does nothing and returns false.
+            handled = false;
+        end
+
         function rows = shortcuts(~)
             %shortcuts - Keyboard rows of the help overlay: [key, what it does]
             rows = [ ...
@@ -724,24 +738,33 @@ classdef (Abstract) AppWindow < handle
             if isTextEntry(focus)
                 return
             end
+            handled = true;
             switch key
                 case "z"
                     if command && shift
                         obj.redo();
                     elseif command
                         obj.undo();
+                    else
+                        handled = false;
                     end
                 case "y"
                     if command
                         obj.redo();
+                    else
+                        handled = false;
                     end
                 case "c"
                     if command
                         obj.copyCode();
+                    else
+                        handled = false;
                     end
                 case {"delete", "backspace"}
                     if ~command
                         obj.removeSelection();
+                    else
+                        handled = false;
                     end
                 case {"uparrow", "downarrow"}
                     if ~movesItself(focus)
@@ -750,32 +773,54 @@ classdef (Abstract) AppWindow < handle
                 case "f1"
                     obj.showHelp();
                 case "escape"
+                    % Esc hides the help and still reaches the window (it
+                    % may clear a selection, for example).
                     obj.showHelp(false);
+                    handled = false;
+                otherwise
+                    handled = false;
+            end
+            if ~handled
+                obj.onKey(event);
             end
         end
 
         function buildHelp(obj, area)
-            % An overlay over the top right of the plots: rows fit their text.
+            % An overlay over the top right of the plots: rows fit their
+            % text. HelpPanel is a 1 px frame (a grid in the border colour
+            % with padding 1) around the content: a close button (×) at
+            % the top right, the keys, the mouse actions, "Open the guide".
             T = patworks.app.internal.AppTheme;
             keys = obj.shortcuts();
             mouse = obj.mouseActions();
             count = size(keys, 1) + size(mouse, 1);
-            panel = uigridlayout(area, [count + 3, 2], 'RowHeight', repmat({'fit'}, 1, count + 3), ...
-                'ColumnWidth', {96, '1x'}, 'Padding', [2 1 2 2] * T.Spacing, ...
-                'RowSpacing', T.Spacing / 2, 'BackgroundColor', T.Sidebar, 'Visible', 'off', ...
+            panel = uigridlayout(area, [1 1], 'RowHeight', {'fit'}, 'ColumnWidth', {'1x'}, ...
+                'Padding', [1 1 1 1], 'BackgroundColor', T.Border, 'Visible', 'off', ...
                 'Tag', 'HelpPanel');
             panel.Layout.Row = 1;
             panel.Layout.Column = 2;
-            heading = T.heading(panel, 'Keyboard');
+            content = uigridlayout(panel, [count + 3, 3], 'RowHeight', repmat({'fit'}, 1, count + 3), ...
+                'ColumnWidth', {96, '1x', T.RowHeight}, 'Padding', [2 1 1 2] * T.Spacing, ...
+                'RowSpacing', T.Spacing / 2, 'ColumnSpacing', T.Spacing, ...
+                'BackgroundColor', T.Sidebar, 'Tag', 'HelpContent');
+            heading = T.heading(content, 'Keyboard');
+            heading.Layout.Row = 1;
             heading.Layout.Column = [1 2];
-            addRows(panel, keys);
-            heading = T.heading(panel, 'Mouse, on a plot');
-            heading.Layout.Column = [1 2];
-            addRows(panel, mouse);
-            guide = uibutton(panel, 'Text', 'Open the guide', 'Tag', 'OpenGuide', ...
+            closer = uibutton(content, 'Text', '×', 'Tag', 'HelpClose', 'FontSize', T.FontSize, ...
+                'Tooltip', 'Close the help (Esc)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.showHelp(false)));
+            closer.Layout.Row = 1;
+            closer.Layout.Column = 3;
+            addRows(content, keys, 2);
+            heading = T.heading(content, 'Mouse, on a plot');
+            heading.Layout.Row = size(keys, 1) + 2;
+            heading.Layout.Column = [1 3];
+            addRows(content, mouse, size(keys, 1) + 3);
+            guide = uibutton(content, 'Text', 'Open the guide', 'Tag', 'OpenGuide', ...
                 'Tooltip', "docs/" + obj.HelpTopic + ".md", ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.openGuide()));
-            guide.Layout.Column = [1 2];
+            guide.Layout.Row = count + 3;
+            guide.Layout.Column = [1 3];
             obj.Chrome.HelpPanel = panel;
         end
 
@@ -949,14 +994,19 @@ function value = logTable(rows, limit, names, types)
     end
 end
 
-function addRows(panel, rows)
-    % Help rows: the key in bold, what it does wrapped beside it.
+function addRows(panel, rows, first)
+    % Help rows from grid row FIRST: the key in bold, what it does wrapped
+    % beside it (over the last two columns).
     T = patworks.app.internal.AppTheme;
     for k = 1:size(rows, 1)
-        uilabel(panel, 'Text', rows(k, 1), 'FontName', T.FontName, 'FontWeight', 'bold', ...
+        name = uilabel(panel, 'Text', rows(k, 1), 'FontName', T.FontName, 'FontWeight', 'bold', ...
             'FontColor', T.Text, 'VerticalAlignment', 'top');
-        uilabel(panel, 'Text', rows(k, 2), 'FontName', T.FontName, 'FontColor', T.Text, ...
+        name.Layout.Row = first + k - 1;
+        name.Layout.Column = 1;
+        text = uilabel(panel, 'Text', rows(k, 2), 'FontName', T.FontName, 'FontColor', T.Text, ...
             'WordWrap', 'on', 'VerticalAlignment', 'top');
+        text.Layout.Row = first + k - 1;
+        text.Layout.Column = [2 3];
     end
 end
 

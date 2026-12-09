@@ -89,6 +89,24 @@ Namespace: new windows live in `+patworks/+app` (shared code in
 `+app/+internal`). `patworks.inspector.PreprocessingApp` is experimental and
 unreleased, so it moves to `patworks.app.Preprocessing` with no alias.
 
+### Decisions (Phase 1A)
+
+- `patworks.Curation` is a value class in the root package (no GUI): it
+  compares samples by `SampleID` as text (replicates sharing an ID go
+  together), keeps ranges as closed intervals (`includeRange` trims to the
+  neighbouring doubles) and writes code with `rows`/`select` only, or
+  `window` when one stretch of the axis is kept, so the code's result is
+  `isequal` to `apply`.
+- Display views are fitted on the curated rows and columns and drawn on the
+  kept columns only; the window colours by cohort (`Role`), not by y.
+- Excluded spectra are muted grey dashed lines drawn behind the others
+  (`AppTheme.Excluded`), for every window using `SpectraView`.
+- A click acts on release, and only when the pointer moved at most 3 px, so
+  a pan never selects. Shift+click and Shift+drag add to the selection
+  (`SpectraEventData.Additive`); right-drag and **Brush to cut** brush a
+  range.
+- Assigning cohorts is not in Phase 1A.
+
 ## 3. Window contract (every window)
 
 Behaviour, enforced by a shared base `patworks.app.internal.AppWindow`

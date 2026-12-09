@@ -22,6 +22,7 @@ to predict**, and keep replicate scans of one specimen together.
 | Read a spreadsheet of spectra and references | CSV/Excel, one row per sample, spectrum columns named by axis value | `d = patworks.io.readTable(file, ResponseColumns="Moisture")` |
 | Read text or any supported file | Plain numeric CSV/TSV/TXT tables, or one file of any supported format | `patworks.io.importSpectra(file)` |
 | Pick a spectral range | Drop a noisy or uninformative region | `d.window(1100, 1700)` |
+| Record what you left out | Excluded samples with reasons and cut ranges, kept apart from the data | `c = excludeSamples(patworks.Curation(), "S7", Reason="air"); apply(c, d)` |
 | Combine two datasets | Two files, runs or sessions on the same axis | `[d1; d2]` |
 | Put spectra on one axis | Different instruments or resolutions | `d2.resample(d1)`, `d.resample(1100:2:1700)` |
 | Add sample information | Lab results, batch records in a table | `d.join(lab, Key="SampleID")` |
@@ -157,6 +158,44 @@ Missing values in the spectra themselves are handled by
 `FittedImputer(Strategy="interpolate")` (channel gaps) or by scoring a
 fitted PCA/PLS with `MissingX="tsr"`; see
 [`MODELS.md`](MODELS.md#missing-values).
+
+## Record curation decisions
+
+A `patworks.Curation` is a record of what was left out of a data set and
+why: excluded samples (by `SampleID`, each with a reason) and cut axis
+ranges. It is a value, kept apart from the data: the original spectra are
+never changed, `apply` gives the curated copy, and `generateCode` writes the
+same decisions as script lines. The data window
+([Apps](APPS.md#data)) hands one back, and a later window or script can
+start from it.
+
+```matlab
+d = patworks.datasets.load("beer");
+c = patworks.Curation();
+c = excludeRange(c, 1880, 2250);                        % cut the noisy high-absorbance end
+c = excludeSamples(c, d.SampleID(5), Reason="air spectrum");
+curated = apply(c, d);                                  % 59 samples, the cut columns removed
+c.ExcludedSamples                                       % SampleID and Reason
+code = generateCode(c, "d", d)                          % script lines that give the same data
+```
+
+| Method | What it does |
+| --- | --- |
+| `excludeRange(c, low, high)` | Cut the axis values in `[low, high]` (both ends included, in axis units); overlapping or touching ranges merge |
+| `includeRange(c, low, high)` | Take values in `[low, high]` back; a range can be split in two |
+| `excludeSamples(c, ids, Reason=r)` | Exclude samples by `SampleID` (text or numbers), with one reason or one per ID; excluding again updates the reason |
+| `includeSamples(c, ids)` | Take excluded samples back (an ID that is not excluded is an error) |
+| `apply(c, d)` | The curated `SpectralData`: `d.rows(...)` and `d.select(':', ...)`, so samples, responses and axis stay aligned |
+| `generateCode(c, name, d)` | Lines that make `<name>Curated` from `name` with `rows` and `select` (or `window` when one stretch of `d`'s axis is kept); running them gives a result identical (`isequal`) to `apply(c, d)` |
+
+- Samples are compared by `SampleID` as text, so replicate scans that share
+  a `SampleID` are excluded together.
+- A `SampleID` that `d` does not have is an error
+  (`patworks:curation:UnknownSampleID`), and so is a result without samples
+  or variables (`patworks:curation:EmptyResult`).
+- Exclusion is a decision made before modelling: record why (an air
+  spectrum, a failed scan, a known sampling error), not that a sample fits
+  badly. Do not exclude samples by their prediction error.
 
 ## Combine, average and resample
 

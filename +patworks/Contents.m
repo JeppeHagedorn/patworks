@@ -10,6 +10,7 @@
 %   patworks.Transformer            - Base class for preprocessing steps: fit once, then transform
 %   patworks.Pipeline               - Chain preprocessing steps and an optional final model
 %   patworks.SpectralData           - Spectra with their axis, responses and sample metadata
+%   patworks.Curation               - Record of excluded samples (with reasons) and cut axis ranges; apply it, or write it as code
 %   patworks.plot                   - One-call plots with a standard look and output (spectra, scores, loadings, biplot, correlationLoadings, loadingsHeatmap, predicted, ...)
 %   patworks.compose                - Preprocess column blocks differently (ColumnTransformer), join preprocessings (FeatureUnion), use MATLAB SVM/trees (MatlabEstimator)
 %
@@ -36,7 +37,7 @@
 %   patworks.diagnostics            - Functions that return diagnostic numbers for a fitted model, no GUI needed: Q/T2 paths over LVs (latentDiagnostics), Q/T2 contributions per variable (modelContributions), PLS inner relations (plsInnerRelations), Cook's distance and leverage (regressionInfluence), workflow summary as struct/JSON (summarizeWorkflow)
 %   patworks.inspect                - Explore a fitted PCA or PLS model on SpectralData: linked figures, a click selects a sample in all of them, any two diagnostics against each other
 %   patworks.inspector              - Explore fitted models in linked figures (PCAInspector, PLSInspector, PreprocessingInspector, ScreeningInspector); per-sample diagnostics table and diagnostic scatter; Q/T2 contributions and paths, inner relations, Cook's distance, workflow summary
-%   patworks.app                    - App windows that hand back PATworks objects (experimental): Preprocessing builds a recipe on live spectra and returns the Pipeline (pick waits for it); undo, shortcuts, Copy as code
+%   patworks.app                    - App windows that hand back PATworks objects (experimental): Data curates spectra (cut ranges, exclude samples with reasons) and returns the data and its Curation; Preprocessing builds a recipe on live spectra and returns the Pipeline (pick waits for it); undo, shortcuts, Copy as code
 %   patworks.explain                - Explain a fitted model: permutation importance, Shapley values, PDP/ICE and ALE, MATLAB shapley/lime bridge
 %   patworks.detection              - Find known materials in spectral images (iterativeTargetDetection), net analyte signal, SAM/GSAM/ACE similarity, streaming RX anomalies, pure-pixel unmixing
 %   patworks.monitoring             - Watch a running model: EWMA/CUSUM residual charts, batch-shift checks (BatchMonitor), two-sample MMD test, blend end point (movingBlockSD), process variogram and sampling error (variogram), replay and trace reference-scan runs

@@ -353,6 +353,90 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyClass(store('RangeBrushed'), 'patworks.app.internal.SpectraEventData');
         end
 
+        function excludedSpectraAreMutedBehindTheOthers(testCase)
+            [X, axisValues] = exampleSpectra(12, 61);
+            v = testCase.view();
+            v.setData(X, axisValues);
+            v.markExcluded([5 9]);
+            % Out of the cohort line, into one muted line behind every other.
+            testCase.verifyEqual(sort(drawnLines(v)), sort(reshape(X(setdiff(1:12, [5 9]), :), 1, [])));
+            mark = findall(v.Axes, 'Tag', 'PATworksExcludedMark');
+            T = patworks.app.internal.AppTheme;
+            testCase.verifyEqual(mark.Color(1:3), T.Excluded, AbsTol=1e-12);
+            testCase.verifyEqual(mark.YData(~isnan(mark.YData)), reshape(X([5 9], :).', 1, []));
+            children = allchild(v.Axes);
+            groups = findall(v.Axes, 'Tag', 'PATworksSpectra');
+            testCase.verifyGreaterThan(find(children == mark), max(find(ismember(children, groups)))); %#ok<MXFND>
+            v.markExcluded([]);
+            testCase.verifyEqual(sort(drawnLines(v)), sort(reshape(X, 1, [])));
+
+            % Above the budget the view shows its density view until settled.
+            dense = testCase.view(LineBudget=100);
+            dense.setData(X, axisValues);
+            dense.settle();
+            dense.markExcluded(3);
+            testCase.verifyEqual(dense.Mode, "density");
+            dense.settle();
+            testCase.verifyEqual(sort(drawnLines(dense)), sort(reshape(X(setdiff(1:12, 3), :), 1, [])));
+        end
+
+        function rangesAreShadedClippedAndReused(testCase)
+            [X, axisValues] = exampleSpectra(6, 61);   % axis 1100..2300
+            v = testCase.view();
+            v.setData(X, axisValues);
+            v.shadeRanges([1500 1400; 2200 2600]);
+            testCase.verifyEqual(v.ShadedRanges, [1400 1500; 2200 2600]);
+            regions = findall(v.Axes, 'Tag', 'PATworksCutRange');
+            testCase.assertNumElements(regions, 2);
+            values = sortrows(cell2mat(get(regions, {'Value'})));
+            testCase.verifyEqual(values, [1400 1500; 2200 2300]);
+            v.shadeRanges([1200 1300]);
+            again = findall(v.Axes, 'Tag', 'PATworksCutRange');
+            testCase.verifyNumElements(again, 2, 'The bands are reused.');
+            shown = again(arrayfun(@(r) logical(r.Visible), again));
+            testCase.assertNumElements(shown, 1);
+            testCase.verifyEqual(shown.Value, [1200 1300]);
+            % Outside the axis: nothing to shade.
+            v.shadeRanges([3000 3100]);
+            testCase.verifyFalse(any(arrayfun(@(r) logical(r.Visible), again)));
+            v.shadeRanges([]);
+            testCase.verifyEqual(v.ShadedRanges, zeros(0, 2));
+            testCase.verifyError(@() v.shadeRanges([1 2 3]), 'patworks:app:RangeSize');
+        end
+
+        function gesturesCarryAdditiveAndRangeModeStopsPanning(testCase)
+            [X, axisValues] = exampleSpectra(12, 61);
+            v = testCase.view();
+            v.setData(X, axisValues);
+            store = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            listeners = arrayfun(@(name) event.listener(v, name, ...
+                @(~, data) recordInto(store, name, data)), ["SpectrumClicked", "SpectraBrushed"], ...
+                'UniformOutput', false);
+            testCase.addTeardown(@() cellfun(@delete, listeners));
+            v.clickAt(axisValues(30), X(4, 30));
+            testCase.verifyFalse(store('SpectrumClicked').Additive);
+            v.clickAt(axisValues(30), X(4, 30), true);
+            testCase.verifyTrue(store('SpectrumClicked').Additive);
+            v.brush(axisValues([1 end]), [-Inf Inf], true);
+            testCase.verifyTrue(store('SpectraBrushed').Additive);
+            testCase.verifyFalse(patworks.app.internal.SpectraEventData(1, []).Additive);
+
+            testCase.verifyEqual(numel(v.Axes.Interactions), 2);
+            v.setRangeMode(true);
+            testCase.verifyTrue(v.RangeMode);
+            testCase.verifyEqual(numel(v.Axes.Interactions), 1);
+            v.setRangeMode(false);
+            testCase.verifyEqual(numel(v.Axes.Interactions), 2);
+        end
+
+        function atypicalRankingPutsNonFiniteFirst(testCase)
+            X = [0 0 0.1; 1 1 1; 0 0 0.5; 0 NaN 0; 0.4 0.4 0.4];
+            % Median spectrum of the finite values per column: [0 0.2 0.4];
+            % squared distances 0.13, 2.0, 0.05, (NaN row), 0.20.
+            order = patworks.app.internal.SpectraView.rankAtypical(X);
+            testCase.verifyEqual(order, [4 2 5 1 3]);
+        end
+
         function dataTipsNameTheSample(testCase)
             [X, axisValues] = exampleSpectra(6, 30);
             ids = "S" + string(1:6).';

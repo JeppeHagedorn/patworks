@@ -8,6 +8,7 @@ Each name links to its source, whose help text has the full description, the opt
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
+| [`Curation`](../../+patworks/Curation.m) | class | Record of manual data curation: cut axis ranges and excluded samples |  |
 | [`GettingStarted`](../../+patworks/GettingStarted.m) | function | Run the introductory preprocessing and PLS selection walkthrough |  |
 | [`inspect`](../../+patworks/inspect.m) | function | Explore a fitted PCA or PLS model in linked interactive figures | `Confidence`, `ColorBy`, `Visible`, `ShowControls` |
 | [`Pipeline`](../../+patworks/Pipeline.m) | class | Chain preprocessing steps and an optional final model |  |
