@@ -6,8 +6,9 @@ function report = renderAppGallery(options)
     %       <state>_<W>x<H>.png        - an "app" state, exportapp of the
     %                                    whole window at each gallery size;
     %                                    W x H is the size of the image
-    %       <state>_<W>x<H>_plots.png  - the plot area of that window
-    %                                    (exportgraphics), first size only
+    %       <state>_<W>x<H>_plots.png  - the plot area (the panel tagged
+    %                                    PlotArea) cut from that window
+    %                                    capture, first size only
     %       <state>_<NN>-<figure>_<W>x<H>.png - each figure of a "figures"
     %                                    state, at its own size
     %       timings.csv                - one row per capture (one row for a
@@ -31,11 +32,12 @@ function report = renderAppGallery(options)
     %   the image's (ImageWidth/Height), with a note when they differ.
     %   Build timings are those of the first size.
     %
-    %   Layout check: before each window capture the plot area (the tiled
-    %   layout) is captured, then drawn and captured again every 0.2 s
-    %   until two captures in a row match (at most 0.5 % of the pixels
-    %   differ). A hidden window lays out asynchronously, so this wait is
-    %   normal; its length is SettleMs. A layout still changing after 3 s
+    %   Layout check: the window is captured (exportapp), then drawn and
+    %   captured again every 0.2 s until two captures in a row match in
+    %   the plot area (at most 0.5 % of its pixels differ); the last one is
+    %   saved. A hidden window lays out asynchronously, so this wait is
+    %   normal; its length is SettleMs. No exportgraphics touches an app
+    %   window: it lays a panel out again off-screen at its own size. A layout still changing after 3 s
     %   keeps its last two captures (<state>_<W>x<H>_unstable-a/-b.png),
     %   and once every size is captured the state fails, so CI goes red.
     %
@@ -70,7 +72,9 @@ function report = renderAppGallery(options)
     %                        states (default [1280 800; 1024 768])
     %       Registry       - struct array of states (default
     %                        appGalleryStates()); see appGalleryStates
-    %       Resolution     - dpi of exportgraphics captures (default 96)
+    %       Resolution     - dpi of the classic-figure captures (exportgraphics,
+    %                        default 96); app windows are captured with
+    %                        exportapp at their own size
     %       Plots          - also save the plot area of "app" states
     %                        (default true)
     %       Warmup         - open and close a throw-away window first, so
@@ -341,10 +345,12 @@ function fig = appFigure(window)
 end
 
 function [captures, notes, stable] = captureApp(name, fig, folder, requested, options, withPlots, earlier)
-    % One window built at REQUESTED: let its layout finish, capture it and
-    % name the file by the size of the image, not the size asked for.
-    % STABLE is false when the plot area never settles (waitForStableLayout);
-    % the window capture is taken after it settled.
+    % One window built at REQUESTED: wait until its plot area stops
+    % changing, save that window capture (named by the size of the image,
+    % not the size asked for) and, for the first size, the plot area cut
+    % from it. Only exportapp is used on an app window: exportgraphics
+    % lays a panel out again off-screen at its own size, so it neither
+    % shows what the window shows nor leaves the window alone.
     captures = cell(1, 0);
     notes = strings(1, 0);
     drawn = tic;
@@ -352,21 +358,12 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
     drawMs = 1000 * toc(drawn);
     pause(0.3);
     drawnow;
-    [stable, settleMs, note] = waitForStableLayout(name, fig, folder, requested, options.Resolution);
+    [stable, settleMs, image, exportMs, note] = waitForStableWindow(name, fig, folder, requested);
     if strlength(note) > 0
         notes(end+1) = note;
     end
     actual = fig.Position(3:4);
-    pending = fullfile(folder, sprintf("%s_capture.png", name));
-    exported = tic;
-    exportapp(fig, pending);
-    exportMs = 1000 * toc(exported);
-    imageSize = round(actual);
-    try
-        info = imfinfo(pending);
-        imageSize = [info.Width, info.Height];
-    catch
-    end
+    imageSize = [size(image, 2), size(image, 1)];
     file = sprintf("%s_%dx%d.png", name, imageSize(1), imageSize(2));
     taken = cellfun(@(c) c.File, earlier, 'UniformOutput', false);
     suffix = 1;
@@ -374,7 +371,7 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
         suffix = suffix + 1;
         file = sprintf("%s_%dx%d-%d.png", name, imageSize(1), imageSize(2), suffix);
     end
-    movefile(pending, fullfile(folder, file), 'f');
+    imwrite(image, fullfile(folder, file));
     captures{1} = captureRecord(file, "window", requested, actual, folder, drawMs, exportMs);
     captures{1}.SettleMs = settleMs;
     if any(abs(imageSize - requested) > 1) || any(abs(actual - requested) > 1)
@@ -382,63 +379,88 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
             requested(1), requested(2), round(actual(1)), round(actual(2)), imageSize(1), imageSize(2));
     end
     if options.Plots && withPlots
-        [plots, note] = capturePlots(name, fig, folder, imageSize, options.Resolution);
-        if isempty(note)
-            captures{end+1} = plots;
+        pane = plotPane(fig, image);
+        if isempty(pane)
+            notes(end+1) = "No plot area (a panel tagged PlotArea) to cut from the window.";
         else
-            notes(end+1) = note;
+            plots = sprintf("%s_%dx%d_plots.png", name, imageSize(1), imageSize(2));
+            imwrite(image(pane{:}, :), fullfile(folder, plots));
+            captures{end+1} = captureRecord(plots, "plots", requested, [NaN NaN], folder, NaN, 0);
         end
     end
 end
 
-function [stable, settleMs, note] = waitForStableLayout(name, fig, folder, requested, resolution)
-    % Capture the plot area, then repeat (drawnow, pause 0.2 s, capture)
-    % until two captures in a row match (at most 0.5 % of the pixels differ
-    % by more than a little, for antialiasing), for at most about 3 s. A
-    % hidden window lays out asynchronously, so a first difference is
-    % normal; one that never settles is a defect. SETTLEMS is the time to
-    % the stable layout. When it never settles, the last two captures are
-    % kept as <state>_<W>x<H>_unstable-a.png and -b.png. No tiled layout
-    % or a capture that fails: not judged (stable, SETTLEMS NaN).
+function [stable, settleMs, image, exportMs, note] = waitForStableWindow(name, fig, folder, requested)
+    % Capture the window (exportapp), then repeat (drawnow, pause 0.2 s,
+    % capture) until two captures in a row match in the plot area (the
+    % panel tagged PlotArea, else the whole window): at most 0.5 % of its
+    % pixels differ by more than a little, for antialiasing. Gives up after
+    % about 3 s. A hidden window lays out asynchronously, so a first
+    % difference is normal; one that never settles is a defect. IMAGE is
+    % the last capture; SETTLEMS the time to the stable one. When it never
+    % settles, the last two captures are kept as
+    % <state>_<W>x<H>_unstable-a.png and -b.png.
     stable = true;
     settleMs = NaN;
     note = "";
-    target = findall(fig, 'Type', 'tiledlayout');
-    if isempty(target)
-        return
-    end
-    files = fullfile(folder, name + ["_layout-check-1.png", "_layout-check-2.png"]);
-    cleanup = onCleanup(@() deleteFiles(files));
+    file = fullfile(folder, name + "_window-check.png");
+    cleanup = onCleanup(@() deleteFiles(file));
     started = tic;
-    try
-        exportgraphics(target(1), files(1), Resolution=resolution);
-        previous = imread(files(1));
-        current = 1;
-        while true
-            drawnow;
-            pause(0.2);
-            current = 3 - current;
-            exportgraphics(target(1), files(current), Resolution=resolution);
-            latest = imread(files(current));
-            if sameImage(previous, latest)
-                settleMs = 1000 * toc(started);
-                return
-            end
-            if toc(started) > 3
-                break
-            end
-            previous = latest;
+    [image, exportMs] = captureWindow(fig, file);
+    previous = image;
+    while true
+        drawnow;
+        pause(0.2);
+        [image, exportMs] = captureWindow(fig, file);
+        region = plotPane(fig, image);
+        if isempty(region)
+            region = {1:size(image, 1), 1:size(image, 2)};
         end
-    catch problem
-        note = "Layout check skipped: " + string(problem.message);
-        return
+        if isequal(size(previous), size(image)) && ...
+                sameImage(previous(region{:}, :), image(region{:}, :))
+            settleMs = 1000 * toc(started);
+            return
+        end
+        if toc(started) > 3
+            break
+        end
+        previous = image;
     end
     stable = false;
     stem = sprintf("%s_%dx%d_unstable", name, requested(1), requested(2));
-    copyfile(files(3 - current), fullfile(folder, stem + "-a.png"), 'f');
-    copyfile(files(current), fullfile(folder, stem + "-b.png"), 'f');
+    imwrite(previous, fullfile(folder, stem + "-a.png"));
+    imwrite(image, fullfile(folder, stem + "-b.png"));
     note = sprintf("Layout check at %dx%d: the plot area was still changing after %.1f s (%s-a.png, %s-b.png).", ...
         requested(1), requested(2), toc(started), stem, stem);
+end
+
+function [image, exportMs] = captureWindow(fig, file)
+    exported = tic;
+    exportapp(fig, file);
+    exportMs = 1000 * toc(exported);
+    image = imread(file);
+end
+
+function region = plotPane(fig, image)
+    % Rows and columns of IMAGE (a capture of FIG) that show the panel
+    % tagged PlotArea, or {} when there is none. The capture may be scaled
+    % against the figure's pixel size; pixel positions count from the
+    % bottom left, image rows from the top.
+    region = {};
+    pane = findall(fig, 'Tag', 'PlotArea');
+    if isempty(pane)
+        return
+    end
+    box = getpixelposition(pane(1), true);
+    extent = fig.Position(3:4);
+    scale = [size(image, 2), size(image, 1)] ./ extent;
+    left = max(1, floor(box(1) * scale(1)) + 1);
+    right = min(size(image, 2), floor((box(1) + box(3)) * scale(1)));
+    top = max(1, size(image, 1) - floor((box(2) + box(4)) * scale(2)) + 1);
+    bottom = min(size(image, 1), size(image, 1) - floor(box(2) * scale(2)));
+    if right > left && bottom > top
+        region = {top:bottom, left:right};
+    end
 end
 
 function tf = sameImage(a, b)
@@ -455,38 +477,6 @@ function deleteFiles(files)
             delete(file);
         end
     end
-end
-
-function [capture, note] = capturePlots(name, fig, folder, requested, resolution)
-    % The plot area alone: the tiled layout if there is one, else the
-    % largest axes. A failure is a note, not a failed state.
-    capture = [];
-    note = "";
-    try
-        target = findall(fig, 'Type', 'tiledlayout');
-        if isempty(target)
-            target = findall(fig, 'Type', 'axes');
-            if isempty(target)
-                note = "No plot area to capture.";
-                return
-            end
-            areas = arrayfun(@pixelArea, target);
-            [~, largest] = max(areas);
-            target = target(largest);
-        end
-        target = target(1);
-        file = sprintf("%s_%dx%d_plots.png", name, requested(1), requested(2));
-        exported = tic;
-        exportgraphics(target, fullfile(folder, file), Resolution=resolution);
-        capture = captureRecord(file, "plots", requested, [NaN NaN], folder, NaN, 1000 * toc(exported));
-    catch problem
-        note = "No plot-area capture: " + string(problem.message);
-    end
-end
-
-function area = pixelArea(ax)
-    position = getpixelposition(ax, true);
-    area = position(3) * position(4);
 end
 
 function [captures, renderer] = captureFigures(name, figures, folder, options)

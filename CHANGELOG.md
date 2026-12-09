@@ -50,7 +50,8 @@ All notable changes to **PATworks** are documented in this file.
   fires the `Committed` event with it. Above `LineBudget` values (2e5) an
   edit shows a density image of every spectrum (grey when the lines show
   y, the vertical run between neighbouring points filled) with the 20 most
-  atypical spectra as lines, and every line 0.7 s after the last edit
+  atypical spectra as lines (ranked on every variable, so a one-point
+  spike counts), and every line 0.7 s after the last edit
   (`IdleDelay`); only the plot whose spectra changed switches. The plots
   are the tiles of one tiled layout that follows the window size (x axes
   aligned, one colour bar beside the stack, `Position=` to open at a size),

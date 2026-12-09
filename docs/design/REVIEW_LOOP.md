@@ -71,6 +71,15 @@ CI cannot judge feel or real-GPU speed. The owner's run of
 judge against the budget in §5, together with a short hands-on checklist at
 the end of each phase.
 
+The same run covers what a hidden window in CI cannot show. Hidden windows
+lay out asynchronously, and setting `Figure.Position` on one does not reflow
+its grid in CI, so the tests and the gallery open each window at its size
+rather than resizing it. Owner checks on a real display:
+
+- **Resize keeps the layout.** Drag the window from about 1024 x 768 to
+  1280 x 800 and back: the plots keep their x axes aligned, fill the plot
+  pane (no wide empty gutters) and the colour bar stays beside both.
+
 ## Adding a state
 
 Add one `entry(...)` line to `tools/appGalleryStates.m`: a name (lower case,

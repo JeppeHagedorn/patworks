@@ -583,29 +583,34 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             % Both plots are tiles of one tiledlayout: their x axes line up
             % and they fill the plot area at any window size; the colour
             % bar sits in the east tile, beside both.
+            %
+            % This is not a resize test. Setting Figure.Position on a hidden
+            % window does not reflow its grid in CI (the pane kept the
+            % uipanel default width, 260 px), so, as the gallery does, the
+            % window is opened at each size. Resizing a visible window is an
+            % owner check on a real display (docs/design/REVIEW_LOOP.md).
             [X, axisValues, y] = exampleSpectra();
-            app = testCase.launch(X, y, Axis=axisValues, Steps="SNV");
-            stack = findall(app.Figure, 'Type', 'tiledlayout');
-            testCase.assertNumElements(stack, 1);
-            testCase.verifyEqual(stack.GridSize, [2 1]);
-            testCase.verifySameHandle(app.Views.Raw.Axes.Parent, stack);
-            testCase.verifySameHandle(app.Views.Processed.Axes.Parent, stack);
-            bar = findall(app.Figure, 'Type', 'colorbar');
-            testCase.assertNumElements(bar, 1);
-            testCase.verifyEqual(string(bar.Layout.Tile), "east");
-            testCase.verifyEqual(app.Views.Raw.Axes.CLim, app.Views.Processed.Axes.CLim);
-            pane = findall(app.Figure, 'Tag', 'PlotArea');
-            testCase.assertNumElements(pane, 1);
             for extent = [1024 768; 1280 800].'
-                app.Figure.Position(3:4) = extent.';
-                % A hidden window lays out after drawnow returns: measure
-                % once the plot box has stopped changing.
+                app = testCase.launch(X, y, Axis=axisValues, Steps="SNV", Position=[60 60 extent.']);
+                stack = findall(app.Figure, 'Type', 'tiledlayout');
+                testCase.assertNumElements(stack, 1);
+                testCase.verifyEqual(stack.GridSize, [2 1]);
+                testCase.verifySameHandle(app.Views.Raw.Axes.Parent, stack);
+                testCase.verifySameHandle(app.Views.Processed.Axes.Parent, stack);
+                bar = findall(app.Figure, 'Type', 'colorbar');
+                testCase.assertNumElements(bar, 1);
+                testCase.verifyEqual(string(bar.Layout.Tile), "east");
+                testCase.verifyEqual(app.Views.Raw.Axes.CLim, app.Views.Processed.Axes.CLim);
+                pane = findall(app.Figure, 'Tag', 'PlotArea');
+                testCase.assertNumElements(pane, 1);
                 [box, area] = settledWidths(app.Views.Raw.Axes, pane);
-                % A hidden window may be clamped to the screen: report the
-                % size it has, and measure against its own plot pane.
                 actual = round(app.Figure.Position(3:4));
-                where = sprintf(' (asked %dx%d, window %dx%d; plot box %.0f px, pane %.0f px)', ...
+                where = sprintf(' (opened at %dx%d, window %dx%d; plot box %.0f px, pane %.0f px)', ...
                     extent, actual, box(3), area(3));
+                % The pane has been laid out: it is the window less the
+                % sidebar, not a default-sized panel.
+                testCase.assertGreaterThan(area(3), 0.5 * (actual(1) - patworks.app.internal.AppTheme.SidebarWidth), ...
+                    "Plot pane laid out" + where);
                 raw = app.Views.Raw.Axes.InnerPosition;
                 processed = app.Views.Processed.Axes.InnerPosition;
                 testCase.verifyEqual(processed([1 3]), raw([1 3]), ...
@@ -615,10 +620,11 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 % with the colour bar in the screenshots; the old
                 % pixel-gutter layout gave about 0.45).
                 testCase.verifyGreaterThan(box(3) / area(3), 0.6, "Plot width / pane width" + where);
+                % The floating axes toolbar is off in both plots.
+                testCase.verifyEqual(string(app.Views.Raw.Axes.Toolbar.Visible), "off");
+                testCase.verifyEqual(string(app.Views.Processed.Axes.Toolbar.Visible), "off");
+                closeApp(app);
             end
-            % The floating axes toolbar is off in both plots.
-            testCase.verifyEqual(string(app.Views.Raw.Axes.Toolbar.Visible), "off");
-            testCase.verifyEqual(string(app.Views.Processed.Axes.Toolbar.Visible), "off");
         end
 
         function panningOnePlotMovesTheOther(testCase)
@@ -842,7 +848,9 @@ end
 function [box, pane] = settledWidths(ax, holder)
     % Pixel inner box of AX and pixel position of the pane HOLDER once the
     % layout has stopped changing: a hidden window lays out asynchronously,
-    % after drawnow returns. Waits at most 3 s.
+    % after drawnow returns. An exportapp capture first makes the window lay
+    % out, as in the gallery. Waits at most 3 s.
+    layOut(ancestor(holder, 'figure'));
     previous = [NaN NaN];
     started = tic;
     while true
@@ -858,6 +866,21 @@ function [box, pane] = settledWidths(ax, holder)
             return
         end
         previous = current;
+    end
+end
+
+function layOut(fig)
+    % Capture the window once (and discard the image) so that a hidden
+    % window computes its layout.
+    file = [tempname '.png'];
+    cleanup = onCleanup(@() deleteIfThere(file));
+    exportapp(fig, file);
+    clear cleanup
+end
+
+function deleteIfThere(file)
+    if isfile(file)
+        delete(file);
     end
 end
 

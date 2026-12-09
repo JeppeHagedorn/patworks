@@ -919,19 +919,25 @@ classdef SpectraView < handle
                 'XData', axisFirst + [0.5, columns - 0.5] * step(1), ...
                 'YData', low + [0.5, rows - 0.5] * step(2));
 
-            % The spectra farthest from the median spectrum, as lines; the
-            % ranking uses one variable per group (every spectrum is still
-            % in the image).
+            % The spectra farthest from the median spectrum, as lines. The
+            % ranking uses the group envelopes, so a spike at any single
+            % variable counts, not only at the variables a decimation keeps:
+            % per column the larger squared distance of the group's highest
+            % value from the median highest and of its lowest from the
+            % median lowest (max and sum skip NaN).
             shown = min(numel(obj.Overlay), count);
-            sample = obj.X(:, 1:group:end);
-            centre = median(sample, 1, 'omitnan');
-            distance = sum((sample - centre) .^ 2, 2, 'omitnan');
+            centreHigh = median(highest, 1, 'omitnan');
+            centreLow = median(lowest, 1, 'omitnan');
+            distance = sum(max((highest - centreHigh) .^ 2, (lowest - centreLow) .^ 2), 2, 'omitnan');
             [~, order] = sort(distance, 'descend');
             obj.Atypical = reshape(order(1:shown), 1, []);
             if shown > 0
+                % In the original variable order (X may be reversed above).
+                drawn = obj.X(obj.Atypical, :);
+                drawn(isinf(drawn)) = NaN;
                 lines = obj.Overlay(1:shown);
                 set(lines, {'XData', 'YData', 'Color'}, [repmat({obj.AxisValues}, shown, 1), ...
-                    num2cell(X(obj.Atypical, :), 2), num2cell(obj.RowColors(obj.Atypical, :), 2)]);
+                    num2cell(drawn, 2), num2cell(obj.RowColors(obj.Atypical, :), 2)]);
             end
         end
 

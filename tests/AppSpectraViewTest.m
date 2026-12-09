@@ -108,6 +108,31 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(legendText(testCase), "Calibration · 40");
         end
 
+        function aSpikeAtOneVariableIsRankedAtypical(testCase)
+            % 2000 variables are binned in groups of 3 (DensityColumns 600).
+            % A spike at one variable that is not the first of its group
+            % (1001: groups start at 1, 4, ..., 999, 1000 is not) still
+            % ranks the spectrum among the atypical: the ranking uses the
+            % group envelopes. The axis runs high to low, so the overlay
+            % line is also checked against the spectrum as given.
+            [X, axisValues] = exampleSpectra(500, 2000);
+            axisValues = flip(axisValues);
+            spiked = 123;
+            spike = 1001;
+            testCase.assumeNotEqual(mod(spike - 1, 3), 0);
+            X(spiked, spike) = X(spiked, spike) + 20 * (max(X, [], 'all') - min(X, [], 'all'));
+            v = testCase.view(LineBudget=1000);
+            v.setData(X, axisValues);
+
+            testCase.verifyEqual(v.Mode, "density");
+            testCase.verifyTrue(ismember(spiked, v.Atypical), ...
+                "The spectrum with a single-variable spike is among the atypical.");
+            testCase.verifyEqual(v.Atypical(1), spiked);
+            overlays = findall(v.Axes, 'Tag', 'PATworksAtypical', 'Visible', 'on');
+            found = arrayfun(@(h) isequal(h.YData, X(spiked, :)), overlays);
+            testCase.verifyEqual(nnz(found), 1, "The overlay line is the spiked spectrum, in axis order.");
+        end
+
         function aSteepSpectrumIsAContinuousTrack(testCase)
             % Two spectra: a flat one and one that jumps from bottom to top
             % between two neighbouring points. The column of the jump holds
@@ -310,39 +335,47 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
         function stackedViewsShareOneTiledLayout(testCase)
             % Two views in one tiledlayout(2, 1): MATLAB lines up their x
             % axes, whatever the y labels, at any window size.
+            %
+            % Not a resize test: setting Figure.Position on a hidden window
+            % does not reflow its grid in CI, so a window is made at each
+            % size. Resizing is an owner check on a real display
+            % (docs/design/REVIEW_LOOP.md).
             [X, axisValues] = exampleSpectra(6, 30);
-            stack = tiledlayout(uipanel(testCase.Parent), 2, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
-            upper = patworks.app.internal.SpectraView(stack, YLabel="Absorbance");
-            testCase.addTeardown(@() deleteView(upper));
-            lower = patworks.app.internal.SpectraView(stack, YLabel="After step 2 (a longer label)", ...
-                XLabel="Wavelength (nm)");
-            testCase.addTeardown(@() deleteView(lower));
-            upper.setData(X, axisValues);
-            lower.setData(1e4 * X, axisValues);
-            testCase.verifySameHandle(upper.Axes.Parent, stack);
-            testCase.verifySameHandle(lower.Axes.Parent, stack);
-            testCase.verifyEmpty(upper.Panel, 'A view in a shared layout makes no panel.');
             for extent = [1024 600; 640 480; 1280 800].'
-                testCase.Figure.Position(3:4) = extent.';
-                [box, pane] = settledWidths(upper.Axes, stack.Parent);
+                fig = uifigure('Visible', 'off', 'Position', [100 100 extent.']);
+                testCase.addTeardown(@() delete(fig(isvalid(fig))));
+                holder = uipanel(uigridlayout(fig, [1 1]));
+                stack = tiledlayout(holder, 2, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
+                upper = patworks.app.internal.SpectraView(stack, YLabel="Absorbance");
+                testCase.addTeardown(@() deleteView(upper));
+                lower = patworks.app.internal.SpectraView(stack, YLabel="After step 2 (a longer label)", ...
+                    XLabel="Wavelength (nm)");
+                testCase.addTeardown(@() deleteView(lower));
+                upper.setData(X, axisValues);
+                lower.setData(1e4 * X, axisValues);
+                testCase.verifySameHandle(upper.Axes.Parent, stack);
+                testCase.verifySameHandle(lower.Axes.Parent, stack);
+                testCase.verifyEmpty(upper.Panel, 'A view in a shared layout makes no panel.');
+                [box, pane] = settledWidths(upper.Axes, holder);
+                where = sprintf(' at %dx%d (plot box %.0f px, pane %.0f px)', extent, box(3), pane(3));
+                % The pane has been laid out, not left at a default size.
+                testCase.assertGreaterThan(pane(3), 0.8 * fig.Position(3), "Pane laid out" + where);
                 top = upper.Axes.InnerPosition;
                 bottom = lower.Axes.InnerPosition;
-                testCase.verifyEqual(bottom([1 3]), top([1 3]), ...
-                    sprintf('x axes aligned at %dx%d', extent), AbsTol=1e-6);
+                testCase.verifyEqual(bottom([1 3]), top([1 3]), "x axes aligned" + where, AbsTol=1e-6);
                 testCase.verifyGreaterThan(top(2), bottom(2) + bottom(4));
                 % The plot box fills most of the pane, in pixels, once the
                 % layout has settled. The y label, the tick labels and the
                 % compact padding take about a third at 640 px, less when
                 % wider: 0.6 still catches the wide empty gutters the
                 % pixel-gutter layout drew (about 0.45 of the pane).
-                testCase.verifyGreaterThan(box(3) / pane(3), 0.6, ...
-                    sprintf('Plot width / pane width at %dx%d (plot box %.0f px, pane %.0f px)', ...
-                    extent, box(3), pane(3)));
+                testCase.verifyGreaterThan(box(3) / pane(3), 0.6, "Plot width / pane width" + where);
+                % Deleting one view leaves the other and the layout.
+                delete(upper);
+                testCase.verifyTrue(isvalid(stack));
+                testCase.verifyTrue(isvalid(lower.Axes));
+                delete(fig);
             end
-            % Deleting one view leaves the other and the layout.
-            delete(upper);
-            testCase.verifyTrue(isvalid(stack));
-            testCase.verifyTrue(isvalid(lower.Axes));
         end
 
         function colourScaleSpansTheStack(testCase)
@@ -423,7 +456,9 @@ end
 function [box, pane] = settledWidths(ax, holder)
     % Pixel inner box of AX and pixel position of the pane HOLDER once the
     % layout has stopped changing: a hidden window lays out asynchronously,
-    % after drawnow returns. Waits at most 3 s.
+    % after drawnow returns. An exportapp capture first makes the window lay
+    % out, as in the gallery. Waits at most 3 s.
+    layOut(ancestor(holder, 'figure'));
     previous = [NaN NaN];
     started = tic;
     while true
@@ -439,6 +474,21 @@ function [box, pane] = settledWidths(ax, holder)
             return
         end
         previous = current;
+    end
+end
+
+function layOut(fig)
+    % Capture the window once (and discard the image) so that a hidden
+    % window computes its layout.
+    file = [tempname '.png'];
+    cleanup = onCleanup(@() deleteIfThere(file));
+    exportapp(fig, file);
+    clear cleanup
+end
+
+function deleteIfThere(file)
+    if isfile(file)
+        delete(file);
     end
 end
 
