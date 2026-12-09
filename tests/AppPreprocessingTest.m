@@ -19,7 +19,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             [X, ~, ~] = exampleSpectra();
             app = testCase.launch(X);
 
-            testCase.verifyClass(app, 'patworks.app.internal.AppWindow');
+            testCase.verifyInstanceOf(app, 'patworks.app.internal.AppWindow');
             testCase.verifyClass(app.Figure, 'matlab.ui.Figure');
             testCase.verifyEqual(string(app.Figure.Visible), "off");
             testCase.verifyEqual(string(app.Figure.Name), "PATworks | Preprocessing");
@@ -354,7 +354,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
         function aboveTheLineBudgetEditsShowEverySpectrumAsDensity(testCase)
             [X, ~, ~] = exampleSpectra();
             before = numel(timerfindall('Tag', 'PATworksSpectraViewIdle'));
-            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100);
+            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=Inf);
             views = app.Views;
 
             app.addStep("SNV");
@@ -362,7 +362,8 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(views.Raw.Mode, "density", 'Both plots switch together.');
             testCase.verifyEqual(sum(views.Processed.Density.Counts, 'all'), numel(X));
             testCase.verifyLessThanOrEqual(views.Processed.NumVertices, 20 * size(X, 2));
-            testCase.verifyGreaterThanOrEqual(numel(timerfindall('Tag', 'PATworksSpectraViewIdle')), before + 1);
+            testCase.verifyEqual(numel(timerfindall('Tag', 'PATworksSpectraViewIdle')), before, ...
+                'IdleDelay=Inf creates no idle timer.');
 
             views.Processed.settle();
             views.Raw.settle();

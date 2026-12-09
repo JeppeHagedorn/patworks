@@ -33,7 +33,10 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %                    you edit (default 2e5). Above it, edits show a
     %                    density image of every spectrum with the 20 most
     %                    atypical spectra as lines, and every line is drawn
-    %                    0.3 s after the last edit
+    %                    IdleDelay seconds after the last edit
+    %       IdleDelay  - seconds without an edit before every line replaces
+    %                    the density image (default 0.3; Inf = only when
+    %                    you tick "Draw every line while editing")
     %       Title      - window title (default "Preprocessing")
     %       Visible    - "on" (default) or "off" (create the window hidden)
     %
@@ -149,6 +152,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Steps {mustBeText} = strings(1, 0)
                 options.LineBudget (1,1) double {mustBePositive} = 2e5
+                options.IdleDelay (1,1) double {mustBePositive} = 0.3
                 options.Title {mustBeTextScalar} = "Preprocessing"
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -172,7 +176,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
 
             obj.buildWindow(string(options.Title), PrimaryText="Use recipe", HelpTopic="APPS");
             try
-                obj.buildControls(options.LineBudget);
+                obj.buildControls(options.LineBudget, options.IdleDelay);
             catch problem
                 delete(obj);
                 rethrow(problem);
@@ -722,7 +726,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
 
         % ---- window ----------------------------------------------------
 
-        function buildControls(obj, lineBudget)
+        function buildControls(obj, lineBudget, idleDelay)
             T = patworks.app.internal.AppTheme;
             row = T.RowHeight;
             side = obj.Layout.Sidebar;
@@ -782,7 +786,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             plots.RowHeight = {'1x', '1x'};
             plots.ColumnWidth = {'1x'};
             common = {'ColorValues', obj.ColorValues, 'ColorLabel', obj.ColorLabel, ...
-                'LineBudget', lineBudget, 'Cohort', "Train"};
+                'LineBudget', lineBudget, 'IdleDelay', idleDelay, 'Cohort', "Train"};
             raw = patworks.app.internal.SpectraView(plots, common{:}, Title="Raw spectra", ...
                 YLabel="Raw", Tag="RawView");
             processedView = patworks.app.internal.SpectraView(plots, common{:}, ...

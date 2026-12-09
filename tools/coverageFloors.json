@@ -7,7 +7,7 @@
   ],
   "floors": [
     {"namespace": "compose", "percent": 59},
-    {"namespace": "app", "percent": 85},
+    {"namespace": "app", "percent": 92},
     {"namespace": "internal", "percent": 75},
     {"namespace": "explain", "percent": 81},
     {"namespace": "doe", "percent": 83},
