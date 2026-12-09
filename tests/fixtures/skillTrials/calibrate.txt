@@ -1,0 +1,41 @@
+%% Beer extract calibration from Vis-NIR spectra
+% Purpose : PLS calibration of original extract (SNV preprocessing, 4 latent
+%           variables), validated on the study's own held-out test set.
+% Data    : bundled "beer" study, 60 beers, 400-2250 nm; extract in % Plato.
+% Split   : the study's own roles (40 calibration, 20 test), fixed before fitting.
+% Outputs : predicted.png, calibration_results.mat
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.NumComponents = 4;          % latent variables
+settings.NumFolds      = 5;          % cross-validation folds
+settings.Seed          = 1;          % seed for the folds
+
+%% Load data and split (before anything is fitted)
+data  = patworks.datasets.load("beer");
+cal   = data.role("calibration");    % 40 beers that build the model
+test  = data.role("test");           % 20 beers, used once at the end
+units = cal.ResponseUnits(1);        % "% Plato"
+
+%% Define the model (unfitted)
+% SNV is inside the pipeline so that it is learned/applied per fold, not on all samples.
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=settings.NumComponents)});
+
+%% Cross-validate the unfitted template on the calibration set, then fit the final model
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    NumFolds=settings.NumFolds, Seed=settings.Seed);
+cv    = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+model = fit(template, cal);
+
+%% Evaluate (test set used once)
+rmsec  = patworks.metrics.rmse(cal.Y, predict(model, cal));  % fit to calibration samples
+rmsecv = cv.Score;                                           % out-of-fold error
+rmsep  = patworks.metrics.rmse(test.Y, predict(model, test)); % held-out test error
+fprintf("RMSEC %.3f | RMSECV %.3f | RMSEP %.3f %s\n", rmsec, rmsecv, rmsep, units);
+
+%% Save figure and results
+predictedPlot = patworks.plot.predicted(model, cal, test);
+predictedPlot.save("predicted.png");
+save("calibration_results.mat", "settings", "model", "rmsec", "rmsecv", "rmsep");

@@ -1,0 +1,71 @@
+%% Beer extract hand-over: SNV + PLS calibration with a held-out test set
+% Purpose : PLS calibration of beer extract, handed over with an HTML report and a saved model.
+% Data    : bundled "beer" study, 60 beers, 400-2250 nm; extract in % Plato.
+% Split   : the study's own roles (calibration, test), fixed before fitting.
+% Outputs : handover/calibration-report.html, handover/model.mat
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.NumComponents = 4;          % latent variables
+settings.NumFolds      = 5;          % cross-validation folds
+settings.Seed          = 1;          % seed for the folds
+outputFolder = "handover";
+
+%% Load data and split (before anything is fitted)
+data  = patworks.datasets.load("beer");
+cal   = data.role("calibration");
+test  = data.role("test");
+units = cal.ResponseUnits(1);
+
+%% Define the model (unfitted)
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=settings.NumComponents)});
+
+%% Cross-validate on the calibration set, then fit the final model
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    NumFolds=settings.NumFolds, Seed=settings.Seed);
+cv    = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+model = fit(template, cal);
+
+%% Evaluate (test set used once)
+results.RMSEC  = patworks.metrics.rmse(cal.Y, predict(model, cal));
+results.RMSECV = cv.Score;
+results.RMSEP  = patworks.metrics.rmse(test.Y, predict(model, test));
+fprintf("RMSEC %.3f | RMSECV %.3f | RMSEP %.3f %s\n", ...
+    results.RMSEC, results.RMSECV, results.RMSEP, units);
+
+%% Hand-over notes (state what the report cannot know by itself)
+notes = sprintf(["Measured: beer extract in %s. Calibration n=%d, test n=%d (study roles). ", ...
+    "Recipe: SNV + PLS, %d latent variables, chosen fixed in advance (not tuned on test). ", ...
+    "%d-fold CV on calibration, seed %d. RMSEC %.3f, RMSECV %.3f, RMSEP %.3f %s."], ...
+    units, cal.NumSamples, test.NumSamples, settings.NumComponents, ...
+    settings.NumFolds, settings.Seed, results.RMSEC, results.RMSECV, results.RMSEP, units);
+
+%% Report: one self-contained HTML file (never refits; uses the model above)
+if ~isfolder(outputFolder), mkdir(outputFolder); end
+[report, files] = patworks.report.calibration(model, cal, test, ...
+    CrossValidation=cv, ...
+    Title="Beer extract calibration: SNV + PLS", ...
+    Notes=notes, ...
+    OutputFile=fullfile(outputFolder, "calibration-report.html"), ...
+    Overwrite=true);
+fprintf("Report: %s\n", files.HTMLFile);
+
+%% Save the model with a verification case for the recipient
+% The fitted pipeline is saved (not only coefficients) because it holds the SNV step.
+verification.Spectra   = test.rows(1:5);                       % five raw test spectra ...
+verification.Predicted = predict(model, verification.Spectra); % ... and the predictions to match
+provenance = struct( ...
+    "Created",    string(datetime("now")), ...
+    "MATLAB",     string(version), ...
+    "Data",       string(data.Name), ...
+    "SplitSeed",  settings.Seed, ...
+    "Recipe",     sprintf("SNV + PLS (%d LVs)", settings.NumComponents));
+save(fullfile(outputFolder, "model.mat"), "model", "verification", "provenance", "settings", "results");
+
+%% Check a recipient runs in a fresh session
+saved = load(fullfile(outputFolder, "model.mat"));
+difference = max(abs(predict(saved.model, saved.verification.Spectra) - saved.verification.Predicted), [], "all");
+assert(difference < 1e-10, "The reloaded model does not reproduce its stored predictions.");
+fprintf("Reloaded model reproduces the verification predictions (max difference %.2e).\n", difference);

@@ -1,0 +1,16 @@
+%% Raw calibration spectra of the tablets, coloured by API content
+% Purpose : Plot the untreated calibration spectra to see how they vary with API.
+% Data    : bundled "tablets" study; response "API" (tablet active content).
+% Split   : the study's own calibration role; no model is fitted here.
+% Outputs : raw_spectra.png
+% Requires: MATLAB R2026b, PATworks
+
+%% Load data and select calibration samples
+data = patworks.datasets.load("tablets");
+cal  = data.role("calibration");
+
+%% Plot raw spectra, coloured by API content
+rawPlot = patworks.plot.spectra(cal, ColorBy="API");
+
+%% Save the figure
+rawPlot.save("raw_spectra.png");

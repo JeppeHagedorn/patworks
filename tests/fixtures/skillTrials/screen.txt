@@ -1,0 +1,54 @@
+%% Beer calibration: screen PLS preprocessing combinations
+% Purpose : choose scatter correction (none, SNV, MSC) and Savitzky-Golay first
+%           derivative (on or off) with 1-8 latent variables, by cross-validation
+%           on the calibration set; evaluate the chosen model once on the test set.
+% Data    : bundled "beer" study; extract in % Plato.
+% Split   : the study's own roles (calibration, test), fixed before fitting.
+% Outputs : screening.png, screening_results.mat
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.NumFolds   = 5;             % cross-validation folds on the calibration set
+settings.Seed       = 1;             % seed for the folds
+settings.MaxLVs     = 8;             % latent variables screened: 1 to 8
+
+%% Load data and split (before anything is fitted)
+data  = patworks.datasets.load("beer");
+cal   = data.role("calibration");
+test  = data.role("test");
+units = cal.ResponseUnits(1);
+
+%% Fix the cross-validation folds on the calibration set only
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    NumFolds=settings.NumFolds, Seed=settings.Seed);
+
+%% Define the screening stages (each [] means "skip this stage")
+% Derivative and scatter stages are crossed: 2 x 3 = 6 preprocessing recipes,
+% each with 1 to 8 LVs.
+stages = struct();
+stages.Derivative = {[], patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1)};
+stages.Scatter    = {[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()};
+
+%% Screen all combinations by cross-validation on the calibration set
+screen = patworks.modelSelection.screenPLS(stages, 1:settings.MaxLVs, cal, Splits=splits);
+disp(screen.Summary)
+
+% The chosen model: low RMSECV and a small RMSECV/RMSEC ratio, fewest LVs among those.
+bestRow = screen.Models(screen.Models.ModelID == screen.BestModelID, :);
+fprintf("Chosen: derivative %s, scatter %s, %d LVs, RMSECV %.3f %s\n", ...
+    string(bestRow.Derivative), string(bestRow.Scatter), bestRow.NumComponents, ...
+    bestRow.RMSECV, units);
+
+rmsecv = bestRow.RMSECV;             % selection score, not the error to report
+model  = screen.BestEstimator;       % chosen pipeline, fitted on all calibration samples
+
+%% Save the screening plot
+screenPlot = patworks.plot.screening(screen, ColorBy="Scatter");
+screenPlot.save("screening.png");
+
+%% Evaluate the chosen model on the test set (used once)
+rmsep = patworks.metrics.rmse(test.Y, predict(model, test));
+fprintf("RMSECV %.3f | RMSEP %.3f %s\n", rmsecv, rmsep, units);
+
+%% Save results
+save("screening_results.mat", "settings", "rmsecv", "rmsep", "model");

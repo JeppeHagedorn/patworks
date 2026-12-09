@@ -1,0 +1,33 @@
+%% PLS-DA classification of iris flowers
+% Purpose : PLS-DA classifier for the three iris species, scored on a held-out test set.
+% Data    : bundled "iris" study, 150 flowers, 4 features; class in Samples.Class.
+% Split   : 30 % test set, stratified by class so every species is in both sets,
+%           fixed with a seed before anything is fitted.
+% Outputs : confusion.png, classification_results.mat
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.TestFraction  = 0.3;   % share of flowers held out for testing
+settings.NumComponents = 3;     % PLS-DA latent variables (one per class)
+settings.Seed          = 1;     % seed for the split
+
+%% Load data and split (before anything is fitted)
+data = patworks.datasets.load("iris");
+holdout = patworks.modelSelection.makeSplits(data.NumSamples, Method="holdout", ...
+    TestFraction=settings.TestFraction, Labels=data.Samples.Class, Seed=settings.Seed);
+cal  = data.rows(holdout(1).TrainIndices);
+test = data.rows(holdout(1).TestIndices);
+
+%% Define the classifier (unfitted) and fit it on the calibration flowers
+template = patworks.classification.PLSDA(NumComponents=settings.NumComponents);
+model    = fit(template, cal);
+
+%% Evaluate on the test set (used once)
+% The confusion plot holds the predicted-versus-true counts and the accuracy.
+confusionPlot = patworks.plot.confusion(model, test, Visible="off");
+testAccuracy  = confusionPlot.Info.Accuracy;
+fprintf("Test accuracy %.3f (%d test flowers)\n", testAccuracy, test.NumSamples);
+
+%% Save figure and results
+confusionPlot.save("confusion.png");
+save("classification_results.mat", "settings", "testAccuracy", "model");

@@ -11,12 +11,13 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
     %     - links stay inside the skill folder, the router lists every
     %       module, and no file points to docs/ or the source;
     %     - the router and each module stay within a size budget, so that a
-    %       task loads a few kilobytes, not the whole skill.
+    %       task loads about ten thousand characters, not the whole skill
+    %       (tools/runSkillTrial.py records what a small model really reads).
     %
     %   See also testSupport.markdownBlocks, GuideExamplesTest
 
     properties (Constant)
-        RouterBudget = 5000    % characters of SKILL.md
+        RouterBudget = 6500    % characters of SKILL.md (rules, template, routing table)
         ModuleBudget = 5000    % characters of one module
         SkillBudget = 60000    % characters of all files together
     end
@@ -113,7 +114,7 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
         end
 
         function filesStayWithinTheSizeBudget(testCase)
-            % A small model should load the router and two or three
+            % A small model should load the router and one or two
             % modules for a task. Grow a budget only with trial evidence
             % that the extra text is needed (tests/fixtures/skillTrials).
             files = SkillExamplesTest.skillFiles();
@@ -131,6 +132,8 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
                     files(k), count, budget));
             end
             testCase.verifyLessThanOrEqual(total, testCase.SkillBudget);
+            % A task reads the router and one module, rarely two.
+            testCase.verifyLessThanOrEqual(testCase.RouterBudget + 2 * testCase.ModuleBudget, 16500);
         end
     end
 

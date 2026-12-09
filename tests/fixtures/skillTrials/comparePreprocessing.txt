@@ -1,0 +1,60 @@
+%% Compare SNV, MSC and Savitzky-Golay first derivative for a PLS calibration
+% Purpose : choose the preprocessing with the lowest cross-validated error.
+% Data    : bundled "beer" study, calibration role only; extract in % Plato.
+% Split   : calibration samples only, 5 folds fixed by Seed before any fit.
+%           The test set is not used here, so the comparison cannot tune on it.
+% Outputs : after_snv.png, after_msc.png, after_derivative.png,
+%           preprocessing_comparison.csv
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.NumComponents = 4;     % latent variables in every PLS model
+settings.NumFolds      = 5;     % cross-validation folds
+settings.Seed          = 1;     % seed for the folds, shared by all options
+
+%% Load data and take the calibration role
+data = patworks.datasets.load("beer");
+cal  = data.role("calibration");
+units = string(cal.ResponseUnits(1));
+
+%% Define the preprocessing options (unfitted steps)
+% The Savitzky-Golay derivative is used on its own, as requested.
+options = struct( ...
+    'Name',     {"SNV", "MSC", "Savitzky-Golay 1st derivative"}, ...
+    'Step',     {patworks.preprocessing.SNV(), ...
+                 patworks.preprocessing.MSC(), ...
+                 patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1)}, ...
+    'FigureFile', {"after_snv.png", "after_msc.png", "after_derivative.png"});
+
+%% Fixed folds, shared by every option so the errors are comparable
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    NumFolds=settings.NumFolds, Seed=settings.Seed);
+
+%% For each option: save the preprocessed calibration spectra, then cross-validate
+rmsecv = zeros(numel(options), 1);
+for k = 1:numel(options)
+    % Transformed data is only for the figure; the model below refits the step
+    % inside each cross-validation fold so no information leaks.
+    [calOut, ~] = fitTransform(options(k).Step, cal);
+    spectraPlot = patworks.plot.spectra(calOut, ColorBy="y", ...
+        Title="After " + options(k).Name, YLabel="Preprocessed signal", ...
+        Visible="off");
+    spectraPlot.save(options(k).FigureFile);
+
+    % The unfitted pipeline (step + PLS) is what gets cross-validated.
+    template = patworks.Pipeline({options(k).Step, ...
+        patworks.regression.PLS(NumComponents=settings.NumComponents)});
+    cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+    rmsecv(k) = cv.Score;
+end
+
+%% Save one row per option
+comparison = table(string({options.Name})', rmsecv, repmat(units, numel(options), 1), ...
+    VariableNames=["Preprocessing", "RMSECV", "Units"]);
+writetable(comparison, "preprocessing_comparison.csv");
+disp(comparison)
+
+%% Report the lowest cross-validated error
+[bestRMSECV, best] = min(rmsecv);
+fprintf("Lowest RMSECV: %s with %.3f %s (%d latent variables)\n", ...
+    options(best).Name, bestRMSECV, units, settings.NumComponents);

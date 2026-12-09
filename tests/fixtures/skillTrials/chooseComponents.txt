@@ -1,0 +1,48 @@
+%% PLS component selection for API on the tablets study
+% Purpose : choose the number of PLS latent variables for API (mg) by
+%           cross-validation on the calibration set, with SNV preprocessing.
+% Data    : bundled "tablets" study, NIR 600-1898 nm, two instruments.
+% Split   : calibration role for selection; test role on Instrument 1 used once,
+%           after the number of components is fixed.
+% Outputs : cv_curve.png, component_selection.mat
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+maxComponents = 12;     % largest number of latent variables searched
+numFolds      = 5;      % cross-validation folds on the calibration set
+seed          = 1;      % seed for the folds, so the choice is reproducible
+
+%% Load data and split (before anything is fitted)
+data  = patworks.datasets.load("tablets");
+cal   = data.role("calibration");
+test  = data.role("test").where("Instrument", 1);   % Instrument 1 test set only
+units = cal.ResponseUnits(1);                       % API is in mg
+
+%% Choose the number of LVs by cross-validation on the calibration set
+% The factory returns the preprocessing only (SNV); the search adds PLS itself.
+% Preprocessing is inside the search, so it is refitted in every fold.
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    NumFolds=numFolds, Seed=seed);
+preprocessing = @(~) patworks.Pipeline({patworks.preprocessing.SNV()});
+search = patworks.modelSelection.plsPathSearch(preprocessing, ...
+    struct("Name", "SNV"), 1:maxComponents, cal, Splits=splits);
+
+numComponents = search.BestNumComponents;     % LVs with the lowest RMSECV
+rmsecv        = search.BestScore;             % RMSECV (mg) at that number of LVs
+model         = search.BestEstimator;         % SNV + PLS, refitted on all calibration samples
+
+if search.AtUpperComponentLimit
+    warning("The chosen number of LVs is the largest tried (%d); consider a larger maxComponents.", ...
+        maxComponents);
+end
+
+%% Cross-validation curve
+cvPlot = patworks.plot.cvCurve(search, cal);
+cvPlot.save("cv_curve.png");
+
+%% Evaluate the chosen model on the Instrument 1 test set (used once)
+rmsep = patworks.metrics.rmse(test.Y, predict(model, test));
+fprintf("%d LVs: RMSECV %.3f, RMSEP %.3f %s\n", numComponents, rmsecv, rmsep, units);
+
+%% Save the selection and the fitted model
+save("component_selection.mat", "numComponents", "rmsecv", "rmsep", "model");

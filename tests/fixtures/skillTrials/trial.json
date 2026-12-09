@@ -1,0 +1,165 @@
+{
+  "results": {
+    "batches": {
+      "filesRead": [
+        "SKILL.md",
+        "references/data.md",
+        "references/model-selection.md",
+        "references/validation.md"
+      ],
+      "id": "batches",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 41,
+      "skillCharactersRead": 19042,
+      "wroteScript": true
+    },
+    "calibrate": {
+      "filesRead": [
+        "SKILL.md",
+        "references/calibration.md",
+        "references/data.md"
+      ],
+      "id": "calibrate",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 42,
+      "skillCharactersRead": 14780,
+      "wroteScript": true
+    },
+    "chooseComponents": {
+      "filesRead": [
+        "SKILL.md",
+        "references/model-selection.md",
+        "references/plotting.md"
+      ],
+      "id": "chooseComponents",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 49,
+      "skillCharactersRead": 14926,
+      "wroteScript": true
+    },
+    "classify": {
+      "filesRead": [
+        "SKILL.md",
+        "references/advanced.md",
+        "references/data.md",
+        "references/plotting.md",
+        "references/validation.md"
+      ],
+      "id": "classify",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 34,
+      "skillCharactersRead": 22496,
+      "wroteScript": true
+    },
+    "comparePreprocessing": {
+      "filesRead": [
+        "SKILL.md",
+        "references/plotting.md",
+        "references/preprocessing.md"
+      ],
+      "id": "comparePreprocessing",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 61,
+      "skillCharactersRead": 14281,
+      "wroteScript": true
+    },
+    "explorePca": {
+      "filesRead": [
+        "SKILL.md",
+        "references/data.md",
+        "references/exploration.md",
+        "references/plotting.md"
+      ],
+      "id": "explorePca",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 39,
+      "skillCharactersRead": 17128,
+      "wroteScript": true
+    },
+    "flagOutliers": {
+      "filesRead": [
+        "SKILL.md",
+        "references/diagnostics.md"
+      ],
+      "id": "flagOutliers",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 41,
+      "skillCharactersRead": 9979,
+      "wroteScript": true
+    },
+    "handover": {
+      "filesRead": [
+        "SKILL.md",
+        "references/reporting.md"
+      ],
+      "id": "handover",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 72,
+      "skillCharactersRead": 9762,
+      "wroteScript": true
+    },
+    "importCsv": {
+      "filesRead": [
+        "SKILL.md",
+        "references/import-files.md",
+        "references/plotting.md"
+      ],
+      "id": "importCsv",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 19,
+      "skillCharactersRead": 13732,
+      "wroteScript": true
+    },
+    "importToReport": {
+      "filesRead": [
+        "SKILL.md",
+        "references/calibration.md",
+        "references/import-files.md",
+        "references/model-selection.md",
+        "references/preprocessing.md",
+        "references/reporting.md",
+        "references/validation.md"
+      ],
+      "id": "importToReport",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 80,
+      "skillCharactersRead": 30999,
+      "wroteScript": true
+    },
+    "plotRaw": {
+      "filesRead": [
+        "SKILL.md",
+        "references/plotting.md"
+      ],
+      "id": "plotRaw",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 17,
+      "skillCharactersRead": 10158,
+      "wroteScript": true
+    },
+    "screen": {
+      "filesRead": [
+        "SKILL.md",
+        "references/model-selection.md",
+        "references/plotting.md"
+      ],
+      "id": "screen",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 55,
+      "skillCharactersRead": 14926,
+      "wroteScript": true
+    }
+  }
+}

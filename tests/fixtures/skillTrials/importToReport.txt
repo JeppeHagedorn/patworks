@@ -1,0 +1,79 @@
+%% Moisture calibration from NIR spectra (SNV + PLS)
+% Purpose : PLS calibration of moisture (%) with SNV scatter correction.
+% Data    : my_spectra.csv, one row per sample: SampleID, Batch, Moisture (%),
+%           then one column per wavelength (nm).
+% Split   : 25 % of the samples held out as a test set by whole Batch, fixed
+%           before anything is fitted. The number of latent variables is chosen
+%           by cross-validation on the calibration set only, with folds that
+%           keep each Batch whole.
+% Outputs : moisture_report.html, moisture_results.mat
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.DataFile      = "my_spectra.csv";
+settings.TestFraction  = 0.25;               % share of samples held out as test set
+settings.MaxComponents = 10;                 % largest number of latent variables tried
+settings.NumFolds      = 5;                  % upper limit on CV folds
+settings.Seed          = 1;                  % seed for the test split and the folds
+settings.ReportFile    = "moisture_report.html";
+settings.ResultsFile   = "moisture_results.mat";
+
+%% Load data
+data  = patworks.io.readTable(settings.DataFile, ResponseColumns="Moisture", ...
+    AxisName="Wavelength", AxisUnits="nm", ResponseUnits="%");
+batch = data.Samples.Batch;
+units = data.ResponseUnits(1);
+
+%% Split (before anything is fitted): whole batches go to one side only
+% Batches are related samples, so a random split would make RMSEP too low.
+holdout = patworks.modelSelection.makeSplits(data.NumSamples, Method="holdout", ...
+    TestFraction=settings.TestFraction, Groups=batch, Seed=settings.Seed);
+cal  = data.rows(holdout(1).TrainIndices);
+test = data.rows(holdout(1).TestIndices);
+fprintf("Calibration: %d samples | test: %d of %d samples (%.1f %%), whole batches\n", ...
+    cal.NumSamples, test.NumSamples, data.NumSamples, 100 * test.NumSamples / data.NumSamples);
+
+%% Grouped cross-validation folds on the calibration set
+calBatch = cal.Samples.Batch;
+numFolds = min(settings.NumFolds, numel(unique(calBatch)));   % each fold holds out whole batches
+splits   = patworks.modelSelection.makeSplits(cal.NumSamples, Method="group", ...
+    Groups=calBatch, NumFolds=numFolds);
+
+%% Choose the number of latent variables by cross-validation (test set not used)
+% The factory returns the SNV preprocessing only; the search adds PLS itself.
+preprocessing = @(~) patworks.Pipeline({patworks.preprocessing.SNV()});
+search = patworks.modelSelection.plsPathSearch(preprocessing, struct('Name', "SNV"), ...
+    1:settings.MaxComponents, cal, Splits=splits);
+numComponents = search.BestNumComponents;
+if search.AtUpperComponentLimit
+    warning("The chosen number of latent variables is at the upper limit (%d); consider a larger MaxComponents.", ...
+        settings.MaxComponents);
+end
+
+%% Final model: unfitted template with the chosen LVs, cross-validated and fitted on calibration
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=numComponents)});
+cv    = patworks.modelSelection.crossValidate(template, cal, Splits=splits, Groups=calBatch);
+rmsecv = cv.Score;
+model = fit(template, cal);
+rmsec = patworks.metrics.rmse(cal.Y, predict(model, cal));
+
+%% Evaluate on the test set (used once)
+predictedTest = predict(model, test);
+rmsep = patworks.metrics.rmse(test.Y, predictedTest);
+fprintf("%d LVs: RMSEC %.3f | RMSECV %.3f | RMSEP %.3f %s\n", ...
+    numComponents, rmsec, rmsecv, rmsep, units);
+
+%% HTML report (the report recomputes nothing; it uses this model and these predictions)
+notes = sprintf(["Moisture in %s. Test set: %d of %d samples held out by whole batch (seed %d). " ...
+    "SNV + PLS, %d latent variables chosen by %d-fold grouped cross-validation (maximum %d). " ...
+    "RMSECV %.3f %s, RMSEP %.3f %s."], ...
+    units, test.NumSamples, data.NumSamples, settings.Seed, numComponents, numFolds, ...
+    settings.MaxComponents, rmsecv, units, rmsep, units);
+[~, files] = patworks.report.calibration(model, cal, test, CrossValidation=cv, Search=search, ...
+    Title="Moisture calibration (SNV + PLS)", Notes=notes, ...
+    OutputFile=settings.ReportFile, Overwrite=true);
+fprintf("Report: %s\n", files.HTMLFile);
+
+%% Save the fitted model and the errors
+save(settings.ResultsFile, "model", "numComponents", "rmsec", "rmsecv", "rmsep", "settings");

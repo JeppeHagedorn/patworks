@@ -5,29 +5,31 @@ description: Write MATLAB scripts with the PATworks toolbox (R2026b) for chemome
 
 # PATworks MATLAB
 
-This file routes a task to small module files. Each module stands alone and
-its examples run as written (the toolbox's tests run them). **Copy names and
-options from these files exactly; never invent a function or an option.**
+This file is enough to start: it has the rules, the script template and a
+table that sends you to **one** module for the task. Modules are short,
+stand alone (each loads its data, plots and saves) and their examples run as
+written. **Copy names and options exactly; never invent one.**
 
-## 1. Read only the modules the task needs
+## 1. Read one module, rarely two
 
-Find every row that matches the task, read those modules once each, then
-write the script. Do not read modules the task does not need.
+Pick the row for the main thing the task asks for and read that module.
+Read a second module only for a part the first one does not show. Do not
+read more "to be safe": the extra text costs attention and adds nothing.
 
-| The task involves | Read |
-| --- | --- |
-| Bundled data; selecting samples or a spectral range; wrapping a matrix | [data](references/data.md) |
-| Reading CSV, Excel, SPC, OPUS or JCAMP files; joining lab results | [import-files](references/import-files.md) |
-| Plotting spectra or any other figure; saving figures | [plotting](references/plotting.md) |
-| Scatter correction, baseline, smoothing, derivatives, comparing preprocessing | [preprocessing](references/preprocessing.md) |
-| A PLS calibration with RMSEC, RMSECV and RMSEP | [calibration](references/calibration.md) |
-| Making a test set; folds by batch, replicate or time; nested CV | [validation](references/validation.md) |
-| Choosing the number of latent variables; screening preprocessing; tuning | [model-selection](references/model-selection.md) |
-| Outliers, unusual samples, Hotelling T², Q residuals | [diagnostics](references/diagnostics.md) |
-| PCA, scores, loadings, grouping of samples | [exploration](references/exploration.md) |
-| A report; saving, reloading or handing over a model | [reporting](references/reporting.md) |
-| Classification, calibration transfer, monitoring, uncertainty, other models | [advanced](references/advanced.md) |
-| **Always, last** | [readable-scripts](references/readable-scripts.md): the script template |
+| Main task | Read | Add only when |
+| --- | --- | --- |
+| Plot spectra; make or save any figure | [plotting](references/plotting.md) | |
+| Read CSV, Excel, SPC, OPUS or JCAMP files | [import-files](references/import-files.md) | |
+| Scatter correction, baseline, smoothing, derivatives; compare preprocessing | [preprocessing](references/preprocessing.md) | |
+| PLS calibration; RMSEC, RMSECV, RMSEP | [calibration](references/calibration.md) | no ready test set, or batches or replicates: [validation](references/validation.md) |
+| Choose the number of latent variables; screen preprocessing | [model-selection](references/model-selection.md) | batches or replicates: [validation](references/validation.md) |
+| Make a test set; folds by batch, replicate or time; nested CV | [validation](references/validation.md) | |
+| Outliers, unusual samples, Hotelling T², Q residuals | [diagnostics](references/diagnostics.md) | |
+| PCA, scores, loadings, grouping of samples | [exploration](references/exploration.md) | |
+| Report; save, reload or hand over a model | [reporting](references/reporting.md) | |
+| Bundled studies in detail; select samples or ranges; wrap a matrix | [data](references/data.md) | |
+| Classification, transfer, monitoring, uncertainty, other models | [advanced](references/advanced.md) | |
+| Review or tidy an existing script | [readable-scripts](references/readable-scripts.md) | |
 
 ## 2. Rules that always apply
 
@@ -47,38 +49,69 @@ write the script. Do not read modules the task does not need.
 6. Pass `Seed=` to every function that shuffles.
 7. Unusual samples are reported, not silently deleted.
 
-## 3. The shape of every script
+## 3. The script template
+
+Every script has this shape: a header, settings at the top, one `%%`
+section per step, the split before any fit, results and figures saved.
 
 ```matlab
-% Calibration of original extract (% Plato) in beer from Vis-NIR spectra.
-data = patworks.datasets.load("beer");        % 60 beers, 400-2250 nm
-cal  = data.role("calibration");              % 40 beers that build the model
-test = data.role("test");                     % 20 beers, used once at the end
+%% Beer extract calibration from Vis-NIR spectra
+% Purpose : PLS calibration of original extract, validated on a held-out test set.
+% Data    : bundled "beer" study, 60 beers, 400-2250 nm; extract in % Plato.
+% Split   : the study's own roles (40 calibration, 20 test), fixed before fitting.
+% Outputs : predicted.png, results.mat
+% Requires: MATLAB R2026b, PATworks
 
+%% Settings
+settings.NumComponents = 4;          % latent variables
+settings.NumFolds      = 5;          % cross-validation folds
+settings.Seed          = 1;          % seed for the folds
+
+%% Load data and split (before anything is fitted)
+data = patworks.datasets.load("beer");
+cal  = data.role("calibration");
+test = data.role("test");
+units = cal.ResponseUnits(1);
+
+%% Define the model (unfitted)
 template = patworks.Pipeline({ ...
     patworks.preprocessing.SNV(), ...
-    patworks.regression.PLS(NumComponents=4)});
+    patworks.regression.PLS(NumComponents=settings.NumComponents)});
 
-splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=1);
-cv     = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
-model  = fit(template, cal);
+%% Cross-validate on the calibration set, then fit the final model
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    NumFolds=settings.NumFolds, Seed=settings.Seed);
+cv    = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+model = fit(template, cal);
 
-rmsec  = patworks.metrics.rmse(cal.Y, predict(model, cal));
-rmsecv = cv.Score;
-rmsep  = patworks.metrics.rmse(test.Y, predict(model, test));
-fprintf("RMSEC %.3f, RMSECV %.3f, RMSEP %.3f %s\n", rmsec, rmsecv, rmsep, cal.ResponseUnits(1));
+%% Evaluate (test set used once)
+results.RMSEC  = patworks.metrics.rmse(cal.Y, predict(model, cal));
+results.RMSECV = cv.Score;
+results.RMSEP  = patworks.metrics.rmse(test.Y, predict(model, test));
+fprintf("RMSEC %.3f | RMSECV %.3f | RMSEP %.3f %s\n", ...
+    results.RMSEC, results.RMSECV, results.RMSEP, units);
 
-figureHandle = patworks.plot.predicted(model, cal, test);
-figureHandle.save("predicted.png");
+%% Save figures and results
+predictedPlot = patworks.plot.predicted(model, cal, test);
+predictedPlot.save("predicted.png");
+save("results.mat", "settings", "results", "model");
 ```
+
+Bundled studies: `beer`, `tablets`, `corn`, `glucose`, `barley`, `straw`,
+`iris`. Select with `data.role("test")`, `data.where("Instrument", 1)` (any
+column of `data.Samples`), `data.rows(mask)` and `data.window(low, high)`
+(axis units); calls chain.
+
+Write a plain script: no `clear`, `clc` or `close all`, no `try`/`catch`
+around analysis steps, no code the task does not need. Names say what a
+value is (`rmsecv`, `numComponents`), comments say why.
 
 ## 4. Setup
 
-- An installed toolbox is already on the MATLAB path. From a downloaded
-  folder, change to it and run `patworks.setup` once per session. Never use
-  `addpath(genpath(...))` or `import patworks.*`; write full names such as
-  `patworks.preprocessing.SNV`.
-- Only MATLAB R2026b is required. With Parallel Computing Toolbox,
-  cross-validation runs in parallel on its own; `NJobs=1` forces serial.
-- For anything these files do not show, read the help in MATLAB
+- An installed toolbox is already on the path. From a downloaded folder,
+  run `patworks.setup` there once per session. Never use
+  `addpath(genpath(...))` or `import patworks.*`; write full names.
+- Only MATLAB R2026b is required. `NJobs=1` forces serial execution where
+  Parallel Computing Toolbox would otherwise be used.
+- For anything these files do not show, read the MATLAB help
   (`help patworks.plot.predicted`) instead of guessing.

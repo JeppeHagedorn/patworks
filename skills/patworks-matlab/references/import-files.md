@@ -1,6 +1,7 @@
 # Import spectra from files
 
-Read files into a `patworks.SpectralData`, which every other module takes.
+Read files into a `patworks.SpectralData` (spectra, axis, reference values
+and a `Samples` table in one object), which every PATworks function takes.
 
 ## A spreadsheet or CSV: one row per sample
 
@@ -20,8 +21,11 @@ export(example, file);          % header: SampleID,Batch,Moisture,1100,1102,...
 
 data = patworks.io.readTable(file, ResponseColumns="Moisture", ...
     AxisName="Wavelength", AxisUnits="nm", ResponseUnits="%");
-disp(data)
+fprintf("%d samples, %d wavelengths\n", data.NumSamples, data.NumVariables);
 lotA = data.where("Batch", "A");
+
+spectraPlot = patworks.plot.spectra(data, ColorBy="Batch");   % or a response: ColorBy="Moisture"
+spectraPlot.save("spectra.png");
 delete(file);
 ```
 
