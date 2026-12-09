@@ -21,7 +21,7 @@ function [report, data, drawing] = benchmarkPreprocessingApp(options)
     %       density - the app as it opens: above LineBudget values an edit
     %                 shows a density image of every spectrum and the 20
     %                 most atypical spectra as lines; every line is drawn
-    %                 0.3 s after the last edit
+    %                 0.7 s after the last edit
     %       lines   - every spectrum drawn as a line on every edit
     %                 (LineBudget=Inf)
     %

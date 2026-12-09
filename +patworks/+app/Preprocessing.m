@@ -19,6 +19,10 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %   APP = patworks.app.Preprocessing(X, Y, Name=Value) colours the
     %   spectra by Y and sets the options below.
     %
+    %   R = patworks.app.Preprocessing.pick(CAL, ...) opens the window and
+    %   waits: R is result(APP) when you press "Use recipe", [] when you
+    %   close the window. It takes the same inputs and options.
+    %
     %   Inputs:
     %       CAL - calibration spectra: SpectralData or numeric matrix
     %       Y   - one number per spectrum, used only to colour the spectra
@@ -35,8 +39,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %                    atypical spectra as lines, and every line is drawn
     %                    IdleDelay seconds after the last edit
     %       IdleDelay  - seconds without an edit before every line replaces
-    %                    the density image (default 0.3; Inf = only when
+    %                    the density image (default 0.7; Inf = only when
     %                    you tick "Draw every line while editing")
+    %       VariableName - name of the data in the generated code (default:
+    %                    the name of the variable you passed, else cal for
+    %                    a SpectralData and Xcal for a matrix)
     %       Title      - window title (default "Preprocessing")
     %       Visible    - "on" (default) or "off" (create the window hidden)
     %
@@ -63,6 +70,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %       close(APP)                     - close the window
     %       patworks.app.Preprocessing.catalogue() - table of the steps the
     %                                        app offers
+    %       patworks.app.Preprocessing.pick(...) - open, wait, return the
+    %                                        result ([] when closed)
     %   Every change through these methods does what the same action in the
     %   window does. A change that a step rejects (for example PolyOrder not
     %   below Window) raises that step's error and leaves the recipe as it was.
@@ -92,8 +101,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %       the cached result of the earlier steps; result and Pipeline
     %       refit the whole recipe with Pipeline/fit, so they are identical
     %       to what generateCode gives. Drag to pan and scroll to zoom along
-    %       the axis; the vertical range follows the part of the axis that
-    %       is visible. Keyboard shortcuts: F1 in the window.
+    %       the axis, double-click to see all of it again; the vertical
+    %       range follows the part of the axis that is visible. Keyboard
+    %       shortcuts and mouse actions: F1 in the window.
     %       Guide: docs/APPS.md and docs/PREPROCESSING.md.
     %
     %   Example:
@@ -118,7 +128,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     end
 
     properties (SetAccess = private, Hidden)
-        Views = struct('Raw', [], 'Processed', [])   % SpectraView of each plot
+        Views = struct('Raw', [], 'Processed', [], 'Scale', [])   % SpectraView of each plot, ColorScale
     end
 
     properties (Access = private)
@@ -129,6 +139,10 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         RawAxis                 % Display axis of the raw spectra, 1-by-p
         AxisLabel (1,1) string = "Variable"
         DataName (1,1) string = ""
+        VariableName (1,1) string = ""   % Name of the data in the generated code
+        SignalLabel (1,1) string = ""    % What the spectra measure (y label)
+        Cohort = "Calibration"           % Cohort of each spectrum (legend)
+        SampleIDs = strings(0, 1)        % Names in the data tips
         InputKind (1,1) string = "matrix"   % "matrix", "matrix+axis" or "data"
         Library                 % Step catalogue
         Stages = cell(1, 0)     % Stages{k+1}: spectra after k steps (preview cache)
@@ -138,8 +152,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         FittedSteps = cell(1, 0)    % Steps fitted on the cache
         FittedPipeline = []         % Pipeline/fit of the recipe, made on demand
         UI = struct()           % Controls
-        SettingsKey (1,1) string = "(unbuilt)"
+        Form = []               % SettingsForm of the selected step
         ListLabels = strings(1, 0)
+        TintedItem (1,1) double = 0
         DrawnStage = [NaN NaN]  % [steps, stamp] behind the lower plot
         IsLinked (1,1) logical = false
     end
@@ -152,11 +167,20 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Steps {mustBeText} = strings(1, 0)
                 options.LineBudget (1,1) double {mustBePositive} = 2e5
-                options.IdleDelay (1,1) double {mustBePositive} = 0.3
+                options.IdleDelay (1,1) double {mustBePositive} = 0.7
+                options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Preprocessing"
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
             started = tic;
+            obj.VariableName = string(options.VariableName);
+            if strlength(obj.VariableName) == 0 && nargin >= 1
+                try
+                    obj.VariableName = string(inputname(1));
+                catch
+                    % Called with an expression: the default name is used.
+                end
+            end
             visible = patworks.internal.onOff(options.Visible);
             obj.Library = stepLibrary();
             context = obj.readData(data, y, options.Axis);
@@ -174,9 +198,10 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj.State = candidate;
             end
 
-            obj.buildWindow(string(options.Title), PrimaryText="Use recipe", HelpTopic="APPS");
+            obj.buildWindow(string(options.Title), PrimaryText="Use recipe", HelpTopic="APPS", ...
+                IdleDelay=options.IdleDelay);
             try
-                obj.buildControls(options.LineBudget, options.IdleDelay);
+                obj.buildControls(options.LineBudget);
             catch problem
                 delete(obj);
                 rethrow(problem);
@@ -226,7 +251,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             step = obj.newStep(string(name), position);
             candidate.Steps = [candidate.Steps(1:position-1), step, candidate.Steps(position:end)];
             candidate.Selected = position;
-            obj.transact("add " + step.Name, candidate);
+            obj.transact("Added " + step.Name, candidate);
         end
 
         function removeStep(obj, index)
@@ -243,7 +268,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             name = candidate.Steps(index).Name;
             candidate.Steps(index) = [];
             candidate.Selected = min(index, numel(candidate.Steps));
-            obj.transact("remove " + name, candidate);
+            obj.transact("Removed " + name, candidate);
         end
 
         function moveStep(obj, index, offset)
@@ -266,7 +291,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             candidate = obj.State;
             candidate.Steps = candidate.Steps(order);
             candidate.Selected = target;
-            obj.transact("move " + obj.Steps(index).Name, candidate);
+            direction = "down";
+            if offset < 0
+                direction = "up";
+            end
+            obj.transact("Moved " + obj.Steps(index).Name + " " + direction, candidate);
         end
 
         function setOption(obj, index, name, value)
@@ -292,7 +321,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
             candidate = obj.State;
             candidate.Steps(index).Values.(name) = normalizeValue(entry.Options(match), value);
-            obj.transact("set " + entry.Name + " " + name, candidate);
+            shown = literal(candidate.Steps(index).Values.(name));
+            if isnumeric(candidate.Steps(index).Values.(name))
+                shown = string(sprintf('%.4g', candidate.Steps(index).Values.(name)));
+            end
+            obj.transact(entry.Name + " " + name + " → " + erase(shown, '"'), candidate);
         end
 
         function selectStep(obj, index)
@@ -311,7 +344,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
             candidate = obj.State;
             candidate.Selected = index;
-            obj.transact("select step " + index, candidate, Record=false);
+            action = "No step selected";
+            if index > 0
+                action = "Step " + index + ": " + obj.Steps(index).Name;
+            end
+            obj.transact(action, candidate, Record=false);
         end
 
         function previewSelected(obj, enabled)
@@ -326,7 +363,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 enabled (1,1) logical = true
             end
             obj.PreviewSelected = enabled;
-            obj.refreshView("preview");
+            action = "Showing the spectra after every step";
+            if enabled
+                action = "Showing the spectra after the selected step";
+            end
+            obj.refreshView(action);
         end
 
         function showAllLines(obj, enabled)
@@ -344,7 +385,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     panel.showAllLines(enabled);
                 end
             end
-            obj.refreshView("all lines " + string(matlab.lang.OnOffSwitchState(enabled)));
+            action = "Density view while editing";
+            if enabled
+                action = "Every line drawn while editing";
+            end
+            obj.refreshView(action);
         end
 
         function spectra = processed(obj, count)
@@ -391,10 +436,12 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         function code = generateCode(obj)
             %generateCode - The recipe as a MATLAB script
             %   CODE = generateCode(APP) returns a string with the
-            %   patworks.Pipeline that reproduces result(APP): Xcal is the
-            %   calibration matrix (cal for a SpectralData, axisValues for
-            %   an Axis passed to the app). It defines recipe, fitted and
-            %   Xpre (pre for a SpectralData).
+            %   patworks.Pipeline that reproduces result(APP). It imports
+            %   patworks.preprocessing, so the steps have their short names.
+            %   The data is the variable you passed to the app (cal for a
+            %   SpectralData and Xcal for a matrix when it had no name, see
+            %   VariableName); an Axis passed to the app is axisValues. It
+            %   defines recipe, fitted and Xpre (pre for a SpectralData).
             %
             %   See also result, processed, patworks.Pipeline
             arguments
@@ -409,19 +456,21 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             for k = 1:numel(obj.Steps)
                 calls(k) = stepCall(obj.Steps(k));
             end
+            lines(end+1) = "import patworks.preprocessing.*";
             lines(end+1) = "recipe = patworks.Pipeline({ ...";
             lines = [lines, "    " + calls(1:end-1) + ", ...", "    " + calls(end) + "});"];
+            name = obj.codeName();
             switch obj.InputKind
                 case "data"
-                    lines(end+1) = "fitted = fit(recipe, cal);   % cal: calibration SpectralData";
-                    lines(end+1) = "pre = transform(fitted, cal);";
+                    lines(end+1) = "fitted = fit(recipe, " + name + ");";
+                    lines(end+1) = "pre = transform(fitted, " + name + ");";
                 case "matrix+axis"
                     lines(end+1) = "context = struct(""XAxis"", axisValues(:).');";
-                    lines(end+1) = "fitted = fit(recipe, Xcal, [], Metadata=context);";
-                    lines(end+1) = "Xpre = transform(fitted, Xcal, Metadata=context);";
+                    lines(end+1) = "fitted = fit(recipe, " + name + ", [], Metadata=context);";
+                    lines(end+1) = "Xpre = transform(fitted, " + name + ", Metadata=context);";
                 otherwise
-                    lines(end+1) = "fitted = fit(recipe, Xcal);   % Xcal: calibration spectra";
-                    lines(end+1) = "Xpre = transform(fitted, Xcal);";
+                    lines(end+1) = "fitted = fit(recipe, " + name + ");";
+                    lines(end+1) = "Xpre = transform(fitted, " + name + ");";
             end
             code = strjoin(lines, newline);
         end
@@ -437,11 +486,10 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             if ~obj.hasWindow()
                 return
             end
-            axesPair = [obj.Views.Raw.Axes, obj.Views.Processed.Axes];
             if obj.IsLinked
-                xlim(axesPair(1), [min(obj.RawAxis), max(obj.RawAxis)]);
+                xlim(obj.Views.Raw.Axes, [min(obj.RawAxis), max(obj.RawAxis)]);
             else
-                set(axesPair, 'XLimMode', 'auto');
+                set([obj.Views.Raw.Axes, obj.Views.Processed.Axes], 'XLimMode', 'auto');
             end
             obj.Views.Raw.fitY();
             obj.Views.Processed.fitY();
@@ -449,6 +497,33 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     end
 
     methods (Static)
+        function value = pick(varargin)
+            %PICK - Open the app, wait, and return the recipe you hand back
+            %   R = patworks.app.Preprocessing.pick(CAL, ...) opens the
+            %   window like patworks.app.Preprocessing(CAL, ...) and waits.
+            %   R is result(APP) when you press "Use recipe" and [] when
+            %   you close the window; the window closes either way.
+            %
+            %   Example:
+            %       % r = patworks.app.Preprocessing.pick(cal);   % waits for you
+            %
+            %   See also result, commit
+            named = cellfun(@(a) (isStringScalar(a) || (ischar(a) && isrow(a))) && ...
+                strcmpi(a, 'VariableName'), varargin);
+            if nargin >= 1 && ~any(named)
+                name = "";
+                try
+                    name = string(inputname(1));
+                catch
+                end
+                if strlength(name) > 0
+                    varargin = [varargin, {'VariableName', name}];
+                end
+            end
+            app = patworks.app.Preprocessing(varargin{:});
+            value = app.waitForResult();
+        end
+
         function steps = catalogue()
             %CATALOGUE - Table of the steps the app offers
             %   T = patworks.app.Preprocessing.catalogue() returns one row
@@ -500,17 +575,38 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             bottom = obj.Views.Processed;
             stage = [count, obj.StageStamps(count + 1)];
             if ~isequal(stage, obj.DrawnStage)
-                % The spectra are sent to the window only when they changed.
-                axisValues = obj.stageAxis(count);
-                bottom.setData(obj.Stages{count + 1}, axisValues);
-                obj.syncLink(axisValues);
-                bottom.fitY();
-                obj.DrawnStage = stage;
-                if bottom.Mode == "density"
-                    obj.Views.Raw.markEditing();
+                % The spectra are sent to the window only when they changed;
+                % only this view goes to its density view, the raw one stays.
+                if isempty(obj.Steps)
+                    bottom.setPrompt("Add a step to see the preprocessed spectra");
+                else
+                    axisValues = obj.stageAxis(count);
+                    % Every stage keeps the rows: the same cohorts and names.
+                    bottom.setData(obj.Stages{count + 1}, axisValues, Cohort=obj.Cohort, ...
+                        SampleIDs=obj.SampleIDs);
+                    obj.syncLink(axisValues);
+                    bottom.fitY();
+                    label = "After step " + count;
+                    if ~strcmp(bottom.Axes.YLabel.String, label)
+                        ylabel(bottom.Axes, label);
+                    end
                 end
+                obj.DrawnStage = stage;
             end
             bottom.setTitle(obj.stageTitle(count));
+        end
+
+        function tf = sameResult(~, a, b)
+            % The selected step is part of the view, not of the recipe.
+            tf = isequal(a.Steps, b.Steps);
+        end
+
+        function text = describeResult(obj, ~)
+            if isempty(obj.Steps)
+                text = "an empty recipe";
+            else
+                text = "the recipe " + strjoin([obj.Steps.Name], " → ");
+            end
         end
 
         function navigate(obj, offset)
@@ -563,6 +659,18 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj.DataName = data.Name;
                 obj.InputKind = "data";
                 context = metadata(data);
+                if isfield(data.Info, 'SignalLabel')
+                    obj.SignalLabel = string(data.Info.SignalLabel);
+                end
+                samples = data.Samples;
+                if ismember('Role', samples.Properties.VariableNames)
+                    roles = string(samples.Role);
+                    roles(ismissing(roles) | strlength(roles) == 0) = "calibration";
+                    obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
+                end
+                if ismember('SampleID', samples.Properties.VariableNames)
+                    obj.SampleIDs = string(samples.SampleID);
+                end
                 if isempty(y) && data.NumResponses > 0
                     y = data.Y(:, 1);
                     obj.ColorLabel = responseLabel(data, 1);
@@ -589,6 +697,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 end
             end
             obj.RawAxis = reshape(double(obj.RawAxis), 1, []);
+            if numel(obj.SampleIDs) ~= size(obj.X, 1)
+                obj.SampleIDs = "Spectrum " + string((1:size(obj.X, 1)).');
+            end
             if ~isempty(y)
                 if ~(isnumeric(y) || islogical(y)) || ~isreal(y) || ~isvector(y) || ...
                         numel(y) ~= size(obj.X, 1)
@@ -713,7 +824,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         function text = stageTitle(obj, count)
             total = numel(obj.Steps);
             if total == 0
-                text = "No steps yet: raw spectra";
+                text = "Preprocessed spectra";
             elseif count == total
                 text = "After all " + total + " steps";
                 if total == 1
@@ -726,13 +837,15 @@ classdef Preprocessing < patworks.app.internal.AppWindow
 
         % ---- window ----------------------------------------------------
 
-        function buildControls(obj, lineBudget, idleDelay)
+        function buildControls(obj, lineBudget)
             T = patworks.app.internal.AppTheme;
             row = T.RowHeight;
+            heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, row, row, '1x', row, row, 3 * row + 2 * T.Spacing, ...
-                row, row, row, row, '1x'};
+            side.RowHeight = {row, row, heading, '1x', row, heading, 'fit', ...
+                heading, row, row, heading, '1x'};
             side.ColumnWidth = {'1x'};
+            side.RowSpacing = T.Spacing / 2;
 
             summary = obj.dataSummary();
             obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
@@ -746,6 +859,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.UI.List = uilistbox(side, 'Tag', 'StepList', 'Items', {}, ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.selectStep(source.Value)));
 
+            % The buttons sit 4 px below the list, as every row of the sidebar.
             buttons = uigridlayout(side, [1 3], 'ColumnWidth', {44, 44, '1x'}, ...
                 'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
             obj.UI.Up = uibutton(buttons, 'Text', '↑', 'Tag', 'MoveUp', 'Tooltip', 'Move the step earlier', ...
@@ -757,8 +871,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.removeStep(obj.Selected)));
 
             T.heading(side, 'Settings');
-            obj.UI.Settings = uigridlayout(side, [1 2], 'Padding', [0 0 0 0], ...
-                'RowSpacing', T.Spacing, 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            obj.Form = patworks.app.internal.SettingsForm(side, ...
+                Callback=@(name, value) obj.guarded(@() obj.onOptionEdited(name, value)));
+            obj.own(obj.Form);
 
             T.heading(side, 'View');
             obj.UI.Preview = uicheckbox(side, 'Tag', 'Preview', ...
@@ -766,35 +881,71 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.previewSelected(source.Value)));
             options = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', [0 0 0 0], ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            % Within the line budget every edit draws every line: no choice to offer.
             obj.UI.AllLines = uicheckbox(options, 'Tag', 'AllLines', 'Text', 'Draw every line while editing', ...
                 'Tooltip', 'Above the line budget, edits show a density image of every spectrum first', ...
+                'Visible', matlab.lang.OnOffSwitchState(numel(obj.X) > lineBudget), ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showAllLines(source.Value)));
             obj.UI.Reset = uibutton(options, 'Text', 'Reset view', 'Tag', 'ResetView', ...
+                'Tooltip', 'Show the whole axis (or double-click a plot)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
+            obj.UI.Reset.Layout.Column = 2;
 
             T.heading(side, 'Code');
-            codeFont = 'monospace';
-            if ispc
-                codeFont = 'Consolas';
-            elseif ismac
-                codeFont = 'Menlo';
-            end
             obj.UI.Code = uitextarea(side, 'Tag', 'Code', 'Editable', 'off', ...
-                'FontName', codeFont, 'FontSize', 11, 'WordWrap', 'off');
+                'FontName', T.codeFont(), 'FontSize', T.CodeFontSize, 'WordWrap', 'off');
 
             plots = obj.Layout.Plots;
             plots.RowHeight = {'1x', '1x'};
             plots.ColumnWidth = {'1x'};
-            common = {'ColorValues', obj.ColorValues, 'ColorLabel', obj.ColorLabel, ...
-                'LineBudget', lineBudget, 'IdleDelay', idleDelay, 'Cohort', "Train"};
+            reverse = patworks.app.internal.SpectraView.isWavenumber(obj.AxisLabel);
+            common = {'ColorValues', obj.ColorValues, 'LineBudget', lineBudget, ...
+                'ReverseX', reverse};
+            if any(isfinite(obj.ColorValues))
+                finite = obj.ColorValues(isfinite(obj.ColorValues));
+                limits = [min(finite), max(finite)];
+                if limits(2) <= limits(1)
+                    limits = limits(1) + [-0.5 0.5];
+                end
+                common = [common, {'ColorLimits', limits}];
+                plots.ColumnWidth = {'1x', T.ScaleWidth};
+                scale = patworks.app.internal.ColorScale(plots, limits, obj.ColorLabel, Tag="ColorScale");
+                scale.Panel.Layout.Row = [1 2];
+                scale.Panel.Layout.Column = 2;
+                obj.own(scale);
+                obj.Views.Scale = scale;
+            end
+            rawLabel = obj.SignalLabel;
+            if strlength(rawLabel) == 0
+                rawLabel = "Raw";
+            end
             raw = patworks.app.internal.SpectraView(plots, common{:}, Title="Raw spectra", ...
-                YLabel="Raw", Tag="RawView");
+                YLabel=rawLabel, Tag="RawView");
+            raw.Panel.Layout.Row = 1;
+            raw.Panel.Layout.Column = 1;
             processedView = patworks.app.internal.SpectraView(plots, common{:}, ...
-                YLabel="Preprocessed", XLabel=obj.AxisLabel, Tag="ProcessedView");
-            obj.own(raw);
-            obj.own(processedView);
-            obj.Views = struct('Raw', raw, 'Processed', processedView);
-            raw.setData(obj.X, obj.RawAxis);
+                YLabel="After step 1", XLabel=obj.AxisLabel, Tag="ProcessedView");
+            processedView.Panel.Layout.Row = 2;
+            processedView.Panel.Layout.Column = 1;
+            obj.addView(raw);
+            obj.addView(processedView);
+            raw.ResetFcn = @() obj.guarded(@() obj.resetView());
+            processedView.ResetFcn = raw.ResetFcn;
+            obj.Views.Raw = raw;
+            obj.Views.Processed = processedView;
+            raw.setData(obj.X, obj.RawAxis, Cohort=obj.Cohort, SampleIDs=obj.SampleIDs);
+            obj.DrawnStage = [NaN NaN];
+        end
+
+        function name = codeName(obj)
+            % The data's name in the generated code.
+            name = obj.VariableName;
+            if strlength(name) == 0 || ~isvarname(name)
+                name = "Xcal";
+                if obj.InputKind == "data"
+                    name = "cal";
+                end
+            end
         end
 
         function syncLink(obj, axisValues)
@@ -834,98 +985,30 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     obj.UI.List.Value = {};
                 end
             end
+            if obj.Selected ~= obj.TintedItem
+                % A light accent tint on the selected step.
+                T = patworks.app.internal.AppTheme;
+                removeStyle(obj.UI.List);
+                if obj.Selected > 0
+                    addStyle(obj.UI.List, uistyle('BackgroundColor', T.ListSelection), ...
+                        'item', obj.Selected);
+                end
+                obj.TintedItem = obj.Selected;
+            end
             obj.UI.Remove.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0);
             obj.UI.Up.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 1);
             obj.UI.Down.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0 && obj.Selected < count);
         end
 
         function syncSettings(obj)
-            % Controls are rebuilt only when another kind of step is
-            % selected; otherwise their values are updated in place.
-            key = "";
-            if obj.Selected > 0
-                key = obj.Steps(obj.Selected).Name;
-            end
-            if key ~= obj.SettingsKey
-                obj.buildSettings(key);
-                obj.SettingsKey = key;
-            end
-            if key == ""
+            % One cached form per kind of step: selecting switches forms.
+            if obj.Selected == 0
+                obj.Form.show("");
                 return
             end
-            values = obj.Steps(obj.Selected).Values;
-            entry = obj.lookup(key);
-            for option = entry.Options
-                control = obj.UI.Options.(option.Name);
-                shown = values.(option.Name);
-                switch option.Kind
-                    case "choice"
-                        shown = char(shown);
-                    case "flag"
-                        shown = logical(shown);
-                    case "power10"
-                        shown = log10(shown);
-                end
-                if isprop(control, 'Limits') && option.Kind ~= "position" && ...
-                        (shown < control.Limits(1) || shown > control.Limits(2))
-                    % A value set from code may lie outside the range the control offers.
-                    control.Limits = [min(control.Limits(1), shown), max(control.Limits(2), shown)];
-                end
-                if ~isequal(control.Value, shown)
-                    control.Value = shown;
-                end
-            end
-        end
-
-        function buildSettings(obj, key)
-            % One labelled control per setting of the selected kind of step.
-            T = patworks.app.internal.AppTheme;
-            grid = obj.UI.Settings;
-            delete(grid.Children);
-            obj.UI.Options = struct();
-            options = [];
-            if key ~= ""
-                entry = obj.lookup(key);
-                options = entry.Options;
-            end
-            if isempty(options)
-                grid.RowHeight = {T.RowHeight};
-                grid.ColumnWidth = {'1x'};
-                text = 'Select or add a step to edit its settings.';
-                if key ~= ""
-                    text = char(key + " has no settings.");
-                end
-                uilabel(grid, 'Text', text, 'FontColor', T.MutedText);
-                return
-            end
-            grid.RowHeight = repmat({T.RowHeight}, 1, numel(options));
-            grid.ColumnWidth = {120, '1x'};
-            for option = options
-                label = option.Name;
-                if option.Kind == "power10"
-                    label = "log10 " + option.Name;
-                end
-                uilabel(grid, 'Text', label, 'FontColor', T.Text);
-                switch option.Kind
-                    case "choice"
-                        control = uidropdown(grid, 'Items', cellstr(option.Choices));
-                    case "flag"
-                        control = uicheckbox(grid, 'Text', '');
-                    case "position"
-                        control = uieditfield(grid, 'numeric');
-                    otherwise
-                        limits = option.Limits;
-                        control = uispinner(grid, 'Limits', limits, 'Step', option.Step, ...
-                            'Value', min(max(0, limits(1)), limits(2)));
-                        if option.Kind == "integer"
-                            control.RoundFractionalValues = 'on';
-                            control.ValueDisplayFormat = '%d';
-                        end
-                end
-                set(control, 'Tag', "option:" + option.Name, 'Interruptible', 'off', ...
-                    'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onOptionEdited(source, option)));
-                obj.UI.Options.(option.Name) = control;
-            end
+            step = obj.Steps(obj.Selected);
+            entry = obj.lookup(step.Name);
+            obj.Form.show(step.Name, entry.Options, step.Values);
         end
 
         function onAddChosen(obj, dropdown)
@@ -936,12 +1019,15 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
         end
 
-        function onOptionEdited(obj, control, option)
-            value = control.Value;
-            if option.Kind == "power10"
-                value = 10 ^ value;
+        function onOptionEdited(obj, name, value)
+            % A rejected value: the message under the settings and in the status line.
+            obj.Form.clearError();
+            try
+                obj.setOption(obj.Selected, name, value);
+            catch problem
+                obj.Form.showError(string(problem.message));
+                rethrow(problem);
             end
-            obj.setOption(obj.Selected, option.Name, value);
         end
     end
 end
@@ -968,9 +1054,9 @@ function text = stepCall(step)
     for k = 1:numel(names)
         parts(k) = names(k) + "=" + literal(step.Values.(names(k)));
     end
-    text = step.Class + "()";
+    text = step.Name + "()";
     if ~isempty(parts)
-        text = step.Class + "(" + strjoin(parts, ", ") + ")";
+        text = step.Name + "(" + strjoin(parts, ", ") + ")";
     end
 end
 
