@@ -217,6 +217,14 @@ rendering: relative only, about 2× understated against a visible window, so
 [CI.md](../docs/CI.md#app-gallery) and the
 [review loop](../docs/design/REVIEW_LOOP.md).
 
+`ownerCheckApps` is the owner's local counterpart of the CI app checks, for a
+real display: it runs the app test classes, opens the recipe, preview and
+dense-editing windows visibly at both sizes and reports whether their layout
+holds still between captures and survives a resize, then runs
+`benchmarkPreprocessingApp`. Run `patworks.setup; addpath tools;
+ownerCheckApps` from the repository root and paste
+`artifacts/owner-check/summary.txt` into the review.
+
 `benchmarkFastPLS1` times every call site of the batched PLS1 resampling
 engines (MC-UVE, MCCV, bootstrap, LOO and repeated-CV path searches, interval
 search, CARS, permutation test, stability selection) with the engines on and with
