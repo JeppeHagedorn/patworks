@@ -77,6 +77,8 @@ Add one `entry(...)` line to `tools/appGalleryStates.m`: a name (lower case,
 hyphens; it becomes the file name), a one-sentence description of what to
 look at, the kind (`"app"` for one window captured at each size, `"figures"`
 for every figure a classic inspector opens), a data loader and a `Build`
-function that opens the window with `Visible="off"` and drives it to the
-state through its public methods. Each window's class name is written once,
+function of the data and a window position that opens the window with
+`Visible="off"` at that position (pass it as `Position=`, so the window is
+built at the capture size rather than resized) and drives it to the state
+through its public methods. Each window's class name is written once,
 in a local opener such as `openPreprocessing`.

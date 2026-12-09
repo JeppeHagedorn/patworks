@@ -202,8 +202,9 @@ benchmarkPreprocessingApp          % app startup and redraw; needs a visible win
 
 `renderAppGallery` opens every app state registered in `appGalleryStates`
 (one `entry(...)` line per state: name, description, kind, data loader and a
-`Build` function that opens the window hidden and drives it through its
-public methods) and writes PNGs at 1280×800 and 1024×768, `timings.csv`,
+`Build` function that opens the window hidden at the position it is given
+and drives it through its public methods) and writes PNGs at 1280×800 and
+1024×768 (a new window per size, files named by the size of the image), `timings.csv`,
 `window-timings.csv`, `manifest.json` and an `index.html` contact sheet to
 `artifacts/app-gallery/`. A failing state is recorded and the rest still run;
 the function throws `patworks:tools:AppGalleryFailed` at the end. CI runs it

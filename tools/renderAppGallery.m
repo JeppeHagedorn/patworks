@@ -4,7 +4,8 @@ function report = renderAppGallery(options)
     %   a hidden window, captures it and writes to artifacts/app-gallery:
     %
     %       <state>_<W>x<H>.png        - an "app" state, exportapp of the
-    %                                    whole window at each gallery size
+    %                                    whole window at each gallery size;
+    %                                    W x H is the size of the image
     %       <state>_<W>x<H>_plots.png  - the plot area of that window
     %                                    (exportgraphics), first size only
     %       <state>_<NN>-<figure>_<W>x<H>.png - each figure of a "figures"
@@ -18,10 +19,14 @@ function report = renderAppGallery(options)
     %                                    rendererinfo, OS and screen size
     %       index.html                 - contact sheet of all of it
     %
-    %   An "app" window is resized to each gallery size, drawn, given 0.3 s
-    %   to finish its layout and drawn again before the capture; the
-    %   manifest records the size asked for (RequestedWidth/Height) and the
-    %   window's actual size (Width/Height), with a note when they differ.
+    %   An "app" state is built once per gallery size, in a new window
+    %   opened at that size (Build gets the position), so no window is
+    %   resized before its capture. It is drawn, given 0.3 s to finish its
+    %   layout and drawn again before the capture. Files are named by the
+    %   size of the image they hold; the manifest records the size asked
+    %   for (RequestedWidth/Height), the window's size (Width/Height) and
+    %   the image's (ImageWidth/Height), with a note when they differ.
+    %   Build timings are those of the first size.
     %
     %   REPORT is a table with one row per state: Name, Kind, Status ("ok"
     %   or "failed"), Files, BuildMs, StartupMs, FirstFrameMs, Message.
@@ -38,7 +43,7 @@ function report = renderAppGallery(options)
     %       StartupMs    - the window's own StartupSeconds (call to first
     %                      drawn window), when it has one
     %       FirstFrameMs - BuildMs plus the first drawnow after it
-    %       ResizeDrawMs - drawnow after setting the capture size
+    %       ResizeDrawMs - the drawnow just before the capture
     %       ExportMs     - exportapp or exportgraphics
     %   The windows are hidden and CI renders in software: compare these
     %   numbers between runs, not with the speed budget. A visible window on
@@ -182,25 +187,28 @@ function [result, timings] = renderState(state, folder, options)
     window = [];
     try
         data = state.Data();
-        started = tic;
-        window = state.Build(data);
-        result.BuildMs = 1000 * toc(started);
-        drawn = tic;
-        drawnow;
-        result.FirstDrawMs = 1000 * toc(drawn);
-        result.FirstFrameMs = result.BuildMs + result.FirstDrawMs;
-        if isobject(window) && isprop(window, 'StartupSeconds')
-            result.StartupMs = 1000 * double(window.StartupSeconds);
-        end
-        if isobject(window) && isprop(window, 'Timings') && istable(window.Timings)
-            timings = window.Timings;
-            timings = addvars(timings, repmat(state.Name, height(timings), 1), ...
-                'Before', 1, 'NewVariableNames', 'State');
-        end
         if state.Kind == "app"
-            [result.Captures, result.Notes, result.Renderer] = captureApp(state.Name, ...
-                appFigure(window), folder, options);
+            % A new window at each size, built at that size: a window is
+            % never resized before its capture.
+            sizes = options.Sizes;
+            for s = 1:size(sizes, 1)
+                [window, measured] = buildWindow(state, data, [80 60 sizes(s, :)]);
+                if s == 1
+                    result = recordBuild(result, measured);
+                    timings = windowTimings(state.Name, window);
+                    result.Renderer = rendererOf(appFigure(window));
+                end
+                [captures, notes] = captureApp(state.Name, appFigure(window), folder, sizes(s, :), ...
+                    options, s == 1, result.Captures);
+                result.Captures = [result.Captures, captures];
+                result.Notes = [result.Notes, notes];
+                closeWindow(window);
+                window = [];
+            end
         elseif state.Kind == "figures"
+            [window, measured] = buildWindow(state, data, []);
+            result = recordBuild(result, measured);
+            timings = windowTimings(state.Name, window);
             created = setdiff(findall(groot, 'Type', 'figure'), before);
             if isempty(created)
                 error('patworks:tools:AppGalleryState', 'Build opened no figure.');
@@ -221,15 +229,58 @@ function [result, timings] = renderState(state, folder, options)
     end
     result.Notes = cellstr(result.Notes);
     % Close what the state opened, whatever happened.
+    closeWindow(window);
+    leftover = setdiff(findall(groot, 'Type', 'figure'), before);
+    if ~isempty(leftover)
+        delete(leftover);
+    end
+end
+
+function [window, measured] = buildWindow(state, data, position)
+    % Build the state (timed) and draw its first frame (timed).
+    started = tic;
+    if abs(nargin(state.Build)) >= 2
+        window = state.Build(data, position);
+    else
+        % A Build that takes no position: open, then size the window.
+        window = state.Build(data);
+        if ~isempty(position)
+            fig = appFigure(window);
+            fig.Position = position;
+        end
+    end
+    measured.BuildMs = 1000 * toc(started);
+    drawn = tic;
+    drawnow;
+    measured.FirstDrawMs = 1000 * toc(drawn);
+    measured.StartupMs = NaN;
+    if isobject(window) && isprop(window, 'StartupSeconds')
+        measured.StartupMs = 1000 * double(window.StartupSeconds);
+    end
+end
+
+function result = recordBuild(result, measured)
+    result.BuildMs = measured.BuildMs;
+    result.FirstDrawMs = measured.FirstDrawMs;
+    result.FirstFrameMs = measured.BuildMs + measured.FirstDrawMs;
+    result.StartupMs = measured.StartupMs;
+end
+
+function timings = windowTimings(name, window)
+    timings = table();
+    if isobject(window) && isprop(window, 'Timings') && istable(window.Timings)
+        timings = window.Timings;
+        timings = addvars(timings, repmat(name, height(timings), 1), ...
+            'Before', 1, 'NewVariableNames', 'State');
+    end
+end
+
+function closeWindow(window)
     try
         if isobject(window) && isvalid(window)
             delete(window);
         end
     catch
-    end
-    leftover = setdiff(findall(groot, 'Type', 'figure'), before);
-    if ~isempty(leftover)
-        delete(leftover);
     end
 end
 
@@ -247,39 +298,46 @@ function fig = appFigure(window)
     end
 end
 
-function [captures, notes, renderer] = captureApp(name, fig, folder, options)
-    captures = cell(1, size(options.Sizes, 1));
+function [captures, notes] = captureApp(name, fig, folder, requested, options, withPlots, earlier)
+    % One window built at REQUESTED: let its layout finish, capture it and
+    % name the file by the size of the image, not the size asked for.
+    captures = cell(1, 0);
     notes = strings(1, 0);
-    renderer = rendererOf(fig);
-    for s = 1:size(options.Sizes, 1)
-        requested = options.Sizes(s, :);
-        fig.Position = [fig.Position(1:2), requested];
-        resized = tic;
-        drawnow;
-        resizeMs = 1000 * toc(resized);
-        % Let the window finish its layout at the new size (size-changed
-        % callbacks, grid layouts) before the capture: a window built at
-        % the screen's size and then resized is captured as it settles.
-        pause(0.3);
-        drawnow;
-        actual = fig.Position(3:4);
-        file = sprintf("%s_%dx%d.png", name, requested(1), requested(2));
-        exported = tic;
-        exportapp(fig, fullfile(folder, file));
-        exportMs = 1000 * toc(exported);
-        capture = captureRecord(file, "window", requested, actual, folder, resizeMs, exportMs);
-        if any(abs(actual - requested) > 1)
-            notes(end+1) = sprintf("Asked for %dx%d, the window is %dx%d (clamped to the screen).", ...
-                requested(1), requested(2), round(actual(1)), round(actual(2))); %#ok<AGROW>
-        end
-        captures{s} = capture;
-        if options.Plots && s == 1
-            [plots, note] = capturePlots(name, fig, folder, requested, options.Resolution);
-            if isempty(note)
-                captures{end+1} = plots; %#ok<AGROW>
-            else
-                notes(end+1) = note; %#ok<AGROW>
-            end
+    drawn = tic;
+    drawnow;
+    drawMs = 1000 * toc(drawn);
+    pause(0.3);
+    drawnow;
+    actual = fig.Position(3:4);
+    pending = fullfile(folder, sprintf("%s_capture.png", name));
+    exported = tic;
+    exportapp(fig, pending);
+    exportMs = 1000 * toc(exported);
+    imageSize = round(actual);
+    try
+        info = imfinfo(pending);
+        imageSize = [info.Width, info.Height];
+    catch
+    end
+    file = sprintf("%s_%dx%d.png", name, imageSize(1), imageSize(2));
+    taken = cellfun(@(c) c.File, earlier, 'UniformOutput', false);
+    suffix = 1;
+    while any(strcmp([taken{:}], file))
+        suffix = suffix + 1;
+        file = sprintf("%s_%dx%d-%d.png", name, imageSize(1), imageSize(2), suffix);
+    end
+    movefile(pending, fullfile(folder, file), 'f');
+    captures{1} = captureRecord(file, "window", requested, actual, folder, drawMs, exportMs);
+    if any(abs(imageSize - requested) > 1) || any(abs(actual - requested) > 1)
+        notes(end+1) = sprintf("Asked for %dx%d: the window is %dx%d and the image %dx%d.", ...
+            requested(1), requested(2), round(actual(1)), round(actual(2)), imageSize(1), imageSize(2));
+    end
+    if options.Plots && withPlots
+        [plots, note] = capturePlots(name, fig, folder, imageSize, options.Resolution);
+        if isempty(note)
+            captures{end+1} = plots;
+        else
+            notes(end+1) = note;
         end
     end
 end

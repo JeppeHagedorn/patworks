@@ -132,10 +132,10 @@ writes to `artifacts/app-gallery/`:
 
 | File | What |
 | --- | --- |
-| `<state>_1280x800.png`, `<state>_1024x768.png` | The whole app window (`exportapp`) at the two gallery sizes |
+| `<state>_1280x800.png`, `<state>_1024x768.png` | The whole app window (`exportapp`) at the two gallery sizes. Each size is a new window built at that size, never resized; the file is named by the size of the image it holds, and the manifest notes any difference from the size asked for |
 | `<state>_1280x800_plots.png` | Only the plot area (`exportgraphics`), for judging the lines |
 | `<state>_<NN>-<figure>_<W>x<H>.png` | Each figure of a classic inspector, at its own size |
-| `timings.csv` | Per capture: build, start-up, first frame, resize and export time (ms) |
+| `timings.csv` | Per capture: build, start-up, first frame, the drawnow before the capture, and export time (ms) |
 | `window-timings.csv` | The window's own `Timings` table (one row per change), with a `State` column |
 | `manifest.json` | States, descriptions, files, timings, errors, MATLAB version, `rendererinfo`, OS, screen size, commit |
 | `index.html` | Contact sheet of all of the above |

@@ -13,9 +13,12 @@ function states = appGalleryStates()
     %                     inspectors, one window per view).
     %       Data        - function handle with no inputs that returns the
     %                     input of Build (loaded outside the timed region)
-    %       Build       - function handle taking the output of Data; it opens
-    %                     the window hidden (Visible="off"), drives it to the
-    %                     state through its public methods and returns it
+    %       Build       - function handle taking the output of Data and a
+    %                     window position [left bottom width height] ([] for
+    %                     "figures"); it opens the window hidden
+    %                     (Visible="off") at that position, so it is never
+    %                     resized before the capture, drives it to the state
+    %                     through its public methods and returns it
     %
     %   To add a state, add one entry(...) line below. To add a window, add
     %   a local opener like openPreprocessing so that its class name is
@@ -30,35 +33,36 @@ function states = appGalleryStates()
     states = [ ...
         entry("preprocessing-default", ...
             "Preprocessing app as it opens with no input: beer calibration spectra, empty recipe.", ...
-            "app", @() [], @(~) openPreprocessing())
+            "app", @() [], @(~, position) openPreprocessing(position))
         entry("preprocessing-recipe", ...
             "Three-step recipe SNV, SavGol first derivative, MeanCenter on beer; the SavGol step is selected and its settings shown.", ...
-            "app", @beerCalibration, @recipeState)
+            "app", @beerCalibration, @(data, position) recipeState(data, position))
         entry("preprocessing-preview", ...
             "The same recipe with 'Show the spectra after the selected step' on: the lower plot shows the spectra after SNV + SavGol.", ...
-            "app", @beerCalibration, @previewState)
+            "app", @beerCalibration, @(data, position) previewState(data, position))
         entry("preprocessing-rejected", ...
             "A setting the step rejects (SavGol PolyOrder 6 with Window 5), entered through the control: the status line reports it, the recipe is unchanged.", ...
-            "app", @beerCalibration, @rejectedState)
+            "app", @beerCalibration, @(data, position) rejectedState(data, position))
         entry("preprocessing-tablets", ...
             "Tablets calibration (195 NIR spectra) with MSC and SavGol, coloured by API: a medium stack.", ...
-            "app", @tabletsCalibration, @(data) openPreprocessing(data, Steps=["MSC", "SavGol"]))
+            "app", @tabletsCalibration, ...
+            @(data, position) openPreprocessing(position, data, Steps=["MSC", "SavGol"]))
         entry("preprocessing-dense", ...
             "500 generated NIR-like spectra x 2000 variables with MSC and SavGol, every spectrum drawn as a line (the idle view, benchmark scale).", ...
             "app", @() syntheticSpectra(500, 2000), ...
-            @(data) openPreprocessing(data, Steps=["MSC", "SavGol"], LineBudget=Inf))
+            @(data, position) openPreprocessing(position, data, Steps=["MSC", "SavGol"], LineBudget=Inf))
         entry("preprocessing-dense-editing", ...
             "The same 500 x 2000 stack straight after an edit: density image of every spectrum with the most atypical spectra as lines (the editing view).", ...
-            "app", @() syntheticSpectra(500, 2000), @denseEditingState)
+            "app", @() syntheticSpectra(500, 2000), @(data, position) denseEditingState(data, position))
         entry("preprocessing-help", ...
             "The three-step beer recipe with the shortcut panel open (F1).", ...
-            "app", @beerCalibration, @helpState)
+            "app", @beerCalibration, @(data, position) helpState(data, position))
         entry("inspect-pls-beer", ...
             "Classic inspector: patworks.inspect on a 4-component PLS model of beer (calibration and test), one figure per view.", ...
-            "figures", @beerData, @inspectPLS)
+            "figures", @beerData, @(data, ~) inspectPLS(data))
         entry("preprocessing-inspector-beer", ...
             "Classic PreprocessingInspector on a fitted SNV, SavGol, PLS pipeline of beer: the figure-based counterpart of the app.", ...
-            "figures", @beerData, @inspectPreprocessing)
+            "figures", @beerData, @(data, ~) inspectPreprocessing(data))
         ];
 end
 
@@ -69,39 +73,39 @@ end
 
 % ---- windows: the class name of each window is written once -----------
 
-function app = openPreprocessing(varargin)
-    app = patworks.app.Preprocessing(varargin{:}, Visible="off");
+function app = openPreprocessing(position, varargin)
+    app = patworks.app.Preprocessing(varargin{:}, Position=position, Visible="off");
 end
 
 % ---- states ---------------------------------------------------------------
 
-function app = recipeState(data)
-    app = openPreprocessing(data, Steps=["SNV", "SavGol", "MeanCenter"]);
+function app = recipeState(data, position)
+    app = openPreprocessing(position, data, Steps=["SNV", "SavGol", "MeanCenter"]);
     selectStep(app, 2);
 end
 
-function app = denseEditingState(data)
+function app = denseEditingState(data, position)
     % IdleDelay=Inf keeps the editing view: no timer switches back to lines.
     % The raw plot is settled first: an edit leaves it as it is.
-    app = openPreprocessing(data, Steps=["MSC", "SavGol"], IdleDelay=Inf);
+    app = openPreprocessing(position, data, Steps=["MSC", "SavGol"], IdleDelay=Inf);
     settle(app);
     setOption(app, 2, "Window", 17);
 end
 
-function app = helpState(data)
-    app = recipeState(data);
+function app = helpState(data, position)
+    app = recipeState(data, position);
     showHelp(app, true);
 end
 
-function app = previewState(data)
-    app = recipeState(data);
+function app = previewState(data, position)
+    app = recipeState(data, position);
     previewSelected(app, true);
 end
 
-function app = rejectedState(data)
+function app = rejectedState(data, position)
     % As a user would: type the value into the control and let its callback
     % run. The method setOption would throw instead of reporting it.
-    app = openPreprocessing(data, Steps="SavGol");
+    app = openPreprocessing(position, data, Steps="SavGol");
     setOption(app, 1, "Window", 5);
     control = findall(app.Figure, 'Tag', 'option:PolyOrder');
     if ~isscalar(control)

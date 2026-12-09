@@ -72,6 +72,11 @@ classdef AppGalleryTest < matlab.unittest.TestCase
             testCase.verifySubstring(report.Message(2), "Broken on purpose.");
             testCase.verifyTrue(isfile(fullfile(testCase.Folder, "plain-window_640x480.png")));
             testCase.verifyTrue(isfile(fullfile(testCase.Folder, "plain-window_500x400.png")));
+            % Each file holds an image of the size in its name.
+            for file = ["plain-window_640x480.png", "plain-window_500x400.png"]
+                info = imfinfo(fullfile(testCase.Folder, file));
+                testCase.verifyEqual(sprintf("plain-window_%dx%d.png", info.Width, info.Height), file);
+            end
             classic = dir(fullfile(testCase.Folder, "classic-figure_01-*.png"));
             testCase.verifyNumElements(classic, 1);
             manifest = jsondecode(fileread(fullfile(testCase.Folder, "manifest.json")));
@@ -91,8 +96,9 @@ function state = galleryState(name, kind, build)
         'Kind', string(kind), 'Data', @() [], 'Build', build);
 end
 
-function fig = plainWindow(~)
-    fig = uifigure('Visible', 'off', 'Name', 'Plain');
+function fig = plainWindow(~, position)
+    % Built at the position the gallery asks for.
+    fig = uifigure('Visible', 'off', 'Name', 'Plain', 'Position', position);
     grid = uigridlayout(fig, [2 1]);
     uilabel(grid, 'Text', 'A plain window');
     ax = axes(uipanel(grid));
