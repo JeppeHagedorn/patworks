@@ -1,0 +1,141 @@
+function states = appGalleryStates()
+    %appGalleryStates - Registry of the app windows and states renderAppGallery captures
+    %   STATES = appGalleryStates() returns a struct array with one element
+    %   per gallery state:
+    %
+    %       Name        - file-name stem, lower case with hyphens; unique
+    %       Description - one sentence: what the reviewer should look at
+    %       Kind        - "app": Build returns one app window (an object with
+    %                     a Figure property, or a uifigure); it is captured
+    %                     with exportapp at every gallery size.
+    %                     "figures": every figure Build opens is captured
+    %                     with exportgraphics at its own size (classic
+    %                     inspectors, one window per view).
+    %       Data        - function handle with no inputs that returns the
+    %                     input of Build (loaded outside the timed region)
+    %       Build       - function handle taking the output of Data; it opens
+    %                     the window hidden (Visible="off"), drives it to the
+    %                     state through its public methods and returns it
+    %
+    %   To add a state, add one entry(...) line below. To add a window, add
+    %   a local opener like openPreprocessing so that its class name is
+    %   written once in this file.
+    %
+    %   Example:
+    %       states = appGalleryStates();
+    %       disp([states.Name].')
+    %
+    %   See also renderAppGallery, benchmarkPreprocessingApp
+
+    states = [ ...
+        entry("preprocessing-default", ...
+            "Preprocessing app as it opens with no input: beer calibration spectra, empty recipe.", ...
+            "app", @() [], @(~) openPreprocessing())
+        entry("preprocessing-recipe", ...
+            "Three-step recipe SNV, SavGol first derivative, MeanCenter on beer; the SavGol step is selected and its settings shown.", ...
+            "app", @beerCalibration, @recipeState)
+        entry("preprocessing-preview", ...
+            "The same recipe with 'Show the spectra after the selected step' on: the lower plot shows the spectra after SNV + SavGol.", ...
+            "app", @beerCalibration, @previewState)
+        entry("preprocessing-rejected", ...
+            "A setting the step rejects (SavGol PolyOrder 6 with Window 5), entered through the control: the status line reports it, the recipe is unchanged.", ...
+            "app", @beerCalibration, @rejectedState)
+        entry("preprocessing-tablets", ...
+            "Tablets calibration (195 NIR spectra) with MSC and SavGol, coloured by API: a medium stack.", ...
+            "app", @tabletsCalibration, @(data) openPreprocessing(data, Steps=["MSC", "SavGol"]))
+        entry("preprocessing-dense", ...
+            "500 generated NIR-like spectra x 2000 variables with MSC and SavGol, every spectrum drawn: the dense-stack look (benchmark scale).", ...
+            "app", @() syntheticSpectra(500, 2000), ...
+            @(data) openPreprocessing(data, Steps=["MSC", "SavGol"], MaxSpectra=500))
+        entry("inspect-pls-beer", ...
+            "Classic inspector: patworks.inspect on a 4-component PLS model of beer (calibration and test), one figure per view.", ...
+            "figures", @beerData, @inspectPLS)
+        entry("preprocessing-inspector-beer", ...
+            "Classic PreprocessingInspector on a fitted SNV, SavGol, PLS pipeline of beer: the figure-based counterpart of the app.", ...
+            "figures", @beerData, @inspectPreprocessing)
+        ];
+end
+
+function state = entry(name, description, kind, data, build)
+    state = struct('Name', string(name), 'Description', string(description), ...
+        'Kind', string(kind), 'Data', data, 'Build', build);
+end
+
+% ---- windows: the class name of each window is written once -----------
+
+function app = openPreprocessing(varargin)
+    app = patworks.inspector.PreprocessingApp(varargin{:}, Visible="off");
+end
+
+% ---- states ---------------------------------------------------------------
+
+function app = recipeState(data)
+    app = openPreprocessing(data, Steps=["SNV", "SavGol", "MeanCenter"]);
+    selectStep(app, 2);
+end
+
+function app = previewState(data)
+    app = recipeState(data);
+    previewSelected(app, true);
+end
+
+function app = rejectedState(data)
+    % As a user would: type the value into the control and let its callback
+    % run. The method setOption would throw instead of reporting it.
+    app = openPreprocessing(data, Steps="SavGol");
+    setOption(app, 1, "Window", 5);
+    control = findall(app.Figure, 'Tag', 'option:PolyOrder');
+    if ~isscalar(control)
+        error('patworks:tools:AppGalleryState', 'No single control tagged option:PolyOrder.');
+    end
+    control.Value = 6;
+    control.ValueChangedFcn(control, []);
+end
+
+function inspector = inspectPLS(data)
+    model = fit(patworks.regression.PLS(NumComponents=4), data.role("calibration"));
+    inspector = patworks.inspect(model, data, Visible="off");
+end
+
+function inspector = inspectPreprocessing(data)
+    cal = data.role("calibration");
+    recipe = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+        patworks.preprocessing.SavGol(Window=11, PolyOrder=2), ...
+        patworks.regression.PLS(NumComponents=4)});
+    model = fit(recipe, cal);
+    inspector = patworks.inspector.PreprocessingInspector(model, cal.X, cal.Y, Axis=data.Axis);
+    inspect(inspector, Visible="off");
+end
+
+% ---- data -----------------------------------------------------------------
+
+function data = beerData()
+    data = patworks.datasets.load("beer");
+end
+
+function data = beerCalibration()
+    data = beerData();
+    data = data.role("calibration");
+end
+
+function data = tabletsCalibration()
+    data = patworks.datasets.load("tablets");
+    data = data.role("calibration");
+end
+
+function data = syntheticSpectra(count, width)
+    % The spectra of benchmarkPreprocessingApp: overlapping bands with
+    % multiplicative scatter, offset, slope and noise.
+    stream = RandStream('mt19937ar', 'Seed', 2718);
+    axisValues = linspace(1000, 2500, width);
+    centres = [1150; 1210; 1450; 1690; 1730; 1940; 2100; 2310];
+    widths = [30; 45; 60; 25; 35; 50; 70; 40];
+    pure = exp(-((axisValues - centres) ./ widths) .^ 2);
+    amounts = 0.2 + rand(stream, count, numel(centres));
+    scatter = 1 + 0.15 * randn(stream, count, 1);
+    offset = 0.1 * randn(stream, count, 1);
+    slope = 0.05 * randn(stream, count, 1) .* linspace(-1, 1, width);
+    X = scatter .* (amounts * pure) + offset + slope + 0.002 * randn(stream, count, width);
+    data = patworks.SpectralData(X, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm", ...
+        Y=amounts(:, 3), ResponseNames="analyte", Name="synthetic NIR");
+end

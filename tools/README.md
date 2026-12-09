@@ -200,6 +200,22 @@ benchmarkFastPLS1(Quick=true)
 benchmarkPreprocessingApp          % app startup and redraw; needs a visible window
 ```
 
+`renderAppGallery` opens every app state registered in `appGalleryStates`
+(one `entry(...)` line per state: name, description, kind, data loader and a
+`Build` function that opens the window hidden and drives it through its
+public methods) and writes PNGs at 1280×800 and 1024×768, `timings.csv`,
+`window-timings.csv`, `manifest.json` and an `index.html` contact sheet to
+`artifacts/app-gallery/`. A failing state is recorded and the rest still run;
+the function throws `patworks:tools:AppGalleryFailed` at the end. CI runs it
+on every push (job `app-gallery`, artifact `app-gallery`); download it with
+`gh api repos/JeppeHagedorn/patworks/actions/runs/<run>/artifacts` and the
+`archive_download_url` of the `app-gallery` entry (or `gh run download <run>
+-n app-gallery`). Its timings come from hidden windows with software
+rendering: relative only, about 2× understated against a visible window, so
+`benchmarkPreprocessingApp` on a real display remains the speed judge. See
+[CI.md](../docs/CI.md#app-gallery) and the
+[review loop](../docs/design/REVIEW_LOOP.md).
+
 `benchmarkFastPLS1` times every call site of the batched PLS1 resampling
 engines (MC-UVE, MCCV, bootstrap, LOO and repeated-CV path searches, interval
 search, CARS, permutation test, stability selection) with the engines on and with
