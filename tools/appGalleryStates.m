@@ -44,9 +44,15 @@ function states = appGalleryStates()
             "Tablets calibration (195 NIR spectra) with MSC and SavGol, coloured by API: a medium stack.", ...
             "app", @tabletsCalibration, @(data) openPreprocessing(data, Steps=["MSC", "SavGol"]))
         entry("preprocessing-dense", ...
-            "500 generated NIR-like spectra x 2000 variables with MSC and SavGol, every spectrum drawn: the dense-stack look (benchmark scale).", ...
+            "500 generated NIR-like spectra x 2000 variables with MSC and SavGol, every spectrum drawn as a line (the idle view, benchmark scale).", ...
             "app", @() syntheticSpectra(500, 2000), ...
-            @(data) openPreprocessing(data, Steps=["MSC", "SavGol"], MaxSpectra=500))
+            @(data) openPreprocessing(data, Steps=["MSC", "SavGol"], LineBudget=Inf))
+        entry("preprocessing-dense-editing", ...
+            "The same 500 x 2000 stack straight after an edit: density image of every spectrum with the most atypical spectra as lines (the editing view).", ...
+            "app", @() syntheticSpectra(500, 2000), @denseEditingState)
+        entry("preprocessing-help", ...
+            "The three-step beer recipe with the shortcut panel open (F1).", ...
+            "app", @beerCalibration, @helpState)
         entry("inspect-pls-beer", ...
             "Classic inspector: patworks.inspect on a 4-component PLS model of beer (calibration and test), one figure per view.", ...
             "figures", @beerData, @inspectPLS)
@@ -64,7 +70,7 @@ end
 % ---- windows: the class name of each window is written once -----------
 
 function app = openPreprocessing(varargin)
-    app = patworks.inspector.PreprocessingApp(varargin{:}, Visible="off");
+    app = patworks.app.Preprocessing(varargin{:}, Visible="off");
 end
 
 % ---- states ---------------------------------------------------------------
@@ -72,6 +78,17 @@ end
 function app = recipeState(data)
     app = openPreprocessing(data, Steps=["SNV", "SavGol", "MeanCenter"]);
     selectStep(app, 2);
+end
+
+function app = denseEditingState(data)
+    % IdleDelay=Inf keeps the editing view: no timer switches back to lines.
+    app = openPreprocessing(data, Steps=["MSC", "SavGol"], IdleDelay=Inf);
+    setOption(app, 2, "Window", 17);
+end
+
+function app = helpState(data)
+    app = recipeState(data);
+    showHelp(app, true);
 end
 
 function app = previewState(data)

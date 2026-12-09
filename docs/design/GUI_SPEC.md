@@ -209,7 +209,7 @@ visible, so outliers and odd shapes show up.
   `patworks.metrics`. Add `GuiIndependenceTest`. Numbers must not change
   (reference fixtures pin them).
 - 0b *App gallery in CI*: `tools/renderAppGallery.m` opens every window in
-  registered states (`+app/+internal/galleryStates.m`) with `Visible="off"`,
+  registered states (`tools/appGalleryStates.m`) with `Visible="off"`,
   saves `exportapp` PNGs (1280×800, and 1024×768 for the small-screen check)
   plus a timings CSV, and a new `app-gallery` job (Ubuntu, R2026b, every push,
   parallel to `validate`) uploads them as the `app-gallery` artifact. This is
