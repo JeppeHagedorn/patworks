@@ -122,8 +122,12 @@ classdef InspectorsTest < matlab.unittest.TestCase
             inspector = patworks.inspector.PLSInspector( ...
                 model,X,observed,XTest=X,YTest=observed);
 
-            testCase.verifyEqual(inspector.RMSETrain,sqrt(5),AbsTol=1e-12);
-            testCase.verifyEqual(inspector.RMSETest,sqrt(5),AbsTol=1e-12);
+            % Per-response RMSEs are 1 and 3. Since 0.20 the scalar is their
+            % mean (2), as patworks.metrics.rmse; the pooled value was sqrt(5).
+            testCase.verifyEqual(inspector.RMSETrain,2,AbsTol=1e-12);
+            testCase.verifyEqual(inspector.RMSETest,2,AbsTol=1e-12);
+            testCase.verifyEqual(inspector.RMSETrain, ...
+                patworks.metrics.rmse(observed,predicted),AbsTol=1e-12);
             testCase.verifyEqual(inspector.regressionBias(),-2,AbsTol=1e-12);
             testCase.verifyEqual(inspector.R2Train, ...
                 mean(1-[size(X,1) 9*size(X,1)]./sum((observed-mean(observed)).^2)),AbsTol=1e-12);

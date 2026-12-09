@@ -150,6 +150,9 @@ descriptive percentiles of the calibration distances (<code>Confidence</code> se
 percentile), not F or Jackson-Mudholkar limits.</p>
 <h2 id="diagnostic-numbers-without-a-gui">Diagnostic numbers without a GUI</h2>
 <p>The numbers behind the plots and the inspector live in <code>patworks.diagnostics</code>.
+<code>patworks.outliers</code> holds fitted detector objects with limits that flag
+samples (<code>fit</code>/<code>predict</code>); <code>patworks.diagnostics</code> holds functions that return
+diagnostic numbers for a fitted model.
 These functions open no figure or window, so they run in scripts, batch jobs
 and reports, and give the same values as the interactive views:</p>
 <table>

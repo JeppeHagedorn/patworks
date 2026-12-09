@@ -55,7 +55,7 @@ function result = modelContributions(model,X,options)
     end
     options = patworks.internal.deprecatedOption(options, "XAxis", "Axis", "patworks.diagnostics.modelContributions", []);
     if options.Convention~="native"
-        error('patworks:inspector:NativeOnly', ...
+        error('patworks:diagnostics:NativeOnly', ...
             'External contribution conventions are retired. Use Convention="native".');
     end
     X=patworks.internal.matrix(X);
@@ -63,7 +63,7 @@ function result = modelContributions(model,X,options)
     metadata=options.Metadata;
     if ~isempty(options.Axis)
         if ~isvector(options.Axis) || numel(options.Axis)~=size(X,2)
-            error('patworks:inspector:InvalidAxis','Supply one coordinate per raw input variable.');
+            error('patworks:diagnostics:InvalidAxis','Supply one coordinate per raw input variable.');
         end
         metadata.XAxis=reshape(options.Axis,1,[]);
     end
@@ -75,7 +75,7 @@ function result = modelContributions(model,X,options)
     if isfield(metadata,'XAxis') && ~isempty(metadata.XAxis)
         axis=reshape(metadata.XAxis,1,[]);
         if numel(axis)~=size(X,2)
-            error('patworks:inspector:InvalidAxis','The transformed axis does not match model inputs.');
+            error('patworks:diagnostics:InvalidAxis','The transformed axis does not match model inputs.');
         end
     end
     if ismethod(estimator,'transformLatent')
@@ -95,7 +95,7 @@ function result = modelContributions(model,X,options)
         [left,singular,right]=svd(estimator.XLoadings.','econ');
         values=diag(singular);
         if any(values<=max(size(estimator.XLoadings))*eps(max(values)))
-            error('patworks:inspector:RankDeficientLoadings', ...
+            error('patworks:diagnostics:RankDeficientLoadings', ...
                 'A wavelength T2 decomposition requires independent retained loadings.');
         end
         polar=left*right.';

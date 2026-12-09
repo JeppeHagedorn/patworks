@@ -172,6 +172,9 @@ percentile), not F or Jackson-Mudholkar limits.
 ## Diagnostic numbers without a GUI
 
 The numbers behind the plots and the inspector live in `patworks.diagnostics`.
+`patworks.outliers` holds fitted detector objects with limits that flag
+samples (`fit`/`predict`); `patworks.diagnostics` holds functions that return
+diagnostic numbers for a fitted model.
 These functions open no figure or window, so they run in scripts, batch jobs
 and reports, and give the same values as the interactive views:
 

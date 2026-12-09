@@ -166,11 +166,11 @@ classdef InnerRelationsDataTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.inspector.plsInnerRelations( ...
                 unfitted,X,Y),'patworks:estimator:NotFitted');
             testCase.verifyError(@() patworks.inspector.plsInnerRelations( ...
-                pcaModel,X,Y),'patworks:inspector:InvalidModel');
+                pcaModel,X,Y),'patworks:diagnostics:InvalidModel');
             testCase.verifyError(@() patworks.inspector.plsInnerRelations( ...
-                classModel,X,Y),'patworks:inspector:InvalidModel');
+                classModel,X,Y),'patworks:diagnostics:InvalidModel');
             testCase.verifyError(@() patworks.inspector.plsInnerRelations( ...
-                struct(),X,Y),'patworks:inspector:InvalidModel');
+                struct(),X,Y),'patworks:diagnostics:InvalidModel');
         end
 
         function rejectsDuplicateOrOutOfRangeComponents(testCase)
@@ -178,9 +178,9 @@ classdef InnerRelationsDataTest < matlab.unittest.TestCase
             model = fit(patworks.regression.PLS(NumComponents=3),X,Y);
 
             testCase.verifyError(@() patworks.inspector.plsInnerRelations( ...
-                model,X,Y,Components=[1 1]),'patworks:inspector:InvalidComponent');
+                model,X,Y,Components=[1 1]),'patworks:diagnostics:InvalidComponent');
             testCase.verifyError(@() patworks.inspector.plsInnerRelations( ...
-                model,X,Y,Components=[1 4]),'patworks:inspector:InvalidComponent');
+                model,X,Y,Components=[1 4]),'patworks:diagnostics:InvalidComponent');
         end
 
         function rejectsResponseSizeMismatch(testCase)

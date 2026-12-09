@@ -59,7 +59,7 @@ function inspector = inspect(model, data, options)
     elseif kind == "pls" && ~isClassifier
         inspector = patworks.inspector.PLSInspector(model,data,Confidence=options.Confidence);
     else
-        error('patworks:inspector:UnsupportedModel', ...
+        error('patworks:estimator:UnsupportedModel', ...
             'patworks.inspect takes a fitted PCA or PLS regression model, or a Pipeline ending in one.');
     end
     names = string(fieldnames(inspector.Datasets)).';

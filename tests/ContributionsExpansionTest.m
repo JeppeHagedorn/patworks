@@ -54,7 +54,7 @@ classdef ContributionsExpansionTest < matlab.unittest.TestCase
         function retiredExternalConventionHasAClearNativeOnlyError(testCase,modelKind)
             [X,y,Xtest] = spectra();model = fittedModel(modelKind,X,y);
             testCase.verifyError(@()patworks.inspector.modelContributions( ...
-                model,Xtest,Convention="vendor"),'patworks:inspector:NativeOnly');
+                model,Xtest,Convention="vendor"),'patworks:diagnostics:NativeOnly');
         end
     end
 end

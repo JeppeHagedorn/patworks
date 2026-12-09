@@ -202,10 +202,9 @@ function [estimator,prefix,splits]=reportSplits(model,X,Y,options)
         error('patworks:validation:InvalidModel', ...
             'writeModelReport needs a fitted continuous PLS model or a Pipeline ending in one.');
     end
-    X=patworks.internal.matrix(X);
-    splits=reportSplit("train","calibration",X,Y,size(X,2));
+    splits=reportSplit("train","calibration",X,Y,[]);
     if ~isempty(options.XTest)
-        splits(2)=reportSplit("test","test",options.XTest,options.YTest,size(X,2));
+        splits(2)=reportSplit("test","test",options.XTest,options.YTest,size(splits(1).X,2));
     end
     for index=1:numel(splits)
         splits(index).Prediction=estimator.predict(patworks.outliers.internal.applyPrefix( ...
@@ -214,7 +213,7 @@ function [estimator,prefix,splits]=reportSplits(model,X,Y,options)
 end
 function split=reportSplit(name,label,X,Y,width)
     X=patworks.internal.matrix(X);
-    if size(X,2)~=width
+    if ~isempty(width) && size(X,2)~=width
         error('patworks:validation:FeatureMismatch', ...
             'XTest must have the same number of variables as X.');
     end

@@ -64,6 +64,45 @@ classdef ImportReportHandoffExpansionTest < matlab.unittest.TestCase
                 model,X,y,OutputFolder=folder),'patworks:validation:ReportFolderNotEmpty');
             testCase.verifyEqual(strtrim(fileread(marker)),'keep');
         end
+        function reportMatchesTheInspectorNumbers(testCase)
+            % writeModelReport no longer builds a PLSInspector; it must
+            % still report the numbers the inspector computes.
+            [model,X,y,Xtest,ytest]=pipelineData();
+            folder=fullfile(scratchFolder(testCase),'report');
+            before=sort(double(findall(groot,'Type','figure')));
+            report=patworks.validation.writeModelReport(model,X,y,XTest=Xtest,YTest=ytest, ...
+                OutputFolder=folder);
+            testCase.verifyEqual(sort(double(findall(groot,'Type','figure'))),before);
+            summary=jsondecode(fileread(report.SummaryFile));
+            inspector=patworks.inspector.PLSInspector(model,X,y,XTest=Xtest,YTest=ytest);
+            testCase.addTeardown(@() inspector.closeFigures());
+            for split=["train" "test"]
+                data=inspector.getDataset(split);
+                expected=patworks.regression.internal.predictionMetrics( ...
+                    double(data.Y),inspector.getPredictions(split));
+                actual=summary.Splits.(split);
+                testCase.verifyEqual(actual.Samples,size(data.X,1));
+                for name=["RMSE" "MAE" "Bias" "SEP" "Syx" "R2" "Slope" "Intercept"]
+                    % report.json holds the values as decimal text; allow
+                    % for that round trip only.
+                    testCase.verifyEqual(actual.(name),expected.(name), ...
+                        split+" "+name,RelTol=1e-13,AbsTol=1e-15);
+                end
+            end
+            testCase.verifyTrue(all(isfile(report.FigureFiles)));
+        end
+        function reportRejectsWhatTheInspectorRejected(testCase)
+            [model,X,y,Xtest]=pipelineData();
+            folder=scratchFolder(testCase);
+            testCase.verifyError(@() patworks.validation.writeModelReport(model,X,y, ...
+                XTest=Xtest,OutputFolder=fullfile(folder,'a')),'patworks:validation:MissingResponses');
+            testCase.verifyError(@() patworks.validation.writeModelReport(model,X,y, ...
+                XTest=Xtest(:,1:end-1),YTest=ones(size(Xtest,1),1),OutputFolder=fullfile(folder,'b')), ...
+                'patworks:validation:FeatureMismatch');
+            pca=fit(patworks.decomposition.PCA(NumComponents=2),X);
+            testCase.verifyError(@() patworks.validation.writeModelReport(pca,X,y, ...
+                OutputFolder=fullfile(folder,'c')),'patworks:validation:InvalidModel');
+        end
     end
 end
 function file=csvFixture(testCase)
@@ -79,4 +118,14 @@ function [model,X,y,Xtest,ytest]=regressionData()
     y=2*t-.1*t.^2+.6*sin(2*t);
     model=fit(patworks.regression.PLS(NumComponents=3),X,y);
     Xtest=X([2 7 16 29],:)+.001; ytest=y([2 7 16 29])+.02;
+end
+function [model,X,y,Xtest,ytest]=pipelineData()
+    % A Pipeline (MeanCenter, PLS) so the report has a preprocessing prefix.
+    t=linspace(-1,1,30).'; X=[t t.^2 sin(2*t) cos(3*t) exp(.4*t) t.^3];
+    X(7,3)=X(7,3)+0.4;
+    y=2*t-.1*t.^2+.6*sin(2*t)+0.01*cos(17*t);
+    s=linspace(-.9,.9,8).'; Xtest=[s s.^2 sin(2*s) cos(3*s) exp(.4*s) s.^3];
+    ytest=2*s-.1*s.^2+.6*sin(2*s)+0.02;
+    model=fit(patworks.Pipeline({patworks.preprocessing.MeanCenter(), ...
+        patworks.regression.PLS(NumComponents=3)}),X,y);
 end

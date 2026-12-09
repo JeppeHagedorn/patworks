@@ -214,6 +214,37 @@
       "dummy": false
     },
     {
+      "name": "patworks.diagnostics.latentDiagnostics",
+      "args": [
+        "ctx.pls",
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.diagnostics.modelContributions",
+      "args": [
+        "ctx.pls",
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.diagnostics.regressionInfluence",
+      "args": [
+        "ctx.pls",
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1"
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.diagnostics.plsInnerRelations",
       "args": [
         "ctx.pls",
