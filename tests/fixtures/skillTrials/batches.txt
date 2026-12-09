@@ -1,0 +1,40 @@
+%% Glucose PLS calibration with SNV, leave-one-run-out CV, run 5 as test set
+% Purpose : PLS model of glucose (g/L) from SNV-corrected spectra.
+% Data    : bundled "glucose" study, 786 spectra from 5 bioreactor runs.
+% Split   : run 5 is the test set; calibration is runs 1-4. Fixed before fitting.
+% CV      : leave one whole run out, so spectra of one run never train and test together.
+% Outputs : glucose_results.mat (numComponents, rmsecv, rmsep, model)
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+maxComponents = 10;                  % largest number of latent variables tried
+
+%% Load data and split by run (before anything is fitted)
+data   = patworks.datasets.load("glucose");
+batch  = data.Samples.Batch;
+isTest = batch == 5;                 % run 5 is held out for testing only
+cal    = data.rows(~isTest);
+test   = data.rows(isTest);
+groups = cal.Samples.Batch;          % run label of each calibration spectrum
+units  = cal.ResponseUnits(1);
+
+%% Leave-one-run-out folds on the calibration set (one fold per run 1-4)
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    Method="group", Groups=groups, NumFolds=4);
+
+%% Choose the number of LVs by RMSECV (SNV is refitted inside every fold)
+% The factory returns preprocessing only; plsPathSearch adds the PLS model.
+preprocessing = @(~) patworks.Pipeline({patworks.preprocessing.SNV()});
+search = patworks.modelSelection.plsPathSearch(preprocessing, ...
+    struct('Name', "SNV"), 1:maxComponents, cal, Splits=splits);
+
+numComponents = search.BestNumComponents;   % LVs with the lowest RMSECV
+rmsecv        = search.BestScore;           % RMSECV (response units) at that number
+model         = search.BestEstimator;       % SNV + PLS, refitted on all calibration runs
+
+%% Evaluate on the test set (used once)
+rmsep = patworks.metrics.rmse(test.Y, predict(model, test));
+fprintf("%d LVs: RMSECV %.3f, RMSEP %.3f %s\n", numComponents, rmsecv, rmsep, units);
+
+%% Save results
+save("glucose_results.mat", "numComponents", "rmsecv", "rmsep", "model");

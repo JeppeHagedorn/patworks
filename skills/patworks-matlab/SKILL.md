@@ -1,46 +1,122 @@
 ---
 name: patworks-matlab
-description: Use PATworks MATLAB (R2026b) for spectral preprocessing, independently evaluated chemometric models and wavelength selection, automatic parfor tuning and cross-validation, interactive R2026b diagnostics and explanations, analytical method performance, experimental design, batch monitoring and multiway analysis. Use for this toolbox's APIs, workflow decisions and interpretation.
+description: Write MATLAB scripts with the PATworks toolbox (R2026b) for chemometrics and process analytical technology - import and plot spectra, preprocess, build and validate PLS calibrations, choose the number of latent variables, find outliers, explore with PCA, write hand-over reports. Use whenever a task names PATworks, patworks.*, spectra, NIR or Raman calibration, PLS, PCA, RMSECV or RMSEP in MATLAB.
 ---
 
 # PATworks MATLAB
 
-## Start by task
+This file is enough to start: it has the rules, the script template and a
+table that sends you to **one** module for the task. Modules are short,
+stand alone (each loads its data, plots and saves) and their examples run as
+written. **Copy names and options exactly; never invent one.**
 
-- **Quick fixed calibration.** Run `patworksRecipe("basic")` from the skill's `scripts` folder. Retain the fitted value and keep any supplied test rows outside fitting. Put `patworks.io.FeatureSchema` first in the pipeline when ordered spectral coordinates and units are available.
-- **PAT model development.** Run `demoPATDevelopment` for a controlled future-lot walkthrough and read `docs/PAT_DEVELOPMENT_WORKFLOW.md` under `toolboxRoot`. Declare what one reportable result represents and its allowable error limits, keep complete lots together, and retain results by lot and level.
-- **Validation, wavelength selection & combinatorial pipeline screening.** Keep `FoldPLSSelector` / `IntervalPLSSelector` / `SPASelector` / `MCUVESelector` / `CARSSelector` / `CovSelSelector` / `RecursivePLSSelector` (`patworks.featureSelection.*`) strictly inside training splits (`demoWavelengthSelection`); never cross-validate or screen a mask chosen on all calibration data (`VIPSelector`/`SRSelector` and `IndexSelector` masks from `intervalPLSSearch` are fixed after the fact). To screen preprocessing × variable-selection × LV combinations, give `screenPLS` a struct of named stages (`stages.Scatter = {[], SNV(), MSC()}`; `[]` = skip; field order = order of application): each stage becomes a categorical column of `result.Models`, so `groupsummary` answers "which option helped". Narrow the grid with `Exclude=@(c) ...` and `Labels`, or build an editable table with `patworks.modelSelection.screeningPlan` (delete rows, add columns, stack plans with different step orders) and pass it to `screenPLS`. `BestModelID` is the sweet-spot model with the fewest LVs (`Choose`); `RMSECVTolerance="1se"` sets the limit from the fold spread. Plot with `patworks.plot.screening` (RMSECV vs. `RMSECV/RMSEC`, `ColorBy=<stage>`) and `patworks.plot.searchPath`, rebuild any model with `reconstructScreenedPipeline`, inspect with `patworks.inspector.ScreeningInspector(result, cal)`, and use `screenPLSDA` for PLS-DA classifiers (ranked by balanced error, `ErrorTolerance`), and estimate the error of the whole screen with `nestedValidate` (`demoPipelineScreening`, `beerPipelineScreening`, `docs/MODEL_SELECTION.md`). For nested future-lot validation, use forward splits at both levels. Compare two completed validations on matched scan/specimen IDs with `patworks.metrics.pairedModelComparison` and `patworks.validation.writePairedModelReport`; `patworks.metrics.randomizationTest(y,predA,predB,Groups=ids)` gives the paired p-value for "both predict equally well". Check how repeatable a selection is with `patworks.modelSelection.selectionStability` and test a model against chance with `permutationTest`; for a plain PLS pass them `plsSelectionWorkflow` / `plsCVWorkflow`, which give the same results much faster (`docs/MODEL_SELECTION.md`, `docs/UNCERTAINTY.md`).
-- **Analytical method performance.** Start with the physical reportable unit, accepted reference, study IDs, and intended operating conditions. Use `patworks.validation.assessMethodPerformance`, inspect `TestedLevels`, `Criteria`, `Design.Notes`, and `SystemSuitability`, explore interactively with `methodPerformanceApp`, and export with `writeMethodPerformanceReport` (`docs/UNCERTAINTY.md`, "Assess an analytical procedure").
-- **Nonlinear models, classifiers & temperature.** Do not feed raw spectra to `SVR`, `GaussianProcess`, `MLP` or `SVMDA`: put `patworks.decomposition.PCA`, `patworks.regression.PLS` or `patworks.classification.PLSDA` in front of them as a `Pipeline` step, so that the scores are learned inside each training split (`docs/MODELS.md`, "Compress first"). `patworks.classification.GradientBoosting` boosts small trees for process data, selected bands or scores; `predictProba` and `decisionFunction` of a fitted `Pipeline` return the final classifier's probabilities and decision values after preprocessing. `patworks.decomposition.ConvAutoencoder` compresses spectra and scores novelty with `reconstructionError`. When the temperature of every spectrum is known, `patworks.adaptation.LoadingSpaceStandardization` converts spectra to a reference temperature from a designed set (`docs/CALIBRATION_TRANSFER.md`).
-- **Mixture IOT, NAS, target detection & hyperspectral streaming.** Use `patworks.regression.CLS(Algorithm="iot")` for direct (`PureSpectra`) or indirect blend fractions (`docs/MODELS.md`). Fit `patworks.detection.fitNetAnalyteSignal` with independent `EvaluationBlanks` and score with `applyNetAnalyteSignal`. For imaging, use `iterativeTargetDetection` / `applyTargetDetection` / `scoreTargetTiles` (`docs/TARGET_DETECTION.md`) or retain state across line scans with `StreamingRX.score`.
-- **Normalization QC & process monitoring.** Audit row normalizers with `patworks.preprocessing.normalizationReport` (`docs/PREPROCESSING.md`). Monitor ongoing batches with `BatchMonitor`, `ResidualControlChart`, `kernelTwoSampleTest`, or chronological assay replay via `replayReferenceRun` and `traceRunPrediction`; find a blend end point with `patworks.monitoring.movingBlockSD(X,BlockSize=b,Threshold=t)` and read nugget, range and sampling error of a process series from `patworks.monitoring.variogram` (`docs/MONITORING.md`).
-- **Semi-supervised paired views & predictor envelopes.** Use `PredictorEnvelope`, `PairedBarlowRegressor`, or `ConsistencyRegressor` (`fitPaired` with `NaN` for unassayed references), keeping both views of each specimen in the same split.
-- **Monte Carlo, Bayesian MCMC unmixing & perturbation propagation.** Use `patworks.regression.bayesianCLS` (`Constraint="simplex"|"nonnegative"`) for $O(K^2)$ credible intervals and collinearity matrices, `patworks.doe.designSpaceMC` + `plotDesignSpace` for joint multi-CQA QbD compliance, `patworks.validation.propagateSpectralUncertainty` for spectrometer shift/noise/baseline budgets, and `bootstrapPLS` (`Resample="wild-*"|"moving-block"`, `QueryX` Jackknife+-after-Bootstrap intervals, and `BandType="simultaneous"` `sup-t` bands).
-- **Agent-native workflow summary & 3-way outlier triage.** Call `[summary,json] = patworks.diagnostics.summarizeWorkflow(fitted,Xtrain,ytrain,XTest=Xtest,YTest=ytest)` for a single-call JSON-ready audit of pipeline steps, metrics, 3-way outlier archetypes, and automated chemometric guardrail warnings. Pair `OutlierTriagePlot` (`ViewMode="2d"|"3d"`) and `InnerRelationsPlot` (`YScoreMode="direct-scores"`) via `SelectionLink`, or screen subsampled stability with `patworks.outliers.mccvOutlierMap` (`patworksRecipe("triage")`, `patworksRecipe("montecarlo")`).
+## 1. Read one module, rarely two
 
-## Locate the toolbox and contract
+Pick the row for the main thing the task asks for and read that module.
+Read a second module only for a part the first one does not show. Do not
+read more "to be safe", and do not open the `scripts` folder: the extra text
+costs attention and adds nothing.
 
-Find `patworks.setup` with MATLAB `which`; the parent of `+patworks` is `toolboxRoot`. For a source checkout, add only the folder containing `+patworks` to the path, then call `patworks.setup`. Use a single active copy (`which('patworks.Pipeline','-all')`). Never use `addpath(genpath(...))`, `import patworks.*`, unqualified `setup`, or add `+package` folders to the MATLAB path.
+| Main task | Read | Add only when |
+| --- | --- | --- |
+| Plot spectra; make or save any figure | [plotting](references/plotting.md) | |
+| Read CSV, Excel, SPC, OPUS or JCAMP files | [import-files](references/import-files.md) | |
+| Scatter correction, baseline, smoothing, derivatives; compare preprocessing | [preprocessing](references/preprocessing.md) | |
+| PLS calibration; RMSEC, RMSECV, RMSEP | [calibration](references/calibration.md) | no ready test set, or batches or replicates: [validation](references/validation.md) |
+| Choose the number of latent variables; screen preprocessing | [model-selection](references/model-selection.md) | batches or replicates: [validation](references/validation.md) |
+| Make a test set; folds by batch, replicate or time; nested CV | [validation](references/validation.md) | |
+| Outliers, unusual samples, Hotelling T², Q residuals | [diagnostics](references/diagnostics.md) | |
+| PCA, scores, loadings, grouping of samples | [exploration](references/exploration.md) | |
+| Report; save, reload or hand over a model | [reporting](references/reporting.md) | |
+| Bundled studies in detail; select samples or ranges; wrap a matrix | [data](references/data.md) | |
+| Classification, transfer, monitoring, uncertainty, other models | [advanced](references/advanced.md) | |
+| Review or tidy an existing script | [readable-scripts](references/readable-scripts.md) | |
 
-PATworks targets **MATLAB R2026b** using native `patworks.*` implementations (there is no `chemotools.*` package or external PLS_Toolbox / DataSet / Python runtime dependency). Serial native methods run in base MATLAB; Parallel Computing Toolbox enables automatic bounded `parfor` scheduling (`NJobs="auto"`, capped at 6 workers; pass `NJobs=1` or `[]` for strict serial execution — see `docs/PARALLEL_EXECUTION.md`); Statistics and Machine Learning Toolbox enables optional `MatlabEstimator`, DoE, and explanation bridges. Check local `help patworks.<namespace>.<name>` on the active copy before guessing options.
+## 2. Rules that always apply
 
-## Choose the workflow & examples
+1. Rows are samples, columns are variables; indices start at 1.
+2. Keep what `fit` returns: `model = fit(template, cal)`. The template stays
+   unfitted.
+3. Split first. Fix the test set before anything is fitted and use it once,
+   at the end. Replicate scans of a specimen and samples of a batch stay on
+   the same side of every split.
+4. Everything that learns from data (centring, scaling, MSC, variable
+   selection, the model) goes inside one `patworks.Pipeline`, and the
+   **unfitted** pipeline is what gets cross-validated. Never preprocess all
+   samples first and cross-validate afterwards.
+5. RMSEC is the fit to calibration samples, RMSECV comes from
+   cross-validation, RMSEP from the test set. Name each correctly and give
+   the response units.
+6. Pass `Seed=` to every function that shuffles.
+7. Unusual samples are reported, not silently deleted.
 
-- **Executable generated-data recipes:** Add this skill's `scripts` folder temporarily and call `patworksRecipe("<name>")` with `"basic"`, `"nested"`, `"cvdesign"`, `"contributions"`, `"glsw"`, `"uncertainty"`, `"schema"`, `"svm"`, `"explain"`, `"doe"`, `"montecarlo"`, `"triage"`, `"monitoring"`, `"stability"`, `"multiinterval"`, or `"multiway"`. Each runs headlessly without mutating caller state.
-- **Guided Live Editor lessons:** Bundled datasets load via `patworks.datasets.loadStudy` (`"beer"`, `"corn"`, `"dorrit"`, `"iris"`, `"tablets"`, `"barley"`, `"straw"`, `"glucose"`). Start with `beerPLSCalibration`, `beerPipelineScreening`, `cornCalibrationTransfer`, or `beerInnerRelations` (`docs/LEARN_CURRICULUM.json`, `examples/learn/README.md`).
+## 3. The script template
 
-## Preserve these contracts
+Every script has this shape: a header, settings at the top, one `%%`
+section per step, the split before any fit, results and figures saved.
 
-1. **Rows are samples, columns are variables; all indices are 1-based.** Ordinary pipelines require finite real numeric matrices. Check response alignment, spectral coordinate order/units, sample identities, and exclusions.
-2. **Retain fitted values.** Use `fitted = template.fit(Xtrain,ytrain)` or `[Xt,fitted] = template.fitTransform(Xtrain)` (transformed data first, fitted object second).
-3. **Split before learning.** Keep replicate/batch groups together; use chronological splits for future-batch forecasting. Keep all learned preprocessing, wavelength selection, and component tuning inside training splits. Kennard-Stone designs calibration coverage, not independent validation.
-4. **Evaluate the complete search.** Use `nestedValidate` with a training-only search callback and report outer predictions/coverage, then refit the deployment pipeline separately on allowed development data.
-5. **Route metadata deliberately.** `Metadata` is static; `SampleMetadata` is row-sliced in CV/search. Inspect `fitted.transformThrough(X,k,Metadata=m)` for intermediate matrices and transformed axes. Never leak test information through reference spectra or closures.
-6. **Preserve statistical meanings.** Keep RMSEC, RMSECV, external RMSEP, inner-score correlation, Q/T² limits, permutation p-values, global importance, and local Shapley attributions distinct and in explicit physical units.
-7. **Augmentation is active during `transform`.** Augment training folds deliberately; do not leave stochastic augmenters inside a deployment prediction pipeline.
+```matlab
+%% Beer extract calibration from Vis-NIR spectra
+% Purpose : PLS calibration of original extract, validated on a held-out test set.
+% Data    : bundled "beer" study, 60 beers, 400-2250 nm; extract in % Plato.
+% Split   : the study's own roles (40 calibration, 20 test), fixed before fitting.
+% Outputs : predicted.png, results.mat
+% Requires: MATLAB R2026b, PATworks
 
-## Plot and hand off
+%% Settings
+settings.NumComponents = 4;          % latent variables
+settings.NumFolds      = 5;          % cross-validation folds
+settings.Seed          = 1;          % seed for the folds
 
-All plots and HTML reports use **Viridis** for continuous scales and **tab10** for categorical series (`train` blue circles, `test` orange squares, `val` green triangles; `tab10` coral red `#E15759` for thresholds and excluded regions), styled locally in R2026b light theme with `Helvetica` 14 pt typography, wide spectral aspect ratios (`XLimitMethod="tight"`), interactive hover DataTips, clickable legends, zoom-persistent `xregion`/`yregion`/`xline`/`yline` decorations, and explicit model-spec callouts (`#LVs`, `RMSEC`/`RMSECV`/`RMSEP`, `R²`, `Bias`, `% variance explained`). See `docs/PLOTTING.md` for the plot functions and `docs/VISUAL_STYLE.md` for the style.
+%% Load data and split (before anything is fitted)
+data = patworks.datasets.load("beer");
+cal  = data.role("calibration");
+test = data.role("test");
+units = cal.ResponseUnits(1);
 
-When handing off a model, report preprocessing and model settings, `#LVs` / selected wavelengths, sample and batch counts, validation design, physical units, held-out metrics, and save the complete fitted `Pipeline` with its `FeatureSchema`, axis metadata, and a reproducible verification case. `patworks.report.calibration(model,cal,test,CrossValidation=cv,OutputFile="calibration.html")` writes the hand-over report with flags, diagnostics and provenance (`Search=`, `Bootstrap=` add their sections; `Format=` also `"pdf"`, `"md"`, `"json"`), and `patworks.report.classification` does the same for classifiers (`docs/REPORTS.md`). A report describes the model; it is not a serialized model.
+%% Define the model (unfitted)
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=settings.NumComponents)});
+
+%% Cross-validate on the calibration set, then fit the final model
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    NumFolds=settings.NumFolds, Seed=settings.Seed);
+cv    = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+model = fit(template, cal);
+
+%% Evaluate (test set used once)
+results.RMSEC  = patworks.metrics.rmse(cal.Y, predict(model, cal));
+results.RMSECV = cv.Score;
+results.RMSEP  = patworks.metrics.rmse(test.Y, predict(model, test));
+fprintf("RMSEC %.3f | RMSECV %.3f | RMSEP %.3f %s\n", ...
+    results.RMSEC, results.RMSECV, results.RMSEP, units);
+
+%% Save figures and results
+predictedPlot = patworks.plot.predicted(model, cal, test);
+predictedPlot.save("predicted.png");
+save("results.mat", "settings", "results", "model");
+```
+
+Bundled studies: `beer`, `tablets`, `corn`, `glucose`, `barley`, `straw`,
+`iris`. Select with `data.role("test")`, `data.where("Instrument", 1)` (any
+column of `data.Samples`), `data.rows(mask)` and `data.window(low, high)`
+(axis units); calls chain.
+
+Write a plain script: no `clear`, `clc` or `close all`, no `try`/`catch`
+around analysis steps, no code the task does not need. Names say what a
+value is (`rmsecv`, `numComponents`), comments say why.
+
+Text pitfall: `["a " "b"]` is an array of two strings, not one string, and
+`sprintf(["a %d " "b %s"], n, s)` fails with "Invalid format". Join with `+`:
+`sprintf("a %d " + "b %s", n, s)` or `"RMSEP " + rmsep + " " + units`.
+
+## 4. Setup
+
+- An installed toolbox is already on the path. From a downloaded folder,
+  run `patworks.setup` there once per session. Never use
+  `addpath(genpath(...))` or `import patworks.*`; write full names.
+- Only MATLAB R2026b is required. `NJobs=1` forces serial execution where
+  Parallel Computing Toolbox would otherwise be used.
+- For anything these files do not show, read the MATLAB help
+  (`help patworks.plot.predicted`) instead of guessing.

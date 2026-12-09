@@ -1,0 +1,51 @@
+%% Transfer of an API PLS model from instrument 1 to instrument 2 (PDS)
+% Purpose : move a tablet API calibration built on instrument 1 to instrument 2
+%           with piecewise direct standardization (PDS), and compare RMSEP on
+%           the instrument 2 test set before and after the transfer.
+% Data    : bundled "tablets" study, NIR 600-1898 nm, two instruments; API in mg.
+% Split   : calibration (instrument 1), transfer (40 tablets measured on both
+%           instruments), test (instrument 2). Fixed from the study's roles.
+% Outputs : transfer_results.mat (rmsep_before, rmsep_after)
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.NumComponents = 5;          % latent variables of the API model
+settings.WindowLength  = 5;          % PDS window length (variables)
+
+%% Load data and select roles (before anything is fitted)
+tablets = patworks.datasets.load("tablets");
+
+% Calibration on instrument 1 only; the transfer rows are copies of
+% calibration rows, so they are not pooled with it.
+cal = tablets.role("calibration").where("Instrument", 1);
+
+% Transfer samples: the same tablets measured on both instruments.
+standards = tablets.role("transfer");
+primary   = standards.where("Instrument", 1);   % reference spectra (instrument 1)
+secondary = standards.where("Instrument", 2);   % spectra to be transformed (instrument 2)
+
+% Test set on instrument 2, used once at the end.
+test2 = tablets.role("test").where("Instrument", 2);
+
+units = cal.ResponseUnits(1);
+
+%% Define the API model (unfitted) and fit it on instrument 1
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=settings.NumComponents)});
+model = fit(template, cal);
+
+%% Fit the PDS transfer on the instrument 2 transfer spectra
+% The instrument 1 spectra of the same tablets are the reference (XSource).
+pdsTemplate = patworks.adaptation.PiecewiseDirectStandardization( ...
+    WindowLength=settings.WindowLength);
+pds = fit(pdsTemplate, secondary, Metadata=struct("XSource", primary.X));
+
+%% Evaluate on the instrument 2 test set (used once)
+rmsep_before = patworks.metrics.rmse(test2.Y, predict(model, test2));
+rmsep_after  = patworks.metrics.rmse(test2.Y, predict(model, transform(pds, test2)));
+fprintf("RMSEP before transfer %.3f | after PDS %.3f %s\n", ...
+    rmsep_before, rmsep_after, units);
+
+%% Save results
+save("transfer_results.mat", "rmsep_before", "rmsep_after");

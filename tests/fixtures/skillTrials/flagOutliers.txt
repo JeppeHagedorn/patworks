@@ -1,0 +1,40 @@
+%% Outlier screening of beer samples with Hotelling T2 and Q residuals
+% Purpose : Flag unusual beers (calibration and test) against an SNV + PLS model.
+% Data    : bundled "beer" study, 400-2250 nm spectra; extract in % Plato.
+% Model   : SNV + PLS with 4 latent variables, fitted on the calibration set only.
+% Limits  : T2 and Q limits are set on the calibration rows (95 % confidence).
+%           Flagged samples are reported for review; none are removed here.
+% Outputs : outlier_map.png, flagged_samples.csv
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.NumComponents = 4;          % latent variables of the PLS model
+
+%% Load data and roles
+data = patworks.datasets.load("beer");
+cal  = data.role("calibration");
+
+%% Define the model (unfitted) and fit it on the calibration set only
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=settings.NumComponents)});
+model = fit(template, cal);
+
+%% Outlier map: T2 against Q for all beers (calibration and test)
+% Passing the full data set with its Role column makes the limits come from
+% the calibration rows only, so test samples are judged against them.
+outlierMap = patworks.plot.outlierMap(model, data, ColorBy="role");
+outlierMap.save("outlier_map.png");
+
+%% Table of samples with a flag
+% Quadrant is "regular" for samples inside both limits; every other value is a flag.
+diagnostics = outlierMap.Data;                     % SampleID, T2, Q, Quadrant: one row per sample
+diagnostics.Role = data.Samples.Role;              % same row order as data
+flagged = diagnostics(diagnostics.Quadrant ~= "regular", :);
+disp(flagged)
+
+fprintf("Limits: T2 %.2f, Q %.3g (%.0f %% confidence)\n", ...
+    outlierMap.Info.T2Limit, outlierMap.Info.QLimit, 100 * outlierMap.Info.Confidence);
+fprintf("%d of %d beers flagged\n", height(flagged), height(diagnostics));
+
+writetable(flagged, "flagged_samples.csv");

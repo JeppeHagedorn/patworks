@@ -1,0 +1,47 @@
+%% Barley: predict unassayed samples and flag which predictions to trust
+% Purpose : SNV + PLS calibration on assayed barley samples, prediction of the
+%           unassayed ones, and a trust flag from the calibration T2 and Q limits.
+% Data    : bundled "barley" study; unassayed samples have Y = NaN.
+% Split   : assayed samples (withReferences) calibrate; unassayed samples are
+%           predicted only. Nothing is tested against reference values here.
+% Outputs : predictions.csv (SampleID, Predicted, Trusted)
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+settings.NumComponents = 8;          % latent variables
+
+%% Load data and split by assay status (before anything is fitted)
+data      = patworks.datasets.load("barley");
+cal       = data.withReferences();   % assayed samples: the calibration set
+unassayed = data.role("unassayed");  % samples with no reference value yet
+
+% Every sample must be either calibration or unassayed, never both or neither.
+assert(cal.NumSamples + unassayed.NumSamples == data.NumSamples, ...
+    "Calibration and unassayed rows do not cover the data set exactly once.");
+
+%% Define the model (unfitted) and fit it on the assayed samples only
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=settings.NumComponents)});
+model = fit(template, cal);
+
+%% Trust limits: 95 % Hotelling T2 and Q limits set on calibration samples
+% Limits come from the calibration samples, never from the samples being judged.
+t2Detector = fit(patworks.outliers.HotellingT2(model), cal);
+qDetector  = fit(patworks.outliers.QResiduals(model), cal);
+
+%% Predict the unassayed samples and check them against the limits
+predicted = predict(model, unassayed);
+t2        = predictResiduals(t2Detector, unassayed);   % one T2 value per sample
+q         = predictResiduals(qDetector, unassayed);    % one Q value per sample
+
+% A prediction is trusted only if the sample lies inside both limits.
+trusted = t2 <= t2Detector.PredictionLimit & q <= qDetector.CriticalValue;
+
+fprintf("%d of %d unassayed samples are inside both calibration limits\n", ...
+    sum(trusted), numel(trusted));
+
+%% Save the predictions
+results = table(unassayed.SampleID, predicted(:), trusted(:), ...
+    VariableNames=["SampleID" "Predicted" "Trusted"]);
+writetable(results, "predictions.csv");

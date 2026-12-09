@@ -1,0 +1,18 @@
+%% Import moisture spectra and plot them by batch
+% Purpose : read my_spectra.csv, report its size, plot spectra coloured by batch.
+% Data    : my_spectra.csv, one row per sample; SampleID, Batch, Moisture (%),
+%           then one column per wavelength (nm) whose header is the wavelength.
+% Outputs : spectra_by_batch.png
+% Requires: MATLAB R2026b, PATworks
+
+%% Import
+% Moisture is the reference value; Batch stays in data.Samples for colouring.
+data = patworks.io.readTable("my_spectra.csv", ...
+    ResponseColumns="Moisture", ...
+    AxisName="Wavelength", AxisUnits="nm", ResponseUnits="%");
+
+fprintf("%d samples, %d wavelengths\n", data.NumSamples, data.NumVariables);
+
+%% Plot spectra coloured by batch
+spectraPlot = patworks.plot.spectra(data, ColorBy="Batch");
+spectraPlot.save("spectra_by_batch.png");

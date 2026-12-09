@@ -1,0 +1,38 @@
+%% PCA after SNV on the corn study: do the three instruments separate?
+% Purpose : unsupervised look at the corn NIR spectra, coloured by instrument.
+% Data    : bundled "corn" study, 80 samples on three instruments (m5, mp5, mp6).
+% Split   : none. PCA uses no reference values and nothing here feeds a model
+%           or sets limits, so all samples are used together for looking only.
+% Outputs : pca_scores.png, pca_loadings.png
+% Requires: MATLAB R2026b, PATworks
+
+%% Settings
+numComponents = 3;                  % components to keep and report
+
+%% Load data
+data = patworks.datasets.load("corn");
+
+%% Define the PCA pipeline (SNV first, to remove multiplicative scatter)
+template = patworks.Pipeline({ ...
+    patworks.preprocessing.SNV(), ...
+    patworks.decomposition.PCA(NumComponents=numComponents)});
+
+%% Fit (PCA centres the data itself)
+model = fit(template, data);
+
+%% Variance explained by each component
+pca = model.Steps{end};                          % the fitted PCA step
+explained = 100 * pca.ExplainedVarianceRatio;    % percent per component
+for k = 1:numComponents
+    fprintf("PC%d explains %.2f %% of the variance\n", k, explained(k));
+end
+fprintf("PC1 to PC%d together explain %.2f %% of the variance\n", ...
+    numComponents, sum(explained(1:numComponents)));
+
+%% Scores plot: PC1 against PC2, coloured by instrument
+scoresPlot = patworks.plot.scores(model, data, Components=[1 2], ColorBy="Instrument");
+scoresPlot.save("pca_scores.png");
+
+%% Loadings of the first two components (spectral shape of each)
+loadingsPlot = patworks.plot.loadings(model, data, Components=1:2);
+loadingsPlot.save("pca_loadings.png");
