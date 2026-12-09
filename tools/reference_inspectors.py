@@ -56,6 +56,35 @@ def summary_leaves(value, path=""):
     return leaves
 
 
+def mean_response_rmse(observed, predicted):
+    """Native PATworks RMSE: the mean of the per-response RMSEs.
+
+    Since 0.20 PLSInspector reports the multi-response RMSE as the mean of
+    the per-response RMSEs (as patworks.metrics.rmse does), not the source
+    inspector's pooled root mean square over every response. The two agree
+    for one response, so only multi-response cases change.
+    """
+    residual = np.asarray(predicted, dtype=float) - np.asarray(observed, dtype=float)
+    residual = residual.reshape(residual.shape[0], -1)
+    return float(np.mean(np.sqrt(np.mean(residual**2, axis=0))))
+
+
+def use_mean_response_rmse(case, rmse):
+    """Replace every pooled source RMSE in a PLS case with the native value."""
+    for payload in case["datasets"]:
+        metrics = np.array(payload["metrics"]["data"], dtype=float)
+        metrics[0] = rmse[payload["name"]]
+        payload["metrics"] = pack(metrics)
+    case["optionalRMSE"] = pack(np.array([rmse.get("test", np.nan), rmse.get("val", np.nan)]))
+    for key in ("summary", "regressionSummary"):
+        for leaf in case[key]:
+            parts = leaf["path"].split(".")
+            if parts[:2] == ["Metrics", "RMSE"]:
+                leaf["value"] = pack(rmse[parts[2]])
+            elif len(parts) == 2 and parts[1] == "RMSE":
+                leaf["value"] = pack(rmse[parts[0].lower()])
+
+
 def summary_pascal(inspector, kind):
     """Rename source dataclass fields to the native documented casing."""
     type_map = {"StandardNormalVariate": "SNV", "PLSRegression": "PLS"}
@@ -171,6 +200,7 @@ def build_fixture():
             selected = np.array([A-1, 0], dtype=int)
             loadings = inspector.get_latent_loadings()
             payloads = []
+            rmse = {}
             for dataset_name, (raw_x, raw_y) in datasets.items():
                 if kind == "pca":
                     predictions = np.empty(0)
@@ -184,6 +214,7 @@ def build_fixture():
                     metrics = np.array([inspector.regression_rmse(dataset_name),
                                         inspector.regression_r2(dataset_name),
                                         inspector.regression_bias(dataset_name)])
+                    rmse[dataset_name] = mean_response_rmse(raw_y, predictions)
                     scores = inspector.get_x_scores(dataset_name)
                     q = 1 if raw_y.ndim == 1 else raw_y.shape[1]
                     regression_stats = []
@@ -249,6 +280,8 @@ def build_fixture():
                 "optionalR2": pack(np.array([np.nan if inspector.R2_test is None else inspector.R2_test,
                                               np.nan if inspector.R2_val is None else inspector.R2_val]) if kind == "pls" else np.empty(0)),
             })
+            if kind == "pls":
+                use_mean_response_rmse(cases[-1], rmse)
 
     add("pca_one_component", "pca", {"NumComponents": 1}, targets=None)
     add("pca_default_full_svd", "pca", {}, targets=None)

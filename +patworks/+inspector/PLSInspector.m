@@ -616,17 +616,17 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
         end
 
         function value = regressionRMSE(obj, dataset)
-            %regressionRMSE - Return root mean squared error across all targets
+            %regressionRMSE - Return the mean of the per-response RMSEs
             %   VALUE = regressionRMSE(OBJ,DATASET) uses observed responses.
+            %   With several responses it is the mean of the per-response
+            %   RMSEs, as patworks.metrics.rmse (not the pooled RMSE).
             %
             %   See also regressionR2, regressionBias, regressionSummary
             arguments
                 obj
                 dataset {mustBeTextScalar} = "train"
             end
-            data = obj.getDataset(dataset);
-            residual = double(obj.getPredictions(dataset))-double(data.Y);
-            value = sqrt(mean(residual.^2,'all'));
+            value = mean(obj.predictionStatistics(dataset).RMSE);
         end
 
         function value = regressionR2(obj, dataset)
@@ -639,32 +639,20 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 obj
                 dataset {mustBeTextScalar} = "train"
             end
-            data = obj.getDataset(dataset);
-            predictions = double(obj.getPredictions(dataset));
-            target = double(data.Y);
-            if size(target,1) < 2
-                value = NaN;
-                return
-            end
-            numerator = sum((predictions-target).^2,1);
-            denominator = sum((target-mean(target,1)).^2,1);
-            scores = 1-numerator./denominator;
-            scores(denominator == 0 & numerator == 0) = 1;
-            scores(denominator == 0 & numerator ~= 0) = 0;
-            value = mean(scores);
+            value = mean(obj.predictionStatistics(dataset).R2);
         end
 
         function value = regressionBias(obj, dataset)
             %regressionBias - Return the mean prediction-minus-reference error
-            %   VALUE = regressionBias(OBJ,DATASET) averages all targets.
+            %   VALUE = regressionBias(OBJ,DATASET) averages the per-response
+            %   biases.
             %
             %   See also regressionRMSE, regressionR2, regressionSEP
             arguments
                 obj
                 dataset {mustBeTextScalar} = "train"
             end
-            data = obj.getDataset(dataset);
-            value = mean(double(obj.getPredictions(dataset))-double(data.Y),'all');
+            value = mean(obj.predictionStatistics(dataset).Bias);
         end
 
         function value = regressionSEP(obj, dataset)
@@ -1099,6 +1087,14 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 obj.InfluenceChecked = true;
             end
             influence = obj.InfluenceCache;
+        end
+
+        function statistics = predictionStatistics(obj, dataset)
+            % Per-response metrics of one split (as writeModelReport and
+            % summarizeWorkflow report them).
+            data = obj.getDataset(dataset);
+            statistics = patworks.regression.internal.predictionMetrics( ...
+                double(data.Y),double(obj.getPredictions(dataset)));
         end
 
         function value = optionalMetric(obj, dataset, metric)
