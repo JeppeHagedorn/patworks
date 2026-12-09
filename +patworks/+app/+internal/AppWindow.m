@@ -59,7 +59,8 @@ classdef (Abstract) AppWindow < handle
     %       Figure          - the uifigure
     %       Timings         - one row per update: Action, ComputeMs, DrawMs,
     %                         TotalMs and UpdateMs (the part of DrawMs spent
-    %                         in draw, before the drawnow renders it)
+    %                         in draw, before the drawnow renders it); the
+    %                         last MaxLogRows (500) updates
     %       StartupSeconds  - call to first drawn window
     %       Status          - text of the status bar
     %       IsDirty         - changes not yet committed (marked with a
@@ -87,7 +88,6 @@ classdef (Abstract) AppWindow < handle
 
     properties (SetAccess = private)
         Figure                               % The window (uifigure)
-        Timings                              % Action, ComputeMs, DrawMs, TotalMs, UpdateMs per update
         StartupSeconds (1,1) double = NaN    % Call to first drawn window
         Status (1,1) string = ""             % Text of the status bar
         IsDirty (1,1) logical = false        % Changes since opening or the last commit
@@ -95,8 +95,18 @@ classdef (Abstract) AppWindow < handle
         IdleDelay (1,1) double = 0.7         % Seconds after an edit before the views settle
     end
 
+    properties (Dependent, SetAccess = private)
+        Timings                              % Action, ComputeMs, DrawMs, TotalMs, UpdateMs per update (last MaxLogRows)
+    end
+
+    properties (Dependent, SetAccess = private, Hidden)
+        % Action, Phase, Ms: where the draw time of each update went (last
+        % MaxLogRows rows). Diagnostic only, for speed work; not an API.
+        Phases
+    end
+
     properties (SetAccess = private, Hidden)
-        Phases                               % Action, Phase, Ms: where the draw time of each update went
+        NumLogged (1,1) double = 0           % Timings rows logged since opening (not capped)
     end
 
     properties (Dependent, SetAccess = private)
@@ -109,6 +119,7 @@ classdef (Abstract) AppWindow < handle
         EditBudgetMs = 150     % An edit drawn within this is on budget
         SelectBudgetMs = 50    % A selection drawn within this is on budget
         OpenBudgetMs = 1500    % The first frame drawn within this is on budget (spec section 5)
+        MaxLogRows = 500       % Rows kept in Timings and in Phases
     end
 
     properties (Access = protected)
@@ -133,6 +144,8 @@ classdef (Abstract) AppWindow < handle
         PickedResult = []
         PhaseStart = []           % tic of the current phase while draw runs
         PendingPhases = cell(0, 2)
+        TimingRows = cell(0, 5)   % Timings rows (cells); trimmed to MaxLogRows, so appends stay cheap
+        PhaseRows = cell(0, 3)    % Phases rows (cells), likewise
     end
 
     methods (Abstract)
@@ -146,12 +159,15 @@ classdef (Abstract) AppWindow < handle
     end
 
     methods
-        function obj = AppWindow()
-            obj.Timings = table('Size', [0 5], ...
-                'VariableTypes', ["string", "double", "double", "double", "double"], ...
-                'VariableNames', ["Action", "ComputeMs", "DrawMs", "TotalMs", "UpdateMs"]);
-            obj.Phases = table('Size', [0 3], 'VariableTypes', ["string", "string", "double"], ...
-                'VariableNames', ["Action", "Phase", "Ms"]);
+        function value = get.Timings(obj)
+            value = logTable(obj.TimingRows, obj.MaxLogRows, ...
+                ["Action", "ComputeMs", "DrawMs", "TotalMs", "UpdateMs"], ...
+                ["string", "double", "double", "double", "double"]);
+        end
+
+        function value = get.Phases(obj)
+            value = logTable(obj.PhaseRows, obj.MaxLogRows, ["Action", "Phase", "Ms"], ...
+                ["string", "string", "double"]);
         end
 
         function delete(obj)
@@ -189,8 +205,8 @@ classdef (Abstract) AppWindow < handle
                 updated = toc(stopwatch);
                 drawnow;
                 drawn = toc(stopwatch);
-                obj.Timings(end+1, :) = {"Settled: every line drawn", 0, 1000 * drawn, ...
-                    1000 * drawn, 1000 * updated};
+                obj.logTiming({"Settled: every line drawn", 0, 1000 * drawn, ...
+                    1000 * drawn, 1000 * updated});
             end
         end
 
@@ -297,8 +313,8 @@ classdef (Abstract) AppWindow < handle
         end
 
         function previous = pickHook(hook)
-            %pickHook - Function run on a picking window before it waits (tests)
-            %   OLD = AppWindow.pickHook(FCN) makes waitForResult call
+            %pickHook - Function run on a picking window before it waits (for tests only)
+            %   For tests only. OLD = AppWindow.pickHook(FCN) makes waitForResult call
             %   FCN(W) before it waits, so a test can press the primary
             %   action or close the window without blocking; [] removes it.
             %   FCN = AppWindow.pickHook() returns the current one.
@@ -434,6 +450,10 @@ classdef (Abstract) AppWindow < handle
                 candidate
                 options.Record (1,1) logical = true
             end
+            % A pending settle must not fire inside this edit's drawnow:
+            % it would draw every line of views this edit is about to
+            % switch to density, on this edit's clock. armIdle restarts it.
+            obj.stopIdle();
             stopwatch = tic;
             obj.apply(candidate);
             compute = toc(stopwatch);
@@ -468,6 +488,7 @@ classdef (Abstract) AppWindow < handle
                 compute (1,1) double = 0
                 budget (1,1) double = 150
             end
+            obj.stopIdle();
             stopwatch = tic;
             updated = 0;
             obj.PendingPhases = cell(0, 2);
@@ -484,12 +505,11 @@ classdef (Abstract) AppWindow < handle
             end
             drawn = toc(stopwatch);
             total = 1000 * (compute + drawn);
-            obj.Timings(end+1, :) = {action, 1000 * compute, 1000 * drawn, total, 1000 * updated};
+            obj.logTiming({action, 1000 * compute, 1000 * drawn, total, 1000 * updated});
             pending = obj.PendingPhases;
             if ~isempty(pending)
-                obj.Phases = [obj.Phases; table(repmat(action, size(pending, 1), 1), ...
-                    string(pending(:, 1)), cell2mat(pending(:, 2)), ...
-                    'VariableNames', ["Action", "Phase", "Ms"])];
+                obj.PhaseRows = keepLast([obj.PhaseRows; ...
+                    [repmat({action}, size(pending, 1), 1), pending]], obj.MaxLogRows);
             end
             obj.setStatus(action);
             obj.setTiming(sprintf('%.0f ms  (compute %.0f · draw %.0f)', ...
@@ -808,6 +828,11 @@ classdef (Abstract) AppWindow < handle
             start(obj.IdleTimer);
         end
 
+        function logTiming(obj, row)
+            obj.TimingRows = keepLast([obj.TimingRows; row], obj.MaxLogRows);
+            obj.NumLogged = obj.NumLogged + 1;
+        end
+
         function stopIdle(obj)
             if ~isempty(obj.IdleTimer) && isvalid(obj.IdleTimer)
                 stop(obj.IdleTimer);
@@ -862,6 +887,31 @@ classdef (Abstract) AppWindow < handle
                 end
             end
             obj.Parts = {};
+        end
+    end
+end
+
+function rows = keepLast(rows, limit)
+    % Trim to the last LIMIT rows once there are twice as many, so most
+    % appends copy no more than 2*LIMIT cell pointers.
+    if size(rows, 1) >= 2 * limit
+        rows = rows(end - limit + 1:end, :);
+    end
+end
+
+function value = logTable(rows, limit, names, types)
+    % The last LIMIT rows of a log as a table.
+    rows = rows(max(1, end - limit + 1):end, :);
+    value = table('Size', [size(rows, 1), numel(names)], 'VariableTypes', types, ...
+        'VariableNames', names);
+    if isempty(rows)
+        return
+    end
+    for c = 1:numel(names)
+        if types(c) == "string"
+            value.(names(c)) = string(rows(:, c));
+        else
+            value.(names(c)) = cell2mat(rows(:, c));
         end
     end
 end

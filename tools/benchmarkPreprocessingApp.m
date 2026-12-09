@@ -101,46 +101,46 @@ function [report, data, drawing] = benchmarkPreprocessingApp(options)
         rows(end+1, :) = {viewName, "startup", 1, 0, 1000 * app.StartupSeconds, ...
             1000 * app.StartupSeconds, 1000 * app.StartupSeconds}; %#ok<AGROW>
 
-        first = height(app.Timings) + 1;
+        first = app.NumLogged;
         for k = 1:options.Repeats
             setOption(app, 2, "Window", 15 + 2 * mod(k, 2));
         end
-        rows(end+1, :) = scenario(viewName, "edit last step", app.Timings(first:end, :)); %#ok<AGROW>
+        rows(end+1, :) = scenario(viewName, "edit last step", loggedSince(app, first)); %#ok<AGROW>
 
-        first = height(app.Timings) + 1;
+        first = app.NumLogged;
         choices = ["mean", "median"];
         for k = 1:options.Repeats
             setOption(app, 1, "Method", choices(1 + mod(k, 2)));
         end
-        rows(end+1, :) = scenario(viewName, "edit first step", app.Timings(first:end, :)); %#ok<AGROW>
+        rows(end+1, :) = scenario(viewName, "edit first step", loggedSince(app, first)); %#ok<AGROW>
 
-        first = height(app.Timings) + 1;
+        first = app.NumLogged;
         for k = 1:options.Repeats
             addStep(app, "MeanCenter");
             removeStep(app, 3);
         end
-        rows(end+1, :) = scenario(viewName, "add and remove", app.Timings(first:end, :)); %#ok<AGROW>
+        rows(end+1, :) = scenario(viewName, "add and remove", loggedSince(app, first)); %#ok<AGROW>
 
         previewSelected(app, true);
-        first = height(app.Timings) + 1;
+        first = app.NumLogged;
         for k = 1:options.Repeats
             selectStep(app, 1 + mod(k, 2));
         end
-        rows(end+1, :) = scenario(viewName, "select and preview", app.Timings(first:end, :)); %#ok<AGROW>
+        rows(end+1, :) = scenario(viewName, "select and preview", loggedSince(app, first)); %#ok<AGROW>
         previewSelected(app, false);
 
-        first = height(app.Timings) + 1;
+        first = app.NumLogged;
         for k = 1:options.Repeats
             selectStep(app, 1 + mod(k, 2));
         end
-        rows(end+1, :) = scenario(viewName, "select step", app.Timings(first:end, :)); %#ok<AGROW>
+        rows(end+1, :) = scenario(viewName, "select step", loggedSince(app, first)); %#ok<AGROW>
 
-        first = height(app.Timings) + 1;
+        first = app.NumLogged;
         for k = 1:options.Repeats
             undo(app);
             redo(app);
         end
-        rows(end+1, :) = scenario(viewName, "undo and redo", app.Timings(first:end, :)); %#ok<AGROW>
+        rows(end+1, :) = scenario(viewName, "undo and redo", loggedSince(app, first)); %#ok<AGROW>
 
         if options.Screenshot && viewName == views(1)
             file = fullfile(folder, "preprocessing-app.png");
@@ -228,6 +228,13 @@ end
 function row = scenario(viewName, name, timings)
     row = {viewName, name, height(timings), median(timings.ComputeMs), ...
         median(timings.DrawMs), median(timings.TotalMs), max(timings.TotalMs)};
+end
+
+function timings = loggedSince(app, before)
+    % Timings rows logged after NumLogged was BEFORE (Timings keeps only
+    % the last MaxLogRows rows, so row numbers are not stable).
+    timings = app.Timings;
+    timings = timings(max(1, end - (app.NumLogged - before) + 1):end, :);
 end
 
 function data = syntheticSpectra(count, width)

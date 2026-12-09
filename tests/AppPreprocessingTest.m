@@ -215,6 +215,10 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             create = @(varargin) patworks.app.Preprocessing(varargin{:}, Visible="off");
             testCase.verifyError(@() create(X, Steps="Nope"), 'patworks:app:UnknownStep');
             testCase.verifyError(@() create(X, Axis=axisValues(1:5)), 'patworks:app:AxisSize');
+            % A SpectralData has its own axis: a second one would make the
+            % preview differ from result() and the generated code.
+            withAxis = patworks.SpectralData(X, Axis=axisValues);
+            testCase.verifyError(@() create(withAxis, Axis=axisValues + 1), 'patworks:app:AxisWithData');
             testCase.verifyError(@() create(X, y(1:3)), 'patworks:app:TargetSize');
             testCase.verifyError(@() create(X(:, 1)), 'patworks:app:TooFewVariables');
 
@@ -389,6 +393,24 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             constant = testCase.launch(X, ones(size(X, 1), 1));
             bar = findall(constant.Figure, 'Type', 'colorbar');
             testCase.verifyEqual(bar.Limits, [0.5 1.5]);
+        end
+
+        function aPendingSettleDoesNotFireInsideAnEdit(testCase)
+            % The first edit arms the idle timer (1 ms); the second starts
+            % at once and takes longer than that. Its drawnow must not run
+            % the old timer: no "Settled" row lands before the edit's own
+            % Timings row, and the edited plot is still in its density view
+            % when the edit returns.
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.001);
+            app.addStep("SNV");
+            logged = app.NumLogged;
+            app.addStep("MSC");
+            added = app.NumLogged - logged;
+            timings = app.Timings;
+            testCase.verifyEqual(added, 1, 'Only the edit logged a row during the edit.');
+            testCase.verifyTrue(startsWith(timings.Action(end), "Added"), timings.Action(end));
+            testCase.verifyEqual(app.Views.Processed.Mode, "density");
         end
 
         function aboveTheLineBudgetEditsShowEverySpectrumAsDensity(testCase)

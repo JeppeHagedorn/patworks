@@ -98,12 +98,16 @@ Behaviour, enforced by a shared base `patworks.app.internal.AppWindow`
    handle at once. Common options: `Visible` (default `true`), `Title`.
    Inputs are validated in `arguments` blocks with the toolbox's error IDs
    (`patworks:app:<Reason>`).
-2. **Scriptable**: every control calls a public method (as `PreprocessingApp`
-   does today). Tests and users can drive a window without clicking.
+2. **Scriptable**: every control calls a public method (as
+   `patworks.app.Preprocessing` does). Tests and users can drive a window
+   without clicking.
 3. **Results**: a `result()` method returns value objects; a `Committed` event
    fires when the user presses the window's primary action ("Use recipe",
    "Use model", …) and carries the same objects. Closing never loses work
    silently: unsaved changes prompt, except with `Visible="off"`.
+   Decision: the static `pick(...)` opens the window, waits, and returns
+   the result only after the primary action; on close or cancel it returns
+   `[]`, like MATLAB dialogs (`uigetfile`, `inputdlg`).
 4. **Copy as code**: `generateCode()` returns a script using only public API;
    running it on the same inputs reproduces `result()` exactly (§4). A button
    copies it to the clipboard.

@@ -24,6 +24,12 @@ classdef SpectraView < handle
     %     again; the window calls it for all its views once the user stops
     %     editing (patworks.app.internal.AppWindow, IdleDelay). The view has
     %     no timer of its own. showAllLines(V, true) keeps lines on.
+    %   No spectrum is hidden by NaN or Inf: the density image counts +Inf
+    %   in its top bin and -Inf in its bottom bin, spectra with any
+    %   non-finite value rank first among the atypical (so they are drawn
+    %   as lines), and the info line says how many there are ("3 spectra
+    %   have NaN/Inf values"), in both modes, even for a spectrum with no
+    %   finite value to draw.
     %   Lines are updated in place: one line object per cohort and colour
     %   level (at most 64 levels), the spectra of one level joined by NaN.
     %
@@ -112,6 +118,7 @@ classdef SpectraView < handle
         Mode (1,1) string = "lines"         % "lines" or "density"
         AllLines (1,1) logical = false      % Lines at all times
         Atypical = zeros(1, 0)              % Rows drawn as lines over the density image
+        NonFinite (:,1) logical = false(0, 1)  % Rows holding NaN or Inf
         Highlighted = zeros(1, 0)           % Highlighted rows
         Excluded = zeros(1, 0)              % Rows marked as excluded
         Density = struct('Counts', zeros(0, 0), 'XLimits', [NaN NaN], 'YLimits', [NaN NaN])
@@ -332,6 +339,7 @@ classdef SpectraView < handle
             obj.SampleIDs = ids;
             obj.X = double(X);
             obj.Extent = finiteExtent(obj.X);
+            obj.NonFinite = ~all(isfinite(obj.X), 2);
             obj.AxisValues = reshape(double(axisValues), 1, []);
             obj.LinesCurrent = false;
             obj.ImageCurrent = false;
@@ -774,7 +782,7 @@ classdef SpectraView < handle
             end
             obj.Mode = "lines";
             obj.Atypical = zeros(1, 0);
-            obj.setInfo(sprintf('%d spectra', size(obj.X, 1)));
+            obj.setInfo(sprintf('%d spectra', size(obj.X, 1)) + obj.nonFiniteNote());
         end
 
         function updateShape(obj)
@@ -816,16 +824,24 @@ classdef SpectraView < handle
             set(obj.Overlay(1:numel(obj.Atypical)), 'Visible', 'on');
             obj.Mode = "density";
             obj.setInfo(sprintf('Density of all %d spectra · lines: %d most atypical', ...
-                size(obj.X, 1), numel(obj.Atypical)));
+                size(obj.X, 1), numel(obj.Atypical)) + obj.nonFiniteNote());
+        end
+
+        function note = nonFiniteNote(obj)
+            % " · N spectra have NaN/Inf values", or "" when there are none.
+            count = nnz(obj.NonFinite);
+            note = "";
+            if count == 1
+                note = " · 1 spectrum has NaN/Inf values";
+            elseif count > 1
+                note = sprintf(" · %d spectra have NaN/Inf values", count);
+            end
         end
 
         function computeDensity(obj)
             % Log-count image (intensity bins x axis bins) and the atypical rows.
             X = obj.X;
             [count, width] = size(X);
-            if any(isinf(X), 'all')
-                X(isinf(X)) = NaN;   % an infinite value has no bin
-            end
             low = obj.Extent(1);
             high = obj.Extent(2);
             if ~(isfinite(low) && isfinite(high))
@@ -834,6 +850,12 @@ classdef SpectraView < handle
             elseif high <= low
                 low = low - 0.5;
                 high = high + 0.5;
+            end
+            if any(isinf(X), 'all')
+                % Counted at the edge of the image: +Inf in the top bin,
+                % -Inf in the bottom one (bin clamps to 1..rows).
+                X(X == Inf) = high;
+                X(X == -Inf) = low;
             end
             position = obj.AxisValues;
             axisFirst = min(position);
@@ -924,12 +946,13 @@ classdef SpectraView < handle
             % variable counts, not only at the variables a decimation keeps:
             % per column the larger squared distance of the group's highest
             % value from the median highest and of its lowest from the
-            % median lowest (max and sum skip NaN).
+            % median lowest (max and sum skip NaN). Spectra with NaN or
+            % Inf come first, so they are drawn and can be found.
             shown = min(numel(obj.Overlay), count);
             centreHigh = median(highest, 1, 'omitnan');
             centreLow = median(lowest, 1, 'omitnan');
             distance = sum(max((highest - centreHigh) .^ 2, (lowest - centreLow) .^ 2), 2, 'omitnan');
-            [~, order] = sort(distance, 'descend');
+            [~, order] = sortrows([double(obj.NonFinite), distance], [-1 -2]);
             obj.Atypical = reshape(order(1:shown), 1, []);
             if shown > 0
                 % In the original variable order (X may be reversed above).

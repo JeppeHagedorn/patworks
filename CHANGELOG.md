@@ -51,20 +51,24 @@ All notable changes to **PATworks** are documented in this file.
   edit shows a density image of every spectrum (grey when the lines show
   y, the vertical run between neighbouring points filled) with the 20 most
   atypical spectra as lines (ranked on every variable, so a one-point
-  spike counts), and every line 0.7 s after the last edit
+  spike counts; spectra with NaN or Inf first, counted in the info line,
+  and ±Inf in the top or bottom bin), and every line 0.7 s after the last edit
   (`IdleDelay`); only the plot whose spectra changed switches. The plots
   are the tiles of one tiled layout that follows the window size (x axes
   aligned, one colour bar beside the stack, `Position=` to open at a size),
   label the axes from the data (`Absorbance`, `Wavelength (nm)`) and name
   each cohort with its size in the legend (`Calibration · 40`). The Code
   box imports `patworks.preprocessing` and uses the name of the variable
-  you passed (`VariableName`). `patworks.app.Preprocessing.pick(cal)` opens
+  you passed (`VariableName`). `Axis=` goes with a matrix only: a
+  `SpectralData` carries its own axis (`patworks:app:AxisWithData`).
+  `patworks.app.Preprocessing.pick(cal)` opens
   the window, waits and returns the result (`[]` when closed).
   `tools/benchmarkPreprocessingApp.m` times start-up, edits and drawing on
   500 x 2000 generated spectra in the density and the all-lines view. The
   window is built on a shared app base (status bar with compute and draw
   times, coral when over budget, and `Timings` with the update part of the
-  draw time, `UpdateMs`, and a row for each idle settle; undo and redo over 50 changes, with a •
+  draw time, `UpdateMs`, and a row for each idle settle, the last 500
+  updates; undo and redo over 50 changes, with a •
   in the title while changes are not handed back; keyboard shortcuts and
   mouse actions in an F1 help overlay; one idle timer for every plot; Copy
   as code; a blocking pick; a clean close) and shared parts (a spectra view

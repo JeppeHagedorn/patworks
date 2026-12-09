@@ -29,8 +29,10 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %             (default: the first response of a SpectralData)
     %
     %   Options:
-    %       Axis       - one coordinate per variable ([] = the axis of the
-    %                    data, else 1..p)
+    %       Axis       - one coordinate per variable, with a matrix only
+    %                    ([] = the axis of the data, else 1..p). A
+    %                    SpectralData carries its own axis: giving Axis
+    %                    with one is an error (patworks:app:AxisWithData)
     %       Steps      - names of the steps to start with, e.g.
     %                    ["SNV" "SavGol"] (default none); see catalogue
     %       LineBudget - most values (spectra x points) drawn as lines while
@@ -154,6 +156,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         StageStamps = zeros(1, 0)   % Identity of each cached stage
         StampCount (1,1) double = 0
         FittedSteps = cell(1, 0)    % Steps fitted on the cache
+        StepSupport = cell(1, 0)    % getSupport() of each fitted step, [] for a step without one
         FittedPipeline = []         % Pipeline/fit of the recipe, made on demand
         UI = struct()           % Controls
         Form = []               % SettingsForm of the selected step
@@ -551,7 +554,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             % Refit from the first step that differs; keep the cache only if it all runs.
             previous = obj.State.Steps;
             from = firstChange(previous, candidate.Steps);
-            [stages, meta, fitted] = obj.evaluate(candidate.Steps, from);
+            [stages, meta, fitted, support] = obj.evaluate(candidate.Steps, from);
             stamps = obj.StageStamps(1:from);
             for k = from + 1:numel(stages)
                 stamps(k) = obj.newStamp();
@@ -559,6 +562,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.Stages = stages;
             obj.StageMeta = meta;
             obj.FittedSteps = fitted;
+            obj.StepSupport = support;
             obj.StageStamps = stamps;
             if ~isequal(previous, candidate.Steps)
                 obj.FittedPipeline = [];
@@ -699,6 +703,12 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     'The app needs spectra with at least two variables.');
             end
             if ~isempty(axisValues)
+                if obj.InputKind == "data"
+                    % The recipe and the generated code fit on the data's
+                    % own axis: a second axis would make the preview differ.
+                    error('patworks:app:AxisWithData', ...
+                        'A SpectralData carries its own axis; pass Axis only with a matrix.');
+                end
                 if ~isvector(axisValues) || numel(axisValues) ~= width
                     error('patworks:app:AxisSize', ...
                         'Axis must contain one coordinate per variable.');
@@ -746,15 +756,21 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             stamp = obj.StampCount;
         end
 
-        function [stages, meta, fitted] = evaluate(obj, steps, from)
+        function [stages, meta, fitted, support] = evaluate(obj, steps, from)
             % Refit steps FROM..end on the cached result of the earlier steps.
             stages = obj.Stages(1:from);
             meta = obj.StageMeta(1:from);
             fitted = obj.FittedSteps(1:from-1);
+            support = obj.StepSupport(1:from-1);
             for k = from:numel(steps)
                 [stages{k+1}, fitted{k}] = fitTransform(obj.makeStep(steps(k)), ...
                     stages{k}, [], Metadata=meta{k});
                 meta{k+1} = fitted{k}.transformMetadata(meta{k});
+                % Recorded once per fit, so drawing never asks the step.
+                support{k} = [];
+                if ismethod(fitted{k}, 'getSupport')
+                    support{k} = fitted{k}.getSupport();
+                end
             end
         end
 
@@ -817,10 +833,10 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             % Display axis after COUNT steps: selectors keep their axis values.
             axisValues = obj.RawAxis;
             for k = 1:count
-                step = obj.FittedSteps{k};
+                support = obj.StepSupport{k};
                 width = size(obj.Stages{k + 1}, 2);
-                if ismethod(step, 'getSupport') && numel(step.getSupport()) == numel(axisValues)
-                    axisValues = axisValues(step.getSupport());
+                if ~isempty(support) && numel(support) == numel(axisValues)
+                    axisValues = axisValues(support);
                 elseif width ~= numel(axisValues)
                     axisValues = 1:width;
                 end

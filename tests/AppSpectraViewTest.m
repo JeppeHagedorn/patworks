@@ -133,6 +133,64 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(nnz(found), 1, "The overlay line is the spiked spectrum, in axis order.");
         end
 
+        function everyValueLandsInAFilledBin(testCase)
+            % Every finite value, and every +Inf (top bin) and -Inf (bottom
+            % bin), at (row, variable) lands in a bin of the density image
+            % that counts at least one spectrum: on an evenly spaced,
+            % descending axis binned in groups (500 x 2000), and on an
+            % uneven axis binned one variable at a time. NaN gaps are left
+            % out; nothing else is.
+            [X, axisValues] = exampleSpectra(500, 2000);
+            X(10, 50:60) = NaN;
+            X(11, :) = NaN;
+            X(20, 100) = Inf;
+            X(30, 700) = -Inf;
+            X(31, 1999) = Inf;
+            steps = 1 + mod(1:numel(axisValues) - 1, 3);
+            cases = {flip(axisValues), 1100 + cumsum(steps)};
+            for c = 1:numel(cases)
+                position = cases{c};
+                v = testCase.view(LineBudget=1000);
+                v.setData(X, position);
+                testCase.assertEqual(v.Mode, "density");
+                counts = v.Density.Counts;
+                [rows, columns] = size(counts);
+                limits = v.Density.YLimits;
+                values = X;
+                values(values == Inf) = limits(2);
+                values(values == -Inf) = limits(1);
+                bins = min(rows, 1 + floor((values - limits(1)) / diff(limits) * rows));
+                column = imageColumns(position, columns);
+                where = ~isnan(values);
+                [~, variable] = find(where);
+                filled = counts(sub2ind([rows columns], bins(where), reshape(column(variable), [], 1)));
+                testCase.verifyTrue(all(filled >= 1), ...
+                    sprintf('Axis case %d: %d values fall in empty bins.', c, nnz(filled < 1)));
+                delete(v);
+            end
+        end
+
+        function spectraWithNaNOrInfAreReportedAndRanked(testCase)
+            % An all-NaN spectrum (what SNV makes of a constant one) cannot
+            % be drawn, but it is counted in the info line in both modes and
+            % ranked first among the atypical, with the one holding Inf.
+            [X, axisValues] = exampleSpectra(40, 100);
+            X(5, :) = NaN;
+            X(9, 30) = Inf;
+            v = testCase.view(LineBudget=1000);
+            v.setData(X, axisValues);
+            testCase.verifyEqual(v.Mode, "density");
+            testCase.verifyEqual(sort(v.Atypical(1:2)), [5 9]);
+            testCase.verifySubstring(string(v.InfoLabel.String), "2 spectra have NaN/Inf values");
+            v.settle();
+            testCase.verifyEqual(v.Mode, "lines");
+            testCase.verifyEqual(string(v.InfoLabel.String), "40 spectra · 2 spectra have NaN/Inf values");
+            X(9, 30) = 1;
+            v.setData(X, axisValues);
+            v.settle();
+            testCase.verifyEqual(string(v.InfoLabel.String), "40 spectra · 1 spectrum has NaN/Inf values");
+        end
+
         function aSteepSpectrumIsAContinuousTrack(testCase)
             % Two spectra: a flat one and one that jumps from bottom to top
             % between two neighbouring points. The column of the jump holds
@@ -425,6 +483,31 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             v = patworks.app.internal.SpectraView(testCase.Parent, varargin{:});
             testCase.addTeardown(@() deleteView(v));
         end
+    end
+end
+
+function column = imageColumns(position, columns)
+    % Density image column of each variable, as SpectraView bins them: an
+    % evenly spaced axis wider than DensityColumns (600) in groups of
+    % neighbouring variables from the low end of the axis, else by axis
+    % value into COLUMNS equal bins.
+    width = numel(position);
+    steps = diff(position);
+    even = all(abs(steps - steps(1)) <= 1e-6 * abs(steps(1)));
+    group = 1;
+    if even
+        group = max(1, floor(width / 600));
+    end
+    if group > 1
+        rank = 1:width;
+        if steps(1) < 0
+            rank = width:-1:1;
+        end
+        column = ceil(rank / group);
+    else
+        first = min(position);
+        last = max(position);
+        column = min(columns, 1 + floor((position - first) / (last - first) * columns));
     end
 end
 
