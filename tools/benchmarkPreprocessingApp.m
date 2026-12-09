@@ -22,8 +22,9 @@ function [report, data, drawing] = benchmarkPreprocessingApp(options)
     %   Views (density vs lines):
     %       density - the app as it opens: above LineBudget values an edit
     %                 shows a density image of every spectrum and the 20
-    %                 most atypical spectra as lines; every line is drawn
-    %                 0.7 s after the last edit
+    %                 most atypical spectra as lines (the idle settle that
+    %                 draws every line again is off here, IdleDelay=Inf,
+    %                 and timed on its own as "density to lines")
     %       lines   - every spectrum drawn as a line on every edit
     %                 (LineBudget=Inf)
     %
@@ -95,8 +96,11 @@ function [report, data, drawing] = benchmarkPreprocessingApp(options)
         if viewName == "lines"
             budget = Inf;   % every spectrum as a line, also while editing
         end
+        % No idle settle: it would land at an arbitrary drawnow, in a
+        % scenario's timings or the drawing measurements; its cost is
+        % measured on its own ("density to lines").
         app = patworks.app.Preprocessing(data, Steps=["MSC", "SavGol"], ...
-            LineBudget=budget, Visible=options.Visible);
+            LineBudget=budget, IdleDelay=Inf, Visible=options.Visible);
         closeApp = onCleanup(@() delete(app));
         rows(end+1, :) = {viewName, "startup", 1, 0, 1000 * app.StartupSeconds, ...
             1000 * app.StartupSeconds, 1000 * app.StartupSeconds}; %#ok<AGROW>
