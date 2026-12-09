@@ -28,7 +28,7 @@ Model**, with the CV-scheme viewer usable from any step that validates.
 
 | Window | Job | Takes | Returns | Phase |
 | --- | --- | --- | --- | --- |
-| `patworks.app.Data` | First look at the spectra: quick raw / SNV / autoscaled view toggle, cut spectral regions (brush, or a rule such as "absorbance above 2.5 AU"), select and soft-exclude atypical spectra, assign cohorts | `SpectralData` or `X` (+`y`, `Axis`) | `SpectralData` (excluded rows flagged, axis window, roles) | 1 |
+| `patworks.app.Data` | First look at the spectra: quick raw / SNV / autoscaled view toggle, cut spectral regions and soft-exclude spectra by hand (never automatic), assign cohorts | `SpectralData` or `X` (+`y`, `Axis`) | curated `SpectralData` + `Curation` record (original kept) | 1 |
 | `patworks.app.Preprocessing` | Build and inspect a preprocessing recipe | data (+ starting `Pipeline`) | unfitted `Pipeline` recipe, fitted pipeline, processed data | 1 (from `PreprocessingApp`) |
 | `patworks.app.CVScheme` | Small viewer: folds as a sample × fold map, group/batch integrity, y and cohort spread per fold; compare schemes | `makeSplits` options or a splits struct, data | splits struct (`makeSplits` call as code) | 2 |
 | `patworks.app.VariableSelection` | Choose selector(s) and settings, run them inside CV, show selection frequency and stability over the spectrum, propose excluded regions | data + recipe + splits | proposed ranges / mask, selector recipe step, stability result | 2 |
@@ -42,21 +42,32 @@ Model**, with the CV-scheme viewer usable from any step that validates.
 - **View toggle** (raw / SNV / autoscaled, plus mean-centred) is a *display*
   transform for spotting oddities; it does not alter the data or the recipe.
   "Use as first recipe step" hands it to Preprocessing explicitly.
-- **Region cuts** are stored as explicit axis ranges (e.g. `Exclude=[1350
-  1450]`), whether brushed or produced by a rule. A rule ("exclude where the
-  calibration median absorbance > 2.5 AU") is a one-off human decision made
-  from the calibration spectra, recorded in the generated code as the rule
-  that produced the numbers; it is not refitted per CV fold. This is the
-  standard treatment of detector saturation (instrument physics, X only, no
-  y), but it is data-derived: the window says so, computes the rule on
-  calibration rows only, and the Variable selection window is the place for
-  anything y-informed.
-- **Outliers**: atypical spectra are ranked by a cheap, transparent score
-  (distance from the median spectrum and PCA Q / T² on the current view, via
-  the public API), highlighted, and can be selected by click, brush or "top
-  k". Soft exclusion flags rows (`SpectralData` keeps them, marked excluded
-  with a reason); later windows and the generated code skip them by
-  `SampleID`, so the decision is visible and reversible.
+- **Nothing is automatic** *(owner)*. Every cut and every exclusion is a
+  decision the chemometrician makes by brushing, clicking or typing; the
+  window never applies a rule. It may *show* aids (a horizontal guide at a
+  chosen absorbance, an atypicality ranking of spectra to sort by), but aids
+  never select or remove anything.
+- **Region cuts** are explicit axis ranges for the dataset (brushed on the
+  plot or typed), the equivalent of `X = X(:,1:250)`. They never use y and
+  carry unchanged into every later step.
+- **Soft exclusion** of spectra (an air spectrum, a failed scan) is by
+  click, brush or list selection, with an optional free-text reason.
+- **The original data is never lost** *(owner)*. The window returns the
+  curated `SpectralData` *and* a `Curation` record (excluded axis ranges,
+  excluded `SampleID`s with reasons) that maps the untouched original to the
+  curated data. The input variable is not modified; the Workbench keeps both;
+  the generated code keeps the original and derives the curated set
+  explicitly, for example:
+
+  ```matlab
+  % Data curation (decided in patworks.app.Data)
+  excluded = ["S017" "S043"];            % S017: air spectrum; S043: failed scan
+  calCurated = cal.rows(~ismember(cal.Samples.SampleID, excluded));
+  calCurated = calCurated.window(400, 1880);   % keep 400-1880 nm (several cut ranges: a column mask)
+  ```
+
+  Re-opening the Data window on the original with the `Curation` restores
+  every decision for review or reversal.
 
 ### Variable selection details
 
