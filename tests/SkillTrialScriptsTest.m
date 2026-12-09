@@ -291,8 +291,8 @@ function check_joinLabResults(testCase, ~)
     testCase.verifyEqual(data.Y, lab.Moisture(row), AbsTol=1e-10);
     corn = patworks.datasets.load("corn").where("Instrument", "m5");
     position = str2double(extractAfter(string(data.SampleID), 1));
-    testCase.verifyEqual(data.X, corn.X(position, :), AbsTol=1e-6, ...
-        "A spectrum does not belong to its SampleID.");
+    testCase.verifyEqual(data.X, corn.X(position, :), ...
+        "A spectrum does not belong to its SampleID.", AbsTol=1e-6);
 end
 
 function check_compareInstruments(testCase, ~)
