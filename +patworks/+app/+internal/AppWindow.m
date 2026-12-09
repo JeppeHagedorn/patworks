@@ -139,6 +139,7 @@ classdef (Abstract) AppWindow < handle
         Views = {}                % Spectra views settled together
         IdleTimer = []            % The window's single idle timer
         IdleGeneration (1,1) double = 0   % Changes on every arm and stop; a callback of an older one does nothing
+        Busy (1,1) double = 0     % Depth of transact/refreshView in progress; no settle while above 0
         CommittedState = []       % State at opening or at the last commit
         Picking (1,1) logical = false
         Picked (1,1) logical = false
@@ -451,10 +452,11 @@ classdef (Abstract) AppWindow < handle
                 candidate
                 options.Record (1,1) logical = true
             end
-            % A pending settle must not fire inside this edit's drawnow:
-            % it would draw every line of views this edit is about to
-            % switch to density, on this edit's clock. armIdle restarts it.
-            obj.stopIdle();
+            % No settle may run inside this edit (it would draw every line
+            % of views this edit is about to switch to density, on this
+            % edit's clock): the edit is Busy, and the idle timer is armed
+            % again as the very last step, also after a rejected edit.
+            busy = obj.beginBusy(); %#ok<NASGU>
             stopwatch = tic;
             obj.apply(candidate);
             compute = toc(stopwatch);
@@ -489,7 +491,7 @@ classdef (Abstract) AppWindow < handle
                 compute (1,1) double = 0
                 budget (1,1) double = 150
             end
-            obj.stopIdle();
+            busy = obj.beginBusy(); %#ok<NASGU>
             stopwatch = tic;
             updated = 0;
             obj.PendingPhases = cell(0, 2);
@@ -515,7 +517,7 @@ classdef (Abstract) AppWindow < handle
             obj.setStatus(action);
             obj.setTiming(sprintf('%.0f ms  (compute %.0f · draw %.0f)', ...
                 total, 1000 * compute, 1000 * drawn), total > budget);
-            obj.armIdle();
+            % The idle timer is armed when BUSY is cleared, after this row.
         end
 
         function phase(obj, name, milliseconds)
@@ -831,6 +833,25 @@ classdef (Abstract) AppWindow < handle
             start(obj.IdleTimer);
         end
 
+        function done = beginBusy(obj)
+            % Mark an update in progress and stop the idle timer; DONE (an
+            % onCleanup) ends it, and when the outermost update ends, arms
+            % the idle timer: the last thing an update does, even on error.
+            obj.Busy = obj.Busy + 1;
+            obj.stopIdle();
+            done = onCleanup(@() obj.endBusy());
+        end
+
+        function endBusy(obj)
+            if ~isvalid(obj)
+                return
+            end
+            obj.Busy = max(0, obj.Busy - 1);
+            if obj.Busy == 0
+                obj.armIdle();
+            end
+        end
+
         function logTiming(obj, row)
             obj.TimingRows = keepLast([obj.TimingRows; row], obj.MaxLogRows);
             obj.NumLogged = obj.NumLogged + 1;
@@ -848,7 +869,10 @@ classdef (Abstract) AppWindow < handle
 
         function onIdle(obj, generation)
             try
-                if isvalid(obj) && generation == obj.IdleGeneration
+                % During an update: nothing; the update arms the timer
+                % again when it ends. A callback queued before the last
+                % stop or arm: nothing either.
+                if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
                     obj.settle();
                 end
             catch
