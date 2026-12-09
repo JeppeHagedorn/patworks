@@ -162,6 +162,13 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(w.Keys, ["z", "escape"]);
             press(w, 'b', {});
             testCase.verifyEqual(w.Keys, ["z", "escape", "b"]);
+            % Y, C and Ctrl+Delete are no shortcuts: they reach onKey too.
+            press(w, 'y', {});
+            press(w, 'c', {});
+            press(w, 'delete', {'control'});
+            testCase.verifyEqual(w.Keys, ["z", "escape", "b", "y", "c", "delete"]);
+            testCase.verifyEqual(w.count(), 2);
+            testCase.verifyEqual(w.Removed, 2);
         end
 
         function helpOverlayHasAFrameAndACloseButton(testCase)

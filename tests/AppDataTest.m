@@ -205,6 +205,73 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.result().Data, cal);
         end
 
+        function everyMethodAndControlReportsWhatItDid(testCase)
+            d = exampleData();
+            app = testCase.launch(d);
+            testCase.verifyFalse(app.UseViewAsFirstStep);
+            testCase.verifyEqual(app.SortOrder, "row");
+            app.setView("snv");
+            app.useViewAsFirstStep();
+            testCase.verifyTrue(app.UseViewAsFirstStep);
+            app.setCutMode();
+            testCase.verifyTrue(app.CutMode);
+            app.setCutMode(false);
+            app.showAllLines();
+            testCase.verifySubstring(app.Status, "Every line drawn while editing");
+            app.showAllLines(false);
+            testCase.verifySubstring(app.Status, "Density view while editing");
+            app.resetView();
+            testCase.verifyEqual(string(app.Views.Spectra.Axes.XLimMode), "auto");
+            app.setGuide(2);
+            app.setGuide([]);
+            testCase.verifyTrue(isnan(app.Guide));
+
+            % The status names the selection, and says when it is excluded.
+            app.selectSpectra(zeros(1, 0));
+            testCase.verifySubstring(app.Status, "No spectrum selected");
+            app.selectSpectra(5);
+            app.excludeSelected("x");
+            app.selectSpectra(5);
+            testCase.verifySubstring(app.Status, " · excluded");
+            app.selectSpectra(1:4);
+            app.excludeSelected();
+            testCase.verifySubstring(app.Status, "Excluded 4 samples (S01, S02, S03, …)");
+
+            % A control whose input is rejected says so in the status bar.
+            guide = control(app, 'GuideLevel');
+            guide.Value = 'abc';
+            guide.ValueChangedFcn(guide, []);
+            testCase.verifySubstring(app.Status, "Not applied");
+            testCase.verifyTrue(isnan(app.Guide));
+            press(control(app, 'RemoveCut'));
+            testCase.verifySubstring(app.Status, "Not applied");
+            excludedList = control(app, 'ExcludedList');
+            setListValue(excludedList, zeros(1, 0));
+            press(control(app, 'IncludeBack'));
+            testCase.verifySubstring(app.Status, "Not applied");
+            testCase.verifyEqual(height(app.Curation.ExcludedSamples), 5);
+            % Picking in the sample list selects; an empty pick clears.
+            list = control(app, 'SampleList');
+            setListValue(list, [7 8]);
+            list.ValueChangedFcn(list, []);
+            testCase.verifyEqual(app.Selected, [7 8]);
+            setListValue(list, zeros(1, 0));
+            list.ValueChangedFcn(list, []);
+            testCase.verifyEmpty(app.Selected);
+        end
+
+        function matrixNamesInTheCode(testCase)
+            % A matrix called data is wrapped as spectra; an expression as X.
+            d = exampleData();
+            data = d.X;
+            named = patworks.app.Data(data, Visible="off", IdleDelay=Inf);
+            testCase.addTeardown(@() closeApp(named));
+            testCase.verifySubstring(named.generateCode(), "spectra = patworks.SpectralData(data");
+            unnamed = patworks.app.Data(d.X * 1, Visible="off", IdleDelay=Inf);
+            testCase.addTeardown(@() closeApp(unnamed));
+            testCase.verifySubstring(unnamed.generateCode(), "data = patworks.SpectralData(X");
+        end
+
         function interiorCutsBreakTheLines(testCase)
             % A transformed view is drawn on the full axis with NaN in the
             % cut columns: the lines stop at a cut instead of bridging it.

@@ -1203,15 +1203,20 @@ classdef SpectraView < handle
         end
 
         function onPress(obj)
-            % Mouse button on the plot. Double-click resets the view at
-            % once; the other gestures act on release: a click (no move)
-            % picks a spectrum, so a drag that pans never selects.
+            % Mouse button on the plot: the figure says which button and
+            % where; press does the rest.
             fig = ancestor(obj.Axes, 'figure');
             if isempty(fig)
                 return
             end
-            point = obj.Axes.CurrentPoint(1, 1:2);
-            kind = string(fig.SelectionType);
+            obj.press(fig, string(fig.SelectionType), obj.Axes.CurrentPoint(1, 1:2), ...
+                double(fig.CurrentPoint));
+        end
+
+        function press(obj, fig, kind, point, pixel)
+            % Double-click resets the view at once; the other gestures act
+            % on release: a click (no move) picks a spectrum, so a drag
+            % that pans never selects.
             if kind == "open"
                 if isempty(obj.ResetFcn)
                     obj.resetView();
@@ -1234,7 +1239,7 @@ classdef SpectraView < handle
             if obj.Brush.Kind ~= ""
                 saved = {obj.Brush.UpFcn, obj.Brush.MotionFcn};
             end
-            obj.Brush = struct('Start', point, 'Pixel', double(fig.CurrentPoint), 'Kind', gesture, ...
+            obj.Brush = struct('Start', point, 'Pixel', pixel, 'Kind', gesture, ...
                 'UpFcn', saved(1), 'MotionFcn', saved(2));
             if gesture ~= "click"
                 obj.Axes.Interactions = [];   % no panning while brushing
@@ -1244,12 +1249,18 @@ classdef SpectraView < handle
         end
 
         function onDrag(obj)
+            if ~isvalid(obj)
+                return
+            end
+            obj.dragTo(obj.Axes.CurrentPoint(1, 1:2));
+        end
+
+        function dragTo(obj, point)
             % Draw the box (Shift+drag) or the band (range) being dragged.
-            if ~isvalid(obj) || ~obj.isDrawable() || isempty(obj.Brush.Start)
+            if ~obj.isDrawable() || isempty(obj.Brush.Start)
                 return
             end
             start = obj.Brush.Start;
-            point = obj.Axes.CurrentPoint(1, 1:2);
             if ~isempty(obj.AxisValues)
                 limits = [min(obj.AxisValues), max(obj.AxisValues)];
                 start(1) = min(max(start(1), limits(1)), limits(2));
@@ -1274,10 +1285,18 @@ classdef SpectraView < handle
         end
 
         function onRelease(obj, fig)
-            % End of a gesture: restore the figure's callbacks, then act.
             if ~isvalid(obj)
                 return
             end
+            pixel = [];
+            if isvalid(fig)
+                pixel = double(fig.CurrentPoint);
+            end
+            obj.release(fig, obj.Axes.CurrentPoint(1, 1:2), pixel);
+        end
+
+        function release(obj, fig, point, pixel)
+            % End of a gesture: restore the figure's callbacks, then act.
             gesture = obj.Brush;
             obj.Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', []);
             if isvalid(fig)
@@ -1292,10 +1311,9 @@ classdef SpectraView < handle
             end
             obj.Axes.Interactions = obj.interactions();
             start = gesture.Start;
-            point = obj.Axes.CurrentPoint(1, 1:2);
             moved = true;
-            if isvalid(fig) && numel(gesture.Pixel) >= 2
-                moved = norm(double(fig.CurrentPoint(1:2)) - gesture.Pixel(1:2)) > 3;
+            if numel(pixel) >= 2 && numel(gesture.Pixel) >= 2
+                moved = norm(pixel(1:2) - gesture.Pixel(1:2)) > 3;
             end
             switch gesture.Kind
                 case "click"
@@ -1312,6 +1330,39 @@ classdef SpectraView < handle
                     if moved
                         obj.brushRange([start(1) point(1)]);
                     end
+            end
+        end
+    end
+
+    methods (Hidden)
+        function simulateGesture(obj, kind, from, to, options)
+            %simulateGesture - Test seam: a mouse gesture without a mouse
+            %   simulateGesture(V, KIND, FROM, TO) runs what the figure
+            %   callbacks run for a press of KIND ("normal", "extend",
+            %   "alt" or "open", as fig.SelectionType) at axes point FROM,
+            %   a drag to TO and the release there. Moved=false releases
+            %   where the button went down (a click); by default the
+            %   gesture moved when FROM and TO differ. Release=false stops
+            %   before the release (a release that never arrived).
+            arguments
+                obj
+                kind (1,1) string
+                from (1,2) double
+                to (1,2) double = from
+                options.Moved (1,1) logical = ~isequal(from, to)
+                options.Release (1,1) logical = true
+            end
+            fig = ancestor(obj.Axes, 'figure');
+            pressed = [100 100];
+            obj.press(fig, kind, from, pressed);
+            if obj.Brush.Kind == ""
+                return
+            end
+            if obj.Brush.Kind ~= "click"
+                obj.dragTo(to);
+            end
+            if options.Release
+                obj.release(fig, to, pressed + 10 * options.Moved);
             end
         end
     end
