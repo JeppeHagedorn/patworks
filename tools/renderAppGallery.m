@@ -18,6 +18,11 @@ function report = renderAppGallery(options)
     %                                    rendererinfo, OS and screen size
     %       index.html                 - contact sheet of all of it
     %
+    %   An "app" window is resized to each gallery size, drawn, given 0.3 s
+    %   to finish its layout and drawn again before the capture; the
+    %   manifest records the size asked for (RequestedWidth/Height) and the
+    %   window's actual size (Width/Height), with a note when they differ.
+    %
     %   REPORT is a table with one row per state: Name, Kind, Status ("ok"
     %   or "failed"), Files, BuildMs, StartupMs, FirstFrameMs, Message.
     %
@@ -248,6 +253,11 @@ function [captures, notes, renderer] = captureApp(name, fig, folder, options)
         resized = tic;
         drawnow;
         resizeMs = 1000 * toc(resized);
+        % Let the window finish its layout at the new size (size-changed
+        % callbacks, grid layouts) before the capture: a window built at
+        % the screen's size and then resized is captured as it settles.
+        pause(0.3);
+        drawnow;
         actual = fig.Position(3:4);
         file = sprintf("%s_%dx%d.png", name, requested(1), requested(2));
         exported = tic;

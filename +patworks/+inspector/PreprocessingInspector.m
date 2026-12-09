@@ -17,7 +17,9 @@ classdef PreprocessingInspector < handle
     %       XTest, YTest - test spectra and their colour values
     %       XValidation, YValidation - validation spectra and their colour values
     %       Axis         - one coordinate per raw variable ([] = 1..p)
-    %       Metadata     - metadata for metadata-dependent steps (struct())
+    %       Metadata     - metadata for metadata-dependent steps (struct());
+    %                      XAxisUnits also names the plot axis ("nm":
+    %                      Wavelength (nm), "cm^-1": Wavenumber (cm⁻¹))
     %       StepNames    - one name per pipeline step ([] = class names)
     %   Options of inspect and inspectSpectra:
     %       ColorBy   - "y" (default), "sample_index", [] or a struct of
@@ -436,12 +438,28 @@ classdef PreprocessingInspector < handle
             end
         end
 
-        function fig = plotStates(obj,states,names,titleText,options)
+        function text = axisLabelText(obj)
+            % Name the axis from its units (Metadata.XAxisUnits); never
+            % guess wavenumbers for an axis without units.
             if isempty(obj.FeatureNames)
-                xlabelText = "Feature Index";
-            else
-                xlabelText = "Wavenumber (cm⁻¹)";
+                text = "Feature Index";
+                return
             end
+            units = "";
+            if isfield(obj.Metadata,'XAxisUnits')
+                units = string(obj.Metadata.XAxisUnits);
+            end
+            if strlength(units) == 0
+                text = "Axis value";
+            elseif contains(units,"cm",IgnoreCase=true) && contains(units,["-1","⁻¹"])
+                text = "Wavenumber (cm⁻¹)";
+            else
+                text = "Wavelength (" + units + ")";
+            end
+        end
+
+        function fig = plotStates(obj,states,names,titleText,options)
+            xlabelText = obj.axisLabelText();
             if numel(names) == 1
                 ds = obj.getDataset(char(names(1)));
                 color = obj.colorValues(options.ColorBy,names(1),ds);

@@ -82,7 +82,9 @@ end
 
 function app = denseEditingState(data)
     % IdleDelay=Inf keeps the editing view: no timer switches back to lines.
+    % The raw plot is settled first: an edit leaves it as it is.
     app = openPreprocessing(data, Steps=["MSC", "SavGol"], IdleDelay=Inf);
+    settle(app);
     setOption(app, 2, "Window", 17);
 end
 
@@ -120,7 +122,8 @@ function inspector = inspectPreprocessing(data)
         patworks.preprocessing.SavGol(Window=11, PolyOrder=2), ...
         patworks.regression.PLS(NumComponents=4)});
     model = fit(recipe, cal);
-    inspector = patworks.inspector.PreprocessingInspector(model, cal.X, cal.Y, Axis=data.Axis);
+    inspector = patworks.inspector.PreprocessingInspector(model, cal.X, cal.Y, Axis=data.Axis, ...
+        Metadata=struct('XAxisUnits', data.AxisUnits));
     inspect(inspector, Visible="off");
 end
 
