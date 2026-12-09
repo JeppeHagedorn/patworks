@@ -27,6 +27,7 @@ to predict**, and keep replicate scans of one specimen together.
 | Add sample information | Lab results, batch records in a table | `d.join(lab, Key="SampleID")` |
 | Average replicate scans | Several spectra per specimen | `d.average(By="SampleID")` |
 | Keep samples with references | Some samples not yet assayed | `d.withReferences("API")` |
+| Keep one response of several | Model or validate one constituent at a time | `d.response("API")`, `d.response(1)` |
 | Classify | Class labels in a `Samples` column | `fit(patworks.classification.PLSDA(), d)` (labels from `Samples.Class`) |
 | Save or share | CSV for other software, MAT for MATLAB | `d.export("spectra.csv")`, `d.toTable()` |
 | Check axis and units at prediction | A model will see spectra from new files | `patworks.io.FeatureSchema` first in the pipeline |
@@ -127,6 +128,7 @@ row per spectrum; a `Role` column enables `d.role(...)`. Add
 | `d.select(rows, columns)` | Both at once; `':'` keeps all |
 | `d.withX(X2, axis2)` | Same samples and responses with new spectra (and a new axis when the width changes) |
 | `d.withReferences(names)` | Rows whose responses `names` (default all) are finite |
+| `d.response(names)` | The named responses (names or column numbers) with their units; same samples and spectra |
 | `double(d)`, `d.X` | The plain matrix |
 
 `role` and `where` chain: `d.role("test").where("Instrument", 2)`. An unknown

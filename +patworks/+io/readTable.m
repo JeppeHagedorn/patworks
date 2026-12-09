@@ -91,6 +91,11 @@ function data=readTable(source,options)
     if ~isAutomatic(options.ResponseColumns)
         responses=columnList(options.ResponseColumns,names,"ResponseColumns");
     end
+    if isempty(responses) && ~isAutomatic(options.ResponseUnits) && any(string(options.ResponseUnits)~="")
+        error('patworks:io:TableResponses', ...
+            ['ResponseUnits was given but no response: name the reference columns with ' ...
+            'ResponseColumns, or leave ResponseUnits out for a table of spectra only.']);
+    end
     used=[spectra,idColumn,responses];
     if numel(unique(used))<numel(used)
         error('patworks:io:TableColumns','A column cannot be both spectrum, SampleID and response.');

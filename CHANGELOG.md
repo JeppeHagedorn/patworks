@@ -5,6 +5,22 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `SpectralData.response(names)` keeps the named responses (names or column
+  numbers) with their units, for modelling one constituent of several:
+  `corn.response("Moisture")`. Before, this took a full constructor call.
+- `patworks.version` returns the toolbox version as a string (the "Version"
+  line of `Contents.m`), to record in scripts and saved results.
+- The transfer steps that take paired standards (`DirectStandardization`,
+  `PiecewiseDirectStandardization`, `SpectralSpaceTransform`,
+  `CanonicalCorrelationTransfer`, `TransferOrthogonalProjection`) raise
+  `patworks:adaptation:SourceAsResponse` when the standards of the other
+  instrument are passed as the third input, as in `fit(pds, std2, std1)`.
+  Such a call used to warn and return a step that changed nothing, so a
+  transfer could "run" with identical errors before and after. A fit without
+  any source still warns and acts as identity, as documented.
+- Clearer errors: `readTable` with `ResponseUnits` but no `ResponseColumns`
+  says that the response is missing (`patworks:io:TableResponses`), and
+  `role` on data without a `Role` column points to `makeSplits`.
 - Usage skill rewritten for small models (`skills/patworks-matlab`):
   `SKILL.md` is now a short router with the rules, the script template and
   a table that sends a task to one stand-alone module in `references/`

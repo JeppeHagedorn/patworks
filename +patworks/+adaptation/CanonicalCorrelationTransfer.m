@@ -32,6 +32,8 @@ classdef CanonicalCorrelationTransfer < patworks.Transformer
     %       Numerically null components are dropped with the warning
     %       patworks:adaptation:RankDeficientStandards.
     %       Without Metadata.XSource, fit warns and the step returns spectra unchanged.
+    %       Paired standards passed as the third input instead of Metadata.XSource
+    %       are an error (patworks:adaptation:SourceAsResponse), not an identity.
     %       Fan, Liang, Yuan and Wang (2008), Anal. Chim. Acta 623, 22-29.
     %       Guide: docs/CALIBRATION_TRANSFER.md.
     %
@@ -79,8 +81,8 @@ classdef CanonicalCorrelationTransfer < patworks.Transformer
     end
 
     methods (Access = protected)
-        function obj = fitWithContextCore(obj, X, ~, metadata)
-            source = patworks.adaptation.internal.pairedSource(X, metadata);
+        function obj = fitWithContextCore(obj, X, y, metadata)
+            source = patworks.adaptation.internal.pairedSource(X, metadata, y);
             obj.SourceProvided = ~isempty(source);
             count = size(X, 2);
             obj.TargetMean = zeros(1, count);

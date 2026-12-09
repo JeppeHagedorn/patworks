@@ -95,6 +95,12 @@ pds = pds.fit(std2.X, Metadata=pairs);
 yHat = predict(primaryModel, test2.withX(pds.transform(test2.X)));
 ```
 
+The primary standards go in `Metadata`, not in the place of the responses:
+`fit(pds, std2, std1)` raises `patworks:adaptation:SourceAsResponse`. A fit
+without any source only warns (`patworks:adaptation:MissingSource`) and
+returns a step that leaves spectra unchanged, so check `pds.SourceProvided`
+when a transfer seems to do nothing.
+
 - **DS** fits one global linear map. With far more variables than standards
   the map is the minimum-norm solution, computed from an SVD of the secondary
   standards; it needs standards that span the calibration variation.

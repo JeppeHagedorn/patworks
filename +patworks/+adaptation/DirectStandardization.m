@@ -36,6 +36,8 @@ classdef DirectStandardization < patworks.Transformer
     %       Veltkamp and Kowalski 1991, Anal. Chem. 63, 2750-2756).
     %       Without Metadata.XSource, fit warns (patworks:adaptation:MissingSource)
     %       and the step returns spectra unchanged; XSource must have the size of X.
+    %       Paired standards passed as the third input instead of Metadata.XSource
+    %       are an error (patworks:adaptation:SourceAsResponse), not an identity.
     %       With fewer standards than variables the map reproduces the standards
     %       exactly; judge it on other secondary samples.
     %       Guide: docs/CALIBRATION_TRANSFER.md.
@@ -71,8 +73,8 @@ classdef DirectStandardization < patworks.Transformer
     end
 
     methods (Access = protected)
-        function obj = fitWithContextCore(obj, X, ~, metadata)
-            source = patworks.adaptation.internal.pairedSource(X, metadata);
+        function obj = fitWithContextCore(obj, X, y, metadata)
+            source = patworks.adaptation.internal.pairedSource(X, metadata, y);
             obj.SourceProvided = ~isempty(source);
             obj.Bias = zeros(1, size(X, 2));
             if ~obj.SourceProvided
