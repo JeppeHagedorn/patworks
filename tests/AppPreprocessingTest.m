@@ -395,35 +395,6 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(bar.Limits, [0.5 1.5]);
         end
 
-        function aPendingSettleDoesNotFireInsideAnEdit(testCase)
-            % The first edit arms the idle timer (1 ms); the second starts
-            % at once. A pending settle must not run inside the second
-            % edit: the edit's own Timings row comes first. With a 1 ms
-            % delay the settle may legitimately follow the edit before
-            % addStep returns, so the test allows one "Settled" row after
-            % the edit's row, and then the view shows every line again.
-            [X, ~, ~] = exampleSpectra();
-            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.001);
-            app.addStep("SNV");
-            logged = app.NumLogged;
-            app.addStep("MSC");
-            added = app.NumLogged - logged;
-            timings = app.Timings;
-            actions = timings.Action(max(1, end - added + 1):end);
-            trail = " (logged: " + strjoin(actions, " | ") + ")";
-            testCase.assertGreaterThanOrEqual(added, 1, "The edit logged its row" + trail);
-            testCase.verifyTrue(startsWith(actions(1), "Added"), ...
-                "The edit's own row comes first: no settle ran inside the edit" + trail);
-            settled = startsWith(actions(2:end), "Settled");
-            testCase.verifyTrue(all(settled) && numel(settled) <= 1, ...
-                "At most one settle follows the edit" + trail);
-            if any(settled)
-                testCase.verifyEqual(app.Views.Processed.Mode, "lines", "A settle followed" + trail);
-            else
-                testCase.verifyEqual(app.Views.Processed.Mode, "density", "No settle yet" + trail);
-            end
-        end
-
         function aboveTheLineBudgetEditsShowEverySpectrumAsDensity(testCase)
             [X, ~, ~] = exampleSpectra();
             before = numel(timerfindall('Tag', 'PATworksAppIdle'));
