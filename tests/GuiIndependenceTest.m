@@ -1,42 +1,54 @@
 classdef GuiIndependenceTest < matlab.unittest.TestCase
     %GuiIndependenceTest - Code outside the GUI namespaces runs without any GUI
     %   The owner's rule (docs/design/GUI_SPEC.md, section 4): every toolbox
-    %   function runs without the GUIs and gives the same result. This test
-    %   reads the source text of every .m file under +patworks (nothing is
-    %   executed for the scan) and checks it, after removing full-line and
-    %   block comments (help text may point at an inspector in See also):
+    %   function runs without the GUIs and gives the same result. Two kinds
+    %   of check:
     %
-    %   Scanned: everything except the GUI namespaces +inspector, +app and
-    %   +plotting (interactive views, apps and the drawing classes behind
-    %   them). +plot IS scanned: it is the one-call figure facade, draws
-    %   through the +plotting helpers and must never depend on an inspector
-    %   or an app, nor open a UI window.
-    %
-    %   Rules for the scanned files:
+    %   Static lint. The source text of every .m file under +patworks is
+    %   read (nothing is executed) after removing full-line and block
+    %   comments (help text may point at an inspector in See also). Rules:
     %     1. No reference to patworks.inspector.* or patworks.app.*.
+    %        Applies to everything except +inspector and +app, so also to
+    %        +plotting: the drawing classes must not need an inspector.
     %     2. No UI components or dialogs (uifigure, uicontrol, uigridlayout,
     %        the other ui* components, waitbar, msgbox, ...).
-    %     3. No figure creation (figure(...), figure;, bare figure, gcf, gca),
-    %        except in FigureRenderers: files that render a figure on
-    %        purpose, for export or for a lesson. Each entry must still
-    %        create a figure, so the list cannot go stale.
+    %     3. No explicit figure creation: figure(...), figure;, a bare
+    %        figure, gcf or gca. A fast lint only: it cannot see a figure
+    %        made implicitly (plot or line without a target axes, axes(...),
+    %        subplot, newplot, hold on, "figure," on one line, or a call
+    %        into drawing code). The runtime check below covers those.
+    %        FigureRenderers render a figure on purpose (for export or a
+    %        lesson); each entry must still create one, so the list cannot
+    %        go stale.
     %     4. Nothing calls a GUI entry point (patworks.inspect,
     %        methodPerformanceApp).
     %     5. +diagnostics does not use patworks.plot or patworks.plotting:
     %        the numbers do not depend on any drawing code.
+    %   Rules 2 and 3 skip +inspector, +app and +plotting (interactive
+    %   views, apps and the drawing classes behind them); rules 1 and 4
+    %   skip only +inspector and +app. +plot (the one-call figure facade)
+    %   is checked by every rule. GuiEntryPoints are the two GUI launchers
+    %   that live outside the GUI namespaces; the scan skips them and rule
+    %   4 keeps them leaves that nothing else calls.
     %
-    %   GuiEntryPoints are the two GUI launchers that live outside the GUI
-    %   namespaces; they are skipped by the scan, and rule 4 keeps them
-    %   leaves that nothing else calls.
+    %   Runtime check. Every entry of tests/fixtures/minimal_calls.json
+    %   with real inputs, outside the drawing and GUI namespaces, is called
+    %   (as OptionContractTest calls it) with a figure trap installed
+    %   (DefaultFigureCreateFcn on groot, restored afterwards). No call may
+    %   create a figure, not even one it closes again. The trap is tested
+    %   on an implicit figure first. RuntimeFigureRenderers are the
+    %   exceptions; each must still create figures and leave none open.
     %
-    %   The other tests check that the patworks.diagnostics functions and
-    %   their old patworks.inspector names give identical results, that the
-    %   triage behind summarizeWorkflow equals the OutlierTriagePlot table,
-    %   and that writeModelReport (which no longer builds a PLSInspector)
-    %   reports the numbers the inspector computes.
+    %   The last tests check that the old patworks.inspector names still
+    %   forward to patworks.diagnostics. The equality of the moved numbers
+    %   is tested where they are used: the triage kernel against
+    %   OutlierTriagePlot in SummarizeWorkflowTest, writeModelReport
+    %   against PLSInspector in ImportReportHandoffExpansionTest.
 
     properties (Constant)
         GuiNamespaces = ["+patworks/+inspector/" "+patworks/+app/" "+patworks/+plotting/"]
+        % Skipped by every rule; +plotting is still checked by rules 1 and 4.
+        FullyExemptNamespaces = ["+patworks/+inspector/" "+patworks/+app/"]
         GuiEntryPoints = [ ...
             "+patworks/inspect.m"                        % opens the inspector windows
             "+patworks/+validation/methodPerformanceApp.m"]  % uifigure app
@@ -44,6 +56,15 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
             "+patworks/+report/Report.m"                 % lays out report pages on an invisible figure for PDF export
             "+patworks/+validation/plotMethodPerformance.m"  % plot function; writeMethodPerformanceReport exports it
             "+patworks/+internal/+learn/newFigure.m"]    % figure helper of the Learn Live Scripts
+        % minimal_calls.json entries the runtime check does not call: GUIs
+        % and drawing code draw by design.
+        RuntimeSkippedPrefixes = ["patworks.inspector." "patworks.app." ...
+            "patworks.plotting." "patworks.plot."]
+        RuntimeSkippedEntries = ["patworks.inspect" "patworks.validation.methodPerformanceApp"]
+        % Calls that render figures on purpose: both build a report, draw
+        % its figures with patworks.plot, export them as PNG and close them
+        % again (unless KeepFigures=true).
+        RuntimeFigureRenderers = ["patworks.report.calibration" "patworks.report.classification"]
         UiFunctions = ["uifigure" "uicontrol" "uigridlayout" "uipanel" "uitabgroup" ...
             "uitab" "uitable" "uibutton" "uiaxes" "uimenu" "uilabel" "uidropdown" ...
             "uieditfield" "uitextarea" "uilistbox" "uicheckbox" "uislider" "uitree" ...
@@ -65,7 +86,8 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
 
     methods (Test)
         function nonGuiCodeDoesNotReferToGuiNamespaces(testCase)
-            problems = testCase.violations("patworks\.(inspector|app)\.", testCase.scannedFiles());
+            files = testCase.scannedFiles(testCase.FullyExemptNamespaces);
+            problems = testCase.violations("patworks\.(inspector|app)\.", files);
             testCase.verifyEmpty(problems, "Non-GUI code refers to a GUI namespace:" + newline + ...
                 strjoin(problems, newline));
         end
@@ -99,7 +121,7 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
                 testCase.verifyTrue(isfile(fullfile(testCase.Root, file)), file + " no longer exists.");
             end
             problems = testCase.violations("patworks\.inspect\s*\(|methodPerformanceApp", ...
-                testCase.scannedFiles());
+                testCase.scannedFiles(testCase.FullyExemptNamespaces));
             testCase.verifyEmpty(problems, "Non-GUI code calls a GUI entry point:" + newline + ...
                 strjoin(problems, newline));
         end
@@ -119,9 +141,69 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
                 testCase.verifyTrue(any(startsWith(files, folder)), folder + " is not scanned.");
             end
             testCase.verifyFalse(any(startsWith(files, testCase.GuiNamespaces)));
+            files = testCase.scannedFiles(testCase.FullyExemptNamespaces);
+            testCase.verifyTrue(any(startsWith(files, "+patworks/+plotting/")), ...
+                "+patworks/+plotting/ is not scanned by rules 1 and 4.");
+            testCase.verifyFalse(any(startsWith(files, testCase.FullyExemptNamespaces)));
         end
 
-        function oldInspectorNamesGiveIdenticalResults(testCase)
+        function nonGuiCallsCreateNoFigure(testCase)
+            ctx = testSupport.optionContractContext();
+            [counter, before] = testCase.trapFigures();
+            % The trap must see a figure that is closed again at once and,
+            % when no figure is current, one made implicitly by line().
+            delete(figure);
+            testCase.assertEqual(counter('n'), 1, "The figure trap does not see figure creation.");
+            if isempty(get(groot, 'CurrentFigure'))
+                line([0 1], [0 1]);
+                testCase.assertEqual(counter('n'), 2, "The figure trap does not see implicit figures.");
+            end
+            GuiIndependenceTest.closeNewFigures(before);
+            calls = GuiIndependenceTest.minimalCalls();
+            checked = 0;
+            problems = strings(0, 1);
+            for k = 1:numel(calls)
+                call = calls(k);
+                if startsWith(call.Entry, testCase.RuntimeSkippedPrefixes) || ...
+                        ismember(call.Entry, [testCase.RuntimeSkippedEntries testCase.RuntimeFigureRenderers])
+                    continue
+                end
+                counter('n') = 0;
+                GuiIndependenceTest.callEntry(call, ctx);
+                checked = checked + 1;
+                if counter('n') > 0
+                    problems(end+1, 1) = call.Entry + " created " + counter('n') + " figure(s)"; %#ok<AGROW>
+                end
+                GuiIndependenceTest.closeNewFigures(before);
+            end
+            testCase.verifyGreaterThan(checked, 50, "Too few minimal calls were checked.");
+            testCase.verifyEmpty(problems, "Non-GUI calls create figures (add an entry to " + ...
+                "RuntimeFigureRenderers only if it renders figures on purpose):" + newline + ...
+                strjoin(problems, newline));
+        end
+
+        function runtimeFigureRenderersStillRenderFigures(testCase)
+            ctx = testSupport.optionContractContext();
+            [counter, before] = testCase.trapFigures();
+            calls = GuiIndependenceTest.minimalCalls();
+            for entry = testCase.RuntimeFigureRenderers
+                call = calls([calls.Entry] == entry);
+                testCase.assertNumElements(call, 1, entry + " is not in minimal_calls.json.");
+                counter('n') = 0;
+                GuiIndependenceTest.callEntry(call, ctx);
+                testCase.verifyGreaterThan(counter('n'), 0, ...
+                    entry + " creates no figure; remove it from RuntimeFigureRenderers.");
+                figures = findall(groot, 'Type', 'figure');
+                testCase.verifyEmpty(figures(~ismember(figures, before)), ...
+                    entry + " leaves figures open.");
+                GuiIndependenceTest.closeNewFigures(before);
+            end
+        end
+
+        function inspectorNamesStillForward(testCase)
+            % The old names are one-line forwarders, so this cannot find a
+            % numeric difference; it fails only if a forwarder is removed
+            % or stops passing its inputs and outputs through.
             [model, X, y, Xtest] = GuiIndependenceTest.regressionData();
             testCase.verifyTrue(isequaln( ...
                 patworks.inspector.latentDiagnostics(model, X, XTest=Xtest), ...
@@ -141,76 +223,28 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(oldJson, newJson);
         end
 
-        function oldInspectorNamesKeepTheirErrors(testCase)
+        function inspectorNamesRaiseTheDiagnosticsErrors(testCase)
             [model, X] = GuiIndependenceTest.regressionData();
             testCase.verifyError(@() patworks.inspector.latentDiagnostics(model, X, Components=99), ...
-                'patworks:inspector:InvalidComponent');
+                'patworks:diagnostics:InvalidComponent');
             testCase.verifyError(@() patworks.diagnostics.latentDiagnostics(model, X, Components=99), ...
-                'patworks:inspector:InvalidComponent');
-        end
-
-        function summaryTriageEqualsTheTriagePlot(testCase)
-            [model, X, y, Xtest, ytest] = GuiIndependenceTest.regressionData();
-            triageView = patworks.plotting.OutlierTriagePlot(model, X, y, XTest=Xtest, YTest=ytest);
-            triage = patworks.diagnostics.internal.outlierTriage(model, X, y, XTest=Xtest, YTest=ytest);
-            testCase.verifyTrue(isequaln(triageView.TriageTable, triage.TriageTable));
-            testCase.verifyTrue(isequaln(triageView.Limits, triage.Limits));
-            testCase.verifyTrue(isequaln(triageView.getSampleMap(), triage.SampleMap));
-            summary = patworks.diagnostics.summarizeWorkflow(model, X, y, XTest=Xtest, YTest=ytest);
-            calibration = triage.TriageTable(triage.TriageTable.Cohort == "calibration", :);
-            testCase.verifyEqual(summary.OutlierTriage.SpectralResidualAnomalies, ...
-                calibration.OriginalRow(calibration.Archetype == "spectral-residual").');
-        end
-
-        function modelReportMatchesTheInspectorNumbers(testCase)
-            [model, X, y, Xtest, ytest] = GuiIndependenceTest.regressionData();
-            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
-            before = sort(double(findall(groot, 'Type', 'figure')));
-            report = patworks.validation.writeModelReport(model, X, y, XTest=Xtest, YTest=ytest, ...
-                OutputFolder=fullfile(folder, 'report'));
-            testCase.verifyEqual(sort(double(findall(groot, 'Type', 'figure'))), before);
-            summary = jsondecode(fileread(report.SummaryFile));
-            inspector = patworks.inspector.PLSInspector(model, X, y, XTest=Xtest, YTest=ytest);
-            testCase.addTeardown(@() inspector.closeFigures());
-            for split = ["train" "test"]
-                data = inspector.getDataset(split);
-                expected = patworks.regression.internal.predictionMetrics( ...
-                    double(data.Y), inspector.getPredictions(split));
-                actual = summary.Splits.(split);
-                testCase.verifyEqual(actual.Samples, size(data.X, 1));
-                for name = ["RMSE" "MAE" "Bias" "SEP" "Syx" "R2" "Slope" "Intercept"]
-                    % report.json holds the values as decimal text; allow
-                    % for that round trip only.
-                    testCase.verifyEqual(actual.(name), expected.(name), ...
-                        split + " " + name, RelTol=1e-13, AbsTol=1e-15);
-                end
-            end
-            testCase.verifyTrue(all(isfile(report.FigureFiles)));
-        end
-
-        function modelReportRejectsWhatTheInspectorRejected(testCase)
-            [model, X, y, Xtest] = GuiIndependenceTest.regressionData();
-            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
-            testCase.verifyError(@() patworks.validation.writeModelReport(model, X, y, ...
-                XTest=Xtest, OutputFolder=fullfile(folder, 'a')), 'patworks:validation:MissingResponses');
-            testCase.verifyError(@() patworks.validation.writeModelReport(model, X, y, ...
-                XTest=Xtest(:, 1:end-1), YTest=ones(size(Xtest, 1), 1), OutputFolder=fullfile(folder, 'b')), ...
-                'patworks:validation:FeatureMismatch');
-            pca = fit(patworks.decomposition.PCA(NumComponents=2), X);
-            testCase.verifyError(@() patworks.validation.writeModelReport(pca, X, y, ...
-                OutputFolder=fullfile(folder, 'c')), 'patworks:validation:InvalidModel');
+                'patworks:diagnostics:InvalidComponent');
         end
     end
 
     methods
-        function files = scannedFiles(testCase)
+        function files = scannedFiles(testCase, exempt)
+            arguments
+                testCase
+                exempt (1,:) string = testCase.GuiNamespaces
+            end
             listing = dir(fullfile(testCase.Root, '+patworks', '**', '*.m'));
             files = strings(numel(listing), 1);
             for k = 1:numel(listing)
                 full = string(fullfile(listing(k).folder, listing(k).name));
                 files(k) = replace(extractAfter(full, strlength(testCase.Root) + 1), "\", "/");
             end
-            files = files(~startsWith(files, testCase.GuiNamespaces) & ...
+            files = files(~startsWith(files, exempt) & ...
                 ~ismember(files, testCase.GuiEntryPoints));
             files = sort(files);
         end
@@ -225,11 +259,100 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
                 end
             end
         end
+
+        function [counter, before] = trapFigures(testCase)
+            % Count every figure created from now until the test ends.
+            visibility = get(groot, 'DefaultFigureVisible');
+            set(groot, 'DefaultFigureVisible', 'off');
+            testCase.addTeardown(@() set(groot, 'DefaultFigureVisible', visibility));
+            state = rng;
+            testCase.addTeardown(@() rng(state));
+            before = findall(groot, 'Type', 'figure');
+            testCase.addTeardown(@() GuiIndependenceTest.closeNewFigures(before));
+            counter = containers.Map('KeyType', 'char', 'ValueType', 'double');
+            counter('n') = 0;
+            previous = get(groot, 'DefaultFigureCreateFcn');
+            set(groot, 'DefaultFigureCreateFcn', @(~, ~) GuiIndependenceTest.countFigure(counter));
+            testCase.addTeardown(@() GuiIndependenceTest.restoreCreateFcn(previous));
+        end
     end
 
     methods (Static)
         function pattern = figurePattern()
             pattern = "(?<![\w.'""])(figure\s*(\(|;|$)|gcf(?![\w'""])|gca(?![\w'""]))";
+        end
+
+        function countFigure(counter)
+            counter('n') = counter('n') + 1;
+        end
+
+        function restoreCreateFcn(previous)
+            if isempty(previous)
+                set(groot, 'DefaultFigureCreateFcn', 'remove');
+            else
+                set(groot, 'DefaultFigureCreateFcn', previous);
+            end
+        end
+
+        function closeNewFigures(before)
+            figures = findall(groot, 'Type', 'figure');
+            delete(figures(~ismember(figures, before)));
+        end
+
+        function calls = minimalCalls()
+            % Entries of tests/fixtures/minimal_calls.json with real inputs.
+            root = fileparts(fileparts(mfilename('fullpath')));
+            data = jsondecode(fileread(fullfile(root, 'tests', 'fixtures', 'minimal_calls.json')));
+            entries = data.entries;
+            if isstruct(entries)
+                entries = num2cell(entries);
+            end
+            calls = struct('Entry', {}, 'Args', {}, 'Extra', {});
+            for k = 1:numel(entries)
+                item = entries{k};
+                if logical(item.dummy)
+                    continue
+                end
+                calls(end+1) = struct('Entry', string(item.name), ... %#ok<AGROW>
+                    'Args', {GuiIndependenceTest.asStrings(item.args)}, ...
+                    'Extra', {GuiIndependenceTest.asStrings(item.extra)});
+            end
+        end
+
+        function callEntry(call, ctx)
+            % Call one minimal_calls.json entry as OptionContractTest does.
+            % Errors are ignored: OptionContractTest.minimalCallRuns reports
+            % them; this test only watches for figures.
+            args = cell(1, numel(call.Args));
+            for k = 1:numel(call.Args)
+                make = str2func("@(ctx) " + call.Args(k));
+                args{k} = make(ctx);
+            end
+            extra = cell(1, 0);
+            for k = 1:2:numel(call.Extra)
+                make = str2func("@(ctx) " + call.Extra(k + 1));
+                extra = [extra, {char(call.Extra(k)), make(ctx)}]; %#ok<AGROW>
+            end
+            % Class methods (patworks.regression.PLS.predict) are called by
+            % name and dispatch on the object passed first.
+            parts = split(call.Entry, ".");
+            target = char(call.Entry);
+            if numel(parts) >= 3 && exist(char(strjoin(parts(1:end - 1), ".")), 'class') == 8
+                target = char(parts(end));
+            end
+            try
+                [~] = feval(target, args{:}, extra{:});
+            catch
+                % Reported by OptionContractTest.minimalCallRuns.
+            end
+        end
+
+        function values = asStrings(value)
+            if isempty(value)
+                values = strings(1, 0);
+            else
+                values = reshape(string(value), 1, []);
+            end
         end
 
         function text = code(file)

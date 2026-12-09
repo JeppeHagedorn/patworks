@@ -10,13 +10,13 @@ All notable changes to **PATworks** are documented in this file.
   `summarizeWorkflow` moved here from `patworks.inspector`, so that code
   without a GUI no longer depends on the inspector namespace. Results are
   unchanged and the `patworks.inspector.*` names still work (they pass
-  everything on to the new functions). `validation.writeModelReport` no
-  longer builds a hidden `PLSInspector`: it computes the same numbers
-  directly and draws its predicted-against-reference figures with
-  `patworks.plot.predicted`; a model or test-set input it cannot use now
-  errors with `patworks:validation:*` identifiers instead of
-  `patworks:inspector:*`. `GuiIndependenceTest` checks that no file outside
-  the GUI namespaces refers to the inspectors, the apps or UI components.
+  everything on to the new functions). `patworks.outliers` holds fitted
+  detector objects with limits that flag samples (`fit`/`predict`);
+  `patworks.diagnostics` holds functions that return diagnostic numbers for
+  a fitted model. `GuiIndependenceTest` checks that no file outside the GUI
+  namespaces refers to the inspectors, the apps or UI components, and calls
+  every non-GUI entry of the option-contract fixture with a trap that fails
+  the test if it creates a figure.
 - `patworks.inspector.PreprocessingApp` (experimental): an app to build a
   preprocessing recipe on calibration spectra. Add, reorder and remove steps
   from a catalogue of 15 and edit their settings; the raw and preprocessed
@@ -140,6 +140,31 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- Error identifiers of the moved diagnostics: `latentDiagnostics`,
+  `modelContributions`, `plsInnerRelations`, `regressionInfluence` and
+  `summarizeWorkflow` raise `patworks:diagnostics:<Reason>` instead of
+  `patworks:inspector:<Reason>`, also when called by their old
+  `patworks.inspector` names; the outlier triage behind
+  `summarizeWorkflow` and `OutlierTriagePlot` raises
+  `patworks:diagnostics:InvalidTarget` and `MissingTestResponses` (were
+  `patworks:plotting:*`), and `patworks.inspect` raises
+  `patworks:estimator:UnsupportedModel` (was `patworks:inspector:UnsupportedModel`). The
+  reasons are unchanged; the rename table is in
+  [`docs/design/ERROR_IDS.md`](docs/design/ERROR_IDS.md).
+- `validation.writeModelReport` no longer builds a hidden `PLSInspector`:
+  it computes the same numbers directly. A model or input it cannot use now
+  errors with `patworks:validation:InvalidModel`, `FeatureMismatch`,
+  `MissingResponses`, `SampleMismatch` or `InvalidResponses` (were
+  `patworks:inspector:*`). Its predicted-against-reference PNGs are drawn
+  by `patworks.plot.predicted`, so their legend says "calibration" (was
+  "train").
+- Multi-response RMSE in `PLSInspector` is now the mean of per-response
+  RMSEs (as `patworks.metrics.rmse` and `writeModelReport`), not the
+  root mean square pooled over all responses. RMSE, R² and bias come from
+  the same per-response metrics as the reports; single-response values are
+  unchanged up to rounding, and R² and bias were already per-response
+  means. The inspector reference fixture's multi-response RMSE values
+  were updated to this definition (`tools/reference_inspectors.py`).
 - Inspector legends name the cohorts Train, Test and Validation in every
   view (some said train/test, the diagnostic scatter Calibration).
 - The PLS inspector's X-vs-Y score views are one window, `x_vs_y_scores`

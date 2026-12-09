@@ -816,6 +816,42 @@
       {"name": "PrettyJSON", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
+  "patworks.diagnostics.latentDiagnostics": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "Xcal", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "XTest", "kind": "namevalue"},
+      {"name": "XValidation", "kind": "namevalue"},
+      {"name": "Components", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "TestMetadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "ValidationMetadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "QLimitMethod", "kind": "namevalue", "type": [["choices={'percentile'}"]]},
+      {"name": "T2LimitMethod", "kind": "namevalue", "type": [["choices={'percentile'}"]]}
+    ]
+  },
+  "patworks.diagnostics.modelContributions": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Convention", "kind": "namevalue", "type": [["choices={'native','vendor'}"]]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]}
+    ]
+  },
+  "patworks.diagnostics.regressionInfluence": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Y", "kind": "required", "type": ["numeric"]},
+      {"name": "Components", "kind": "namevalue", "type": ["numeric", "integer", "positive"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "SampleMetadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Method", "kind": "namevalue", "type": [["choices={'conditional','refit'}"]]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
   "patworks.diagnostics.plsInnerRelations": {
     "inputs": [
       {"name": "model", "kind": "required"},
