@@ -442,19 +442,27 @@ classdef PreprocessingAppTest < matlab.unittest.TestCase
 
         function benchmarkReportsEveryScenario(testCase)
             folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
-            [report, data] = benchmarkPreprocessingApp(NumSpectra=30, NumVariables=120, ...
+            [report, data, drawing] = benchmarkPreprocessingApp(NumSpectra=30, NumVariables=120, ...
                 Repeats=2, Visible="off", Folder=folder);
 
             testCase.verifyEqual(report.Properties.VariableNames, ...
                 {'Renderer', 'Scenario', 'Edits', 'ComputeMs', 'DrawMs', 'TotalMs', 'WorstMs'});
             testCase.verifyEqual(unique(report.Renderer, 'stable').', ["batched", "lines"]);
-            testCase.verifyEqual(report.Scenario(1:5).', ["startup", "edit last step", ...
-                "edit first step", "add and remove", "select and preview"]);
-            testCase.verifyEqual(report.Edits(1:5).', [1 2 2 4 2]);
+            testCase.verifyEqual(report.Scenario(1:6).', ["startup", "edit last step", ...
+                "edit first step", "add and remove", "select and preview", "select step"]);
+            testCase.verifyEqual(report.Edits(1:6).', [1 2 2 4 2 2]);
             testCase.verifyTrue(all(isfinite(report{:, 4:7}), 'all'));
             testCase.verifyGreaterThanOrEqual(report.WorstMs, report.TotalMs);
             testCase.verifyEqual([data.NumSamples, data.NumVariables], [30 120]);
             testCase.verifyTrue(isfile(fullfile(folder, 'benchmarkPreprocessingApp.csv')));
+
+            % Drawing cost: the same spectra, opaque, thin, then a quarter of the points.
+            testCase.verifyEqual(drawing.Change.', ["nothing", "title only", "spectra", ...
+                "spectra, opaque", "spectra, 0.5 pt", "spectra, 1 point in 4"]);
+            testCase.verifyEqual(drawing.Vertices(1:5).', repmat(30 * 120, 1, 5));
+            testCase.verifyEqual(drawing.Vertices(6), 30 * numel(1:4:120));
+            testCase.verifyTrue(all(isfinite(drawing.DrawMs) & drawing.DrawMs >= 0));
+            testCase.verifyTrue(isfile(fullfile(folder, 'benchmarkPreprocessingAppDrawing.csv')));
         end
 
         function spikeScaleTimingsAreRecorded(testCase)
@@ -468,7 +476,7 @@ classdef PreprocessingAppTest < matlab.unittest.TestCase
                 folder = fullfile(folder, 'ci', profile);
             end
             report = benchmarkPreprocessingApp(Repeats=5, Visible="off", Folder=folder, Screenshot=true);
-            testCase.verifyEqual(height(report), 10);
+            testCase.verifyEqual(height(report), 12);
             testCase.verifyTrue(all(report.TotalMs >= 0));
         end
     end

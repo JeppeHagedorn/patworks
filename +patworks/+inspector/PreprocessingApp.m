@@ -75,9 +75,10 @@ classdef PreprocessingApp < handle
     %       A change to step K refits steps K and later; earlier results are
     %       reused. Drag to pan and scroll to zoom along the axis; the
     %       vertical range follows the part of the axis that is visible.
-    %       DrawMs is the time until MATLAB has sent the update to the
-    %       window; with Visible="off" nothing is painted and it is close
-    %       to zero.
+    %       DrawMs is the time MATLAB takes to bring the window up to date
+    %       (drawnow). It depends on the graphics hardware: measure it with a
+    %       visible window on the computer you work on
+    %       (tools/benchmarkPreprocessingApp.m).
     %       Guide: docs/PREPROCESSING.md.
     %
     %   Example:
@@ -127,6 +128,7 @@ classdef PreprocessingApp < handle
         Lines = cell(1,2)       % Line objects per axes
         DrawnAxis = cell(1,2)
         DrawnData = cell(1,2)
+        DrawnCount (1,1) double = -1   % Steps behind the drawn spectra (-1 = redraw)
         IsLinked (1,1) logical = false
     end
 
@@ -178,7 +180,7 @@ classdef PreprocessingApp < handle
                 rethrow(problem);
             end
             obj.StartupSeconds = toc(started);
-            obj.UI.Summary.Text = obj.dataSummary();
+            obj.setStatus(sprintf('opened in %.1f s', obj.StartupSeconds));
         end
 
         function delete(obj)
@@ -525,6 +527,7 @@ classdef PreprocessingApp < handle
             obj.StageMeta = meta;
             obj.Fitted = fitted;
             obj.Selected = selected;
+            obj.DrawnCount = -1;
             obj.refresh(action, rebuild, from, compute);
         end
 
@@ -640,16 +643,14 @@ classdef PreprocessingApp < handle
 
         function text = dataSummary(obj)
             [count, width] = size(obj.X);
-            text = sprintf('%d spectra × %d variables', count, width);
+            text = count + " spectra × " + width + " variables";
             if strlength(obj.DataName) > 0
                 text = obj.DataName + "  ·  " + text;
             end
             if numel(obj.Shown) < count
-                text = text + sprintf('  ·  %d drawn', numel(obj.Shown));
+                text = text + "  ·  " + numel(obj.Shown) + " drawn";
             end
-            if isfinite(obj.StartupSeconds)
-                text = text + sprintf('  ·  opened in %.1f s', obj.StartupSeconds);
-            end
+            text = char(text);
         end
 
         % ---- window ----------------------------------------------------
@@ -679,7 +680,8 @@ classdef PreprocessingApp < handle
             side.BackgroundColor = sidebarColor;
 
             uilabel(side, 'Text', 'Preprocessing', 'FontSize', 19, 'FontWeight', 'bold');
-            obj.UI.Summary = uilabel(side, 'Text', obj.dataSummary(), ...
+            summary = obj.dataSummary();
+            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
                 'FontColor', [0.38 0.41 0.46], 'Tag', 'Summary');
             library = obj.Library;
             obj.UI.Add = uidropdown(side, 'Tag', 'AddStep', ...
@@ -710,8 +712,14 @@ classdef PreprocessingApp < handle
                 'Text', 'Show the spectra after the selected step', 'Value', obj.PreviewSelected, ...
                 'ValueChangedFcn', @(source,~) obj.guarded(@() obj.previewSelected(source.Value)));
             heading(side, 'CODE');
+            codeFont = 'monospace';
+            if ispc
+                codeFont = 'Consolas';
+            elseif ismac
+                codeFont = 'Menlo';
+            end
             obj.UI.Code = uitextarea(side, 'Tag', 'Code', 'Editable', 'off', ...
-                'FontName', 'monospace', 'FontSize', 11, 'WordWrap', 'off');
+                'FontName', codeFont, 'FontSize', 11, 'WordWrap', 'off');
 
             row = uigridlayout(side, [1 2]);
             row.Padding = [0 0 0 0];
@@ -846,11 +854,15 @@ classdef PreprocessingApp < handle
                 obj.UI.Preview.Value = obj.PreviewSelected;
                 obj.UI.Code.Value = cellstr(splitlines(obj.generateCode()));
                 count = obj.displayStage();
-                axisValues = obj.stageAxis(count);
-                obj.drawStage(2, obj.Stages{count + 1}, axisValues);
-                obj.syncLink(axisValues);
-                obj.fitY(2);
-                title(obj.Axes(2), obj.stageTitle(count), 'FontWeight', 'bold');
+                if count ~= obj.DrawnCount
+                    % The spectra are sent to the window only when they changed.
+                    axisValues = obj.stageAxis(count);
+                    obj.drawStage(2, obj.Stages{count + 1}, axisValues);
+                    obj.syncLink(axisValues);
+                    obj.fitY(2);
+                    title(obj.Axes(2), obj.stageTitle(count), 'FontWeight', 'bold');
+                    obj.DrawnCount = count;
+                end
                 drawnow;
             end
             draw = toc(timer);

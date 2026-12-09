@@ -14,7 +14,8 @@ All notable changes to **PATworks** are documented in this file.
   `removeStep`, `processed`, `generateCode`), and `Timings` records the
   refit and redraw time of each change. It is a prototype for judging how a
   PATworks app looks and responds; `tools/benchmarkPreprocessingApp.m` times
-  startup and typical edits on 500 x 2000 generated spectra.
+  startup and typical edits on 500 x 2000 generated spectra and reports what
+  drawing the spectra costs on its own.
 - `patworks.inspect(model, d)` opens a fitted PCA or PLS model on a
   `SpectralData` in its inspector, one window per view. `PCAInspector` and
   `PLSInspector` now also take a `SpectralData` (split by `Samples.Role`;
