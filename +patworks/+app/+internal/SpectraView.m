@@ -214,6 +214,7 @@ classdef SpectraView < handle
         Legend = gobjects(0)
         LinesCurrent (1,1) logical = false
         ImageCurrent (1,1) logical = false
+        DensityAtypical = zeros(1, 0)   % Atypical rows of the current density image
         ShapeCurrent (1,1) logical = false
         Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', [])
         Regions = gobjects(1, 0)    % xregion pool of shadeRanges
@@ -1070,6 +1071,8 @@ classdef SpectraView < handle
                 obj.computeDensity();
                 obj.ImageCurrent = true;
             end
+            % Lines mode clears Atypical; a cached image brings its rows back.
+            obj.Atypical = obj.DensityAtypical;
             set(obj.GroupLines, 'Visible', 'off');
             set(obj.Image, 'Visible', 'on');
             % Excluded spectra keep their muted line, not a cohort colour.
@@ -1222,7 +1225,8 @@ classdef SpectraView < handle
             centreLow = median(lowest, 1, 'omitnan');
             distance = sum(max((highest - centreHigh) .^ 2, (lowest - centreLow) .^ 2), 2, 'omitnan');
             [~, order] = sortrows([double(obj.NonFinite), distance], [-1 -2]);
-            obj.Atypical = reshape(order(1:shown), 1, []);
+            obj.DensityAtypical = reshape(order(1:shown), 1, []);
+            obj.Atypical = obj.DensityAtypical;
             if shown > 0
                 % In the original variable order (X may be reversed above).
                 drawn = obj.X(obj.Atypical, :);

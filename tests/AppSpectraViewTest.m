@@ -106,6 +106,15 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(image.Visible), "off");
             testCase.verifyEmpty(v.Atypical);
             testCase.verifyEqual(legendText(testCase), "Calibration · 40");
+
+            % Back to the cached density image: the atypical lines return.
+            v.markEditing();
+            testCase.verifyEqual(v.Mode, "density");
+            testCase.verifyEqual(v.Atypical(1), outlier);
+            testCase.verifyNumElements(v.Atypical, v.NumAtypical);
+            testCase.verifyNumElements(findall(v.Axes, 'Tag', 'PATworksAtypical', 'Visible', 'on'), v.NumAtypical);
+            testCase.verifyEqual(legendText(testCase), ...
+                ["All 40 spectra (density)", "20 most atypical (lines)"]);
         end
 
         function aSpikeAtOneVariableIsRankedAtypical(testCase)
