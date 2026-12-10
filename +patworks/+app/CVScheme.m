@@ -924,12 +924,12 @@ classdef CVScheme < patworks.app.internal.AppWindow
             if numel(sizes) <= 10
                 summary(3) = strjoin(string(sizes.'), " ");
             else
-                summary(3) = min(sizes) + "–" + max(sizes) + " (mean " + numberText(mean(sizes)) + ")";
+                summary(3) = rangeText(sizes) + " (mean " + numberText(mean(sizes)) + ")";
             end
             if checks.GroupColumn == ""
                 summary(4) = "none chosen";
             elseif isempty(checks.LeakingGroups)
-                summary(4) = checks.NumGroups + " " + checks.GroupColumn + " groups · none split";
+                summary(4) = checks.NumGroups + " groups · none split";
             else
                 summary(4) = numel(checks.LeakingGroups) + " of " + checks.NumGroups + ...
                     " split across training and test";
@@ -994,7 +994,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 parts(end+1) = part;
             end
             if ~isempty(checks.LeakingSampleIDs)
-                parts(end+1) = "Leakage: " + numel(checks.LeakingSampleIDs) + ...
+                parts(end+1) = "Replicates: " + numel(checks.LeakingSampleIDs) + ...
                     " SampleIDs have replicate scans in training and test of the same split (" + ...
                     listText(checks.LeakingSampleIDs) + "). Choose Groups SampleID.";
             end
@@ -1830,11 +1830,11 @@ function text = rangeText(values)
 end
 
 function text = listText(names)
-    % The first eight names, and how many more.
+    % The first five names, and how many more.
     names = reshape(string(names), 1, []);
-    text = strjoin(names(1:min(8, end)), ", ");
-    if numel(names) > 8
-        text = text + ", … " + (numel(names) - 8) + " more";
+    text = strjoin(names(1:min(5, end)), ", ");
+    if numel(names) > 5
+        text = text + ", … " + (numel(names) - 5) + " more";
     end
 end
 
