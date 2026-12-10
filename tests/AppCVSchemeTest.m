@@ -109,7 +109,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
                 "No leakage found: no group and no replicate SampleID is in training and test of one split.");
             testCase.verifyTrue(all(isnan(strip.YData)));
             testCase.verifyEqual(app.Graphics.Map.XLim, [0.5 5.5]);
-            testCase.verifySubstring(string(control(app, 'Summary5_2').Text), "none split");
+            testCase.verifySubstring(string(control(app, 'Summary6_2').Text), "none split");
         end
 
         function replicateScansAreCheckedByTheirSampleID(testCase)
@@ -118,10 +118,10 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyTrue(app.Checks.Replicates);
             testCase.verifyNotEmpty(app.Checks.LeakingSampleIDs);
             testCase.verifySubstring(string(control(app, 'Verdict').Text), "Choose Groups SampleID.");
-            testCase.verifySubstring(string(control(app, 'Summary6_2').Text), "SampleIDs in training and test");
+            testCase.verifySubstring(string(control(app, 'Summary7_2').Text), "SampleIDs in training and test");
             app.setGroups("SampleID");
             testCase.verifyEmpty(app.Checks.LeakingSampleIDs);
-            testCase.verifyEqual(string(control(app, 'Summary6_2').Text), "replicates kept together");
+            testCase.verifyEqual(string(control(app, 'Summary7_2').Text), "replicates kept together");
             testCase.verifyEqual(runScript(app.generateCode(), d), app.result());
         end
 
@@ -136,7 +136,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.NumRows, 24);
             testCase.verifyEqual(app.Checks.CohortNames, ["Calibration", "Test"]);
             testCase.verifyEqual(sum(app.Checks.TestCohorts, 'all'), 24);
-            testCase.verifySubstring(string(control(app, 'Summary8_2').Text), "Calibration ");
+            testCase.verifySubstring(string(control(app, 'Summary9_2').Text), "Calibration ");
             code = app.generateCode();
             testCase.verifyFalse(contains(code, "role("));
             testCase.verifySubstring(code, "makeSplits(data.NumSamples");
@@ -245,10 +245,10 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(app.Held);
             testCase.verifyFalse(app.CanUndo, 'Holding is a view, not a change.');
             testCase.verifySubstring(string(control(app, 'Summary1_3').Text), "Held · k-fold · 5 folds");
-            testCase.verifySubstring(string(control(app, 'Summary5_3').Text), "split across training and test");
+            testCase.verifySubstring(string(control(app, 'Summary6_3').Text), "split across training and test");
             app.setMethod("group");
-            testCase.verifySubstring(string(control(app, 'Summary5_2').Text), "none split");
-            testCase.verifySubstring(string(control(app, 'Summary5_3').Text), "split across training and test");
+            testCase.verifySubstring(string(control(app, 'Summary6_2').Text), "none split");
+            testCase.verifySubstring(string(control(app, 'Summary6_3').Text), "split across training and test");
             press(control(app, 'ClearCompare'));
             testCase.verifyEmpty(app.Held);
             testCase.verifyEqual(string(control(app, 'Summary2_3').Text), "");
@@ -365,7 +365,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(control(app, 'Rows').Parent.Visible), "off");
             testCase.verifyEqual(string(app.Graphics.Prompt.Visible), "on");
             testCase.verifyEqual(string(app.Graphics.SpreadLegend.Visible), "off");
-            testCase.verifyEqual(string(control(app, 'Summary7_2').Text), "no y");
+            testCase.verifyEqual(string(control(app, 'Summary8_2').Text), "no y");
             testCase.verifyError(@() app.sortRows("y"), 'patworks:app:SortBy');
             testCase.verifyError(@() app.sortRows("time"), 'patworks:app:SortBy');
             testCase.verifyEqual(runScript(app.generateCode(), plain), app.result());
@@ -383,13 +383,65 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             separators = findall(app.Figure, 'Tag', 'RepeatSeparators');
             testCase.verifyEqual(separators.XData(~isnan(separators.XData)), [10.5 10.5 20.5 20.5]);
             testCase.verifySubstring(string(control(app, 'Summary3_2').Text), "every row tested 3×");
-            testCase.verifySubstring(string(control(app, 'Summary4_2').Text), "(mean 30)");
+            testCase.verifySubstring(string(control(app, 'Summary5_2').Text), "(mean 30)");
             app.setMethod("holdout");
             testCase.verifySubstring(string(control(app, 'Summary3_2').Text), "rows never tested");
             testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Repeat · fold");
             app.setMethod("loo");
             testCase.verifyNumElements(app.result(), 300);
             testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Split (one left out)");
+        end
+
+        function theShareHeldOutIsShownPerSplit(testCase)
+            y = (1:40).';
+            groups = repelem((1:8).', 5);
+            app = patworks.app.CVScheme(y, Groups=groups, KeepGroupsTogether=false, ...
+                Method="contiguous", NumFolds=4, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            held = @() string(control(app, 'Summary4_2').Text);
+            testCase.verifyEqual(string(control(app, 'Summary4_1').Text), "Held out per split");
+            testCase.verifyEqual(held(), "25 % (10 of 40 rows) · training 75 %");
+            % One stacked bar per split above the map: test a quarter of it.
+            test = findall(app.Figure, 'Tag', 'Share3');
+            train = findall(app.Figure, 'Tag', 'Share2');
+            testCase.verifySize(test.Faces, [4 4]);
+            heights = @(p) abs(p.Vertices(p.Faces(:, 1), 2) - p.Vertices(p.Faces(:, 3), 2));
+            testCase.verifyEqual(heights(test) * 3, heights(train), 'RelTol', 1e-12);
+            labels = findall(app.Figure, 'Tag', 'ShareLabel', 'Visible', 'on');
+            testCase.verifyEqual(sort(string(get(labels, 'String'))), repmat("25 %", 4, 1));
+            testCase.verifyTrue(all(app.Graphics.Map.YTick >= 1), 'No tick in the strip.');
+            test.ButtonDownFcn(test, struct('IntersectionPoint', [3 0 0]));
+            testCase.verifyEqual(app.Status, "Split 3: 10 test (25 %), 30 training (75 %)");
+            test.ButtonDownFcn(test, struct('IntersectionPoint', [9 0 0]));
+            testCase.verifyEqual(app.Status, "Split 3: 10 test (25 %), 30 training (75 %)");
+
+            app.setMethod("kfold");
+            app.setOption("NumFolds", 3);
+            testCase.verifyEqual(held(), "32.5–35 % (13–14 of 40 rows) · training 65–67.5 %");
+            app.setMethod("holdout");
+            testCase.verifyEqual(held(), "20 % (8 of 40 rows) · training 80 % · 32 never tested");
+            app.setMethod("loo");
+            testCase.verifyEqual(held(), "1 row (2.5 %) · training 97.5 %");
+            testCase.verifyEmpty(findall(app.Figure, 'Tag', 'ShareLabel', 'Visible', 'on'), ...
+                'Above 25 splits the bars have no labels.');
+            app.setMethod("time");
+            app.setOption("Gap", 2);
+            testCase.verifyEqual(held(), "22.5 % (9 of 40 rows) · training 25–70 % · 13 never tested");
+            test.ButtonDownFcn(test, struct('IntersectionPoint', [1 0 0]));
+            testCase.verifyEqual(app.Status, ...
+                "Split 1: 9 test (22.5 %), 10 training (25 %), 21 unused (52.5 %)");
+            app.setMethod("group-time");
+            app.setOption("Gap", 1);
+            gap = findall(app.Figure, 'Tag', 'Share4');
+            testCase.verifySize(gap.Faces, [3 4]);
+            test.ButtonDownFcn(test, struct('IntersectionPoint', [1 0 0]));
+            testCase.verifyEqual(app.Status, ...
+                "Split 1: 5 test (12.5 %), 10 training (25 %), 20 unused (50 %), 5 gap (12.5 %)");
+            % The held scheme keeps its line in the compare column.
+            app.holdForCompare();
+            app.setMethod("loo");
+            testCase.verifySubstring(string(control(app, 'Summary4_3').Text), "12.5 % (5 of 40 rows)");
+            testCase.verifyEqual(held(), "1 row (2.5 %) · training 97.5 %");
         end
 
         function useSplitsFiresCommittedAndPickReturnsIt(testCase)

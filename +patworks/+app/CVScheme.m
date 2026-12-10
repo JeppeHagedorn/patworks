@@ -152,7 +152,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             "InitialTrainSize", "TestSize", "Gap"]
         SortNames = ["row", "y", "group", "time", "fold"]
         SortLabels = ["Row order", "y", "Group", "Time", "Test fold"]
-        SummaryLabels = ["Scheme", "Splits", "Test rows per split", "Groups", ...
+        SummaryLabels = ["Scheme", "Splits", "Held out per split", "Test rows per split", "Groups", ...
             "Replicate scans", "Test-set y (medians)", "Cohorts in test"]
     end
 
@@ -869,12 +869,17 @@ classdef CVScheme < patworks.app.internal.AppWindow
             K = numel(splits);
             testSizes = arrayfun(@(s) numel(s.TestIndices), splits(:));
             trainSizes = arrayfun(@(s) numel(s.TrainIndices), splits(:));
+            gapSizes = zeros(K, 1);
+            if isfield(splits, 'GapIndices')
+                gapSizes = arrayfun(@(s) numel(s.GapIndices), splits(:));
+            end
             tested = zeros(count, 1);
             for k = 1:K
                 tested(splits(k).TestIndices) = tested(splits(k).TestIndices) + 1;
             end
-            checks = struct('NumSplits', K, 'TestSizes', testSizes, 'TrainSizes', trainSizes, ...
-                'TimesTested', tested, 'GroupColumn', state.Groups, ...
+            checks = struct('NumSplits', K, 'NumRows', count, 'TestSizes', testSizes, ...
+                'TrainSizes', trainSizes, 'GapSizes', gapSizes, ...
+                'UnusedSizes', count - testSizes - trainSizes - gapSizes, 'TimesTested', tested, 'GroupColumn', state.Groups, ...
                 'LeakingGroups', strings(0, 1), 'GroupLeaksPerSplit', zeros(K, 1), ...
                 'NumGroups', 0, 'LeakingSampleIDs', strings(0, 1), ...
                 'SampleIDLeaksPerSplit', zeros(K, 1), 'Replicates', false, ...
@@ -908,7 +913,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
 
         function summary = summarize(obj, state, checks)
             % One column of the integrity table: a text per SummaryLabels row.
-            summary = strings(numel(obj.SummaryLabels), 1);
+            summary = strings(numel(obj.SummaryLabels) - 1, 1);
             summary(1) = obj.schemeLabel(state);
             tested = checks.TimesTested;
             text = checks.NumSplits + " · ";
@@ -968,6 +973,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             else
                 summary(7) = "one cohort";
             end
+            summary = [summary(1:2); heldOutText(checks); summary(3:end)];
         end
 
         function splits = splitsOf(obj, state, checks)
@@ -1283,6 +1289,15 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 'Tag', 'RepeatSeparators', quiet{:});
             g.LeakStrip = line(map, NaN, NaN, 'Color', T.Error, 'LineWidth', 5, ...
                 'Tag', 'LeakStrip', quiet{:});
+            % The share strip above the map: one stacked bar per split
+            % (unused, training, test, gap), and its percentage.
+            g.Shares = gobjects(1, 4);
+            for k = 1:4
+                g.Shares(k) = patch(map, 'Faces', [], 'Vertices', zeros(0, 2), 'FaceColor', colors(k, :), ...
+                    'EdgeColor', 'none', 'Tag', "Share" + k, 'HandleVisibility', 'off', ...
+                    'ButtonDownFcn', @(~, event) obj.guarded(@() obj.onShareClick(event)));
+            end
+            g.ShareLabels = gobjects(1, 0);
             names = ["Unused", "Training", "Test", "Gap"];
             g.Keys = gobjects(1, 4);
             for k = 1:4
@@ -1402,7 +1417,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
             end
             limits = [0.5 - margin, K + 0.5];
             set(g.Image, 'CData', codes, 'XData', [1 K], 'YData', [1 count]);
-            set(g.Map, 'XLim', limits, 'YLim', [0.5 count + 0.5]);
+            showLabels = K <= 25;
+            band = obj.drawShares(checks, count, showLabels);
+            set(g.Map, 'XLim', limits, 'YLim', [0.5 - band, count + 0.5]);
             g.Spread.XLim = limits;
             [ticks, labels, xText] = splitTicks(splits, state.Method);
             set([g.Map, g.Spread], 'XTick', ticks, 'XTickLabel', labels);
@@ -1414,7 +1431,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 perRepeat = nnz([splits.Repeat] == 1);
                 edges = perRepeat + 0.5 : perRepeat : K;
                 x = reshape([edges; edges; nan(size(edges))], 1, []);
-                y = repmat([0.5, count + 0.5, NaN], 1, numel(edges));
+                y = repmat([0.5 - band, count + 0.5, NaN], 1, numel(edges));
             end
             set(g.RepeatLines, 'XData', x, 'YData', y);
             [x, y] = deal(NaN);
@@ -1440,6 +1457,10 @@ classdef CVScheme < patworks.app.internal.AppWindow
             g.Map.YTickLabelMode = 'auto';
             if ~ischar(yTicks)
                 set(g.Map, 'YTick', yTicks, 'YTickLabel', yLabels);
+            else
+                % No tick in the share strip above the first row.
+                ticks = g.Map.YTick;
+                g.Map.YTick = ticks(ticks >= 1);
             end
             ylabel(g.Map, yText);
 
@@ -1545,10 +1566,10 @@ classdef CVScheme < patworks.app.internal.AppWindow
             if obj.State.Groups ~= ""
                 groupsLabel = "Groups (" + obj.State.Groups + ")";
             end
-            obj.UI.Cells(5, 1).Text = groupsLabel;
+            obj.UI.Cells(6, 1).Text = groupsLabel;
             leak = [~isempty(obj.Current.Checks.LeakingGroups), ~isempty(obj.Current.Checks.LeakingSampleIDs)];
-            obj.UI.Cells(5, 2).FontColor = T.Text + (T.Error - T.Text) * leak(1);
-            obj.UI.Cells(6, 2).FontColor = T.Text + (T.Error - T.Text) * leak(2);
+            obj.UI.Cells(6, 2).FontColor = T.Text + (T.Error - T.Text) * leak(1);
+            obj.UI.Cells(7, 2).FontColor = T.Text + (T.Error - T.Text) * leak(2);
             if held
                 obj.UI.Cells(1, 3).Text = "Held · " + obj.Held.Label;
             else
@@ -1613,6 +1634,64 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 obj.Form.showError(string(problem.message));
                 rethrow(problem);
             end
+        end
+
+        function band = drawShares(obj, checks, count, showLabels)
+            % Stacked bars of each split's shares above the map, in the
+            % map's colours, with the test share written above them (up to
+            % 25 splits). BAND is the height (in rows) they take.
+            T = patworks.app.internal.AppTheme;
+            g = obj.Graphics;
+            K = checks.NumSplits;
+            unit = max(count, 8) / 100;
+            barHeight = 6 * unit;
+            textHeight = 6 * unit * showLabels;
+            band = barHeight + textHeight + unit;
+            bottom = 0.5 - unit;
+            top = bottom - barHeight;
+            % Shares from the bottom up: test, training, gap, unused.
+            sizes = [checks.TestSizes, checks.TrainSizes, checks.GapSizes, checks.UnusedSizes] / count;
+            edges = bottom - barHeight * [zeros(K, 1), cumsum(sizes, 2)];
+            x0 = (1:K).' - 0.42;
+            x1 = (1:K).' + 0.42;
+            order = [3 2 4 1];   % colour (patch) of each stacked part
+            for part = 1:4
+                low = edges(:, part);
+                high = edges(:, part + 1);
+                keep = high < low;
+                vertices = [x0(keep), low(keep); x1(keep), low(keep); x1(keep), high(keep); x0(keep), high(keep)];
+                m = nnz(keep);
+                faces = (1:m).' + [0, m, 2 * m, 3 * m];
+                set(g.Shares(order(part)), 'Vertices', vertices, 'Faces', faces);
+            end
+            % One label per split, reused between draws.
+            need = K * showLabels;
+            for k = numel(g.ShareLabels) + 1:need
+                g.ShareLabels(k) = text(g.Map, k, 0, '', 'HorizontalAlignment', 'center', ...
+                    'VerticalAlignment', 'bottom', 'FontName', T.FontName, 'FontSize', 9, ...
+                    'Color', T.Text, 'Clipping', 'on', 'HitTest', 'off', 'PickableParts', 'none', ...
+                    'HandleVisibility', 'off', 'Tag', 'ShareLabel');
+            end
+            spaced = K <= 12;
+            for k = 1:numel(g.ShareLabels)
+                if k <= need
+                    share = percentText(100 * checks.TestSizes(k) / count, spaced);
+                    set(g.ShareLabels(k), 'Position', [k, top - unit / 2, 0], 'String', share, 'Visible', 'on');
+                else
+                    g.ShareLabels(k).Visible = 'off';
+                end
+            end
+            obj.Graphics = g;
+        end
+
+        function onShareClick(obj, event)
+            % Name the shares of the split whose bar was clicked.
+            checks = obj.Current.Checks;
+            split = round(event.IntersectionPoint(1));
+            if split < 1 || split > checks.NumSplits
+                return
+            end
+            obj.setStatus(shareText(checks, split));
         end
 
         function onMapClick(obj, event)
@@ -1814,6 +1893,61 @@ function text = numberLiteral(value)
         if str2double(text) == value
             return
         end
+    end
+end
+
+function text = percentText(value, spaced)
+    % 25 %, 2.5 %, 33.3 % (no space when SPACED is false).
+    text = string(sprintf('%.3g', value));
+    if nargin < 2 || spaced
+        text = text + " %";
+    else
+        text = text + "%";
+    end
+end
+
+function text = shareText(checks, k)
+    % "Split 3: 10 test (25 %), 30 training (75 %)", and unused and gap rows.
+    count = checks.NumRows;
+    parts = [checks.TestSizes(k) + " test", checks.TrainSizes(k) + " training", ...
+        checks.UnusedSizes(k) + " unused", checks.GapSizes(k) + " gap"];
+    sizes = [checks.TestSizes(k), checks.TrainSizes(k), checks.UnusedSizes(k), checks.GapSizes(k)];
+    keep = sizes > 0 | (1:4) <= 2;
+    shares = strings(1, 4);
+    for part = 1:4
+        shares(part) = percentText(100 * sizes(part) / count);
+    end
+    parts = parts(keep) + " (" + shares(keep) + ")";
+    text = "Split " + k + ": " + strjoin(parts, ", ");
+end
+
+function text = heldOutText(checks)
+    % "25 % (10 of 40 rows) · training 75 %", or ranges when the splits differ.
+    count = checks.NumRows;
+    test = checks.TestSizes;
+    train = checks.TrainSizes;
+    if min(test) == max(test)
+        if test(1) == 1
+            text = "1 row (" + percentText(100 / count) + ")";
+        else
+            text = percentText(100 * test(1) / count) + " (" + test(1) + " of " + count + " rows)";
+        end
+    else
+        text = percentRange(test, count) + " (" + min(test) + "–" + max(test) + " of " + count + " rows)";
+    end
+    text = text + " · training " + percentRange(train, count);
+    never = nnz(checks.TimesTested == 0);
+    if never > 0
+        text = text + " · " + never + " never tested";
+    end
+end
+
+function text = percentRange(sizes, count)
+    if min(sizes) == max(sizes)
+        text = percentText(100 * sizes(1) / count);
+    else
+        text = string(sprintf('%.3g', 100 * min(sizes) / count)) + "–" + ...
+            percentText(100 * max(sizes) / count);
     end
 end
 

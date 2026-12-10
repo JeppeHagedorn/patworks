@@ -19,7 +19,9 @@ All notable changes to **PATworks** are documented in this file.
   `makeSplits`; `result(app)` is the split struct and `generateCode(app)`
   the `makeSplits` call (supplied splits as `Method="predefined"` with
   `FoldIDs`, or written out). Settings show per method, edits are undoable
-  and cached. See `docs/APPS.md`.
+  and cached. A strip of stacked bars above the map and a "Held out per
+  split" line show the share of rows each split holds out (*25 % (10 of 40
+  rows) · training 75 %*). See `docs/APPS.md`.
 - `patworks.Curation`: a value record of curation decisions, excluded
   scans (each with a reason) and cut axis ranges, kept apart from the
   data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`

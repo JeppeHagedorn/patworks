@@ -326,6 +326,15 @@ scans are in no split: the splits index the rows of `apply(curation, d)`.
   repeats and, sorted by group, the groups. **Sort rows by** row order, y,
   group, time or test fold (a staircase when every row is tested once).
   Click a cell to name the sample and its role in that split.
+- **How much is held out.** A thin strip above the map has one stacked bar
+  per split in the same colours (test, training, gap, unused), with the
+  test share written above it (up to 25 splits): a contiguous scheme of 4
+  blocks reads *25 %* over every column. Click a bar for the counts
+  (*Split 3: 10 test (25 %), 30 training (75 %)*). The table's **Held out
+  per split** line says the same for the whole scheme, *25 % (10 of 40
+  rows) · training 75 %*, as a range when the splits differ (*32.5–35 %
+  (13–14 of 40 rows)*), *1 row (2.5 %)* for leave one out, and how many
+  rows are never tested (holdout, time designs).
 - **Integrity.** A group or a `SampleID` with rows in training *and* test
   of one split makes the CV error too optimistic: the window names them
   in coral above the table and marks their rows with a coral strip beside

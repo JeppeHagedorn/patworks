@@ -293,6 +293,15 @@ blue, test orange, unused light grey, gap purple; white lines separate
 repeats and, sorted by group, the groups. <strong>Sort rows by</strong> row order, y,
 group, time or test fold (a staircase when every row is tested once).
 Click a cell to name the sample and its role in that split.</li>
+<li><strong>How much is held out.</strong> A thin strip above the map has one stacked bar
+per split in the same colours (test, training, gap, unused), with the
+test share written above it (up to 25 splits): a contiguous scheme of 4
+blocks reads <em>25 %</em> over every column. Click a bar for the counts
+(<em>Split 3: 10 test (25 %), 30 training (75 %)</em>). The table's <strong>Held out
+per split</strong> line says the same for the whole scheme, <em>25 % (10 of 40
+rows) · training 75 %</em>, as a range when the splits differ (<em>32.5–35 %
+(13–14 of 40 rows)</em>), <em>1 row (2.5 %)</em> for leave one out, and how many
+rows are never tested (holdout, time designs).</li>
 <li><strong>Integrity.</strong> A group or a <code>SampleID</code> with rows in training <em>and</em> test
 of one split makes the CV error too optimistic: the window names them
 in coral above the table and marks their rows with a coral strip beside
