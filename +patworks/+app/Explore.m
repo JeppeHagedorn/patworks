@@ -26,12 +26,9 @@ classdef Explore < patworks.app.internal.AppWindow
     %   R = patworks.app.Explore.pick(D, ...) opens the window and waits: R
     %   is result(APP) when you press "Use", [] when you close the window.
     %
-    %   Centring: every model works on mean-centred spectra, always. PCA
-    %   centres on the calibration mean itself (its Mean), and UMAP and
-    %   t-SNE centre with their default Standardize=false, which the window
-    %   keeps; there is no separate centring step (it would centre twice).
-    %   The subtitles and the status line say so, for example "PCA on
-    %   mean-centred spectra after recipe: SNV → SavGol".
+    %   Centring: PCA centres on the calibration mean; UMAP and t-SNE
+    %   centre too (Standardize=false, which the window keeps). There is
+    %   no separate centring step; the map subtitle says "mean-centred".
     %
     %   Leak-free: every model is fitted on the calibration rows only (Role
     %   "calibration", or every row without a Role column), after the rows
@@ -231,8 +228,6 @@ classdef Explore < patworks.app.internal.AppWindow
                 rethrow(problem);
             end
             obj.showWindow(visible, started);
-            obj.setStatus(sprintf('Opened in %.1f s · ', obj.StartupSeconds) + ...
-                obj.centringText(obj.State) + ". Press F1 for shortcuts.");
         end
 
         function value = get.Method(obj)
@@ -270,7 +265,7 @@ classdef Explore < patworks.app.internal.AppWindow
             entry = obj.lookup(method);
             candidate = obj.State;
             candidate.Method = entry.Key;
-            obj.transact("Map: " + entry.Label + " · " + obj.centringText(candidate, entry.Key), candidate);
+            obj.transact("Map: " + entry.Label, candidate);
         end
 
         function setNumComponents(obj, count)
@@ -285,7 +280,7 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.mustBeComponentCount(count);
             candidate = obj.State;
             candidate.NumComponents = count;
-            obj.transact("PCA components → " + count + ": " + obj.centringText(candidate), candidate);
+            obj.transact("PCA components → " + count, candidate);
         end
 
         function setOption(obj, name, value)
@@ -343,8 +338,8 @@ classdef Explore < patworks.app.internal.AppWindow
             stopwatch = tic;
             obj.mapEntry(obj.State);
             elapsed = toc(stopwatch);
-            obj.refreshView(sprintf('Computed the %s map in %.1f s', entry.Label, elapsed) + ...
-                " · " + obj.centringText(obj.State, entry.Key), elapsed, obj.EditBudgetMs);
+            obj.refreshView(sprintf('Computed the %s map in %.1f s', entry.Label, elapsed), ...
+                elapsed, obj.EditBudgetMs);
         end
 
         function useRecipe(obj, enabled)
@@ -358,9 +353,9 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             candidate = obj.State;
             candidate.UseRecipe = enabled;
-            action = "Recipe off: " + obj.centringText(candidate, candidate.Method);
+            action = "Recipe off: models on the spectra as they are";
             if enabled
-                action = "Recipe on: " + obj.centringText(candidate, candidate.Method);
+                action = "Recipe on: " + obj.recipeText();
             end
             obj.transact(action, candidate);
         end
@@ -542,8 +537,7 @@ classdef Explore < patworks.app.internal.AppWindow
             if state.UseRecipe
                 lines(end+1) = "% recipe: the unfitted Pipeline passed as Recipe (" + obj.recipeText() + ")";
             end
-            lines(end+1) = "% Mean centring is part of every model (PCA centres on the calibration mean;";
-            lines(end+1) = "% UMAP and TSNE centre with Standardize=false): no separate centring step.";
+            lines(end+1) = "% PCA centres on the calibration mean";
             pca = "patworks.decomposition.PCA(NumComponents=" + state.NumComponents + ")";
             lines(end+1) = "model = fit(" + obj.withRecipe(pca, state) + ", " + calName + ");";
             lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(model), " + calName + ...
@@ -629,6 +623,12 @@ classdef Explore < patworks.app.internal.AppWindow
             % again only when what it shows changed.
             obj.syncControls();
             obj.phase("controls");
+            % Each scatter legend is brought up to date once, at the end.
+            views = [obj.Plots.Map, obj.Plots.Diagnostics];
+            for view = views
+                view.holdLegend(true);
+            end
+            release = onCleanup(@() releaseLegends(views)); %#ok<NASGU>
             obj.drawColors();
             obj.drawMap();
             obj.phase("map");
@@ -1003,21 +1003,11 @@ classdef Explore < patworks.app.internal.AppWindow
             key = keys(index);
         end
 
-        function text = centringText(obj, state, method)
-            % "PCA on mean-centred spectra (no recipe)": what the models
-            % are fitted on. PCA always centres (its Mean); UMAP and
-            % t-SNE centre with Standardize=false, which the window keeps.
-            if nargin < 3
-                method = "pca";
-            end
-            name = "PCA";
-            if method ~= "pca"
-                entry = obj.lookup(method);
-                name = entry.Label;
-            end
-            text = name + " on mean-centred spectra (no recipe)";
+        function text = recipeSuffix(obj, state)
+            % " · after SNV → SavGol" while the recipe is on, else "".
+            text = "";
             if state.UseRecipe
-                text = name + " on mean-centred spectra after recipe: " + obj.recipeText();
+                text = " · after " + obj.recipeText();
             end
         end
 
@@ -1149,11 +1139,12 @@ classdef Explore < patworks.app.internal.AppWindow
                 rows = (1:obj.Data.NumSamples).';
                 scores = pca.Scores;
                 view.setTitle("PCA scores");
-                info = "Mean-centred · fitted on " + calCount + " calibration";
+                info = "PC" + components(1) + " vs PC" + components(2) + " · mean-centred · fitted on " + ...
+                    calCount + " calibration";
                 if others > 0
                     info = info + " · " + others + " projected";
                 end
-                view.setInfo(info);
+                view.setInfo(info + obj.recipeSuffix(state));
                 labels = strings(1, 2);
                 for k = 1:2
                     labels(k) = sprintf('PC%d (%.1f %%)', components(k), pca.Explained(components(k)));
@@ -1178,7 +1169,7 @@ classdef Explore < patworks.app.internal.AppWindow
                         " calibration spectra");
                 else
                     rows = find(computed.Placed);
-                    info = "Mean-centred · fitted on " + calCount + " calibration";
+                    info = "mean-centred · fitted on " + calCount + " calibration";
                     if others > 0 && entry.Transforms
                         info = info + " · " + others + " placed by transform";
                     elseif others > 0
@@ -1187,7 +1178,7 @@ classdef Explore < patworks.app.internal.AppWindow
                     if isfinite(computed.Trustworthiness)
                         info = info + sprintf(" · trustworthiness %.2f", computed.Trustworthiness);
                     end
-                    view.setInfo(info);
+                    view.setInfo(info + obj.recipeSuffix(state));
                     view.setPrompt("");
                     view.setPoints(computed.Coordinates(rows, 1), computed.Coordinates(rows, 2), ...
                         obj.Cohort(rows), obj.SampleIDs(rows));
@@ -1248,8 +1239,8 @@ classdef Explore < patworks.app.internal.AppWindow
                 ylabel(ax, "Loading");
                 set(ax, 'XLimMode', 'auto', 'YLimMode', 'auto', 'XLimitMethod', 'tight');
                 ax.Title.String = "Loadings";
-                ax.Subtitle.String = "PC" + components(1) + " and PC" + components(2) + " · " + ...
-                    obj.centringText(state);
+                ax.Subtitle.String = "PC" + components(1) + " and PC" + components(2) + ...
+                    obj.recipeSuffix(state);
                 lower.Legend.PlotChildren = lower.Lines;
             else
                 count = numel(pca.Explained);
@@ -1263,8 +1254,8 @@ classdef Explore < patworks.app.internal.AppWindow
                 xlabel(ax, "Component");
                 ylabel(ax, "Explained variance (%)");
                 ax.Title.String = "Explained variance";
-                ax.Subtitle.String = sprintf("%.1f %% in %d components · PC%d and PC%d highlighted · ", ...
-                    sum(pca.Explained), count, components(1), components(2)) + obj.centringText(state);
+                ax.Subtitle.String = sprintf('%.1f %% in %d components · PC%d and PC%d highlighted', ...
+                    sum(pca.Explained), count, components(1), components(2));
                 lower.Legend.PlotChildren = [lower.Bars, lower.Cumulative];
             end
             if loadingsShown
@@ -1375,7 +1366,7 @@ classdef Explore < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, heading, row, row, 'fit', row, row, row, heading, row, row, row, ...
+            side.RowHeight = {row, heading, row, row, 'fit', row, row, heading, row, row, row, ...
                 heading, 'fit', row, heading, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -1413,9 +1404,6 @@ classdef Explore < patworks.app.internal.AppWindow
                 'Value', obj.State.UseRecipe, 'Enable', matlab.lang.OnOffSwitchState(~isempty(obj.Recipe)), ...
                 'Tooltip', 'Fit the recipe on the calibration rows in front of every model', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.useRecipe(source.Value)));
-            uilabel(side, 'Text', 'Centring: always (part of PCA, UMAP and t-SNE)', 'Tag', 'Centring', ...
-                'FontColor', T.MutedText, 'Tooltip', ['Every model centres the spectra on the ' ...
-                'calibration mean itself; no separate centring step (it would centre twice)']);
 
             T.heading(side, 'View');
             pcRow = uigridlayout(side, [1 4], 'ColumnWidth', {120, '1x', 'fit', '1x'}, 'Padding', [0 0 0 0], ...
@@ -1643,6 +1631,14 @@ function row = labelled(parent, text)
     row = uigridlayout(parent, [1 2], 'ColumnWidth', {120, '1x'}, 'Padding', [0 0 0 0], ...
         'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
     uilabel(row, 'Text', text, 'FontColor', T.Text);
+end
+
+function releaseLegends(views)
+    for view = views
+        if isvalid(view)
+            view.holdLegend(false);
+        end
+    end
 end
 
 function setIfChanged(control, name, value)

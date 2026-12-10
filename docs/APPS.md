@@ -333,12 +333,10 @@ Selecting never excludes anything: leave samples out in the
 `colorBy(app, name)` take the name of a sample-table column (for example
 `ColorBy="Origin"`), a response (`"y"` is the first) or `"cohort"`.
 
-**Centring is always on.** Every model works on mean-centred spectra: PCA
-centres on the calibration mean itself, and UMAP and t-SNE centre with their
-default `Standardize=false`. There is no separate centring step (it would
-centre twice); the sidebar says *Centring: always*, the subtitles and the
-status line say *PCA on mean-centred spectra (no recipe)* or *… after recipe:
-SNV → SavGol*, and the generated code has a comment.
+PCA centres on the calibration mean, and UMAP and t-SNE centre too
+(`Standardize=false`), so there is no separate centring step; the map
+subtitle reads, for example, *PC1 vs PC2 · mean-centred · fitted on 40
+calibration · 20 projected · after SNV → SavGol*.
 
 **Leak-free.** Every model is fitted on the calibration rows only (`Role`
 "calibration", or every row without a `Role`), after the rows and ranges a

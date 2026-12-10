@@ -299,12 +299,10 @@ Selecting never excludes anything: leave samples out in the
 <a href="#data">Data</a> window, which records why. In code, <code>ColorBy=</code> and
 <code>colorBy(app, name)</code> take the name of a sample-table column (for example
 <code>ColorBy=&quot;Origin&quot;</code>), a response (<code>&quot;y&quot;</code> is the first) or <code>&quot;cohort&quot;</code>.</p>
-<p><strong>Centring is always on.</strong> Every model works on mean-centred spectra: PCA
-centres on the calibration mean itself, and UMAP and t-SNE centre with their
-default <code>Standardize=false</code>. There is no separate centring step (it would
-centre twice); the sidebar says <em>Centring: always</em>, the subtitles and the
-status line say <em>PCA on mean-centred spectra (no recipe)</em> or <em>… after recipe:
-SNV → SavGol</em>, and the generated code has a comment.</p>
+<p>PCA centres on the calibration mean, and UMAP and t-SNE centre too
+(<code>Standardize=false</code>), so there is no separate centring step; the map
+subtitle reads, for example, <em>PC1 vs PC2 · mean-centred · fitted on 40
+calibration · 20 projected · after SNV → SavGol</em>.</p>
 <p><strong>Leak-free.</strong> Every model is fitted on the calibration rows only (<code>Role</code>
 "calibration", or every row without a <code>Role</code>), after the rows and ranges a
 <code>Curation=</code> leaves out are removed. Test and validation rows are projected:

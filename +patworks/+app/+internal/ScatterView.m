@@ -48,6 +48,8 @@ classdef ScatterView < handle
     %                                none)
     %       setZeroLines(V, TF)    - dotted lines through zero
     %       setTitle(V, TEXT), setInfo(V, TEXT), setPrompt(V, TEXT)
+    %       holdLegend(V, TF)      - hold the legend while several changes
+    %                                are made; false updates it once
     %       resetView(V)           - automatic limits again
     %       clickAt(V, X, Y, ADD), brush(V, XRANGE, YRANGE, ADD) - what the
     %                                mouse gestures do
@@ -107,6 +109,8 @@ classdef ScatterView < handle
         InfoLabel
         PromptLabel
         Legend = []
+        LegendHeld (1,1) logical = false   % holdLegend: entries wait for the release
+        LegendStale (1,1) logical = false  % A change waits for the release
         BrushBox = []
         Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', [])
     end
@@ -351,6 +355,22 @@ classdef ScatterView < handle
             end
         end
 
+        function holdLegend(obj, held)
+            %holdLegend - Update the legend once after several changes
+            %   holdLegend(V, true) makes the changes that follow leave the
+            %   legend alone; holdLegend(V, false) brings it up to date
+            %   once (a window's draw changes points, colours, limits and
+            %   selection in one go).
+            arguments
+                obj
+                held (1,1) logical
+            end
+            obj.LegendHeld = held;
+            if ~held && obj.LegendStale
+                obj.drawLegend();
+            end
+        end
+
         function resetView(obj)
             %resetView - Automatic limits again
             set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
@@ -455,8 +475,15 @@ classdef ScatterView < handle
                 groups(k) = struct('Name', names(k), 'Rows', rows, 'Handle', handle, 'Key', key); %#ok<AGROW>
             end
             obj.Groups = groups;
-            % The selection rings and names stay on top of every point.
-            uistack(obj.SelectionMarks, 'top');
+            % The selection rings stay on top of every point: a new line
+            % object is drawn last (cheaper than uistack, which reorders
+            % every child of the axes).
+            marks = obj.SelectionMarks;
+            obj.SelectionMarks = line(obj.Axes, marks.XData, marks.YData, 'LineStyle', 'none', ...
+                'Marker', 'o', 'MarkerSize', 11, 'LineWidth', 1.6, 'Color', marks.Color, ...
+                'Visible', marks.Visible, 'Tag', 'PATworksSelection', 'HitTest', 'off', ...
+                'PickableParts', 'none');
+            delete(marks);
         end
 
         function drawPoints(obj)
@@ -498,10 +525,16 @@ classdef ScatterView < handle
 
         function drawLegend(obj)
             % Cohorts (or colour keys, then the cohorts' markers when there
-            % are several), the limit, the selection.
+            % are several), the limit, the selection. While held, only
+            % marked stale (holdLegend).
             if isempty(obj.Groups)
                 return
             end
+            if obj.LegendHeld
+                obj.LegendStale = true;
+                return
+            end
+            obj.LegendStale = false;
             keys = gobjects(1, 0);
             several = numel(obj.Groups) > 1;
             T = patworks.app.internal.AppTheme;

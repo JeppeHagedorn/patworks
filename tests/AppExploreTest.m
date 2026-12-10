@@ -432,32 +432,25 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.ColorBy, "response:" + d.ResponseNames(1));
         end
 
-        function centringIsAlwaysOnAndSaid(testCase)
+        function theMapSubtitleSaysMeanCentred(testCase)
             d = patworks.datasets.load("beer");
             app = testCase.launch(d);
-            testCase.verifySubstring(app.Status, "PCA on mean-centred spectra (no recipe)");
-            testCase.verifyEqual(string(control(app, 'Centring').Text), ...
-                "Centring: always (part of PCA, UMAP and t-SNE)");
-            lower = app.Plots.Lower.Axes;
-            testCase.verifySubstring(string(lower.Subtitle.String), "PCA on mean-centred spectra (no recipe)");
-            testCase.verifySubstring(string(app.Plots.Map.Axes.Subtitle.String), "Mean-centred");
-            testCase.verifySubstring(app.generateCode(), "% Mean centring is part of every model");
+            map = app.Plots.Map.Axes;
+            testCase.verifyEqual(string(map.Subtitle.String), ...
+                "PC1 vs PC2 · mean-centred · fitted on 40 calibration · 20 projected");
+            testCase.verifySubstring(app.generateCode(), "% PCA centres on the calibration mean");
             % PCA centres on the calibration mean itself: no centring step.
             testCase.verifyEqual(app.result().Model.Mean, mean(d.role("calibration").X, 1), AbsTol=1e-12);
-            app.setNumComponents(3);
-            testCase.verifySubstring(app.Status, "PCA on mean-centred spectra (no recipe)");
-            app.showLower("variance");
-            testCase.verifySubstring(string(lower.Subtitle.String), "mean-centred");
+            testCase.verifyEmpty(findall(app.Figure, 'Tag', 'Centring'));
 
             recipe = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol()});
             app = testCase.launch(d, Recipe=recipe);
-            testCase.verifySubstring(app.Status, "PCA on mean-centred spectra after recipe: SNV → SavGol");
-            testCase.verifySubstring(string(app.Plots.Lower.Axes.Subtitle.String), ...
-                "PCA on mean-centred spectra after recipe: SNV → SavGol");
-            app.setMethod("umap");
-            testCase.verifySubstring(app.Status, "UMAP on mean-centred spectra after recipe");
+            map = app.Plots.Map.Axes;
+            testCase.verifyEqual(string(map.Subtitle.String), ...
+                "PC1 vs PC2 · mean-centred · fitted on 40 calibration · 20 projected · after SNV → SavGol");
+            testCase.verifySubstring(string(app.Plots.Lower.Axes.Subtitle.String), "after SNV → SavGol");
             app.useRecipe(false);
-            testCase.verifySubstring(app.Status, "UMAP on mean-centred spectra (no recipe)");
+            testCase.verifyFalse(contains(string(map.Subtitle.String), "after"));
             testCase.verifyFalse(contains(app.generateCode(), "Standardize"));
         end
 
@@ -530,7 +523,12 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyError(@() view.setColors(ones(2, 3)), 'patworks:app:ColorSize');
             testCase.verifyError(@() view.setPoints(1, [1 2], "a"), 'patworks:app:PointsSize');
             testCase.verifyError(@() view.highlight(9), 'patworks:app:PointIndex');
+            view.holdLegend(true);
             view.setKeys();
+            testCase.verifyEqual(string(ax.Legend.String(1:2)), ["x", "y"]);   % held
+            view.holdLegend(false);
+            testCase.verifyEqual(string(ax.Legend.String(1)), "Calibration · 4");
+            view.holdLegend(false);   % nothing waiting
             view.highlight([1 2]);
             testCase.verifyEqual(string(ax.Legend.String(end)), "Selected · 2");
             view.setLimitLines(2, NaN, "limits");

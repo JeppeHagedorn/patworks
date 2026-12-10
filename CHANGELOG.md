@@ -15,9 +15,8 @@ All notable changes to **PATworks** are documented in this file.
   with both limits, and the loadings over the axis or the explained
   variance. Colour by cohort, a response or a sample-table column, by name
   (`ColorBy="Origin"`; classes in tab10, numbers on viridis with a colour
-  bar; the marker shows the cohort). Mean centring is always on (part of
-  PCA, UMAP and t-SNE, no extra step) and said in the sidebar, subtitles,
-  status line and code. Click, Shift+click or Shift+drag selects samples in every view;
+  bar; the marker shows the cohort). The map subtitle says the models
+  are mean-centred (PCA, UMAP and t-SNE centre themselves). Click, Shift+click or Shift+drag selects samples in every view;
   "Copy IDs" and `result()` hand them back with the fitted PCA, its
   `HotellingT2` and `QResiduals` and the map; `generateCode()` reproduces
   them (isequal). Takes a `Curation` and an unfitted `Recipe`. New shared
