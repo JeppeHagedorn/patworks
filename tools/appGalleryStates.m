@@ -84,6 +84,15 @@ function states = appGalleryStates()
         entry("preprocessing-from-pipeline", ...
             "Opened from an existing Pipeline (Recipe=): MSC, SavGol second derivative and RangeSelector 1100-2200 nm on beer calibration: the cut-away ends shaded coral in the raw plot, the second-derivative scale in the lower y label (×10 to a power) instead of above the axis.", ...
             "app", @beerCalibration, @(data, position) fromPipelineState(data, position))
+        entry("model-pls-cv", ...
+            "Model window on beer after Run cross-validation: PLS, RMSECV (solid) and RMSEC (dashed) over 1-10 components with the fold range, lowest RMSECV and van der Voet marked, 4 components chosen; predicted vs reference with CV predictions for calibration, test rows predicted by the calibration model.", ...
+            "app", @beerData, @(data, position) modelCVState(data, position))
+        entry("model-test-cohort", ...
+            "The same PLS model with test sample 45 clicked (ringed in both plots, named in the status bar) and residuals against the sample row.", ...
+            "app", @beerData, @(data, position) modelTestCohortState(data, position))
+        entry("model-lssvm-cv", ...
+            "Another kind of model from the same window: LS-SVM (rbf) on beer, RMSECV against Gamma on a log axis (13 values), no van der Voet row.", ...
+            "app", @beerData, @(data, position) modelLSSVMState(data, position))
         entry("inspect-pls-beer", ...
             "Classic inspector: patworks.inspect on a 4-component PLS model of beer (calibration and test), one figure per view.", ...
             "figures", @beerData, @(data, ~) inspectPLS(data))
@@ -106,6 +115,10 @@ end
 
 function app = openData(position, varargin)
     app = patworks.app.Data(varargin{:}, Position=position, Visible="off");
+end
+
+function app = openModel(position, varargin)
+    app = patworks.app.Model(varargin{:}, Position=position, Visible="off");
 end
 
 % ---- states ---------------------------------------------------------------
@@ -197,6 +210,24 @@ function app = denseDataState(data, position)
     app = openData(position, data, IdleDelay=Inf);
     settle(app);
     sortSamples(app, "atypical");
+end
+
+function app = modelCVState(data, position)
+    recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+    app = openModel(position, data, Recipe=recipe);
+    runCrossValidation(app);
+    setValue(app, 4);
+end
+
+function app = modelTestCohortState(data, position)
+    app = modelCVState(data, position);
+    residualsAgainst(app, "sample");
+    highlightSample(app, 45);
+end
+
+function app = modelLSSVMState(data, position)
+    app = openModel(position, data, Model="LSSVM");
+    runCrossValidation(app);
 end
 
 function inspector = inspectPLS(data)

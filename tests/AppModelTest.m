@@ -1,0 +1,587 @@
+classdef AppModelTest < matlab.unittest.TestCase
+    %AppModelTest - The model window cross-validates any catalogue regressor and hands back what a script gives
+    %   The window is driven through its methods, its controls' callbacks
+    %   and its key handler with a hidden window. Every number is compared
+    %   with the public API called directly (crossValidate, fit, rmse,
+    %   randomizationTest), and result() with eval(generateCode()) (isequal).
+
+    methods (TestClassSetup)
+        function addPaths(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function opensTheBundledBeerData(testCase)
+            app = patworks.app.Model(Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+
+            testCase.verifyInstanceOf(app, 'patworks.app.internal.AppWindow');
+            testCase.verifyEqual(string(app.Figure.Name), "PATworks | Model");
+            testCase.verifyEqual(app.ModelName, "PLS");
+            testCase.verifyEqual(app.TuningName, "NumComponents");
+            testCase.verifyEqual(app.Grid, 1:10);
+            testCase.verifyEqual(app.Value, 2);
+            testCase.verifyEmpty(app.Curve);
+            testCase.verifyEqual(string(control(app, 'Primary').Text), "Use model");
+            testCase.verifyEqual(string(control(app, 'CurvePrompt').Visible), "on");
+
+            r = app.result();
+            expected = patworks.Pipeline({patworks.regression.PLS(NumComponents=2, Scale=false)});
+            testCase.verifyEqual(r.Model, expected);
+            testCase.verifyTrue(isequal(r.Fitted, fit(expected, cal, cal.Y(:, 1))));
+            testCase.verifyEmpty(r.CV);
+            testCase.verifyEmpty(r.Curve);
+            testCase.verifyEqual(r.Test, predict(r.Fitted, d.role("test")));
+            code = app.generateCode();
+            testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);");
+            testCase.verifySubstring(code, "test = data.role(""test"");");
+            testCase.verifyEqual(app.Timings.Action(1), "opened");
+
+            % Test rows: an orange cohort of squares, predicted by the calibration fit.
+            points = control(app, 'Points:Test');
+            testCase.assertNumElements(points, 1);
+            testCase.verifyEqual(points.Marker, 's');
+            testCase.verifyEqual(points.YData(:), r.Test, AbsTol=1e-12);
+            testCase.verifyEqual(string(points.DisplayName), "Test · 20");
+            calPoints = control(app, 'Points:Calibration');
+            testCase.verifyEqual(string(calPoints.DisplayName), "Calibration (fit) · 40");
+            testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  run cross-validation");
+        end
+
+        function crossValidationMatchesThePublicApi(testCase)
+            [data, cal] = beer();
+            app = testCase.launch(data);
+            progress = newCounter();
+            app.ProgressFcn = @(~, ~, ~) bump(progress);
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(progress), 10);
+            testCase.verifyFalse(app.IsRunning);
+            testCase.verifyGreaterThan(app.RunSeconds, 0);
+            testCase.verifyTrue(startsWith(app.Status, "Cross-validated 10 values of NumComponents"));
+
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+            y = cal.Y(:, 1);
+            curve = app.Curve;
+            testCase.verifyEqual(curve.Properties.VariableNames, {'NumComponents', 'RMSECV', 'RMSEC', 'FoldRMSE'});
+            for k = [1 4 10]
+                model = patworks.Pipeline({patworks.regression.PLS(NumComponents=k, Scale=false)});
+                cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+                testCase.verifyEqual(curve.RMSECV(k), cv.Score);
+                testCase.verifyEqual(curve.FoldRMSE(k, :), cv.FoldScores.');
+                testCase.verifyEqual(curve.RMSEC(k), patworks.metrics.rmse(y, predict(fit(model, cal, y), cal)));
+            end
+
+            % After the run the chosen value is a lookup: no CV runs again.
+            app.setValue(4);
+            r = app.result();
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=4, Scale=false)});
+            testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(model, cal, y, ...
+                Splits=splits, Scoring="rmse", NJobs=1)));
+            calPoints = control(app, 'Points:Calibration');
+            testCase.verifyEqual(calPoints.YData(:), r.CV.OutOfFoldPredictions);
+            testCase.verifyEqual(string(calPoints.DisplayName), "Calibration (CV) · 40");
+            testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  ");
+            % The curve: RMSECV, RMSEC, the fold range, the chosen value.
+            testCase.verifyEqual(control(app, 'RMSECV').YData(:), curve.RMSECV);
+            testCase.verifyEqual(control(app, 'Chosen').Value, 4);
+            testCase.verifyEqual(string(control(app, 'CurvePrompt').Visible), "off");
+            range = control(app, 'FoldRange');
+            testCase.verifyEqual(range.YData(1:2), [min(curve.FoldRMSE(1, :)), max(curve.FoldRMSE(1, :))]);
+
+            % A second run has nothing left to do.
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(progress), 10);
+            testCase.verifyTrue(startsWith(app.Status, "Already cross-validated"));
+        end
+
+        function suggestionsComeFromThePublicApi(testCase)
+            [data, cal] = beer();
+            app = testCase.launch(data);
+            testCase.verifyError(@() app.useSuggestion("lowest"), 'patworks:app:NoSuggestion');
+            app.runCrossValidation();
+            s = app.Suggestions;
+            curve = app.Curve;
+            [~, best] = min(curve.RMSECV);
+            testCase.verifyEqual(s.Lowest, best);
+
+            % van der Voet: the fewest components not significantly worse (p >= 0.05).
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+            y = cal.Y(:, 1);
+            oof = @(k) patworks.modelSelection.crossValidate(patworks.Pipeline({patworks.regression.PLS( ...
+                NumComponents=k, Scale=false)}), cal, y, Splits=splits, Scoring="rmse", NJobs=1).OutOfFoldPredictions;
+            expected = best;
+            for k = 1:best - 1
+                t = patworks.metrics.randomizationTest(y, oof(k), oof(best), Tail="left");
+                if t.PValue >= 0.05
+                    expected = k;
+                    break
+                end
+            end
+            testCase.verifyEqual(s.VanDerVoet, expected);
+            testCase.verifyEqual(control(app, 'VanDerVoet').XData, expected);
+
+            % Nothing is applied until the user says so.
+            testCase.verifyEqual(app.Value, 2);
+            press(control(app, 'UseLowest'));
+            testCase.verifyEqual(app.Value, best);
+            app.useSuggestion("vanDerVoet");
+            testCase.verifyEqual(app.Value, expected);
+            app.undo();
+            testCase.verifyEqual(app.Value, best);
+
+            % KNN has no component count: no van der Voet row.
+            app.setModel("KNN");
+            app.setGrid(1, 4);
+            app.runCrossValidation();
+            testCase.verifyTrue(isnan(app.Suggestions.VanDerVoet));
+            testCase.verifyFalse(isnan(app.Suggestions.Lowest));
+            testCase.verifyEqual(string(control(app, 'SuggestionVanDerVoet').Visible), "off");
+            testCase.verifyError(@() app.useSuggestion("vanDerVoet"), 'patworks:app:NoSuggestion');
+        end
+
+        function everyCatalogueModelRoundTrips(testCase)
+            % Every descriptor builds, cross-validates, and result() is
+            % identical to eval(generateCode()).
+            [data, ~] = beer();
+            catalogue = patworks.app.Model.catalogue();
+            testCase.verifyGreaterThanOrEqual(height(catalogue), 4);
+            testCase.verifyTrue(all(ismember(["PLS" "PCR" "LSSVM" "KNN"], catalogue.Name)));
+            app = testCase.launch(data);
+            for name = catalogue.Name.'
+                app.setModel(name);
+                if patworks.app.internal.ModelCatalogue.lookup(name).Tuning.Scale == "log"
+                    app.setGrid(-1, 2, 4);
+                else
+                    app.setGrid(1, 3);
+                end
+                app.runCrossValidation();
+                testCase.verifyNotEmpty(app.Curve, name);
+                testCase.verifyEqual(app.Curve.Properties.VariableNames{1}, char(app.TuningName), name);
+                r = app.result();
+                testCase.verifyInstanceOf(r.Model.Steps{end}, catalogue.Class(catalogue.Name == name));
+                testCase.verifyEqual(r, runScript(app.generateCode(), data), name);
+            end
+        end
+
+        function resultIsIdenticalToTheGeneratedCode(testCase)
+            [X, axisValues, y] = exampleData();
+
+            % A matrix with its y, an axis and test rows; a recipe with an axis-unit step.
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.preprocessing.RangeSelector(Start=1200, End=2200)});
+            Xcal = X(1:16, :);
+            ycal = y(1:16);
+            app = patworks.app.Model(Xcal, ycal, Axis=axisValues, Test=X(17:20, :), TestY=y(17:20), ...
+                Recipe=recipe, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            app.setGrid(1, 4);
+            app.runCrossValidation();
+            app.setValue(3);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "y = ycal(:);");
+            testCase.verifySubstring(code, "Metadata=context");
+            testCase.verifySubstring(code, "recipe.Steps");
+            testCase.verifySubstring(code, "testPredicted = predict(fitted, Xtest, Metadata=context);");
+            r = app.result();
+            testCase.verifyEqual(r, runScript(code, [], Xcal=Xcal, ycal=ycal, axisValues=axisValues, ...
+                Xtest=X(17:20, :), recipe=recipe));
+            testCase.verifyEqual(r.Model.Steps(1:2), recipe.Steps);
+            testCase.verifyEqual(size(r.Test), [4 1]);
+
+            % A SpectralData of calibration rows only, given splits, named VariableName.
+            cal = patworks.SpectralData(X, Axis=axisValues, Y=[y, 2 * y], ResponseNames=["a" "b"]);
+            splits = patworks.modelSelection.makeSplits(20, Method="venetian", NumFolds=4);
+            named = testCase.launch(cal, Response="b", Splits=splits, VariableName="spectra");
+            named.setGrid(1, 3);
+            named.runCrossValidation();
+            code = named.generateCode();
+            testCase.verifySubstring(code, "y = spectra.Y(:, 2);");
+            testCase.verifyFalse(contains(code, "makeSplits"));
+            r = named.result();
+            testCase.verifyEqual(r, runScript(code, [], spectra=cal, splits=splits));
+            testCase.verifyEmpty(r.Test);
+
+            % Before a run: no curve and no CV in the code or the result.
+            fresh = testCase.launch(X, y);
+            code = fresh.generateCode();
+            testCase.verifyFalse(contains(code, "crossValidate"));
+            testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(size(Xcal, 1), NumFolds=5);");
+            testCase.verifyEqual(fresh.result(), runScript(code, [], Xcal=X, ycal=y));
+
+            % Roles test and validation, the data named cal: the split lines in order.
+            roles = repmat("calibration", 20, 1);
+            roles([3 9]) = "test";
+            roles(15) = "validation";
+            byRole = patworks.SpectralData(X, Axis=axisValues, Y=y, Samples=table(roles, 'VariableNames', {'Role'}));
+            mixed = testCase.launch(byRole, VariableName="cal");
+            code = mixed.generateCode();
+            testCase.verifySubstring(code, "test = cal.role([""test"" ""validation""]);");
+            testCase.verifyEqual(mixed.result(), runScript(code, [], cal=byRole));
+            testCase.verifyEqual(string(control(mixed, 'Points:Validation').Marker), "^");
+        end
+
+        function undoAndRedoStepThroughDecisions(testCase)
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            testCase.verifyFalse(app.IsDirty);
+            app.setValue(5);
+            app.setSetting("Scale", true);
+            app.setGrid(2, 8);
+            app.setModel("PCR");
+            testCase.verifyEqual(app.ModelName, "PCR");
+            testCase.verifyTrue(app.IsDirty);
+            testCase.verifyEqual(app.Timings.Action(end), "Model → PCR");
+            app.undo();
+            testCase.verifyEqual(app.ModelName, "PLS");
+            testCase.verifyEqual(app.Grid, 2:8);
+            testCase.verifyEqual(app.Value, 5);
+            testCase.verifyTrue(app.Settings.Scale);
+            app.undo();
+            app.undo();
+            app.undo();
+            testCase.verifyEqual(app.Value, 2);
+            testCase.verifyFalse(app.IsDirty);
+            app.redo();
+            testCase.verifyEqual(app.Value, 5);
+            % Unchanged choices are no change.
+            app.setModel("PLS");
+            app.stepValue(100);
+            testCase.verifyEqual(app.Value, 10);
+            app.stepValue(1);
+            testCase.verifyEqual(app.Value, 10);
+            % A grid that leaves out the value moves it to the nearest one.
+            app.setGrid(1, 3);
+            testCase.verifyEqual(app.Value, 3);
+        end
+
+        function cancellingKeepsWhatWasComputed(testCase)
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            refused = newCounter();
+            app.ProgressFcn = @(w, k, ~) cancelAfterTwo(w, k, refused);
+            app.runCrossValidation();
+            testCase.verifyTrue(startsWith(app.Status, "Cancelled: 2 of 10 values"), app.Status);
+            testCase.verifyEmpty(app.Curve);
+            testCase.verifyEqual(counted(refused), 1, 'Changes are refused while a run is in progress.');
+            testCase.verifyEqual(app.Value, 2);
+            testCase.verifyEqual(string(control(app, 'Run').Text), "Run cross-validation");
+            counter = newCounter();
+            app.ProgressFcn = @(~, ~, ~) bump(counter);
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(counter), 8);
+            testCase.verifyNotEmpty(app.Curve);
+            app.cancelRun();   % nothing running: nothing happens
+        end
+
+        function clickingAPointNamesTheSample(testCase)
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            ids = string(data.Samples.SampleID);
+            view = app.Axes.Predicted;
+            points = control(app, 'Points:Test');
+            row = 45;   % the fifth test row
+            index = app.clickAt("Predicted", points.XData(5), points.YData(5));
+            testCase.verifyEqual(index, row);
+            testCase.verifyEqual(app.Highlighted, row);
+            testCase.verifyTrue(startsWith(app.Status, ids(row) + " · row 45 · Test · reference"), app.Status);
+            testCase.verifyEqual(control(app, 'Highlight').XData, points.XData(5));
+            testCase.verifyFalse(app.CanUndo, 'Marking a sample is not a change.');
+            % Far from every point: nothing.
+            testCase.verifyEqual(app.clickAt("Predicted", view.XLim(1), view.YLim(2)), 0);
+            % Residuals against the sample row: the ring follows.
+            app.residualsAgainst("sample");
+            testCase.verifyEqual(control(app, 'ResidualHighlight').XData, row);
+            testCase.verifyEqual(string(app.Axes.Residuals.XLabel.String), "Sample (row of the data)");
+            testCase.verifyEqual(app.clickAt("Residuals", 3, control(app, 'Residuals:Calibration').YData(3)), 3);
+            testCase.verifySubstring(app.Status, "(fit)");
+            key(app, 'escape');
+            testCase.verifyEqual(app.Highlighted, 0);
+            testCase.verifyTrue(isnan(control(app, 'Highlight').XData));
+            testCase.verifyError(@() app.highlightSample(61), 'patworks:app:SampleIndex');
+            % A press on the plot goes through the same path.
+            view.ButtonDownFcn(view, []);
+            app.resetView();
+        end
+
+        function controlsAndKeysCallTheMethods(testCase)
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            testCase.change(app, 'Value', 4);
+            testCase.verifyEqual(app.Value, 4);
+            press(control(app, 'NextValue'));
+            testCase.verifyEqual(app.Value, 5);
+            press(control(app, 'PreviousValue'));
+            testCase.verifyEqual(app.Value, 4);
+            key(app, 'rightarrow');
+            testCase.verifyEqual(app.Value, 5);
+            key(app, 'leftarrow');
+            key(app, 'uparrow');
+            testCase.verifyEqual(app.Value, 5);
+            key(app, 'downarrow');
+            testCase.verifyEqual(app.Value, 4);
+
+            testCase.change(app, 'GridTo', 6);
+            testCase.verifyEqual(app.Grid, 1:6);
+            testCase.change(app, 'GridFrom', 7);   % from above to: refused, controls redrawn
+            testCase.verifyTrue(startsWith(app.Status, "Not applied: The grid of NumComponents"));
+            testCase.verifyEqual(control(app, 'GridFrom').Value, 1);
+
+            testCase.change(app, 'option:Scale', true);
+            testCase.verifyTrue(app.Settings.Scale);
+            testCase.change(app, 'Model', 'LSSVM');
+            testCase.verifyEqual(app.ModelName, "LSSVM");
+            testCase.verifyEqual(string(control(app, 'GridCount').Visible), "on");
+            testCase.verifyEqual(app.Grid, logspace(-2, 4, 13));
+            testCase.verifyEqual(app.Value, 10, RelTol=1e-12);
+            testCase.change(app, 'GridCount', 4);
+            testCase.verifyEqual(app.Grid, logspace(-2, 4, 4));
+            testCase.change(app, 'option:Kernel', 'linear');
+            testCase.verifyEqual(app.Settings.Kernel, "linear");
+
+            key(app, 'r');
+            testCase.verifyNotEmpty(app.Curve);
+            testCase.verifyEqual(string(app.Axes.Curve.XScale), "log");
+            press(control(app, 'Run'));   % again: nothing left
+            testCase.verifyTrue(startsWith(app.Status, "Already cross-validated"));
+            testCase.change(app, 'ResidualAxis', 'sample');
+            testCase.verifyEqual(app.ResidualAxis, "sample");
+            press(control(app, 'ResetView'));
+
+            key(app, 'f1');
+            testCase.verifyTrue(app.HelpShown);
+            texts = string(get(findall(control(app, 'HelpPanel'), 'Type', 'uilabel'), 'Text'));
+            testCase.verifyTrue(any(texts == "Run cross-validation"));
+            key(app, 'escape');
+            testCase.verifyFalse(app.HelpShown);
+            key(app, 'q');   % no shortcut
+        end
+
+        function invalidRequestsHaveIdentifiers(testCase)
+            [X, axisValues, y] = exampleData();
+            [data, ~] = beer();
+            open = @(varargin) patworks.app.Model(varargin{:}, Visible="off");
+            testCase.verifyError(@() open(data, data.Y), 'patworks:app:YWithData');
+            testCase.verifyError(@() open(data, Axis=1:576), 'patworks:app:OptionWithData');
+            testCase.verifyError(@() open(data, Response="nope"), 'patworks:app:Response');
+            testCase.verifyError(@() open(data, Response=3), 'patworks:app:Response');
+            testCase.verifyError(@() open(X), 'patworks:app:TargetSize');
+            testCase.verifyError(@() open(X, y, Response=2), 'patworks:app:OptionWithData');
+            testCase.verifyError(@() open({X}, y), 'patworks:app:DataType');
+            testCase.verifyError(@() open(X, y, TestY=1), 'patworks:app:TestSize');
+            testCase.verifyError(@() open(X, y, Test=X(:, 1:3)), 'patworks:app:TestSize');
+            testCase.verifyError(@() open(X, y, Test=X(1:2, :), TestY=1), 'patworks:app:TestSize');
+            testCase.verifyError(@() open(X, y, Axis=1:3), 'patworks:app:AxisSize');
+            testCase.verifyError(@() open(X, [y(1:end-1); NaN]), 'patworks:app:ResponseValues');
+            testCase.verifyError(@() open(X(1:2, :), y(1:2)), 'patworks:app:TooFewSamples');
+            testCase.verifyError(@() open(X, y, Recipe=patworks.preprocessing.SNV()), 'patworks:app:RecipeType');
+            snv = patworks.Pipeline({patworks.preprocessing.SNV()});
+            testCase.verifyError(@() open(X, y, Recipe=fit(snv, X)), 'patworks:app:FittedRecipe');
+            withModel = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS()});
+            testCase.verifyError(@() open(X, y, Recipe=withModel), 'patworks:app:RecipeHasModel');
+            testCase.verifyError(@() open(X, y, Splits=struct('a', 1)), 'patworks:app:Splits');
+            testCase.verifyError(@() open(X, y, Splits=struct('TrainIndices', 1:30, 'TestIndices', 31)), ...
+                'patworks:app:Splits');
+            testCase.verifyError(@() open(X, y, Model="Ridge"), 'patworks:app:UnknownModel');
+            roles = repmat("calibration", 20, 1);
+            roles(2) = "";
+            testCase.verifyError(@() open(patworks.SpectralData(X, Y=y, ...
+                Samples=table(roles, 'VariableNames', {'Role'}))), 'patworks:app:MissingRole');
+            roles(:) = "test";
+            testCase.verifyError(@() open(patworks.SpectralData(X, Y=y, ...
+                Samples=table(roles, 'VariableNames', {'Role'}))), 'patworks:app:NoCalibration');
+            testCase.verifyError(@() open(patworks.SpectralData(X)), 'patworks:app:NoResponse');
+
+            app = testCase.launch(X, y, Axis=axisValues);
+            testCase.verifyError(@() app.setSetting("Kernel", "rbf"), 'patworks:app:UnknownOption');
+            testCase.verifyError(@() app.setSetting("Scale", "yes"), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setModel("Ridge"), 'patworks:app:UnknownModel');
+            testCase.verifyError(@() app.setValue(2.5), 'patworks:app:NotInGrid');
+            testCase.verifyError(@() app.setGrid(1.5, 4), 'patworks:app:Grid');
+            testCase.verifyError(@() app.setGrid(4, 1), 'patworks:app:Grid');
+            testCase.verifyError(@() app.setGrid(1, 80), 'patworks:app:Grid');
+            app.setModel("LSSVM");
+            testCase.verifyError(@() app.setGrid(-1, 2, 1), 'patworks:app:Grid');
+            testCase.verifyError(@() app.setSetting("Kernel", "cubic"), 'patworks:app:OptionValue');
+            app.setModel("KNN");
+            testCase.verifyError(@() app.setSetting("Scale", [true false]), 'patworks:app:OptionValue');
+            testCase.verifyEqual(app.ModelName, "KNN");
+        end
+
+        function holdoutSplitsHaveNoCrossValidatedPredictions(testCase)
+            [X, ~, y] = exampleData();
+            splits = patworks.modelSelection.makeSplits(20, Method="holdout", TestFraction=0.25);
+            app = testCase.launch(X, y, Splits=splits);
+            app.setGrid(1, 3);
+            app.runCrossValidation();
+            testCase.verifyNotEmpty(app.Curve);
+            testCase.verifyTrue(isnan(app.Suggestions.VanDerVoet));
+            testCase.verifySubstring(app.Suggestions.Note, "partition");
+            testCase.verifySubstring(string(control(app, 'SuggestionTextVanDerVoet').Text), "partition");
+            testCase.verifySubstring(string(app.Axes.Predicted.Subtitle.String), "fitted (not cross-validated)");
+        end
+
+        function useModelFiresCommittedAndPickWaits(testCase)
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            app.setValue(3);
+            testCase.verifyTrue(app.IsDirty);
+            received = newCounter();
+            listener = event.listener(app, 'Committed', @(~, e) bump(received, e.Result));
+            testCase.addTeardown(@() delete(listener));
+            press(control(app, 'Primary'));
+            testCase.verifyEqual(counted(received), 1);
+            testCase.verifyTrue(isequal(received('last'), app.result()));
+            testCase.verifyFalse(app.IsDirty);
+            testCase.verifyEqual(app.Status, ...
+                "Handed back the PLS model with NumComponents = 3. result(app) returns it.");
+
+            previous = patworks.app.internal.AppWindow.pickHook(@(w) chooseAndCommit(w));
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
+            r = patworks.app.Model.pick(data, Visible="off");
+            testCase.verifyEqual(r.Model.Steps{end}.NumComponents, 4);
+            patworks.app.internal.AppWindow.pickHook(@(w) close(w));
+            testCase.verifyEqual(patworks.app.Model.pick(data, Visible="off"), []);
+        end
+
+        function catalogueDescriptorsAreComplete(testCase)
+            C = patworks.app.internal.ModelCatalogue;
+            context = struct('NumTrain', 30, 'NumVariables', 100);
+            for entry = C.entries()
+                grid = entry.Tuning.Grid(context);
+                values = C.gridValues(grid);
+                testCase.verifyGreaterThan(numel(values), 1, entry.Name);
+                testCase.verifyEqual(eval(C.gridText(grid)), values, entry.Name);
+                settings = C.defaults(entry);
+                model = C.build(entry, values(1), settings);
+                testCase.verifyClass(model, entry.Class);
+                code = C.constructorText(entry, C.literal(values(1)), settings);
+                testCase.verifyEqual(eval(code), model, entry.Name);
+            end
+            testCase.verifyError(@() C.lookup("nope"), 'patworks:app:UnknownModel');
+            testCase.verifyEqual(C.literal(0.1), "0.1");
+            testCase.verifyEqual(C.literal(1/3), "0.33333333333333331");
+            testCase.verifyEqual(C.literal(true), "true");
+            testCase.verifyEqual(C.literal('a'), """a""");
+        end
+    end
+
+    methods (Access = private)
+        function app = launch(testCase, varargin)
+            app = patworks.app.Model(varargin{:}, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+        end
+
+        function change(testCase, app, tag, value)
+            target = control(app, tag);
+            testCase.assertNumElements(target, 1, "No control tagged " + tag);
+            target.Value = value;
+            target.ValueChangedFcn(target, []);
+        end
+    end
+end
+
+function [data, cal] = beer()
+    data = patworks.datasets.load("beer");
+    cal = data.role("calibration");
+end
+
+function [X, axisValues, y] = exampleData()
+    % Twenty smooth spectra whose band heights follow y; no random numbers.
+    axisValues = linspace(1100, 2300, 61);
+    sample = (1:20).';
+    y = 1 + 0.25 * sample + 0.1 * sin(sample);
+    X = y .* exp(-((axisValues - 1500) / 120) .^ 2) + ...
+        (0.5 + 0.3 * cos(sample)) .* exp(-((axisValues - 1900) / 80) .^ 2) + ...
+        0.02 * sample + 1e-3 * sin(3 * sample) .* (axisValues - 1100) / 1200;
+end
+
+function counter = newCounter()
+    counter = containers.Map({'n', 'last'}, {0, []});
+end
+
+function bump(counter, value)
+    counter('n') = counter('n') + 1;
+    if nargin > 1
+        counter('last') = value;
+    end
+end
+
+function n = counted(counter)
+    n = counter('n');
+end
+
+function closeApp(app)
+    if isvalid(app)
+        delete(app);
+    end
+end
+
+function target = control(app, tag)
+    target = findall(app.Figure, 'Tag', tag);
+end
+
+function press(button)
+    button.ButtonPushedFcn(button, []);
+end
+
+function key(app, name, modifiers)
+    if nargin < 3
+        modifiers = {};
+    end
+    app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function cancelAfterTwo(app, k, refused)
+    if k == 2
+        try
+            app.setValue(3);
+        catch problem
+            if problem.identifier == "patworks:app:Running"
+                bump(refused);
+            end
+        end
+        app.cancelRun();
+    end
+end
+
+function chooseAndCommit(app)
+    app.setValue(4);
+    app.commit();
+end
+
+function out = runScript(code, data, inputs)
+    % Run generated code on the named inputs; return what it makes in the shape of result().
+    arguments
+        code
+        data = []
+        inputs.cal = []
+        inputs.spectra = []
+        inputs.Xcal = []
+        inputs.ycal = []
+        inputs.axisValues = []
+        inputs.Xtest = []
+        inputs.recipe = []
+        inputs.splits = []
+    end
+    cal = inputs.cal; %#ok<NASGU>
+    spectra = inputs.spectra; %#ok<NASGU>
+    Xcal = inputs.Xcal; %#ok<NASGU>
+    ycal = inputs.ycal; %#ok<NASGU>
+    axisValues = inputs.axisValues; %#ok<NASGU>
+    Xtest = inputs.Xtest; %#ok<NASGU>
+    recipe = inputs.recipe; %#ok<NASGU>
+    if ~isempty(inputs.splits)
+        splits = inputs.splits; %#ok<NASGU>
+    end
+    model = [];
+    fitted = [];
+    cv = [];
+    curve = [];
+    testPredicted = [];
+    eval(code);
+    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Test', testPredicted);
+end

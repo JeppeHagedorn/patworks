@@ -1,0 +1,1790 @@
+classdef Model < patworks.app.internal.AppWindow
+    %Model - Choose a regression model and its tuning value by cross-validation
+    %   APP = patworks.app.Model(D) opens a window on a patworks.SpectralData
+    %   D. Choose a model (PLS, PCR, LS-SVM, k-NN, ...) and its settings,
+    %   press Run cross-validation to get the cross-validated error (RMSECV)
+    %   for every value of its main tuning parameter (the number of
+    %   components for PLS), and pick the value. The window shows the CV
+    %   curve, predicted against reference values and the residuals. "Use
+    %   model" hands back the unfitted Pipeline (recipe + model), the
+    %   Pipeline fitted on the calibration rows and the CV result.
+    %
+    %   Experimental: names and layout may change until the apps are
+    %   released (docs/APPS.md).
+    %
+    %   The model is fitted on the rows with Role "calibration" only. Rows
+    %   with another role (test, validation, ...) are predicted by the model
+    %   fitted on the calibration rows and drawn as cohorts of their own;
+    %   nothing is fitted on them. Cross-validation refits the whole Pipeline,
+    %   the preprocessing recipe included, in every training fold
+    %   (patworks.modelSelection.crossValidate), so the RMSECV is free of
+    %   leakage.
+    %
+    %   APP = patworks.app.Model() opens the bundled beer data (40
+    %   calibration and 20 test spectra).
+    %
+    %   APP = patworks.app.Model(X, Y, Name=Value) takes calibration spectra
+    %   X (samples in rows) and their reference values Y.
+    %
+    %   R = patworks.app.Model.pick(D, ...) opens the window and waits: R is
+    %   result(APP) when you press "Use model", [] when you close the window.
+    %
+    %   Options:
+    %       Response     - SpectralData only: the response to model, by
+    %                      number or name (default 1)
+    %       Recipe       - an unfitted patworks.Pipeline of preprocessing
+    %                      (and selection) steps, e.g. result(...).Recipe of
+    %                      patworks.app.Preprocessing; default none. It is
+    %                      refitted in every training fold
+    %       Splits       - the CV design, a makeSplits struct array over the
+    %                      calibration rows (default: makeSplits(N,
+    %                      NumFolds=5), written in the code)
+    %       Model        - the model to start with (default "PLS"; see
+    %                      patworks.app.Model.catalogue())
+    %       Axis, Test, TestY - with a matrix X only: one coordinate per
+    %                      variable, test spectra and their reference values
+    %       VariableName - name of the data in the generated code (default:
+    %                      the name of the variable you passed, else data,
+    %                      cal or Xcal); a matrix Y is named after its
+    %                      variable too (else ycal)
+    %       Title, Position, Visible - as for every app window
+    %
+    %   Methods:
+    %       setModel(APP, NAME)            - another model (its default
+    %                                        settings and grid)
+    %       setSetting(APP, NAME, VALUE)   - one setting of the model
+    %       setGrid(APP, FROM, TO, COUNT)  - the grid of the tuning parameter:
+    %                                        FROM:TO for integers, COUNT values
+    %                                        from 10^FROM to 10^TO for "log"
+    %       setValue(APP, VALUE)           - the chosen tuning value (a grid value)
+    %       stepValue(APP, OFFSET)         - the previous (-1) or next (+1)
+    %                                        grid value (← →)
+    %       runCrossValidation(APP)        - cross-validate every grid value
+    %                                        not yet computed (R)
+    %       cancelRun(APP)                 - stop a run after the current value
+    %       useSuggestion(APP, RULE)       - choose the value an aid suggests:
+    %                                        "lowest" or "vanDerVoet"
+    %       highlightSample(APP, K)        - mark row K in the plots and name
+    %                                        it (0 = none; a click does it)
+    %       residualsAgainst(APP, WHAT)    - "reference" or "sample"
+    %       resetView(APP)                 - every point visible again
+    %       result(APP), generateCode(APP), commit(APP), undo, redo, close
+    %       patworks.app.Model.catalogue() - table of the models offered
+    %
+    %   Properties:
+    %       ModelName, Settings, Grid (the tuning values), Value (the chosen
+    %       one), TuningName, Curve (table, [] before a run), Suggestions,
+    %       Highlighted, IsRunning, RunSeconds, Timings, Status, IsDirty
+    %
+    %   Notes:
+    %       Nothing is chosen for you: the curve marks the lowest RMSECV and,
+    %       for component counts, the value of van der Voet's randomisation
+    %       test (patworks.metrics.randomizationTest, the fewest components
+    %       whose CV errors are not significantly larger, p >= 0.05); "Use"
+    %       beside a suggestion sets it, as a change you can undo.
+    %       Each grid value is cross-validated once and kept: changing the
+    %       chosen value, undo and redo, and going back to settings that were
+    %       run are instant. Copy as code gives the script that reproduces
+    %       result(APP) exactly. Guide: docs/APPS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       app = patworks.app.Model(d, Visible="off");
+    %       runCrossValidation(app);
+    %       setValue(app, 4);
+    %       r = result(app);       % Model, Fitted, CV, Curve, Test
+    %       disp(generateCode(app))
+    %       close(app)
+    %
+    %   See also patworks.modelSelection.crossValidate,
+    %       patworks.modelSelection.makeSplits, patworks.app.Preprocessing
+
+    properties (Dependent, SetAccess = private)
+        ModelName    % Name of the model in the catalogue ("PLS")
+        Settings     % Struct of the model's settings
+        Grid         % Tuning values cross-validated (row)
+        Value        % The chosen tuning value
+        TuningName   % Name of the tuning parameter ("NumComponents")
+        Curve        % Table: tuning value, RMSECV, RMSEC, FoldRMSE ([] before a run)
+        Suggestions  % Struct: Lowest, VanDerVoet (NaN when not available)
+    end
+
+    properties (SetAccess = private)
+        Highlighted (1,1) double = 0        % Marked row (0 = none)
+        IsRunning (1,1) logical = false     % A cross-validation run is in progress
+        RunSeconds (1,1) double = NaN       % Duration of the last run
+        ResidualAxis (1,1) string = "reference"   % Residuals against "reference" or "sample"
+    end
+
+    properties (Constant)
+        VanDerVoetAlpha = 0.05   % Significance level of the van der Voet suggestion
+    end
+
+    properties (SetAccess = private, Hidden)
+        Axes = struct('Curve', [], 'Predicted', [], 'Residuals', [])   % The three plots
+        Graphics = struct()      % Lines and marks of the plots
+    end
+
+    properties (Hidden)
+        ProgressFcn = []         % FCN(APP, K, COUNT) after each grid value of a run (tests)
+    end
+
+    properties (Access = private)
+        CalInput                 % Calibration data as the code uses it
+        OtherInput = []          % Other rows (SpectralData or Test matrix), or []
+        OtherRoles = strings(1, 0)
+        YCal                     % Calibration reference values (column)
+        YOther = zeros(0, 1)     % Reference values of the other rows (NaN when unknown)
+        IsCal (:,1) logical = false(0, 1)   % Drawn row is a calibration row
+        Cohort (:,1) string = strings(0, 1) % Cohort of each row
+        SampleIDs (:,1) string = strings(0, 1)
+        RowLabels (:,1) string = strings(0, 1)
+        InputKind (1,1) string = "matrix"   % "data", "matrix" or "matrix+axis"
+        MetaArgs = {}            % {'Metadata', context} for matrix+axis
+        AxisValues = []
+        ResponseIndex (1,1) double = 1
+        ResponseLabel (1,1) string = "y"
+        ResponseUnits (1,1) string = ""
+        DataName (1,1) string = ""
+        VariableName (1,1) string = ""
+        YName (1,1) string = ""
+        Recipe = []              % Unfitted Pipeline of preprocessing, or []
+        Splits                   % The CV design
+        SplitsGiven (1,1) logical = false
+        DefaultFolds (1,1) double = 5
+        DataContext = struct('NumTrain', 0, 'NumVariables', 0)
+        Points                   % containers.Map: point key -> Fitted, CalPredicted, RMSEC, CV
+        SuggestionCache          % containers.Map: curve key -> suggestions
+        CancelRequested (1,1) logical = false
+        View = struct()          % What draw shows (computed by apply)
+        UI = struct()
+        Form = []
+        SettingsKey (1,1) string = ""
+    end
+
+    methods
+        function obj = Model(data, y, options)
+            arguments
+                data = []
+                y = []
+                options.Response {mustBeScalarOrEmpty} = 1
+                options.Recipe {mustBeScalarOrEmpty} = []
+                options.Splits {mustBeA(options.Splits, ["struct", "double"])} = []
+                options.Model {mustBeTextScalar} = "PLS"
+                options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Test {mustBeNumeric, mustBeReal} = []
+                options.TestY {mustBeNumeric, mustBeReal} = []
+                options.VariableName {mustBeTextScalar} = ""
+                options.Title {mustBeTextScalar} = "Model"
+                options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
+            end
+            started = tic;
+            obj.VariableName = string(options.VariableName);
+            if strlength(obj.VariableName) == 0 && nargin >= 1
+                try
+                    obj.VariableName = string(inputname(1));
+                catch
+                    % An expression: the default name is used.
+                end
+            end
+            if nargin >= 2
+                try
+                    obj.YName = string(inputname(2));
+                catch
+                    % An expression: ycal.
+                end
+            end
+            visible = patworks.internal.onOff(options.Visible);
+            obj.Points = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            obj.SuggestionCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            obj.readData(data, y, options);
+            obj.readRecipe(options.Recipe);
+            obj.readSplits(options.Splits);
+            entry = patworks.app.internal.ModelCatalogue.lookup(options.Model);
+            candidate = obj.startState(entry);
+            obj.apply(candidate);
+            obj.State = candidate;
+
+            obj.buildWindow(string(options.Title), PrimaryText="Use model", HelpTopic="APPS", ...
+                Position=options.Position);
+            try
+                obj.buildControls();
+            catch problem
+                delete(obj);
+                rethrow(problem);
+            end
+            obj.showWindow(visible, started);
+        end
+
+        % ---- properties ----------------------------------------------------
+
+        function name = get.ModelName(obj)
+            name = obj.State.Model;
+        end
+
+        function values = get.Settings(obj)
+            values = obj.State.Settings;
+        end
+
+        function values = get.Grid(obj)
+            values = patworks.app.internal.ModelCatalogue.gridValues(obj.State.Grid);
+        end
+
+        function value = get.Value(obj)
+            grid = obj.Grid;
+            value = grid(obj.State.Index);
+        end
+
+        function name = get.TuningName(obj)
+            name = obj.entry().Tuning.Name;
+        end
+
+        function curve = get.Curve(obj)
+            curve = obj.curveFor(obj.State);
+        end
+
+        function value = get.Suggestions(obj)
+            value = obj.suggestionsFor(obj.State);
+        end
+
+        % ---- decisions (undo) ---------------------------------------------
+
+        function setModel(obj, name)
+            %setModel - Switch to another model of the catalogue
+            %   setModel(APP, NAME) chooses the model NAME (see catalogue)
+            %   with its default settings, its default grid and the grid
+            %   value nearest its usual start. Undo brings the previous
+            %   model back with its settings.
+            %
+            %   See also setSetting, catalogue
+            arguments
+                obj (1,1) patworks.app.Model
+                name {mustBeTextScalar}
+            end
+            entry = patworks.app.internal.ModelCatalogue.lookup(name);
+            if entry.Name == obj.State.Model
+                return
+            end
+            obj.transact("Model → " + entry.Name, obj.startState(entry));
+        end
+
+        function setSetting(obj, name, value)
+            %setSetting - Change one setting of the model
+            %   setSetting(APP, NAME, VALUE) sets option NAME (see the
+            %   Settings property) to VALUE. Results cross-validated for
+            %   other settings are kept for when you go back to them.
+            arguments
+                obj (1,1) patworks.app.Model
+                name {mustBeTextScalar}
+                value
+            end
+            name = string(name);
+            entry = obj.entry();
+            specs = entry.Settings;
+            match = arrayfun(@(s) s.Name == name, specs);
+            if ~any(match)
+                error('patworks:app:UnknownOption', '%s has no setting %s in this app.', entry.Name, name);
+            end
+            spec = specs(match);
+            value = normalizeSetting(spec, value);
+            candidate = obj.State;
+            candidate.Settings.(name) = value;
+            obj.transact(entry.Name + " " + name + " → " + ...
+                erase(patworks.app.internal.ModelCatalogue.literal(value), """"), candidate);
+        end
+
+        function setGrid(obj, from, to, count)
+            %setGrid - Set the grid of the tuning parameter
+            %   setGrid(APP, FROM, TO) cross-validates the integers FROM:TO
+            %   (a component or neighbour count). For a parameter on a log
+            %   scale, setGrid(APP, FROM, TO, COUNT) takes COUNT values from
+            %   10^FROM to 10^TO (logspace). The chosen value moves to the
+            %   nearest value of the new grid.
+            arguments
+                obj (1,1) patworks.app.Model
+                from (1,1) double {mustBeReal, mustBeFinite}
+                to (1,1) double {mustBeReal, mustBeFinite}
+                count (1,1) double = NaN
+            end
+            entry = obj.entry();
+            tuning = entry.Tuning;
+            limits = tuning.Limits;
+            grid = obj.State.Grid;
+            if tuning.Scale == "log"
+                if isnan(count)
+                    count = grid.Count;
+                end
+                if ~(count == fix(count) && count >= 2 && count <= 50)
+                    error('patworks:app:Grid', 'A log grid needs 2 to 50 values.');
+                end
+            else
+                count = NaN;
+                if from ~= fix(from) || to ~= fix(to)
+                    error('patworks:app:Grid', '%s takes whole numbers.', tuning.Name);
+                end
+            end
+            if from >= to || from < limits(1) || to > limits(2)
+                error('patworks:app:Grid', ...
+                    'The grid of %s must run upwards within %g to %g.', tuning.Name, limits(1), limits(2));
+            end
+            if tuning.Scale == "integer" && to - from + 1 > 50
+                error('patworks:app:Grid', 'A grid has at most 50 values.');
+            end
+            candidate = obj.State;
+            candidate.Grid = struct('Scale', tuning.Scale, 'From', from, 'To', to, 'Count', count);
+            candidate.Index = nearestIndex(patworks.app.internal.ModelCatalogue.gridValues(candidate.Grid), ...
+                obj.Value, tuning.Scale);
+            obj.transact("Grid → " + patworks.app.internal.ModelCatalogue.gridText(candidate.Grid), candidate);
+        end
+
+        function setValue(obj, value)
+            %setValue - Choose the tuning value (one of the grid values)
+            %   setValue(APP, VALUE) chooses VALUE, which must be a value
+            %   of the grid (patworks:app:NotInGrid). After a run nothing
+            %   is computed again: the cross-validated predictions of every
+            %   grid value are kept.
+            arguments
+                obj (1,1) patworks.app.Model
+                value (1,1) double {mustBeReal}
+            end
+            grid = obj.Grid;
+            index = find(abs(grid - value) <= 1e-9 * max(1, abs(value)), 1);
+            if isempty(index)
+                error('patworks:app:NotInGrid', '%s = %g is not a value of the grid (%s).', ...
+                    obj.TuningName, value, ...
+                    patworks.app.internal.ModelCatalogue.gridText(obj.State.Grid));
+            end
+            obj.chooseIndex(index);
+        end
+
+        function stepValue(obj, offset)
+            %stepValue - Choose the previous (-1) or next (+1) grid value
+            arguments
+                obj (1,1) patworks.app.Model
+                offset (1,1) double {mustBeInteger}
+            end
+            index = min(numel(obj.Grid), max(1, obj.State.Index + offset));
+            if index ~= obj.State.Index
+                obj.chooseIndex(index);
+            end
+        end
+
+        function useSuggestion(obj, rule)
+            %useSuggestion - Choose the value an aid suggests
+            %   useSuggestion(APP, "lowest") chooses the grid value with the
+            %   lowest RMSECV; useSuggestion(APP, "vanDerVoet") the value of
+            %   van der Voet's test (models with component counts). Both
+            %   need a run (patworks:app:NoSuggestion).
+            arguments
+                obj (1,1) patworks.app.Model
+                rule {mustBeTextScalar, mustBeMember(rule, ["lowest", "vanDerVoet"])}
+            end
+            suggestions = obj.Suggestions;
+            field = "Lowest";
+            if string(rule) == "vanDerVoet"
+                field = "VanDerVoet";
+            end
+            if isnan(suggestions.(field))
+                error('patworks:app:NoSuggestion', ...
+                    'No %s suggestion: run cross-validation first (or the model has none).', rule);
+            end
+            obj.setValue(suggestions.(field));
+        end
+
+        % ---- runs and view ---------------------------------------------
+
+        function runCrossValidation(obj)
+            %runCrossValidation - Cross-validate every grid value not yet computed
+            %   runCrossValidation(APP) runs patworks.modelSelection.crossValidate
+            %   of the Pipeline (recipe + model) at each grid value of the
+            %   tuning parameter on the splits, and fits it on all
+            %   calibration rows (RMSEC). Values already computed for these
+            %   settings are not run again. The status bar shows the
+            %   progress; cancelRun (or the Cancel button) stops after the
+            %   current value and keeps what was computed. The time of the
+            %   run is shown in the curve's subtitle (RunSeconds).
+            arguments
+                obj (1,1) patworks.app.Model
+            end
+            if obj.IsRunning
+                return
+            end
+            state = obj.State;
+            grid = obj.Grid;
+            missing = find(arrayfun(@(v) ~obj.hasCV(state, v), grid));
+            if isempty(missing)
+                obj.refreshView("Already cross-validated: every grid value is kept", 0, obj.SelectBudgetMs);
+                return
+            end
+            obj.IsRunning = true;
+            obj.CancelRequested = false;
+            running = onCleanup(@() obj.endRun());
+            obj.syncRunButton();
+            stopwatch = tic;
+            done = 0;
+            for k = missing
+                if obj.CancelRequested
+                    break
+                end
+                obj.setStatus(sprintf('Cross-validating %s = %s (%d of %d) …', obj.TuningName, ...
+                    shortNumber(grid(k)), done + 1, numel(missing)));
+                drawnow limitrate;
+                obj.computePoint(state, grid(k), true);
+                done = done + 1;
+                if ~isempty(obj.ProgressFcn)
+                    obj.ProgressFcn(obj, done, numel(missing));
+                end
+            end
+            seconds = toc(stopwatch);
+            cancelled = obj.CancelRequested && done < numel(missing);
+            obj.RunSeconds = seconds;
+            obj.IsRunning = false;
+            clear running
+            obj.apply(obj.State);
+            action = sprintf('Cross-validated %d values of %s in %.1f s', done, obj.TuningName, seconds);
+            if cancelled
+                action = sprintf('Cancelled: %d of %d values cross-validated (%.1f s); run again for the rest', ...
+                    done, numel(missing), seconds);
+            end
+            obj.refreshView(string(action), seconds, Inf);
+        end
+
+        function cancelRun(obj)
+            %cancelRun - Stop a cross-validation run after the current value
+            arguments
+                obj (1,1) patworks.app.Model
+            end
+            if obj.IsRunning
+                obj.CancelRequested = true;
+                obj.setStatus("Cancelling after the current value …");
+            end
+        end
+
+        function highlightSample(obj, index)
+            %highlightSample - Mark one sample in the plots and name it
+            %   highlightSample(APP, K) rings row K (a row of the data; for a
+            %   matrix the calibration rows, then the Test rows) in the
+            %   predicted and residual plots and names it in the status bar.
+            %   K = 0 clears the mark (Esc). Not a change: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Model
+                index (1,1) double {mustBeInteger, mustBeNonnegative}
+            end
+            if index > numel(obj.IsCal)
+                error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', numel(obj.IsCal));
+            end
+            obj.Highlighted = index;
+            action = "Sample mark cleared";
+            if index > 0
+                action = obj.sampleText(index);
+            end
+            obj.refreshView(action, 0, obj.SelectBudgetMs);
+        end
+
+        function residualsAgainst(obj, what)
+            %residualsAgainst - Draw the residuals against the reference value or the sample
+            arguments
+                obj (1,1) patworks.app.Model
+                what {mustBeTextScalar, mustBeMember(what, ["reference", "sample"])}
+            end
+            obj.ResidualAxis = string(what);
+            obj.refreshView("Residuals against " + obj.ResidualAxis, 0, obj.SelectBudgetMs);
+        end
+
+        function resetView(obj)
+            %resetView - Show every point again after zooming
+            arguments
+                obj (1,1) patworks.app.Model
+            end
+            if obj.hasWindow()
+                obj.Axes.Residuals.XLimMode = 'auto';
+                obj.Axes.Residuals.YLimMode = 'auto';
+                obj.Axes.Curve.YLimMode = 'auto';
+                obj.syncLimits();
+            end
+        end
+
+        % ---- result -----------------------------------------------------
+
+        function value = result(obj)
+            %RESULT - The chosen model, fitted on the calibration rows, and its CV
+            %   R = RESULT(APP) returns a struct with
+            %       Model     - the unfitted patworks.Pipeline: the recipe
+            %                   steps and the model with the chosen value
+            %       Fitted    - fit(Model, CAL, Y)
+            %       CV        - crossValidate(Model, CAL, Y, Splits=...) ([]
+            %                   before the chosen value is cross-validated)
+            %       Curve     - table over the grid: the tuning value,
+            %                   RMSECV, RMSEC and FoldRMSE (one column per
+            %                   fold); [] until every grid value is run
+            %       Test      - predict(Fitted, TEST) of the rows that are
+            %                   not calibration ([] when there are none)
+            %   They are identical (isequal) to what generateCode(APP) makes.
+            %
+            %   See also generateCode, commit
+            arguments
+                obj (1,1) patworks.app.Model
+            end
+            state = obj.State;
+            point = obj.pointAt(state, obj.Value);
+            value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
+                'CV', point.CV, 'Curve', obj.curveFor(state), 'Test', []);
+            if ~isempty(obj.OtherInput)
+                value.Test = obj.predictRows(point.Fitted, obj.OtherInput);
+            end
+        end
+
+        function code = generateCode(obj)
+            %generateCode - The model, its fit and its cross-validation as a script
+            %   CODE = generateCode(APP) uses only public API. It reads the
+            %   data you passed (see VariableName), recipe (the Recipe you
+            %   passed) and splits (the Splits you passed; otherwise they
+            %   are made with makeSplits), and defines makeModel, grid,
+            %   curve (after a run), model, fitted, cv and testPredicted,
+            %   identical to result(APP).
+            %
+            %   See also result
+            arguments
+                obj (1,1) patworks.app.Model
+            end
+            C = patworks.app.internal.ModelCatalogue;
+            state = obj.State;
+            entry = obj.entry();
+            tuning = entry.Tuning.Name;
+            [calName, testName, lines] = obj.codeInputs();
+            meta = "";
+            if obj.InputKind == "matrix+axis"
+                meta = ", Metadata=context";
+            end
+            estimator = C.constructorText(entry, "value", state.Settings);
+            if isempty(obj.Recipe)
+                lines = [lines, "makeModel = @(value) patworks.Pipeline({ ...", ...
+                    "    " + estimator + "});"];
+            else
+                lines = [lines, "makeModel = @(value) patworks.Pipeline([recipe.Steps, { ...", ...
+                    "    " + estimator + "}]);"];
+            end
+            grid = obj.Grid;
+            count = numel(grid);
+            lines(end+1) = "grid = " + C.gridText(state.Grid) + ";   % " + tuning;
+            cvCall = "patworks.modelSelection.crossValidate(%s, " + calName + ", y, ...";
+            cvArgs = "    Splits=splits, Scoring=""rmse"", NJobs=1" + meta + ");";
+            if ~isempty(obj.curveFor(state))
+                folds = numel(obj.Splits);
+                lines = [lines, "", ...
+                    "% Cross-validated error over the grid", ...
+                    "curve = table(grid(:), nan(" + count + ", 1), nan(" + count + ", 1), ...", ...
+                    "    nan(" + count + ", " + folds + "), VariableNames=[""" + tuning + ...
+                        """ ""RMSECV"" ""RMSEC"" ""FoldRMSE""]);", ...
+                    "for k = 1:numel(grid)", ...
+                    "    candidate = makeModel(grid(k));", ...
+                    "    cvk = " + sprintf(cvCall, "candidate"), ...
+                    "    " + cvArgs, ...
+                    "    curve.RMSECV(k) = cvk.Score;", ...
+                    "    curve.FoldRMSE(k, :) = cvk.FoldScores.';", ...
+                    "    calFit = fit(candidate, " + calName + ", y" + meta + ");", ...
+                    "    curve.RMSEC(k) = patworks.metrics.rmse(y, predict(calFit, " + calName + meta + "));", ...
+                    "end"];
+            end
+            lines = [lines, "", ...
+                "% The chosen model: " + tuning + " = " + shortNumber(obj.Value), ...
+                "model = makeModel(grid(" + state.Index + "));", ...
+                "fitted = fit(model, " + calName + ", y" + meta + ");"];
+            if obj.hasCV(state, obj.Value)
+                lines = [lines, "cv = " + sprintf(cvCall, "model"), cvArgs];
+            end
+            if strlength(testName) > 0
+                lines(end+1) = "testPredicted = predict(fitted, " + testName + meta + ");";
+            end
+            code = strjoin(lines, newline);
+        end
+    end
+
+    methods (Static)
+        function value = pick(varargin)
+            %PICK - Open the window, wait, and return the model you hand back
+            %   R = patworks.app.Model.pick(D, ...) opens the window like
+            %   patworks.app.Model(D, ...) and waits. R is result(APP) when
+            %   you press "Use model" and [] when you close the window.
+            %
+            %   See also result, commit
+            name = "";
+            try
+                name = string(inputname(1));
+            catch
+                % An expression, or no input.
+            end
+            args = patworks.app.internal.AppWindow.pickArguments(varargin, name);
+            app = patworks.app.Model(args{:});
+            value = app.waitForResult();
+        end
+
+        function models = catalogue()
+            %CATALOGUE - Table of the models the window offers
+            %   T = patworks.app.Model.catalogue() returns one row per
+            %   model: Name, Class, Description, Tuning (the parameter on
+            %   the CV curve) and Settings (the other options shown).
+            list = patworks.app.internal.ModelCatalogue.entries();
+            count = numel(list);
+            [tuning, settings] = deal(strings(count, 1));
+            for k = 1:count
+                tuning(k) = list(k).Tuning.Name;
+                if ~isempty(list(k).Settings)
+                    settings(k) = strjoin([list(k).Settings.Name], ", ");
+                end
+            end
+            models = table([list.Name].', [list.Class].', [list.Description].', tuning, settings, ...
+                'VariableNames', {'Name', 'Class', 'Description', 'Tuning', 'Settings'});
+        end
+    end
+
+    methods (Access = protected)
+        function apply(obj, candidate)
+            % Fit (or find) the model at the chosen value; compute what draw shows.
+            if obj.IsRunning
+                error('patworks:app:Running', 'Wait for the cross-validation run, or cancel it.');
+            end
+            entry = patworks.app.internal.ModelCatalogue.lookup(candidate.Model);
+            grid = patworks.app.internal.ModelCatalogue.gridValues(candidate.Grid);
+            value = grid(candidate.Index);
+            point = obj.computePoint(candidate, value, false);
+            view = struct('Entry', entry, 'Grid', grid, 'Value', value, 'Point', point);
+            calPredicted = point.CalPredicted;
+            view.CalSource = "fit";
+            if ~isempty(point.CV) && ~isempty(point.CV.OutOfFoldPredictions)
+                calPredicted = point.CV.OutOfFoldPredictions;
+                view.CalSource = "CV";
+            end
+            otherPredicted = zeros(0, 1);
+            if ~isempty(obj.OtherInput)
+                otherPredicted = obj.predictRows(point.Fitted, obj.OtherInput);
+            end
+            count = numel(obj.IsCal);
+            view.Reference = zeros(count, 1);
+            view.Reference(obj.IsCal) = obj.YCal;
+            view.Reference(~obj.IsCal) = obj.YOther;
+            view.Predicted = zeros(count, 1);
+            view.Predicted(obj.IsCal) = calPredicted;
+            view.Predicted(~obj.IsCal) = otherPredicted;
+            view.Statistics = obj.statistics(view);
+            view.Curve = obj.curveFor(candidate);
+            view.Suggestions = obj.suggestionsFor(candidate);
+            obj.View = view;
+        end
+
+        function draw(obj)
+            obj.syncControls();
+            obj.phase("controls");
+            obj.drawCurve();
+            obj.phase("CV curve");
+            obj.drawPredictions();
+            obj.phase("predicted and residuals");
+        end
+
+        function text = describeResult(obj, ~)
+            text = "the " + obj.ModelName + " model with " + obj.TuningName + " = " + ...
+                shortNumber(obj.Value);
+        end
+
+        function navigate(obj, offset)
+            % ↑ chooses the next (larger) grid value, ↓ the previous one.
+            obj.stepValue(-offset);
+        end
+
+        function handled = onKey(obj, event)
+            % ← → step through the grid; R runs; Esc clears the mark.
+            handled = false;
+            plain = isempty(event.Modifier);
+            switch lower(string(event.Key))
+                case "escape"
+                    handled = obj.Highlighted > 0;
+                    if handled
+                        obj.highlightSample(0);
+                    end
+                case "leftarrow"
+                    handled = true;
+                    obj.stepValue(-1);
+                case "rightarrow"
+                    handled = true;
+                    obj.stepValue(1);
+                case "r"
+                    handled = plain;
+                    if handled
+                        obj.runCrossValidation();
+                    end
+            end
+        end
+
+        function rows = shortcuts(~)
+            rows = [ ...
+                "Ctrl+Z", "Undo"; ...
+                "Ctrl+Shift+Z", "Redo"; ...
+                "← → ↑ ↓", "Previous or next value of the grid"; ...
+                "R", "Run cross-validation"; ...
+                "Ctrl+C", "Copy the model as code"; ...
+                "F1", "Show or hide this help"; ...
+                "Esc", "Hide this help, clear the named sample"];
+        end
+
+        function rows = mouseActions(~)
+            rows = [ ...
+                "Click", "A point: name the sample, ring it in both plots (Esc clears)"; ...
+                "Scroll", "Zoom"; ...
+                "Double-click", "Show every point again (or Reset view)"];
+        end
+    end
+
+    methods (Hidden)
+        function index = clickAt(obj, which, x, y)
+            %clickAt - The point nearest (X, Y) in plot WHICH; marks it (for tests and clicks)
+            %   WHICH is "Predicted" or "Residuals". Returns the row, or 0
+            %   when no point is within 5 % of the plot.
+            arguments
+                obj
+                which (1,1) string {mustBeMember(which, ["Predicted", "Residuals"])}
+                x (1,1) double
+                y (1,1) double
+            end
+            ax = obj.Axes.(which);
+            [px, py] = obj.pointsOf(which);
+            spanX = diff(ax.XLim);
+            spanY = diff(ax.YLim);
+            distance = hypot((px - x) / spanX, (py - y) / spanY);
+            [gap, index] = min(distance);
+            if isempty(gap) || isnan(gap) || gap > 0.05
+                index = 0;
+                return
+            end
+            obj.highlightSample(index);
+        end
+    end
+
+    methods (Access = private)
+        % ---- inputs -------------------------------------------------------
+
+        function readData(obj, data, y, options)
+            if isnumeric(data) && isempty(data)
+                data = patworks.datasets.load("beer");
+            end
+            if isa(data, 'patworks.SpectralData')
+                obj.readSpectralData(data, y, options);
+            else
+                obj.readMatrix(data, y, options);
+            end
+            if any(~isfinite(obj.YCal))
+                error('patworks:app:ResponseValues', ...
+                    'Every calibration row needs a finite reference value.');
+            end
+            if numel(obj.YCal) < 3
+                error('patworks:app:TooFewSamples', 'The window needs at least three calibration rows.');
+            end
+        end
+
+        function readSpectralData(obj, data, y, options)
+            if ~isempty(y)
+                error('patworks:app:YWithData', ...
+                    'A SpectralData carries its responses; choose one with Response=.');
+            end
+            if ~isempty(options.Axis) || ~isempty(options.Test) || ~isempty(options.TestY)
+                error('patworks:app:OptionWithData', ...
+                    'A SpectralData carries its axis and test rows (Role); pass Axis, Test and TestY only with a matrix.');
+            end
+            if data.NumResponses == 0
+                error('patworks:app:NoResponse', 'The data has no response (Y) to model.');
+            end
+            response = options.Response;
+            if isstring(response) || ischar(response)
+                index = find(data.ResponseNames == string(response), 1);
+                if isempty(index)
+                    error('patworks:app:Response', 'No response named "%s" (the data has %s).', ...
+                        string(response), strjoin(data.ResponseNames, ", "));
+                end
+                response = index;
+            end
+            if ~(isnumeric(response) && isscalar(response) && response == fix(response) && ...
+                    response >= 1 && response <= data.NumResponses)
+                error('patworks:app:Response', 'Response must be a number from 1 to %d or a response name.', ...
+                    data.NumResponses);
+            end
+            obj.ResponseIndex = double(response);
+            obj.ResponseLabel = data.responseLabel(obj.ResponseIndex);
+            obj.ResponseUnits = data.ResponseUnits(obj.ResponseIndex);
+            obj.DataName = data.Name;
+            obj.InputKind = "data";
+            count = data.NumSamples;
+            samples = data.Samples;
+            isCal = true(count, 1);
+            roles = repmat("calibration", count, 1);
+            if ismember('Role', samples.Properties.VariableNames)
+                given = string(samples.Role);
+                unset = ismissing(given) | strlength(given) == 0;
+                if ~all(unset)
+                    if any(unset)
+                        error('patworks:app:MissingRole', ...
+                            'Rows %s have no Role: give every row one, or pass D.role("calibration").', ...
+                            strjoin(string(find(unset(:).')), ", "));
+                    end
+                    roles = given;
+                    isCal = lower(roles) == "calibration";
+                    if ~any(isCal)
+                        error('patworks:app:NoCalibration', ...
+                            'No row has Role "calibration": the model is fitted on those rows.');
+                    end
+                end
+            end
+            obj.IsCal = isCal;
+            obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
+            obj.SampleIDs = "Sample " + string((1:count).');
+            if ismember('SampleID', samples.Properties.VariableNames)
+                obj.SampleIDs = string(samples.SampleID);
+            end
+            obj.RowLabels = "row " + string((1:count).');
+            obj.CalInput = data;
+            Y = data.Y(:, obj.ResponseIndex);
+            if any(~isCal)
+                obj.OtherRoles = reshape(unique(roles(~isCal), 'stable'), 1, []);
+                obj.CalInput = data.role("calibration");
+                obj.OtherInput = data.role(obj.OtherRoles);
+                obj.YOther = Y(~isCal);
+                obj.RowLabels(~isCal) = obj.RowLabels(~isCal) + " · " + obj.Cohort(~isCal);
+            end
+            obj.YCal = obj.CalInput.Y(:, obj.ResponseIndex);
+            obj.AxisValues = data.Axis;
+            obj.DataContext.NumVariables = data.NumVariables;
+        end
+
+        function readMatrix(obj, X, y, options)
+            if ~(isnumeric(X) && ismatrix(X) && isreal(X))
+                error('patworks:app:DataType', 'Pass a patworks.SpectralData or a numeric matrix X.');
+            end
+            [count, width] = size(X);
+            if isempty(y) || ~(isnumeric(y) && isreal(y) && isvector(y) && numel(y) == count)
+                error('patworks:app:TargetSize', ...
+                    'Y must hold one reference value per row of X (%d).', count);
+            end
+            if ~(isnumeric(options.Response) && isequal(options.Response, 1))
+                error('patworks:app:OptionWithData', 'Response= is for a SpectralData; pass Y with a matrix.');
+            end
+            obj.CalInput = X;
+            obj.YCal = y(:);
+            obj.IsCal = true(count, 1);
+            obj.Cohort = repmat("Calibration", count, 1);
+            obj.SampleIDs = "Sample " + string((1:count).');
+            obj.RowLabels = "row " + string((1:count).');
+            obj.AxisValues = 1:width;
+            obj.DataContext.NumVariables = width;
+            if ~isempty(options.TestY) && isempty(options.Test)
+                error('patworks:app:TestSize', 'TestY needs Test, the test spectra it belongs to.');
+            end
+            if ~isempty(options.Test)
+                test = options.Test;
+                if ~ismatrix(test) || size(test, 2) ~= width
+                    error('patworks:app:TestSize', ...
+                        'Test must have one column per variable of X (%d).', width);
+                end
+                tests = size(test, 1);
+                testY = nan(tests, 1);
+                if ~isempty(options.TestY)
+                    if ~isvector(options.TestY) || numel(options.TestY) ~= tests
+                        error('patworks:app:TestSize', 'TestY must hold one value per test spectrum.');
+                    end
+                    testY = double(options.TestY(:));
+                end
+                obj.OtherInput = test;
+                obj.YOther = testY;
+                obj.IsCal = [obj.IsCal; false(tests, 1)];
+                obj.Cohort = [obj.Cohort; repmat("Test", tests, 1)];
+                obj.SampleIDs = [obj.SampleIDs; "Test " + string((1:tests).')];
+                obj.RowLabels = [obj.RowLabels; "test row " + string((1:tests).')];
+            end
+            if ~isempty(options.Axis)
+                if ~isvector(options.Axis) || numel(options.Axis) ~= width
+                    error('patworks:app:AxisSize', 'Axis must contain one coordinate per variable.');
+                end
+                obj.AxisValues = reshape(double(options.Axis), 1, []);
+                obj.InputKind = "matrix+axis";
+                obj.MetaArgs = {'Metadata', struct('XAxis', obj.AxisValues)};
+            end
+        end
+
+        function readRecipe(obj, recipe)
+            if isempty(recipe)
+                return
+            end
+            if ~(isa(recipe, 'patworks.Pipeline') && isscalar(recipe))
+                error('patworks:app:RecipeType', 'Recipe must be an unfitted patworks.Pipeline of preprocessing steps.');
+            end
+            fitted = recipe.IsFitted;
+            for k = 1:numel(recipe.Steps)
+                step = recipe.Steps{k};
+                fitted = fitted || (isprop(step, 'IsFitted') && step.IsFitted);
+            end
+            if fitted
+                error('patworks:app:FittedRecipe', ...
+                    'The recipe is fitted. Pass the unfitted Pipeline: the window refits it in every fold.');
+            end
+            last = recipe.Steps{end};
+            if ismethod(last, 'predict')
+                error('patworks:app:RecipeHasModel', ...
+                    'The recipe ends with a model (%s); pass the preprocessing steps only.', class(last));
+            end
+            obj.Recipe = recipe;
+        end
+
+        function readSplits(obj, splits)
+            count = numel(obj.YCal);
+            if isempty(splits)
+                obj.DefaultFolds = min(5, count);
+                splits = patworks.modelSelection.makeSplits(count, NumFolds=obj.DefaultFolds);
+            else
+                if ~isstruct(splits) || ~all(isfield(splits, {'TrainIndices', 'TestIndices'}))
+                    error('patworks:app:Splits', ...
+                        'Splits must be a struct array with TrainIndices and TestIndices (makeSplits).');
+                end
+                for k = 1:numel(splits)
+                    rows = [splits(k).TrainIndices(:); splits(k).TestIndices(:)];
+                    if isempty(splits(k).TrainIndices) || ~isnumeric(rows) || ...
+                            any(rows ~= fix(rows) | rows < 1 | rows > count)
+                        error('patworks:app:Splits', ...
+                            'Split %d must index the %d calibration rows.', k, count);
+                    end
+                end
+                obj.SplitsGiven = true;
+            end
+            obj.Splits = splits;
+            obj.DataContext.NumTrain = min(arrayfun(@(s) numel(s.TrainIndices), splits));
+        end
+
+        function state = startState(obj, entry)
+            % A model with its default settings and grid, at its usual start value.
+            grid = entry.Tuning.Grid(obj.DataContext);
+            values = patworks.app.internal.ModelCatalogue.gridValues(grid);
+            state = struct('Model', entry.Name, ...
+                'Settings', patworks.app.internal.ModelCatalogue.defaults(entry), ...
+                'Grid', grid, 'Index', nearestIndex(values, entry.Tuning.Start, entry.Tuning.Scale));
+        end
+
+        % ---- computation (public API only) ------------------------------
+
+        function value = entry(obj)
+            value = patworks.app.internal.ModelCatalogue.lookup(obj.State.Model);
+        end
+
+        function model = makeModel(obj, state, value)
+            % The Pipeline makeModel(value) of the generated code builds.
+            entry = patworks.app.internal.ModelCatalogue.lookup(state.Model);
+            estimator = patworks.app.internal.ModelCatalogue.build(entry, value, state.Settings);
+            if isempty(obj.Recipe)
+                model = patworks.Pipeline({estimator});
+            else
+                model = patworks.Pipeline([obj.Recipe.Steps, {estimator}]);
+            end
+        end
+
+        function key = pointKey(~, state, value)
+            settings = "";
+            for name = string(fieldnames(state.Settings)).'
+                settings = settings + name + "=" + ...
+                    patworks.app.internal.ModelCatalogue.literal(state.Settings.(name)) + ";";
+            end
+            key = char(state.Model + "|" + settings + "|" + sprintf('%.17g', value));
+        end
+
+        function values = predictRows(obj, fitted, rows)
+            % predict as the code calls it (Metadata=context with an axis).
+            if isempty(obj.MetaArgs)
+                values = predict(fitted, rows);
+            else
+                values = predict(fitted, rows, Metadata=obj.MetaArgs{2});
+            end
+        end
+
+        function tf = hasCV(obj, state, value)
+            key = obj.pointKey(state, value);
+            tf = isKey(obj.Points, key) && ~isempty(obj.Points(key).CV);
+        end
+
+        function point = pointAt(obj, state, value)
+            point = obj.Points(obj.pointKey(state, value));
+        end
+
+        function point = computePoint(obj, state, value, withCV)
+            % The fit on all calibration rows (and with WITHCV the CV), as
+            % the generated code computes them; each is computed once.
+            key = obj.pointKey(state, value);
+            if isKey(obj.Points, key)
+                point = obj.Points(key);
+            else
+                model = obj.makeModel(state, value);
+                fitted = fit(model, obj.CalInput, obj.YCal, obj.MetaArgs{:});
+                calPredicted = obj.predictRows(fitted, obj.CalInput);
+                point = struct('Fitted', fitted, 'CalPredicted', calPredicted, ...
+                    'RMSEC', patworks.metrics.rmse(obj.YCal, calPredicted), 'CV', []);
+            end
+            if withCV && isempty(point.CV)
+                model = obj.makeModel(state, value);
+                point.CV = patworks.modelSelection.crossValidate(model, obj.CalInput, obj.YCal, ...
+                    obj.MetaArgs{:}, Splits=obj.Splits, Scoring="rmse", NJobs=1);
+            end
+            obj.Points(key) = point;
+        end
+
+        function curve = curveFor(obj, state)
+            % The curve table of the generated code, when every grid value has its CV.
+            curve = [];
+            grid = patworks.app.internal.ModelCatalogue.gridValues(state.Grid);
+            count = numel(grid);
+            folds = numel(obj.Splits);
+            [rmsecv, rmsec] = deal(nan(count, 1));
+            foldRMSE = nan(count, folds);
+            for k = 1:count
+                key = obj.pointKey(state, grid(k));
+                if ~isKey(obj.Points, key) || isempty(obj.Points(key).CV)
+                    return
+                end
+                point = obj.Points(key);
+                rmsecv(k) = point.CV.Score;
+                foldRMSE(k, :) = point.CV.FoldScores.';
+                rmsec(k) = point.RMSEC;
+            end
+            name = patworks.app.internal.ModelCatalogue.lookup(state.Model).Tuning.Name;
+            curve = table(grid(:), rmsecv, rmsec, foldRMSE, ...
+                'VariableNames', [name, "RMSECV", "RMSEC", "FoldRMSE"]);
+        end
+
+        function value = suggestionsFor(obj, state)
+            % Lowest RMSECV, and van der Voet's value for models that take it.
+            value = struct('Lowest', NaN, 'VanDerVoet', NaN, 'Note', "");
+            curve = obj.curveFor(state);
+            if isempty(curve)
+                return
+            end
+            key = [obj.pointKey(state, NaN), '|', ...
+                char(patworks.app.internal.ModelCatalogue.gridText(state.Grid))];
+            if isKey(obj.SuggestionCache, key)
+                value = obj.SuggestionCache(key);
+                return
+            end
+            grid = curve{:, 1};
+            [~, best] = min(curve.RMSECV);
+            value.Lowest = grid(best);
+            entry = patworks.app.internal.ModelCatalogue.lookup(state.Model);
+            if any(entry.Suggest == "vanDerVoet")
+                bestCV = obj.pointAt(state, grid(best)).CV;
+                if isempty(bestCV.OutOfFoldPredictions)
+                    value.Note = "van der Voet needs every row predicted once (a partition)";
+                else
+                    value.VanDerVoet = grid(best);
+                    for k = 1:best - 1
+                        test = patworks.metrics.randomizationTest(obj.YCal, ...
+                            obj.pointAt(state, grid(k)).CV.OutOfFoldPredictions, ...
+                            bestCV.OutOfFoldPredictions, Tail="left");
+                        if test.PValue >= obj.VanDerVoetAlpha
+                            value.VanDerVoet = grid(k);
+                            break
+                        end
+                    end
+                end
+            end
+            obj.SuggestionCache(key) = value;
+        end
+
+        function stats = statistics(obj, view)
+            % One row per cohort: N, RMSE, bias and R² (patworks.metrics).
+            labels = obj.Cohort;
+            labels(obj.IsCal) = "Calibration (" + view.CalSource + ")";
+            known = isfinite(view.Reference);
+            stats = table();
+            if nnz(known) >= 2
+                summary = patworks.metrics.regressionStatistics(view.Reference(known), ...
+                    view.Predicted(known), Cohorts=labels(known));
+                stats = summary.Summary(:, {'Cohort', 'N', 'RMSE', 'Bias', 'R2'});
+            end
+        end
+
+        function chooseIndex(obj, index)
+            candidate = obj.State;
+            candidate.Index = index;
+            grid = obj.Grid;
+            obj.transact(obj.TuningName + " → " + shortNumber(grid(index)), candidate);
+        end
+
+        function endRun(obj)
+            if isvalid(obj)
+                obj.IsRunning = false;
+                obj.CancelRequested = false;
+                if obj.hasWindow()
+                    obj.syncRunButton();
+                end
+            end
+        end
+
+        % ---- code ---------------------------------------------------------
+
+        function [calName, testName, lines] = codeInputs(obj)
+            % The data lines of the script and the names of the calibration and other rows.
+            lines = "% Model chosen in patworks.app.Model";
+            testName = "";
+            name = obj.VariableName;
+            if strlength(name) == 0 || ~isvarname(name)
+                name = "Xcal";
+                if obj.InputKind == "data"
+                    name = "cal";
+                    if ~isempty(obj.OtherInput)
+                        name = "data";
+                    end
+                end
+            end
+            calName = name;
+            if obj.InputKind == "data"
+                if ~isempty(obj.OtherInput)
+                    [calName, testName] = deal("cal", "test");
+                    roles = """" + obj.OtherRoles + """";
+                    if numel(roles) > 1
+                        roles = "[" + strjoin(roles, " ") + "]";
+                    end
+                    split = ["cal = " + name + ".role(""calibration"");", ...
+                        "test = " + name + ".role(" + roles + ");"];
+                    if name == "cal"
+                        split = split([2 1]);   % the line that replaces cal comes last
+                    end
+                    lines = [lines, split];
+                end
+                lines(end+1) = "y = " + calName + ".Y(:, " + obj.ResponseIndex + ");   % " + obj.ResponseLabel;
+            else
+                yName = obj.YName;
+                if strlength(yName) == 0 || ~isvarname(yName)
+                    yName = "ycal";
+                end
+                lines(end+1) = "y = " + yName + "(:);";
+                if ~isempty(obj.OtherInput)
+                    testName = "Xtest";
+                end
+                if obj.InputKind == "matrix+axis"
+                    lines(end+1) = "context = struct(""XAxis"", axisValues(:).');";
+                end
+            end
+            if ~obj.SplitsGiven
+                rows = calName + ".NumSamples";
+                if obj.InputKind ~= "data"
+                    rows = "size(" + calName + ", 1)";
+                end
+                lines(end+1) = "splits = patworks.modelSelection.makeSplits(" + rows + ...
+                    ", NumFolds=" + obj.DefaultFolds + ");";
+            end
+        end
+
+        % ---- window -------------------------------------------------------
+
+        function buildControls(obj)
+            T = patworks.app.internal.AppTheme;
+            row = T.RowHeight;
+            heading = T.HeadingHeight;
+            side = obj.Layout.Sidebar;
+            side.RowHeight = {row, 34, heading, row, 'fit', heading, row, row, heading, row, ...
+                row, row, heading, 'fit', heading, row, '1x'};
+            side.ColumnWidth = {'1x'};
+            side.RowSpacing = T.Spacing / 2;
+            plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
+
+            summary = obj.dataSummary();
+            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
+                'FontColor', T.MutedText, 'Tag', 'Summary');
+            inputs = obj.inputSummary();
+            obj.UI.Inputs = uilabel(side, 'Text', inputs, 'Tooltip', inputs, 'WordWrap', 'on', ...
+                'FontColor', T.MutedText, 'Tag', 'Inputs', 'VerticalAlignment', 'top');
+
+            T.heading(side, 'Model');
+            list = patworks.app.internal.ModelCatalogue.entries();
+            modelRow = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', '1x'}, plain{:});
+            uilabel(modelRow, 'Text', 'Model', 'FontColor', T.Text);
+            obj.UI.Model = uidropdown(modelRow, 'Tag', 'Model', ...
+                'Items', cellstr([list.Name] + "  ·  " + [list.Description]), ...
+                'ItemsData', cellstr([list.Name]), 'Value', char(obj.State.Model), ...
+                'Tooltip', 'The regressor at the end of the Pipeline', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setModel(source.Value)));
+            obj.Form = patworks.app.internal.SettingsForm(side, ...
+                Callback=@(name, value) obj.guarded(@() obj.onSettingEdited(name, value)), ...
+                EmptyText="");
+            obj.own(obj.Form);
+
+            T.heading(side, 'Tuning grid (cross-validated)');
+            gridRow = uigridlayout(side, [1 6], 'ColumnWidth', {'fit', '1x', 'fit', '1x', 'fit', '1x'}, ...
+                plain{:});
+            obj.UI.FromLabel = uilabel(gridRow, 'Text', 'From', 'FontColor', T.Text, 'Tag', 'GridFromLabel');
+            obj.UI.From = uispinner(gridRow, 'Tag', 'GridFrom', 'Limits', [-Inf Inf], ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onGridEdited()));
+            uilabel(gridRow, 'Text', 'to', 'FontColor', T.Text);
+            obj.UI.To = uispinner(gridRow, 'Tag', 'GridTo', 'Limits', [-Inf Inf], ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onGridEdited()));
+            obj.UI.CountLabel = uilabel(gridRow, 'Text', 'values', 'FontColor', T.Text);
+            obj.UI.Count = uispinner(gridRow, 'Tag', 'GridCount', 'Limits', [2 50], ...
+                'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onGridEdited()));
+            runRow = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', '1x'}, plain{:});
+            obj.UI.Run = uibutton(runRow, 'Text', 'Run cross-validation', 'Tag', 'Run', ...
+                'Tooltip', 'Cross-validate every grid value not yet computed (R)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onRunPressed()));
+            obj.UI.RunInfo = uilabel(runRow, 'Text', '', 'FontColor', T.MutedText, 'Tag', 'RunInfo');
+
+            obj.UI.ValueHeading = T.heading(side, 'Chosen value');
+            valueRow = uigridlayout(side, [1 4], 'ColumnWidth', {'fit', '1x', 28, 28}, plain{:});
+            obj.UI.ValueLabel = uilabel(valueRow, 'Text', '', 'FontColor', T.Text, 'Tag', 'ValueLabel');
+            obj.UI.Value = uidropdown(valueRow, 'Tag', 'Value', 'Items', {''}, 'ItemsData', 1, ...
+                'Tooltip', 'The value of the handed-back model (← →)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.chooseIndex(source.Value)));
+            obj.UI.Previous = uibutton(valueRow, 'Text', '◀', 'Tag', 'PreviousValue', ...
+                'Tooltip', 'Previous grid value (←)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.stepValue(-1)));
+            obj.UI.Next = uibutton(valueRow, 'Text', '▶', 'Tag', 'NextValue', ...
+                'Tooltip', 'Next grid value (→)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.stepValue(1)));
+            [obj.UI.LowestText, obj.UI.UseLowest] = suggestionRow(side, 'Lowest', ...
+                @() obj.guarded(@() obj.useSuggestion("lowest")));
+            [obj.UI.VoetText, obj.UI.UseVoet] = suggestionRow(side, 'VanDerVoet', ...
+                @() obj.guarded(@() obj.useSuggestion("vanDerVoet")));
+
+            T.heading(side, 'Statistics (patworks.metrics)');
+            obj.UI.Stats = uilabel(side, 'Text', '', 'Tag', 'Statistics', 'FontColor', T.Text, ...
+                'FontName', T.codeFont(), 'FontSize', T.CodeFontSize, 'VerticalAlignment', 'top', ...
+                'WordWrap', 'off');
+
+            T.heading(side, 'View');
+            viewRow = uigridlayout(side, [1 3], 'ColumnWidth', {'fit', '1x', 'fit'}, plain{:});
+            uilabel(viewRow, 'Text', 'Residuals vs', 'FontColor', T.Text);
+            obj.UI.ResidualAxis = uidropdown(viewRow, 'Tag', 'ResidualAxis', ...
+                'Items', {'Reference value', 'Sample (row)'}, 'ItemsData', {'reference', 'sample'}, ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.residualsAgainst(source.Value)));
+            uibutton(viewRow, 'Text', 'Reset view', 'Tag', 'ResetView', ...
+                'Tooltip', 'Show every point again (or double-click a plot)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
+
+            obj.buildPlots();
+        end
+
+        function buildPlots(obj)
+            T = patworks.app.internal.AppTheme;
+            S = patworks.plotting.Style;
+            holder = uipanel(obj.Layout.Plots, 'BorderType', 'none', ...
+                'BackgroundColor', T.Background, 'Tag', 'PlotArea');
+            layout = tiledlayout(holder, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
+            obj.Layout.Stack = layout;
+            blue = validatecolor(S.DatasetColors.train);
+            common = {'HitTest', 'off', 'PickableParts', 'none'};
+
+            % CV curve: fold range, RMSECV, RMSEC, the chosen and suggested values.
+            ax = nexttile(layout, 1, [1 2]);
+            obj.Axes.Curve = styledAxes(ax, "CurvePlot", "Cross-validation");
+            ax.Interactions = zoomInteraction('Dimensions', 'y');
+            ax.ButtonDownFcn = @(~, ~) obj.onPlotPress(ax, "Curve");
+            g.FoldRange = line(ax, NaN, NaN, 'Color', [blue 0.35], 'LineWidth', 4, ...
+                'Tag', 'FoldRange', common{:});
+            g.RMSECV = line(ax, NaN, NaN, 'Color', blue, 'LineWidth', S.LineWidth, 'Marker', 'o', ...
+                'MarkerFaceColor', blue, 'MarkerSize', 5, 'Tag', 'RMSECV', common{:});
+            g.RMSEC = line(ax, NaN, NaN, 'Color', blue, 'LineWidth', 1, 'LineStyle', '--', ...
+                'Tag', 'RMSEC', common{:});
+            g.Chosen = xline(ax, 1, 'Color', T.Selection, 'LineWidth', 1.25, 'Tag', 'Chosen', common{:});
+            g.Voet = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'd', 'MarkerSize', 11, ...
+                'Color', T.Selection, 'LineWidth', 1.25, 'Tag', 'VanDerVoet', common{:});
+            g.Lowest = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'v', 'MarkerSize', 8, ...
+                'Color', T.Selection, 'MarkerFaceColor', T.Selection, 'Tag', 'Lowest', common{:});
+            g.Prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
+                'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, ...
+                'Tag', 'CurvePrompt', 'HandleVisibility', 'off', common{:});
+            g.CurveLegend = legend(ax, [g.RMSECV, g.RMSEC, g.FoldRange, g.Chosen, g.Lowest, g.Voet], ...
+                {'RMSECV', 'RMSEC', 'Fold RMSE range', 'Chosen', 'Lowest RMSECV', 'van der Voet'}, ...
+                'Location', 'northoutside', 'Orientation', 'horizontal', 'Box', 'off', ...
+                'AutoUpdate', 'off', 'NumColumns', 6);
+            patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
+            ylabel(ax, "RMSE" + unitsText(obj.ResponseUnits));
+
+            % Predicted vs reference and residuals: one marker line per cohort.
+            ax = nexttile(layout, 3);
+            obj.Axes.Predicted = styledAxes(ax, "PredictedPlot", "Predicted vs reference");
+            ax2 = nexttile(layout, 4);
+            obj.Axes.Residuals = styledAxes(ax2, "ResidualPlot", "Residuals");
+            g.Identity = line(ax, NaN, NaN, 'Color', validatecolor(S.ReferenceColor), 'LineWidth', 1, ...
+                'Tag', 'Identity', common{:});
+            g.Zero = yline(ax2, 0, 'Color', validatecolor(S.ReferenceColor), 'LineWidth', 1, ...
+                'Tag', 'ZeroLine', common{:});
+            cohorts = unique(obj.Cohort, 'stable');
+            g.Cohorts = cohorts;
+            [g.Points, g.Residuals] = deal(gobjects(1, numel(cohorts)));
+            for k = 1:numel(cohorts)
+                [color, marker] = cohortStyle(cohorts(k), k);
+                style = {'LineStyle', 'none', 'Marker', marker, 'MarkerSize', 6, ...
+                    'MarkerFaceColor', color, 'MarkerEdgeColor', color * 0.75, common{:}};
+                g.Points(k) = line(ax, NaN, NaN, style{:}, 'Tag', "Points:" + cohorts(k));
+                g.Residuals(k) = line(ax2, NaN, NaN, style{:}, 'Tag', "Residuals:" + cohorts(k));
+            end
+            ring = {'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', 13, 'LineWidth', 1.5, ...
+                'Color', T.Selection, common{:}};
+            g.Ring = line(ax, NaN, NaN, ring{:}, 'Tag', 'Highlight');
+            g.ResidualRing = line(ax2, NaN, NaN, ring{:}, 'Tag', 'ResidualHighlight');
+            for target = [ax, ax2]
+                target.Interactions = zoomInteraction();
+            end
+            ax.ButtonDownFcn = @(~, ~) obj.onPlotPress(ax, "Predicted");
+            ax2.ButtonDownFcn = @(~, ~) obj.onPlotPress(ax2, "Residuals");
+            g.Identity.DisplayName = '1:1';
+            g.Zero.DisplayName = 'Zero';
+            lgd = legend(ax, [g.Points, g.Identity], 'Location', 'northwest', 'AutoUpdate', 'off');
+            patworks.plotting.internal.enableInteractiveLegend(lgd);
+            lgd = legend(ax2, g.Residuals, 'Location', 'northoutside', 'Orientation', 'horizontal', ...
+                'Box', 'off', 'AutoUpdate', 'off');
+            patworks.plotting.internal.enableInteractiveLegend(lgd);
+            xlabel(ax, "Reference " + obj.ResponseLabel);
+            ylabel(ax, "Predicted " + obj.ResponseLabel);
+            ylabel(ax2, "Predicted − reference" + unitsText(obj.ResponseUnits));
+            obj.Graphics = g;
+        end
+
+        function syncControls(obj)
+            state = obj.State;
+            entry = obj.View.Entry;
+            if ~strcmp(obj.UI.Model.Value, state.Model)
+                obj.UI.Model.Value = char(state.Model);
+            end
+            obj.Form.show(entry.Name, entry.Settings, state.Settings);
+            tuning = entry.Tuning;
+            grid = state.Grid;
+            isLog = tuning.Scale == "log";
+            if isLog
+                obj.UI.FromLabel.Text = 'log10 from';
+            else
+                obj.UI.FromLabel.Text = 'From';
+            end
+            step = 1;
+            if isLog
+                step = 0.5;
+            end
+            set([obj.UI.From, obj.UI.To], 'Step', step);
+            if obj.UI.From.Value ~= grid.From
+                obj.UI.From.Value = grid.From;
+            end
+            if obj.UI.To.Value ~= grid.To
+                obj.UI.To.Value = grid.To;
+            end
+            set([obj.UI.Count, obj.UI.CountLabel], 'Visible', matlab.lang.OnOffSwitchState(isLog));
+            if isLog && obj.UI.Count.Value ~= grid.Count
+                obj.UI.Count.Value = grid.Count;
+            end
+            values = obj.View.Grid;
+            items = cellstr(compose("%.4g", values));
+            if ~isequal(obj.UI.Value.Items, items)
+                set(obj.UI.Value, 'Items', items, 'ItemsData', 1:numel(values));
+            end
+            obj.UI.Value.Value = state.Index;
+            obj.UI.ValueLabel.Text = char(tuning.Name);
+            obj.UI.Previous.Enable = matlab.lang.OnOffSwitchState(state.Index > 1);
+            obj.UI.Next.Enable = matlab.lang.OnOffSwitchState(state.Index < numel(values));
+            obj.syncSuggestions(entry);
+            obj.syncRunButton();
+            obj.UI.Stats.Text = obj.statisticsText();
+            if ~strcmp(obj.UI.ResidualAxis.Value, obj.ResidualAxis)
+                obj.UI.ResidualAxis.Value = char(obj.ResidualAxis);
+            end
+        end
+
+        function syncSuggestions(obj, entry)
+            s = obj.View.Suggestions;
+            name = entry.Tuning.Name;
+            lowest = "Lowest RMSECV: run cross-validation first";
+            if ~isnan(s.Lowest)
+                lowest = "Lowest RMSECV: " + name + " = " + shortNumber(s.Lowest);
+            end
+            obj.UI.LowestText.Text = lowest;
+            obj.UI.UseLowest.Enable = matlab.lang.OnOffSwitchState(~isnan(s.Lowest) && s.Lowest ~= obj.View.Value);
+            hasVoet = any(entry.Suggest == "vanDerVoet");
+            % The row of an aid the model does not have takes no room.
+            T = patworks.app.internal.AppTheme;
+            obj.UI.VoetText.Parent.Visible = matlab.lang.OnOffSwitchState(hasVoet);
+            if ~isequal(obj.Layout.Sidebar.RowHeight{12}, hasVoet * T.RowHeight)
+                obj.Layout.Sidebar.RowHeight{12} = hasVoet * T.RowHeight;
+            end
+            voet = "van der Voet (p ≥ 0.05): run cross-validation first";
+            if ~isnan(s.VanDerVoet)
+                voet = "van der Voet (p ≥ 0.05): " + name + " = " + shortNumber(s.VanDerVoet);
+            elseif strlength(s.Note) > 0
+                voet = s.Note;
+            end
+            obj.UI.VoetText.Text = voet;
+            obj.UI.VoetText.Tooltip = "Fewest components whose CV errors are not significantly " + ...
+                "larger than at the lowest RMSECV (patworks.metrics.randomizationTest, one-sided)";
+            obj.UI.UseVoet.Enable = matlab.lang.OnOffSwitchState(~isnan(s.VanDerVoet) && ...
+                s.VanDerVoet ~= obj.View.Value);
+        end
+
+        function syncRunButton(obj)
+            T = patworks.app.internal.AppTheme;
+            if obj.IsRunning
+                set(obj.UI.Run, 'Text', 'Cancel', 'Tooltip', 'Stop after the current value', ...
+                    'FontColor', T.Error);
+                return
+            end
+            set(obj.UI.Run, 'Text', 'Run cross-validation', 'FontColor', T.Text, ...
+                'Tooltip', 'Cross-validate every grid value not yet computed (R)');
+            folds = numel(obj.Splits);
+            info = folds + " splits";
+            if ~isnan(obj.RunSeconds)
+                info = info + sprintf(' · last run %.1f s', obj.RunSeconds);
+            end
+            obj.UI.RunInfo.Text = char(info);
+        end
+
+        function drawCurve(obj)
+            g = obj.Graphics;
+            ax = obj.Axes.Curve;
+            view = obj.View;
+            tuning = view.Entry.Tuning;
+            isLog = tuning.Scale == "log";
+            scale = 'linear';
+            if isLog
+                scale = 'log';
+            end
+            if ~strcmp(ax.XScale, scale)
+                ax.XScale = scale;
+            end
+            grid = view.Grid;
+            if isLog
+                limits = [grid(1) / 10^0.25, grid(end) * 10^0.25];
+            else
+                limits = [grid(1) - 0.5, grid(end) + 0.5];
+                ax.XTick = grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15)))));
+            end
+            if isLog
+                ax.XTickMode = 'auto';
+            end
+            ax.XLim = limits;
+            xlabel(ax, tuning.Label);
+            g.Chosen.Value = view.Value;
+            curve = view.Curve;
+            s = view.Suggestions;
+            if isempty(curve)
+                set([g.RMSECV, g.RMSEC, g.FoldRange, g.Voet, g.Lowest], 'XData', NaN, 'YData', NaN);
+                g.Prompt.String = sprintf('Run cross-validation (R) for the %d values of %s', ...
+                    numel(grid), tuning.Name);
+                g.Prompt.Visible = 'on';
+                ax.Subtitle.String = view.Entry.Name + " · not cross-validated yet";
+                ax.YLimMode = 'manual';
+                ax.YLim = [0 1];
+                return
+            end
+            g.Prompt.Visible = 'off';
+            values = curve{:, 1};
+            set(g.RMSECV, 'XData', values, 'YData', curve.RMSECV);
+            set(g.RMSEC, 'XData', values, 'YData', curve.RMSEC);
+            low = min(curve.FoldRMSE, [], 2);
+            high = max(curve.FoldRMSE, [], 2);
+            xs = [values, values, nan(size(values))].';
+            ys = [low, high, nan(size(values))].';
+            set(g.FoldRange, 'XData', xs(:), 'YData', ys(:));
+            atLowest = values == s.Lowest;
+            set(g.Lowest, 'XData', s.Lowest, 'YData', curve.RMSECV(atLowest));
+            if isnan(s.VanDerVoet)
+                set(g.Voet, 'XData', NaN, 'YData', NaN);
+            else
+                set(g.Voet, 'XData', s.VanDerVoet, 'YData', curve.RMSECV(values == s.VanDerVoet));
+            end
+            top = max([high; curve.RMSEC; curve.RMSECV]);
+            ax.YLimMode = 'manual';
+            ax.YLim = [0, 1.08 * top];
+            subtitle = view.Entry.Name + " · " + numel(obj.Splits) + " splits · " + ...
+                "RMSECV " + shortNumber(curve.RMSECV(values == view.Value)) + " at " + ...
+                tuning.Name + " = " + shortNumber(view.Value);
+            ax.Subtitle.String = subtitle;
+            % Fold ranges of models with very different errors can dwarf the rest.
+            g.CurveLegend.String{3} = sprintf('Fold RMSE range (%d)', numel(obj.Splits));
+        end
+
+        function drawPredictions(obj)
+            g = obj.Graphics;
+            view = obj.View;
+            ref = view.Reference;
+            pred = view.Predicted;
+            residual = pred - ref;
+            across = ref;
+            if obj.ResidualAxis == "sample"
+                across = (1:numel(ref)).';
+            end
+            for k = 1:numel(g.Cohorts)
+                rows = obj.Cohort == g.Cohorts(k);
+                set(g.Points(k), 'XData', ref(rows), 'YData', pred(rows));
+                set(g.Residuals(k), 'XData', across(rows), 'YData', residual(rows));
+                label = g.Cohorts(k);
+                if label == "Calibration"
+                    label = "Calibration (" + view.CalSource + ")";
+                end
+                set([g.Points(k), g.Residuals(k)], 'DisplayName', label + " · " + nnz(rows));
+            end
+            % The legends (built once) follow the DisplayNames.
+            ax = obj.Axes.Predicted;
+            ax.Title.String = "Predicted vs reference · " + obj.TuningName + " = " + ...
+                shortNumber(view.Value);
+            ax.Subtitle.String = obj.cohortNote();
+            obj.Axes.Residuals.XLabel.String = obj.residualLabel();
+            obj.syncLimits();
+            obj.syncHighlight();
+        end
+
+        function syncLimits(obj)
+            % One range for both axes of the predicted plot, so 1:1 is the diagonal.
+            view = obj.View;
+            values = [view.Reference; view.Predicted];
+            values = values(isfinite(values));
+            if isempty(values)
+                return
+            end
+            low = min(values);
+            high = max(values);
+            pad = 0.05 * max(high - low, eps(max(abs([low high]))) + 1e-12);
+            limits = [low - pad, high + pad];
+            ax = obj.Axes.Predicted;
+            set(ax, 'XLim', limits, 'YLim', limits);
+            set(obj.Graphics.Identity, 'XData', limits, 'YData', limits);
+        end
+
+        function syncHighlight(obj)
+            g = obj.Graphics;
+            if obj.Highlighted == 0
+                set([g.Ring, g.ResidualRing], 'XData', NaN, 'YData', NaN);
+                return
+            end
+            [px, py] = obj.pointsOf("Predicted");
+            [rx, ry] = obj.pointsOf("Residuals");
+            k = obj.Highlighted;
+            set(g.Ring, 'XData', px(k), 'YData', py(k));
+            set(g.ResidualRing, 'XData', rx(k), 'YData', ry(k));
+        end
+
+        function [x, y] = pointsOf(obj, which)
+            view = obj.View;
+            if which == "Predicted"
+                x = view.Reference;
+                y = view.Predicted;
+            else
+                y = view.Predicted - view.Reference;
+                x = view.Reference;
+                if obj.ResidualAxis == "sample"
+                    x = (1:numel(y)).';
+                end
+            end
+        end
+
+        function onPlotPress(obj, ax, which)
+            % Double-click resets; a click names the nearest point.
+            fig = ancestor(ax, 'figure');
+            kind = string(fig.SelectionType);
+            if kind == "open"
+                obj.guarded(@() obj.resetView());
+            elseif kind == "normal" && which ~= "Curve"
+                point = ax.CurrentPoint(1, 1:2);
+                obj.guarded(@() obj.clickAt(which, point(1), point(2)));
+            end
+        end
+
+        function onRunPressed(obj)
+            if obj.IsRunning
+                obj.cancelRun();
+            else
+                obj.runCrossValidation();
+            end
+        end
+
+        function onSettingEdited(obj, name, value)
+            obj.Form.clearError();
+            try
+                obj.setSetting(name, value);
+            catch problem
+                obj.Form.showError(string(problem.message));
+                rethrow(problem);
+            end
+        end
+
+        function onGridEdited(obj)
+            count = NaN;
+            if obj.entry().Tuning.Scale == "log"
+                count = obj.UI.Count.Value;
+            end
+            obj.setGrid(obj.UI.From.Value, obj.UI.To.Value, count);
+        end
+
+        % ---- text ---------------------------------------------------------
+
+        function text = sampleText(obj, index)
+            % "S017 · row 17 · reference 12.3 · predicted 12.9 (CV)"
+            view = obj.View;
+            source = "";
+            if obj.IsCal(index)
+                source = " (" + view.CalSource + ")";
+            end
+            text = obj.SampleIDs(index) + " · " + obj.RowLabels(index) + " · reference " + ...
+                shortNumber(view.Reference(index)) + " · predicted " + ...
+                shortNumber(view.Predicted(index)) + source;
+        end
+
+        function text = statisticsText(obj)
+            stats = obj.View.Statistics;
+            point = obj.View.Point;
+            % "RMSECV  0.4123  R² 0.97  bias 0.01  n 40", one line per cohort.
+            lines = "RMSEC   " + shortNumber(point.RMSEC) + "  (fit on all " + nnz(obj.IsCal) + ")";
+            for k = 1:height(stats)
+                name = string(stats.Cohort(k));
+                if startsWith(name, "Calibration (CV)")
+                    metric = "RMSECV  ";
+                elseif startsWith(name, "Calibration")
+                    continue   % the fit: RMSEC above
+                else
+                    metric = "RMSEP   ";
+                end
+                lines(end+1) = metric + shortNumber(stats.RMSE(k)) + "  R² " + ...
+                    shortNumber(stats.R2(k)) + "  bias " + shortNumber(stats.Bias(k)) + ...
+                    "  " + extractBefore(name + " ", " ") + " " + stats.N(k); %#ok<AGROW>
+            end
+            if obj.View.CalSource == "fit"
+                lines(end+1) = "RMSECV  run cross-validation";
+            end
+            text = strjoin(lines, newline);
+        end
+
+        function text = cohortNote(obj)
+            text = "Calibration: cross-validated predictions";
+            if obj.View.CalSource == "fit"
+                text = "Calibration: fitted (not cross-validated)";
+            end
+            if ~isempty(obj.OtherInput)
+                text = text + " · " + strjoin(unique(obj.Cohort(~obj.IsCal), 'stable').', "/") + ...
+                    ": calibration model";
+            end
+        end
+
+        function text = residualLabel(obj)
+            if obj.ResidualAxis == "sample"
+                text = "Sample (row of the data)";
+            else
+                text = "Reference " + obj.ResponseLabel;
+            end
+        end
+
+        function text = dataSummary(obj)
+            calibration = nnz(obj.IsCal);
+            text = calibration + " calibration";
+            if any(~obj.IsCal)
+                text = text + " + " + nnz(~obj.IsCal) + " " + ...
+                    strjoin(lower(unique(obj.Cohort(~obj.IsCal), 'stable')).', "/");
+            end
+            text = text + " · " + obj.DataContext.NumVariables + " variables · y: " + obj.ResponseLabel;
+            if strlength(obj.DataName) > 0
+                text = obj.DataName + "  ·  " + text;
+            end
+        end
+
+        function text = inputSummary(obj)
+            recipe = "Recipe: none (the model centres)";
+            if ~isempty(obj.Recipe)
+                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), obj.Recipe.Steps);
+                recipe = "Recipe: " + strjoin(names, " → ") + " (refitted in every fold)";
+            end
+            splits = numel(obj.Splits) + " splits (given)";
+            if ~obj.SplitsGiven
+                splits = obj.DefaultFolds + "-fold CV (makeSplits default)";
+            end
+            text = recipe + newline + "CV: " + splits;
+        end
+    end
+end
+
+% ---- local functions -----------------------------------------------------
+
+function ax = styledAxes(ax, tag, heading)
+    T = patworks.app.internal.AppTheme;
+    hold(ax, 'on');
+    patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+    ax.Tag = tag;
+    ax.TitleHorizontalAlignment = 'left';
+    set(ax.Title, 'String', heading, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
+    set(ax.Subtitle, 'String', '', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
+        'Color', T.MutedText);
+    try
+        ax.Toolbar.Visible = 'off';
+    catch
+    end
+end
+
+function [label, button] = suggestionRow(parent, tag, callback)
+    T = patworks.app.internal.AppTheme;
+    row = uigridlayout(parent, [1 2], 'ColumnWidth', {'1x', 48}, 'Padding', [0 0 0 0], ...
+        'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar, 'Tag', "Suggestion" + tag);
+    label = uilabel(row, 'Text', '', 'FontColor', T.Text, 'Tag', "SuggestionText" + tag);
+    button = uibutton(row, 'Text', 'Use', 'Tag', "Use" + tag, 'Enable', 'off', ...
+        'Tooltip', 'Choose this value (a change you can undo)', ...
+        'ButtonPushedFcn', @(~, ~) callback());
+end
+
+function index = nearestIndex(values, target, scale)
+    % The grid position nearest TARGET (on a log scale for "log").
+    if scale == "log"
+        [~, index] = min(abs(log10(values) - log10(target)));
+    else
+        [~, index] = min(abs(values - target));
+    end
+end
+
+function value = normalizeSetting(spec, value)
+    switch spec.Kind
+        case "choice"
+            if ~(ischar(value) || isstring(value)) || ~isscalar(string(value)) || ...
+                    ~ismember(string(value), spec.Choices)
+                error('patworks:app:OptionValue', '%s must be one of: %s.', spec.Name, ...
+                    strjoin(spec.Choices, ", "));
+            end
+            value = string(value);
+        case "flag"
+            if ~(islogical(value) || isnumeric(value)) || ~isscalar(value)
+                error('patworks:app:OptionValue', '%s must be true or false.', spec.Name);
+            end
+            value = logical(value);
+        otherwise
+            if ~isnumeric(value) || ~isscalar(value) || ~isreal(value) || ~isfinite(value)
+                error('patworks:app:OptionValue', '%s must be one finite real number.', spec.Name);
+            end
+            value = double(value);
+    end
+end
+
+function text = shortNumber(value)
+    % Four significant digits, without trailing zeros: 0.4123, 12, 1e+04.
+    if isnan(value)
+        text = "–";
+    else
+        text = string(sprintf('%.4g', value));
+    end
+end
+
+function text = unitsText(units)
+    text = "";
+    if strlength(units) > 0
+        text = " (" + units + ")";
+    end
+end
+
+function [color, marker] = cohortStyle(name, position)
+    % Calibration, test and validation in their colours and markers.
+    S = patworks.plotting.Style;
+    key = lower(name);
+    if contains(key, ["cal", "train"])
+        color = validatecolor(S.DatasetColors.train);
+        marker = S.DatasetMarkers.train;
+    elseif contains(key, "test")
+        color = validatecolor(S.DatasetColors.test);
+        marker = S.DatasetMarkers.test;
+    elseif contains(key, "val")
+        color = validatecolor(S.DatasetColors.val);
+        marker = S.DatasetMarkers.val;
+    else
+        map = patworks.plotting.internal.colorMap('tab10');
+        color = map(1 + mod(position + 2, size(map, 1)), :);
+        marker = S.CycleMarkers{1 + mod(position + 2, numel(S.CycleMarkers))};
+    end
+end

@@ -5,6 +5,17 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.app.Model` (experimental): choose a regressor and the value of
+  its main tuning parameter by cross-validation. Any catalogue model (PLS,
+  PCR, LS-SVM and k-NN to start; one descriptor each in
+  `patworks.app.internal.ModelCatalogue`) is cross-validated with
+  `crossValidate` over its grid, the recipe refitted in every fold; the CV
+  curve (RMSECV, RMSEC, fold range) marks the lowest RMSECV and, for
+  component counts, van der Voet's randomisation-test value, and nothing is
+  applied until you press Use. Predicted vs reference with cohorts (test
+  rows predicted by the calibration model), residuals, statistics from
+  `patworks.metrics`, click to name a sample, cached runs with cancel, undo,
+  `result` identical to `eval(generateCode())`. See `docs/APPS.md`.
 - `patworks.Curation`: a value record of curation decisions, excluded
   scans (each with a reason) and cut axis ranges, kept apart from the
   data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`
