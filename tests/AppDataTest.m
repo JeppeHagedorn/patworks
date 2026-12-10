@@ -727,10 +727,45 @@ classdef AppDataTest < matlab.unittest.TestCase
             fig = app.Figure;
             app.selectSpectra(1);
             app.excludeSelected();
+            expected = app.result();
+            code = app.generateCode();
             close(app);
-            testCase.verifyFalse(isvalid(app));
             testCase.verifyFalse(isvalid(fig));
             testCase.verifyEqual(numel(timerfindall('Tag', 'PATworksAppIdle')), numel(before));
+            % The app stays for its result and code; changes need the window.
+            testCase.assertTrue(isvalid(app));
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.generateCode(), code);
+            testCase.verifyEqual(app.Curation, expected.Curation);
+            testCase.verifyError(@() app.selectSpectra(2), 'patworks:app:Closed');
+            testCase.verifyError(@() app.cutRange(1100, 1200), 'patworks:app:Closed');
+            testCase.verifyError(@() app.showAllLines(true), 'patworks:app:Closed');
+            testCase.verifyError(@() app.setCutMode(true), 'patworks:app:Closed');
+            testCase.verifyError(@() app.undo(), 'patworks:app:Closed');
+            testCase.verifyEqual(app.result(), expected);
+            delete(app);
+        end
+
+        function closingWithTheCloseButtonKeepsTheResult(testCase)
+            app = patworks.app.Data(exampleData(), Visible="off", IdleDelay=Inf);
+            testCase.addTeardown(@() closeApp(app));
+            summary = control(app, 'Summary');
+            testCase.verifyEqual(string(summary.Text), "example  ·  12 spectra × 50 variables");
+            app.cutRange(1100, 1200);
+            expected = app.result();
+            % Short enough for the sidebar at 1024 x 768; the tooltip in full.
+            kept = expected.Data.NumVariables;
+            testCase.verifyEqual(string(summary.Text), "example  ·  12 × 50  →  12 × " + kept);
+            testCase.verifyEqual(string(summary.Tooltip), ...
+                "example: 12 spectra × 50 variables, curated to 12 spectra × " + kept + " variables");
+            code = app.generateCode();
+            window = app.Figure;
+            window.CloseRequestFcn(window, []);   % hidden: closes without asking
+            testCase.verifyFalse(isvalid(window));
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.generateCode(), code);
         end
     end
 

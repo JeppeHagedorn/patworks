@@ -266,6 +266,7 @@ classdef Data < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Data
                 by {mustBeTextScalar}
             end
+            obj.requireWindow();
             by = lower(string(by));
             if ~ismember(by, ["cohort", "y"])
                 error('patworks:app:ColorBy', 'Colour by "cohort" or "y".');
@@ -296,6 +297,7 @@ classdef Data < patworks.app.internal.AppWindow
                 low (1,1) double {mustBeReal}
                 high (1,1) double {mustBeReal}
             end
+            obj.requireWindow();
             candidate = obj.State;
             candidate.Curation = candidate.Curation.excludeRange(low, high);
             range = sort([low high]);
@@ -313,6 +315,7 @@ classdef Data < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Data
                 index (1,1) double
             end
+            obj.requireWindow();
             ranges = obj.State.Curation.ExcludedRanges;
             if ~(isfinite(index) && index == fix(index) && index >= 1 && index <= size(ranges, 1))
                 error('patworks:app:CutIndex', 'Choose a cut between 1 and %d.', size(ranges, 1));
@@ -333,6 +336,7 @@ classdef Data < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Data
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             obj.CutMode = enabled;
             if obj.hasWindow()
                 obj.Views.Spectra.setRangeMode(enabled);
@@ -358,6 +362,7 @@ classdef Data < patworks.app.internal.AppWindow
                 rows {mustBeNumeric, mustBeReal}
                 add (1,1) logical = false
             end
+            obj.requireWindow();
             rows = obj.checkRows(rows);
             candidate = obj.State;
             if add
@@ -375,6 +380,7 @@ classdef Data < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Data
             end
+            obj.requireWindow();
             candidate = obj.State;
             candidate.Selected = zeros(1, 0);
             obj.transact("No spectrum selected", candidate, Record=false);
@@ -394,6 +400,7 @@ classdef Data < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Data
                 reason {mustBeTextScalar} = ""
             end
+            obj.requireWindow();
             if isempty(obj.State.Selected)
                 error('patworks:app:NoSelection', ...
                     'Select spectra first: click or Shift+drag on the plot, or pick them in the list.');
@@ -433,6 +440,7 @@ classdef Data < patworks.app.internal.AppWindow
                 ids
                 options.Occurrence {mustBeNumeric, mustBeFinite, mustBeInteger, mustBePositive} = []
             end
+            obj.requireWindow();
             candidate = obj.State;
             candidate.Curation = candidate.Curation.includeSamples(ids, ...
                 Occurrence=options.Occurrence);
@@ -456,6 +464,7 @@ classdef Data < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Data
                 name {mustBeTextScalar}
             end
+            obj.requireWindow();
             name = lower(string(name));
             if ~ismember(name, obj.ViewNames)
                 error('patworks:app:UnknownView', 'View must be one of: %s.', ...
@@ -490,6 +499,7 @@ classdef Data < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Data
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             candidate = obj.State;
             candidate.UseView = enabled;
             action = "No first recipe step suggested";
@@ -510,6 +520,7 @@ classdef Data < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Data
                 level {mustBeNumeric, mustBeReal, mustBeScalarOrEmpty} = NaN
             end
+            obj.requireWindow();
             if isempty(level)
                 level = NaN;
             end
@@ -535,6 +546,7 @@ classdef Data < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Data
                 order {mustBeTextScalar}
             end
+            obj.requireWindow();
             order = lower(string(order));
             if ~ismember(order, ["row", "atypical"])
                 error('patworks:app:SortOrder', 'Order must be "row" or "atypical".');
@@ -554,6 +566,7 @@ classdef Data < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Data
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             obj.Views.Spectra.showAllLines(enabled);
             action = "Density view while editing";
             if enabled
@@ -567,6 +580,7 @@ classdef Data < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Data
             end
+            obj.requireWindow();
             if obj.hasWindow()
                 obj.Views.Spectra.resetView();
             end
@@ -1020,6 +1034,28 @@ classdef Data < patworks.app.internal.AppWindow
             end
         end
 
+        function [text, tip] = summaryText(obj)
+            % One line that fits the sidebar at any window size: "NAME  ·
+            % 500 spectra × 2000 variables", or once the curation changed
+            % the sizes "NAME  ·  500 × 2000  →  499 × 1700". TIP (the
+            % tooltip) says it in full.
+            original = obj.Original;
+            sizes = @(d) d.NumSamples + " spectra × " + d.NumVariables + " variables";
+            text = sizes(original);
+            tip = text;
+            curated = obj.Curated;
+            if ~isempty(curated) && (curated.NumSamples ~= original.NumSamples || ...
+                    curated.NumVariables ~= original.NumVariables)
+                text = original.NumSamples + " × " + original.NumVariables + "  →  " + ...
+                    curated.NumSamples + " × " + curated.NumVariables;
+                tip = sizes(original) + ", curated to " + sizes(curated);
+            end
+            if strlength(original.Name) > 0
+                text = original.Name + "  ·  " + text;
+                tip = original.Name + ": " + tip;
+            end
+        end
+
         % ---- window ----------------------------------------------------
 
         function buildControls(obj, lineBudget)
@@ -1043,11 +1079,8 @@ classdef Data < patworks.app.internal.AppWindow
             side.RowSpacing = T.Spacing / 2;
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
 
-            summary = data.NumSamples + " spectra × " + data.NumVariables + " variables";
-            if strlength(data.Name) > 0
-                summary = data.Name + "  ·  " + summary;
-            end
-            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
+            [summary, tip] = obj.summaryText();
+            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', tip, ...
                 'FontColor', T.MutedText, 'Tag', 'Summary');
 
             % View: a display transform only.
@@ -1237,18 +1270,9 @@ classdef Data < patworks.app.internal.AppWindow
             obj.UI.Exclude.Enable = matlab.lang.OnOffSwitchState(~isempty(state.Selected));
             obj.UI.Clear.Enable = matlab.lang.OnOffSwitchState(~isempty(state.Selected));
             obj.UI.Sort.Value = char(state.Sort);
-            curated = obj.Curated;
-            summary = obj.Original.NumSamples + " spectra × " + obj.Original.NumVariables + ...
-                " variables";
-            if strlength(obj.Original.Name) > 0
-                summary = obj.Original.Name + "  ·  " + summary;
-            end
-            if curated.NumSamples ~= obj.Original.NumSamples || ...
-                    curated.NumVariables ~= obj.Original.NumVariables
-                summary = summary + "  →  " + curated.NumSamples + " × " + curated.NumVariables;
-            end
+            [summary, tip] = obj.summaryText();
             if ~strcmp(obj.UI.Summary.Text, summary)
-                set(obj.UI.Summary, 'Text', summary, 'Tooltip', summary);
+                set(obj.UI.Summary, 'Text', summary, 'Tooltip', tip);
             end
         end
 

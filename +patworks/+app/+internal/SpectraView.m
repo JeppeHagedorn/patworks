@@ -210,6 +210,7 @@ classdef SpectraView < handle
         TopLine = gobjects(0)
         GuideLine = gobjects(0)
         Image = gobjects(0)
+        OverlayAxis = []            % Axis values the overlay lines hold as XData
         Keys = struct()
         Legend = gobjects(0)
         LinesCurrent (1,1) logical = false
@@ -889,6 +890,7 @@ classdef SpectraView < handle
                 {'Marker'}, cellstr(obj.GroupMarkers), {'LineStyle'}, cellstr(obj.GroupStyles));
             overlays = min(obj.NumAtypical, count);
             obj.Overlay = gobjects(1, 0);
+            obj.OverlayAxis = [];
             if overlays > 0
                 obj.Overlay = reshape(plot(ax, nan(2, overlays), nan(2, overlays), 'LineWidth', 1.2, ...
                     'Visible', 'off', 'Tag', 'PATworksAtypical', hidden{:}, press{:}), 1, []);
@@ -1020,14 +1022,15 @@ classdef SpectraView < handle
                     obj.updateShape();
                 end
             end
-            set(obj.GroupLines, 'Visible', 'on');
-            set(obj.Overlay, 'Visible', 'off');
+            setVisible(obj.GroupLines, true);
+            setVisible(obj.Overlay, false);
             % The hidden image keeps the extent of the data, so the tight
             % axis limits never reach beyond it.
-            set(obj.Image, 'Visible', 'off');
+            setVisible(obj.Image, false);
             extent = obj.Extent;
             if all(isfinite(extent))
-                set(obj.Image, 'XData', [min(obj.AxisValues), max(obj.AxisValues)], 'YData', extent);
+                setChanged(obj.Image, 'XData', [min(obj.AxisValues), max(obj.AxisValues)]);
+                setChanged(obj.Image, 'YData', extent);
             end
             obj.Mode = "lines";
             obj.Atypical = zeros(1, 0);
@@ -1073,12 +1076,14 @@ classdef SpectraView < handle
             end
             % Lines mode clears Atypical; a cached image brings its rows back.
             obj.Atypical = obj.DensityAtypical;
-            set(obj.GroupLines, 'Visible', 'off');
-            set(obj.Image, 'Visible', 'on');
+            % Only what changes is set: an edit in the density view sends
+            % the image and the atypical lines, nothing else.
+            setVisible(obj.GroupLines, false);
+            setVisible(obj.Image, true);
             % Excluded spectra keep their muted line, not a cohort colour.
             shown = ~ismember(obj.Atypical, obj.Excluded);
-            set(obj.Overlay(shown), 'Visible', 'on');
-            set(obj.Overlay([~shown, false(1, numel(obj.Overlay) - numel(shown))]), 'Visible', 'off');
+            setVisible(obj.Overlay(shown), true);
+            setVisible(obj.Overlay([~shown, false(1, numel(obj.Overlay) - numel(shown))]), false);
             obj.Mode = "density";
             excludedNote = "";
             if ~isempty(obj.Excluded)
@@ -1185,7 +1190,8 @@ classdef SpectraView < handle
             opens = first + offset;
             closes = final + 1 + offset;
             cells = (rows + 1) * columns;
-            change = accumarray(opens(valid), 1, [cells, 1]) - accumarray(closes(valid), 1, [cells, 1]);
+            runs = nnz(valid);
+            change = accumarray([opens(valid); closes(valid)], [ones(runs, 1); -ones(runs, 1)], [cells, 1]);
             counts = cumsum(reshape(change, rows + 1, columns), 1);
             counts = counts(1:rows, :);
             obj.Density = struct('Counts', counts, 'XLimits', [axisFirst axisLast], ...
@@ -1209,9 +1215,9 @@ classdef SpectraView < handle
                 alpha = double(filled);
             end
             step = [(axisLast - axisFirst) / columns, (high - low) / rows];
-            set(obj.Image, 'CData', rgb, 'AlphaData', alpha, ...
-                'XData', axisFirst + [0.5, columns - 0.5] * step(1), ...
-                'YData', low + [0.5, rows - 0.5] * step(2));
+            set(obj.Image, 'CData', rgb, 'AlphaData', alpha);
+            setChanged(obj.Image, 'XData', axisFirst + [0.5, columns - 0.5] * step(1));
+            setChanged(obj.Image, 'YData', low + [0.5, rows - 0.5] * step(2));
 
             % The spectra farthest from the median spectrum, as lines. The
             % ranking uses the group envelopes, so a spike at any single
@@ -1232,8 +1238,19 @@ classdef SpectraView < handle
                 drawn = obj.X(obj.Atypical, :);
                 drawn(isinf(drawn)) = NaN;
                 lines = obj.Overlay(1:shown);
-                set(lines, {'XData', 'YData', 'Color'}, [repmat({obj.AxisValues}, shown, 1), ...
-                    num2cell(drawn, 2), num2cell(obj.RowColors(obj.Atypical, :), 2)]);
+                % The axis and the colours are sent only when they change
+                % (an edit of a setting keeps both; new values are YData).
+                if isequal(obj.OverlayAxis, obj.AxisValues)
+                    set(lines, {'YData'}, num2cell(drawn, 2));
+                else
+                    set(lines, {'XData', 'YData'}, [repmat({obj.AxisValues}, shown, 1), ...
+                        num2cell(drawn, 2)]);
+                    obj.OverlayAxis = obj.AxisValues;
+                end
+                colors = obj.RowColors(obj.Atypical, :);
+                for k = 1:shown
+                    setChanged(lines(k), 'Color', colors(k, :));
+                end
             end
         end
 
@@ -1247,35 +1264,32 @@ classdef SpectraView < handle
             setTraces(obj.TopLine, obj.AxisValues, obj.X, obj.TopAtypical);
             if obj.Mode == "density"
                 keys = [obj.Keys.Density, obj.Keys.Atypical];
-                obj.Keys.Density.DisplayName = sprintf('All %d spectra (density)', obj.NumSpectra);
-                obj.Keys.Atypical.DisplayName = sprintf('%d most atypical (lines)', numel(obj.Atypical));
+                setName(obj.Keys.Density, sprintf('All %d spectra (density)', obj.NumSpectra));
+                setName(obj.Keys.Atypical, sprintf('%d most atypical (lines)', numel(obj.Atypical)));
             else
                 % Each cohort counts its included spectra.
                 keys = obj.Keys.Cohorts;
                 included = true(numel(obj.CohortOf), 1);
                 included(obj.Excluded) = false;
                 for c = 1:numel(keys)
-                    name = sprintf('%s · %d', obj.Cohorts(c), nnz(obj.CohortOf == c & included));
-                    if ~strcmp(keys(c).DisplayName, name)
-                        keys(c).DisplayName = name;
-                    end
+                    setName(keys(c), sprintf('%s · %d', obj.Cohorts(c), nnz(obj.CohortOf == c & included)));
                 end
             end
             keys = reshape(keys, 1, []);
             if ~isempty(obj.TopAtypical)
-                obj.Keys.Top.DisplayName = sprintf('%d most atypical', numel(obj.TopAtypical));
+                setName(obj.Keys.Top, sprintf('%d most atypical', numel(obj.TopAtypical)));
                 keys = [keys, obj.Keys.Top];
             end
             if ~isempty(obj.Highlighted)
                 if isscalar(obj.Highlighted) && numel(obj.SampleIDs) >= obj.Highlighted
-                    obj.Keys.Selected.DisplayName = "Selected · " + obj.SampleIDs(obj.Highlighted);
+                    setName(obj.Keys.Selected, "Selected · " + obj.SampleIDs(obj.Highlighted));
                 else
-                    obj.Keys.Selected.DisplayName = sprintf('Selected · %d', numel(obj.Highlighted));
+                    setName(obj.Keys.Selected, sprintf('Selected · %d', numel(obj.Highlighted)));
                 end
                 keys = [keys, obj.Keys.Selected];
             end
             if ~isempty(obj.Excluded)
-                obj.Keys.Excluded.DisplayName = sprintf('Excluded · %d', numel(obj.Excluded));
+                setName(obj.Keys.Excluded, sprintf('Excluded · %d', numel(obj.Excluded)));
                 keys = [keys, obj.Keys.Excluded];
             end
             ranges = obj.ShadedRanges;
@@ -1285,18 +1299,18 @@ classdef SpectraView < handle
                 ranges = ranges(inside, :);
             end
             if size(ranges, 1) > 2
-                obj.Keys.Cuts(1).DisplayName = sprintf('Cuts · %d ranges', size(ranges, 1));
+                setName(obj.Keys.Cuts(1), sprintf('Cuts · %d ranges', size(ranges, 1)));
                 keys = [keys, obj.Keys.Cuts(1)];
             else
                 unit = axisUnit(strjoin(string(obj.Axes.XLabel.String), " "));
                 for k = 1:size(ranges, 1)
-                    obj.Keys.Cuts(k).DisplayName = "Cut · " + numberText(ranges(k, 1)) + "–" + ...
-                        numberText(ranges(k, 2)) + unit;
+                    setName(obj.Keys.Cuts(k), "Cut · " + numberText(ranges(k, 1)) + "–" + ...
+                        numberText(ranges(k, 2)) + unit);
                     keys = [keys, obj.Keys.Cuts(k)]; %#ok<AGROW>
                 end
             end
             if ~isnan(obj.Guide)
-                obj.Keys.Guide.DisplayName = "Guide · " + numberText(obj.Guide);
+                setName(obj.Keys.Guide, "Guide · " + numberText(obj.Guide));
                 keys = [keys, obj.Keys.Guide];
             end
             % One legend for the life of the view, its fonts fixed when it
@@ -1632,12 +1646,41 @@ function extent = finiteExtent(X)
 end
 
 function setTraces(target, axisValues, X, rows)
-    % One line object holds the spectra ROWS, joined by NaN.
+    % One line object holds the spectra ROWS, joined by NaN. An empty
+    % mark that is already empty is left alone.
     if isempty(rows) || isempty(X)
-        set(target, 'XData', NaN, 'YData', NaN);
+        if ~(isscalar(target.XData) && isnan(target.XData) && isscalar(target.YData))
+            set(target, 'XData', NaN, 'YData', NaN);
+        end
         return
     end
     count = numel(rows);
     block = [X(rows, :), nan(count, 1)].';
     set(target, 'XData', repmat([axisValues, NaN], 1, count), 'YData', block(:).');
+end
+
+function setVisible(targets, shown)
+    % Visible on or off, set only on the objects that differ: setting a
+    % property marks the object for the next drawnow even to its value.
+    state = matlab.lang.OnOffSwitchState(shown);
+    for k = 1:numel(targets)
+        if targets(k).Visible ~= state
+            targets(k).Visible = state;
+        end
+    end
+end
+
+function setChanged(target, name, value)
+    % Set a property only when its value changes.
+    if ~isequal(target.(name), value)
+        target.(name) = value;
+    end
+end
+
+function setName(target, name)
+    % A legend key's DisplayName, set only when it changes (a change makes
+    % the legend measure itself again).
+    if ~strcmp(target.DisplayName, name)
+        target.DisplayName = name;
+    end
 end

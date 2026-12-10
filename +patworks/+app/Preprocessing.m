@@ -324,6 +324,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
                 position (1,1) double {mustBeInteger, mustBePositive} = numel(obj.Steps) + 1
             end
+            obj.requireWindow();
             if position > numel(obj.Steps) + 1
                 error('patworks:app:StepIndex', ...
                     'Position must be between 1 and %d.', numel(obj.Steps) + 1);
@@ -344,6 +345,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 index (1,1) double
             end
+            obj.requireWindow();
             obj.mustBeStep(index);
             candidate = obj.State;
             name = candidate.Steps(index).Name;
@@ -363,6 +365,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 index (1,1) double
                 offset (1,1) double {mustBeInteger}
             end
+            obj.requireWindow();
             obj.mustBeStep(index);
             target = index + offset;
             obj.mustBeStep(target);
@@ -393,6 +396,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 index (1,1) double
                 bypassed (1,1) logical = true
             end
+            obj.requireWindow();
             obj.mustBeStep(index);
             candidate = obj.State;
             candidate.Steps(index).Bypassed = bypassed;
@@ -417,6 +421,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
                 value
             end
+            obj.requireWindow();
             obj.mustBeStep(index);
             name = string(name);
             entry = obj.lookup(obj.Steps(index).Name);
@@ -445,6 +450,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 index (1,1) double
             end
+            obj.requireWindow();
             if index ~= 0
                 obj.mustBeStep(index);
             end
@@ -468,6 +474,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             obj.PreviewSelected = enabled;
             action = "Showing the spectra after every step";
             if enabled
@@ -491,6 +498,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             obj.PreviewSelected = true;
             obj.PreviewBefore = enabled;
             action = "Showing the spectra after the selected step";
@@ -515,6 +523,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 index (1,1) double {mustBeInteger, mustBeNonnegative}
             end
+            obj.requireWindow();
             if index > numel(obj.IsCal)
                 error('patworks:app:SpectrumIndex', ...
                     'Spectra are rows 1 to %d.', numel(obj.IsCal));
@@ -542,6 +551,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 what {mustBeTextScalar, mustBeMember(what, ["cohort", "value"])}
             end
+            obj.requireWindow();
             what = string(what);
             if what == "value" && ~any(isfinite(obj.ColorValues))
                 error('patworks:app:NoColorValues', ...
@@ -572,6 +582,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             for panel = [obj.Views.Raw, obj.Views.Processed]
                 if isvalid(panel)
                     panel.showAllLines(enabled);
@@ -769,6 +780,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 file {mustBeTextScalar, mustBeNonzeroLengthText}
             end
+            obj.requireWindow();
             file = char(file);
             if ~isfile(file) && isfile([file '.mat'])
                 file = [file '.mat'];
@@ -794,6 +806,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Preprocessing
             end
+            obj.requireWindow();
             if ~obj.hasWindow()
                 return
             end
@@ -871,7 +884,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             % Update the controls and the lower plot in place.
             obj.syncList();
             obj.syncSettings();
-            obj.UI.Preview.Value = obj.PreviewSelected;
+            if obj.UI.Preview.Value ~= obj.PreviewSelected
+                obj.UI.Preview.Value = obj.PreviewSelected;
+            end
             side = 'After';
             if obj.PreviewBefore
                 side = 'Before';
@@ -879,11 +894,15 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             if ~strcmp(obj.UI.Compare.Value, side)
                 obj.UI.Compare.Value = side;
             end
-            obj.UI.Compare.Enable = matlab.lang.OnOffSwitchState(obj.PreviewSelected);
+            if obj.UI.Compare.Enable ~= matlab.lang.OnOffSwitchState(obj.PreviewSelected)
+                obj.UI.Compare.Enable = matlab.lang.OnOffSwitchState(obj.PreviewSelected);
+            end
             if ~strcmp(obj.UI.ColorBy.Value, obj.ColorBy)
                 obj.UI.ColorBy.Value = char(obj.ColorBy);
             end
-            obj.UI.AllLines.Value = obj.Views.Processed.AllLines;
+            if obj.UI.AllLines.Value ~= obj.Views.Processed.AllLines
+                obj.UI.AllLines.Value = obj.Views.Processed.AllLines;
+            end
             code = cellstr(splitlines(obj.generateCode()));
             if ~isequal(obj.UI.Code.Value, code)
                 obj.UI.Code.Value = code;
@@ -1585,15 +1604,22 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 end
             end
             label = "Preprocessed (a.u.)";
+            % Each property is set only when it changes: a set marks the
+            % axes for layout at the next drawnow even to the same value.
             if power ~= 0
                 label = "Preprocessed (×10" + superscript(power) + ", a.u.)";
-                ruler.Exponent = power;
-            else
+                if ruler.ExponentMode ~= "manual" || double(ruler.Exponent) ~= power
+                    ruler.Exponent = power;
+                end
+            elseif ruler.ExponentMode ~= "auto"
                 ruler.ExponentMode = 'auto';
             end
             try
                 % The ruler's own exponent text (R2023b and later).
-                ruler.SecondaryLabel.Visible = matlab.lang.OnOffSwitchState(power == 0);
+                shown = matlab.lang.OnOffSwitchState(power == 0);
+                if ruler.SecondaryLabel.Visible ~= shown
+                    ruler.SecondaryLabel.Visible = shown;
+                end
             catch
                 % Without it the exponent also shows above the axis.
             end
@@ -1718,8 +1744,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
             if count > 0
                 if obj.Selected > 0
-                    obj.UI.List.Value = obj.Selected;
-                else
+                    setIfChanged(obj.UI.List, 'Value', obj.Selected);
+                elseif ~isempty(obj.UI.List.Value)
                     obj.UI.List.Value = {};
                 end
             end
@@ -1752,10 +1778,12 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 end
                 obj.UI.Bypass.Text = text;
             end
-            obj.UI.Bypass.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0);
-            obj.UI.Remove.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0);
-            obj.UI.Up.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 1);
-            obj.UI.Down.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0 && obj.Selected < count);
+            % Set only what changes: every set is a message to the page.
+            setIfChanged(obj.UI.Bypass, 'Enable', matlab.lang.OnOffSwitchState(obj.Selected > 0));
+            setIfChanged(obj.UI.Remove, 'Enable', matlab.lang.OnOffSwitchState(obj.Selected > 0));
+            setIfChanged(obj.UI.Up, 'Enable', matlab.lang.OnOffSwitchState(obj.Selected > 1));
+            setIfChanged(obj.UI.Down, 'Enable', ...
+                matlab.lang.OnOffSwitchState(obj.Selected > 0 && obj.Selected < count));
         end
 
         function syncSettings(obj)
@@ -1978,4 +2006,11 @@ function option = optionSpec(name, kind, default, shape)
     end
     option = struct('Name', name, 'Kind', kind, 'Default', {default}, ...
         'Limits', shape.Limits, 'Step', shape.Step, 'Choices', {shape.Choices});
+end
+
+function setIfChanged(target, name, value)
+    % Set a property of a control only when its value changes.
+    if ~isequal(target.(name), value)
+        target.(name) = value;
+    end
 end

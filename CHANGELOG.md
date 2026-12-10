@@ -120,6 +120,16 @@ All notable changes to **PATworks** are documented in this file.
   (the original is unchanged) and `generateCode(c, name, d)` writes script
   lines with `rows`/`select` (or `window`) whose result is identical to
   `apply`. Errors are `patworks:curation:*`. See `docs/DATA.md`.
+- App base fixes: closing an app window (`close(app)` or its close button)
+  keeps the app object, so `result(app)`, `generateCode(app)` and the
+  read-only properties still work (`IsClosed`); changes raise
+  `patworks:app:Closed`. The settings form is as tall as the form shown.
+  The status-bar time is amber above its budget (edit 300 ms, selection
+  150 ms) and coral above twice it (`AppWindow.timingColor`). The Data
+  summary fits the sidebar at 1024 × 768 ("beer · 60 × 926 → 58 × 740",
+  in full in its tooltip). Density edits set only what changed. The CI app
+  gallery adds a resize check and a relative `benchmarkPreprocessingApp`
+  run.
 - App review (Data and the shared base): excluded spectra are grey dashed
   lines on top of the others (#6B7280), counted in the subtitle ("58
   included · 2 excluded (dashed)") and the legend (cohorts count their
