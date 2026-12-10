@@ -17,14 +17,14 @@ they are released.</p>
 <tbody>
 <tr><td><code>patworks.app.Data</code></td><td>Look at the spectra, cut axis ranges and exclude samples with a reason</td><td>the curated data, the <code>patworks.Curation</code> record, the original data and an optional first recipe step</td></tr>
 <tr><td><code>patworks.app.Preprocessing</code></td><td>Build a preprocessing recipe on live spectra</td><td>the unfitted <code>Pipeline</code>, the fitted one and the processed data</td></tr>
+<tr><td><code>patworks.app.CVScheme</code></td><td>Choose and check a cross-validation scheme: split map, group and replicate leakage, y per test set, compare two schemes</td><td>the <code>makeSplits</code> split struct and the <code>makeSplits</code> call</td></tr>
 <tr><td><code>patworks.app.VariableSelection</code></td><td>Run selectors inside the CV folds; selection frequency, CV error with and without</td><td>the runs, the proposed regions, and the recipe with a selector step or fixed ranges</td></tr>
 <tr><td><code>patworks.app.Model</code></td><td>Choose a regressor and its tuning value by cross-validation; predicted vs reference</td><td>the unfitted and fitted <code>Pipeline</code> (recipe + model), the CV result and curve</td></tr>
 <tr><td><code>patworks.app.Explore</code></td><td>Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view</td><td>the fitted PCA model, its T² and Q limits, the map and the selected samples</td></tr>
 <tr><td><code>patworks.app.Classification</code></td><td>Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation</td><td>the unfitted and fitted <code>Pipeline</code>, the CV result and the per-class reports</td></tr>
 </tbody>
 </table>
-<p>More windows (CV scheme, variable selection) follow the same rules
-below.</p>
+<p>Every window follows the same rules below.</p>
 <h2 id="the-window">The window</h2>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 app = patworks.app.Preprocessing(d.role(&quot;calibration&quot;));</code></pre>
