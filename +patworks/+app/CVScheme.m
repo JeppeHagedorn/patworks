@@ -640,6 +640,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                     error('patworks:app:Data', 'Y must be real.');
                 end
                 obj.InputKind = "vector";
+                obj.Record = patworks.Curation();
                 if strlength(obj.VariableName) == 0 || ~isvarname(obj.VariableName)
                     obj.VariableName = "y";
                 end
@@ -1421,8 +1422,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
             yTicks = 'auto';
             yLabels = 'auto';
             if state.Sort == "group"
-                [names, codes] = labelCodes(rows.Samples.(state.Groups));
-                sorted = codes(order);
+                [names, groupCodes] = labelCodes(rows.Samples.(state.Groups));
+                sorted = groupCodes(order);
                 edges = (find(diff(sorted) ~= 0) + 0.5).';
                 x = repmat([0.5, K + 0.5, NaN], 1, numel(edges));
                 y = reshape([edges; edges; nan(size(edges))], 1, []);
@@ -1804,6 +1805,10 @@ end
 
 function text = numberLiteral(value)
     % The shortest decimal text that reads back as VALUE.
+    if value == fix(value) && abs(value) < 1e15
+        text = string(sprintf('%d', value));
+        return
+    end
     for digits = 1:17
         text = string(sprintf('%.*g', digits, value));
         if str2double(text) == value

@@ -84,7 +84,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
 
         function groupsSplitAcrossTrainingAndTestAreFlagged(testCase)
             d = exampleData();
-            app = testCase.launch(d, Groups="Batch", KeepGroupsTogether=false);
+            app = testCase.launch(d, Groups="Batch", KeepGroupsTogether=false, SortBy="group");
             checks = app.Checks;
             testCase.verifyNotEmpty(checks.LeakingGroups);
             testCase.verifyGreaterThan(sum(checks.GroupLeaksPerSplit), 0);
@@ -98,6 +98,9 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyLessThan(app.Graphics.Map.XLim(1), 0.5);
             legendText = string(app.Graphics.MapLegend.String);
             testCase.verifyTrue(any(startsWith(legendText, "Leaking rows · ")));
+            testCase.verifyEqual(legendText(1:2), ["Training", "Test"]);
+            testCase.verifyFalse(any(legendText == "Gap"), 'A k-fold design has no gap rows.');
+            testCase.verifySubstring(app.generateCode(), "Seed=2300");
             % The checkbox keeps them together: no leak left.
             press(control(app, 'KeepGroups'), true);
             testCase.verifyTrue(app.KeepGroups);
