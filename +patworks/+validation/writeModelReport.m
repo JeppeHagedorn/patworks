@@ -35,6 +35,9 @@ function result=writeModelReport(model,X,Y,options)
     %       documented model), ValidationReportFile (with CrossValidation)
     %
     %   Notes:
+    %       Any other model (PCR, MLR, PLSDA, PCA, SVR, ...) raises
+    %       patworks:validation:InvalidModel before anything is written; an
+    %       unfitted model raises patworks:estimator:NotFitted.
     %       Spectra and the model object are not written; the validation
     %       subreport does contain responses, predictions and row identifiers.
     %       The caller's figures, current folder and random state are left
@@ -80,6 +83,7 @@ function result=writeModelReport(model,X,Y,options)
              ~isempty(options.ResponseNames) || options.IncludeValidationPlots)
         error('patworks:validation:ValidationEvidence','Validation metadata and plot options require CrossValidation.');
     end
+    requireContinuousPLS(model);
     result=patworks.validation.internal.writeReportFolder(options.OutputFolder, ...
         @(stage,output)exportModel(model,X,Y,options,stage,output));
 end
@@ -186,6 +190,27 @@ function result=exportModel(model,X,Y,options,output,published)
         'OutputFolder',published,'ModelDescriptionSHA256',summary.ModelDescriptionSHA256);
     if isfield(summary,'ValidationReport')
         result.ValidationReportFile=fullfile(published,'validation','validation.html');
+    end
+end
+function requireContinuousPLS(model)
+    % Checked before anything is written, so a wrong model never leaves a
+    % folder behind and the error names what was given.
+    estimator=model;
+    while isa(estimator,'patworks.Pipeline') && ~isempty(estimator.Steps)
+        estimator=estimator.Steps{end};
+    end
+    isPLS=isobject(estimator) && isscalar(estimator) && ...
+        patworks.outliers.internal.modelKind(estimator)=="pls" && ...
+        ~isa(estimator,'patworks.classification.PLSDA') && ...
+        ~(isa(estimator,'patworks.decomposition.RotatedPredictor') && estimator.BaseKind=="plsda");
+    if ~isPLS
+        error('patworks:validation:InvalidModel', ...
+            ['writeModelReport needs a fitted continuous PLS model (patworks.regression.PLS) ' ...
+            'or a Pipeline ending in one; got %s. For other models use writeValidationReport ' ...
+            'with a crossValidate result.'],class(estimator));
+    end
+    if ~isprop(model,'IsFitted') || ~model.IsFitted || ~estimator.IsFitted
+        error('patworks:estimator:NotFitted','writeModelReport needs a fitted model.');
     end
 end
 function [estimator,prefix,splits]=reportSplits(model,X,Y,options)

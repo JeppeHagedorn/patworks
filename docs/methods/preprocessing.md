@@ -108,7 +108,7 @@ Keep part of the spectrum, or replace it by band measurements.
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
-| [`RangeSelector`](../../+patworks/+preprocessing/RangeSelector.m) | class | Keep one contiguous range of variables | `Start`, `End`, `PositionUnits`, `Axis` |
+| [`RangeSelector`](../../+patworks/+preprocessing/RangeSelector.m) | class | Keep one or several axis ranges of variables | `Start`, `End`, `PositionUnits`, `Ranges`, `Axis` |
 | [`IndexSelector`](../../+patworks/+preprocessing/IndexSelector.m) | class | Keep chosen variables by index, mask or axis value | `Features`, `Axis` |
 | [`SpectralBandFeatures`](../../+patworks/+preprocessing/SpectralBandFeatures.m) | class | Measure area, height and peak position of named bands | `Bands`, `BandNames`, `Measures`, `BaselineCorrection` |
 
