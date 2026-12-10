@@ -469,43 +469,6 @@ classdef SpectraView < handle
             end
         end
 
-        function setColorValues(obj, values)
-            %setColorValues - Colour the lines by VALUES, or by cohort ([])
-            %   setColorValues(V, VALUES) colours the spectra by VALUES (one
-            %   per spectrum, viridis, on the view's ColorLimits);
-            %   setColorValues(V, []) colours them by cohort. The spectra
-            %   are drawn again in the current view.
-            arguments
-                obj
-                values {mustBeNumeric, mustBeReal} = []
-            end
-            values = double(values(:));
-            obj.ColorValues = values;
-            if isempty(obj.ColorLimits) && any(isfinite(values))
-                finite = values(isfinite(values));
-                limits = [min(finite), max(finite)];
-                if limits(2) <= limits(1)
-                    limits = limits(1) + [-0.5 0.5];
-                end
-                obj.ColorLimits = limits;
-            end
-            if obj.NumSpectra == 0 || ~obj.isDrawable()
-                return
-            end
-            obj.createLines(obj.NumSpectra);
-            obj.LinesCurrent = false;
-            obj.ImageCurrent = false;
-            if obj.Prompt ~= ""
-                return   % drawn when the prompt goes
-            end
-            if obj.Mode == "density"
-                obj.drawDensity();
-            else
-                obj.drawLines();
-            end
-            obj.drawMarks();
-        end
-
         function highlight(obj, rows)
             %highlight - Highlight spectra (dark lines on top, "Selected" in the legend)
             obj.Highlighted = obj.checkRows(rows);

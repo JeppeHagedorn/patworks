@@ -946,7 +946,6 @@ classdef Data < patworks.app.internal.AppWindow
             state = obj.State;
             if state.View == "raw"
                 text = "Raw spectra";
-            else
             elseif obj.needsFit(state.View)
                 text = obj.viewLabel(state.View) + " view · fitted on the " + ...
                     nnz(obj.fitRows(obj.ExcludedRows)) + " included calibration spectra (display only)";
