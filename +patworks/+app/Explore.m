@@ -676,10 +676,14 @@ classdef Explore < patworks.app.internal.AppWindow
         end
 
         function handled = onKey(obj, event)
-            % Esc clears the selection.
+            % Esc clears the selection; R computes the UMAP or t-SNE map.
             handled = false;
-            if lower(string(event.Key)) == "escape" && ~isempty(obj.State.Selection)
+            key = lower(string(event.Key));
+            if key == "escape" && ~isempty(obj.State.Selection)
                 obj.clearSelection();
+                handled = true;
+            elseif key == "r" && isempty(event.Modifier)
+                obj.compute();
                 handled = true;
             end
         end
@@ -689,6 +693,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 "Ctrl+Z", "Undo"; ...
                 "Ctrl+Shift+Z", "Redo"; ...
                 "↑ ↓", "Select the previous or next sample"; ...
+                "R", "Compute the UMAP or t-SNE map"; ...
                 "Ctrl+C", "Copy as code"; ...
                 "F1", "Show or hide this help"; ...
                 "Esc", "Hide this help, clear the selection"];
@@ -765,24 +770,10 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.Data = explored;
             count = explored.NumSamples;
             obj.SampleIDs = reshape(string(explored.SampleID), [], 1);
-            obj.IsCal = true(count, 1);
-            obj.Cohort = repmat("Calibration", count, 1);
-            columns = string(explored.Samples.Properties.VariableNames);
-            if any(columns == "Role")
-                roles = string(explored.Samples.Role);
-                unset = ismissing(roles) | strlength(roles) == 0;
-                if any(unset)
-                    error('patworks:app:MissingRole', ...
-                        'Rows %s have no Role: give every row one, or pass D.role("calibration").', ...
-                        strjoin(string(find(unset(:).')), ", "));
-                end
-                obj.IsCal = lower(roles(:)) == "calibration";
-                if ~any(obj.IsCal)
-                    error('patworks:app:NoCalibration', ...
-                        'No row has Role "calibration": the models are fitted on those rows.');
-                end
-                obj.Cohort = upper(extractBefore(roles(:), 2)) + extractAfter(roles(:), 1);
-            end
+            % The rule every window shares (blank roles, missing calibration).
+            [obj.IsCal, roles] = patworks.app.internal.calibrationRows(explored, ...
+                Purpose="the models are fitted on those rows");
+            obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
             if all(obj.IsCal)
                 obj.Cal = explored;
             else
@@ -794,18 +785,8 @@ classdef Explore < patworks.app.internal.AppWindow
             if isempty(recipe)
                 return
             end
-            if ~(isa(recipe, 'patworks.Pipeline') && isscalar(recipe))
-                error('patworks:app:RecipeType', 'The recipe must be a patworks.Pipeline of preprocessing steps.');
-            end
-            fitted = recipe.IsFitted;
-            for k = 1:numel(recipe.Steps)
-                step = recipe.Steps{k};
-                fitted = fitted || (isprop(step, 'IsFitted') && step.IsFitted);
-            end
-            if fitted
-                error('patworks:app:FittedRecipe', ...
-                    'The recipe is fitted. Pass the unfitted Pipeline: the window fits it on the calibration rows.');
-            end
+            % The check every window shares.
+            patworks.app.internal.checkRecipe(recipe, "the window fits it on the calibration rows");
             obj.Recipe = recipe;
         end
 
@@ -1120,12 +1101,13 @@ classdef Explore < patworks.app.internal.AppWindow
             % Points already drawn take the new colours in place (no
             % redraw, the zoom stays); new points take them in drawMap.
             map = obj.Plots.Map;
-            map.setKeys(colors.Names, colors.KeyColors);
+            % A colour bar carries continuous colours: the cohort keys show only their marker.
+            map.setKeys(colors.Names, colors.KeyColors, MutedCohorts=continuous);
             if map.NumPoints == numel(obj.DrawnRows) && map.NumPoints > 0
                 map.setColors(obj.rowColors(obj.DrawnRows));
             end
             diagnostics = obj.Plots.Diagnostics;
-            diagnostics.setKeys(colors.Names, colors.KeyColors);
+            diagnostics.setKeys(colors.Names, colors.KeyColors, MutedCohorts=continuous);
             if diagnostics.NumPoints == obj.Data.NumSamples
                 diagnostics.setColors(obj.rowColors((1:obj.Data.NumSamples).'));
             end
@@ -1558,6 +1540,10 @@ classdef Explore < patworks.app.internal.AppWindow
                 lines(end+1) = name + " = " + call + ");";
             elseif strlength(name) == 0 || ~isvarname(name)
                 name = "data";
+            else
+                % The data is read again after the script assigns these.
+                [name, lines] = patworks.app.internal.scriptName(name, lines, ["model", "t2", "q", ...
+                    "map", "selectedRows", "selection"]);
             end
             if ~isempty(obj.Curation)
                 lines = [lines, splitlines(obj.Curation.generateCode(name, obj.Original)).'];
@@ -1631,10 +1617,13 @@ function value = emptySpecs()
 end
 
 function text = optionText(entry, values)
-    % "NumNeighbors=15, MinDist=0.1, ...": the settings as name-value code.
+    % "NumNeighbors=15, MinDist=0.1, ...": the settings as name-value code,
+    % each literal reading back as exactly the stored value (0.1 + 0.05 is
+    % written 0.15000000000000002), so the code and the map cache key agree.
     parts = strings(1, 0);
     for option = reshape(entry.Options, 1, [])
-        parts(end+1) = option.Name + "=" + string(sprintf('%.15g', values.(option.Name))); %#ok<AGROW>
+        parts(end+1) = option.Name + "=" + ...
+            patworks.app.internal.ModelCatalogue.literal(values.(option.Name)); %#ok<AGROW>
     end
     text = strjoin(parts, ", ");
 end

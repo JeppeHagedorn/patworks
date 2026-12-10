@@ -51,6 +51,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     %                       catalogue
     %       VariableName  - name of the data in the generated code (default:
     %                       the name of the variable you passed)
+    %       YName         - name of the response vector Y in the generated
+    %                       code (default: the name of the variable you
+    %                       passed, else y); pick passes it on
     %       Title, Position, Visible - as in every app window
     %
     %   Methods:
@@ -128,6 +131,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
 
     properties (Hidden)
         CancelAtFold (1,1) double = Inf      % Test seam: cancel when this fold starts
+        FoldFcn = []                         % Test seam: FoldFcn(app, fold) when a fold starts
     end
 
     properties (SetAccess = private, Hidden)
@@ -176,6 +180,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 options.Selector {mustBeTextScalar, mustBeMember(options.Selector, ...
                     ["VIP", "iPLS", "CARS", "MC-UVE", "SPA", "CovSel", "Recursive PLS"])} = "VIP"
                 options.VariableName {mustBeTextScalar} = ""
+                options.YName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Variable selection"
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
@@ -189,7 +194,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                     % Called with an expression: the default name is used.
                 end
             end
-            if nargin >= 2
+            if strlength(string(options.YName)) > 0
+                obj.YName = string(options.YName);
+            elseif nargin >= 2
                 try
                     given = string(inputname(2));
                     if strlength(given) > 0
@@ -330,6 +337,24 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             obj.transact("PLS model: " + count + " LVs", candidate);
         end
 
+        function undo(obj)
+            %UNDO - Go back to the state before the last change (Ctrl+Z); not during a run
+            %
+            %   See also redo
+            obj.requireWindow();
+            obj.mustBeIdle();
+            undo@patworks.app.internal.AppWindow(obj);
+        end
+
+        function redo(obj)
+            %REDO - Repeat the last undone change (Ctrl+Shift+Z); not during a run
+            %
+            %   See also undo
+            obj.requireWindow();
+            obj.mustBeIdle();
+            redo@patworks.app.internal.AppWindow(obj);
+        end
+
         function run(obj)
             %RUN - Run the chosen selector inside every cross-validation fold
             %   RUN(APP) fits recipe + selector + PLS on the training rows
@@ -436,10 +461,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             candidate = obj.State;
             name = candidate.Runs(index).Name;
             candidate.Runs(index) = [];
-            candidate.Selected = min(candidate.Selected, numel(candidate.Runs));
+            % Shift first, then clamp: the run shown stays shown.
             if candidate.Selected > index
                 candidate.Selected = candidate.Selected - 1;
             end
+            candidate.Selected = min(candidate.Selected, numel(candidate.Runs));
             accepted = candidate.Accepted;
             if accepted.Run == index
                 candidate.Accepted = struct('Kind', "none", 'Run', 0, 'Threshold', 0);
@@ -740,7 +766,13 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             catch
                 % An expression, or no input.
             end
-            args = patworks.app.internal.AppWindow.pickArguments(varargin, name);
+            second = "";
+            try
+                second = string(inputname(2));
+            catch
+                % An expression, or fewer inputs.
+            end
+            args = patworks.app.internal.AppWindow.pickArguments(varargin, name, "YName", second);
             app = patworks.app.VariableSelection(args{:});
             value = app.waitForResult();
         end
@@ -894,18 +926,12 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                         'A SpectralData carries its own responses; pass Y only with a matrix.');
                 end
                 cal = data;
-                samples = data.Samples;
-                if ismember('Role', samples.Properties.VariableNames)
-                    roles = lower(string(samples.Role));
-                    known = ~ismissing(roles) & strlength(roles) > 0;
-                    if any(known & roles ~= "calibration")
-                        if ~any(roles == "calibration")
-                            error('patworks:app:NoCalibration', ...
-                                'No row has Role "calibration": the selection runs on those rows.');
-                        end
-                        obj.RoleSplit = true;
-                        cal = data.role("calibration");
-                    end
+                % The rule every window shares (blank roles, missing calibration).
+                isCal = patworks.app.internal.calibrationRows(data, ...
+                    Purpose="the selection runs on those rows");
+                if any(~isCal)
+                    obj.RoleSplit = true;
+                    cal = data.role("calibration");
                 end
             else
                 if ~(isnumeric(data) && ismatrix(data))
@@ -946,14 +972,14 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                     response = cal.ResponseNames(1);
                 elseif isnumeric(response)
                     if response ~= fix(response) || response < 1 || response > cal.NumResponses
-                        error('patworks:app:UnknownResponse', ...
+                        error('patworks:app:Response', ...
                             'Response must be a number from 1 to %d, or a response name.', cal.NumResponses);
                     end
                     response = cal.ResponseNames(response);
                 end
                 response = string(response);
                 if ~ismember(response, cal.ResponseNames)
-                    error('patworks:app:UnknownResponse', 'The data has no response "%s".', response);
+                    error('patworks:app:Response', 'The data has no response "%s".', response);
                 end
                 if cal.NumResponses > 1
                     obj.ResponseName = response;
@@ -975,23 +1001,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             if isempty(recipe)
                 return
             end
-            if ~(isa(recipe, 'patworks.Pipeline') && isscalar(recipe))
-                error('patworks:app:RecipeType', ...
-                    'The recipe must be an unfitted patworks.Pipeline of preprocessing steps.');
-            end
-            fitted = recipe.IsFitted;
-            for k = 1:numel(recipe.Steps)
-                step = recipe.Steps{k};
-                if ismethod(step, 'predict')
-                    error('patworks:app:RecipeModel', ...
-                        'Step %d of the recipe is a model: pass the preprocessing steps only.', k);
-                end
-                fitted = fitted || (isprop(step, 'IsFitted') && step.IsFitted);
-            end
-            if fitted
-                error('patworks:app:FittedRecipe', ...
-                    'The recipe is fitted. Pass the unfitted Pipeline: it is fitted inside every fold.');
-            end
+            % The check every window shares.
+            patworks.app.internal.checkRecipe(recipe, "it is fitted inside every fold");
             obj.RecipeInput = recipe;
             % Fitted on all calibration rows only to learn the width and
             % axis the selectors see (the generated code does the same).
@@ -1210,6 +1221,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             fold = min(total, max(1, obj.Fold - 1));   % the first call precedes the folds
             if obj.Fold > 1 && fold >= obj.CancelAtFold
                 obj.CancelRequested = true;
+            end
+            if obj.Fold > 1 && ~isempty(obj.FoldFcn)
+                feval(obj.FoldFcn, obj, fold);
             end
             if obj.CancelRequested || obj.IsClosed
                 error('patworks:app:Cancelled', 'The run was cancelled.');
@@ -1431,8 +1445,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
 
             ylabel(frequency, 'Frequency');
             frequency.Tag = 'FrequencyAxes';
-            % Headroom above 1 keeps the legend off the frequencies.
-            frequency.YLim = [0 1.4];
+            % The legend sits above the plot, off the frequencies.
+            frequency.YLim = [0 1.1];
             frequency.YTick = [0 0.5 1];
             frequency.YLimitMethod = 'tight';
             accent = T.Accent;
@@ -1444,7 +1458,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'Color', hex(S.ThresholdColor), 'LineWidth', 1.25, 'Tag', 'ThresholdLine', ...
                 'DisplayName', 'Threshold', 'HitTest', 'off');
             obj.Plots.FrequencyLegend = legend(frequency, [obj.Plots.Area, obj.Plots.ThresholdLine], ...
-                'Location', 'northeast', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
+                'Location', 'northoutside', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
                 'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1);
             obj.Plots.Prompt = text(frequency, 0.5, 0.5, '', 'Units', 'normalized', ...
                 'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
@@ -1460,8 +1474,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'Tag', 'FrequencyStrips', 'ButtonDownFcn', @(~, ~) obj.onStripPress());
             obj.Plots.StripFrame = plot(strips, NaN, NaN, 'Color', T.Selection, 'LineWidth', 1.5, ...
                 'Tag', 'StripFrame', 'HitTest', 'off');
+            % Under the strips, the only view coloured by it (not beside the
+            % spectrum and the frequency plot).
             obj.Plots.Scale = patworks.app.internal.ColorScale(strips, [0 1], "Selection frequency", ...
-                Tag="FrequencyScale");
+                Tag="FrequencyScale", Tile="south");
             obj.own(obj.Plots.Scale);
             obj.Plots.Spectrum = spectrum;
             obj.Plots.Frequency = frequency;
@@ -1627,6 +1643,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             obj.UI.Run.Enable = matlab.lang.OnOffSwitchState(idle);
             obj.UI.Cancel.Enable = matlab.lang.OnOffSwitchState(obj.Running);
             obj.UI.Remove.Enable = matlab.lang.OnOffSwitchState(idle && obj.State.Selected > 0);
+            % No undo or redo while a run is in progress (its commit would
+            % silently revert it).
+            set(findall(obj.Figure, 'Tag', 'Undo'), 'Enable', matlab.lang.OnOffSwitchState(idle && obj.CanUndo));
+            set(findall(obj.Figure, 'Tag', 'Redo'), 'Enable', matlab.lang.OnOffSwitchState(idle && obj.CanRedo));
         end
 
         function syncStack(obj)
@@ -1784,8 +1804,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             unit = string(obj.Cal.AxisUnits);
             items = strings(1, height(regions));
             for k = 1:height(regions)
-                items(k) = sprintf('%s–%s %s · %d variables', numberText(regions.From(k)), ...
-                    numberText(regions.To(k)), unit, regions.NumVariables(k));
+                items(k) = regionText(regions.From(k), regions.To(k), unit, regions.NumVariables(k));
             end
             if isempty(items) && selected > 0
                 items = "None selected that often: lower the threshold";
@@ -2083,4 +2102,17 @@ function option = optionSpec(name, kind, default, shape)
     end
     option = struct('Name', name, 'Kind', kind, 'Default', {default}, ...
         'Limits', shape.Limits, 'Step', shape.Step, 'Choices', {shape.Choices});
+end
+
+function text = regionText(from, to, unit, count)
+    % "1806 nm · 1 variable" for one point; "1800–1830 nm · 7 variables".
+    span = numberText(from) + "–" + numberText(to);
+    if from == to
+        span = numberText(from);
+    end
+    noun = "variables";
+    if count == 1
+        noun = "variable";
+    end
+    text = strtrim(span + " " + unit) + " · " + count + " " + noun;
 end

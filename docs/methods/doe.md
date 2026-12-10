@@ -18,7 +18,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`fitResponseSurface`](../../+patworks/+doe/fitResponseSurface.m) | function | Fit a polynomial response surface to designed runs | `Model`, `Terms` |
 | [`joinSpectra`](../../+patworks/+doe/joinSpectra.m) | function | Match measured spectra to planned runs by run ID | `Replicates` |
 | [`modelMatrix`](../../+patworks/+doe/modelMatrix.m) | function | Build the polynomial model matrix for a set of runs | `Model`, `Terms` |
-| [`optimizeCandidates`](../../+patworks/+doe/optimizeCandidates.m) | function | Rank candidate settings by predicted desirability | `TopK`, `ConstraintFcn`, `MaxCandidates` |
+| [`optimizeCandidates`](../../+patworks/+doe/optimizeCandidates.m) | function | Rank candidate settings by predicted desirability | `Bounds`, `Goals`, `Targets`, `Weights`, `Importance`, `TopK`, `ConstraintFcn`, `MaxCandidates` |
 | [`planRunSheet`](../../+patworks/+doe/planRunSheet.m) | function | List the planned runs in execution order |  |
 | [`ResponseSurfaceModel`](../../+patworks/+doe/ResponseSurfaceModel.m) | class | Fitted polynomial response surface with intervals | `Model`, `Terms` |
 

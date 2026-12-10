@@ -74,6 +74,36 @@ classdef ClassificationReportTest < matlab.unittest.TestCase
             testCase.verifyEqual(wrong.PerClass.F1, [0; 0]);
         end
 
+        function neverAssignedClassHasZeroF1(testCase)
+            % F1 = 2TP/(2TP+FP+FN): a class with members that is never
+            % predicted has F1 0, so the macro F1 stays finite.
+            truth     = ["A"; "A"; "B"; "B"; "C"; "C"];
+            predicted = ["A"; "A"; "A"; "C"; "C"; "C"];
+            r = patworks.metrics.classificationReport(truth, predicted);
+            t = r.PerClass;
+            testCase.verifyTrue(isnan(t.Precision(2)), 'Never assigned: NaN precision.');
+            testCase.verifyEqual(t.F1, [2*2/(2*2+1+0); 0; 2*2/(2*2+1+0)], AbsTol=1e-15);
+            testCase.verifyEqual(r.MacroF1, mean([0.8 0 0.8]), AbsTol=1e-15);
+            % No members and never assigned: 0/0 stays NaN and is left out.
+            extra = patworks.metrics.classificationReport(truth, predicted, Classes=["A" "B" "C" "D"]);
+            testCase.verifyTrue(isnan(extra.PerClass.F1(4)));
+            testCase.verifyEqual(extra.MacroF1, r.MacroF1, AbsTol=1e-15);
+        end
+
+        function logicalLabelsWithAClassOrder(testCase)
+            truth = [true; true; false; false];
+            predicted = [true; false; false; false];
+            r = patworks.metrics.classificationReport(truth, predicted, Classes=[false true]);
+            testCase.verifyEqual(r.Mode, "labels");
+            testCase.verifyEqual(r.Classes, ["false"; "true"]);
+            testCase.verifyEqual(r.PerClass.TP, [2; 1]);
+            testCase.verifyEqual(r.Accuracy, 3/4, AbsTol=1e-15);
+            % A one-column acceptance matrix for one class model is still membership.
+            one = patworks.metrics.classificationReport(["A"; "A"; "B"; "B"], ...
+                [true; false; false; true], Classes="A");
+            testCase.verifyEqual(one.Mode, "membership");
+        end
+
         function membershipJudgesEveryClassModelOnItsOwn(testCase)
             truth = ["A"; "A"; "A"; "B"; "B"; "X"];
             accepted = logical([1 0; 1 1; 0 0; 0 1; 1 1; 0 0]);

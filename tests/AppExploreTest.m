@@ -153,6 +153,25 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyClass(app.result().Model, 'patworks.decomposition.PCA');
         end
 
+        function mapSettingsRoundTripExactlyInTheCode(testCase)
+            % A spinner step can store 0.1 + 0.05 (not 0.15): the code writes
+            % a literal that reads back as the stored value, and the cache
+            % tells the two values apart.
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Method="umap");
+            app.setOption("MaxIterations", 30);
+            app.setOption("MinDist", 0.1 + 0.05);
+            key(app, 'r');
+            testCase.verifyEqual(app.Plots.Map.Prompt, "");
+            r = app.result();
+            testCase.verifyEqual(r.Map.MinDist, 0.1 + 0.05);
+            out = runScript(app.generateCode(), d);
+            testCase.verifyTrue(isequal(r, out));
+            app.setOption("MinDist", 0.15);
+            testCase.verifySubstring(app.Plots.Map.Prompt, "Press Compute", ...
+                '0.15 is another setting than 0.1 + 0.05: not taken from the cache.');
+        end
+
         function tsneShowsTheCalibrationRowsOnlyAndSaysSo(testCase)
             d = patworks.datasets.load("beer");
             app = testCase.launch(d, Method="tsne");
@@ -178,9 +197,9 @@ classdef AppExploreTest < matlab.unittest.TestCase
             out = runScript(app.generateCode(), d);
             testCase.verifyTrue(isequal(app.result(), out));
 
-            % Back to PCA: nothing to compute.
+            % Back to PCA: nothing to compute (R is the Compute key).
             change(app, 'Method', 'pca');
-            app.compute();
+            key(app, 'r');
             testCase.verifySubstring(app.Status, "nothing to compute");
             testCase.verifyEqual(map.NumPoints, 60);
         end
@@ -374,6 +393,10 @@ classdef AppExploreTest < matlab.unittest.TestCase
                 'patworks:app:FittedRecipe');
             testCase.verifyError(@() patworks.app.Explore(d, Recipe=patworks.preprocessing.SNV(), Visible="off"), ...
                 'patworks:app:RecipeType');
+            % The recipe check every window shares: no model step.
+            withModel = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS()});
+            testCase.verifyError(@() patworks.app.Explore(d, Recipe=withModel, Visible="off"), ...
+                'patworks:app:RecipeHasModel');
             testCase.verifyError(@() patworks.app.Explore("text", Visible="off"), 'patworks:app:DataType');
             testCase.verifyError(@() patworks.app.Explore(d, ColorBy="nothing", Visible="off"), ...
                 'patworks:app:ColorBy');
@@ -447,6 +470,20 @@ classdef AppExploreTest < matlab.unittest.TestCase
             d = patworks.datasets.load("beer");
             app = testCase.launch(d, ColorBy=d.ResponseNames(1));
             testCase.verifyEqual(app.ColorBy, "response:" + d.ResponseNames(1));
+            % Continuous colours: the colour bar keys them, so the cohort
+            % keys (calibration, test) are grey and show only their marker.
+            muted = patworks.app.internal.AppTheme.MutedText;
+            for view = [app.Plots.Map, app.Plots.Diagnostics]
+                testCase.verifyTrue(view.MutedCohorts);
+                entries = view.Axes.Legend.PlotChildren;
+                cohorts = entries(startsWith(string(get(entries, 'DisplayName')), ["Calibration" "Test"]));
+                testCase.verifyNotEmpty(cohorts);
+                for k = 1:numel(cohorts)
+                    testCase.verifyEqual(cohorts(k).MarkerFaceColor, muted, AbsTol=1e-12);
+                end
+            end
+            app.colorBy("cohort");
+            testCase.verifyFalse(app.Plots.Map.MutedCohorts);
         end
 
         function theMapSubtitleSaysMeanCentred(testCase)

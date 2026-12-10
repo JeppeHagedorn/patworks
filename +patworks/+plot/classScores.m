@@ -28,7 +28,11 @@ function h = classScores(model, data, options)
     %
     %   H.Data has one row per sample (SampleID, Class, DistanceA,
     %   DistanceB, plus InA/InB for SIMCA); H.Info holds the classes, the
-    %   limits and, for SIMCA, how many samples fall in each region.
+    %   limits and, for SIMCA, how many samples fall in each region. The
+    %   axis limits (H.Info.AxisLimits) cover every finite distance and the
+    %   class limits; a sample with an infinite distance is drawn on the
+    %   upper edge (H.Info.Plotted holds the drawn coordinates,
+    %   H.Info.NumOffScale counts such samples), so no sample is hidden.
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
@@ -113,23 +117,35 @@ function h = classScores(model, data, options)
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "square", options.Visible);
     S = patworks.plotting.Style;
     graphics = struct('Limits', [], 'Boundary', []);
-    top = 1.05 * max([distances(:); 0]);
+    % Limits from the finite distances and the class limits at 1; a row whose
+    % distance is infinite (overflow) is drawn on the upper edge, never left out.
+    finite = isfinite(distances);
+    top = 1.05 * max([distances(finite); 0]);
     if kind == "SIMCA"
         top = max(top, 1.25);
     end
     top = max(top, eps);
+    offScale = isinf(distances);
     useLog = options.LogScale == "all" || (options.LogScale == "auto" && top > 20);
     if useLog
-        positive = distances(distances > 0 & isfinite(distances));
+        positive = distances(distances > 0 & finite);
         low = 0.5;
         if ~isempty(positive)
             low = min(0.5, min(positive) / 1.5);
         end
         limits = [low, 1.5 * top];
+        edge = 1.25 * top;
         set(ax, 'XScale', 'log', 'YScale', 'log');
     else
         limits = [0, top];
+        edge = top;
+        if any(offScale(:))
+            limits = [0, 1.1 * top];
+            edge = 1.05 * top;
+        end
     end
+    plotted = distances;
+    plotted(offScale) = edge;
     if kind == "SIMCA"
         coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
         graphics.Limits = [ ...
@@ -140,7 +156,7 @@ function h = classScores(model, data, options)
             'LineWidth', 1.0, 'HandleVisibility', 'off');
     end
     [graphics.Points, legendLabels, graphics.Colorbar] = patworks.plot.internal.drawPoints( ...
-        ax, distances(:, 1), distances(:, 2), spec, d.SampleID, XLabel=axisText(1), YLabel=axisText(2));
+        ax, plotted(:, 1), plotted(:, 2), spec, d.SampleID, XLabel=axisText(1), YLabel=axisText(2));
     xlim(ax, limits); ylim(ax, limits);
 
     graphics.Legend = [];
@@ -159,7 +175,8 @@ function h = classScores(model, data, options)
     end
 
     info = struct('Kind', kind, 'Classes', names, 'Rule', "", 'Confidence', NaN, ...
-        'Limits', [NaN NaN], 'Scale', string(ax.XScale));
+        'Limits', [NaN NaN], 'Scale', string(ax.XScale), 'AxisLimits', limits, ...
+        'Plotted', plotted, 'NumOffScale', nnz(any(offScale, 2)));
     data = table(d.SampleID, truth, distances(:, 1), distances(:, 2), ...
         'VariableNames', {'SampleID','Class','DistanceA','DistanceB'});
     if kind == "SIMCA"
@@ -181,6 +198,9 @@ function h = classScores(model, data, options)
         info.NumNearerB = nnz(~nearerA);
         card = sprintf("Nearer %s %d  ·  nearer %s %d", names(1), info.NumNearerA, ...
             names(2), info.NumNearerB);
+    end
+    if info.NumOffScale > 0
+        card(end+1, 1) = sprintf("%d off scale (drawn on the edge)", info.NumOffScale);
     end
     graphics.Metrics = patworks.plot.internal.card(ax, card);
 

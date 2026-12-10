@@ -790,6 +790,7 @@
       {"name": "Test", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "TestLabels", "kind": "namevalue"},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "LabelName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
@@ -899,6 +900,7 @@
       {"name": "Test", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "TestY", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "YName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
@@ -927,9 +929,10 @@
       {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
       {"name": "Response", "kind": "namevalue"},
       {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
-      {"name": "Threshold", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "Threshold", "kind": "namevalue", "type": ["numeric", "scalar", ">=0", "<=1"]},
       {"name": "Selector", "kind": "namevalue", "type": ["choices={'VIP','iPLS','CARS','MC-UVE','SPA','CovSel','Recursive PLS'}"]},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "YName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
@@ -944,7 +947,7 @@
   "patworks.app.VariableSelection.setThreshold": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.VariableSelection"]},
-      {"name": "value", "kind": "required", "type": ["numeric", "scalar"]}
+      {"name": "value", "kind": "required", "type": ["numeric", "scalar", ">=0", "<=1"]}
     ]
   },
   "patworks.app.VariableSelection.selectRun": {

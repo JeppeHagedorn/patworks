@@ -239,6 +239,48 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.IsDirty);
         end
 
+        function removingAnEarlierRunKeepsTheShownRun(testCase)
+            % Three runs, the last shown: removing run 1 keeps it shown.
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");
+            for k = [4 5 6]
+                app.setOption("TopK", k);
+                app.run();
+            end
+            testCase.verifyEqual(app.Selected, 3);
+            shown = app.result().Runs(3);
+            app.removeRun(1);
+            testCase.verifyEqual(app.Selected, 2);
+            testCase.verifyEqual(app.result().Runs(2), shown);
+            % Again after a fourth run (runs 5, 6 and 7 left, 7 shown).
+            app.setOption("TopK", 7);
+            app.run();
+            shown = app.result().Runs(3);
+            app.removeRun(1);
+            testCase.verifyEqual(app.Selected, 2);
+            testCase.verifyEqual(app.result().Runs(2), shown);
+        end
+
+        function undoIsRefusedDuringARun(testCase)
+            % Undo or redo pressed during a run would be reverted silently
+            % by the run's commit: refused (Busy) and disabled while it runs.
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");
+            app.setThreshold(0.6);
+            seen = containers.Map({'busy', 'undoEnabled'}, {0, "?"});
+            app.FoldFcn = @(w, k) undoDuring(w, k, seen);
+            app.run();
+            testCase.verifyEqual(seen('busy'), 2, 'The undo key and undo() are both refused.');
+            testCase.verifyEqual(seen('undoEnabled'), "off");
+            testCase.verifyEqual(app.Threshold, 0.6);
+            testCase.verifyEqual(height(app.Runs), 1);
+            testCase.verifyEqual(string(control(app, 'Undo').Enable), "on");
+            app.FoldFcn = [];
+            app.undo();
+            testCase.verifyEqual(height(app.Runs), 0, 'After the run, undo removes it.');
+            testCase.verifyEqual(app.Threshold, 0.6);
+        end
+
         function cancelStopsARunAndChangesNothing(testCase)
             [X, axisValues, y] = exampleSpectra();
             app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");
@@ -272,6 +314,15 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(sum(app.Regions.NumVariables), nnz(frequency >= 1));
             list = control(app, 'RegionList');
             testCase.verifyEqual(numel(list.Items), max(1, height(app.Regions)));
+            app.setThreshold(0.5);
+            regions = app.Regions;
+            for k = 1:height(regions)
+                item = string(list.Items{k});
+                testCase.verifyEqual(contains(item, "–"), regions.From(k) ~= regions.To(k), item);
+                testCase.verifyTrue(endsWith(item, " " + regions.NumVariables(k) + " variable" + ...
+                    repmat('s', 1, regions.NumVariables(k) ~= 1)), item);
+            end
+            app.setThreshold(1);
             if height(app.Regions) == 0
                 testCase.verifyError(@() app.acceptAsRanges(), 'patworks:app:NoRegions');
                 testCase.verifySubstring(string(list.Items{1}), "lower the threshold");
@@ -288,6 +339,12 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(app, 'FrequencyPrompt').String), "Click a strip");
             testCase.verifyError(@() app.selectRun(2), 'patworks:app:RunIndex');
             testCase.verifyError(@() app.removeRun(3), 'patworks:app:RunIndex');
+            % The colour bar keys the strips only: it sits under them, and the
+            % frequency legend above its plot, off the frequencies.
+            bar = findall(app.Figure, 'Tag', 'FrequencyScale');
+            testCase.verifyNumElements(bar, 1);
+            testCase.verifyEqual(string(bar.Layout.Tile), "south");
+            testCase.verifyEqual(string(app.Plots.Frequency.Legend.Location), "northoutside");
         end
 
         function controlsAndKeysCallTheMethods(testCase)
@@ -375,15 +432,15 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyError(@() launch(X(:, 1), y), 'patworks:app:TooFewVariables');
             testCase.verifyError(@() launch(patworks.SpectralData(X, Axis=axisValues)), 'patworks:app:NoResponse');
             model = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS()});
-            testCase.verifyError(@() launch(cal, Recipe=model), 'patworks:app:RecipeModel');
+            testCase.verifyError(@() launch(cal, Recipe=model), 'patworks:app:RecipeHasModel');
             fitted = fit(patworks.Pipeline({patworks.preprocessing.SNV()}), X);
             testCase.verifyError(@() launch(cal, Recipe=fitted), 'patworks:app:FittedRecipe');
             testCase.verifyError(@() launch(cal, Recipe=42), 'patworks:app:RecipeType');
             testCase.verifyError(@() launch(cal, Splits=42), 'patworks:app:Splits');
             bad = struct('TrainIndices', {1:5}, 'TestIndices', {200});
             testCase.verifyError(@() launch(cal, Splits=bad), 'patworks:app:Splits');
-            testCase.verifyError(@() launch(cal, Response=3), 'patworks:app:UnknownResponse');
-            testCase.verifyError(@() launch(cal, Response="fat"), 'patworks:app:UnknownResponse');
+            testCase.verifyError(@() launch(cal, Response=3), 'patworks:app:Response');
+            testCase.verifyError(@() launch(cal, Response="fat"), 'patworks:app:Response');
             roles = patworks.SpectralData(X, Y=y, Samples=table(repmat("test", size(X, 1), 1), ...
                 'VariableNames', {'Role'}));
             testCase.verifyError(@() launch(roles), 'patworks:app:NoCalibration');
@@ -436,6 +493,14 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Decision, "selector");
             patworks.app.internal.AppWindow.pickHook(@(app) close(app));
             testCase.verifyEqual(patworks.app.VariableSelection.pick(X, y, Visible="off"), []);
+            % pick passes the name of Y on (YName), as the constructor reads it.
+            yRef = y;
+            store = containers.Map();
+            patworks.app.internal.AppWindow.pickHook(@(app) storeCodeAndClose(app, store));
+            patworks.app.VariableSelection.pick(X, yRef, Axis=axisValues, Visible="off");
+            testCase.verifySubstring(store('code'), "Y=yRef");
+            app = testCase.launch(X, yRef, Axis=axisValues, YName="reference");
+            testCase.verifySubstring(app.generateCode(), "Y=reference");
         end
 
         function catalogueListsTheSelectors(testCase)
@@ -505,6 +570,26 @@ function selection = runScript(code, X, y, axisValues, data, recipe, splits) %#o
     eval(code);
 end
 
+function undoDuring(app, fold, seen)
+    if fold ~= 2
+        return
+    end
+    seen('undoEnabled') = string(control(app, 'Undo').Enable);
+    try
+        app.undo();
+    catch problem
+        if problem.identifier == "patworks:app:Busy"
+            seen('busy') = seen('busy') + 1;
+        end
+    end
+    % The Ctrl+Z key goes through the same method; the key handler reports
+    % the refusal in the status bar.
+    key(app, 'z', {'control'});
+    if contains(app.Status, "run is in progress")
+        seen('busy') = seen('busy') + 1;
+    end
+end
+
 function runAndCommit(app)
     app.run();
     app.acceptAsSelector();
@@ -530,4 +615,9 @@ function key(app, name, modifiers)
         modifiers = {};
     end
     app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function storeCodeAndClose(app, store)
+    store('code') = app.generateCode();
+    close(app);
 end

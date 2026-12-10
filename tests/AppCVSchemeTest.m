@@ -148,6 +148,58 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(other.Groups, "");
         end
 
+        function theDefaultIsTheSharedDesignOnSmallData(testCase)
+            % Four specimens scanned in triplicate: 4 splits, as Model,
+            % VariableSelection and Classification open (defaultSplits).
+            sample = (1:12).';
+            axisValues = linspace(1000, 2000, 20);
+            X = (1 + 0.1 * sample) .* exp(-((axisValues - 1400) / 120) .^ 2);
+            ids = compose("P%d", ceil(sample / 3));
+            classes = categorical([repmat("a", 3, 1); repmat("b", 9, 1)]);
+            d = patworks.SpectralData(X, Axis=axisValues, Y=sample, SampleIDs=ids, ...
+                Samples=table(classes, 'VariableNames', {'Class'}), Name="small");
+            app = testCase.launch(d);
+            design = patworks.app.internal.defaultSplits(12, SampleIDs=d.SampleID);
+            testCase.verifyEqual(app.Settings.NumFolds, 4);
+            testCase.verifyEqual(app.Groups, "SampleID");
+            testCase.verifyEqual(app.result(), design.Splits);
+            testCase.verifyEqual(runScript(app.generateCode(), d), design.Splits);
+            % A class of three samples (no replicates): 3 splits, by class.
+            single = patworks.SpectralData(X, Axis=axisValues, Y=sample, ...
+                Samples=table(classes, 'VariableNames', {'Class'}), Name="classes");
+            app = testCase.launch(single, Classes="Class");
+            design = patworks.app.internal.defaultSplits(12, SampleIDs=single.SampleID, ...
+                Classes=single.Samples.Class);
+            testCase.verifyEqual(app.Settings.NumFolds, 3);
+            testCase.verifyEqual(app.Groups, "");
+            testCase.verifyEqual(app.result(), design.Splits);
+            % NumFolds given is kept.
+            app = testCase.launch(d, NumFolds=2);
+            testCase.verifyEqual(app.Settings.NumFolds, 2);
+        end
+
+        function aVectorWithReplicateSampleIDsIsGroupedByDefault(testCase)
+            % CVScheme(y, SampleIDs=ids) opens the shared default: grouped by
+            % the IDs, which the code names sampleIDs.
+            y = (1:12).';
+            sampleIDs = repelem((1:4).', 3);
+            app = testCase.launch(y, SampleIDs=sampleIDs);
+            design = patworks.app.internal.defaultSplits(12, SampleIDs=sampleIDs);
+            testCase.verifyEqual(app.Groups, "sampleIDs");
+            testCase.verifyEqual(app.Settings.NumFolds, 4);
+            testCase.verifyEqual(app.result(), design.Splits);
+            testCase.verifyEmpty(app.Checks.LeakingSampleIDs);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "Groups=sampleIDs");
+            testCase.verifyTrue(isequal(app.result(), runSampleIDScript(code, y, sampleIDs)));
+            testCase.verifyTrue(ismember("sampleIDs", string(control(app, 'Groups').Items)), ...
+                'The IDs can be chosen under Groups.');
+            % Without repeats nothing is grouped.
+            plain = testCase.launch(y, SampleIDs=(1:12).');
+            testCase.verifyEqual(plain.Groups, "");
+            testCase.verifyEqual(plain.Settings.NumFolds, 5);
+        end
+
         function closingKeepsTheResultAndRefusesChanges(testCase)
             d = exampleData();
             app = testCase.launch(d);
@@ -584,6 +636,10 @@ function splits = runScript(code, data) %#ok<INUSD>
 end
 
 function splits = runVectorScript(code, y, groups) %#ok<INUSD>
+    eval(code);
+end
+
+function splits = runSampleIDScript(code, y, sampleIDs) %#ok<INUSD>
     eval(code);
 end
 

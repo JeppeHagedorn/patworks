@@ -69,6 +69,25 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(r.Model, cal, y, ...
                 Splits=expected, Scoring="rmse", NJobs=1)));
             testCase.verifyEqual(r, runScript(app.generateCode(), [], cal=cal));
+            % van der Voet treats the two scans of a specimen as one unit
+            % (Groups=SampleID), as the folds do.
+            s = app.Suggestions;
+            testCase.verifyTrue(s.Grouped);
+            curve = app.Curve;
+            [~, best] = min(curve.RMSECV);
+            oof = @(k) patworks.modelSelection.crossValidate(patworks.Pipeline({patworks.regression.PLS( ...
+                NumComponents=k, Scale=false)}), cal, y, Splits=expected, Scoring="rmse", ...
+                NJobs=1).OutOfFoldPredictions;
+            voet = best;
+            for k = 1:best - 1
+                t = patworks.metrics.randomizationTest(y, oof(k), oof(best), Groups=ids, Tail="left");
+                if t.PValue >= 0.05
+                    voet = k;
+                    break
+                end
+            end
+            testCase.verifyEqual(s.VanDerVoet, voet);
+            testCase.verifySubstring(string(control(app, 'SuggestionTextVanDerVoet').Text), "by SampleID");
         end
 
         function closingKeepsTheResultAndRefusesChanges(testCase)
@@ -497,6 +516,29 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(patworks.app.Model.pick(data, Visible="off"), []);
         end
 
+        function pickAndScriptNamesStayTheCallers(testCase)
+            % pick passes the name of Y on (YName); a data variable named
+            % like a variable the script assigns is copied first.
+            [X, ~, y] = exampleData();
+            yRef = y;
+            store = containers.Map();
+            previous = patworks.app.internal.AppWindow.pickHook(@(w) storeCodeAndClose(w, store));
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
+            patworks.app.Model.pick(X, yRef, Visible="off");
+            testCase.verifySubstring(store('code'), "y = yRef(:);");
+            app = testCase.launch(X, yRef, YName="reference");
+            testCase.verifySubstring(app.generateCode(), "y = reference(:);");
+
+            model = X;
+            app = patworks.app.Model(model, yRef, Visible="off");   % not launch: inputname reads the names
+            testCase.addTeardown(@() closeApp(app));
+            app.setGrid(1, 2);
+            app.runCrossValidation();
+            code = app.generateCode();
+            testCase.verifySubstring(code, "modelData = model;");
+            testCase.verifyTrue(isequal(app.result(), runNamedModelScript(code, model, yRef)));
+        end
+
         function catalogueDescriptorsAreComplete(testCase)
             C = patworks.app.internal.ModelCatalogue;
             context = struct('NumTrain', 30, 'NumVariables', 100);
@@ -628,6 +670,20 @@ function out = runScript(code, data, inputs)
         splits = inputs.splits; %#ok<NASGU>
     end
     model = [];
+    fitted = [];
+    cv = [];
+    curve = [];
+    testPredicted = [];
+    eval(code);
+    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Test', testPredicted);
+end
+
+function storeCodeAndClose(app, store)
+    store('code') = app.generateCode();
+    close(app);
+end
+
+function out = runNamedModelScript(code, model, yRef) %#ok<INUSD> both are read by the code
     fitted = [];
     cv = [];
     curve = [];

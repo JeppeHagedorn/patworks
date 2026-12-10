@@ -67,5 +67,37 @@ classdef AppDefaultSplitsTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.app.internal.defaultSplits(5, ...
                 Classes=["a" "a" "a" "a" "b"]), 'patworks:app:ClassSize');
         end
+
+        function blankRolesFollowOneRule(testCase)
+            % Every window reads the calibration rows by calibrationRows:
+            % all blank = all calibration, some blank = an error.
+            X = repmat(1:5, 6, 1) + (1:6).';
+            roles = ["calibration"; "calibration"; "test"; "calibration"; "test"; "calibration"];
+            d = withRoles(X, roles);
+            [isCal, got] = patworks.app.internal.calibrationRows(d);
+            testCase.verifyEqual(isCal, roles == "calibration");
+            testCase.verifyEqual(got, roles);
+            blank = withRoles(X, strings(6, 1));
+            testCase.verifyEqual(patworks.app.internal.calibrationRows(blank), true(6, 1));
+            testCase.verifyEqual(patworks.app.internal.calibrationRows(patworks.SpectralData(X)), true(6, 1));
+            partly = roles;
+            partly(4) = "";
+            partly = withRoles(X, partly);
+            testCase.verifyError(@() patworks.app.internal.calibrationRows(partly), 'patworks:app:MissingRole');
+            none = withRoles(X, repmat("test", 6, 1));
+            testCase.verifyError(@() patworks.app.internal.calibrationRows(none), 'patworks:app:NoCalibration');
+            testCase.verifyEqual(patworks.app.internal.calibrationRows(none, Required=false), false(6, 1));
+            % The windows refuse the partly blank roles alike (before any window opens).
+            y = (1:6).';
+            withY = patworks.SpectralData(X, Y=y, Samples=partly.Samples);
+            testCase.verifyError(@() patworks.app.CVScheme(withY, Visible="off"), 'patworks:app:MissingRole');
+            testCase.verifyError(@() patworks.app.VariableSelection(withY, Visible="off"), 'patworks:app:MissingRole');
+            testCase.verifyError(@() patworks.app.Model(withY, Visible="off"), 'patworks:app:MissingRole');
+            testCase.verifyError(@() patworks.app.Explore(withY, Visible="off"), 'patworks:app:MissingRole');
+        end
     end
+end
+
+function d = withRoles(X, roles)
+    d = patworks.SpectralData(X, Samples=table(roles, 'VariableNames', {'Role'}));
 end

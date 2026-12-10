@@ -27,6 +27,17 @@ class HelpParsingTest(unittest.TestCase):
     def test_options_are_the_names_at_the_block_indent(self):
         self.assertEqual(methodCatalogue.parse_options(self.HELP), ["Window", "PolyOrder"])
 
+    def test_shared_lines_and_a_noted_heading_list_every_option(self):
+        help_lines = [
+            "Demo - Do one thing well",
+            "   Options (as in makeSplits):",
+            "       Method      - the method",
+            "       Axis, Test, TestY - matrix inputs only",
+            "       Title, Position, Visible",
+            "                   - as for every window",
+        ]
+        self.assertEqual(methodCatalogue.parse_options(help_lines), ["Method", "Axis", "Test", "TestY"])
+
     def test_no_options_block_means_no_options(self):
         self.assertEqual(methodCatalogue.parse_options(self.HELP[:2]), [])
 

@@ -43,7 +43,7 @@ Concentrations from known pure-component spectra, with few or no reference value
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
-| [`CLS`](../../+patworks/+regression/CLS.m) | class | Mixture concentrations from pure-component spectra (classical least squares) | `Algorithm`, `PureSpectra`, `NonnegativeComponents`, `EstimateScale`, `ConditionTolerance`, `StepwiseConfidence`, `NJobs` |
+| [`CLS`](../../+patworks/+regression/CLS.m) | class | Mixture concentrations from pure-component spectra (classical least squares) | `Algorithm`, `PureSpectra`, `NonnegativeComponents`, `EstimateScale`, `ConditionTolerance`, `StepwiseConfidence`, `Tolerance`, `MaxIterations`, and 1 more |
 | [`PACLS`](../../+patworks/+regression/PACLS.m) | class | Classical least squares that also fits interferent and drift shapes | `Augmentation`, `NumAugmentationComponents`, `NumResidualComponents`, `PureSpectra`, `ConditionTolerance` |
 | [`bayesianCLS`](../../+patworks/+regression/bayesianCLS.m) | function | Mixture fractions with credible intervals from pure spectra (Bayesian CLS) | `Constraint`, `BaselineOrder`, `Confidence`, `NumDraws`, `NumWarmup`, `NumChains`, `PriorAlpha`, `PriorPrecision`, and 3 more |
 | [`SBC`](../../+patworks/+regression/SBC.m) | class | Calibrate one analyte from its pure spectrum and noise spectra only | `AnalyteSpectrum`, `NumNoiseComponents`, `Regularization`, `Center`, `Scale`, `ConcentrationOffset`, `NJobs` |

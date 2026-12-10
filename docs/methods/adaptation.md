@@ -23,7 +23,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`SpectralSpaceTransform`](../../+patworks/+adaptation/SpectralSpaceTransform.m) | class | Map secondary spectra onto the primary through joint components (SST) | `NumComponents`, `WithMean`, `WithStd` |
 | [`subtractReference`](../../+patworks/+adaptation/subtractReference.m) | function | Subtract a reference spectrum or value from spectra |  |
 | [`TransferOrthogonalProjection`](../../+patworks/+adaptation/TransferOrthogonalProjection.m) | class | Remove between-instrument directions from every spectrum (TOP) | `Basis`, `NumComponents` |
-| [`XAxisInterpolator`](../../+patworks/+adaptation/XAxisInterpolator.m) | class | Resample spectra onto a common axis grid | `CommonXAxis`, `Method`, `NJobs` |
+| [`XAxisInterpolator`](../../+patworks/+adaptation/XAxisInterpolator.m) | class | Resample spectra onto a common axis grid | `CommonXAxis`, `Method`, `Left`, `Right`, `NJobs` |
 
 ---
 

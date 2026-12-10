@@ -58,7 +58,12 @@ if ~isempty(r)
 end</code></pre>
 <p><code>pick</code> opens the window like the constructor (same inputs and options),
 waits (<code>uiwait</code>) and returns <code>result(app)</code> when you press the primary
-button, or <code>[]</code> when you close the window. The window closes either way.</p>
+button, or <code>[]</code> when you close the window. The window closes either way.
+The generated code uses the names of the variables you passed: the data
+(<code>VariableName=</code>), and for a matrix the responses or labels (<code>YName=</code> in
+Model and Variable selection, <code>LabelName=</code> in Classification); <code>pick</code> passes
+both names on. A data variable named like one the script assigns (<code>model</code>,
+<code>grid</code>, ...) is first copied to a free name (<code>modelData = model;</code>).</p>
 <h2 id="every-action-is-a-method">Every action is a method</h2>
 <p>Every control calls a public method, so a session can be scripted, tested or
 replayed without clicking. <code>Visible=&quot;off&quot;</code> creates the window hidden.</p>
@@ -122,6 +127,11 @@ always shows the <code>makeSplits</code> call, for example:</p>
 <pre><code class="language-matlab">splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=&quot;venetian&quot;, NumFolds=5, Groups=cal.SampleID);</code></pre>
 <p>Pass <code>Splits=</code> (from the CV scheme window or <code>makeSplits</code>) to use another
 design.</p>
+<p>Every window reads the calibration rows by one rule, so splits made in one
+window index the same rows in another: the rows with <code>Role</code> "calibration";
+every row when there is no <code>Role</code> column or every <code>Role</code> is blank. Some
+blank roles among others are an error (<code>patworks:app:MissingRole</code>), never a
+guess.</p>
 <h2 id="keyboard-and-mouse">Keyboard and mouse</h2>
 <p>Shortcuts work while the focus is not in a text field (keys typed into a
 field are the field's own). F1 shows them, and the mouse actions, in an
@@ -135,7 +145,7 @@ overlay at the top right of the plots, with a button that opens this guide.</p>
 <tr><td>Delete</td><td>Remove the selected item</td></tr>
 <tr><td>Ctrl+C</td><td>Copy as code</td></tr>
 <tr><td>F1</td><td>Show or hide the help</td></tr>
-<tr><td>Esc</td><td>Hide the help; clear the named spectrum; in Data also clear the selection and end <strong>Brush to cut</strong></td></tr>
+<tr><td>Esc</td><td>Hide the help; clear the named spectrum; in Data also clear the selection and end <strong>Brush to cut</strong>; in Model, Classification and VariableSelection stop a run</td></tr>
 <tr><td>B</td><td>Preprocessing: spectra before or after the selected step</td></tr>
 </tbody>
 </table>
@@ -296,8 +306,12 @@ scheme and seeing whether it is honest before any model uses it. It takes a
 responses <code>y</code> with optional <code>Groups=</code>, <code>SampleIDs=</code> and <code>Time=</code> vectors, or
 an existing split struct (<code>Splits=</code>, shown as the method <strong>Supplied
 splits</strong>). With no <code>Method=</code> it opens on the <a href="#default-cross-validation">default
-design</a>: venetian blinds, 5 splits, and
-<code>Groups=&quot;SampleID&quot;</code> when the SampleIDs of the data repeat. With <code>Curation=</code> (from the <a href="#data">Data</a> window) the excluded
+design</a>, the same splits the other windows
+use: venetian blinds, at most 5 splits (fewer for fewer specimens or a
+smaller class with <code>Classes=</code>), and <code>Groups=&quot;SampleID&quot;</code> when the SampleIDs
+of the data repeat. For a vector <code>y</code>, <code>SampleIDs=ids</code> with repeated IDs
+groups the same way: the code names the vector <code>sampleIDs</code>
+(<code>Groups=sampleIDs</code>), and <strong>Groups</strong> offers it. With <code>Curation=</code> (from the <a href="#data">Data</a> window) the excluded
 scans are in no split: the splits index the rows of <code>apply(curation, d)</code>.</p>
 <ul>
 <li><strong>Method</strong> and its settings: the <code>makeSplits</code> methods (k-fold, random,
@@ -425,7 +439,7 @@ of neighbours for k-NN (<code>setGrid(app, from, to, count)</code>).</li>
 <code>patworks.modelSelection.crossValidate</code> of the whole <code>Pipeline</code>, recipe
 included, at every grid value, so every step is refitted in each training
 fold, and fits it on all calibration rows for the RMSEC. The status bar
-shows the progress; the button turns into <strong>Cancel</strong> while it runs. Each
+shows the progress; the button turns into <strong>Cancel</strong> (Esc) while it runs. Each
 value is computed once and kept, so choosing another value, undo, redo
 and going back to settings that were run are instant.</li>
 <li>The <strong>CV curve</strong> shows RMSECV (solid) and RMSEC (dashed) against the
@@ -433,7 +447,10 @@ tuning value, with the range of the fold RMSEs, the chosen value and two
 aids: the lowest RMSECV and, for component counts, the value of van der
 Voet's randomisation test (<code>patworks.metrics.randomizationTest</code>: the fewest
 components whose cross-validated errors are not significantly larger than
-at the lowest RMSECV, p ≥ 0.05). Nothing is chosen for you: <strong>Use</strong> beside
+at the lowest RMSECV, p ≥ 0.05). When the calibration SampleIDs repeat,
+the test takes the replicate scans of one SampleID as one unit
+(<code>Groups=</code>), as the folds do, and the aid says <em>by SampleID</em>. Nothing is
+chosen for you: <strong>Use</strong> beside
 an aid (<code>useSuggestion(app, &quot;vanDerVoet&quot;)</code>) sets it as a change you can
 undo.</li>
 <li><strong>Predicted vs reference</strong> shows the cross-validated predictions of the
@@ -513,7 +530,7 @@ the Preprocessing window) is fitted on the calibration rows inside each
 model's <code>Pipeline</code>; <strong>Apply the recipe</strong> switches it off and on.</p>
 <p><strong>Speed.</strong> PCA is refitted on every change of <strong>PCA components</strong> or the
 recipe; switching components, colours or views redraws only what changed.
-UMAP and t-SNE run only when you press <strong>Compute</strong> (<code>compute(app)</code>), with
+UMAP and t-SNE run only when you press <strong>Compute</strong> (R, <code>compute(app)</code>), with
 the time in the status bar; every map is kept, keyed by its method, settings
 and recipe, so switching back, undo and redo are instant. No sample is ever
 left out of a view.</p>
@@ -564,7 +581,7 @@ kind and plot), so the other classifiers of <code>patworks.classification</code>
 can be added the same way.</li>
 <li><strong>Run cross-validation</strong> (R, <code>runCrossValidation(app)</code>) calls
 <code>crossValidate</code> with <code>Scoring=&quot;balancedAccuracy&quot;</code> for every grid value not
-yet run, with progress in the status bar and Cancel; each value is kept,
+yet run, with progress in the status bar and Cancel (Esc); each value is kept,
 so choosing another value, undo and redo are instant. The curve shows the
 CV error, 1 − balanced accuracy (or 1 − accuracy, <strong>CV error</strong>,
 <code>setErrorMetric(app, &quot;accuracy&quot;)</code>), with the range over the folds and the
@@ -585,7 +602,11 @@ sensitivity: own members accepted; its specificity: all other samples
 rejected) from the memberships the folds' models give the held-out rows
 (<code>crossValidate(..., ReturnModels=true)</code> and <code>diagnostics(...).Membership</code>,
 written in the code), and the confusion counts acceptances (a row can
-count in several columns) with a <strong>Not assigned</strong> column.</li>
+count in several columns) with a <strong>Not assigned</strong> column. Its heading
+gives the <strong>mean class-model sensitivity</strong> (each class model's acceptance
+of its own members, averaged), not the balanced accuracy of the curve:
+the curve scores SIMCA's strict label, where a row accepted by several
+classes counts as wrong, so the two differ when class models overlap.</li>
 <li><strong>The model plot</strong> depends on the classifier: SIMCA the Coomans plot of
 two classes (<code>patworks.plot.classScores</code>: reduced distances with the class
 limits at 1); PLS-DA the scores of the first two components; SVM-DA the

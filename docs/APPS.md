@@ -63,6 +63,11 @@ end
 `pick` opens the window like the constructor (same inputs and options),
 waits (`uiwait`) and returns `result(app)` when you press the primary
 button, or `[]` when you close the window. The window closes either way.
+The generated code uses the names of the variables you passed: the data
+(`VariableName=`), and for a matrix the responses or labels (`YName=` in
+Model and Variable selection, `LabelName=` in Classification); `pick` passes
+both names on. A data variable named like one the script assigns (`model`,
+`grid`, ...) is first copied to a free name (`modelData = model;`).
 
 ## Every action is a method
 
@@ -144,6 +149,12 @@ splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", N
 Pass `Splits=` (from the CV scheme window or `makeSplits`) to use another
 design.
 
+Every window reads the calibration rows by one rule, so splits made in one
+window index the same rows in another: the rows with `Role` "calibration";
+every row when there is no `Role` column or every `Role` is blank. Some
+blank roles among others are an error (`patworks:app:MissingRole`), never a
+guess.
+
 ## Keyboard and mouse
 
 Shortcuts work while the focus is not in a text field (keys typed into a
@@ -158,7 +169,7 @@ overlay at the top right of the plots, with a button that opens this guide.
 | Delete | Remove the selected item |
 | Ctrl+C | Copy as code |
 | F1 | Show or hide the help |
-| Esc | Hide the help; clear the named spectrum; in Data also clear the selection and end **Brush to cut** |
+| Esc | Hide the help; clear the named spectrum; in Data also clear the selection and end **Brush to cut**; in Model, Classification and VariableSelection stop a run |
 | B | Preprocessing: spectra before or after the selected step |
 
 | Mouse, on a plot | Action |
@@ -336,8 +347,12 @@ scheme and seeing whether it is honest before any model uses it. It takes a
 responses `y` with optional `Groups=`, `SampleIDs=` and `Time=` vectors, or
 an existing split struct (`Splits=`, shown as the method **Supplied
 splits**). With no `Method=` it opens on the [default
-design](#default-cross-validation): venetian blinds, 5 splits, and
-`Groups="SampleID"` when the SampleIDs of the data repeat. With `Curation=` (from the [Data](#data) window) the excluded
+design](#default-cross-validation), the same splits the other windows
+use: venetian blinds, at most 5 splits (fewer for fewer specimens or a
+smaller class with `Classes=`), and `Groups="SampleID"` when the SampleIDs
+of the data repeat. For a vector `y`, `SampleIDs=ids` with repeated IDs
+groups the same way: the code names the vector `sampleIDs`
+(`Groups=sampleIDs`), and **Groups** offers it. With `Curation=` (from the [Data](#data) window) the excluded
 scans are in no split: the splits index the rows of `apply(curation, d)`.
 
 - **Method** and its settings: the `makeSplits` methods (k-fold, random,
@@ -476,7 +491,7 @@ validation rows are predicted by that calibration model.
   `patworks.modelSelection.crossValidate` of the whole `Pipeline`, recipe
   included, at every grid value, so every step is refitted in each training
   fold, and fits it on all calibration rows for the RMSEC. The status bar
-  shows the progress; the button turns into **Cancel** while it runs. Each
+  shows the progress; the button turns into **Cancel** (Esc) while it runs. Each
   value is computed once and kept, so choosing another value, undo, redo
   and going back to settings that were run are instant.
 - The **CV curve** shows RMSECV (solid) and RMSEC (dashed) against the
@@ -484,7 +499,10 @@ validation rows are predicted by that calibration model.
   aids: the lowest RMSECV and, for component counts, the value of van der
   Voet's randomisation test (`patworks.metrics.randomizationTest`: the fewest
   components whose cross-validated errors are not significantly larger than
-  at the lowest RMSECV, p ≥ 0.05). Nothing is chosen for you: **Use** beside
+  at the lowest RMSECV, p ≥ 0.05). When the calibration SampleIDs repeat,
+  the test takes the replicate scans of one SampleID as one unit
+  (`Groups=`), as the folds do, and the aid says *by SampleID*. Nothing is
+  chosen for you: **Use** beside
   an aid (`useSuggestion(app, "vanDerVoet")`) sets it as a change you can
   undo.
 - **Predicted vs reference** shows the cross-validated predictions of the
@@ -576,7 +594,7 @@ model's `Pipeline`; **Apply the recipe** switches it off and on.
 
 **Speed.** PCA is refitted on every change of **PCA components** or the
 recipe; switching components, colours or views redraws only what changed.
-UMAP and t-SNE run only when you press **Compute** (`compute(app)`), with
+UMAP and t-SNE run only when you press **Compute** (R, `compute(app)`), with
 the time in the status bar; every map is kept, keyed by its method, settings
 and recipe, so switching back, undo and redo are instant. No sample is ever
 left out of a view.
@@ -635,7 +653,7 @@ close(app)
   can be added the same way.
 - **Run cross-validation** (R, `runCrossValidation(app)`) calls
   `crossValidate` with `Scoring="balancedAccuracy"` for every grid value not
-  yet run, with progress in the status bar and Cancel; each value is kept,
+  yet run, with progress in the status bar and Cancel (Esc); each value is kept,
   so choosing another value, undo and redo are instant. The curve shows the
   CV error, 1 − balanced accuracy (or 1 − accuracy, **CV error**,
   `setErrorMetric(app, "accuracy")`), with the range over the folds and the
@@ -656,7 +674,11 @@ close(app)
   rejected) from the memberships the folds' models give the held-out rows
   (`crossValidate(..., ReturnModels=true)` and `diagnostics(...).Membership`,
   written in the code), and the confusion counts acceptances (a row can
-  count in several columns) with a **Not assigned** column.
+  count in several columns) with a **Not assigned** column. Its heading
+  gives the **mean class-model sensitivity** (each class model's acceptance
+  of its own members, averaged), not the balanced accuracy of the curve:
+  the curve scores SIMCA's strict label, where a row accepted by several
+  classes counts as wrong, so the two differ when class models overlap.
 - **The model plot** depends on the classifier: SIMCA the Coomans plot of
   two classes (`patworks.plot.classScores`: reduced distances with the class
   limits at 1); PLS-DA the scores of the first two components; SVM-DA the

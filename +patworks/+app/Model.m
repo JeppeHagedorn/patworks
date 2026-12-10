@@ -48,6 +48,9 @@ classdef Model < patworks.app.internal.AppWindow
     %                      the name of the variable you passed, else data,
     %                      cal or Xcal); a matrix Y is named after its
     %                      variable too (else ycal)
+    %       YName        - name of the response vector Y in the generated
+    %                      code (default: the name of the variable you
+    %                      passed, else ycal); pick passes it on
     %       Title, Position, Visible - as for every app window
     %
     %   Methods:
@@ -81,7 +84,9 @@ classdef Model < patworks.app.internal.AppWindow
     %       Nothing is chosen for you: the curve marks the lowest RMSECV and,
     %       for component counts, the value of van der Voet's randomisation
     %       test (patworks.metrics.randomizationTest, the fewest components
-    %       whose CV errors are not significantly larger, p >= 0.05); "Use"
+    %       whose CV errors are not significantly larger, p >= 0.05; when
+    %       the calibration SampleIDs repeat, Groups=SampleID, so the
+    %       replicate scans of a specimen count as one unit); "Use"
     %       beside a suggestion sets it, as a change you can undo.
     %       Each grid value is cross-validated once and kept: changing the
     %       chosen value, undo and redo, and going back to settings that were
@@ -176,6 +181,7 @@ classdef Model < patworks.app.internal.AppWindow
                 options.Test {mustBeNumeric, mustBeReal} = []
                 options.TestY {mustBeNumeric, mustBeReal} = []
                 options.VariableName {mustBeTextScalar} = ""
+                options.YName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Model"
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
@@ -189,7 +195,8 @@ classdef Model < patworks.app.internal.AppWindow
                     % An expression: the default name is used.
                 end
             end
-            if nargin >= 2
+            obj.YName = string(options.YName);
+            if strlength(obj.YName) == 0 && nargin >= 2
                 try
                     obj.YName = string(inputname(2));
                 catch
@@ -629,7 +636,13 @@ classdef Model < patworks.app.internal.AppWindow
             catch
                 % An expression, or no input.
             end
-            args = patworks.app.internal.AppWindow.pickArguments(varargin, name);
+            second = "";
+            try
+                second = string(inputname(2));
+            catch
+                % An expression, or fewer inputs.
+            end
+            args = patworks.app.internal.AppWindow.pickArguments(varargin, name, "YName", second);
             app = patworks.app.Model(args{:});
             value = app.waitForResult();
         end
@@ -707,14 +720,19 @@ classdef Model < patworks.app.internal.AppWindow
         end
 
         function handled = onKey(obj, event)
-            % ← → step through the grid; R runs; Esc clears the mark.
+            % ← → step through the grid; R runs; Esc stops a run, else clears the mark.
             handled = false;
             plain = isempty(event.Modifier);
             switch lower(string(event.Key))
                 case "escape"
-                    handled = obj.Highlighted > 0;
-                    if handled
-                        obj.highlightSample(0);
+                    if obj.IsRunning
+                        handled = true;
+                        obj.cancelRun();
+                    else
+                        handled = obj.Highlighted > 0;
+                        if handled
+                            obj.highlightSample(0);
+                        end
                     end
                 case "leftarrow"
                     handled = true;
@@ -738,7 +756,7 @@ classdef Model < patworks.app.internal.AppWindow
                 "R", "Run cross-validation"; ...
                 "Ctrl+C", "Copy the model as code"; ...
                 "F1", "Show or hide this help"; ...
-                "Esc", "Hide this help, clear the named sample"];
+                "Esc", "Stop a run; hide this help, clear the named sample"];
         end
 
         function rows = mouseActions(~)
@@ -828,25 +846,9 @@ classdef Model < patworks.app.internal.AppWindow
             obj.InputKind = "data";
             count = data.NumSamples;
             samples = data.Samples;
-            isCal = true(count, 1);
-            roles = repmat("calibration", count, 1);
-            if ismember('Role', samples.Properties.VariableNames)
-                given = string(samples.Role);
-                unset = ismissing(given) | strlength(given) == 0;
-                if ~all(unset)
-                    if any(unset)
-                        error('patworks:app:MissingRole', ...
-                            'Rows %s have no Role: give every row one, or pass D.role("calibration").', ...
-                            strjoin(string(find(unset(:).')), ", "));
-                    end
-                    roles = given;
-                    isCal = lower(roles) == "calibration";
-                    if ~any(isCal)
-                        error('patworks:app:NoCalibration', ...
-                            'No row has Role "calibration": the model is fitted on those rows.');
-                    end
-                end
-            end
+            % The rule every window shares (blank roles, missing calibration).
+            [isCal, roles] = patworks.app.internal.calibrationRows(data, ...
+                Purpose="the model is fitted on those rows");
             obj.IsCal = isCal;
             obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
             obj.SampleIDs = "Sample " + string((1:count).');
@@ -926,23 +928,7 @@ classdef Model < patworks.app.internal.AppWindow
             if isempty(recipe)
                 return
             end
-            if ~(isa(recipe, 'patworks.Pipeline') && isscalar(recipe))
-                error('patworks:app:RecipeType', 'Recipe must be an unfitted patworks.Pipeline of preprocessing steps.');
-            end
-            fitted = recipe.IsFitted;
-            for k = 1:numel(recipe.Steps)
-                step = recipe.Steps{k};
-                fitted = fitted || (isprop(step, 'IsFitted') && step.IsFitted);
-            end
-            if fitted
-                error('patworks:app:FittedRecipe', ...
-                    'The recipe is fitted. Pass the unfitted Pipeline: the window refits it in every fold.');
-            end
-            last = recipe.Steps{end};
-            if ismethod(last, 'predict')
-                error('patworks:app:RecipeHasModel', ...
-                    'The recipe ends with a model (%s); pass the preprocessing steps only.', class(last));
-            end
+            patworks.app.internal.checkRecipe(recipe);   % the check every window shares
             obj.Recipe = recipe;
         end
 
@@ -1073,7 +1059,7 @@ classdef Model < patworks.app.internal.AppWindow
 
         function value = suggestionsFor(obj, state)
             % Lowest RMSECV, and van der Voet's value for models that take it.
-            value = struct('Lowest', NaN, 'VanDerVoet', NaN, 'Note', "");
+            value = struct('Lowest', NaN, 'VanDerVoet', NaN, 'Note', "", 'Grouped', false);
             curve = obj.curveFor(state);
             if isempty(curve)
                 return
@@ -1094,10 +1080,19 @@ classdef Model < patworks.app.internal.AppWindow
                     value.Note = "van der Voet needs every row predicted once (a partition)";
                 else
                     value.VanDerVoet = grid(best);
+                    % Replicate scans of one SampleID are one unit: their
+                    % signs are flipped together (Groups=), as the CV keeps
+                    % them together.
+                    groups = obj.replicateIDs();
+                    groupArgs = {};
+                    if ~isempty(groups)
+                        groupArgs = {'Groups', groups};
+                        value.Grouped = true;
+                    end
                     for k = 1:best - 1
                         test = patworks.metrics.randomizationTest(obj.YCal, ...
                             obj.pointAt(state, grid(k)).CV.OutOfFoldPredictions, ...
-                            bestCV.OutOfFoldPredictions, Tail="left");
+                            bestCV.OutOfFoldPredictions, groupArgs{:}, Tail="left");
                         if test.PValue >= obj.VanDerVoetAlpha
                             value.VanDerVoet = grid(k);
                             break
@@ -1106,6 +1101,17 @@ classdef Model < patworks.app.internal.AppWindow
                 end
             end
             obj.SuggestionCache(key) = value;
+        end
+
+        function ids = replicateIDs(obj)
+            % The calibration SampleIDs when some repeat (replicate scans), else [].
+            ids = [];
+            if obj.InputKind == "data"
+                candidate = obj.CalInput.SampleID;
+                if numel(unique(string(candidate))) < numel(candidate)
+                    ids = candidate;
+                end
+            end
         end
 
         function stats = statistics(obj, view)
@@ -1153,6 +1159,12 @@ classdef Model < patworks.app.internal.AppWindow
                         name = "data";
                     end
                 end
+            end
+            if obj.InputKind ~= "data" || isempty(obj.OtherInput)
+                % The data is read again after the script assigns these.
+                [name, lines] = patworks.app.internal.scriptName(name, lines, ["y", "splits", ...
+                    "makeModel", "grid", "curve", "k", "candidate", "cvk", "calFit", "model", ...
+                    "fitted", "cv", "testPredicted", "test", "context"]);
             end
             calName = name;
             if obj.InputKind == "data"
@@ -1422,13 +1434,22 @@ classdef Model < patworks.app.internal.AppWindow
             end
             voet = "van der Voet (p ≥ 0.05): run cross-validation first";
             if ~isnan(s.VanDerVoet)
-                voet = "van der Voet (p ≥ 0.05): " + name + " = " + shortNumber(s.VanDerVoet);
+                by = "";
+                if s.Grouped
+                    by = ", by SampleID";
+                end
+                voet = "van der Voet (p ≥ 0.05" + by + "): " + name + " = " + shortNumber(s.VanDerVoet);
             elseif strlength(s.Note) > 0
                 voet = s.Note;
             end
             obj.UI.VoetText.Text = voet;
-            obj.UI.VoetText.Tooltip = "Fewest components whose CV errors are not significantly " + ...
+            tip = "Fewest components whose CV errors are not significantly " + ...
                 "larger than at the lowest RMSECV (patworks.metrics.randomizationTest, one-sided)";
+            if ~isempty(obj.replicateIDs())
+                tip = tip + ". The SampleIDs repeat: the replicate scans of one SampleID are " + ...
+                    "one unit (Groups=SampleID), their signs flipped together";
+            end
+            obj.UI.VoetText.Tooltip = tip;
             obj.UI.UseVoet.Enable = matlab.lang.OnOffSwitchState(~isnan(s.VanDerVoet) && ...
                 s.VanDerVoet ~= obj.View.Value);
         end

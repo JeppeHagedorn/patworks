@@ -54,8 +54,13 @@ function report = classificationReport(yTrue, predicted, options)
     %       Labels are compared as text (string(TRUE) and string(PREDICTED)),
     %       so numeric true classes match the text labels of a strict SIMCA
     %       model. A ratio without samples to count is NaN (a class with no
-    %       members has NaN sensitivity; F1 is NaN when precision or
-    %       sensitivity is). With labels, Accuracy and BalancedAccuracy equal
+    %       members has NaN sensitivity, a class never assigned NaN
+    %       precision). F1 = 2TP/(2TP+FP+FN), so a class with members that
+    %       is never assigned has F1 0 (and counts in MacroF1); F1 is NaN
+    %       only for a class with no members that is never assigned.
+    %       Logical labels (an n-by-1 logical PREDICTED with two or more
+    %       Classes, or logical Classes) are labels, not a membership
+    %       matrix. With labels, Accuracy and BalancedAccuracy equal
     %       patworks.metrics.accuracy and balancedAccuracy of the same labels.
     %       See docs/VALIDATION.md (classification).
     %
@@ -81,7 +86,10 @@ function report = classificationReport(yTrue, predicted, options)
         error('patworks:metrics:InvalidLabels', 'Every sample needs a true class (no missing or empty labels).');
     end
     count = numel(truth);
-    membershipMode = islogical(predicted) && ~isempty(options.Classes);
+    % A logical column with several classes (or logical Classes) is a set of
+    % true/false labels, not an acceptance matrix.
+    membershipMode = islogical(predicted) && ~isempty(options.Classes) && ...
+        ~islogical(options.Classes) && ~(size(predicted, 2) == 1 && numel(options.Classes) > 1);
     if membershipMode
         classes = textLabels(options.Classes, 'Classes');
         if ~ismatrix(predicted) || size(predicted, 1) ~= count || size(predicted, 2) ~= numel(classes)
@@ -126,8 +134,7 @@ function report = classificationReport(yTrue, predicted, options)
     sensitivity = ratio(tp, support);
     specificity = ratio(tn, tn + fp);
     precision = ratio(tp, assigned);
-    f1 = 2 * precision .* sensitivity ./ (precision + sensitivity);
-    f1(precision + sensitivity == 0) = 0;
+    f1 = ratio(2 * tp, 2 * tp + fp + fn);                % 0 for a class never assigned
     perClass = table(classes, support, assigned, tp, fn, fp, tn, sensitivity, specificity, ...
         precision, f1, sum(member & none, 1).', sum(member & several, 1).', ...
         'VariableNames', {'Class', 'Support', 'Assigned', 'TP', 'FN', 'FP', 'TN', 'Sensitivity', ...

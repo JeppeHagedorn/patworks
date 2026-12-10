@@ -235,7 +235,16 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(r, runScript(code, data=d));
             table = control(app, 'ReportTable');
             testCase.verifyEqual(table.ColumnName{end}, 'Several');
+            % Every numeric column right-aligned; the table as tall as its three rows.
+            styles = table.StyleConfigurations;
+            testCase.verifyEqual(height(styles), 1);
+            testCase.verifyEqual(string(styles.Style(1).HorizontalAlignment), "right");
+            testCase.verifyEqual(table.Parent.RowHeight{2}, 26 + 22 * 3);
+            testCase.verifyTrue(logical(control(app, 'Summary').WordWrap));
             testCase.verifySubstring(string(control(app, 'ReportTitle').Text), "Per class model");
+            % Membership sensitivity is not the curve's (strict) balanced accuracy.
+            testCase.verifySubstring(string(control(app, 'ReportTitle').Text), "mean class-model sensitivity");
+            testCase.verifyFalse(contains(string(control(app, 'ReportTitle').Text), "balanced"));
 
             % A sample is shown with every class that accepts it, or none.
             noClass = find(~any(membership, 2), 1);
@@ -258,6 +267,18 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app.setClassPair("versicolor", "virginica");
             h = patworks.plot.classScores(r.Fitted, d, Classes=["versicolor" "virginica"], Visible="off");
             testCase.addTeardown(@() close(h.Figure));
+            % Every row is drawn inside the axes: the setosa rows that neither
+            % class model accepts too, and the class limits at 1.
+            ax = app.Axes.ModelView;
+            xy = h.Info.Plotted;
+            limits = sprintf('XLim [%g %g], YLim [%g %g], distances up to [%g %g]', ax.XLim, ax.YLim, ...
+                max(h.Data.DistanceA), max(h.Data.DistanceB));
+            testCase.verifyTrue(all(isfinite(xy), 'all'), limits);
+            testCase.verifyTrue(all(xy(:, 1) >= ax.XLim(1) & xy(:, 1) <= ax.XLim(2)), limits);
+            testCase.verifyTrue(all(xy(:, 2) >= ax.YLim(1) & xy(:, 2) <= ax.YLim(2)), limits);
+            testCase.verifyTrue(ax.XLim(1) < 1 && ax.XLim(2) > 1 && ax.YLim(1) < 1 && ax.YLim(2) > 1, limits);
+            testCase.verifySubstring(string(ax.Subtitle.String), "neither");
+            testCase.verifySubstring(string(ax.Subtitle.String), "test rows framed");
             row = 7;
             index = app.clickAt(h.Data.DistanceA(row), h.Data.DistanceB(row));
             testCase.verifyEqual(app.Highlighted, index);
@@ -582,6 +603,27 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(patworks.app.Classification.pick(d, Visible="off"), []);
         end
 
+        function pickAndScriptNamesStayTheCallers(testCase)
+            % pick passes the name of the labels on (LabelName); data named
+            % like a variable the script assigns is copied first.
+            d = irisSubset();
+            grid = d.X;
+            cls = string(d.classLabels());
+            store = containers.Map();
+            previous = patworks.app.internal.AppWindow.pickHook(@(w) storeCodeAndClose(w, store));
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
+            patworks.app.Classification.pick(grid, cls, Visible="off");
+            code = store('code');
+            testCase.verifySubstring(code, "y = string(cls(:));");
+            testCase.verifySubstring(code, "gridData = grid;");
+            app = testCase.launch(grid, cls, LabelName="origin");
+            testCase.verifySubstring(app.generateCode(), "y = string(origin(:));");
+            app = patworks.app.Classification(grid, cls, Visible="off");   % inputname reads the names
+            testCase.addTeardown(@() closeApp(app));
+            app.runCrossValidation();
+            testCase.verifyTrue(isequal(app.result(), runNamedClassScript(app.generateCode(), grid, cls)));
+        end
+
         function catalogueDescriptorsAreComplete(testCase)
             C = patworks.app.internal.ClassifierCatalogue;
             context = struct('NumTrain', 30, 'NumVariables', 100, 'NumClasses', 3, 'MinClassTrain', 10);
@@ -723,6 +765,24 @@ function out = runScript(code, inputs)
     if ~isempty(inputs.splits)
         splits = inputs.splits; %#ok<NASGU>
     end
+    model = [];
+    fitted = [];
+    cv = [];
+    curve = [];
+    report = [];
+    testPredicted = [];
+    testReport = [];
+    eval(code);
+    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
+        'Test', testPredicted, 'TestReport', testReport);
+end
+
+function storeCodeAndClose(app, store)
+    store('code') = app.generateCode();
+    close(app);
+end
+
+function out = runNamedClassScript(code, grid, cls) %#ok<INUSD> both are read by the code
     model = [];
     fitted = [];
     cv = [];

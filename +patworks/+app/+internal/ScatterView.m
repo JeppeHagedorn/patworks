@@ -83,6 +83,7 @@ classdef ScatterView < handle
         Highlighted = zeros(1, 0)          % Selected points
         Prompt (1,1) string = ""           % Message shown instead of the points
         MaxLabels (1,1) double = 10        % Most selected points named on the plot
+        MutedCohorts (1,1) logical = false % Cohort keys grey: the colours mean something else
     end
 
     properties
@@ -238,17 +239,22 @@ classdef ScatterView < handle
             obj.drawLegend();
         end
 
-        function setKeys(obj, names, colors)
+        function setKeys(obj, names, colors, options)
             %setKeys - Legend entries for the point colours ([] = the cohorts)
             %   setKeys(V, NAMES, COLORS) names each colour (one row of
             %   COLORS per name) with a filled circle in the legend; the
             %   cohorts are then named by their marker in grey when there
             %   are several. setKeys(V, [], []) names the cohorts again.
+            %   setKeys(V, [], [], MutedCohorts=true) names the cohorts by
+            %   their marker in grey: the points are coloured by a
+            %   continuous scale (a colour bar), not by cohort.
             arguments
                 obj
                 names (:,1) string = strings(0, 1)
                 colors double = zeros(0, 3)
+                options.MutedCohorts (1,1) logical = false
             end
+            obj.MutedCohorts = options.MutedCohorts;
             delete(obj.ColorKeys(isgraphics(obj.ColorKeys)));
             obj.ColorKeys = gobjects(1, 0);
             for k = 1:numel(names)
@@ -541,7 +547,7 @@ classdef ScatterView < handle
             for k = 1:numel(obj.Groups)
                 group = obj.Groups(k);
                 label = group.Name + " · " + numel(group.Rows);
-                if isempty(obj.ColorKeys)
+                if isempty(obj.ColorKeys) && ~obj.MutedCohorts
                     set(group.Key, 'MarkerFaceColor', group.Key.UserData, 'DisplayName', label);
                 else
                     set(group.Key, 'MarkerFaceColor', T.MutedText, 'DisplayName', label);

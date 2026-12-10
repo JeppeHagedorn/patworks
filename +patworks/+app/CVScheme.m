@@ -25,7 +25,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %   opens a vector of responses Y (one per row) with optional group
     %   labels, sample IDs and time stamps, each one value per row. The
     %   generated code calls makeSplits(numel(y), ...) and names the vectors
-    %   groups and classes.
+    %   groups, classes and sampleIDs. Repeated SampleIDs (replicate scans)
+    %   are kept together by default, as for a SpectralData.
     %
     %   APP = patworks.app.CVScheme(D, Splits=S) opens the split struct S
     %   (from makeSplits or written by hand, on the same rows) to inspect
@@ -37,19 +38,24 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %   is result(APP) when you press "Use splits", [] when you close it.
     %
     %   Options (the makeSplits options are its own, with the same defaults):
-    %       Method           - "venetian" (default, the shared default of
-    %                          the app windows), "kfold", "random",
+    %       Method           - "venetian" (default: the shared default
+    %                          design of the app windows, defaultSplits:
+    %                          at most 5 splits, fewer for fewer samples or
+    %                          groups or a smaller class), "kfold", "random",
     %                          "contiguous", "group", "stratified", "loo",
     %                          "holdout", "time", "group-time", or
     %                          "supplied" (the default with Splits)
-    %       NumFolds, NumRepeats, Seed, BlockSize, TestFraction, Gap
-    %                        - as in makeSplits (5, 1, 2300, 1, 0.2, 0)
+    %       NumFolds, NumRepeats, Seed, BlockSize, TestFraction, Gap - as in
+    %                          makeSplits (5, 1, 2300, 1, 0.2, 0); without
+    %                          Method, NumFolds is that of the default
+    %                          design
     %       InitialTrainSize, TestSize - "time" designs; [] or 0 = the
     %                          makeSplits default
     %       Groups           - Samples column (a vector with Y) of groups:
     %                          batches, or specimens with replicate scans.
     %                          Not given, with no Method, and the
-    %                          SampleIDs of a SpectralData repeat: SampleID
+    %                          SampleIDs repeat: SampleID (sampleIDs with a
+    %                          vector Y)
     %       KeepGroupsTogether - pass Groups to makeSplits, so each group
     %                          stays in one fold (default true); false
     %                          only checks the scheme against them
@@ -58,7 +64,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %       Time             - Samples column (a vector with Y) of time
     %                          stamps: sort the map by time and check that
     %                          the rows are in time order for time designs
-    %       SampleIDs        - one ID per element of Y (with Y only)
+    %       SampleIDs        - one ID per element of Y (with Y only); the
+    %                          code names them sampleIDs, a column offered
+    %                          under Groups
     %       Rows             - "calibration" (default) or "all": the rows of
     %                          a SpectralData with several roles to split
     %       Curation         - patworks.Curation of the data (from
@@ -181,7 +189,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             arguments
                 data = []
                 options.Method {mustBeTextScalar} = ""
-                options.NumFolds (1,1) {mustBeNumeric, mustBeReal, mustBeInteger, mustBeGreaterThanOrEqual(options.NumFolds, 2)} = 5
+                options.NumFolds {mustBeNumeric, mustBeReal, mustBeScalarOrEmpty, mustBeInteger, mustBeGreaterThanOrEqual(options.NumFolds, 2)} = []
                 options.NumRepeats (1,1) {mustBeNumeric, mustBeReal, mustBeInteger, mustBePositive} = 1
                 options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
                 options.BlockSize (1,1) {mustBeNumeric, mustBeReal, mustBeInteger, mustBePositive} = 1
@@ -222,23 +230,24 @@ classdef CVScheme < patworks.app.internal.AppWindow
             obj.readSupplied(options.Splits, options.Rows);
 
             method = lower(string(options.Method));
+            numFolds = double(options.NumFolds);
             if method == ""
-                % The default design of every app window (defaultSplits):
-                % venetian blinds; replicate scans of one SampleID kept in
-                % one fold.
                 method = "venetian";
                 if ~isempty(obj.Supplied)
                     method = "supplied";
-                elseif ~groupsGiven && obj.InputKind ~= "vector" && ismember("SampleID", obj.Columns)
-                    rows = obj.subset(obj.checkRows(options.Rows));
-                    ids = rows.IDs;
-                    if numel(unique(ids)) < numel(ids)
-                        groups = "SampleID";
+                else
+                    [groups, folds] = obj.defaultDesign(options.Rows, groups, groupsGiven, ...
+                        options.KeepGroupsTogether, classes);
+                    if isempty(numFolds)
+                        numFolds = folds;
                     end
                 end
             end
+            if isempty(numFolds)
+                numFolds = 5;   % the makeSplits default
+            end
             obj.checkMethod(method);
-            settings = struct('NumFolds', double(options.NumFolds), ...
+            settings = struct('NumFolds', numFolds, ...
                 'NumRepeats', double(options.NumRepeats), 'Seed', double(options.Seed), ...
                 'BlockSize', double(options.BlockSize), 'TestFraction', double(options.TestFraction), ...
                 'InitialTrainSize', orZero(options.InitialTrainSize), ...
@@ -615,6 +624,36 @@ classdef CVScheme < patworks.app.internal.AppWindow
     end
 
     methods (Access = private)
+        function [groups, folds] = defaultDesign(obj, rowsName, groups, groupsGiven, keepGroups, classes)
+            % The default design of every app window (defaultSplits):
+            % venetian blinds, at most 5 splits (fewer for fewer samples, or
+            % a smaller class); the replicate scans of one SampleID kept in
+            % one split (Groups SampleID, or sampleIDs with a vector Y and
+            % SampleIDs=); balanced by class with Classes.
+            rows = obj.subset(obj.checkRows(rowsName));
+            ids = [];
+            idColumn = "SampleID";
+            if obj.InputKind == "vector"
+                idColumn = "sampleIDs";
+            end
+            if groupsGiven
+                if keepGroups && groups ~= ""
+                    ids = rows.Samples.(groups);
+                end
+            elseif ismember(idColumn, obj.Columns)
+                ids = rows.Samples.(idColumn);
+            end
+            labels = [];
+            if classes ~= ""
+                labels = rows.Samples.(classes);
+            end
+            design = patworks.app.internal.defaultSplits(rows.N, SampleIDs=ids, Classes=labels);
+            folds = design.NumFolds;
+            if ~groupsGiven && design.Grouped
+                groups = idColumn;
+            end
+        end
+
         function [groups, classes] = readInput(obj, data, options)
             % The data, its row subsets and the sources of groups, classes and time.
             if isnumeric(data) && isempty(data)
@@ -642,10 +681,12 @@ classdef CVScheme < patworks.app.internal.AppWindow
                     curated = options.Curation.apply(data);
                 end
                 samples = curated.Samples;
-                if ismember('Role', samples.Properties.VariableNames)
-                    roles = lower(string(samples.Role));
-                    obj.HasRoles = any(roles == "calibration") && any(roles ~= "calibration");
-                end
+                % The rule every window shares: blank roles are all
+                % calibration or an error, never silently dropped.
+                isCal = patworks.app.internal.calibrationRows(curated, ...
+                    Required=lower(string(options.Rows)) == "calibration", ...
+                    Purpose="the splits index those rows (or open with Rows=""all"")");
+                obj.HasRoles = any(isCal) && any(~isCal);
                 obj.Subsets.all = describeRows(curated);
                 obj.Subsets.calibration = obj.Subsets.all;
                 if obj.HasRoles
@@ -681,6 +722,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
                         error('patworks:app:SampleIDs', 'SampleIDs must hold one ID per element of Y (%d).', count);
                     end
                     samples.SampleID = string(ids(:));
+                    % The script's vector sampleIDs: offered as Groups, and
+                    % the default groups when IDs repeat (replicate scans).
+                    samples.sampleIDs = ids(:);
                 end
                 [samples, groups] = vectorColumn(samples, options.Groups, "groups", count);
                 [samples, classes] = vectorColumn(samples, options.Classes, "classes", count);
@@ -1600,7 +1644,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             if held
                 obj.UI.Cells(1, 3).Text = "Held · " + obj.Held.Label;
             else
-                obj.UI.Cells(1, 3).Text = "Hold for compare to keep this scheme beside the next";
+                obj.UI.Cells(1, 3).Text = "Hold for compare: keep this beside the next";
             end
             if held
                 obj.UI.Cells(1, 3).FontWeight = 'bold';

@@ -385,16 +385,30 @@ classdef (Abstract) AppWindow < handle
     end
 
     methods (Static, Access = protected)
-        function args = pickArguments(args, name)
+        function args = pickArguments(args, name, secondKey, secondName)
             %pickArguments - The inputs of a static pick, with the data's name
             %   ARGS = AppWindow.pickArguments(ARGS, NAME) adds
             %   VariableName=NAME (the name inputname(1) gave pick) unless
             %   ARGS is empty, NAME is empty or ARGS already name one, so
             %   the generated code uses the caller's variable name.
-            named = cellfun(@(a) (isStringScalar(a) || (ischar(a) && isrow(a))) && ...
-                strcmpi(a, 'VariableName'), args);
+            %   ARGS = AppWindow.pickArguments(ARGS, NAME, KEY, NAME2) also
+            %   adds KEY=NAME2 (the name inputname(2) gave pick, e.g.
+            %   YName) when the second input is positional (not an option
+            %   name) and ARGS do not name KEY already.
+            arguments
+                args cell
+                name (1,1) string
+                secondKey (1,1) string = ""
+                secondName (1,1) string = ""
+            end
+            isText = @(a) isStringScalar(a) || (ischar(a) && isrow(a));
+            named = cellfun(@(a) isText(a) && strcmpi(a, 'VariableName'), args);
             if ~isempty(args) && ~any(named) && strlength(name) > 0
                 args = [args, {'VariableName', name}];
+            end
+            if strlength(secondKey) > 0 && strlength(secondName) > 0 && numel(args) >= 2 && ...
+                    ~isText(args{2}) && ~any(cellfun(@(a) isText(a) && strcmpi(a, secondKey), args))
+                args = [args, {char(secondKey), secondName}];
             end
         end
     end

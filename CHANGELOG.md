@@ -111,6 +111,10 @@ All notable changes to **PATworks** are documented in this file.
   the samples accepted by several classes or none. `SIMCA.diagnostics` now
   accepts (and ignores) `Metadata=`, so `diagnostics` of a `Pipeline`
   ending in SIMCA works on a `SpectralData` (it raised "too many inputs").
+  F1 is 2TP/(2TP+FP+FN), so a class with members that is never assigned
+  has F1 0 and a finite macro F1 (NaN only for a class with no members
+  that is never assigned). A logical label vector with `Classes=[false
+  true]` is read as labels, not as a membership matrix.
 - `patworks.Curation`: a value record of curation decisions, excluded
   scans (each with a reason) and cut axis ranges, kept apart from the
   data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`
@@ -499,6 +503,41 @@ All notable changes to **PATworks** are documented in this file.
   (`drawnow`). MATLAB otherwise renders figures only when a script pauses or
   ends, so in a long walkthrough a figure could stay empty while later
   sections computed.
+- App windows (review of the Phase 2 windows):
+  - Model: the van der Voet suggestion passes `Groups=` the calibration
+    SampleIDs to `randomizationTest` when they repeat, so replicate scans
+    are one unit (as in the folds), not independent samples.
+  - CVScheme opens on the shared default design (`defaultSplits`): fewer
+    than 5 splits for fewer specimens or a smaller class (it failed to open
+    before), and for a vector `y` with repeated `SampleIDs=` grouped by them
+    (the code names them `sampleIDs`, a column offered under **Groups**).
+  - Every window reads the calibration rows by one rule (no `Role` or all
+    blank: every row; some blank: `patworks:app:MissingRole`), so splits
+    handed between windows index the same rows; every window checks
+    `Recipe=` alike (no model step: `patworks:app:RecipeHasModel`), and an
+    unknown response is `patworks:app:Response` everywhere.
+  - Classification: the SIMCA report heading says *mean class-model
+    sensitivity* (not the curve's strict balanced accuracy); the Coomans
+    plot keeps every row inside the axes (limits from all finite distances
+    and the class limits; an infinite distance is drawn on the edge,
+    `patworks.plot.classScores` counts it in `Info.NumOffScale`) and its
+    subtitle says which rows are framed; the data summary wraps; the
+    report's numbers are right-aligned and the table is as tall as its rows.
+  - VariableSelection: removing an earlier run keeps the shown run shown;
+    undo and redo are refused (and disabled) during a run; the colour bar
+    sits under the strips it keys, the frequency legend above its plot;
+    "1806 nm · 1 variable" for a one-point region.
+  - Explore: UMAP and t-SNE settings are written as literals that read
+    back exactly (the cache keys too); R computes the map; with a
+    continuous colour the cohort keys are grey (the colour bar keys the
+    colours).
+  - Model and Classification: Esc stops a run. `pick` keeps the name of
+    the responses or labels (new `YName=` in Model and VariableSelection,
+    `LabelName=` in Classification); a data variable named like a variable
+    the script assigns is copied first, so `eval(generateCode(app))`
+    reproduces `result(app)`.
+  - The method catalogue lists options that share a help line and the
+    CVScheme options.
 
 ## [0.20.0] - 2026-12-07
 

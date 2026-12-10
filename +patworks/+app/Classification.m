@@ -62,6 +62,9 @@ classdef Classification < patworks.app.internal.AppWindow
     %                      the name of the variable you passed, else data,
     %                      cal or Xcal); matrix LABELS are named after their
     %                      variable too (else labels)
+    %       LabelName    - name of the LABELS variable in the generated code
+    %                      (default: the name of the variable you passed,
+    %                      else labels); pick passes it on
     %       Title, Position, Visible - as for every app window
     %
     %   Methods:
@@ -191,6 +194,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 options.Test {mustBeNumeric, mustBeReal} = []
                 options.TestLabels = []
                 options.VariableName {mustBeTextScalar} = ""
+                options.LabelName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Classification"
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
@@ -204,7 +208,8 @@ classdef Classification < patworks.app.internal.AppWindow
                     % An expression: the default name is used.
                 end
             end
-            if nargin >= 2
+            obj.LabelName = string(options.LabelName);
+            if strlength(obj.LabelName) == 0 && nargin >= 2
                 try
                     obj.LabelName = string(inputname(2));
                 catch
@@ -706,7 +711,13 @@ classdef Classification < patworks.app.internal.AppWindow
             catch
                 % An expression, or no input.
             end
-            args = patworks.app.internal.AppWindow.pickArguments(varargin, name);
+            second = "";
+            try
+                second = string(inputname(2));
+            catch
+                % An expression, or fewer inputs.
+            end
+            args = patworks.app.internal.AppWindow.pickArguments(varargin, name, "LabelName", second);
             app = patworks.app.Classification(args{:});
             value = app.waitForResult();
         end
@@ -804,14 +815,19 @@ classdef Classification < patworks.app.internal.AppWindow
         end
 
         function handled = onKey(obj, event)
-            % ← → step through the grid; R runs; Esc clears the mark.
+            % ← → step through the grid; R runs; Esc stops a run, else clears the mark.
             handled = false;
             plain = isempty(event.Modifier);
             switch lower(string(event.Key))
                 case "escape"
-                    handled = obj.Highlighted > 0;
-                    if handled
-                        obj.highlightSample(0);
+                    if obj.IsRunning
+                        handled = true;
+                        obj.cancelRun();
+                    else
+                        handled = obj.Highlighted > 0;
+                        if handled
+                            obj.highlightSample(0);
+                        end
                     end
                 case "leftarrow"
                     handled = true;
@@ -835,7 +851,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 "R", "Run cross-validation"; ...
                 "Ctrl+C", "Copy the classifier as code"; ...
                 "F1", "Show or hide this help"; ...
-                "Esc", "Hide this help, clear the named sample"];
+                "Esc", "Stop a run; hide this help, clear the named sample"];
         end
 
         function rows = mouseActions(~)
@@ -966,25 +982,9 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.FullData = data;
             count = data.NumSamples;
             samples = data.Samples;
-            isCal = true(count, 1);
-            roles = repmat("calibration", count, 1);
-            if ismember('Role', samples.Properties.VariableNames)
-                given = string(samples.Role);
-                unset = ismissing(given) | strlength(given) == 0;
-                if ~all(unset)
-                    if any(unset)
-                        error('patworks:app:MissingRole', ...
-                            'Rows %s have no Role: give every row one, or pass D.role("calibration").', ...
-                            strjoin(string(find(unset(:).')), ", "));
-                    end
-                    roles = given;
-                    isCal = lower(roles) == "calibration";
-                    if ~any(isCal)
-                        error('patworks:app:NoCalibration', ...
-                            'No row has Role "calibration": the classifier is fitted on those rows.');
-                    end
-                end
-            end
+            % The rule every window shares (blank roles, missing calibration).
+            [isCal, roles] = patworks.app.internal.calibrationRows(data, ...
+                Purpose="the classifier is fitted on those rows");
             obj.IsCal = isCal;
             obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
             obj.SampleIDs = "Sample " + string((1:count).');
@@ -1064,23 +1064,7 @@ classdef Classification < patworks.app.internal.AppWindow
             if isempty(recipe)
                 return
             end
-            if ~(isa(recipe, 'patworks.Pipeline') && isscalar(recipe))
-                error('patworks:app:RecipeType', 'Recipe must be an unfitted patworks.Pipeline of preprocessing steps.');
-            end
-            fitted = recipe.IsFitted;
-            for k = 1:numel(recipe.Steps)
-                step = recipe.Steps{k};
-                fitted = fitted || (isprop(step, 'IsFitted') && step.IsFitted);
-            end
-            if fitted
-                error('patworks:app:FittedRecipe', ...
-                    'The recipe is fitted. Pass the unfitted Pipeline: the window refits it in every fold.');
-            end
-            last = recipe.Steps{end};
-            if ismethod(last, 'predict')
-                error('patworks:app:RecipeHasModel', ...
-                    'The recipe ends with a model (%s); pass the preprocessing steps only.', class(last));
-            end
+            patworks.app.internal.checkRecipe(recipe);   % the check every window shares
             obj.Recipe = recipe;
         end
 
@@ -1392,6 +1376,14 @@ classdef Classification < patworks.app.internal.AppWindow
                     end
                 end
             end
+            if obj.InputKind ~= "data" || isempty(obj.OtherInput)
+                % The data is read again after the script assigns these.
+                [name, lines] = patworks.app.internal.scriptName(name, lines, ["y", "testY", ...
+                    "splits", "makeModel", "grid", "curve", "k", "f", "candidate", "cvk", "calFit", ...
+                    "calPredicted", "foldDetails", "rows", "model", "fitted", "cv", "classes", ...
+                    "membership", "report", "testPredicted", "testReport", "testDetails", "test", ...
+                    "context", "nans"]);
+            end
             calName = name;
             if obj.InputKind == "data"
                 if ~isempty(obj.OtherInput)
@@ -1439,15 +1431,16 @@ classdef Classification < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, 50, heading, row, 'fit', heading, row, row, heading, row, ...
+            side.RowHeight = {2 * row, 50, heading, row, 'fit', heading, row, row, heading, row, ...
                 row, heading, row, row, row, row, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
 
             summary = obj.dataSummary();
-            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
-                'FontColor', T.MutedText, 'Tag', 'Summary');
+            % Wrapped: the full text without a hover tooltip (touch screens).
+            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, 'WordWrap', 'on', ...
+                'FontColor', T.MutedText, 'Tag', 'Summary', 'VerticalAlignment', 'top');
             inputs = obj.inputSummary();
             obj.UI.Inputs = uilabel(side, 'Text', inputs, 'Tooltip', inputs, 'WordWrap', 'on', ...
                 'FontColor', T.MutedText, 'Tag', 'Inputs', 'VerticalAlignment', 'top');
@@ -1590,6 +1583,7 @@ classdef Classification < patworks.app.internal.AppWindow
             reportArea = uigridlayout(area, [2 1], 'RowHeight', {T.RowHeight, 112}, ...
                 'Padding', [0 0 0 0], 'RowSpacing', 2, 'BackgroundColor', T.Background);
             reportArea.Layout.Row = 2;
+            obj.UI.ReportArea = reportArea;
             obj.UI.ReportTitle = uilabel(reportArea, 'Text', '', 'Tag', 'ReportTitle', ...
                 'FontName', T.FontName, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'FontColor', T.Text);
             obj.UI.Report = uitable(reportArea, 'Tag', 'ReportTable', 'RowName', {}, ...
@@ -1824,12 +1818,26 @@ classdef Classification < patworks.app.internal.AppWindow
                 names{end+1} = 'Several';
             end
             set(obj.UI.Report, 'Data', cells, 'ColumnName', names);
+            % Numbers right-aligned in every numeric column; the table only as
+            % tall as its rows (no empty row under the last class).
+            removeStyle(obj.UI.Report);
+            addStyle(obj.UI.Report, uistyle('HorizontalAlignment', 'right'), 'column', 2:numel(names));
+            if isfield(obj.UI, 'ReportArea') && isgraphics(obj.UI.ReportArea)
+                obj.UI.ReportArea.RowHeight{2} = min(112, 26 + 22 * size(cells, 1));
+            end
             kind = "Per class";
             if report.Mode == "membership"
                 kind = "Per class model";
             end
-            heading = sprintf("%s · accuracy %.3f · balanced %.3f · macro F1 %.3f", kind, ...
-                report.Accuracy, report.BalancedAccuracy, report.MacroF1);
+            if report.Mode == "membership"
+                % Not the curve's balanced accuracy (strict labels): each class
+                % model's acceptance of its own members, averaged.
+                heading = sprintf("%s · accuracy %.3f · mean class-model sensitivity %.3f · macro F1 %.3f", ...
+                    kind, report.Accuracy, report.BalancedAccuracy, report.MacroF1);
+            else
+                heading = sprintf("%s · accuracy %.3f · balanced %.3f · macro F1 %.3f", kind, ...
+                    report.Accuracy, report.BalancedAccuracy, report.MacroF1);
+            end
             if report.NumNotAssigned > 0 || report.Mode == "membership"
                 heading = heading + sprintf(" · no class %d", report.NumNotAssigned);
             end
@@ -1841,7 +1849,9 @@ classdef Classification < patworks.app.internal.AppWindow
             if report.Mode == "membership"
                 obj.UI.ReportTitle.Tooltip = char(heading + newline + ...
                     "Each class model on its own: sensitivity = own members accepted, " + ...
-                    "specificity = all other samples rejected");
+                    "specificity = all other samples rejected. The mean class-model sensitivity " + ...
+                    "counts a row accepted by its own class and others as accepted; the curve's " + ...
+                    "balanced accuracy uses the strict label (one class only)");
             end
         end
 
@@ -1890,7 +1900,8 @@ classdef Classification < patworks.app.internal.AppWindow
             h = patworks.plot.classScores(fitted, obj.FullData, Classes=obj.ClassPair, ...
                 Truth=obj.View.Truth, Parent=ax, Title="Coomans plot · " + obj.ClassPair(1) + ...
                 " vs " + obj.ClassPair(2), Subtitle=obj.modelViewNote("framed"));
-            obj.ModelXY = [h.Data.DistanceA, h.Data.DistanceB];
+            % The drawn coordinates: a row with an infinite distance sits on the edge.
+            obj.ModelXY = h.Info.Plotted;
             obj.markOtherRows(ax);
             % The counts of the plot's card go to the subtitle, clear of the legend.
             if isfield(h.Graphics, 'Metrics') && all(isgraphics(h.Graphics.Metrics))
@@ -1899,9 +1910,18 @@ classdef Classification < patworks.app.internal.AppWindow
             info = h.Info;
             T = patworks.app.internal.AppTheme;
             set(ax.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
+            counts = sprintf("Only %s %d · only %s %d · both %d · neither %d", obj.ClassPair(1), ...
+                info.NumOnlyA, obj.ClassPair(2), info.NumOnlyB, info.NumBoth, info.NumNeither);
+            if info.NumOffScale > 0
+                counts = counts + sprintf(" · %d off scale (on the edge)", info.NumOffScale);
+            end
+            if any(~obj.IsCal)
+                % The frames have no legend entry: say what they are.
+                counts = counts + " · " + strjoin(unique(lower(obj.Cohort(~obj.IsCal)), 'stable').', "/") + ...
+                    " rows framed";
+            end
             set(ax.Subtitle, 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', 'Color', T.MutedText, ...
-                'String', sprintf("Only %s %d · only %s %d · both %d · neither %d", obj.ClassPair(1), ...
-                info.NumOnlyA, obj.ClassPair(2), info.NumOnlyB, info.NumBoth, info.NumNeither));
+                'String', counts);
         end
 
         function drawLatent(obj, ax, view, spec)

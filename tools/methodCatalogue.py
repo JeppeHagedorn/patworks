@@ -29,7 +29,10 @@ MAX_OPTIONS = 8
 
 H1 = re.compile(r"^\s*%\s*([A-Za-z]\w*)\s+-\s+(.*?)\s*$")
 SECTION = re.compile(r"^\s{1,4}[A-Z][^:]*:\s*$")
-OPTION = re.compile(r"^(\s+)([A-Z]\w*)\s+-\s")
+# One option, or several sharing a line ("Title, Position, Visible - ...").
+OPTION = re.compile(r"^(\s+)([A-Z]\w*(?:,\s*[A-Z]\w*)*)\s+-\s")
+# "Options:" or "Options (a note):".
+OPTIONS_HEADING = re.compile(r"^Options(\s*\(.*\))?$")
 
 
 class CatalogueError(Exception):
@@ -70,12 +73,13 @@ def parse_options(lines: list[str]) -> list[str]:
     inside, found = False, []
     for line in lines:
         if SECTION.match(line):
-            inside = line.strip().rstrip(":").strip() == "Options"
+            inside = bool(OPTIONS_HEADING.match(line.strip()[:-1].strip()))
             continue
         if inside:
             match = OPTION.match(line)
             if match:
-                found.append((len(match.group(1)), match.group(2)))
+                for name in re.split(r",\s*", match.group(2)):
+                    found.append((len(match.group(1)), name))
     if not found:
         return []
     indent = min(i for i, _ in found)
