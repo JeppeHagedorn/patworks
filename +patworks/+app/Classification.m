@@ -1880,8 +1880,7 @@ classdef Classification < patworks.app.internal.AppWindow
             set(ax.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
             set(ax.Subtitle, 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', 'Color', T.MutedText, ...
                 'String', sprintf("Only %s %d · only %s %d · both %d · neither %d", obj.ClassPair(1), ...
-                info.NumOnlyA, obj.ClassPair(2), info.NumOnlyB, info.NumBoth, info.NumNeither) + ...
-                " · " + obj.modelViewNote("framed"));
+                info.NumOnlyA, obj.ClassPair(2), info.NumOnlyB, info.NumBoth, info.NumNeither));
         end
 
         function drawLatent(obj, ax, view, spec)

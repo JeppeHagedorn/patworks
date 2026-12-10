@@ -1,5 +1,5 @@
 function report = classificationReport(yTrue, predicted, options)
-    %classificationReport - Per-class figures of merit of a classifier: sensitivity, specificity, precision, F1
+    %classificationReport - Per-class sensitivity, specificity, precision and F1
     %   R = patworks.metrics.classificationReport(TRUE, PREDICTED) compares
     %   one predicted class per sample with the true class and returns, for
     %   every class, its support (true members), sensitivity (recall: share
