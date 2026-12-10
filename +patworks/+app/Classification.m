@@ -1768,11 +1768,12 @@ classdef Classification < patworks.app.internal.AppWindow
             end
             set(ax, 'XLim', [0.5, size(counts, 2) + 0.5], 'YLim', [0.5, size(counts, 1) + 0.5], ...
                 'XTick', 1:size(counts, 2), 'YTick', 1:size(counts, 1), ...
-                'XTickLabel', cellstr(columns), 'YTickLabel', cellstr(report.RowClasses), ...
-                'TickLabelInterpreter', 'none');
+                'XTickLabel', cellstr(replace(columns, "Not assigned", "None")), ...
+                'YTickLabel', cellstr(report.RowClasses), 'TickLabelInterpreter', 'none', ...
+                'XTickLabelRotation', 0);
             ax.XLabel.String = "Assigned class";
             if report.Mode == "membership"
-                ax.XLabel.String = "Accepted by class model";
+                ax.XLabel.String = "Accepted by class model (a row may count in several)";
             end
             ax.YLabel.String = "True class";
             source = obj.View.Reports.CalibrationSource;
@@ -1785,9 +1786,6 @@ classdef Classification < patworks.app.internal.AppWindow
                 if source == "fit"
                     ax.Subtitle.String = "Fitted, not cross-validated: run cross-validation";
                 end
-            end
-            if report.Mode == "membership"
-                ax.Subtitle.String = ax.Subtitle.String + " · a row may be accepted by several";
             end
             obj.Graphics = g;
             obj.drawReport(report);
@@ -1807,7 +1805,7 @@ classdef Classification < patworks.app.internal.AppWindow
             set(obj.UI.Report, 'Data', cells, 'ColumnName', names);
             kind = "Per class";
             if report.Mode == "membership"
-                kind = "Per class model (own members accepted, others rejected)";
+                kind = "Per class model";
             end
             heading = sprintf("%s · accuracy %.3f · balanced %.3f · macro F1 %.3f", kind, ...
                 report.Accuracy, report.BalancedAccuracy, report.MacroF1);
@@ -1818,6 +1816,12 @@ classdef Classification < patworks.app.internal.AppWindow
                 heading = heading + sprintf(" · several %d", report.NumMultiple);
             end
             obj.UI.ReportTitle.Text = char(heading);
+            obj.UI.ReportTitle.Tooltip = char(heading);
+            if report.Mode == "membership"
+                obj.UI.ReportTitle.Tooltip = char(heading + newline + ...
+                    "Each class model on its own: sensitivity = own members accepted, " + ...
+                    "specificity = all other samples rejected");
+            end
         end
 
         function drawModelView(obj)
@@ -1867,6 +1871,17 @@ classdef Classification < patworks.app.internal.AppWindow
                 " vs " + obj.ClassPair(2), Subtitle=obj.modelViewNote("framed"));
             obj.ModelXY = [h.Data.DistanceA, h.Data.DistanceB];
             obj.markOtherRows(ax);
+            % The counts of the plot's card go to the subtitle, clear of the legend.
+            if isfield(h.Graphics, 'Metrics') && all(isgraphics(h.Graphics.Metrics))
+                delete(h.Graphics.Metrics);
+            end
+            info = h.Info;
+            T = patworks.app.internal.AppTheme;
+            set(ax.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
+            set(ax.Subtitle, 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', 'Color', T.MutedText, ...
+                'String', sprintf("Only %s %d · only %s %d · both %d · neither %d", obj.ClassPair(1), ...
+                info.NumOnlyA, obj.ClassPair(2), info.NumOnlyB, info.NumBoth, info.NumNeither) + ...
+                " · " + obj.modelViewNote("framed"));
         end
 
         function drawLatent(obj, ax, view, spec)

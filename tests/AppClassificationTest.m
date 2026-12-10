@@ -116,13 +116,14 @@ classdef AppClassificationTest < matlab.unittest.TestCase
                 min(curve.FoldBalancedAccuracy(1, :))]);
 
             % Accuracy instead: the curve and the suggestion follow, nothing else.
+            undoTip = string(control(app, 'Undo').Tooltip);
             app.setErrorMetric("accuracy");
             testCase.verifyEqual(control(app, 'ErrorCV').YData(:), 1 - curve.AccuracyCV);
             testCase.verifyTrue(isnan(range.YData(1)));
             [~, best] = max(curve.AccuracyCV);
             testCase.verifyEqual(app.Suggestions.Lowest, best);
             testCase.verifyEqual(string(app.Axes.Curve.YLabel.String), "1 − accuracy");
-            testCase.verifyFalse(app.CanUndo, 'The metric is a view option.');
+            testCase.verifyEqual(string(control(app, 'Undo').Tooltip), undoTip, 'The metric is a view option.');
 
             % Nothing is chosen until the user says so; Use is a change.
             testCase.verifyEqual(app.Value, 3);
