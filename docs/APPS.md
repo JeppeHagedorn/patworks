@@ -250,10 +250,13 @@ still fitted on the calibration rows only: a `SpectralData` with other roles
 (`Samples.Role` test, validation, ...) is split into `d.role("calibration")`
 and the rest, and a matrix takes `Test=` (and `TestY=` to colour it). The
 other rows are drawn transformed by the calibration-fitted recipe, as cohorts
-of their own (orange squares for test, green triangles for validation when
-the lines are coloured by y), and `result(app).Test` holds them, transformed
-by `result(app).Fitted`. Nothing is fitted on them, so the window shows what
-the recipe does to new data.
+of their own, and `result(app).Test` holds them, transformed by
+`result(app).Fitted`. Nothing is fitted on them, so the window shows what the
+recipe does to new data. **Colour by** (`colorBy(app, "cohort")` or
+`"value"`) starts with the cohort colours (calibration blue, test orange,
+validation green) when there are several cohorts; coloured by y, the cohorts
+keep apart by line style (calibration solid, test dashed, validation
+dash-dot).
 
 ```matlab
 d = patworks.datasets.load("beer");                 % 40 calibration, 20 test
@@ -267,9 +270,14 @@ close(app)
 
 - **Bypass** (or `bypassStep(app, k)`) switches the selected step off without
   removing it: it stays in the list in grey with its settings, is left out of
-  the fitted recipe, and the Code box keeps it as a commented-out line
-  (`... SavGol(...)`), so the code still gives `result(app)`. Undo switches
-  it back.
+  the fitted recipe, and the Code box names it in a comment above the
+  `Pipeline` (`% Step 2 bypassed (not in the recipe): SavGol(...)`), so the
+  code still gives `result(app)`. With a bypassed step selected the button
+  reads **Restore**; undo also switches it back.
+- A `RangeSelector` step shades the variables it cuts away in the raw plot
+  (coral bands, as in the Data window). Very small or large preprocessed
+  values put their scale in the lower y label (*Preprocessed (×10⁻³, a.u.)*).
+  The Code box has one step per line and does not wrap.
 - **Show the selected step** with **Before | After** (or the B key,
   `previewBefore(app, true)`) shows the spectra that reach the selected step
   or leave it: the quickest way to see what one step does.

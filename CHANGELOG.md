@@ -151,7 +151,8 @@ All notable changes to **PATworks** are documented in this file.
   `TestY=`), as cohorts of their own, and `result(app).Test` holds them;
   the generated code splits the data and transforms them the same way.
   `bypassStep` (the **Bypass** button) switches a step off without removing
-  it (a commented-out line in the code); `previewBefore` (**Before | After**,
+  it (named in a comment above the `Pipeline` in the code; the button reads
+  **Restore** for a bypassed step); `previewBefore` (**Before | After**,
   the B key) shows the spectra before or after the selected step;
   `saveRecipe` and `loadRecipe` (**Save recipe…**, **Load recipe…**) write
   and read the unfitted `Pipeline` as `recipe` in a MAT-file; `Recipe=`
@@ -161,7 +162,12 @@ All notable changes to **PATworks** are documented in this file.
   settings forms of the starting recipe's steps are built after the first
   frame, so selecting a step only switches forms. The lower plot's y label
   is *Preprocessed (a.u.)*, and a two-step recipe is titled *After both
-  steps*.
+  steps*. **Colour by** (`colorBy`) switches between cohort colours (the
+  start with several cohorts) and y; coloured by y the cohorts differ by
+  line style (test dashed, validation dash-dot) instead of markers, which
+  read as spikes. `RangeSelector` steps shade the cut-away variables in the
+  raw plot; a very small or large scale goes into the lower y label
+  (*Preprocessed (×10⁻³, a.u.)*); the Code box no longer wraps mid-call.
 - `patworks.inspect(model, d)` opens a fitted PCA or PLS model on a
   `SpectralData` in its inspector, one window per view. `PCAInspector` and
   `PLSInspector` now also take a `SpectralData` (split by `Samples.Role`;

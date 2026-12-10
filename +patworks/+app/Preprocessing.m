@@ -87,6 +87,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %       highlightSpectrum(APP, K)      - mark spectrum K in both plots
     %                                        and name it in the status bar
     %                                        (0 = none; a click does it)
+    %       colorBy(APP, WHAT)             - colour by "cohort" or by y
+    %                                        ("value"; cohorts then by line
+    %                                        style)
     %       showAllLines(APP, TF)          - draw every spectrum as a line
     %                                        at all times
     %       processed(APP, K)              - calibration spectra after the
@@ -120,6 +123,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %                         on CAL ([] without a step that is on)
     %       PreviewSelected - the lower plot shows the selected step
     %       PreviewBefore   - ... the spectra before it, not after it
+    %       ColorBy         - "cohort" (the start with several cohorts) or
+    %                         "value" (y)
     %       Highlighted     - the marked spectrum (0 = none): a row of the
     %                         data, or for a matrix CAL rows then Test rows
     %       Timings         - one row per update: Action, ComputeMs (fit and
@@ -172,6 +177,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     properties (SetAccess = private)
         PreviewSelected (1,1) logical = false   % Lower plot shows the selected step
         PreviewBefore (1,1) logical = false     % ... the spectra before it, not after it
+        ColorBy (1,1) string = "cohort"         % Spectra coloured by "cohort" or by "value" (y)
         Highlighted (1,1) double = 0            % Marked spectrum (0 = none)
     end
 
@@ -521,6 +527,41 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.refreshView(action, 0, obj.SelectBudgetMs);
         end
 
+        function colorBy(obj, what)
+            %colorBy - Colour the spectra by cohort or by their y value
+            %   colorBy(APP, "cohort") colours calibration blue, test orange
+            %   and validation green; colorBy(APP, "value") colours every
+            %   spectrum by its y value (viridis, with a colour bar), the
+            %   cohorts then told apart by line style (calibration solid,
+            %   test dashed, validation dash-dot). The window starts by
+            %   cohort when there are several, else by value. Not a change
+            %   of the recipe: undo skips it.
+            %
+            %   See also highlightSpectrum
+            arguments
+                obj (1,1) patworks.app.Preprocessing
+                what {mustBeTextScalar, mustBeMember(what, ["cohort", "value"])}
+            end
+            what = string(what);
+            if what == "value" && ~any(isfinite(obj.ColorValues))
+                error('patworks:app:NoColorValues', ...
+                    'There are no y values to colour by: pass Y (and TestY).');
+            end
+            obj.ColorBy = what;
+            values = [];
+            action = "Coloured by cohort";
+            if what == "value"
+                values = obj.ColorValues;
+                action = "Coloured by " + obj.ColorLabel;
+            end
+            if obj.hasWindow()
+                obj.Views.Raw.setColorValues(values);
+                obj.Views.Processed.setColorValues(values);
+                obj.showColorBar(what == "value");
+            end
+            obj.refreshView(action, 0, obj.SelectBudgetMs);
+        end
+
         function showAllLines(obj, enabled)
             %showAllLines - Draw every spectrum as a line, also while editing
             %   showAllLines(APP, true) turns the density view off: every
@@ -608,8 +649,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             %   for a SpectralData), and XtestPre (testPre) for the test
             %   rows. A SpectralData with other roles is split first: cal =
             %   D.role("calibration") and test = D.role(...) for the rest.
-            %   A bypassed step is a commented-out line ("... Step()"), so
-            %   the code still gives result(APP).
+            %   A bypassed step is left out of the Pipeline and named in a
+            %   comment above it ("% Step 2 bypassed (not in the recipe):
+            %   SavGol(...)"), so the code still gives result(APP).
             %
             %   See also result, processed, patworks.Pipeline
             arguments
@@ -659,9 +701,12 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 extra = ", Metadata=context";
             end
 
+            % Bypassed steps: a comment each, above the recipe.
+            off = find(bypassed);
+            notes = "% Step " + off + " bypassed (not in the recipe): " + calls(off);
+
             if all(bypassed)
-                lines = [lines, "% Every step is bypassed: the spectra pass unchanged.", ...
-                    "% " + calls, "recipe = [];", "fitted = [];", roleLines, ...
+                lines = [lines, notes, "recipe = [];", "fitted = [];", roleLines, ...
                     outName + " = " + calName + ";"];
                 if strlength(testName) > 0
                     lines(end+1) = testOut + " = " + testName + ";";
@@ -670,25 +715,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 return
             end
 
-            % One line per step; a bypassed step is a continuation comment
-            % ("... Step()"), which MATLAB reads as part of the statement.
-            lastOn = find(~bypassed, 1, 'last');
-            body = strings(1, count);
-            for k = 1:count
-                if bypassed(k)
-                    body(k) = "    ... " + calls(k) + "   (bypassed)";
-                elseif k < lastOn
-                    body(k) = "    " + calls(k) + ", ...";
-                elseif lastOn == count
-                    body(k) = "    " + calls(k) + "});";
-                else
-                    body(k) = "    " + calls(k) + " ...";
-                end
-            end
-            if lastOn < count
-                body(end+1) = "    });";
-            end
-            lines = [lines, "import patworks.preprocessing.*", "recipe = patworks.Pipeline({ ...", body, roleLines];
+            % One step per line: the code box breaks lines only here.
+            on = calls(~bypassed);
+            body = ["    " + on(1:end-1) + ", ...", "    " + on(end) + "});"];
+            lines = [lines, "import patworks.preprocessing.*", notes, ...
+                "recipe = patworks.Pipeline({ ...", body, roleLines];
             if obj.InputKind == "matrix+axis"
                 lines(end+1) = "context = struct(""XAxis"", axisValues(:).');";
                 lines(end+1) = "fitted = fit(recipe, " + calName + ", []" + extra + ");";
@@ -849,6 +880,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj.UI.Compare.Value = side;
             end
             obj.UI.Compare.Enable = matlab.lang.OnOffSwitchState(obj.PreviewSelected);
+            if ~strcmp(obj.UI.ColorBy.Value, obj.ColorBy)
+                obj.UI.ColorBy.Value = char(obj.ColorBy);
+            end
             obj.UI.AllLines.Value = obj.Views.Processed.AllLines;
             code = cellstr(splitlines(obj.generateCode()));
             if ~isequal(obj.UI.Code.Value, code)
@@ -867,7 +901,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 else
                     axisValues = obj.stageAxis(count);
                     % Every stage keeps the rows: the same cohorts and names.
-                    bottom.setData(obj.displayed(count), axisValues, Cohort=obj.Cohort, ...
+                    spectra = obj.displayed(count);
+                    obj.syncExponent(spectra);
+                    bottom.setData(spectra, axisValues, Cohort=obj.Cohort, ...
                         SampleIDs=obj.SampleIDs);
                     obj.phase("lower plot: setData");
                     parts = bottom.LastUpdateMs;
@@ -883,6 +919,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj.DrawnStage = stage;
             end
             obj.syncHighlight();
+            obj.syncCuts();
             bottom.setTitle(obj.stageTitle());
             obj.phase("lower plot: link, marks, title");
         end
@@ -1359,7 +1396,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
             side.RowHeight = {row, row, heading, '1x', row, row, heading, 'fit', ...
-                heading, row, row, heading, '1x'};
+                heading, row, row, row, heading, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
 
@@ -1383,7 +1420,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.UI.Down = uibutton(buttons, 'Text', '↓', 'Tag', 'MoveDown', 'Tooltip', 'Move the step later', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.moveStep(obj.Selected, 1)));
             obj.UI.Bypass = uibutton(buttons, 'state', 'Text', 'Bypass', 'Tag', 'Bypass', ...
-                'Tooltip', 'Switch the selected step off without removing it (pressed: off)', ...
+                'Tooltip', 'Switch the selected step off without removing it (Restore switches it on again)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.bypassStep(obj.Selected, source.Value)));
             obj.UI.Remove = uibutton(buttons, 'Text', 'Remove', 'Tag', 'Remove', ...
                 'Tooltip', 'Remove the selected step (Delete)', ...
@@ -1403,6 +1440,27 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             obj.own(obj.Form);
 
             T.heading(side, 'View');
+            % Colour by cohort or by y. Several cohorts start by cohort:
+            % in y colours they are told apart only by line style.
+            hasValues = any(isfinite(obj.ColorValues));
+            obj.ColorBy = "cohort";
+            if hasValues && numel(unique(obj.Cohort)) == 1
+                obj.ColorBy = "value";
+            end
+            colorRow = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', '1x'}, 'Padding', [0 0 0 0], ...
+                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            uilabel(colorRow, 'Text', 'Colour by', 'FontColor', T.Text);
+            items = {'Cohort'};
+            choices = {'cohort'};
+            if hasValues
+                items{2} = char(obj.ColorLabel);
+                choices{2} = 'value';
+            end
+            obj.UI.ColorBy = uidropdown(colorRow, 'Tag', 'ColorBy', 'Items', items, ...
+                'ItemsData', choices, 'Value', char(obj.ColorBy), ...
+                'Enable', matlab.lang.OnOffSwitchState(hasValues), ...
+                'Tooltip', 'Colour the spectra by cohort or by the value of each sample', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.colorBy(source.Value)));
             previewRow = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', [0 0 0 0], ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
             obj.UI.Preview = uicheckbox(previewRow, 'Tag', 'Preview', ...
@@ -1429,7 +1487,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
 
             T.heading(side, 'Code');
             obj.UI.Code = uitextarea(side, 'Tag', 'Code', 'Editable', 'off', ...
-                'FontName', T.codeFont(), 'FontSize', T.CodeFontSize, 'WordWrap', 'on');
+                'FontName', T.codeFont(), 'FontSize', T.CodeFontSize, 'WordWrap', 'off');
 
             % One tiled layout for both plots: MATLAB lines up their x axes.
             stack = obj.plotStack(2);
@@ -1460,6 +1518,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj.own(scale);
                 obj.Views.Scale = scale;
             end
+            if obj.ColorBy == "cohort"
+                raw.setColorValues([]);
+                processedView.setColorValues([]);
+                obj.showColorBar(false);
+            end
             obj.addView(raw);
             obj.addView(processedView);
             raw.ResetFcn = @() obj.guarded(@() obj.resetView());
@@ -1475,6 +1538,69 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
             raw.setData(obj.displayed(0), obj.RawAxis, Cohort=obj.Cohort, SampleIDs=obj.SampleIDs);
             obj.DrawnStage = [NaN NaN];
+        end
+
+        function showColorBar(obj, shown)
+            % The colour bar beside the stack only while the spectra show y.
+            scale = obj.Views.Scale;
+            if ~isempty(scale) && isvalid(scale) && isvalid(scale.Colorbar)
+                scale.Colorbar.Visible = matlab.lang.OnOffSwitchState(shown);
+            end
+        end
+
+        function syncCuts(obj)
+            % Coral bands in the raw plot over the variables the recipe
+            % cuts away (RangeSelector steps that are on).
+            kept = obj.stageAxis(numel(obj.Steps));
+            ranges = zeros(0, 2);
+            raw = obj.RawAxis;
+            if numel(kept) < numel(raw) && ~isempty(kept) && all(ismember(kept, raw))
+                low = min(kept);
+                high = max(kept);
+                below = raw(raw < low);
+                above = raw(raw > high);
+                if ~isempty(below)
+                    ranges(end+1, :) = [min(below), max(below)];
+                end
+                if ~isempty(above)
+                    ranges(end+1, :) = [min(above), max(above)];
+                end
+            end
+            view = obj.Views.Raw;
+            if ~isequal(view.ShadedRanges, ranges)
+                view.shadeRanges(ranges);
+            end
+        end
+
+        function syncExponent(obj, spectra)
+            % A small or large scale goes into the y label ("Preprocessed
+            % (×10⁻³, a.u.)"), not into the exponent squeezed above the axis.
+            ruler = obj.Views.Processed.Axes.YAxis;
+            biggest = max(abs(spectra(isfinite(spectra))));
+            power = 0;
+            if ~isempty(biggest) && biggest > 0
+                power = floor(log10(biggest));
+                if power > -3 && power < 4
+                    power = 0;
+                end
+            end
+            label = "Preprocessed (a.u.)";
+            if power ~= 0
+                label = "Preprocessed (×10" + superscript(power) + ", a.u.)";
+                ruler.Exponent = power;
+            else
+                ruler.ExponentMode = 'auto';
+            end
+            try
+                % The ruler's own exponent text (R2023b and later).
+                ruler.SecondaryLabel.Visible = matlab.lang.OnOffSwitchState(power == 0);
+            catch
+                % Without it the exponent also shows above the axis.
+            end
+            target = obj.Views.Processed.Axes.YLabel;
+            if ~strcmp(string(target.String), label)
+                target.String = label;
+            end
         end
 
         function onSaveChosen(obj)
@@ -1620,6 +1746,11 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             selectedOff = obj.Selected > 0 && bypassed(max(1, obj.Selected));
             if obj.UI.Bypass.Value ~= selectedOff
                 obj.UI.Bypass.Value = selectedOff;
+                text = 'Bypass';
+                if selectedOff
+                    text = 'Restore';
+                end
+                obj.UI.Bypass.Text = text;
             end
             obj.UI.Bypass.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0);
             obj.UI.Remove.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0);
@@ -1702,6 +1833,16 @@ function tf = sameProperty(a, b, name)
         tf = isequal(a.(name), b.(name));
     catch
         tf = true;
+    end
+end
+
+function text = superscript(power)
+    % "⁻³" for -3: the exponent of ×10 in a label.
+    digits = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+    shown = num2str(abs(power));
+    text = string(digits(shown - '0' + 1));
+    if power < 0
+        text = "⁻" + text;
     end
 end
 
