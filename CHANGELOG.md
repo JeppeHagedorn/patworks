@@ -10,7 +10,8 @@ All notable changes to **PATworks** are documented in this file.
   validation rows projected) drives three linked views: the scores of two
   chosen components with the 95 % Hotelling T² ellipse (or a UMAP or t-SNE
   map, computed on demand with Compute and cached by method, settings and
-  recipe; t-SNE shows the calibration rows only and says so), T² against Q
+  recipe; t-SNE shows the calibration rows only and says so; the subtitle
+  gives the map's trustworthiness), T² against Q
   with both limits, and the loadings over the axis or the explained
   variance. Colour by cohort, a response or a sample-table column (classes
   in tab10, numbers on viridis with a colour bar; the marker shows the

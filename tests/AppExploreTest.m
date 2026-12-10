@@ -110,6 +110,9 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(map.X(1:40), reference.Steps{end}.Embedding(:, 1));
             testCase.verifyEqual(map.Y(41:60), placed(:, 2));
             testCase.verifySubstring(string(map.Axes.Subtitle.String), "20 placed by transform");
+            trust = patworks.metrics.trustworthiness(transform(fit(patworks.Pipeline( ...
+                {patworks.preprocessing.SNV()}), cal), cal), reference.Steps{end});
+            testCase.verifySubstring(string(map.Axes.Subtitle.String), sprintf("trustworthiness %.2f", trust));
 
             % A second Compute reuses the map; so do undo and redo.
             app.compute();
@@ -145,7 +148,9 @@ classdef AppExploreTest < matlab.unittest.TestCase
             reference = fit(patworks.decomposition.TSNE(Perplexity=8, MaxIterations=100, Seed=0), cal);
             testCase.verifyEqual(map.NumPoints, 40);
             testCase.verifyEqual([map.X, map.Y], reference.Embedding(:, 1:2));
-            testCase.verifySubstring(string(map.Axes.Subtitle.String), "t-SNE cannot place new samples");
+            testCase.verifySubstring(string(map.Axes.Subtitle.String), "cannot place the 20 others");
+            testCase.verifySubstring(string(map.Axes.Subtitle.String), sprintf("trustworthiness %.2f", ...
+                patworks.metrics.trustworthiness(cal, reference)));
             testCase.verifySubstring(app.generateCode(), "% t-SNE places the calibration rows only");
 
             % A test row can be selected in the diagnostics view; the map
@@ -281,7 +286,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
             map.simulateGesture("normal", [0 0], [1 1]);
             testCase.verifyEqual(numel(app.Selection), 60);
             % A click on empty space clears.
-            far = [max(map.X) + 10 * range(map.X), max(map.Y) + 10 * range(map.Y)];
+            far = [max(map.X) + 10 * (max(map.X) - min(map.X)), max(map.Y) + 10 * (max(map.Y) - min(map.Y))];
             map.Axes.XLim = [min(map.X), far(1)];
             map.Axes.YLim = [min(map.Y), far(2)];
             map.simulateGesture("normal", far);

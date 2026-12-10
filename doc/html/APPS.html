@@ -276,7 +276,11 @@ look. Three linked views:</p>
 <li><strong>Map</strong>: the PCA scores of two chosen components (<em>PC1 (52.3 %)</em> on the
 axes) with the 95 % Hotelling T² ellipse
 (<a href="DIAGNOSTICS.html#flag-samples-in-code"><code>patworks.outliers.scoreEllipse</code></a>),
-or a UMAP or t-SNE map.</li>
+or a UMAP or t-SNE map. The map's subtitle gives its
+<code>patworks.metrics.trustworthiness</code> (how well it keeps each calibration
+sample's five nearest neighbours; 1 is perfect, about 0.5 random). Read a
+UMAP or t-SNE map for neighbourhoods only: cluster sizes and the distances
+between clusters have no meaning.</li>
 <li><strong>Influence</strong>: Hotelling T² against Q residuals with both 95 % limits
 (<code>HotellingT2.PredictionLimit</code>, the Jackson-Mudholkar Q limit), as
 <code>patworks.plot.outlierMap</code> draws them.</li>

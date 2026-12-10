@@ -876,7 +876,18 @@ classdef Explore < patworks.app.internal.AppWindow
                 coordinates(~obj.IsCal, :) = others(:, 1:2);
                 placed(:) = true;
             end
-            computed = struct('Model', model, 'Coordinates', coordinates, 'Placed', placed);
+            % How well the map keeps each calibration sample's 5 nearest
+            % neighbours (of the spectra the map was made from).
+            trust = NaN;
+            if obj.Cal.NumSamples > 10
+                spectra = obj.Cal;
+                if isa(model, 'patworks.Pipeline')
+                    spectra = transform(patworks.Pipeline.fromFittedSteps(model.Steps(1:end-1)), spectra);
+                end
+                trust = patworks.metrics.trustworthiness(spectra, estimator);
+            end
+            computed = struct('Model', model, 'Coordinates', coordinates, 'Placed', placed, ...
+                'Trustworthiness', trust);
             obj.MapCache(key) = computed;
         end
 
@@ -1118,10 +1129,12 @@ classdef Explore < patworks.app.internal.AppWindow
                     if others > 0 && entry.Transforms
                         info = info + " · " + others + " placed by transform";
                     elseif others > 0
-                        info = info + " only: t-SNE cannot place new samples (" + others + ...
-                            " rows not shown)";
+                        info = info + " · cannot place the " + others + " others";
                     end
-                    view.setInfo(info + " · distances between groups have no meaning");
+                    if isfinite(computed.Trustworthiness)
+                        info = info + sprintf(" · trustworthiness %.2f", computed.Trustworthiness);
+                    end
+                    view.setInfo(info);
                     view.setPrompt("");
                     view.setPoints(computed.Coordinates(rows, 1), computed.Coordinates(rows, 2), ...
                         obj.Cohort(rows), obj.SampleIDs(rows));
@@ -1167,7 +1180,6 @@ classdef Explore < patworks.app.internal.AppWindow
             loadingsShown = obj.LowerView == "loadings";
             set([lower.Lines, lower.Zero], 'Visible', matlab.lang.OnOffSwitchState(loadingsShown));
             set([lower.Bars, lower.Cumulative], 'Visible', matlab.lang.OnOffSwitchState(~loadingsShown));
-            T = patworks.app.internal.AppTheme;
             if loadingsShown
                 for k = 1:2
                     c = components(k);
@@ -1191,7 +1203,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 lower.Legend.PlotChildren = lower.Lines;
             else
                 count = numel(pca.Explained);
-                shades = repmat(T.ListSelection, count, 1);
+                shades = repmat([0.74 0.80 0.87], count, 1);   % the other components, tinted
                 tab10 = patworks.plotting.internal.colorMap('tab10');
                 shades(components, :) = repmat(tab10(1, :), 2, 1);
                 set(lower.Bars, 'XData', 1:count, 'YData', pca.Explained, 'CData', shades);
@@ -1353,7 +1365,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.useRecipe(source.Value)));
 
             T.heading(side, 'View');
-            pcRow = uigridlayout(side, [1 4], 'ColumnWidth', {108, '1x', 'fit', '1x'}, 'Padding', [0 0 0 0], ...
+            pcRow = uigridlayout(side, [1 4], 'ColumnWidth', {120, '1x', 'fit', '1x'}, 'Padding', [0 0 0 0], ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
             uilabel(pcRow, 'Text', 'Components', 'FontColor', T.Text);
             obj.UI.PCx = uidropdown(pcRow, 'Tag', 'PCx', 'Items', {'PC1'}, 'ItemsData', 1, ...
@@ -1457,7 +1469,7 @@ classdef Explore < patworks.app.internal.AppWindow
             if ~all(obj.IsCal)
                 names = unique(lower(obj.Cohort(~obj.IsCal)), 'stable');
                 text = calCount + " calibration + " + nnz(~obj.IsCal) + " " + ...
-                    strjoin(reshape(names, 1, []), "/") + " × " + d.NumVariables;
+                    strjoin(reshape(names, 1, []), "/") + " · " + d.NumVariables + " variables";
             end
             if ~isempty(obj.Curation)
                 text = text + " · curated";
@@ -1575,7 +1587,7 @@ end
 function row = labelled(parent, text)
     % A sidebar row: a label, then the control the caller adds.
     T = patworks.app.internal.AppTheme;
-    row = uigridlayout(parent, [1 2], 'ColumnWidth', {108, '1x'}, 'Padding', [0 0 0 0], ...
+    row = uigridlayout(parent, [1 2], 'ColumnWidth', {120, '1x'}, 'Padding', [0 0 0 0], ...
         'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
     uilabel(row, 'Text', text, 'FontColor', T.Text);
 end
@@ -1602,7 +1614,7 @@ function lower = buildLower(ax)
     set(ax.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text, 'Tag', 'LowerViewTitle');
     set(ax.Subtitle, 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', 'Color', T.MutedText, ...
         'Tag', 'LowerViewInfo');
-    ax.Tag = 'LowerView';
+    ax.Tag = 'LowerPlot';
     tab10 = patworks.plotting.internal.colorMap('tab10');
     quiet = {'HitTest', 'off', 'PickableParts', 'none'};
     lines = [line(ax, NaN, NaN, 'Color', tab10(1, :), 'LineWidth', S.LineWidth, 'Tag', 'PATworksLoading', quiet{:}), ...
