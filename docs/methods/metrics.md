@@ -10,7 +10,7 @@ Each name links to its source, whose help text has the full description, the opt
 | --- | --- | --- | --- |
 | [`accuracy`](../../+patworks/+metrics/accuracy.m) | function | Fraction of samples assigned to the correct class | `SampleWeights`, `ClassOrder` |
 | [`balancedAccuracy`](../../+patworks/+metrics/balancedAccuracy.m) | function | Mean of the per-class recall (fair to rare classes) | `SampleWeights`, `ClassOrder` |
-| [`classificationReport`](../../+patworks/+metrics/classificationReport.m) | function | Per-class figures of merit of a classifier: sensitivity, specificity, precision, F1 | `Classes` |
+| [`classificationReport`](../../+patworks/+metrics/classificationReport.m) | function | Per-class sensitivity, specificity, precision and F1 | `Classes` |
 | [`confusionMatrix`](../../+patworks/+metrics/confusionMatrix.m) | function | Count predicted classes against true classes | `SampleWeights`, `ClassOrder` |
 | [`definition`](../../+patworks/+metrics/definition.m) | function | Look up a metric's task and whether lower or higher is better |  |
 | [`detectionPerformance`](../../+patworks/+metrics/detectionPerformance.m) | function | Choose a detection threshold and report sensitivity and specificity | `Cohort`, `CalibrationCohort`, `Threshold`, `MaxFalsePositiveRate`, `SpecimenIDs`, `CalibrationUnit`, `NoCall`, `OriginalRows` |
