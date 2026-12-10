@@ -1154,7 +1154,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 view.setPrompt("");
                 view.setPoints(scores(:, components(1)), scores(:, components(2)), obj.Cohort, obj.SampleIDs);
                 ellipse = patworks.outliers.scoreEllipse(pca.CalScores, Components=components);
-                view.setLimitCurve(ellipse.Curve(:, 1), ellipse.Curve(:, 2), "95 % T² ellipse");
+                view.setLimitCurve(ellipse.Curve(:, 1), ellipse.Curve(:, 2), "T² 95 %");
                 view.setZeroLines(true);
             else
                 view.setTitle(entry.Label + " map");

@@ -60,7 +60,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(lines(1).XData, d.Axis);
             % The legend names the cohorts with their counts, the limit.
             legendText = string(map.Axes.Legend.String);
-            testCase.verifyEqual(legendText, ["Calibration · 40", "Test · 20", "95 % T² ellipse"]);
+            testCase.verifyEqual(legendText, ["Calibration · 40", "Test · 20", "T² 95 %"]);
             testCase.verifySubstring(string(control(app, 'Summary').Text), "40 calibration + 20 test");
             testCase.verifyGreaterThan(app.StartupSeconds, 0);
         end
@@ -523,11 +523,12 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyError(@() view.setColors(ones(2, 3)), 'patworks:app:ColorSize');
             testCase.verifyError(@() view.setPoints(1, [1 2], "a"), 'patworks:app:PointsSize');
             testCase.verifyError(@() view.highlight(9), 'patworks:app:PointIndex');
-            view.holdLegend(true);
             view.setKeys();
-            testCase.verifyEqual(string(ax.Legend.String(1:2)), ["x", "y"]);   % held
+            view.holdLegend(true);
+            view.highlight(1);
+            testCase.verifyFalse(any(string(ax.Legend.String) == "Selected · S1"));   % held
             view.holdLegend(false);
-            testCase.verifyEqual(string(ax.Legend.String(1)), "Calibration · 4");
+            testCase.verifyEqual(string(ax.Legend.String(end)), "Selected · S1");
             view.holdLegend(false);   % nothing waiting
             view.highlight([1 2]);
             testCase.verifyEqual(string(ax.Legend.String(end)), "Selected · 2");
