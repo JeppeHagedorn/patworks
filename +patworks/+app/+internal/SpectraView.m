@@ -1079,9 +1079,9 @@ classdef SpectraView < handle
             obj.Mode = "density";
             excludedNote = "";
             if ~isempty(obj.Excluded)
-                excludedNote = sprintf(' · %d excluded (dashed)', numel(obj.Excluded));
+                excludedNote = sprintf(" · %d excluded (dashed)", numel(obj.Excluded));
             end
-            obj.setInfo(sprintf('Density of all %d spectra · lines: %d most atypical', ...
+            obj.setInfo(sprintf("Density of all %d spectra · lines: %d most atypical", ...
                 size(obj.X, 1), numel(obj.Atypical)) + excludedNote + obj.nonFiniteNote());
         end
 

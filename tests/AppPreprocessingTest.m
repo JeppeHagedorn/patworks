@@ -486,7 +486,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             power = floor(log10(max(abs(app.processed()), [], 'all')));
             testCase.assertLessThanOrEqual(power, -3);
             processedAxes = app.Views.Processed.Axes;
-            testCase.verifyEqual(processedAxes.YAxis.Exponent, power);
+            testCase.verifyEqual(double(processedAxes.YAxis.Exponent), power);
             testCase.verifySubstring(string(processedAxes.YLabel.String), "Preprocessed (×10⁻");
             testCase.verifySubstring(string(processedAxes.YLabel.String), ", a.u.)");
             app.addStep("SNV");
