@@ -117,11 +117,12 @@ function lines = checkLayout(folder)
     % Resize keeps the layout: open at 1280x800, resize to 1024x768,
     % compare with the window opened at 1024x768.
     built = recipeWindow(beer, [40 40 1024 768]);
-    target = capture(built.Figure);
+    [~, target] = captureSeries(built.Figure, 8, 0.25);
+    imwrite(target, fullfile(folder, "recipe_opened-at-1024x768.png"));
     delete(built);
     resized = recipeWindow(beer, [40 40 1280 800]);
     resized.Figure.Position = [40 40 1024 768];
-    [~, after] = captureSeries(resized.Figure, 4, 0.25);
+    [~, after] = captureSeries(resized.Figure, 8, 0.25);
     imwrite(after, fullfile(folder, "recipe_resized-to-1024x768.png"));
     delete(resized);
     lines = [lines; sprintf('%-28s %.4f of pixels differ from the window opened at 1024x768', ...
