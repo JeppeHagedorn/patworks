@@ -100,7 +100,7 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             testCase.verifyEmpty(staleStages(same));
             testCase.verifyEqual(same.Stamps.recipe, ws.Stamps.recipe);
             % A stale upstream stage makes everything after it stale.
-            cut = setCuration(ws, patworks.Curation().excludeRange(1880, 2250));
+            cut = setCuration(ws, ws.Curation.excludeRange(1880, 2250));
             testCase.verifyEqual(staleStages(cut), ["recipe" "selection" "model"]);
             % Clearing the selection: the model that used it is stale.
             cleared = clearStage(ws, "selection");
@@ -290,7 +290,7 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
 
         function staleStagesAreWrittenAsComments(testCase)
             [ws, parts] = regressionWorkflow();
-            cut = setCuration(ws, patworks.Curation().excludeRange(1880, 2250));
+            cut = setCuration(ws, ws.Curation.excludeRange(1880, 2250));
             code = generateCode(cut);
             testCase.verifySubstring(code, "% STALE: the recipe stage");
             testCase.verifySubstring(code, "% STALE: the model stage");

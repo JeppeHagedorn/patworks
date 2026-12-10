@@ -817,8 +817,12 @@ classdef WorkflowState
             arguments
                 file {mustBeTextScalar, mustBeNonzeroLengthText}
             end
+            listed = whos('-file', char(file));
+            if ~any(strcmp({listed.name}, 'workflow'))
+                error('patworks:app:WorkflowFile', '%s holds no saved WorkflowState.', file);
+            end
             contents = load(char(file), 'workflow');
-            if ~isfield(contents, 'workflow') || ~isa(contents.workflow, 'patworks.app.WorkflowState')
+            if ~isa(contents.workflow, 'patworks.app.WorkflowState')
                 error('patworks:app:WorkflowFile', '%s holds no saved WorkflowState.', file);
             end
             obj = contents.workflow;
@@ -1022,7 +1026,7 @@ function checkTicket(stage, ticket)
 end
 
 function needFields(result, fields, window)
-    if ~(isstruct(result) && isscalar(result)) || ~all(isfield(result, cellstr(fields)))
+    if ~(isstruct(result) && isscalar(result)) || ~all(ismember(fields, string(fieldnames(result))))
         error('patworks:app:ResultShape', ...
             'This is not result(APP) of patworks.app.%s (it needs the fields %s).', ...
             window, strjoin(fields, ", "));
