@@ -33,11 +33,11 @@ function report = renderAppGallery(options)
     %   Build timings are those of the first size.
     %
     %   Layout check: the window is captured (exportapp), then drawn and
-    %   captured again every 0.2 s until two captures in a row match in
-    %   the plot area (at most 0.5 % of its pixels differ); the last one is
-    %   saved. A hidden window lays out asynchronously, so this wait is
+    %   captured again every 0.2 s until three captures in a row match in
+    %   the plot area (at most 0.5 % of its pixels differ), and at least
+    %   1.5 s after the first; the last one is saved. A hidden window lays out asynchronously, so this wait is
     %   normal; its length is SettleMs. No exportgraphics touches an app
-    %   window: it lays a panel out again off-screen at its own size. A layout still changing after 3 s
+    %   window: it lays a panel out again off-screen at its own size. A layout still changing after 4 s
     %   keeps its last two captures (<state>_<W>x<H>_unstable-a/-b.png)
     %   and gets a note; it does not fail the state, because hidden CI
     %   windows can keep relaying out where a real display holds still
@@ -266,7 +266,7 @@ function [result, timings] = renderState(state, folder, options)
             % runner can keep relaying out where a real display holds still
             % (ownerCheckApps on the owner's display is the layout gate).
             if ~isempty(unstable)
-                result.Notes(end+1) = "Layout still changing after 3 s at " + strjoin(unstable, ", ") + ...
+                result.Notes(end+1) = "Layout still changing after 4 s at " + strjoin(unstable, ", ") + ...
                     " (hidden window; see the _unstable-a/-b images)";
             end
         elseif state.Kind == "figures"
@@ -426,11 +426,14 @@ end
 
 function [stable, settleMs, image, exportMs, note, pane] = waitForStableWindow(name, fig, folder, requested)
     % Capture the window (exportapp), then repeat (drawnow, pause 0.2 s,
-    % capture) until two captures in a row match in the plot area (the
-    % panel tagged PlotArea, else the whole window): at most 0.5 % of its
-    % pixels differ by more than a little, for antialiasing. Gives up after
-    % about 3 s. A hidden window lays out asynchronously, so a first
-    % difference is normal; one that never settles is a defect. IMAGE is
+    % capture) until three captures in a row match in the plot area (the
+    % panel tagged PlotArea, else the whole window), and not before 1.5 s:
+    % at most 0.5 % of its pixels differ by more than a little, for
+    % antialiasing. Gives up after about 4 s. A hidden window lays out
+    % asynchronously, so a first difference is normal; on a fast runner an
+    % intermediate layout (titles and legends measured before the fonts)
+    % can hold for two captures, hence three and the minimum time. One
+    % that never settles is a defect. IMAGE is
     % the last capture; SETTLEMS the time to the stable one; PANE the plot
     % area rows and columns ({} without one). When it never settles, the
     % last two captures are kept as <state>_<W>x<H>_unstable-a.png and
@@ -453,17 +456,19 @@ function [stable, settleMs, image, exportMs, note, pane] = waitForStableWindow(n
     end
     previous = image;
     changes = zeros(1, 0);
+    matches = 0;
     while true
         drawnow;
         pause(0.2);
         [image, exportMs] = captureWindow(fig, file);
         [same, changed] = sameImage(cropTo(previous, region), cropTo(image, region));
         changes(end+1) = changed; %#ok<AGROW>
-        if same
+        matches = same * (matches + 1);
+        if matches >= 2 && toc(started) >= 1.5
             settleMs = 1000 * toc(started);
             return
         end
-        if toc(started) > 3
+        if toc(started) > 4
             break
         end
         previous = image;
