@@ -263,6 +263,7 @@ classdef Model < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Model
                 name {mustBeTextScalar}
             end
+            obj.requireWindow();
             entry = patworks.app.internal.ModelCatalogue.lookup(name);
             if entry.Name == obj.State.Model
                 return
@@ -280,6 +281,7 @@ classdef Model < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
                 value
             end
+            obj.requireWindow();
             name = string(name);
             entry = obj.entry();
             specs = entry.Settings;
@@ -308,6 +310,7 @@ classdef Model < patworks.app.internal.AppWindow
                 to (1,1) double {mustBeReal, mustBeFinite}
                 count (1,1) double = NaN
             end
+            obj.requireWindow();
             entry = obj.entry();
             tuning = entry.Tuning;
             limits = tuning.Limits;
@@ -349,6 +352,7 @@ classdef Model < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Model
                 value (1,1) double {mustBeReal}
             end
+            obj.requireWindow();
             grid = obj.Grid;
             index = find(abs(grid - value) <= 1e-9 * max(1, abs(value)), 1);
             if isempty(index)
@@ -365,6 +369,7 @@ classdef Model < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Model
                 offset (1,1) double {mustBeInteger}
             end
+            obj.requireWindow();
             index = min(numel(obj.Grid), max(1, obj.State.Index + offset));
             if index ~= obj.State.Index
                 obj.chooseIndex(index);
@@ -381,6 +386,7 @@ classdef Model < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Model
                 rule {mustBeTextScalar, mustBeMember(rule, ["lowest", "vanDerVoet"])}
             end
+            obj.requireWindow();
             suggestions = obj.Suggestions;
             field = "Lowest";
             if string(rule) == "vanDerVoet"
@@ -408,6 +414,7 @@ classdef Model < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Model
             end
+            obj.requireWindow();
             if obj.IsRunning
                 return
             end
@@ -425,7 +432,7 @@ classdef Model < patworks.app.internal.AppWindow
             stopwatch = tic;
             done = 0;
             for k = missing
-                if obj.CancelRequested
+                if obj.CancelRequested || obj.IsClosed
                     break
                 end
                 obj.setStatus(sprintf('Cross-validating %s = %s (%d of %d) …', obj.TuningName, ...
@@ -442,6 +449,9 @@ classdef Model < patworks.app.internal.AppWindow
             obj.RunSeconds = seconds;
             obj.IsRunning = false;
             clear running
+            if obj.IsClosed
+                return   % closed during the run: what was computed stays cached
+            end
             obj.apply(obj.State);
             action = sprintf('Cross-validated %d values of %s in %.1f s', done, obj.TuningName, seconds);
             if cancelled
@@ -472,6 +482,7 @@ classdef Model < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Model
                 index (1,1) double {mustBeInteger, mustBeNonnegative}
             end
+            obj.requireWindow();
             if index > numel(obj.IsCal)
                 error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', numel(obj.IsCal));
             end
@@ -489,6 +500,7 @@ classdef Model < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Model
                 what {mustBeTextScalar, mustBeMember(what, ["reference", "sample"])}
             end
+            obj.requireWindow();
             obj.ResidualAxis = string(what);
             obj.refreshView("Residuals against " + obj.ResidualAxis, 0, obj.SelectBudgetMs);
         end
@@ -498,6 +510,7 @@ classdef Model < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Model
             end
+            obj.requireWindow();
             if obj.hasWindow()
                 obj.Axes.Residuals.XLimMode = 'auto';
                 obj.Axes.Residuals.YLimMode = 'auto';

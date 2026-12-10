@@ -274,6 +274,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.VariableSelection
                 name {mustBeTextScalar}
             end
+            obj.requireWindow();
             obj.mustBeIdle();
             entry = obj.lookup(name);
             candidate = obj.State;
@@ -295,6 +296,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
                 value
             end
+            obj.requireWindow();
             obj.mustBeIdle();
             name = string(name);
             entry = obj.lookup(obj.State.Draft.Name);
@@ -321,6 +323,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.VariableSelection
                 count (1,1) double {mustBeInteger, mustBePositive}
             end
+            obj.requireWindow();
             obj.mustBeIdle();
             candidate = obj.State;
             candidate.NumComponents = count;
@@ -342,6 +345,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.VariableSelection
             end
+            obj.requireWindow();
             obj.mustBeIdle();
             spec = struct('Name', obj.State.Draft.Name, 'Values', obj.State.Draft.Values, ...
                 'NumComponents', obj.State.NumComponents);
@@ -402,6 +406,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.VariableSelection
                 index (1,1) double {mustBeInteger, mustBeNonnegative}
             end
+            obj.requireWindow();
             obj.mustBeIdle();
             if index > numel(obj.State.Runs)
                 error('patworks:app:RunIndex', 'Run must be between 0 and %d.', numel(obj.State.Runs));
@@ -423,6 +428,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.VariableSelection
                 index (1,1) double {mustBeInteger, mustBePositive}
             end
+            obj.requireWindow();
             obj.mustBeIdle();
             if index > numel(obj.State.Runs)
                 error('patworks:app:RunIndex', 'Run must be between 1 and %d.', numel(obj.State.Runs));
@@ -454,6 +460,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.VariableSelection
                 value (1,1) double {mustBeInRange(value, 0, 1)}
             end
+            obj.requireWindow();
             obj.mustBeIdle();
             candidate = obj.State;
             candidate.Threshold = value;
@@ -472,6 +479,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.VariableSelection
             end
+            obj.requireWindow();
             obj.accept("selector");
         end
 
@@ -487,6 +495,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.VariableSelection
             end
+            obj.requireWindow();
             obj.accept("ranges");
         end
 
@@ -497,6 +506,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.VariableSelection
             end
+            obj.requireWindow();
             obj.mustBeIdle();
             candidate = obj.State;
             candidate.Accepted = struct('Kind', "dismissed", 'Run', 0, 'Threshold', 0);
@@ -509,6 +519,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.VariableSelection
                 shown (1,1) logical = true
             end
+            obj.requireWindow();
             obj.ShowAll = shown;
             action = "Common selectors listed";
             if shown
@@ -522,6 +533,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.VariableSelection
             end
+            obj.requireWindow();
             if obj.hasWindow()
                 obj.setLimits(obj.Plots.FullRange);
             end
@@ -1199,7 +1211,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             if obj.Fold > 1 && fold >= obj.CancelAtFold
                 obj.CancelRequested = true;
             end
-            if obj.CancelRequested
+            if obj.CancelRequested || obj.IsClosed
                 error('patworks:app:Cancelled', 'The run was cancelled.');
             end
             obj.setStatus(sprintf('Running %s: fold %d of %d · %.1f s  (Esc or Cancel stops it)', ...
@@ -1207,7 +1219,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             if obj.hasWindow()
                 drawnow;   % the Cancel button and Esc are handled here
             end
-            if obj.CancelRequested
+            if obj.CancelRequested || obj.IsClosed
                 error('patworks:app:Cancelled', 'The run was cancelled.');
             end
         end

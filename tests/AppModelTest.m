@@ -71,6 +71,34 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(r, runScript(app.generateCode(), [], cal=cal));
         end
 
+        function closingKeepsTheResultAndRefusesChanges(testCase)
+            [X, ~, y] = exampleData();
+            app = testCase.launch(X, y);
+            app.setGrid(1, 3);
+            app.runCrossValidation();
+            app.setValue(3);
+            expected = app.result();
+            code = app.generateCode();
+            close(app);
+            testCase.assertTrue(isvalid(app));
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.generateCode(), code);
+            testCase.verifyError(@() app.setValue(2), 'patworks:app:Closed');
+            testCase.verifyError(@() app.runCrossValidation(), 'patworks:app:Closed');
+            testCase.verifyError(@() app.setModel("PCR"), 'patworks:app:Closed');
+            testCase.verifyEqual(app.result(), expected);
+
+            % Closed during a run: the run stops after the current value, quietly.
+            running = testCase.launch(X, y);
+            running.setGrid(1, 4);
+            running.ProgressFcn = @(w, ~, ~) close(w);
+            running.runCrossValidation();
+            testCase.verifyTrue(running.IsClosed);
+            testCase.verifyFalse(running.IsRunning);
+            testCase.verifyEmpty(running.Curve, 'One value of four was computed: no curve.');
+        end
+
         function crossValidationMatchesThePublicApi(testCase)
             [data, cal] = beer();
             app = testCase.launch(data);

@@ -312,6 +312,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.CVScheme
                 method {mustBeTextScalar}
             end
+            obj.requireWindow();
             method = lower(string(method));
             obj.checkMethod(method);
             candidate = obj.State;
@@ -331,6 +332,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
                 value (1,1) {mustBeNumeric, mustBeReal, mustBeFinite}
             end
+            obj.requireWindow();
             name = string(name);
             if ~ismember(name, obj.OptionNames)
                 error('patworks:app:UnknownOption', ...
@@ -351,6 +353,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.CVScheme
                 column {mustBeTextScalar}
             end
+            obj.requireWindow();
             column = obj.checkColumn(column, "Groups");
             candidate = obj.State;
             candidate.Groups = column;
@@ -375,6 +378,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.CVScheme
                 keep (1,1) logical
             end
+            obj.requireWindow();
             candidate = obj.State;
             candidate.KeepGroups = keep;
             action = "Groups only checked";
@@ -393,6 +397,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.CVScheme
                 column {mustBeTextScalar}
             end
+            obj.requireWindow();
             column = obj.checkColumn(column, "Classes");
             candidate = obj.State;
             candidate.Classes = column;
@@ -412,6 +417,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.CVScheme
                 rows {mustBeTextScalar}
             end
+            obj.requireWindow();
             candidate = obj.State;
             candidate.Rows = obj.checkRows(rows);
             obj.transact("Rows: " + candidate.Rows, candidate);
@@ -426,6 +432,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.CVScheme
                 by {mustBeTextScalar}
             end
+            obj.requireWindow();
             candidate = obj.State;
             candidate.Sort = obj.checkSort(by);
             obj.transact("Map sorted by " + lower(obj.SortLabels(obj.SortNames == candidate.Sort)), ...
@@ -441,6 +448,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.CVScheme
             end
+            obj.requireWindow();
             obj.Held = struct('Label', obj.schemeLabel(obj.State), ...
                 'Summary', obj.summarize(obj.State, obj.Current.Checks));
             obj.refreshView("Held " + obj.Held.Label + " for comparison", 0, obj.SelectBudgetMs);
@@ -451,6 +459,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.CVScheme
             end
+            obj.requireWindow();
             obj.Held = [];
             obj.refreshView("Comparison cleared", 0, obj.SelectBudgetMs);
         end

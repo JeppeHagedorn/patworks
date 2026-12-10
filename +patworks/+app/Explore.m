@@ -262,6 +262,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Explore
                 method {mustBeTextScalar}
             end
+            obj.requireWindow();
             entry = obj.lookup(method);
             candidate = obj.State;
             candidate.Method = entry.Key;
@@ -277,6 +278,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Explore
                 count (1,1) double
             end
+            obj.requireWindow();
             obj.mustBeComponentCount(count);
             candidate = obj.State;
             candidate.NumComponents = count;
@@ -294,6 +296,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
                 value (1,1) double {mustBeReal, mustBeFinite}
             end
+            obj.requireWindow();
             entry = obj.lookup(obj.State.Method);
             name = string(name);
             if isempty(entry.Options) || ~any([entry.Options.Name] == name)
@@ -320,6 +323,7 @@ classdef Explore < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Explore
             end
+            obj.requireWindow();
             entry = obj.lookup(obj.State.Method);
             if ~entry.Explicit
                 obj.setStatus(entry.Label + " is computed with every change: nothing to compute.");
@@ -338,6 +342,9 @@ classdef Explore < patworks.app.internal.AppWindow
             stopwatch = tic;
             obj.mapEntry(obj.State);
             elapsed = toc(stopwatch);
+            if obj.IsClosed
+                return   % closed while it computed: the map stays cached
+            end
             obj.refreshView(sprintf('Computed the %s map in %.1f s', entry.Label, elapsed), ...
                 elapsed, obj.EditBudgetMs);
         end
@@ -348,6 +355,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Explore
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             if enabled && isempty(obj.Recipe)
                 error('patworks:app:NoRecipe', 'No Recipe was given: open the window with Recipe=.');
             end
@@ -368,6 +376,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Explore
                 components (1,2) double {mustBeInteger, mustBePositive}
             end
+            obj.requireWindow();
             if components(1) == components(2) || any(components > obj.NumComponents)
                 error('patworks:app:Components', ...
                     'Choose two different components between 1 and %d.', obj.NumComponents);
@@ -392,6 +401,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Explore
                 key {mustBeTextScalar}
             end
+            obj.requireWindow();
             key = obj.colorKey(string(key));
             [keys, labels] = obj.colorItems();
             obj.ColorBy = key;
@@ -404,6 +414,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Explore
                 view {mustBeTextScalar, mustBeMember(view, ["loadings", "variance"])}
             end
+            obj.requireWindow();
             obj.LowerView = string(view);
             action = "Loadings over the axis";
             if obj.LowerView == "variance"
@@ -422,6 +433,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 rows {mustBeNumeric, mustBeInteger, mustBePositive}
                 add (1,1) logical = false
             end
+            obj.requireWindow();
             rows = reshape(double(rows), [], 1);
             if any(rows > obj.Data.NumSamples)
                 error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', obj.Data.NumSamples);
@@ -439,6 +451,7 @@ classdef Explore < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Explore
             end
+            obj.requireWindow();
             candidate = obj.State;
             candidate.Selection = zeros(0, 1);
             obj.transact("Selection cleared", candidate, Record=false);
@@ -467,6 +480,7 @@ classdef Explore < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Explore
             end
+            obj.requireWindow();
             if ~obj.hasWindow()
                 return
             end

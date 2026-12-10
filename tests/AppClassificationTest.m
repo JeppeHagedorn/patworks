@@ -69,6 +69,33 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(ax.YLabel.String), "LV 1");
         end
 
+        function closingKeepsTheResultAndRefusesChanges(testCase)
+            d = irisSubset();
+            app = testCase.launch(d);
+            app.setGrid(1, 3);
+            app.runCrossValidation();
+            app.setValue(2);
+            expected = app.result();
+            code = app.generateCode();
+            close(app);
+            testCase.assertTrue(isvalid(app));
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.generateCode(), code);
+            testCase.verifyError(@() app.setValue(3), 'patworks:app:Closed');
+            testCase.verifyError(@() app.showReport("calibration"), 'patworks:app:Closed');
+            testCase.verifyError(@() app.runCrossValidation(), 'patworks:app:Closed');
+            testCase.verifyEqual(app.result(), expected);
+
+            % Closed during a run: the run stops after the current value, quietly.
+            running = testCase.launch(d);
+            running.setGrid(1, 4);
+            running.ProgressFcn = @(w, ~, ~) close(w);
+            running.runCrossValidation();
+            testCase.verifyTrue(running.IsClosed);
+            testCase.verifyFalse(running.IsRunning);
+        end
+
         function crossValidationMatchesThePublicApi(testCase)
             d = irisSubset();
             y = string(d.classLabels());

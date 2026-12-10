@@ -279,6 +279,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Classification
                 name {mustBeTextScalar}
             end
+            obj.requireWindow();
             entry = patworks.app.internal.ClassifierCatalogue.lookup(name);
             if entry.Name == obj.State.Model
                 return
@@ -296,6 +297,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
                 value
             end
+            obj.requireWindow();
             name = string(name);
             entry = obj.entry();
             specs = entry.Settings;
@@ -323,6 +325,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 to (1,1) double {mustBeReal, mustBeFinite}
                 count (1,1) double = NaN
             end
+            obj.requireWindow();
             C = patworks.app.internal.ClassifierCatalogue;
             tuning = obj.entry().Tuning;
             limits = tuning.Limits;
@@ -361,6 +364,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Classification
                 value (1,1) double {mustBeReal}
             end
+            obj.requireWindow();
             grid = obj.Grid;
             index = find(abs(grid - value) <= 1e-9 * max(1, abs(value)), 1);
             if isempty(index)
@@ -377,6 +381,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Classification
                 offset (1,1) double {mustBeInteger}
             end
+            obj.requireWindow();
             index = min(numel(obj.Grid), max(1, obj.State.Index + offset));
             if index ~= obj.State.Index
                 obj.chooseIndex(index);
@@ -392,6 +397,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Classification
                 rule {mustBeTextScalar, mustBeMember(rule, "lowest")} = "lowest" %#ok<INUSA>
             end
+            obj.requireWindow();
             suggestions = obj.Suggestions;
             if isnan(suggestions.Lowest)
                 error('patworks:app:NoSuggestion', 'No suggestion: run cross-validation first.');
@@ -413,6 +419,7 @@ classdef Classification < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Classification
             end
+            obj.requireWindow();
             if obj.IsRunning
                 return
             end
@@ -430,7 +437,7 @@ classdef Classification < patworks.app.internal.AppWindow
             stopwatch = tic;
             done = 0;
             for k = missing
-                if obj.CancelRequested
+                if obj.CancelRequested || obj.IsClosed
                     break
                 end
                 obj.setStatus(sprintf('Cross-validating %s = %s (%d of %d) …', obj.TuningName, ...
@@ -447,6 +454,9 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.RunSeconds = seconds;
             obj.IsRunning = false;
             clear running
+            if obj.IsClosed
+                return   % closed during the run: what was computed stays cached
+            end
             obj.apply(obj.State);
             action = sprintf('Cross-validated %d values of %s in %.1f s', done, obj.TuningName, seconds);
             if cancelled
@@ -475,6 +485,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Classification
                 name {mustBeTextScalar, mustBeMember(name, ["balanced", "accuracy"])}
             end
+            obj.requireWindow();
             obj.ErrorMetric = string(name);
             obj.View.Suggestions = obj.suggestionsFor(obj.State);
             obj.DrawnCurve = "";
@@ -487,6 +498,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Classification
                 cohort {mustBeTextScalar, mustBeMember(cohort, ["calibration", "test"])}
             end
+            obj.requireWindow();
             cohort = string(cohort);
             if cohort == "test" && ~obj.OtherKnown
                 error('patworks:app:NoTestClasses', ...
@@ -503,6 +515,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 a {mustBeTextScalar}
                 b {mustBeTextScalar}
             end
+            obj.requireWindow();
             pair = [string(a), string(b)];
             classes = obj.View.Classes;
             if ~all(ismember(pair, classes)) || pair(1) == pair(2)
@@ -523,6 +536,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Classification
                 index (1,1) double {mustBeInteger, mustBeNonnegative}
             end
+            obj.requireWindow();
             if index > numel(obj.IsCal)
                 error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', numel(obj.IsCal));
             end
@@ -539,6 +553,7 @@ classdef Classification < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Classification
             end
+            obj.requireWindow();
             if obj.hasWindow()
                 obj.DrawnModelView = "";
                 obj.refreshView("View reset", 0, obj.SelectBudgetMs);

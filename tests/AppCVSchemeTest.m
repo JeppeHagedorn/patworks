@@ -148,6 +148,25 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(other.Groups, "");
         end
 
+        function closingKeepsTheResultAndRefusesChanges(testCase)
+            d = exampleData();
+            app = testCase.launch(d);
+            app.setOption("NumFolds", 3);
+            expected = app.result();
+            code = app.generateCode();
+            close(app);
+            testCase.assertTrue(isvalid(app));
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.generateCode(), code);
+            testCase.verifyEqual(app.Method, "venetian");
+            testCase.verifyError(@() app.setMethod("kfold"), 'patworks:app:Closed');
+            testCase.verifyError(@() app.sortRows("y"), 'patworks:app:Closed');
+            testCase.verifyError(@() app.holdForCompare(), 'patworks:app:Closed');
+            testCase.verifyError(@() app.undo(), 'patworks:app:Closed');
+            testCase.verifyEqual(app.result(), expected);
+        end
+
         function rowsAndCohorts(testCase)
             d = exampleData();
             app = testCase.launch(d);

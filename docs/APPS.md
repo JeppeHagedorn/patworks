@@ -33,9 +33,9 @@ the window up to date). At the bottom of the sidebar, **Copy as code** puts
 the script that reproduces the result on the clipboard, and the primary
 button (**Use recipe**) hands the result back. While there are changes that
 were not handed back, the window title ends with •; undoing back to the
-state you handed back (or opened with) clears it. The time is shown in coral
-only when an update took longer than its budget (300 ms for an edit, 150 ms
-for a selection).
+state you handed back (or opened with) clears it. The time is shown muted
+within its budget (300 ms for an edit, 150 ms for a selection), in amber up
+to twice the budget, and in coral above that.
 
 The plots follow the window size: they are the tiles of one MATLAB tiled
 layout, so stacked plots keep their x axes aligned and fill the plot area,

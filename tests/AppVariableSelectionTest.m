@@ -46,6 +46,24 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(control(app, 'Selector').Items), ["VIP" "iPLS" "CARS" "MC-UVE"]);
         end
 
+        function closingKeepsTheResultAndRefusesChanges(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues);
+            app.setNumComponents(2);
+            app.run();
+            expected = app.result();
+            code = app.generateCode();
+            close(app);
+            testCase.assertTrue(isvalid(app));
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.generateCode(), code);
+            testCase.verifyError(@() app.run(), 'patworks:app:Closed');
+            testCase.verifyError(@() app.setThreshold(0.5), 'patworks:app:Closed');
+            testCase.verifyError(@() app.acceptAsSelector(), 'patworks:app:Closed');
+            testCase.verifyEqual(app.result(), expected);
+        end
+
         function vipRunMatchesCrossValidateAndSelectionStability(testCase)
             [X, axisValues, y] = exampleSpectra();
             app = testCase.launch(X, y, Axis=axisValues);

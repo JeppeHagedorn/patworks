@@ -14,6 +14,23 @@ classdef AppExploreTest < matlab.unittest.TestCase
     end
 
     methods (Test, TestTags = {'Graphics'})
+        function closingKeepsTheResultAndRefusesChanges(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            app.selectSamples([2 5]);
+            expected = app.result();
+            code = app.generateCode();
+            close(app);
+            testCase.assertTrue(isvalid(app));
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.generateCode(), code);
+            testCase.verifyError(@() app.selectSamples(3), 'patworks:app:Closed');
+            testCase.verifyError(@() app.setNumComponents(3), 'patworks:app:Closed');
+            testCase.verifyError(@() app.showLower("variance"), 'patworks:app:Closed');
+            testCase.verifyEqual(app.result(), expected);
+        end
+
         function opensBeerWithAPCAModelOfTheCalibrationRows(testCase)
             d = patworks.datasets.load("beer");
             app = testCase.launch(d);
