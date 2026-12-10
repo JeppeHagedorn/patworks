@@ -44,7 +44,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             % Test rows: an orange cohort of squares, predicted by the calibration fit.
             points = control(app, 'Points:Test');
             testCase.assertNumElements(points, 1);
-            testCase.verifyEqual(points.Marker, 's');
+            testCase.verifyEqual(string(points.Marker), "square");
             testCase.verifyEqual(points.YData(:), r.Test, AbsTol=1e-12);
             testCase.verifyEqual(string(points.DisplayName), "Test · 20");
             calPoints = control(app, 'Points:Calibration');
@@ -140,6 +140,8 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(app.Suggestions.VanDerVoet));
             testCase.verifyFalse(isnan(app.Suggestions.Lowest));
             testCase.verifyEqual(string(control(app, 'SuggestionVanDerVoet').Visible), "off");
+            testCase.verifyEqual(string(app.Axes.Curve.Legend.String), ...
+                ["RMSECV" "RMSEC" "Fold RMSE range (5)" "Chosen" "Lowest RMSECV"]);
             testCase.verifyError(@() app.useSuggestion("vanDerVoet"), 'patworks:app:NoSuggestion');
         end
 
@@ -345,6 +347,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             key(app, 'r');
             testCase.verifyNotEmpty(app.Curve);
             testCase.verifyEqual(string(app.Axes.Curve.XScale), "log");
+            testCase.verifyEqual(app.Axes.Curve.XTick, 10 .^ (-2:4), RelTol=1e-12);
             press(control(app, 'Run'));   % again: nothing left
             testCase.verifyTrue(startsWith(app.Status, "Already cross-validated"));
             testCase.change(app, 'ResidualAxis', 'sample');

@@ -159,7 +159,7 @@ classdef Model < patworks.app.internal.AppWindow
         View = struct()          % What draw shows (computed by apply)
         UI = struct()
         Form = []
-        SettingsKey (1,1) string = ""
+        DrawnCurve (1,1) string = ""     % Model, settings and grid behind the drawn curve
     end
 
     methods
@@ -319,7 +319,7 @@ classdef Model < patworks.app.internal.AppWindow
                     error('patworks:app:Grid', 'A log grid needs 2 to 50 values.');
                 end
             else
-                count = NaN;
+                count = 0;
                 if from ~= fix(from) || to ~= fix(to)
                     error('patworks:app:Grid', '%s takes whole numbers.', tuning.Name);
                 end
@@ -1182,7 +1182,7 @@ classdef Model < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, 34, heading, row, 'fit', heading, row, row, heading, row, ...
+            side.RowHeight = {row, 50, heading, row, 'fit', heading, row, row, heading, row, ...
                 row, row, heading, 'fit', heading, row, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -1434,68 +1434,94 @@ classdef Model < patworks.app.internal.AppWindow
         end
 
         function drawCurve(obj)
+            % The axis, the curve and the aids change only with the model,
+            % its settings or the grid; choosing a value moves the mark.
             g = obj.Graphics;
             ax = obj.Axes.Curve;
             view = obj.View;
             tuning = view.Entry.Tuning;
-            isLog = tuning.Scale == "log";
-            scale = 'linear';
-            if isLog
-                scale = 'log';
-            end
-            if ~strcmp(ax.XScale, scale)
-                ax.XScale = scale;
-            end
             grid = view.Grid;
-            if isLog
-                limits = [grid(1) / 10^0.25, grid(end) * 10^0.25];
-            else
-                limits = [grid(1) - 0.5, grid(end) + 0.5];
-                ax.XTick = grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15)))));
-            end
-            if isLog
-                ax.XTickMode = 'auto';
-            end
-            ax.XLim = limits;
-            xlabel(ax, tuning.Label);
-            g.Chosen.Value = view.Value;
             curve = view.Curve;
             s = view.Suggestions;
-            if isempty(curve)
-                set([g.RMSECV, g.RMSEC, g.FoldRange, g.Voet, g.Lowest], 'XData', NaN, 'YData', NaN);
-                g.Prompt.String = sprintf('Run cross-validation (R) for the %d values of %s', ...
-                    numel(grid), tuning.Name);
-                g.Prompt.Visible = 'on';
-                ax.Subtitle.String = view.Entry.Name + " · not cross-validated yet";
-                ax.YLimMode = 'manual';
-                ax.YLim = [0 1];
-                return
+            g.Chosen.Value = view.Value;
+            key = string(obj.pointKey(obj.State, NaN)) + "|" + ...
+                patworks.app.internal.ModelCatalogue.gridText(obj.State.Grid) + "|" + ~isempty(curve);
+            if key ~= obj.DrawnCurve
+                obj.DrawnCurve = key;
+                obj.drawCurveAxis(view.Entry, grid);
+                if isempty(curve)
+                    set([g.RMSECV, g.RMSEC, g.FoldRange, g.Voet, g.Lowest], 'XData', NaN, 'YData', NaN);
+                    g.Prompt.String = sprintf('Run cross-validation (R) for the %d values of %s', ...
+                        numel(grid), tuning.Name);
+                    g.Prompt.Visible = 'on';
+                    ax.YLimMode = 'manual';
+                    ax.YLim = [0 1];
+                else
+                    g.Prompt.Visible = 'off';
+                    values = curve{:, 1};
+                    set(g.RMSECV, 'XData', values, 'YData', curve.RMSECV);
+                    set(g.RMSEC, 'XData', values, 'YData', curve.RMSEC);
+                    low = min(curve.FoldRMSE, [], 2);
+                    high = max(curve.FoldRMSE, [], 2);
+                    xs = [values, values, nan(size(values))].';
+                    ys = [low, high, nan(size(values))].';
+                    set(g.FoldRange, 'XData', xs(:), 'YData', ys(:));
+                    set(g.Lowest, 'XData', s.Lowest, 'YData', curve.RMSECV(values == s.Lowest));
+                    if isnan(s.VanDerVoet)
+                        set(g.Voet, 'XData', NaN, 'YData', NaN);
+                    else
+                        set(g.Voet, 'XData', s.VanDerVoet, 'YData', curve.RMSECV(values == s.VanDerVoet));
+                    end
+                    ax.YLimMode = 'manual';
+                    ax.YLim = [0, 1.08 * max([high; curve.RMSEC; curve.RMSECV])];
+                end
             end
-            g.Prompt.Visible = 'off';
-            values = curve{:, 1};
-            set(g.RMSECV, 'XData', values, 'YData', curve.RMSECV);
-            set(g.RMSEC, 'XData', values, 'YData', curve.RMSEC);
-            low = min(curve.FoldRMSE, [], 2);
-            high = max(curve.FoldRMSE, [], 2);
-            xs = [values, values, nan(size(values))].';
-            ys = [low, high, nan(size(values))].';
-            set(g.FoldRange, 'XData', xs(:), 'YData', ys(:));
-            atLowest = values == s.Lowest;
-            set(g.Lowest, 'XData', s.Lowest, 'YData', curve.RMSECV(atLowest));
-            if isnan(s.VanDerVoet)
-                set(g.Voet, 'XData', NaN, 'YData', NaN);
-            else
-                set(g.Voet, 'XData', s.VanDerVoet, 'YData', curve.RMSECV(values == s.VanDerVoet));
+            subtitle = view.Entry.Name + " · " + numel(obj.Splits) + " splits · not cross-validated yet";
+            if ~isempty(curve)
+                subtitle = view.Entry.Name + " · " + numel(obj.Splits) + " splits · RMSECV " + ...
+                    shortNumber(curve.RMSECV(curve{:, 1} == view.Value)) + " at " + ...
+                    tuning.Name + " = " + shortNumber(view.Value);
             end
-            top = max([high; curve.RMSEC; curve.RMSECV]);
-            ax.YLimMode = 'manual';
-            ax.YLim = [0, 1.08 * top];
-            subtitle = view.Entry.Name + " · " + numel(obj.Splits) + " splits · " + ...
-                "RMSECV " + shortNumber(curve.RMSECV(values == view.Value)) + " at " + ...
-                tuning.Name + " = " + shortNumber(view.Value);
             ax.Subtitle.String = subtitle;
-            % Fold ranges of models with very different errors can dwarf the rest.
-            g.CurveLegend.String{3} = sprintf('Fold RMSE range (%d)', numel(obj.Splits));
+        end
+
+        function drawCurveAxis(obj, entry, grid)
+            % Scale, ticks, limits, label and legend of the CV curve for a model and grid.
+            g = obj.Graphics;
+            ax = obj.Axes.Curve;
+            tuning = entry.Tuning;
+            if tuning.Scale == "log"
+                ax.XScale = 'log';
+                ax.XLim = [grid(1) / 10^0.25, grid(end) * 10^0.25];
+                powers = ceil(log10(grid(1)) - 1e-9):floor(log10(grid(end)) + 1e-9);
+                if numel(powers) >= 2
+                    ax.XTick = 10 .^ powers;
+                else
+                    ax.XTickMode = 'auto';
+                end
+            else
+                ax.XScale = 'linear';
+                ax.XLim = [grid(1) - 0.5, grid(end) + 0.5];
+                ax.XTick = grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15)))));
+            end
+            ax.XLabel.String = tuning.Label;
+            % The legend names only the aids this model has.
+            handles = [g.RMSECV, g.RMSEC, g.FoldRange, g.Chosen, g.Lowest];
+            labels = {'RMSECV', 'RMSEC', sprintf('Fold RMSE range (%d)', numel(obj.Splits)), ...
+                'Chosen', 'Lowest RMSECV'};
+            if any(entry.Suggest == "vanDerVoet")
+                handles(end+1) = g.Voet;
+                labels{end+1} = 'van der Voet';
+            end
+            if numel(g.CurveLegend.String) ~= numel(labels)
+                g.CurveLegend = legend(ax, handles, labels, 'Location', 'northoutside', ...
+                    'Orientation', 'horizontal', 'Box', 'off', 'AutoUpdate', 'off', ...
+                    'NumColumns', numel(labels));
+                patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
+                obj.Graphics = g;
+            else
+                g.CurveLegend.String = labels;
+            end
         end
 
         function drawPredictions(obj)
@@ -1627,20 +1653,21 @@ classdef Model < patworks.app.internal.AppWindow
         function text = statisticsText(obj)
             stats = obj.View.Statistics;
             point = obj.View.Point;
-            % "RMSECV  0.4123  R² 0.97  bias 0.01  n 40", one line per cohort.
-            lines = "RMSEC   " + shortNumber(point.RMSEC) + "  (fit on all " + nnz(obj.IsCal) + ")";
+            % Two lines per error: "RMSECV  1.45   (CV, 40)" and "  R² 0.637 · bias 0.0815".
+            lines = "RMSEC   " + column9(shortNumber(point.RMSEC)) + "(fit, " + nnz(obj.IsCal) + ")";
             for k = 1:height(stats)
                 name = string(stats.Cohort(k));
                 if startsWith(name, "Calibration (CV)")
-                    metric = "RMSECV  ";
+                    [metric, note] = deal("RMSECV  ", "CV");
                 elseif startsWith(name, "Calibration")
                     continue   % the fit: RMSEC above
                 else
-                    metric = "RMSEP   ";
+                    [metric, note] = deal("RMSEP   ", lower(name));
                 end
-                lines(end+1) = metric + shortNumber(stats.RMSE(k)) + "  R² " + ...
-                    shortNumber(stats.R2(k)) + "  bias " + shortNumber(stats.Bias(k)) + ...
-                    "  " + extractBefore(name + " ", " ") + " " + stats.N(k); %#ok<AGROW>
+                lines(end+1) = metric + column9(shortNumber(stats.RMSE(k))) + "(" + note + ", " + ...
+                    stats.N(k) + ")"; %#ok<AGROW>
+                lines(end+1) = "  R² " + shortNumber(stats.R2(k)) + " · bias " + ...
+                    shortNumber(stats.Bias(k)); %#ok<AGROW>
             end
             if obj.View.CalSource == "fit"
                 lines(end+1) = "RMSECV  run cross-validation";
@@ -1674,7 +1701,7 @@ classdef Model < patworks.app.internal.AppWindow
                 text = text + " + " + nnz(~obj.IsCal) + " " + ...
                     strjoin(lower(unique(obj.Cohort(~obj.IsCal), 'stable')).', "/");
             end
-            text = text + " · " + obj.DataContext.NumVariables + " variables · y: " + obj.ResponseLabel;
+            text = text + " · " + obj.DataContext.NumVariables + " variables";
             if strlength(obj.DataName) > 0
                 text = obj.DataName + "  ·  " + text;
             end
@@ -1690,7 +1717,7 @@ classdef Model < patworks.app.internal.AppWindow
             if ~obj.SplitsGiven
                 splits = obj.DefaultFolds + "-fold CV (makeSplits default)";
             end
-            text = recipe + newline + "CV: " + splits;
+            text = "y: " + obj.ResponseLabel + newline + recipe + newline + "CV: " + splits;
         end
     end
 end
@@ -1760,6 +1787,11 @@ function text = shortNumber(value)
     else
         text = string(sprintf('%.4g', value));
     end
+end
+
+function text = column9(text)
+    % Left-aligned in a column of 9 characters.
+    text = text + string(repmat(' ', 1, max(1, 9 - strlength(text))));
 end
 
 function text = unitsText(units)
