@@ -19,7 +19,8 @@ function summary = ownerCheckApps(options)
     %                   up to eight times 0.25 s apart (stopping once two
     %                   comparisons in a row are unchanged) and reports the share of
     %                   pixels that changed between captures (a settled
-    %                   window shows 0); then opens at 1280x800, resizes to
+    %                   window shows 0; a capture counts only once its axes
+    %                   hold drawn pixels, else "plots not captured"); then opens at 1280x800, resizes to
     %                   1024x768 and compares with the window built at
     %                   1024x768 (resize keeps the layout)
     %       Benchmark - benchmarkPreprocessingApp on this machine
@@ -104,12 +105,16 @@ function lines = checkLayout(folder)
         for s = 1:size(states, 1)
             app = states{s, 2}(position);
             cleanup = onCleanup(@() delete(app));
-            [changes, last] = captureSeries(app.Figure, 8, 0.25);
+            [changes, last, drawn] = captureSeries(app.Figure, 8, 0.25);
             stem = sprintf('%s_%dx%d', states{s, 1}, extent);
             imwrite(last, fullfile(folder, stem + ".png"));
             fprintf('  layout %-26s done at %.0f s\n', stem, toc(started));
-            lines = [lines; sprintf('%-28s max %.4f   per capture: %s', stem, max(changes), ...
-                strjoin(compose('%.4f', changes), ' '))]; %#ok<AGROW>
+            if drawn
+                lines = [lines; sprintf('%-28s max %.4f   per capture: %s', stem, max(changes), ...
+                    strjoin(compose('%.4f', changes), ' '))]; %#ok<AGROW>
+            else
+                lines = [lines; sprintf('%-28s plots not captured (blank axes; not a layout result)', stem)]; %#ok<AGROW>
+            end
             clear cleanup
         end
     end
@@ -117,33 +122,72 @@ function lines = checkLayout(folder)
     % Resize keeps the layout: open at 1280x800, resize to 1024x768,
     % compare with the window opened at 1024x768.
     built = recipeWindow(beer, [40 40 1024 768]);
-    [~, target] = captureSeries(built.Figure, 8, 0.25);
+    [~, target, drawnTarget] = captureSeries(built.Figure, 8, 0.25);
     imwrite(target, fullfile(folder, "recipe_opened-at-1024x768.png"));
     delete(built);
     resized = recipeWindow(beer, [40 40 1280 800]);
     resized.Figure.Position = [40 40 1024 768];
-    [~, after] = captureSeries(resized.Figure, 8, 0.25);
+    [~, after, drawnAfter] = captureSeries(resized.Figure, 8, 0.25);
     imwrite(after, fullfile(folder, "recipe_resized-to-1024x768.png"));
     delete(resized);
-    lines = [lines; sprintf('%-28s %.4f of pixels differ from the window opened at 1024x768', ...
-        "recipe resized", changedShare(target, after)); ""];
+    if drawnTarget && drawnAfter
+        lines = [lines; sprintf('%-28s %.4f of pixels differ from the window opened at 1024x768', ...
+            "recipe resized", changedShare(target, after)); ""];
+    else
+        lines = [lines; sprintf('%-28s plots not captured (opened %d, resized %d; 1 = drawn)', ...
+            "recipe resized", drawnTarget, drawnAfter); ""];
+    end
 end
 
 
-function [changes, current] = captureSeries(fig, count, pause_s)
+function [changes, current, drawn] = captureSeries(fig, count, pause_s)
     % Up to COUNT captures PAUSE_S apart; stops early once two comparisons
     % in a row show no change (exportapp is slow on MATLAB Online).
+    % A capture only counts once its plots are drawn: exportapp on MATLAB
+    % Online can return the controls with blank axes, and two blank
+    % captures in a row look settled. DRAWN is false if they never appear.
     drawnow;
     current = capture(fig);
+    drawn = plotsDrawn(fig, current);
     changes = zeros(1, 0);
-    for k = 1:count - 1
+    for k = 1:max(count, 20) - 1   % up to 20 while the plots are still blank
+        if k >= count && drawn
+            break
+        end
         pause(pause_s);
         drawnow;
         previous = current;
         current = capture(fig);
         changes(end+1) = changedShare(previous, current); %#ok<AGROW>
-        if numel(changes) >= 2 && all(changes(end-1:end) == 0)
+        drawn = plotsDrawn(fig, current);
+        if drawn && numel(changes) >= 2 && all(changes(end-1:end) == 0)
             break
+        end
+    end
+end
+
+
+function tf = plotsDrawn(fig, image)
+    % True when every visible axes region of IMAGE holds drawn pixels.
+    tf = true;
+    axesList = findall(fig, 'Type', 'axes', 'Visible', 'on');
+    scale = size(image, 2) / fig.Position(3);
+    for ax = reshape(axesList, 1, [])
+        try
+            box = getpixelposition(ax, true) * scale;
+        catch
+            continue   % no pixel position: not judged
+        end
+        rows = max(1, round(size(image, 1) - box(2) - box(4)) + 1):min(size(image, 1), round(size(image, 1) - box(2)));
+        cols = max(1, round(box(1)) + 1):min(size(image, 2), round(box(1) + box(3)));
+        region = double(image(rows, cols, :));
+        if isempty(region)
+            continue
+        end
+        inked = mean(min(region, [], 3) < 200, 'all');
+        if inked < 0.002
+            tf = false;
+            return
         end
     end
 end
