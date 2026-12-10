@@ -2,9 +2,9 @@
 <!-- table names: patworks.plot -->
 
 `patworks.plot` has one function per question. Each takes a
-`patworks.SpectralData` (and a fitted model where needed), labels the axes
-with names and units from it, and returns a plot object. Do not rebuild
-these figures by hand with `plot`, `xlabel` and `legend`.
+`patworks.SpectralData` (and a fitted model where needed), labels axes from
+it and returns a plot object. Do not rebuild these
+figures with `plot`, `xlabel` and `legend`.
 
 ## Plot spectra and save the figure
 
@@ -12,49 +12,49 @@ these figures by hand with `plot`, `xlabel` and `legend`.
 data = patworks.datasets.load("tablets");
 cal  = data.role("calibration");
 
-rawPlot = patworks.plot.spectra(cal, ColorBy="API");          % colour by a response
-rawPlot.save("raw-spectra.png");                              % 300 dpi; .pdf and .svg are vector
+rawPlot = patworks.plot.spectra(cal, ColorBy="API");   % colour by a response
+rawPlot.save("raw-spectra.png");   % 300 dpi; .pdf and .svg are vector
 
 byInstrument = patworks.plot.spectra(data.role("test"), ...
-    ColorBy="Instrument", Summary="mean");                    % mean +/- 1 SD per group
+    ColorBy="Instrument", Summary="mean");   % mean +/- 1 SD per group
 shaded = patworks.plot.spectra(cal, ColorBy="API", Exclude=[1720 1898], ...
-    Title="Calibration tablets", Visible="off");              % shade a range; no window
+    Title="Calibration tablets", Visible="off");   % shade a range; no window
 ```
 
 `ColorBy` takes a response name (`"API"`), a `Samples` column
-(`"Instrument"`, `"Batch"`), `"role"`, `"y"` (the first response, whatever
-its name) or a vector with one value per spectrum.
+(`"Instrument"`), `"role"`, `"y"` (the first response) or a vector with one
+value per spectrum.
 
 ## What every plot function returns
 
 ```matlab
-rawPlot.Data(1:3, :)          % table of exactly what was drawn
-rawPlot.Info                  % struct of computed numbers (limits, metrics, counts)
-rawPlot.Figure;               % the figure; rawPlot.Axes the axes
+rawPlot.Data(1:3, :)   % table of exactly what was drawn
+rawPlot.Info   % struct of computed numbers (limits, metrics, counts)
+rawPlot.Figure;   % the figure; rawPlot.Axes the axes
 rawPlot.close();
 ```
 
-Take numbers from `Data` and `Info` rather than recomputing them. Every
-function accepts `Title`, `Subtitle`, `Visible` (`"on"`/`"off"`) and
-`Parent` (an axes to draw into).
+Take numbers from `Data` and `Info`; do not recompute them. Every function
+accepts `Title`, `Subtitle`, `Visible` (`"on"`/`"off"`) and `Parent` (an
+axes to draw into).
 
 ## The functions that cover most tasks
 
-`d` is a `SpectralData`, `model` a fitted model or pipeline. All names start
+`d` is a `SpectralData`, `model` a fitted model or pipeline; names start
 with `patworks.plot.`.
 
-| Question | Call | Options |
+| Shows | Call | Options |
 | --- | --- | --- |
-| What do the spectra look like? | `spectra(d)` | `ColorBy`, `Summary="mean"`, `Exclude` |
-| What does each preprocessing step do? | `preprocessing(model, d)` | `Steps`, `ColorBy` |
-| How close are predictions to the reference? | `predicted(model, cal, test)` | `Names`, `Predictions` |
-| Are the errors random? | `residuals(model, d)` | `Versus="reference"`, `Limits=true` |
-| Which samples are unusual? | `outlierMap(model, d)` | `ColorBy`, `Confidence` |
-| How do samples group? | `scores(model, d)` | `Components=[1 2]`, `ColorBy` |
-| What does each component look like? | `loadings(model, d)` | `Components=1:2` |
-| How much variance per component? | `scree(model)` | |
-| Which wavelengths carry the regression? | `coefficients(model, d)` | `Exclude` |
-| Which CV fold holds which sample? | `splits(splits, d)` | `GroupBy` |
+| The spectra | `spectra(d)` | `ColorBy`, `Summary="mean"`, `Exclude` |
+| Each preprocessing step's effect | `preprocessing(model, d)` | `Steps`, `ColorBy` |
+| Predicted against reference | `predicted(model, cal, test)` | `Names`, `Predictions` |
+| Residuals (are errors random?) | `residuals(model, d)` | `Versus="reference"`, `Limits=true` |
+| Unusual samples (T² against Q) | `outlierMap(model, d)` | `ColorBy`, `Confidence` |
+| How samples group | `scores(model, d)` | `Components=[1 2]`, `ColorBy` |
+| Each component's shape | `loadings(model, d)` | `Components=1:2` |
+| Variance per component | `scree(model)` | |
+| Wavelengths carrying the regression | `coefficients(model, d)` | `Exclude` |
+| Which CV fold tests which sample | `splits(splits, d)` | `GroupBy` |
 
 ## Plots of a fitted model
 
@@ -63,12 +63,12 @@ test  = data.role("test").where("Instrument", 1);
 model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.regression.PLS(NumComponents=5)}), cal);
 
-fitPlot = patworks.plot.predicted(model, cal, test);     % calibration and test together
-metrics = fitPlot.Info.Metrics;                          % one row per set: Set, N, RMSE, SEP, Bias, R2, Slope, ...
-rmsep   = metrics.RMSE(2);                               % row 1 calibration, row 2 test
+fitPlot = patworks.plot.predicted(model, cal, test);   % calibration and test together
+metrics = fitPlot.Info.Metrics;   % one row per set: Set, N, RMSE, SEP, Bias, R2, Slope, ...
+rmsep   = metrics.RMSE(2);   % row 1 calibration, row 2 test
 
 stagePlots = patworks.plot.preprocessing(model, cal, ColorBy="API");
-stagePlots(end).save("after-preprocessing.png");         % one plot per stage: index before saving
+stagePlots(end).save("after-preprocessing.png");   % one plot per stage: index before saving
 ```
 
 ## Several plots in one figure
@@ -84,8 +84,7 @@ exportgraphics(combined, "scores-and-loadings.png", Resolution=300);
 ## Mistakes to avoid
 
 - `.save` on the array from `patworks.plot.preprocessing`: pick one element.
-- Passing a bare matrix when you have a `SpectralData`: labels are lost.
-- Showing only calibration points when the question is prediction: pass the
-  test set to `predicted`.
-- Recolouring by hand. Blue circles are calibration, orange squares test,
-  coral dashed lines statistical limits, in every PATworks figure.
+- Only calibration points for a question about prediction: pass the test
+  set to `predicted`.
+- Recolouring by hand. In every PATworks figure blue circles are
+  calibration, orange squares test, coral dashed lines statistical limits.

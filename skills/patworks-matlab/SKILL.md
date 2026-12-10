@@ -5,24 +5,23 @@ description: Write MATLAB scripts with the PATworks toolbox (R2026b) for chemome
 
 # PATworks MATLAB
 
-This file is enough to start: it has the rules, the script template and a
-table that sends you to **one** module for the task. Modules are short,
-stand alone (each loads its data, plots and saves) and their examples run as
-written. **Copy names and options exactly; never invent one.**
+This file has the rules, the script template and a table that sends you to
+**one** module per task. Modules stand alone (each loads its data, plots and
+saves) and their examples run as written. **Copy names and options exactly;
+never invent one.**
 
 ## 1. Read one module, rarely two
 
-Pick the row for the main thing the task asks for and read that module.
-Read a second module only for a part the first one does not show. Do not
-read more "to be safe", and do not open the `scripts` folder: the extra text
-costs attention and adds nothing.
+Read the module in the row for the task's main aim; a second only for a part
+the first does not show. Do not read more "to be safe", and do not open the
+`scripts` folder: the extra text costs attention.
 
 | Main task | Read | Add only when |
 | --- | --- | --- |
 | Plot spectra; make or save any figure | [plotting](references/plotting.md) | |
 | Read CSV, Excel, SPC, OPUS or JCAMP files | [import-files](references/import-files.md) | |
 | Scatter correction, baseline, smoothing, derivatives; compare preprocessing | [preprocessing](references/preprocessing.md) | |
-| PLS calibration; RMSEC, RMSECV, RMSEP | [calibration](references/calibration.md) | no ready test set, or batches or replicates: [validation](references/validation.md) |
+| PLS calibration; RMSEC, RMSECV, RMSEP | [calibration](references/calibration.md) | no ready test set, batches or replicates: [validation](references/validation.md) |
 | Choose the number of latent variables; screen preprocessing | [model-selection](references/model-selection.md) | batches or replicates: [validation](references/validation.md) |
 | Make a test set; folds by batch, replicate or time; nested CV | [validation](references/validation.md) | |
 | Outliers, unusual samples, Hotelling T², Q residuals | [diagnostics](references/diagnostics.md) | |
@@ -42,19 +41,19 @@ costs attention and adds nothing.
    at the end. Replicate scans of a specimen and samples of a batch stay on
    the same side of every split.
 4. Everything that learns from data (centring, scaling, MSC, variable
-   selection, the model) goes inside one `patworks.Pipeline`, and the
-   **unfitted** pipeline is what gets cross-validated. Never preprocess all
-   samples first and cross-validate afterwards.
+   selection, the model) goes inside one `patworks.Pipeline`; cross-validate
+   the **unfitted** pipeline. Never preprocess all samples first and
+   cross-validate afterwards.
 5. RMSEC is the fit to calibration samples, RMSECV comes from
-   cross-validation, RMSEP from the test set. Name each correctly and give
-   the response units.
+   cross-validation, RMSEP from the test set. Name each correctly, with
+   response units.
 6. Pass `Seed=` to every function that shuffles.
 7. Unusual samples are reported, not silently deleted.
 
 ## 3. The script template
 
-Every script has this shape: a header, settings at the top, one `%%`
-section per step, the split before any fit, results and figures saved.
+A header, settings at the top, one `%%` section per step, the split before
+any fit, results and figures saved.
 
 ```matlab
 %% Beer extract calibration from Vis-NIR spectra
@@ -108,16 +107,16 @@ Write a plain script: no `clear`, `clc` or `close all`, no `try`/`catch`
 around analysis steps, no code the task does not need. Names say what a
 value is (`rmsecv`, `numComponents`), comments say why.
 
-Text pitfall: `["a " "b"]` is an array of two strings, not one string, and
+Text pitfall: `["a " "b"]` is two strings, not one, so
 `sprintf(["a %d " "b %s"], n, s)` fails with "Invalid format". Join with `+`:
 `sprintf("a %d " + "b %s", n, s)` or `"RMSEP " + rmsep + " " + units`.
 
 ## 4. Setup
 
-- An installed toolbox is already on the path. From a downloaded folder,
-  run `patworks.setup` there once per session. Never use
-  `addpath(genpath(...))` or `import patworks.*`; write full names.
+- An installed toolbox is on the path. From a downloaded folder, run
+  `patworks.setup` there once per session. Never use `addpath(genpath(...))`
+  or `import patworks.*`; write full names.
 - Only MATLAB R2026b is required. `NJobs=1` forces serial execution where
-  Parallel Computing Toolbox would otherwise be used.
-- For anything these files do not show, read the MATLAB help
+  Parallel Computing Toolbox would be used.
+- For anything not shown here, read the MATLAB help
   (`help patworks.plot.predicted`) instead of guessing.

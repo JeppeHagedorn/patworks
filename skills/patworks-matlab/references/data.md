@@ -1,17 +1,16 @@
 # Data: load, wrap and select spectra
 
-Models, plots and reports all take a `patworks.SpectralData`: the spectra
-`X` (samples in rows), the axis, the reference values `Y` and a table
-`Samples` with one row per spectrum. Selecting rows or a range returns a new
-`SpectralData` with everything still aligned. To read files, see
-[import-files](import-files.md).
+Models, plots and reports take a `patworks.SpectralData`: spectra `X`
+(samples in rows), axis, reference values `Y` and a `Samples` table with one
+row per spectrum. Selecting rows or a range returns a new, still aligned
+`SpectralData`.
 
 ## Load a bundled study
 
 ```matlab
 data = patworks.datasets.load("beer");
-disp(data)                                 % size, axis range, responses with units, Samples columns
-cal  = data.role("calibration");           % rows whose Samples.Role is "calibration"
+disp(data)   % size, axis range, responses with units, Samples columns
+cal  = data.role("calibration"); % rows whose Samples.Role is "calibration"
 test = data.role("test");
 ```
 
@@ -30,13 +29,13 @@ make the split yourself ([validation](validation.md)).
 ## Read its parts
 
 ```matlab
-X     = cal.X;                 % numeric matrix
-y     = cal.Y;                 % one column per response
-axis  = cal.Axis;              % 1-by-p axis values (here nm)
+X     = cal.X;   % numeric matrix
+y     = cal.Y;   % one column per response
+axis  = cal.Axis;   % 1-by-p axis values (here nm)
 ids   = cal.SampleID;
-info  = cal.Samples;           % table: SampleID, Role, ...
+info  = cal.Samples;   % table: SampleID, Role, ...
 label = cal.ResponseNames(1) + " (" + cal.ResponseUnits(1) + ")";
-n     = cal.NumSamples;        % also NumVariables, NumResponses
+n     = cal.NumSamples;   % also NumVariables, NumResponses
 ```
 
 `size(cal)` and `numel(cal)` are 1 (it is one object); use `NumSamples`.
@@ -46,10 +45,10 @@ n     = cal.NumSamples;        % also NumVariables, NumResponses
 ```matlab
 tablets = patworks.datasets.load("tablets");
 calibration = tablets.role("calibration");
-instrument2 = tablets.role("test").where("Instrument", 2);     % any Samples column
-firstTen    = calibration.rows(1:10);                          % row numbers or logical mask
-nir         = calibration.window(600, 1700);                   % axis values 600 to 1700 nm
-assayed     = tablets.withReferences();                        % rows whose Y is not NaN
+instrument2 = tablets.role("test").where("Instrument", 2);  % any Samples column
+firstTen    = calibration.rows(1:10);   % row numbers or logical mask
+nir         = calibration.window(600, 1700);   % axis values 600 to 1700 nm
+assayed     = tablets.withReferences();   % rows whose Y is not NaN
 ```
 
 ## Wrap a matrix you already have
@@ -65,8 +64,8 @@ mine = patworks.SpectralData(spectra, Axis=wavelength, AxisName="Wavelength", ..
     Samples=table(batch, VariableNames="Batch"), Name="my study");
 ```
 
-Only the matrix is required, but give axis, names and units when you know
-them: plots and reports print them. A `Role` column in `Samples` makes
+Only the matrix is required; give axis, names and units when known (plots
+and reports print them). A `Role` column in `Samples` makes
 `mine.role(...)` work.
 
 ## Keep one response of several
@@ -75,17 +74,17 @@ them: plots and reports print them. A `Role` column in `Samples` makes
 
 ```matlab
 corn = patworks.datasets.load("corn").where("Instrument", "m5");
-disp(corn.ResponseNames)                       % the names to choose from
-oneResponse = corn.response(1);                % by column number, or by name: corn.response("...")
+disp(corn.ResponseNames)   % the names to choose from
+oneResponse = corn.response(1);   % by number, or by name: corn.response("...")
 ```
 
 ## Mistakes to avoid
 
-- Passing `cal.X, cal.Y` where a function accepts `cal`: plots and reports
-  then lose the axis, units and sample names.
-- Choosing calibration or test rows by reference value or by model error.
+- `cal.X, cal.Y` where a function accepts `cal`: the axis, units and sample
+  names are lost.
+- Choosing calibration or test rows by reference value or model error.
   Select by what was known at measurement: role, batch, instrument.
-- Pooling the `tablets` roles on instrument 1: its 40 `transfer` rows are
-  copies of calibration rows.
+- Pooling the `tablets` roles on instrument 1: its 40 `transfer` rows copy
+  calibration rows.
 - Fitting on `unassayed` rows of `barley` or `straw`; call
   `withReferences()` first.
