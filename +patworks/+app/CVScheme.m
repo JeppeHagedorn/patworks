@@ -1272,6 +1272,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             map = nexttile(stack, [2 1]);
             prepareAxes(map, "MapAxes", "Splits");
             map.YDir = 'reverse';
+            map.TickDir = 'out';   % no tick over the share strip
             map.Layer = 'top';
             map.XGrid = 'off';
             map.YGrid = 'off';
@@ -1419,10 +1420,11 @@ classdef CVScheme < patworks.app.internal.AppWindow
             set(g.Image, 'CData', codes, 'XData', [1 K], 'YData', [1 count]);
             showLabels = K <= 25;
             band = obj.drawShares(checks, count, showLabels);
+            g = obj.Graphics;   % drawShares may have added labels
             set(g.Map, 'XLim', limits, 'YLim', [0.5 - band, count + 0.5]);
             g.Spread.XLim = limits;
             [ticks, labels, xText] = splitTicks(splits, state.Method);
-            set([g.Map, g.Spread], 'XTick', ticks, 'XTickLabel', labels);
+            set([g.Map, g.Spread], 'XTick', ticks, 'XTickLabel', labels, 'XTickLabelRotation', 0);
             xlabel(g.Spread, xText);
 
             % White lines between repeats and, sorted by group, between groups.
@@ -1644,8 +1646,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
             g = obj.Graphics;
             K = checks.NumSplits;
             unit = max(count, 8) / 100;
-            barHeight = 6 * unit;
-            textHeight = 6 * unit * showLabels;
+            barHeight = 9 * unit;
+            textHeight = 7 * unit * showLabels;
             band = barHeight + textHeight + unit;
             bottom = 0.5 - unit;
             top = bottom - barHeight;
@@ -1668,7 +1670,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             need = K * showLabels;
             for k = numel(g.ShareLabels) + 1:need
                 g.ShareLabels(k) = text(g.Map, k, 0, '', 'HorizontalAlignment', 'center', ...
-                    'VerticalAlignment', 'bottom', 'FontName', T.FontName, 'FontSize', 9, ...
+                    'VerticalAlignment', 'middle', 'FontName', T.FontName, 'FontSize', 9, ...
                     'Color', T.Text, 'Clipping', 'on', 'HitTest', 'off', 'PickableParts', 'none', ...
                     'HandleVisibility', 'off', 'Tag', 'ShareLabel');
             end
@@ -1676,7 +1678,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
             for k = 1:numel(g.ShareLabels)
                 if k <= need
                     share = percentText(100 * checks.TestSizes(k) / count, spaced);
-                    set(g.ShareLabels(k), 'Position', [k, top - unit / 2, 0], 'String', share, 'Visible', 'on');
+                    set(g.ShareLabels(k), 'Position', [k, top - textHeight / 2, 0], 'String', share, ...
+                        'Visible', 'on');
                 else
                     g.ShareLabels(k).Visible = 'off';
                 end
