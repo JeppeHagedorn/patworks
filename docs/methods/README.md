@@ -34,7 +34,7 @@ Every public class and function of PATworks (378 in all), by namespace. Each nam
 | Namespace | Members | What is in it |
 | --- | ---: | --- |
 | [Model selection and validation](modelSelection.md) (`patworks.modelSelection`) | 27 | Folds, cross-validation, searches and screens, resampling and the choice of samples to assay. |
-| [Metrics](metrics.md) (`patworks.metrics`) | 19 | Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances. |
+| [Metrics](metrics.md) (`patworks.metrics`) | 20 | Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances. |
 | [Method validation](validation.md) (`patworks.validation`) | 8 | Accuracy, precision and range of an analytical method, simulated instrument errors and validation reports. |
 | [Reports](report.md) (`patworks.report`) | 3 | One-call calibration and classification reports, and a report builder. |
 

@@ -9,12 +9,13 @@ they are released.
 | --- | --- | --- |
 | `patworks.app.Data` | Look at the spectra, cut axis ranges and exclude samples with a reason | the curated data, the `patworks.Curation` record, the original data and an optional first recipe step |
 | `patworks.app.Preprocessing` | Build a preprocessing recipe on live spectra | the unfitted `Pipeline`, the fitted one and the processed data |
+| `patworks.app.CVScheme` | Choose and check a cross-validation scheme: split map, group and replicate leakage, y per test set, compare two schemes | the `makeSplits` split struct and the `makeSplits` call |
 | `patworks.app.VariableSelection` | Run selectors inside the CV folds; selection frequency, CV error with and without | the runs, the proposed regions, and the recipe with a selector step or fixed ranges |
 | `patworks.app.Model` | Choose a regressor and its tuning value by cross-validation; predicted vs reference | the unfitted and fitted `Pipeline` (recipe + model), the CV result and curve |
 | `patworks.app.Explore` | Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view | the fitted PCA model, its T² and Q limits, the map and the selected samples |
+| `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation | the unfitted and fitted `Pipeline`, the CV result and the per-class reports |
 
-More windows (CV scheme, variable selection) follow the same rules
-below.
+Every window follows the same rules below.
 
 ## The window
 
@@ -569,6 +570,75 @@ isequal(r.T2, t2)                   % true: the window calls the same API
 disp(r.Selection)
 close(app)
 ```
+## Classification
+
+`patworks.app.Classification(d)` chooses a classifier and the value of its
+main tuning parameter by cross-validation, for a `SpectralData` with a class
+column (`d.classLabels()`: `Samples.Class`, or the column named by
+`ClassColumn`) or a matrix `X` with its classes
+(`patworks.app.Classification(X, labels)`). It is fitted on the calibration
+rows; rows with another `Role` (or `Test=` and `TestLabels=` with a matrix)
+are predicted by the calibration model only. `Recipe=` takes an unfitted
+preprocessing `Pipeline` (from the Preprocessing window), refitted in every
+training fold; `Splits=` a `makeSplits` design. Without one the folds are
+stratified by class (`makeSplits(numel(y), Method="stratified", Labels=y,
+NumFolds=5)`, fewer folds when a class has fewer than five rows), and the
+code says so.
+
+```matlab
+d = patworks.datasets.load("iris");
+app = patworks.app.Classification(d, Model="SIMCA", Visible="off");
+runCrossValidation(app);
+r = result(app);          % Model, Fitted, CV, Curve, Report, Test, TestReport
+disp(r.Report.PerClass(:, ["Class" "Sensitivity" "Specificity"]))
+close(app)
+```
+
+- **Classifiers.** `patworks.app.Classification.catalogue()` lists them:
+  PLS-DA (number of components), SIMCA (components per class; rule,
+  confidence and scaling), SVM-DA (box constraint C on a log grid, kernel
+  rbf or linear, kernel width from the median heuristic) and k-NN (number of
+  neighbours). The window has no code for any one of them: each is one
+  descriptor (estimator class, tuning parameter and grid, other settings,
+  kind and plot), so the other classifiers of `patworks.classification`
+  can be added the same way.
+- **Run cross-validation** (R, `runCrossValidation(app)`) calls
+  `crossValidate` with `Scoring="balancedAccuracy"` for every grid value not
+  yet run, with progress in the status bar and Cancel; each value is kept,
+  so choosing another value, undo and redo are instant. The curve shows the
+  CV error, 1 − balanced accuracy (or 1 − accuracy, **CV error**,
+  `setErrorMetric(app, "accuracy")`), with the range over the folds and the
+  error of the fit to all calibration rows. The lowest CV error (the first
+  of ties: the fewest components) is marked, as `plsdaPathSearch` chooses;
+  nothing is applied until you press **Use** or pick a value.
+- **Confusion matrix and report.** The confusion matrix of the
+  cross-validated predictions (before a run: of the fit, and its title says
+  so), or of the test rows (**Confusion of**, `showReport(app, "test")`),
+  with the per-class figures of merit of
+  `patworks.metrics.classificationReport` under it: support, sensitivity,
+  specificity, precision, F1, and how many were assigned to no class. Click
+  a cell to list its samples.
+- **SIMCA** accepts or rejects every sample for every class model, so a
+  sample may be accepted by several classes or by none; the window never
+  forces it into one. The report judges each class model on its own (its
+  sensitivity: own members accepted; its specificity: all other samples
+  rejected) from the memberships the folds' models give the held-out rows
+  (`crossValidate(..., ReturnModels=true)` and `diagnostics(...).Membership`,
+  written in the code), and the confusion counts acceptances (a row can
+  count in several columns) with a **Not assigned** column.
+- **The model plot** depends on the classifier: SIMCA the Coomans plot of
+  two classes (`patworks.plot.classScores`: reduced distances with the class
+  limits at 1); PLS-DA the scores of the first two components; SVM-DA the
+  votes and k-NN the vote shares of two classes (**Classes … vs …**,
+  `setClassPair(app, a, b)`). Points are coloured by true class; test rows
+  are hollow (framed in the Coomans plot). The plot shows the calibration
+  model on every row: calibration rows there are fitted, not
+  cross-validated. Click a point to name the sample, its true class and its
+  predicted class, or the classes that accept it (`highlightSample(app, k)`).
+- **Use classifier** hands back `result(app)`; **Copy as code** gives the
+  script (data, splits, `makeModel`, the curve loop, `model`, `fitted`,
+  `cv`, `report`, `testPredicted`, `testReport`) that reproduces it exactly
+  (`isequal`).
 
 ## See also
 

@@ -9,6 +9,7 @@ Each name links to its source, whose help text has the full description, the opt
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
 | [`CVScheme`](../../+patworks/+app/CVScheme.m) | class | Choose and inspect a cross-validation scheme before it is used |  |
+| [`Classification`](../../+patworks/+app/Classification.m) | class | Choose a classifier and its tuning value by cross-validation | `Recipe`, `Splits`, `Model`, `VariableName` |
 | [`Data`](../../+patworks/+app/Data.m) | class | First look at spectra: cut axis ranges and exclude spectra by hand | `Curation`, `Axis`, `LineBudget`, `IdleDelay`, `VariableName`, `Title`, `Position`, `Visible` |
 | [`Model`](../../+patworks/+app/Model.m) | class | Choose a regression model and its tuning value by cross-validation | `Response`, `Recipe`, `Splits`, `Model`, `VariableName` |
 | [`Explore`](../../+patworks/+app/Explore.m) | class | Exploratory look at a data set: PCA scores, UMAP or t-SNE maps, T² and Q | `Axis`, `Samples`, `Curation`, `Recipe`, `NumComponents`, `Method`, `ColorBy`, `VariableName` |
