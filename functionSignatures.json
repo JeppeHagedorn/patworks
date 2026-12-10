@@ -793,6 +793,41 @@
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },
+  "patworks.app.VariableSelection": {
+    "inputs": [
+      {"name": "data", "kind": "ordered"},
+      {"name": "y", "kind": "ordered", "type": ["numeric", "vector"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Recipe", "kind": "namevalue", "type": ["patworks.Pipeline"]},
+      {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Response", "kind": "namevalue"},
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Threshold", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "Selector", "kind": "namevalue", "type": ["choices={'VIP','iPLS','CARS','MC-UVE','SPA','CovSel','Recursive PLS'}"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.VariableSelection.setSelector": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.VariableSelection"]},
+      {"name": "name", "kind": "required", "type": ["choices={'VIP','iPLS','CARS','MC-UVE','SPA','CovSel','Recursive PLS'}"]}
+    ]
+  },
+  "patworks.app.VariableSelection.setThreshold": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.VariableSelection"]},
+      {"name": "value", "kind": "required", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.app.VariableSelection.selectRun": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.VariableSelection"]},
+      {"name": "index", "kind": "required", "type": ["numeric", "scalar", "integer"]}
+    ]
+  },
   "patworks.app.CVScheme": {
     "inputs": [
       {"name": "data", "kind": "ordered"},

@@ -245,6 +245,18 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.VariableSelection",
+      "args": [
+        "ctx.X",
+        "ctx.y"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.inspector.PreprocessingInspector",
       "args": [
         "ctx.snvPipe",

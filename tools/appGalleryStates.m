@@ -102,6 +102,15 @@ function states = appGalleryStates()
         entry("cv-dense", ...
             "2000 samples (a y vector with 200 groups of replicate IDs) in 20 group folds, map sorted by test fold: the map and the y spread at full size.", ...
             "app", @() denseResponses(2000), @(data, position) cvDenseState(data, position))
+        entry("vs-vip-stability", ...
+            "Variable selection on beer after one VIP run (support PLS 3 LVs, CV model 3 LVs) inside 5 venetian folds: mean spectrum with the regions selected in all folds (green), selection frequency with the 0.80 threshold, one strip, CV error with and without the selection (fold dots, pooled bar).", ...
+            "app", @beerCalibration, @(data, position) vsVipState(data, position))
+        entry("vs-compare", ...
+            "Two selectors side by side on beer: VIP and forward iPLS (windows of 48 variables, at most 2), one strip each, iPLS shown; CV error rows for no selection, VIP and iPLS.", ...
+            "app", @beerCalibration, @(data, position) vsCompareState(data, position))
+        entry("vs-accepted-ranges", ...
+            "The VIP run with the threshold at 0.6 and its regions accepted as fixed ranges: the coral note says a CV on them is optimistic.", ...
+            "app", @beerCalibration, @(data, position) vsRangesState(data, position))
         ];
 end
 
@@ -124,6 +133,10 @@ function app = openCVScheme(position, varargin)
     app = patworks.app.CVScheme(varargin{:}, Position=position, Visible="off");
 end
 
+function app = openVariableSelection(position, varargin)
+    app = patworks.app.VariableSelection(varargin{:}, Position=position, Visible="off");
+end
+
 % ---- states ---------------------------------------------------------------
 
 function app = cvKfoldState(data, position)
@@ -143,6 +156,27 @@ end
 function app = cvDenseState(data, position)
     app = openCVScheme(position, data.y, Groups=data.groups, SampleIDs=data.groups, ...
         Method="group", NumFolds=20, SortBy="fold");
+end
+
+function app = vsVipState(data, position)
+    app = openVariableSelection(position, data);
+    setOption(app, "NumComponents", 3);
+    run(app);
+end
+
+function app = vsCompareState(data, position)
+    app = vsVipState(data, position);
+    setSelector(app, "iPLS");
+    setOption(app, "Width", 48);
+    setOption(app, "MaxIntervals", 2);
+    setOption(app, "MaxComponents", 4);
+    run(app);
+end
+
+function app = vsRangesState(data, position)
+    app = vsVipState(data, position);
+    setThreshold(app, 0.6);
+    acceptAsRanges(app);
 end
 
 function app = recipeState(data, position)

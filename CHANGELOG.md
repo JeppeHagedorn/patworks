@@ -27,6 +27,20 @@ All notable changes to **PATworks** are documented in this file.
   and cached. A strip of stacked bars above the map and a "Held out per
   split" line show the share of rows each split holds out (*25 % (10 of 40
   rows) · training 75 %*). See `docs/APPS.md`.
+- `patworks.app.VariableSelection` (experimental): a window that runs
+  variable selectors (VIP, iPLS, CARS, MC-UVE; SPA, CovSel and recursive PLS
+  under More) inside the cross-validation folds after an optional recipe,
+  and shows the selection frequency over the mean spectrum, one strip per
+  run, and the CV error with and without the selection on the same folds
+  (every fold and the pooled RMSECV). Regions selected in at least a
+  threshold share of the folds are proposed, never applied: accept them as a
+  selector step of the recipe (refitted per fold) or as fixed ranges (an
+  `IndexSelector`, marked in the code as chosen from a selection run with
+  the leakage caveat), or dismiss them. Runs are explicit, show their fold
+  and time, can be cancelled between folds and are cached, so undo and redo
+  are instant. The numbers come from `crossValidate` and
+  `selectionStability`; `generateCode` reproduces `result`. Gallery states
+  `vs-vip-stability`, `vs-compare` and `vs-accepted-ranges`.
 - `patworks.Curation`: a value record of curation decisions, excluded
   scans (each with a reason) and cut axis ranges, kept apart from the
   data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`
