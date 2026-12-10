@@ -1492,6 +1492,8 @@ classdef Model < patworks.app.internal.AppWindow
             tuning = entry.Tuning;
             if tuning.Scale == "log"
                 ax.XScale = 'log';
+                ax.XMinorGrid = 'off';
+                ax.XMinorTick = 'off';
                 ax.XLim = [grid(1) / 10^0.25, grid(end) * 10^0.25];
                 powers = ceil(log10(grid(1)) - 1e-9):floor(log10(grid(end)) + 1e-9);
                 if numel(powers) >= 2
