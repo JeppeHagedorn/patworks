@@ -245,6 +245,17 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Model",
+      "args": [
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.VariableSelection",
       "args": [
         "ctx.X",

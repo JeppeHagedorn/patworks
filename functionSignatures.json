@@ -793,6 +793,37 @@
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },
+  "patworks.app.Model": {
+    "inputs": [
+      {"name": "data", "kind": "ordered"},
+      {"name": "y", "kind": "ordered", "type": ["numeric", "vector"]},
+      {"name": "Response", "kind": "namevalue"},
+      {"name": "Recipe", "kind": "namevalue", "type": ["patworks.Pipeline"]},
+      {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Model", "kind": "namevalue", "type": ["choices={'PLS','PCR','LSSVM','KNN'}"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Test", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "TestY", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Model.setGrid": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Model"]},
+      {"name": "from", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "to", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "count", "kind": "ordered", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.app.Model.useSuggestion": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Model"]},
+      {"name": "rule", "kind": "required", "type": ["choices={'lowest','vanDerVoet'}"]}
+    ]
+  },
   "patworks.app.VariableSelection": {
     "inputs": [
       {"name": "data", "kind": "ordered"},

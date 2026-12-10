@@ -10,8 +10,9 @@ they are released.
 | `patworks.app.Data` | Look at the spectra, cut axis ranges and exclude samples with a reason | the curated data, the `patworks.Curation` record, the original data and an optional first recipe step |
 | `patworks.app.Preprocessing` | Build a preprocessing recipe on live spectra | the unfitted `Pipeline`, the fitted one and the processed data |
 | `patworks.app.VariableSelection` | Run selectors inside the CV folds; selection frequency, CV error with and without | the runs, the proposed regions, and the recipe with a selector step or fixed ranges |
+| `patworks.app.Model` | Choose a regressor and its tuning value by cross-validation; predicted vs reference | the unfitted and fitted `Pipeline` (recipe + model), the CV result and curve |
 
-More windows (CV scheme, variable selection, model) follow the same rules
+More windows (CV scheme, variable selection) follow the same rules
 below.
 
 ## The window
@@ -423,6 +424,68 @@ close(app)
 `result(app)` equals the struct `selection` that `generateCode(app)` makes,
 except that a VIP selector's model factory is a new anonymous function each
 time it is made. See `help patworks.app.VariableSelection` for every method.
+## Model
+
+`patworks.app.Model(d)` chooses a regression model and the value of its main
+tuning parameter by cross-validation. It takes the data (a `SpectralData`, or
+`X` and `y`), an optional preprocessing recipe (`Recipe=`, an unfitted
+`Pipeline`, for example `result(...).Recipe` of the Preprocessing window, a
+selector step included) and optional splits (`Splits=`, a `makeSplits` struct
+over the calibration rows; by default `makeSplits(n, NumFolds=5)`, written in
+the code). The model is fitted on the calibration rows only; test and
+validation rows are predicted by that calibration model.
+
+- **Model** lists the regressors of the catalogue (PLS, PCR, LS-SVM, k-NN;
+  `patworks.app.Model.catalogue()`), with their settings below it.
+- **Tuning grid** is the parameter the CV curve runs over: the number of
+  components for PLS and PCR, Gamma (on a log scale) for LS-SVM, the number
+  of neighbours for k-NN (`setGrid(app, from, to, count)`).
+- **Run cross-validation** (R, `runCrossValidation(app)`) runs
+  `patworks.modelSelection.crossValidate` of the whole `Pipeline`, recipe
+  included, at every grid value, so every step is refitted in each training
+  fold, and fits it on all calibration rows for the RMSEC. The status bar
+  shows the progress; the button turns into **Cancel** while it runs. Each
+  value is computed once and kept, so choosing another value, undo, redo
+  and going back to settings that were run are instant.
+- The **CV curve** shows RMSECV (solid) and RMSEC (dashed) against the
+  tuning value, with the range of the fold RMSEs, the chosen value and two
+  aids: the lowest RMSECV and, for component counts, the value of van der
+  Voet's randomisation test (`patworks.metrics.randomizationTest`: the fewest
+  components whose cross-validated errors are not significantly larger than
+  at the lowest RMSECV, p ≥ 0.05). Nothing is chosen for you: **Use** beside
+  an aid (`useSuggestion(app, "vanDerVoet")`) sets it as a change you can
+  undo.
+- **Predicted vs reference** shows the cross-validated predictions of the
+  calibration rows (the fitted ones before a run, labelled so) and the test
+  rows predicted by the calibration model, with a 1:1 line; the residuals
+  are drawn against the reference value or the sample row. Statistics
+  (RMSEC, RMSECV, RMSEP, R² and bias) come from `patworks.metrics`. Click a
+  point to name the sample (Esc clears it).
+
+```matlab
+d = patworks.datasets.load("beer");
+recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+app = patworks.app.Model(d, Recipe=recipe, Visible="off");
+setGrid(app, 1, 6);
+runCrossValidation(app);
+setValue(app, 4);
+r = result(app);          % Model, Fitted, CV, Curve, Test
+code = generateCode(app); % makeModel, grid, curve, model, fitted, cv, testPredicted
+close(app)
+```
+
+**Adding a model.** The window has no code for any particular model: each
+regressor is one descriptor in `patworks.app.internal.ModelCatalogue.entries()`
+(see its help). A descriptor names the class (`patworks.regression.X`), the
+main tuning parameter (constructor option, axis label, `"integer"` or
+`"log"` scale, start value, limits and a default grid computed from the
+number of training rows and variables), the other settings the window shows
+(in the `SettingsForm` format: name, kind, default, limits, choices) and the
+aids that apply (`"vanDerVoet"` only where smaller values are simpler
+models). The window builds the estimator, its `Pipeline`, the CV runs and the
+generated constructor call from these fields alone, so adding a regressor is
+one `entry(...)` line; the test suite cross-validates every descriptor and
+checks `result(app)` against `eval(generateCode(app))`.
 
 ## See also
 
