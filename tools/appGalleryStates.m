@@ -94,7 +94,7 @@ function states = appGalleryStates()
             "Variable selection on beer after one VIP run (support PLS 3 LVs, CV model 3 LVs) inside 5 venetian folds: mean spectrum with the regions selected in all folds (green), selection frequency with the 0.80 threshold, one strip, CV error with and without the selection (fold dots, pooled bar).", ...
             "app", @beerCalibration, @(data, position) vsVipState(data, position))
         entry("vs-compare", ...
-            "Two selectors side by side on beer: VIP and CARS (20 rounds), one strip each, CARS shown; CV error rows for no selection, VIP and CARS.", ...
+            "Two selectors side by side on beer: VIP and forward iPLS (windows of 48 variables, at most 2), one strip each, iPLS shown; CV error rows for no selection, VIP and iPLS.", ...
             "app", @beerCalibration, @(data, position) vsCompareState(data, position))
         entry("vs-accepted-ranges", ...
             "The VIP run with the threshold at 0.6 and its regions accepted as fixed ranges: the coral note says a CV on them is optimistic.", ...
@@ -131,8 +131,10 @@ end
 
 function app = vsCompareState(data, position)
     app = vsVipState(data, position);
-    setSelector(app, "CARS");
-    setOption(app, "NumIterations", 20);
+    setSelector(app, "iPLS");
+    setOption(app, "Width", 48);
+    setOption(app, "MaxIntervals", 2);
+    setOption(app, "MaxComponents", 4);
     run(app);
 end
 

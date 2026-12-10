@@ -379,6 +379,11 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             app.setSelector("iPLS");
             testCase.verifyError(@() app.setOption("Strategy", "sideways"), 'patworks:app:OptionValue');
             testCase.verifyFalse(app.CanRedo);
+            % A fold that keeps fewer variables than the PLS LVs: said plainly.
+            app.setSelector("SPA");
+            app.setOption("NumVariables", 2);
+            testCase.verifyError(@() app.run(), 'patworks:app:TooFewKept');
+            testCase.verifyEqual(height(app.Runs), 0);
         end
 
         function dataWithRolesRepeatsAndSeveralResponses(testCase)

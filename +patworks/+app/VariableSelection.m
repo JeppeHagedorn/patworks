@@ -210,7 +210,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             obj.State = struct('Draft', obj.defaultDraft(entry), ...
                 'NumComponents', double(options.NumComponents), 'Runs', emptyRuns(), ...
                 'Selected', 0, 'Threshold', double(options.Threshold), ...
-                'Accepted', struct('Kind', "none", 'Run', 0, 'Threshold', NaN));
+                'Accepted', struct('Kind', "none", 'Run', 0, 'Threshold', 0));
 
             obj.buildWindow(string(options.Title), PrimaryText="Use selection", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -362,6 +362,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                     obj.redrawAfterReject();
                     return
                 end
+                if strcmp(problem.identifier, 'patworks:regression:TooManyComponents')
+                    error('patworks:app:TooFewKept', ['A fold kept fewer variables than the %d LVs ' ...
+                        'of the PLS model: lower PLS LVs or let the selector keep more.'], ...
+                        spec.NumComponents);
+                end
                 rethrow(problem);
             end
             stored = obj.CVCache(char(obj.runKey(spec)));
@@ -429,7 +434,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             end
             accepted = candidate.Accepted;
             if accepted.Run == index
-                candidate.Accepted = struct('Kind', "none", 'Run', 0, 'Threshold', NaN);
+                candidate.Accepted = struct('Kind', "none", 'Run', 0, 'Threshold', 0);
             elseif accepted.Run > index
                 candidate.Accepted.Run = accepted.Run - 1;
             end
@@ -492,7 +497,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             end
             obj.mustBeIdle();
             candidate = obj.State;
-            candidate.Accepted = struct('Kind', "dismissed", 'Run', 0, 'Threshold', NaN);
+            candidate.Accepted = struct('Kind', "dismissed", 'Run', 0, 'Threshold', 0);
             obj.transact("Dismissed the proposal", candidate);
         end
 
@@ -1279,7 +1284,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 error('patworks:app:NoRun', 'Run a selector first, then accept its selection.');
             end
             candidate = obj.State;
-            candidate.Accepted = struct('Kind', string(kind), 'Run', index, 'Threshold', NaN);
+            candidate.Accepted = struct('Kind', string(kind), 'Run', index, 'Threshold', 0);
             action = "Accepted run " + index + " (" + obj.State.Runs(index).Name + ") as a selector step";
             if kind == "ranges"
                 candidate.Accepted.Threshold = obj.State.Threshold;
@@ -1424,7 +1429,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
 
             ylabel(frequency, 'Frequency');
             frequency.Tag = 'FrequencyAxes';
-            frequency.YLim = [0 1.05];
+            % Headroom above 1 keeps the legend off the frequencies.
+            frequency.YLim = [0 1.4];
+            frequency.YTick = [0 0.5 1];
             frequency.YLimitMethod = 'tight';
             accent = T.Accent;
             obj.Plots.FrequencyBands = patch(frequency, NaN(4, 1), NaN(4, 1), green, 'FaceAlpha', 0.18, ...
