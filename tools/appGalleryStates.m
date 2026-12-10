@@ -418,9 +418,27 @@ end
 function app = classSIMCAState(data, position)
     app = openClassification(position, data, Model="SIMCA");
     runCrossValidation(app);
+    ax = app.Axes.ModelView;
+    addlistener(ax, 'XLim', 'PostSet', @(~, ~) tempReportLimits(ax, "XLim set"));
+    addlistener(ax, 'XLimMode', 'PostSet', @(~, ~) tempReportLimits(ax, "XLimMode set"));
+    addlistener(ax, 'XScale', 'PostSet', @(~, ~) tempReportLimits(ax, "XScale set"));
     setClassPair(app, "versicolor", "virginica");
     showReport(app, "test");
     highlightSample(app, 135);
+    tempReportLimits(ax, "built");
+end
+
+function tempReportLimits(ax, what)
+    % TEMPORARY diagnostics of the Coomans limits in the gallery.
+    stack = dbstack(1);
+    names = strjoin(string({stack(1:min(8, end)).name}) + ":" + string([stack(1:min(8, end)).line]), " < ");
+    points = findall(ax, 'Type', 'scatter');
+    x = [];
+    for k = 1:numel(points)
+        x = [x; points(k).XData(:)]; %#ok<AGROW>
+    end
+    fprintf('COOMANSDIAG %s: XLim [%g %g] %s %s; %d scatter points, x %g..%g, %d finite; %s\n', what, ...
+        ax.XLim, ax.XLimMode, ax.XScale, numel(x), min(x), max(x), nnz(isfinite(x)), names);
 end
 
 function data = coffeeClasses()
