@@ -52,6 +52,28 @@ All notable changes to **PATworks** are documented in this file.
   rows predicted by the calibration model), residuals, statistics from
   `patworks.metrics`, click to name a sample, cached runs with cancel, undo,
   `result` identical to `eval(generateCode())`. See `docs/APPS.md`.
+- `patworks.app.Explore` (experimental): a window for a first exploratory
+  look at a data set. A PCA model of the calibration rows (test and
+  validation rows projected) drives three linked views: the scores of two
+  chosen components with the 95 % Hotelling T² ellipse (or a UMAP or t-SNE
+  map, computed on demand with Compute and cached by method, settings and
+  recipe; t-SNE shows the calibration rows only and says so; the subtitle
+  gives the map's trustworthiness), T² against Q
+  with both limits, and the loadings over the axis or the explained
+  variance. Colour by cohort, a response or a sample-table column, by name
+  (`ColorBy="Origin"`; classes in tab10, numbers on viridis with a colour
+  bar; the marker shows the cohort). The map subtitle says the models
+  are mean-centred (PCA, UMAP and t-SNE centre themselves). Click, Shift+click or Shift+drag selects samples in every view;
+  "Copy IDs" and `result()` hand them back with the fitted PCA, its
+  `HotellingT2` and `QResiduals` and the map; `generateCode()` reproduces
+  them (isequal). Takes a `Curation` and an unfitted `Recipe`. New shared
+  `patworks.app.internal.ScatterView` (sample scatter with cohort markers,
+  colour keys, limits, linked selection and gestures). Gallery states
+  `explore-pca-scores`, `explore-umap-classes`, `explore-selection`.
+- `patworks.outliers.scoreEllipse`: the Hotelling T² confidence ellipse of
+  one or two score components (limit, centre, covariance, radii, boundary
+  curve, which points lie outside). `patworks.plot.scores` now draws its
+  ellipse from it; its numbers are unchanged.
 - `patworks.Curation`: a value record of curation decisions, excluded
   scans (each with a reason) and cut axis ranges, kept apart from the
   data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`

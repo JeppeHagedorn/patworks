@@ -245,6 +245,25 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Explore",
+      "args": [
+        "ctx.X"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.outliers.scoreEllipse",
+      "args": [
+        "ctx.scores"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.Model",
       "args": [
         "ctx.cal"
