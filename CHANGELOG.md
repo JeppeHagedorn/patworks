@@ -518,10 +518,12 @@ All notable changes to **PATworks** are documented in this file.
     unknown response is `patworks:app:Response` everywhere.
   - Classification: the SIMCA report heading says *mean class-model
     sensitivity* (not the curve's strict balanced accuracy); the Coomans
-    plot keeps every row inside the axes (limits from all finite distances
-    and the class limits; an infinite distance is drawn on the edge,
-    `patworks.plot.classScores` counts it in `Info.NumOffScale`) and its
-    subtitle says which rows are framed; the data summary wraps; the
+    plot shows every row: `patworks.plot.classScores` puts its legend
+    outside the axes (inside, it hid the samples far from both classes,
+    such as the 50 setosa rows against versicolor and virginica), takes its
+    limits from every finite distance and the class limits, and draws an
+    infinite distance on the edge (`Info.NumOffScale`); the subtitle says
+    which rows are framed; the data summary wraps; the
     report's numbers are right-aligned and the table is as tall as its rows.
   - VariableSelection: removing an earlier run keeps the shown run shown;
     undo and redo are refused (and disabled) during a run; the colour bar

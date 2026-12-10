@@ -325,6 +325,10 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(xy(:, 2) >= ax.YLim(1) & xy(:, 2) <= ax.YLim(2)), info);
             testCase.verifyGreaterThanOrEqual(size(shown, 1), d.NumSamples, info);
             testCase.verifyEqual(ax.XLim, h.Info.AxisLimits, info, RelTol=1e-12);
+            % The setosa rows lie in the upper right corner: the legend is
+            % outside the axes, so it hides none of them.
+            testCase.verifyEqual(string(ax.Legend.Location), "northeastoutside");
+            testCase.verifyEqual(string(h.Axes.Legend.Location), "northeastoutside");
         end
 
         function everyCatalogueClassifierRoundTrips(testCase)

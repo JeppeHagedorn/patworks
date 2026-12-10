@@ -170,8 +170,10 @@ function h = classScores(model, data, options)
         legendLabels = [legendLabels; names(:) + " limit"];
     end
     if numel(legendHandles) > 1
+        % Outside the axes: samples far from both classes sit in the upper
+        % right corner, where a legend inside would hide them.
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            legendHandles, cellstr(legendLabels), 'Location', 'northeast');
+            legendHandles, cellstr(legendLabels), 'Location', 'northeastoutside');
     end
 
     info = struct('Kind', kind, 'Classes', names, 'Rule', "", 'Confidence', NaN, ...
