@@ -9,6 +9,7 @@ they are released.
 | --- | --- | --- |
 | `patworks.app.Data` | Look at the spectra, cut axis ranges and exclude samples with a reason | the curated data, the `patworks.Curation` record, the original data and an optional first recipe step |
 | `patworks.app.Preprocessing` | Build a preprocessing recipe on live spectra | the unfitted `Pipeline`, the fitted one and the processed data |
+| `patworks.app.VariableSelection` | Run selectors inside the CV folds; selection frequency, CV error with and without | the runs, the proposed regions, and the recipe with a selector step or fixed ranges |
 
 More windows (CV scheme, variable selection, model) follow the same rules
 below.
@@ -290,6 +291,63 @@ close(app)
   `Pipeline` `patworks:app:FittedRecipe`.
 - Click a spectrum to mark it in both plots and name it in the status bar
   (`highlightSpectrum(app, k)`); Esc clears it.
+
+## Variable selection
+
+`patworks.app.VariableSelection(cal)` runs variable selectors **inside the
+cross-validation folds** and shows how stable their choice is. Pick a
+selector (VIP, iPLS, CARS and MC-UVE are listed; tick **More** for SPA,
+CovSel and recursive PLS), set its main settings and the LVs of the PLS
+model whose CV error is compared, and press **Run in CV folds** (R). A run
+fits recipe + selector + PLS on the training rows of every fold with
+`crossValidate`, keeps each fold's selection and turns the masks into
+selection frequencies with `selectionStability` (its `Resamples` are the
+training rows of the folds). Runs are slow by nature: the status bar shows
+the fold and the time, **Cancel** (Esc) stops at the next fold with nothing
+changed, and every run is cached by selector, settings and LVs, so undo,
+redo and switching runs never compute again. Spectra and samples are never
+subsampled for speed.
+
+- **Top:** the mean calibration spectrum, with the proposed regions shaded
+  green.
+- **Frequency:** how often each variable was selected over the training
+  folds by the shown run, with the threshold (coral, dashed). With K folds
+  frequencies come in steps of 1/K; they describe the procedure and are not
+  p-values.
+- **Strips:** one row per run on the same axis (viridis, 0 to 1), so several
+  selectors compare at a glance; click a strip to show that run.
+- **CV error:** RMSE of every fold (dots) and the pooled RMSECV (bar, with
+  its value) of the PLS model without the selection and with each run, all
+  on the same folds.
+- **Proposed regions:** consecutive variables selected in at least the
+  threshold share of the folds (default 0.8). They are a proposal and are
+  never applied by themselves. **Accept as step** appends the selector to
+  the recipe (`result(app).Recipe`): it is refitted wherever the recipe is
+  fitted, so cross-validation stays leak-free. **Accept as ranges** appends
+  an `IndexSelector` of the regions instead and returns them in
+  `result(app).Ranges`; they were chosen with every calibration sample, so a
+  cross-validation of a model on them is optimistic, and the generated code
+  says so. **Dismiss** hands back no selection.
+
+The folds default to 5 venetian blinds (5 folds by `SampleID` when IDs
+repeat, as for replicate scans); pass `Splits=` (a `makeSplits` result) and
+`Recipe=` (an unfitted preprocessing `Pipeline`) to use your own. The code
+calls them `splits` and `recipe`.
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+app = patworks.app.VariableSelection(cal, Visible="off");
+setOption(app, "NumComponents", 3);   % VIP of a 3-LV PLS model per fold
+run(app);
+acceptAsSelector(app);
+r = result(app);                      % r.Recipe ends in the fold-refitted selector
+close(app)
+```
+
+`result(app)` equals the struct `selection` that `generateCode(app)` makes,
+except that a VIP selector's model factory is a new anonymous function each
+time it is made. See `help patworks.app.VariableSelection` for every method.
 
 ## See also
 

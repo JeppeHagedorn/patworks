@@ -90,6 +90,15 @@ function states = appGalleryStates()
         entry("preprocessing-inspector-beer", ...
             "Classic PreprocessingInspector on a fitted SNV, SavGol, PLS pipeline of beer: the figure-based counterpart of the app.", ...
             "figures", @beerData, @(data, ~) inspectPreprocessing(data))
+        entry("vs-vip-stability", ...
+            "Variable selection on beer after one VIP run (support PLS 3 LVs, CV model 3 LVs) inside 5 venetian folds: mean spectrum with the regions selected in all folds (green), selection frequency with the 0.80 threshold, one strip, CV error with and without the selection (fold dots, pooled bar).", ...
+            "app", @beerCalibration, @(data, position) vsVipState(data, position))
+        entry("vs-compare", ...
+            "Two selectors side by side on beer: VIP and CARS (20 rounds), one strip each, CARS shown; CV error rows for no selection, VIP and CARS.", ...
+            "app", @beerCalibration, @(data, position) vsCompareState(data, position))
+        entry("vs-accepted-ranges", ...
+            "The VIP run with the threshold at 0.6 and its regions accepted as fixed ranges: the coral note says a CV on them is optimistic.", ...
+            "app", @beerCalibration, @(data, position) vsRangesState(data, position))
         ];
 end
 
@@ -108,7 +117,30 @@ function app = openData(position, varargin)
     app = patworks.app.Data(varargin{:}, Position=position, Visible="off");
 end
 
+function app = openVariableSelection(position, varargin)
+    app = patworks.app.VariableSelection(varargin{:}, Position=position, Visible="off");
+end
+
 % ---- states ---------------------------------------------------------------
+
+function app = vsVipState(data, position)
+    app = openVariableSelection(position, data);
+    setOption(app, "NumComponents", 3);
+    run(app);
+end
+
+function app = vsCompareState(data, position)
+    app = vsVipState(data, position);
+    setSelector(app, "CARS");
+    setOption(app, "NumIterations", 20);
+    run(app);
+end
+
+function app = vsRangesState(data, position)
+    app = vsVipState(data, position);
+    setThreshold(app, 0.6);
+    acceptAsRanges(app);
+end
 
 function app = recipeState(data, position)
     app = openPreprocessing(position, data, Steps=["SNV", "SavGol", "MeanCenter"]);
