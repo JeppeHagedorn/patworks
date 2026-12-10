@@ -230,7 +230,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 if ~isempty(obj.Supplied)
                     method = "supplied";
                 elseif ~groupsGiven && obj.InputKind ~= "vector" && ismember("SampleID", obj.Columns)
-                    ids = obj.subset(obj.checkRows(options.Rows)).IDs;
+                    rows = obj.subset(obj.checkRows(options.Rows));
+                    ids = rows.IDs;
                     if numel(unique(ids)) < numel(ids)
                         groups = "SampleID";
                     end
