@@ -88,8 +88,12 @@ function report = classificationReport(yTrue, predicted, options)
     count = numel(truth);
     % A logical column with several classes (or logical Classes) is a set of
     % true/false labels, not an acceptance matrix.
+    classCount = numel(options.Classes);
+    if ischar(options.Classes)
+        classCount = 1;
+    end
     membershipMode = islogical(predicted) && ~isempty(options.Classes) && ...
-        ~islogical(options.Classes) && ~(size(predicted, 2) == 1 && numel(options.Classes) > 1);
+        ~islogical(options.Classes) && ~(size(predicted, 2) == 1 && classCount > 1);
     if membershipMode
         classes = textLabels(options.Classes, 'Classes');
         if ~ismatrix(predicted) || size(predicted, 1) ~= count || size(predicted, 2) ~= numel(classes)

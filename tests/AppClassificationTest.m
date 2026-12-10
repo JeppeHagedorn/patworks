@@ -288,6 +288,45 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app.showReport("calibration");
         end
 
+        function coomansPlotShowsEveryRowOfTheGalleryState(testCase)
+            % The app gallery state: all of iris, every fifth row a test row,
+            % SIMCA, versicolor vs virginica. The 50 setosa rows that neither
+            % model accepts are drawn inside the axes too.
+            d = patworks.datasets.load("iris");
+            d = withRoles(d, repmat("calibration", d.NumSamples, 1));
+            samples = d.Samples;
+            samples.Role(5:5:end) = "test";
+            d = patworks.SpectralData(d.X, Axis=d.Axis, Samples=samples, Name="iris");
+            app = testCase.launch(d, Model="SIMCA");
+            app.runCrossValidation();
+            app.setClassPair("versicolor", "virginica");
+            app.showReport("test");
+            app.highlightSample(135);
+            drawnow;
+            ax = app.Axes.ModelView;
+            h = patworks.plot.classScores(app.result().Fitted, d, Classes=["versicolor" "virginica"], ...
+                Visible="off");
+            testCase.addTeardown(@() close(h.Figure));
+            xy = h.Info.Plotted;
+            setosa = h.Data.Class == "setosa";
+            points = findall(ax, 'Type', 'line', '-or', 'Type', 'scatter');
+            shown = zeros(0, 2);
+            for k = 1:numel(points)
+                shown = [shown; reshape(points(k).XData, [], 1), reshape(points(k).YData, [], 1)]; %#ok<AGROW>
+            end
+            shown = shown(all(isfinite(shown), 2), :);
+            info = sprintf(['XLim [%g %g] (%s, %s), YLim [%g %g] (%s); setosa A %g..%g, B %g..%g; ' ...
+                'all A %g..%g; %d drawn points; off scale %d; Info.AxisLimits [%g %g]'], ax.XLim, ...
+                ax.XLimMode, ax.XScale, ax.YLim, ax.YLimMode, min(h.Data.DistanceA(setosa)), ...
+                max(h.Data.DistanceA(setosa)), min(h.Data.DistanceB(setosa)), max(h.Data.DistanceB(setosa)), ...
+                min(h.Data.DistanceA), max(h.Data.DistanceA), size(shown, 1), h.Info.NumOffScale, ...
+                h.Info.AxisLimits);
+            testCase.verifyTrue(all(xy(:, 1) >= ax.XLim(1) & xy(:, 1) <= ax.XLim(2)), info);
+            testCase.verifyTrue(all(xy(:, 2) >= ax.YLim(1) & xy(:, 2) <= ax.YLim(2)), info);
+            testCase.verifyGreaterThanOrEqual(size(shown, 1), d.NumSamples, info);
+            testCase.verifyEqual(ax.XLim, h.Info.AxisLimits, info, RelTol=1e-12);
+        end
+
         function everyCatalogueClassifierRoundTrips(testCase)
             % Every descriptor builds, cross-validates, draws its plot, and
             % result() is identical to eval(generateCode()).

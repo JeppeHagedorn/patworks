@@ -267,7 +267,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             [X, axisValues, y] = exampleSpectra();
             app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");
             app.setThreshold(0.6);
-            seen = containers.Map({'busy', 'undoEnabled'}, {0, "?"});
+            seen = containers.Map({'busy', 'undoEnabled', 'tried'}, {0, "?", false});
             app.FoldFcn = @(w, k) undoDuring(w, k, seen);
             app.run();
             testCase.verifyEqual(seen('busy'), 2, 'The undo key and undo() are both refused.');
@@ -571,9 +571,12 @@ function selection = runScript(code, X, y, axisValues, data, recipe, splits) %#o
 end
 
 function undoDuring(app, fold, seen)
-    if fold ~= 2
+    % Once, at the first fold 2 (the run cross-validates twice: without and
+    % with the selector).
+    if fold ~= 2 || seen('tried')
         return
     end
+    seen('tried') = true;
     seen('undoEnabled') = string(control(app, 'Undo').Enable);
     try
         app.undo();
