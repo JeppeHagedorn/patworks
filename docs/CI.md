@@ -16,6 +16,13 @@ rule that matters most: a change is verified only when a gate run (on CI, or
 | Local base path | You want to check behaviour without the optional toolboxes on the path | `ciValidate(Profile="local-base", Mode="base-path")` |
 | Hosted CI | Every push and pull request; optional-toolbox profiles on demand | automatic; **Actions > PATworks MATLAB > Run workflow** for the extra profiles |
 | Quick test run | Iterating on one area | `runtests("tests/<Name>Test.m")`, `runPATworksTests` |
+| GUI fast lane | Pushes to `claude/gui-*` branches (app windows) | automatic: Ubuntu only, `ciValidate(Tests="app")`; put `[full-ci]` in the head commit message for the full suite |
+
+The fast lane still analyses every source file but runs only the app test
+classes (`tests/App*Test.m`, `CurationTest`, `GuiIndependenceTest`) and checks
+only the `app` coverage floor, plus the app gallery job. It is for iterating
+on a GUI branch; `main` only ever moves to a commit whose **full** run passed
+(a `[full-ci]` push, a manual run of the workflow, or any other branch).
 
 ## Worked example
 

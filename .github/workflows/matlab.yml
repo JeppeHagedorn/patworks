@@ -43,12 +43,25 @@ jobs:
     outputs:
       available: ${{ steps.check.outputs.available }}
       token: ${{ steps.check.outputs.token }}
+      fast: ${{ steps.check.outputs.fast }}
     steps:
       - id: check
         env:
           TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
           PRIVATE: ${{ github.event.repository.private }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
+          # Fast lane: pushes to claude/gui-* branches run only the app tests
+          # on Ubuntu (analysis still covers everything). [full-ci] in the head
+          # commit message, a manual dispatch or any other branch runs the full
+          # suite, which main requires.
+          if [ "$EVENT" = "push" ] && [[ "$REF" == refs/heads/claude/gui-* ]] && [[ "$MESSAGE" != *"[full-ci]"* ]]; then
+            echo "fast=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fast=false" >> "$GITHUB_OUTPUT"
+          fi
           if [ -n "$TOKEN" ]; then echo "token=true" >> "$GITHUB_OUTPUT"; else echo "token=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$TOKEN" ] || [ "$PRIVATE" = "false" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
@@ -60,14 +73,14 @@ jobs:
   validate:
     needs: licence
     if: needs.licence.outputs.available == 'true'
-    name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}
+    name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}${{ needs.licence.outputs.fast == 'true' && ' / fast lane (app tests)' || '' }}
     runs-on: ${{ matrix.os }}
     # Windows runners need 47-80 min for the suite (one slow runner was cut at 80 with no failures).
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-24.04]
+        os: ${{ fromJSON(needs.licence.outputs.fast == 'true' && '["ubuntu-24.04"]' || '["windows-2022","ubuntu-24.04"]') }}
         release: ${{ fromJSON(inputs.latest && '["R2026b","latest"]' || '["R2026b"]') }}
         profile: ${{ fromJSON(inputs.parallel_toolbox && inputs.statistics_toolbox && '["base","pct","statistics","pct-statistics"]' || inputs.parallel_toolbox && '["base","pct"]' || inputs.statistics_toolbox && '["base","statistics"]' || '["base"]') }}
     env:
@@ -75,6 +88,7 @@ jobs:
       PATWORKS_CI_MODE: ${{ matrix.profile == 'base' && 'base-path' || 'current' }}
       PATWORKS_CI_REQUIRE_PCT: ${{ contains(matrix.profile, 'pct') }}
       PATWORKS_CI_REQUIRE_STATISTICS: ${{ contains(matrix.profile, 'statistics') }}
+      PATWORKS_CI_TESTS: ${{ needs.licence.outputs.fast == 'true' && 'app' || 'all' }}
     steps:
       - name: Check out source and reference fixtures
         uses: actions/checkout@v4
@@ -98,7 +112,8 @@ jobs:
             ciValidate(Profile=getenv('PATWORKS_CI_PROFILE'),
             Mode=getenv('PATWORKS_CI_MODE'),
             RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
-            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'));
+            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'),
+            Tests=getenv('PATWORKS_CI_TESTS'));
 
       - name: Analyze and run every explicit test class (public repository licence)
         if: needs.licence.outputs.token != 'true'
@@ -109,7 +124,8 @@ jobs:
             ciValidate(Profile=getenv('PATWORKS_CI_PROFILE'),
             Mode=getenv('PATWORKS_CI_MODE'),
             RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
-            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'));
+            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'),
+            Tests=getenv('PATWORKS_CI_TESTS'));
 
       - name: Upload JUnit, coverage, analysis and environment reports
         if: always()

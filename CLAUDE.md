@@ -64,7 +64,10 @@ Verification loop:
 4. Never report a change as working before a CI run (or the owner's run of
    `reportPATworksTests`) shows it passing.
 
-A full run takes 20-60 minutes. GitHub keeps one running and one pending run
+A full run takes 60-90 minutes. Pushes to `claude/gui-*` branches use the
+fast lane (Ubuntu, analysis + app tests + app gallery only; see `docs/CI.md`);
+a commit only goes to `main` after a full run, so push the commit to land
+with `[full-ci]` in its message. GitHub keeps one running and one pending run
 per branch: a push during a run queues, and a newer push replaces the pending
 one (so batch fixes rather than pushing one at a time).
 

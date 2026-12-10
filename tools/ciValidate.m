@@ -25,6 +25,12 @@ function report = ciValidate(options)
     %   "base-path" (the CI base profile); "enforce" always fails, "report"
     %   never does.
     %
+    %   REPORT = ciValidate(Tests="app") is the fast lane for GUI branches:
+    %   the analysis still covers every source file, but only the app test
+    %   classes run (tests/App*Test.m, CurationTest, GuiIndependenceTest)
+    %   and only the app coverage floor is checked. It never replaces the
+    %   full run that main requires.
+    %
     %   See also codeIssues, matlab.unittest.TestSuite.fromFile,
     %       matlab.unittest.plugins.CodeCoveragePlugin
     arguments
@@ -35,6 +41,7 @@ function report = ciValidate(options)
         options.Threads (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
             mustBeInteger,mustBePositive} = 6
         options.CoverageFloors {mustBeMember(options.CoverageFloors,["auto","enforce","report"])} = "auto"
+        options.Tests {mustBeMember(options.Tests,["all","app"])} = "all"
     end
     root = fileparts(fileparts(mfilename('fullpath')));
     originalPath = path;
@@ -117,6 +124,12 @@ function report = ciValidate(options)
         end
         testFiles = dir(fullfile(root,'tests','**','*Test.m'));
         paths = sort(string(fullfile({testFiles.folder},{testFiles.name})));
+        if options.Tests=="app"
+            [~,names] = fileparts(paths);
+            keep = startsWith(names,"App") | ismember(names,["CurationTest","GuiIndependenceTest"]);
+            paths = paths(keep);
+        end
+        report.TestSelection = string(options.Tests);
         if isempty(paths)
             error('patworks:ci:NoTests','No explicit test-class files were found.');
         end
@@ -154,6 +167,9 @@ function report = ciValidate(options)
         [report.NamespaceCoverage,belowFloor] = compareFloors( ...
             namespaceCoverage(files.Coverage),fullfile(root,'tools','coverageFloors.json'));
         printCoverage(report.NamespaceCoverage);
+        if options.Tests=="app"
+            belowFloor = belowFloor(belowFloor=="app");
+        end
         enforceFloors = options.CoverageFloors=="enforce" || ...
             options.CoverageFloors=="auto" && mode=="base-path";
         report.CoverageFloorsEnforced = enforceFloors;
