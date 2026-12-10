@@ -38,7 +38,8 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %       NJobs        - parallel workers for Method="refit" ("auto")
     %       Metadata     - pipeline metadata (default: the axis of D)
     %
-    %   Result T (table, one row per row of D):
+    %   Result T (table, one row per row of D; its row dimension is named
+    %   "Sample" so that Row can be a variable):
     %       Row                 - row of D (1-based)
     %       SampleID            - Samples.SampleID as text ("1".."n" for a matrix)
     %       Occurrence          - which scan with that SampleID, in row order
@@ -151,9 +152,13 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     else
         cohort = roles;
     end
-    T = table((1:n).', sampleIDs, occurrences(sampleIDs), cohort, training, ...
-        'VariableNames', {'Row', 'SampleID', 'Occurrence', 'Cohort', 'Training'});
+    T = table(sampleIDs, occurrences(sampleIDs), cohort, training, ...
+        'VariableNames', {'SampleID', 'Occurrence', 'Cohort', 'Training'});
     T = [T, stats, scaled(:, {'ReducedT2', 'ReducedQ', 'NormalizedCooksD', 'AbsStudentizedY', 'Archetype'})];
+    % "Row" is the default name of a table's row dimension; rename the
+    % dimension so the row number can be a variable named Row.
+    T.Properties.DimensionNames{1} = 'Sample';
+    T = addvars(T, (1:n).', 'Before', 1, 'NewVariableNames', 'Row');
 
     limits = triage.Limits;
     limits.StudentizedCutoff = 2;

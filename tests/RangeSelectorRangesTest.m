@@ -33,10 +33,10 @@ classdef RangeSelectorRangesTest < matlab.unittest.TestCase
             withAxis = fit(patworks.preprocessing.RangeSelector(Ranges=[1050 1120], Axis=d.Axis), d.X);
             withMeta = fit(patworks.preprocessing.RangeSelector(Ranges=[1050 1120]), d.X, ...
                 Metadata=struct('XAxis', d.Axis));
-            single = fit(patworks.preprocessing.RangeSelector(Start=1050, End=1120), d);
-            testCase.verifyEqual(getSupport(onData), getSupport(single));
-            testCase.verifyEqual(getSupport(withAxis), getSupport(single));
-            testCase.verifyEqual(getSupport(withMeta), getSupport(single));
+            oneRange = fit(patworks.preprocessing.RangeSelector(Start=1050, End=1120), d);
+            testCase.verifyEqual(getSupport(onData), getSupport(oneRange));
+            testCase.verifyEqual(getSupport(withAxis), getSupport(oneRange));
+            testCase.verifyEqual(getSupport(withMeta), getSupport(oneRange));
         end
 
         function aRangeMayReachPastTheAxis(testCase)
