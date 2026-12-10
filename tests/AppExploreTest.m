@@ -1,0 +1,549 @@
+classdef AppExploreTest < matlab.unittest.TestCase
+    %AppExploreTest - The explore window shows public-API numbers and hands back what its code makes
+    %   The window is driven through its methods, its controls' callbacks,
+    %   its key handler and simulated mouse gestures, always hidden. Every
+    %   number drawn is compared with the public API called independently
+    %   (PCA, HotellingT2, QResiduals, scoreEllipse, UMAP, TSNE), and
+    %   result() with eval(generateCode()) (isequal).
+
+    methods (TestClassSetup)
+        function addPaths(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function opensBeerWithAPCAModelOfTheCalibrationRows(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            cal = d.role("calibration");
+
+            testCase.verifyInstanceOf(app, 'patworks.app.internal.AppWindow');
+            testCase.verifyEqual(string(app.Figure.Name), "PATworks | Explore");
+            testCase.verifyEqual(app.Method, "pca");
+            testCase.verifyEqual(app.NumComponents, 5);
+            testCase.verifyEqual(app.ColorBy, "cohort");
+            testCase.verifyFalse(app.UseRecipe);
+            testCase.verifyEmpty(app.Selection);
+
+            % Every number comes from the public API, fitted on calibration only.
+            model = fit(patworks.decomposition.PCA(NumComponents=5), cal);
+            t2 = fit(patworks.outliers.HotellingT2(model), cal);
+            q = fit(patworks.outliers.QResiduals(model), cal);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Model, model));
+            testCase.verifyTrue(isequal(r.T2, t2));
+            testCase.verifyTrue(isequal(r.Q, q));
+            testCase.verifyEmpty(r.Map);
+            scores = transform(model, d);
+            map = app.Plots.Map;
+            testCase.verifyEqual(map.X, scores(:, 1));
+            testCase.verifyEqual(map.Y, scores(:, 2));
+            testCase.verifyEqual(map.Cohort(1), "Calibration");
+            testCase.verifyEqual(map.Cohort(end), "Test");
+            ellipse = patworks.outliers.scoreEllipse(model.XScores, Components=[1 2]);
+            curve = findall(map.Axes, 'Tag', 'PATworksLimitCurve');
+            testCase.verifyEqual(curve.XData(:), ellipse.Curve(:, 1));
+            testCase.verifyEqual(curve.YData(:), ellipse.Curve(:, 2));
+            testCase.verifySubstring(string(map.Axes.XLabel.String), ...
+                sprintf("PC1 (%.1f %%)", 100 * model.ExplainedVarianceRatio(1)));
+            diagnostics = app.Plots.Diagnostics;
+            testCase.verifyEqual(diagnostics.X, predictResiduals(t2, d));
+            testCase.verifyEqual(diagnostics.Y, predictResiduals(q, d));
+            limits = [findall(diagnostics.Axes, 'Tag', 'PATworksLimitX'), ...
+                findall(diagnostics.Axes, 'Tag', 'PATworksLimitY')];
+            testCase.verifyEqual([limits.Value], [t2.PredictionLimit, q.CriticalValue]);
+            lines = findall(app.Plots.Lower.Axes, 'Tag', 'PATworksLoading');
+            testCase.verifyEqual(sort(vertcat(lines.YData), 1), ...
+                sort([model.Components(1, :); model.Components(2, :)], 1));
+            testCase.verifyEqual(lines(1).XData, d.Axis);
+            % The legend names the cohorts with their counts, the limit.
+            legendText = string(map.Axes.Legend.String);
+            testCase.verifyEqual(legendText, ["Calibration · 40", "Test · 20", "95 % T² ellipse"]);
+            testCase.verifySubstring(string(control(app, 'Summary').Text), "40 calibration + 20 test");
+            testCase.verifyGreaterThan(app.StartupSeconds, 0);
+        end
+
+        function resultIsWhatTheGeneratedCodeMakes(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            app.setNumComponents(3);
+            app.showComponents([1 3]);
+            app.colorBy("response:" + d.ResponseNames(1));
+            app.selectSamples([5 41]);
+
+            code = app.generateCode();
+            testCase.verifySubstring(code, "cal = data.role(""calibration"");");
+            testCase.verifySubstring(code, "PCA(NumComponents=3)");
+            testCase.verifySubstring(code, "selectedRows = [5;41];");
+            testCase.verifySubstring(code, "% patworks.plot.scores(model, data, Components=[1 3]");
+            out = runScript(code, d);
+            r = app.result();
+            testCase.verifyTrue(isequal(r, out));
+            testCase.verifyEqual(r.Selection, string(d.SampleID([5; 41])));
+            testCase.verifyEqual(r.SelectedRows, [5; 41]);
+        end
+
+        function umapIsComputedOnDemandAndPlacesTheTestRows(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Recipe=patworks.Pipeline({patworks.preprocessing.SNV()}));
+            testCase.verifyTrue(app.UseRecipe);
+            app.setMethod("umap");
+            map = app.Plots.Map;
+            testCase.verifySubstring(map.Prompt, "Press Compute");
+            testCase.verifyEqual(string(control(app, 'Compute').Enable), "on");
+            app.setOption("NumNeighbors", 8);
+            app.setOption("MaxIterations", 60);
+
+            started = app.NumLogged;
+            press(control(app, 'Compute'));
+            testCase.verifyGreaterThan(app.NumLogged, started);
+            testCase.verifyEqual(map.Prompt, "");
+            testCase.verifyEqual(string(control(app, 'Compute').Enable), "off");
+            testCase.verifyEqual(string(control(app, 'ComputeNote').Text), "Computed");
+            cal = d.role("calibration");
+            reference = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.decomposition.UMAP(NumNeighbors=8, MinDist=0.1, MaxIterations=60, Seed=0)}), cal);
+            placed = transform(reference, d.role("test"));
+            testCase.verifyEqual(map.NumPoints, 60);
+            testCase.verifyEqual(map.X(1:40), reference.Steps{end}.Embedding(:, 1));
+            testCase.verifyEqual(map.Y(41:60), placed(:, 2));
+            testCase.verifySubstring(string(map.Axes.Subtitle.String), "20 placed by transform");
+
+            % A second Compute reuses the map; so do undo and redo.
+            app.compute();
+            testCase.verifySubstring(app.Status, "already computed");
+            app.setOption("NumNeighbors", 9);
+            testCase.verifySubstring(map.Prompt, "Press Compute");
+            app.undo();
+            testCase.verifyEqual(map.Prompt, "");
+            testCase.verifyEqual(map.X(1:40), reference.Steps{end}.Embedding(:, 1));
+
+            app.selectSamples(45);
+            r = app.result();
+            out = runScript(app.generateCode(), d, Recipe=patworks.Pipeline({patworks.preprocessing.SNV()}));
+            testCase.verifyTrue(isequal(r, out));
+            testCase.verifyTrue(isequal(r.Map, reference));
+            testCase.verifySubstring(app.generateCode(), "patworks.Pipeline([recipe.Steps, {");
+
+            % The recipe can be switched off; the PCA model follows.
+            change(app, 'UseRecipe', false);
+            testCase.verifyFalse(app.UseRecipe);
+            testCase.verifyClass(app.result().Model, 'patworks.decomposition.PCA');
+        end
+
+        function tsneShowsTheCalibrationRowsOnlyAndSaysSo(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Method="tsne");
+            map = app.Plots.Map;
+            testCase.verifySubstring(map.Prompt, "t-SNE");
+            app.setOption("MaxIterations", 100);
+            app.setOption("Perplexity", 8);
+            app.compute();
+            cal = d.role("calibration");
+            reference = fit(patworks.decomposition.TSNE(Perplexity=8, MaxIterations=100, Seed=0), cal);
+            testCase.verifyEqual(map.NumPoints, 40);
+            testCase.verifyEqual([map.X, map.Y], reference.Embedding(:, 1:2));
+            testCase.verifySubstring(string(map.Axes.Subtitle.String), "t-SNE cannot place new samples");
+            testCase.verifySubstring(app.generateCode(), "% t-SNE places the calibration rows only");
+
+            % A test row can be selected in the diagnostics view; the map
+            % has no point for it.
+            app.selectSamples([2 50]);
+            testCase.verifyEqual(map.Highlighted, 2);
+            testCase.verifyEqual(app.Plots.Diagnostics.Highlighted, [2 50]);
+            out = runScript(app.generateCode(), d);
+            testCase.verifyTrue(isequal(app.result(), out));
+
+            % Back to PCA: nothing to compute.
+            change(app, 'Method', 'pca');
+            app.compute();
+            testCase.verifySubstring(app.Status, "nothing to compute");
+            testCase.verifyEqual(map.NumPoints, 60);
+        end
+
+        function aMatrixWithClassesIsWrappedAsTheCodeWrapsIt(testCase)
+            [X, axisValues, y, samples] = exampleData();
+            app = testCase.launch(X, y, Axis=axisValues, Samples=samples, NumComponents=3);
+            testCase.verifyEqual(app.ColorBy, "column:Class");
+            choices = app.ColorChoices;
+            testCase.verifyEqual(choices.Key, ["cohort"; "response:y"; "column:Class"; "column:Batch"]);
+            map = app.Plots.Map;
+            keys = findall(map.Axes, 'Tag', 'PATworksColorKey');
+            testCase.verifyEqual(sort(string({keys.DisplayName})), ["a · 6", "b · 6", "c · 6"]);
+            testCase.verifyNotEmpty(app.Data.Axis);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "data = patworks.SpectralData(X, Y=y, Axis=axisValues, Samples=samples);");
+            out = runScript(code, [], X=X, y=y, axisValues=axisValues, samples=samples);
+            testCase.verifyTrue(isequal(app.result(), out));
+
+            % A numeric column: colours on a viridis scale with a colour bar.
+            app.colorBy("column:Batch");
+            scale = findall(app.Figure, 'Tag', 'ColorScale');
+            testCase.assertNumElements(scale, 1);
+            testCase.verifyEqual(string(scale.Visible), "on");
+            testCase.verifyEqual(string(scale.Label.String), "Batch");
+            testCase.verifyEmpty(findall(map.Axes, 'Tag', 'PATworksColorKey'));
+            app.colorBy("response:y");
+            testCase.verifyEqual(string(scale.Label.String), "y");
+            app.colorBy("cohort");
+            testCase.verifyEqual(string(scale.Visible), "off");
+            testCase.verifyEqual(string(map.Axes.Legend.String(1)), "Calibration · 18");
+        end
+
+        function aCurationIsAppliedFirst(testCase)
+            d = patworks.datasets.load("beer");
+            curation = patworks.Curation();
+            curation = excludeRange(curation, 1880, 2250);
+            curation = excludeRows(curation, d, [3 45], Reason="air spectrum");
+            app = testCase.launch(d, Curation=curation, NumComponents=2);
+            curated = apply(curation, d);
+            testCase.verifyEqual(app.Data, curated);
+            testCase.verifyEqual(app.Plots.Map.NumPoints, 58);
+            testCase.verifySubstring(string(control(app, 'Summary').Text), "curated");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "dataCurated");
+            out = runScript(code, d);
+            testCase.verifyTrue(isequal(app.result(), out));
+            reference = fit(patworks.decomposition.PCA(NumComponents=2), curated.role("calibration"));
+            testCase.verifyTrue(isequal(app.result().Model, reference));
+        end
+
+        function editsUndoRedoAndCommit(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            testCase.verifyFalse(app.IsDirty);
+            change(app, 'NumComponents', 4);
+            testCase.verifyEqual(app.NumComponents, 4);
+            testCase.verifyTrue(app.IsDirty);
+            testCase.verifyEqual(numel(app.Plots.Lower.Bars.YData), 1);   % loadings view: bars untouched
+            app.showLower("variance");
+            model = app.result().Model;
+            testCase.verifyEqual(app.Plots.Lower.Bars.YData, 100 * model.ExplainedVarianceRatio(:).', ...
+                AbsTol=1e-12);
+            testCase.verifyEqual(string(app.Plots.Lower.Axes.Title.String), "Explained variance");
+            change(app, 'LowerView', 'loadings');
+            testCase.verifyEqual(string(app.Plots.Lower.Axes.Title.String), "Loadings");
+            app.showComponents([2 4]);
+            app.setNumComponents(3);
+            testCase.verifyEqual(app.Components, [1 2]);   % PC4 no longer exists
+            app.undo();
+            testCase.verifyEqual(app.NumComponents, 4);
+            app.undo();
+            testCase.verifyEqual(app.NumComponents, 5);
+            testCase.verifyFalse(app.IsDirty);
+            app.redo();
+            testCase.verifyEqual(app.NumComponents, 4);
+
+            received = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            listener = event.listener(app, 'Committed', @(~, data) recordInto(received, data)); %#ok<NASGU>
+            press(control(app, 'Primary'));
+            testCase.verifyEqual(double(received.Count), 1);
+            testCase.verifyTrue(isequal(received(1).Result, app.result()));
+            testCase.verifyFalse(app.IsDirty);
+            testCase.verifySubstring(app.Status, "PCA model (4 PC)");
+        end
+
+        function selectionIsLinkedAcrossViewsAndNeverExcludes(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            map = app.Plots.Map;
+            diagnostics = app.Plots.Diagnostics;
+
+            % A click on a point in the map selects it in both views.
+            map.simulateGesture("normal", [map.X(7), map.Y(7)]);
+            testCase.verifyEqual(app.Selection, 7);
+            testCase.verifyEqual(diagnostics.Highlighted, 7);
+            testCase.verifySubstring(app.Status, string(d.SampleID(7)));
+            testCase.verifySubstring(app.Status, "T²");
+            labels = findall(map.Axes, 'Tag', 'PATworksPointLabel', 'Visible', 'on');
+            testCase.verifyEqual(string(strtrim(labels.String)), string(d.SampleID(7)));
+
+            % Shift+click in the diagnostics adds; again takes it out.
+            diagnostics.simulateGesture("extend", [diagnostics.X(50), diagnostics.Y(50)]);
+            testCase.verifyEqual(app.Selection, [7; 50]);
+            testCase.verifyEqual(map.Highlighted, [7 50]);
+            diagnostics.simulateGesture("extend", [diagnostics.X(50), diagnostics.Y(50)]);
+            testCase.verifyEqual(app.Selection, 7);
+
+            % Shift+drag brushes a box in the map.
+            box = [min(map.X) - 1, max(map.X) + 1; min(map.Y) - 1, max(map.Y) + 1];
+            map.simulateGesture("extend", box(:, 1).', box(:, 2).');
+            testCase.verifyEqual(app.Selection, (1:60).');
+            testCase.verifySubstring(app.Status, "60 selected");
+            testCase.verifyEqual(string(control(app, 'CopySelection').Enable), "on");
+            ids = app.copySelection();
+            testCase.verifyEqual(ids, string(d.SampleID));
+            press(control(app, 'CopySelection'));
+
+            % A drag without Shift pans: no selection change.
+            map.simulateGesture("normal", [0 0], [1 1]);
+            testCase.verifyEqual(numel(app.Selection), 60);
+            % A click on empty space clears.
+            far = [max(map.X) + 10 * range(map.X), max(map.Y) + 10 * range(map.Y)];
+            map.Axes.XLim = [min(map.X), far(1)];
+            map.Axes.YLim = [min(map.Y), far(2)];
+            map.simulateGesture("normal", far);
+            testCase.verifyEmpty(app.Selection);
+            map.simulateGesture("normal", far);   % nothing to clear
+            testCase.verifyEmpty(app.Selection);
+
+            % Arrow keys step through the samples; Esc clears.
+            key(app, 'downarrow');
+            testCase.verifyEqual(app.Selection, 1);
+            key(app, 'uparrow');
+            testCase.verifyEqual(app.Selection, 60);
+            key(app, 'escape');
+            testCase.verifyEmpty(app.Selection);
+            app.selectSamples(3);
+            press(control(app, 'ClearSelection'));
+            testCase.verifyEmpty(app.Selection);
+            key(app, 'uparrow');
+            testCase.verifyEqual(app.Selection, 60);
+
+            % Selecting changes no model and excludes nothing.
+            testCase.verifyEqual(app.Data.NumSamples, 60);
+            testCase.verifyFalse(app.CanUndo);
+            map.simulateGesture("open", [0 0]);
+            testCase.verifyEqual(string(map.Axes.XLimMode), "auto");
+            press(control(app, 'ResetView'));
+            map.simulateGesture("alt", [0 0]);
+            map.simulateGesture("extend", [0 0], [1 1], Release=false);
+            map.simulateGesture("normal", [map.X(2), map.Y(2)]);
+            testCase.verifyEqual(app.Selection, 2);
+        end
+
+        function controlsCallThePublicMethods(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            change(app, 'PCx', 3);
+            testCase.verifyEqual(app.Components, [3 2]);
+            change(app, 'PCy', 4);
+            testCase.verifyEqual(app.Components, [3 4]);
+            change(app, 'PCy', 3);   % the same PC twice: rejected, reported
+            testCase.verifyEqual(app.Components, [3 4]);
+            testCase.verifySubstring(app.Status, "Not applied");
+            testCase.verifyEqual(control(app, 'PCy').Value, 4);
+            change(app, 'ColorBy', char("response:" + d.ResponseNames(1)));
+            testCase.verifyEqual(app.ColorBy, "response:" + d.ResponseNames(1));
+            change(app, 'Method', 'umap');
+            testCase.verifyEqual(app.Method, "umap");
+            neighbours = control(app, 'option:NumNeighbors');
+            testCase.assertNumElements(neighbours, 1);
+            neighbours.Value = 6;
+            neighbours.ValueChangedFcn(neighbours, []);
+            testCase.verifySubstring(app.generateCode(), "NumNeighbors=6,");
+            testCase.verifyEqual(string(control(app, 'UseRecipe').Enable), "off");
+            app.showHelp(true);
+            testCase.verifyTrue(app.HelpShown);
+            testCase.verifyEqual(string(control(app, 'Code').Value{1}), ...
+                "% Exploratory analysis built in patworks.app.Explore");
+        end
+
+        function rejectsWhatItCannotShow(testCase)
+            d = patworks.datasets.load("beer");
+            testCase.verifyError(@() patworks.app.Explore(d, NumComponents=1, Visible="off"), ...
+                'patworks:app:ComponentCount');
+            testCase.verifyError(@() patworks.app.Explore(d, Axis=d.Axis, Visible="off"), ...
+                'patworks:app:AxisWithData');
+            fitted = fit(patworks.Pipeline({patworks.preprocessing.SNV()}), d.role("calibration"));
+            testCase.verifyError(@() patworks.app.Explore(d, Recipe=fitted, Visible="off"), ...
+                'patworks:app:FittedRecipe');
+            testCase.verifyError(@() patworks.app.Explore(d, Recipe=patworks.preprocessing.SNV(), Visible="off"), ...
+                'patworks:app:RecipeType');
+            testCase.verifyError(@() patworks.app.Explore("text", Visible="off"), 'patworks:app:DataType');
+            testCase.verifyError(@() patworks.app.Explore(d, ColorBy="nothing", Visible="off"), ...
+                'patworks:app:ColorBy');
+            testCase.verifyError(@() patworks.app.Explore(d, Curation="none", Visible="off"), ...
+                'patworks:app:CurationType');
+            [X, ~, y] = exampleData();
+            testCase.verifyError(@() patworks.app.Explore(X, y(1:3), Visible="off"), 'patworks:app:TargetSize');
+            testCase.verifyError(@() patworks.app.Explore(X, Axis=1:3, Visible="off"), 'patworks:app:AxisSize');
+            testCase.verifyError(@() patworks.app.Explore(X, Samples=table(1), Visible="off"), ...
+                'patworks:app:SamplesSize');
+            testCase.verifyError(@() patworks.app.Explore(X(1:3, :), Visible="off"), ...
+                'patworks:app:TooFewSamples');
+
+            testRows = d.role("test");
+            samples = testRows.Samples;
+            testCase.verifyError(@() patworks.app.Explore(testRows, Visible="off"), 'patworks:app:NoCalibration');
+            samples.Role = string(samples.Role);
+            samples.Role(1) = "calibration";
+            samples.Role(2) = "";
+            missing = patworks.SpectralData(testRows.X, Samples=samples);
+            testCase.verifyError(@() patworks.app.Explore(missing, Visible="off"), 'patworks:app:MissingRole');
+
+            app = testCase.launch(d);
+            testCase.verifyError(@() app.setNumComponents(99), 'patworks:app:ComponentCount');
+            testCase.verifyError(@() app.showComponents([2 2]), 'patworks:app:Components');
+            testCase.verifyError(@() app.colorBy("response:none"), 'patworks:app:ColorBy');
+            testCase.verifyError(@() app.setOption("NumNeighbors", 5), 'patworks:app:UnknownOption');
+            testCase.verifyError(@() app.useRecipe(true), 'patworks:app:NoRecipe');
+            testCase.verifyError(@() app.selectSamples(61), 'patworks:app:SampleIndex');
+            testCase.verifyError(@() app.setMethod("lda"), 'patworks:app:UnknownMethod');
+            app.setMethod("umap");
+            testCase.verifyError(@() app.setOption("NumNeighbors", 2.5), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("NumNeighbors", 400), 'patworks:app:OptionValue');
+            testCase.verifyFalse(app.CanRedo);
+        end
+
+        function pickReturnsTheResultOrNothing(testCase)
+            d = patworks.datasets.load("beer");
+            previous = patworks.app.internal.AppWindow.pickHook(@(app) commitAfterSelecting(app));
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
+            r = patworks.app.Explore.pick(d, Visible="off");
+            testCase.verifyEqual(r.SelectedRows, 4);
+            patworks.app.internal.AppWindow.pickHook(@(app) close(app));
+            testCase.verifyEqual(patworks.app.Explore.pick(d, Visible="off"), []);
+        end
+
+        function theMapsAreADataDrivenCatalogue(testCase)
+            catalogue = patworks.app.Explore.maps();
+            testCase.verifyEqual(catalogue.Key, ["pca"; "umap"; "tsne"]);
+            testCase.verifyEqual(catalogue.Transforms, [true; true; false]);
+            testCase.verifyEqual(catalogue.Explicit, [false; true; true]);
+            testCase.verifySubstring(catalogue.Options(2), "NumNeighbors");
+            testCase.verifyEqual(catalogue.Class(3), "patworks.decomposition.TSNE");
+        end
+
+        function opensTheBundledDataWithoutInputs(testCase)
+            app = patworks.app.Explore(Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            testCase.verifyEqual(app.Data.NumSamples, 60);
+            testCase.verifySubstring(app.generateCode(), "cal = data.role(""calibration"");");
+            testCase.verifyEqual(app.Timings.Properties.VariableNames, ...
+                {'Action', 'ComputeMs', 'DrawMs', 'TotalMs', 'UpdateMs'});
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function scatterViewDrawsCohortsKeysAndPrompts(testCase)
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            view = patworks.app.internal.ScatterView(ax, Title="Map", XLabel="a", YLabel="b", Tag="V");
+            testCase.addTeardown(@() delete(view));
+            cohort = [repmat("Calibration", 4, 1); "Test"; "Batch 9"];
+            view.setPoints((1:6).', (6:-1:1).', cohort, "S" + (1:6).');
+            handles = findall(ax, 'Tag', 'PATworksPoints');
+            testCase.verifyNumElements(handles, 3);
+            testCase.verifyEqual(string(ax.Legend.String), ["Calibration · 4", "Test · 1", "Batch 9 · 1"]);
+            view.setKeys(["x", "y"], [1 0 0; 0 1 0]);
+            testCase.verifyEqual(string(ax.Legend.String(1:2)), ["x", "y"]);
+            view.setColors(repmat([0 0 1], 6, 1));
+            testCase.verifyError(@() view.setColors(ones(2, 3)), 'patworks:app:ColorSize');
+            testCase.verifyError(@() view.setPoints(1, [1 2], "a"), 'patworks:app:PointsSize');
+            testCase.verifyError(@() view.highlight(9), 'patworks:app:PointIndex');
+            view.setKeys();
+            view.highlight([1 2]);
+            testCase.verifyEqual(string(ax.Legend.String(end)), "Selected · 2");
+            view.setLimitLines(2, NaN, "limits");
+            view.setZeroLines(true);
+            view.setPrompt("Wait");
+            testCase.verifyEqual(string(ax.Visible), "off");
+            testCase.verifyEqual(string(findall(ax, 'Tag', 'PATworksLimitX').Visible), "off");
+            view.setPrompt("Wait");
+            view.setPrompt("");
+            testCase.verifyEqual(string(findall(ax, 'Tag', 'PATworksLimitX').Visible), "on");
+            testCase.verifyEqual(string(findall(ax, 'Tag', 'PATworksLimitY').Visible), "off");
+            view.setLimitCurve([0 1], [0 1], "curve");
+            view.setLimitCurve();
+            clicked = view.clickAt(1, 6);
+            testCase.verifyEqual(clicked, 1);
+            testCase.verifyEqual(view.brush([0 2.5], [0 10]), [1 2]);
+            view.setTitle("Other");
+            view.setInfo("info");
+            testCase.verifyEqual(string(ax.Title.String), "Other");
+            % The same cohorts again: the objects are reused.
+            view.setPoints((1:6).' + 1, (1:6).', cohort);
+            testCase.verifyEqual(findall(ax, 'Tag', 'PATworksPoints'), handles);
+        end
+    end
+
+    methods
+        function app = launch(testCase, varargin)
+            app = patworks.app.Explore(varargin{:}, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+        end
+    end
+end
+
+function commitAfterSelecting(app)
+    app.selectSamples(4);
+    app.commit();
+end
+
+function out = runScript(code, data, inputs)
+    % Run generated code on the names it documents (data, recipe, X, y,
+    % axisValues, samples); return what it makes in the shape of result().
+    arguments
+        code
+        data %#ok<INUSA> used by the generated code
+        inputs.Recipe = []
+        inputs.X = []
+        inputs.y = []
+        inputs.axisValues = []
+        inputs.samples = []
+    end
+    recipe = inputs.Recipe; %#ok<NASGU>
+    X = inputs.X; %#ok<NASGU>
+    y = inputs.y; %#ok<NASGU>
+    axisValues = inputs.axisValues; %#ok<NASGU>
+    samples = inputs.samples; %#ok<NASGU>
+    model = [];
+    t2 = [];
+    q = [];
+    map = [];
+    selection = [];
+    selectedRows = [];
+    eval(code);
+    out = struct('Model', model, 'T2', t2, 'Q', q, 'Map', map, 'Selection', selection, ...
+        'SelectedRows', selectedRows);
+end
+
+function [X, axisValues, y, samples] = exampleData()
+    % Eighteen smooth spectra in three classes and two batches; no random numbers.
+    axisValues = linspace(1100, 2300, 41);
+    sample = (1:18).';
+    X = (1 + 0.1 * sample) .* exp(-((axisValues - 1500) / 120) .^ 2) + ...
+        (0.5 + 0.3 * cos(sample)) .* exp(-((axisValues - 1900) / 80) .^ 2) + ...
+        0.02 * sample + 1e-4 * sin(sample) .* (axisValues - 1100) + ...
+        0.05 * mod(sample, 3) .* exp(-((axisValues - 1700) / 60) .^ 2);
+    y = 0.5 * sample;
+    classes = ["a"; "b"; "c"];
+    samples = table(categorical(classes(mod(sample - 1, 3) + 1)), 1 + 0.25 * sample, ...
+        'VariableNames', {'Class', 'Batch'});
+end
+
+function closeApp(app)
+    if isvalid(app)
+        delete(app);
+    end
+end
+
+function target = control(app, tag)
+    target = findall(app.Figure, 'Tag', tag);
+end
+
+function change(app, tag, value)
+    % Change a control as a user would: set its value, run its callback.
+    target = control(app, tag);
+    target.Value = value;
+    target.ValueChangedFcn(target, []);
+end
+
+function press(button)
+    button.ButtonPushedFcn(button, []);
+end
+
+function key(app, name, modifiers)
+    if nargin < 3
+        modifiers = {};
+    end
+    app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function recordInto(store, data)
+    store(double(store.Count) + 1) = data;
+end

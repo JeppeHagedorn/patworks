@@ -17,6 +17,7 @@ they are released.</p>
 <tbody>
 <tr><td><code>patworks.app.Data</code></td><td>Look at the spectra, cut axis ranges and exclude samples with a reason</td><td>the curated data, the <code>patworks.Curation</code> record, the original data and an optional first recipe step</td></tr>
 <tr><td><code>patworks.app.Preprocessing</code></td><td>Build a preprocessing recipe on live spectra</td><td>the unfitted <code>Pipeline</code>, the fitted one and the processed data</td></tr>
+<tr><td><code>patworks.app.Explore</code></td><td>Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view</td><td>the fitted PCA model, its T² and Q limits, the map and the selected samples</td></tr>
 </tbody>
 </table>
 <p>More windows (CV scheme, variable selection, model) follow the same rules
@@ -263,6 +264,65 @@ setting it cannot edit, raises <code>patworks:app:UnsupportedStep</code>, and a 
 <li>Click a spectrum to mark it in both plots and name it in the status bar
 (<code>highlightSpectrum(app, k)</code>); Esc clears it.</li>
 </ul>
+<h2 id="explore">Explore</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+r = patworks.app.Explore.pick(d);   % waits until you press Use
+r.Selection                         % SampleIDs of the samples you selected</code></pre>
+<p><code>patworks.app.Explore(d)</code> opens a <code>SpectralData</code> (or `patworks.app.Explore(X,
+y, Axis=wl, Samples=T)` a matrix with an optional sample table, for example
+class labels; with no input the bundled beer data) for a first exploratory
+look. Three linked views:</p>
+<ul>
+<li><strong>Map</strong>: the PCA scores of two chosen components (<em>PC1 (52.3 %)</em> on the
+axes) with the 95 % Hotelling T² ellipse
+(<a href="DIAGNOSTICS.html#flag-samples-in-code"><code>patworks.outliers.scoreEllipse</code></a>),
+or a UMAP or t-SNE map.</li>
+<li><strong>Influence</strong>: Hotelling T² against Q residuals with both 95 % limits
+(<code>HotellingT2.PredictionLimit</code>, the Jackson-Mudholkar Q limit), as
+<code>patworks.plot.outlierMap</code> draws them.</li>
+<li><strong>Loadings</strong> of the two chosen components over the spectral axis, or the
+<strong>explained variance</strong> per component with its cumulative sum.</li>
+</ul>
+<p><strong>Colour by</strong> cohort, a response or a column of the sample table: classes
+take tab10 colours named in the legend, numbers a viridis scale with a colour
+bar; the marker always shows the cohort (calibration circles, test squares,
+validation triangles). <strong>Click</strong> a sample in any view to select it in every
+view (its name appears beside it and in the status bar with its T², Q and
+y); Shift+click adds or removes one, Shift+drag adds a box, a click on empty
+space or Esc clears, ↑ ↓ step through the samples. <strong>Copy IDs</strong>
+(<code>copySelection(app)</code>) puts the SampleIDs on the clipboard as a string array.
+Selecting never excludes anything: leave samples out in the
+<a href="#data">Data</a> window, which records why.</p>
+<p><strong>Leak-free.</strong> Every model is fitted on the calibration rows only (<code>Role</code>
+"calibration", or every row without a <code>Role</code>), after the rows and ranges a
+<code>Curation=</code> leaves out are removed. Test and validation rows are projected:
+the PCA and UMAP models transform them. t-SNE cannot place new samples, so
+its map shows the calibration rows only and says so in its subtitle. A
+<code>Recipe=</code> (an unfitted <code>Pipeline</code> of preprocessing steps, for example from
+the Preprocessing window) is fitted on the calibration rows inside each
+model's <code>Pipeline</code>; <strong>Apply the recipe</strong> switches it off and on.</p>
+<p><strong>Speed.</strong> PCA is refitted on every change of <strong>PCA components</strong> or the
+recipe; switching components, colours or views redraws only what changed.
+UMAP and t-SNE run only when you press <strong>Compute</strong> (<code>compute(app)</code>), with
+the time in the status bar; every map is kept, keyed by its method, settings
+and recipe, so switching back, undo and redo are instant. No sample is ever
+left out of a view.</p>
+<p><code>result(app)</code> returns <code>Model</code> (the fitted PCA, or <code>Pipeline</code> with the
+recipe), <code>T2</code> and <code>Q</code> (fitted <code>HotellingT2</code> and <code>QResiduals</code>), <code>Map</code> (the
+fitted UMAP or TSNE, <code>[]</code> for the PCA scores), <code>Selection</code> (SampleIDs) and
+<code>SelectedRows</code>; <code>generateCode(app)</code> writes the same with the public API
+(and, commented out, the <code>patworks.plot</code> calls that draw the views as
+figures). <code>patworks.app.Explore.maps()</code> lists the maps and the settings the
+window edits.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+app = patworks.app.Explore(d, NumComponents=3, Visible=&quot;off&quot;);
+showComponents(app, [1 3]);
+selectSamples(app, [5 41]);
+r = result(app);
+t2 = fit(patworks.outliers.HotellingT2(r.Model), d.role(&quot;calibration&quot;));
+isequal(r.T2, t2)                   % true: the window calls the same API
+disp(r.Selection)
+close(app)</code></pre>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,

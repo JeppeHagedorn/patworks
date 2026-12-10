@@ -90,6 +90,15 @@ function states = appGalleryStates()
         entry("preprocessing-inspector-beer", ...
             "Classic PreprocessingInspector on a fitted SNV, SavGol, PLS pipeline of beer: the figure-based counterpart of the app.", ...
             "figures", @beerData, @(data, ~) inspectPreprocessing(data))
+        entry("explore-pca-scores", ...
+            "Explore window on beer: PCA (5 PC) of the 40 calibration spectra, 20 test spectra projected; PC1 vs PC2 scores with the 95 % T² ellipse, coloured by the response, original extract (viridis, colour bar; circles calibration, squares test), T² vs Q with both limits, loadings of PC1 and PC2 over the wavelength axis.", ...
+            "app", @beerData, @(data, position) explorePCAState(data, position))
+        entry("explore-umap-classes", ...
+            "Explore window on the coffee spectra (60, three origins): UMAP map (10 neighbours, 200 epochs) computed on demand and coloured by origin (tab10 keys in the legend), the T² vs Q plot coloured the same way, explained variance below.", ...
+            "app", @coffeeData, @(data, position) exploreUMAPState(data, position))
+        entry("explore-selection", ...
+            "Explore window on beer coloured by cohort, PC1 vs PC3, three samples selected (rings and names in both scatter views, the selection named in the sidebar and the status bar), explained variance with PC1 and PC3 highlighted.", ...
+            "app", @beerData, @(data, position) exploreSelectionState(data, position))
         ];
 end
 
@@ -106,6 +115,10 @@ end
 
 function app = openData(position, varargin)
     app = patworks.app.Data(varargin{:}, Position=position, Visible="off");
+end
+
+function app = openExplore(position, varargin)
+    app = patworks.app.Explore(varargin{:}, Position=position, Visible="off");
 end
 
 % ---- states ---------------------------------------------------------------
@@ -215,6 +228,25 @@ function inspector = inspectPreprocessing(data)
     inspect(inspector, Visible="off");
 end
 
+function app = explorePCAState(data, position)
+    app = openExplore(position, data, ColorBy="response:" + data.ResponseNames(1));
+end
+
+function app = exploreUMAPState(data, position)
+    app = openExplore(position, data, Method="umap", ColorBy="column:Origin");
+    setOption(app, "NumNeighbors", 10);
+    setOption(app, "MaxIterations", 200);
+    compute(app);
+    showLower(app, "variance");
+end
+
+function app = exploreSelectionState(data, position)
+    app = openExplore(position, data);
+    showComponents(app, [1 3]);
+    selectSamples(app, [6 22 47]);
+    showLower(app, "variance");
+end
+
 % ---- data -----------------------------------------------------------------
 
 function data = beerData()
@@ -229,6 +261,13 @@ end
 function data = tabletsCalibration()
     data = patworks.datasets.load("tablets");
     data = data.role("calibration");
+end
+
+function data = coffeeData()
+    % The coffee spectra with their origin as a categorical Samples column.
+    [X, labels, info] = patworks.datasets.loadCoffee(Output="matrix");
+    data = patworks.SpectralData(X, Axis=info.Axis, Name="coffee", ...
+        Samples=table(categorical(labels(:)), 'VariableNames', {'Origin'}));
 end
 
 function data = syntheticSpectra(count, width)

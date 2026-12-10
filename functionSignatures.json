@@ -793,6 +793,57 @@
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },
+  "patworks.app.Explore": {
+    "inputs": [
+      {"name": "data", "kind": "ordered"},
+      {"name": "y", "kind": "ordered", "type": ["numeric"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Samples", "kind": "namevalue", "type": ["table"]},
+      {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
+      {"name": "Recipe", "kind": "namevalue", "type": ["patworks.Pipeline"]},
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "integer", ">=2"]},
+      {"name": "Method", "kind": "namevalue", "type": ["choices={'pca','umap','tsne'}"]},
+      {"name": "ColorBy", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Explore.showComponents": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Explore"]},
+      {"name": "components", "kind": "required", "type": ["numeric", "vector", "numel=2"]}
+    ]
+  },
+  "patworks.app.Explore.colorBy": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Explore"]},
+      {"name": "key", "kind": "required", "type": ["string", "scalar"]}
+    ]
+  },
+  "patworks.app.Explore.setMethod": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Explore"]},
+      {"name": "method", "kind": "required", "type": ["choices={'pca','umap','tsne'}"]}
+    ]
+  },
+  "patworks.app.Explore.selectSamples": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Explore"]},
+      {"name": "rows", "kind": "required", "type": ["numeric", "integer", "positive"]},
+      {"name": "add", "kind": "ordered", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.outliers.scoreEllipse": {
+    "inputs": [
+      {"name": "scores", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Components", "kind": "namevalue", "type": ["numeric", "integer", "positive"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Points", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "NumVertices", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=3"]}
+    ]
+  },
   "patworks.app.Preprocessing.bypassStep": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Preprocessing"]},

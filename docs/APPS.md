@@ -9,6 +9,7 @@ they are released.
 | --- | --- | --- |
 | `patworks.app.Data` | Look at the spectra, cut axis ranges and exclude samples with a reason | the curated data, the `patworks.Curation` record, the original data and an optional first recipe step |
 | `patworks.app.Preprocessing` | Build a preprocessing recipe on live spectra | the unfitted `Pipeline`, the fitted one and the processed data |
+| `patworks.app.Explore` | Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view | the fitted PCA model, its T² and Q limits, the map and the selected samples |
 
 More windows (CV scheme, variable selection, model) follow the same rules
 below.
@@ -290,6 +291,77 @@ close(app)
   `Pipeline` `patworks:app:FittedRecipe`.
 - Click a spectrum to mark it in both plots and name it in the status bar
   (`highlightSpectrum(app, k)`); Esc clears it.
+
+## Explore
+
+<!-- not run -->
+```matlab
+d = patworks.datasets.load("beer");
+r = patworks.app.Explore.pick(d);   % waits until you press Use
+r.Selection                         % SampleIDs of the samples you selected
+```
+
+`patworks.app.Explore(d)` opens a `SpectralData` (or `patworks.app.Explore(X,
+y, Axis=wl, Samples=T)` a matrix with an optional sample table, for example
+class labels; with no input the bundled beer data) for a first exploratory
+look. Three linked views:
+
+- **Map**: the PCA scores of two chosen components (*PC1 (52.3 %)* on the
+  axes) with the 95 % Hotelling T² ellipse
+  ([`patworks.outliers.scoreEllipse`](DIAGNOSTICS.md#flag-samples-in-code)),
+  or a UMAP or t-SNE map.
+- **Influence**: Hotelling T² against Q residuals with both 95 % limits
+  (`HotellingT2.PredictionLimit`, the Jackson-Mudholkar Q limit), as
+  `patworks.plot.outlierMap` draws them.
+- **Loadings** of the two chosen components over the spectral axis, or the
+  **explained variance** per component with its cumulative sum.
+
+**Colour by** cohort, a response or a column of the sample table: classes
+take tab10 colours named in the legend, numbers a viridis scale with a colour
+bar; the marker always shows the cohort (calibration circles, test squares,
+validation triangles). **Click** a sample in any view to select it in every
+view (its name appears beside it and in the status bar with its T², Q and
+y); Shift+click adds or removes one, Shift+drag adds a box, a click on empty
+space or Esc clears, ↑ ↓ step through the samples. **Copy IDs**
+(`copySelection(app)`) puts the SampleIDs on the clipboard as a string array.
+Selecting never excludes anything: leave samples out in the
+[Data](#data) window, which records why.
+
+**Leak-free.** Every model is fitted on the calibration rows only (`Role`
+"calibration", or every row without a `Role`), after the rows and ranges a
+`Curation=` leaves out are removed. Test and validation rows are projected:
+the PCA and UMAP models transform them. t-SNE cannot place new samples, so
+its map shows the calibration rows only and says so in its subtitle. A
+`Recipe=` (an unfitted `Pipeline` of preprocessing steps, for example from
+the Preprocessing window) is fitted on the calibration rows inside each
+model's `Pipeline`; **Apply the recipe** switches it off and on.
+
+**Speed.** PCA is refitted on every change of **PCA components** or the
+recipe; switching components, colours or views redraws only what changed.
+UMAP and t-SNE run only when you press **Compute** (`compute(app)`), with
+the time in the status bar; every map is kept, keyed by its method, settings
+and recipe, so switching back, undo and redo are instant. No sample is ever
+left out of a view.
+
+`result(app)` returns `Model` (the fitted PCA, or `Pipeline` with the
+recipe), `T2` and `Q` (fitted `HotellingT2` and `QResiduals`), `Map` (the
+fitted UMAP or TSNE, `[]` for the PCA scores), `Selection` (SampleIDs) and
+`SelectedRows`; `generateCode(app)` writes the same with the public API
+(and, commented out, the `patworks.plot` calls that draw the views as
+figures). `patworks.app.Explore.maps()` lists the maps and the settings the
+window edits.
+
+```matlab
+d = patworks.datasets.load("beer");
+app = patworks.app.Explore(d, NumComponents=3, Visible="off");
+showComponents(app, [1 3]);
+selectSamples(app, [5 41]);
+r = result(app);
+t2 = fit(patworks.outliers.HotellingT2(r.Model), d.role("calibration"));
+isequal(r.T2, t2)                   % true: the window calls the same API
+disp(r.Selection)
+close(app)
+```
 
 ## See also
 
