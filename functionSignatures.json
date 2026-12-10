@@ -793,6 +793,33 @@
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },
+  "patworks.app.CVScheme": {
+    "inputs": [
+      {"name": "data", "kind": "ordered"},
+      {"name": "Method", "kind": "namevalue", "type": ["choices={'kfold','random','venetian','contiguous','group','stratified','loo','holdout','time','group-time','supplied'}"]},
+      {"name": "NumFolds", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "NumRepeats", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "BlockSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "TestFraction", "kind": "namevalue", "type": ["numeric", "scalar", ">0", "<1"]},
+      {"name": "InitialTrainSize", "kind": "namevalue", "type": ["numeric", "integer", ">=0"]},
+      {"name": "TestSize", "kind": "namevalue", "type": ["numeric", "integer", ">=0"]},
+      {"name": "Gap", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Groups", "kind": "namevalue"},
+      {"name": "KeepGroupsTogether", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Classes", "kind": "namevalue"},
+      {"name": "Time", "kind": "namevalue"},
+      {"name": "SampleIDs", "kind": "namevalue"},
+      {"name": "Rows", "kind": "namevalue", "type": ["choices={'calibration','all'}"]},
+      {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
+      {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
+      {"name": "SortBy", "kind": "namevalue", "type": ["choices={'row','y','group','time','fold'}"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
   "patworks.app.Preprocessing.bypassStep": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Preprocessing"]},

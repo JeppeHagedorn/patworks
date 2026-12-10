@@ -195,6 +195,17 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.CVScheme",
+      "args": [
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.Curation.excludeRows",
       "args": [
         "patworks.Curation()",

@@ -10,6 +10,23 @@ All notable changes to **PATworks** are documented in this file.
   results (`pick`, `result`, Use), that `generateCode` reproduces the
   result exactly, and headless use with `Visible="off"`; a skill-trial
   task for it.
+- `patworks.app.CVScheme` (experimental): a small window to choose and
+  inspect a cross-validation scheme before it is used. It opens a
+  `SpectralData` (its calibration rows, or `Rows="all"`; excluded scans of a
+  `Curation=` are in no split) or a vector of responses with optional
+  `Groups`, `SampleIDs` and `Time`, or an existing split struct
+  (`Splits=`). It shows a sample-by-split map (training, test, unused, gap;
+  sorted by row, y, group, time or test fold), an integrity panel that names
+  groups and replicate SampleIDs in training and test of one split in coral
+  (and marks their rows beside the map), test sizes and coverage, the
+  spread of y in every test set against all rows, cohort counts per test
+  set, and a second scheme held for comparison. Every scheme is made by
+  `makeSplits`; `result(app)` is the split struct and `generateCode(app)`
+  the `makeSplits` call (supplied splits as `Method="predefined"` with
+  `FoldIDs`, or written out). Settings show per method, edits are undoable
+  and cached. A strip of stacked bars above the map and a "Held out per
+  split" line show the share of rows each split holds out (*25 % (10 of 40
+  rows) · training 75 %*). See `docs/APPS.md`.
 - `patworks.Curation`: a value record of curation decisions, excluded
   scans (each with a reason) and cut axis ranges, kept apart from the
   data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`
