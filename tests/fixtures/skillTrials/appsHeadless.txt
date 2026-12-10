@@ -1,0 +1,37 @@
+%% Curate beer spectra and build a preprocessing recipe in the PATworks windows, unattended
+% Purpose : Cut the spectral range, exclude a failed scan, then build a
+%           Savitzky-Golay (window 21) + SNV recipe, with both windows hidden.
+% Data    : bundled "beer" study; spectrum 3 is excluded with reason "failed scan".
+% Outputs : app_session.mat holding curated, recipe (unfitted), dataCode, recipeCode
+% Requires: MATLAB R2026b, PATworks
+% Note    : Windows are created with Visible="off" and closed by the script.
+%           pick() is not used because it waits for a person at the screen.
+
+%% Load the bundled data
+data = patworks.datasets.load("beer");
+
+%% Data window: cut range, exclude a failed scan, record the reason
+dataApp = patworks.app.Data(data, Visible="off");
+cutRange(dataApp, 1880, 2250);                      % keep 1880-2250 nm
+selectSpectra(dataApp, 3);
+excludeSelected(dataApp, "failed scan");            % reason is recorded in the code
+dataResult = result(dataApp);
+dataCode = generateCode(dataApp);                   % reproduces the curated data
+close(dataApp)
+
+% Curated data keeps the roles; the original is left untouched in dataResult.Original
+curated = dataResult.Data;
+
+%% Preprocessing window on the curated data: Savitzky-Golay (window 21), then SNV
+% The recipe starts unfitted with SNV; SavGol is inserted before it.
+preprocApp = patworks.app.Preprocessing(curated, ...
+    Recipe=patworks.Pipeline({patworks.preprocessing.SNV()}), Visible="off");
+addStep(preprocApp, "SavGol", 1);                   % before SNV
+setOption(preprocApp, 1, "Window", 21);
+preprocResult = result(preprocApp);
+recipe = preprocResult.Recipe;                      % unfitted Pipeline
+recipeCode = generateCode(preprocApp);              % reproduces the recipe
+close(preprocApp)
+
+%% Save the curated data, the unfitted recipe and the generated code
+save("app_session.mat", "curated", "recipe", "dataCode", "recipeCode");

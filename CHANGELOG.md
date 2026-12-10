@@ -5,6 +5,11 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Usage skill: a module `references/apps.md` (routed from `SKILL.md`) on
+  when to open the Data and Preprocessing windows, how they hand back
+  results (`pick`, `result`, Use), that `generateCode` reproduces the
+  result exactly, and headless use with `Visible="off"`; a skill-trial
+  task for it.
 - `patworks.Curation`: a value record of curation decisions, excluded
   scans (each with a reason) and cut axis ranges, kept apart from the
   data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`

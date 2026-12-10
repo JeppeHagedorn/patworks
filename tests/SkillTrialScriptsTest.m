@@ -87,6 +87,7 @@ classdef SkillTrialScriptsTest < matlab.unittest.TestCase
                 case "releaseDecision", check_releaseDecision(testCase, variables);
                 case "predictUnassayed", check_predictUnassayed(testCase, variables);
                 case "transferProbe", check_transferProbe(testCase, variables);
+                case "appsHeadless", check_appsHeadless(testCase, variables);
                 otherwise, testCase.assertFail("No check for task " + Task);
             end
         end
@@ -355,6 +356,31 @@ function check_transferProbe(testCase, ~)
     testCase.verifyLessThan(after, before, "The transfer did not lower the RMSEP on instrument 2.");
 end
 
+function check_appsHeadless(testCase, ~)
+    % The windows were driven hidden (a pick would have stopped the run),
+    % and the code each one generated gives what it handed back.
+    saved = loadResults(testCase, "app_session.mat");
+    for name = ["curated" "recipe" "dataCode" "recipeCode"]
+        testCase.assertTrue(isfield(saved, name), "app_session.mat holds no " + name + ".");
+    end
+    beer = patworks.datasets.load("beer");
+    isCut = beer.Axis >= 1880 & beer.Axis <= 2250;
+    expected = beer.rows(setdiff(1:beer.NumSamples, 3)).select(':', ~isCut);
+    testCase.verifyEqual(saved.curated, expected, "Not the beer data without 1880-2250 nm and spectrum 3.");
+    recipe = saved.recipe;
+    testCase.assertClass(recipe, 'patworks.Pipeline');
+    testCase.verifyFalse(recipe.IsFitted, "The saved recipe is fitted.");
+    testCase.verifyEqual(cellfun(@class, recipe.Steps, UniformOutput=false), ...
+        {'patworks.preprocessing.SavGol', 'patworks.preprocessing.SNV'});
+    testCase.verifyEqual(recipe.Steps{1}.Window, 21);
+    dataCode = string(saved.dataCode);
+    testCase.verifySubstring(dataCode, "failed scan");
+    testCase.verifyEqual(replayCuration(dataCode, beer), saved.curated, ...
+        "The Data window's code does not give the curated data.");
+    testCase.verifyEqual(replayRecipe(string(saved.recipeCode), saved.curated), recipe, ...
+        "The Preprocessing window's code does not give the recipe.");
+end
+
 % ----- helpers ------------------------------------------------------------
 
 function tasks = taskList(plan)
@@ -365,6 +391,22 @@ function tasks = taskList(plan)
         tasks = num2cell(tasks);
     end
     tasks = reshape(tasks, 1, []);
+end
+
+function zzCurated = replayCuration(zzCode, zzData)
+    % Runs the Data window's code on the original data, under the name
+    % the code gives it ("data" in "dataCurated = ...").
+    zzName = regexp(zzCode, '(\w+)Curated\s*=', 'tokens', 'once');
+    assert(~isempty(zzName), 'patworks:test:NoCuratedData', 'The code makes no curated data.');
+    eval(zzName{1} + " = zzData;");
+    eval(zzCode);
+    zzCurated = eval(zzName{1} + "Curated");
+end
+
+function recipe = replayRecipe(zzCode, curated) %#ok<INUSD> used by the code
+    % Runs the Preprocessing window's code on the curated data.
+    recipe = [];
+    eval(zzCode);
 end
 
 function writeSpectraAndLabFiles(spectraFile, labFile)

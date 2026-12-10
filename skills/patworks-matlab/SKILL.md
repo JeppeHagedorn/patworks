@@ -27,6 +27,7 @@ costs attention and adds nothing.
 | Make a test set; folds by batch, replicate or time; nested CV | [validation](references/validation.md) | |
 | Outliers, unusual samples, Hotelling T², Q residuals | [diagnostics](references/diagnostics.md) | |
 | PCA, scores, loadings, grouping of samples | [exploration](references/exploration.md) | |
+| Look, cut ranges or try a recipe in a window (`patworks.app`) | [apps](references/apps.md) | |
 | Report; save, reload or hand over a model | [reporting](references/reporting.md) | |
 | Bundled studies in detail; select samples or ranges; wrap a matrix | [data](references/data.md) | |
 | Classification, transfer, monitoring, uncertainty, other models | [advanced](references/advanced.md) | |

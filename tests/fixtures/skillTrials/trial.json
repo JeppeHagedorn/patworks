@@ -1,5 +1,17 @@
 {
   "results": {
+    "appsHeadless": {
+      "filesRead": [
+        "SKILL.md",
+        "references/apps.md"
+      ],
+      "id": "appsHeadless",
+      "model": "claude-haiku-5-5",
+      "readOutsideSkill": [],
+      "scriptLines": 38,
+      "skillCharactersRead": 10799,
+      "wroteScript": true
+    },
     "batches": {
       "filesRead": [
         "SKILL.md",

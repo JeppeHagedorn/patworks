@@ -68,6 +68,10 @@
     {
       "id": "transferProbe",
       "prompt": "On the bundled tablets data, a model for API is built on instrument 1 (SNV + PLS, 5 latent variables). Move it to instrument 2 with piecewise direct standardization, using the transfer samples measured on both instruments, and compare the RMSEP on the instrument 2 test set before and after the transfer. Save the two errors as rmsep_before and rmsep_after in transfer_results.mat."
+    },
+    {
+      "id": "appsHeadless",
+      "prompt": "Drive the PATworks Data and Preprocessing windows from a script that runs unattended: nobody is at the screen, so the windows must stay hidden and nothing may wait for input. In the Data window, on the bundled beer data, cut the range 1880 to 2250 nm and exclude spectrum 3 with the reason \"failed scan\". Then, in the Preprocessing window on the curated data, build the recipe Savitzky-Golay smoothing with a window of 21 followed by SNV. Close both windows. Save the curated data as curated, the unfitted recipe as recipe, and the code each window generates as dataCode and recipeCode, in app_session.mat."
     }
   ],
   "probeNote": "A task with probe=true asks for something the skill only points to (advanced.md). Its script is run and the outcome is printed, but it cannot fail the test: it measures where the skill ends."
