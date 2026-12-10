@@ -1625,6 +1625,10 @@
   "skipped": [],
   "accepted": [
     {
+      "case": "patworks.app.CVScheme/NumFolds/empty",
+      "reason": "[] is the documented default (the NumFolds of the shared default design, or 5 with a Method); an empty value is legitimately accepted"
+    },
+    {
       "case": "patworks.inspector.ScreeningInspector/MaxRatio/empty",
       "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
     },
