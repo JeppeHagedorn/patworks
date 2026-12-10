@@ -884,7 +884,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             % Update the controls and the lower plot in place.
             obj.syncList();
             obj.syncSettings();
-            obj.UI.Preview.Value = obj.PreviewSelected;
+            if obj.UI.Preview.Value ~= obj.PreviewSelected
+                obj.UI.Preview.Value = obj.PreviewSelected;
+            end
             side = 'After';
             if obj.PreviewBefore
                 side = 'Before';
@@ -892,11 +894,15 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             if ~strcmp(obj.UI.Compare.Value, side)
                 obj.UI.Compare.Value = side;
             end
-            obj.UI.Compare.Enable = matlab.lang.OnOffSwitchState(obj.PreviewSelected);
+            if obj.UI.Compare.Enable ~= matlab.lang.OnOffSwitchState(obj.PreviewSelected)
+                obj.UI.Compare.Enable = matlab.lang.OnOffSwitchState(obj.PreviewSelected);
+            end
             if ~strcmp(obj.UI.ColorBy.Value, obj.ColorBy)
                 obj.UI.ColorBy.Value = char(obj.ColorBy);
             end
-            obj.UI.AllLines.Value = obj.Views.Processed.AllLines;
+            if obj.UI.AllLines.Value ~= obj.Views.Processed.AllLines
+                obj.UI.AllLines.Value = obj.Views.Processed.AllLines;
+            end
             code = cellstr(splitlines(obj.generateCode()));
             if ~isequal(obj.UI.Code.Value, code)
                 obj.UI.Code.Value = code;
@@ -1598,15 +1604,22 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 end
             end
             label = "Preprocessed (a.u.)";
+            % Each property is set only when it changes: a set marks the
+            % axes for layout at the next drawnow even to the same value.
             if power ~= 0
                 label = "Preprocessed (×10" + superscript(power) + ", a.u.)";
-                ruler.Exponent = power;
-            else
+                if ruler.ExponentMode ~= "manual" || double(ruler.Exponent) ~= power
+                    ruler.Exponent = power;
+                end
+            elseif ruler.ExponentMode ~= "auto"
                 ruler.ExponentMode = 'auto';
             end
             try
                 % The ruler's own exponent text (R2023b and later).
-                ruler.SecondaryLabel.Visible = matlab.lang.OnOffSwitchState(power == 0);
+                shown = matlab.lang.OnOffSwitchState(power == 0);
+                if ruler.SecondaryLabel.Visible ~= shown
+                    ruler.SecondaryLabel.Visible = shown;
+                end
             catch
                 % Without it the exponent also shows above the axis.
             end
@@ -1731,8 +1744,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             end
             if count > 0
                 if obj.Selected > 0
-                    obj.UI.List.Value = obj.Selected;
-                else
+                    setIfChanged(obj.UI.List, 'Value', obj.Selected);
+                elseif ~isempty(obj.UI.List.Value)
                     obj.UI.List.Value = {};
                 end
             end
@@ -1765,10 +1778,12 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 end
                 obj.UI.Bypass.Text = text;
             end
-            obj.UI.Bypass.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0);
-            obj.UI.Remove.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0);
-            obj.UI.Up.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 1);
-            obj.UI.Down.Enable = matlab.lang.OnOffSwitchState(obj.Selected > 0 && obj.Selected < count);
+            % Set only what changes: every set is a message to the page.
+            setIfChanged(obj.UI.Bypass, 'Enable', matlab.lang.OnOffSwitchState(obj.Selected > 0));
+            setIfChanged(obj.UI.Remove, 'Enable', matlab.lang.OnOffSwitchState(obj.Selected > 0));
+            setIfChanged(obj.UI.Up, 'Enable', matlab.lang.OnOffSwitchState(obj.Selected > 1));
+            setIfChanged(obj.UI.Down, 'Enable', ...
+                matlab.lang.OnOffSwitchState(obj.Selected > 0 && obj.Selected < count));
         end
 
         function syncSettings(obj)
@@ -1991,4 +2006,11 @@ function option = optionSpec(name, kind, default, shape)
     end
     option = struct('Name', name, 'Kind', kind, 'Default', {default}, ...
         'Limits', shape.Limits, 'Step', shape.Step, 'Choices', {shape.Choices});
+end
+
+function setIfChanged(target, name, value)
+    % Set a property of a control only when its value changes.
+    if ~isequal(target.(name), value)
+        target.(name) = value;
+    end
 end
