@@ -118,6 +118,27 @@ The test suite checks this for every window. No function outside the apps
 and plots needs a window, and closing a window leaves no timers or listeners
 behind.
 
+## Default cross-validation
+
+Every window that cross-validates (Variable selection, Model,
+Classification) uses the same design when you pass no `Splits=`, and the CV
+scheme window opens on it too: **venetian blinds with 5 splits**. When the
+`SampleID`s repeat (replicate scans of one specimen), the scans of a
+specimen stay in one split (`Groups=` the SampleIDs), so no specimen is in
+training and test at once. For classification the blinds run within each
+class (`Labels=` the classes), so every class is in every split; with
+replicates too, both apply. Fewer splits are used only when there are fewer
+than five samples (specimens), or a class has fewer. The generated code
+always shows the `makeSplits` call, for example:
+
+<!-- not run -->
+```matlab
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5, Groups=cal.SampleID);
+```
+
+Pass `Splits=` (from the CV scheme window or `makeSplits`) to use another
+design.
+
 ## Keyboard and mouse
 
 Shortcuts work while the focus is not in a text field (keys typed into a
@@ -309,7 +330,9 @@ scheme and seeing whether it is honest before any model uses it. It takes a
 `d.role("calibration")`; **Rows** switches to every row), or a vector of
 responses `y` with optional `Groups=`, `SampleIDs=` and `Time=` vectors, or
 an existing split struct (`Splits=`, shown as the method **Supplied
-splits**). With `Curation=` (from the [Data](#data) window) the excluded
+splits**). With no `Method=` it opens on the [default
+design](#default-cross-validation): venetian blinds, 5 splits, and
+`Groups="SampleID"` when the SampleIDs of the data repeat. With `Curation=` (from the [Data](#data) window) the excluded
 scans are in no split: the splits index the rows of `apply(curation, d)`.
 
 - **Method** and its settings: the `makeSplits` methods (k-fold, random,
@@ -407,8 +430,8 @@ subsampled for speed.
   cross-validation of a model on them is optimistic, and the generated code
   says so. **Dismiss** hands back no selection.
 
-The folds default to 5 venetian blinds (5 folds by `SampleID` when IDs
-repeat, as for replicate scans); pass `Splits=` (a `makeSplits` result) and
+The folds default to the [shared design](#default-cross-validation) (5
+venetian blinds, replicate scans of a `SampleID` kept together); pass `Splits=` (a `makeSplits` result) and
 `Recipe=` (an unfitted preprocessing `Pipeline`) to use your own. The code
 calls them `splits` and `recipe`.
 
@@ -423,9 +446,11 @@ r = result(app);                      % r.Recipe ends in the fold-refitted selec
 close(app)
 ```
 
-`result(app)` equals the struct `selection` that `generateCode(app)` makes,
-except that a VIP selector's model factory is a new anonymous function each
-time it is made. See `help patworks.app.VariableSelection` for every method.
+`result(app)` equals (`isequal`) the struct `selection` that
+`generateCode(app)` makes: the VIP selector carries its supporting PLS model
+as a value (`FoldPLSSelector(SupportModel=...)`), not as a function handle.
+See `help patworks.app.VariableSelection` for every method.
+
 ## Model
 
 `patworks.app.Model(d)` chooses a regression model and the value of its main
@@ -433,8 +458,8 @@ tuning parameter by cross-validation. It takes the data (a `SpectralData`, or
 `X` and `y`), an optional preprocessing recipe (`Recipe=`, an unfitted
 `Pipeline`, for example `result(...).Recipe` of the Preprocessing window, a
 selector step included) and optional splits (`Splits=`, a `makeSplits` struct
-over the calibration rows; by default `makeSplits(n, NumFolds=5)`, written in
-the code). The model is fitted on the calibration rows only; test and
+over the calibration rows; by default the [shared
+design](#default-cross-validation), written in the code). The model is fitted on the calibration rows only; test and
 validation rows are predicted by that calibration model.
 
 - **Model** lists the regressors of the catalogue (PLS, PCR, LS-SVM, k-NN;
@@ -580,10 +605,11 @@ column (`d.classLabels()`: `Samples.Class`, or the column named by
 rows; rows with another `Role` (or `Test=` and `TestLabels=` with a matrix)
 are predicted by the calibration model only. `Recipe=` takes an unfitted
 preprocessing `Pipeline` (from the Preprocessing window), refitted in every
-training fold; `Splits=` a `makeSplits` design. Without one the folds are
-stratified by class (`makeSplits(numel(y), Method="stratified", Labels=y,
-NumFolds=5)`, fewer folds when a class has fewer than five rows), and the
-code says so.
+training fold; `Splits=` a `makeSplits` design. Without one the folds are the
+[shared design](#default-cross-validation), venetian blinds within each class
+(`makeSplits(numel(y), Method="venetian", NumFolds=5, Labels=y)`, fewer folds
+when a class has fewer than five samples; `Groups=cal.SampleID` added for
+replicate scans), and the code says so.
 
 ```matlab
 d = patworks.datasets.load("iris");

@@ -20,8 +20,16 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
     %       ModelFactory - @() returning an unfitted PLS or PLSDA (default
     %                      @() patworks.regression.PLS(): 2 LVs, Scale=false);
     %                      RobustPLS and HuberPLS are accepted with "coefficient"
+    %       SupportModel - the unfitted supporting model itself, instead of
+    %                      ModelFactory (e.g. patworks.regression.PLS(
+    %                      NumComponents=3)); give one or the other. A
+    %                      value object, so two selectors made with equal
+    %                      models are equal (isequal), which anonymous
+    %                      ModelFactory handles never are. ModelFactory is
+    %                      then [].
     %
     %   Properties:
+    %       ModelFactory, SupportModel - as given (one of them is [])
     %       Model         - the supporting model fitted on the last fit's data
     %       FeatureScores - 1-by-p scores
     %       SupportMask   - kept variables; getSupport(FITTED) returns it
@@ -39,8 +47,8 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");
-    %       support = @() patworks.regression.PLS(NumComponents=3);
-    %       template = patworks.Pipeline({patworks.featureSelection.FoldPLSSelector(ModelFactory=support), patworks.regression.PLS(NumComponents=3)});
+    %       support = patworks.regression.PLS(NumComponents=3);
+    %       template = patworks.Pipeline({patworks.featureSelection.FoldPLSSelector(SupportModel=support), patworks.regression.PLS(NumComponents=3)});
     %       splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
     %       cv = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=splits, NJobs=1);
     %       rmsecv = cv.Score
@@ -54,6 +62,7 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
         Threshold = 1
         TopK = []
         ModelFactory
+        SupportModel = []
         Model = []
         FeatureScores = []
     end
@@ -65,17 +74,29 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
                     mustBeMember(options.Method, ["vip", "sr", "coefficient"])} = "vip"
                 options.Threshold {mustBeNumeric, mustBeReal, mustBeNonnegative} = []
                 options.TopK double {mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = []
-                options.ModelFactory (1,1) ...
-                    {mustBeA(options.ModelFactory, 'function_handle')} = ...
-                    @() patworks.regression.PLS()
+                options.ModelFactory = []
+                options.SupportModel = []
             end
             if ~isempty(options.Threshold) && (~isscalar(options.Threshold) || isnan(options.Threshold))
                 error('patworks:featureSelection:InvalidThreshold', ...
                     'Threshold must be nonnegative.');
             end
-            if nargin(options.ModelFactory) > 0
+            if ~isempty(options.ModelFactory) && ~isempty(options.SupportModel)
                 error('patworks:featureSelection:InvalidModelFactory', ...
-                    'ModelFactory must accept zero inputs.');
+                    'Give ModelFactory or SupportModel, not both.');
+            end
+            if ~isempty(options.ModelFactory)
+                if ~(isscalar(options.ModelFactory) && isa(options.ModelFactory, 'function_handle'))
+                    error('patworks:featureSelection:InvalidModelFactory', ...
+                        'ModelFactory must be a function handle that returns an unfitted PLS model.');
+                end
+                if nargin(options.ModelFactory) > 0
+                    error('patworks:featureSelection:InvalidModelFactory', ...
+                        'ModelFactory must accept zero inputs.');
+                end
+            end
+            if ~isempty(options.SupportModel)
+                checkSupportModel(options.SupportModel);
             end
             if ~isempty(options.TopK) && (~isscalar(options.TopK) || ~isempty(options.Threshold))
                 error('patworks:featureSelection:InvalidTopK', ...
@@ -91,7 +112,14 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
             if ~isempty(options.Threshold)
                 obj.Threshold = double(options.Threshold);
             end
-            obj.ModelFactory = options.ModelFactory;
+            if ~isempty(options.SupportModel)
+                obj.SupportModel = options.SupportModel;
+                obj.ModelFactory = [];
+            elseif isempty(options.ModelFactory)
+                obj.ModelFactory = @() patworks.regression.PLS();
+            else
+                obj.ModelFactory = options.ModelFactory;
+            end
         end
     end
 
@@ -101,18 +129,22 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
                 error('patworks:featureSelection:MissingResponse', ...
                     'Supply training responses or class labels to fit.');
             end
-            model = obj.ModelFactory();
+            if isempty(obj.SupportModel)
+                model = obj.ModelFactory();
+            else
+                model = obj.SupportModel;
+            end
             ordinary = isa(model, 'patworks.regression.PLS');
             robust = isa(model, 'patworks.regression.RobustPLS') || ...
                 isa(model, 'patworks.regression.HuberPLS');
             if ~(ordinary || (obj.Method == "coefficient" && robust)) || ...
                     ~isscalar(model) || isa(model, 'handle')
                 error('patworks:featureSelection:InvalidSupportingModel', ...
-                    'ModelFactory must return a scalar native PLS model suitable for the selection method.');
+                    'The supporting model (ModelFactory or SupportModel) must be a scalar native PLS model suitable for the selection method.');
             end
             if model.IsFitted
                 error('patworks:featureSelection:FittedSupportingModel', ...
-                    'ModelFactory must return an unfitted supporting model.');
+                    'The supporting model (ModelFactory or SupportModel) must be unfitted.');
             end
             if obj.Method == "coefficient" && isa(model, 'patworks.classification.PLSDA')
                 error('patworks:featureSelection:InvalidSupportingModel', ...
@@ -142,5 +174,14 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
                 obj.FeatureScores, obj.Threshold, obj.TopK);
             obj = obj.setMask(mask);
         end
+    end
+end
+
+function checkSupportModel(model)
+    % A scalar unfitted value-class model; fit checks the kind for the method.
+    if ~(isobject(model) && isscalar(model)) || isa(model, 'handle') || ...
+            ~isprop(model, 'IsFitted') || model.IsFitted
+        error('patworks:featureSelection:InvalidSupportingModel', ...
+            'SupportModel must be an unfitted PLS model (for example patworks.regression.PLS(NumComponents=3)).');
     end
 end

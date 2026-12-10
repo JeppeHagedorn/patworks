@@ -63,7 +63,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             cal = patworks.SpectralData(X, Y=y, Axis=axisValues);
             splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
             selector = patworks.featureSelection.FoldPLSSelector(Method="vip", Threshold=1, ...
-                ModelFactory=@() patworks.regression.PLS(NumComponents=3));
+                SupportModel=patworks.regression.PLS(NumComponents=3));
             model = patworks.Pipeline({selector, patworks.regression.PLS(NumComponents=2)});
             cv = patworks.modelSelection.crossValidate(model, cal, Splits=splits, ReturnModels=true, NJobs=1);
             masks = cell(numel(splits), 1);
@@ -93,19 +93,19 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(pooled.XData, [baseline.Score, cv.Score]);
             testCase.verifyEqual(numel(findall(app.Plots.CV, 'Tag', 'PooledLabel')), 2);
 
-            % The code reproduces it (a VIP factory is a new function each time).
+            % The code reproduces it exactly (isequal): the support model is a value.
             code = app.generateCode();
             testCase.verifySubstring(code, "cal = patworks.SpectralData(X, Y=y, Axis=axisValues);");
-            testCase.verifySubstring(code, "ModelFactory=@() patworks.regression.PLS(NumComponents=3)");
+            testCase.verifySubstring(code, "SupportModel=patworks.regression.PLS(NumComponents=3)");
             testCase.verifySubstring(code, "ReturnModels=true, NJobs=1");
-            verifySameUpToFactories(testCase, r, runScript(code, X, y, axisValues));
+            testCase.verifyEqual(r, runScript(code, X, y, axisValues));
 
             app.acceptAsSelector();
             testCase.verifyEqual(app.Decision, "selector");
             r = app.result();
             testCase.verifyClass(r.Recipe, 'patworks.Pipeline');
             testCase.verifyClass(r.Recipe.Steps{1}, 'patworks.featureSelection.FoldPLSSelector');
-            verifySameUpToFactories(testCase, r, runScript(app.generateCode(), X, y, axisValues));
+            testCase.verifyEqual(r, runScript(app.generateCode(), X, y, axisValues));
         end
 
         function recipeSelectorAndRangesAreIdenticalToTheCode(testCase)
@@ -398,7 +398,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             code = app.generateCode();
             testCase.verifySubstring(code, "cal = data.role(""calibration"");");
             testCase.verifySubstring(code, "cal = cal.response(""b"");");
-            testCase.verifySubstring(code, "Method=""group"", Groups=cal.SampleID");
+            testCase.verifySubstring(code, "Method=""venetian"", NumFolds=5, Groups=cal.SampleID");
             testCase.verifySubstring(string(control(app, 'Summary').Text), "by SampleID");
             r = app.result();
             testCase.verifyEqual(r.Data.NumSamples, nnz(roles == "calibration"));
@@ -485,34 +485,6 @@ function selection = runScript(code, X, y, axisValues, data, recipe, splits) %#o
     % Run generated code on the names it documents; return selection.
     selection = [];
     eval(code);
-end
-
-function verifySameUpToFactories(testCase, a, b)
-    % Equal except that each VIP selector's model factory is its own
-    % anonymous function: those are compared by their text.
-    testCase.verifyEqual(rmfield(a, {'Runs', 'Recipe'}), rmfield(b, {'Runs', 'Recipe'}));
-    testCase.verifyEqual(rmfield(a.Runs, 'Selector'), rmfield(b.Runs, 'Selector'));
-    for k = 1:numel(a.Runs)
-        verifySameSelector(testCase, a.Runs(k).Selector, b.Runs(k).Selector);
-    end
-    if isempty(a.Recipe)
-        testCase.verifyEmpty(b.Recipe);
-        return
-    end
-    testCase.verifyEqual(numel(a.Recipe.Steps), numel(b.Recipe.Steps));
-    for k = 1:numel(a.Recipe.Steps)
-        verifySameSelector(testCase, a.Recipe.Steps{k}, b.Recipe.Steps{k});
-    end
-end
-
-function verifySameSelector(testCase, a, b)
-    testCase.verifyClass(b, class(a));
-    if isa(a, 'patworks.featureSelection.FoldPLSSelector')
-        testCase.verifyEqual(func2str(a.ModelFactory), func2str(b.ModelFactory));
-        testCase.verifyEqual([a.Method, string(a.Threshold)], [b.Method, string(b.Threshold)]);
-    else
-        testCase.verifyEqual(a, b);
-    end
 end
 
 function runAndCommit(app)

@@ -33,6 +33,8 @@ Model**, with the CV-scheme viewer usable from any step that validates.
 | `patworks.app.CVScheme` | Small viewer: folds as a sample × fold map, group/batch integrity, y and cohort spread per fold; compare schemes | `makeSplits` options or a splits struct, data | splits struct (`makeSplits` call as code) | 2 |
 | `patworks.app.VariableSelection` | Choose selector(s) and settings, run them inside CV, show selection frequency and stability over the spectrum, propose excluded regions | data + recipe + splits | proposed ranges / mask, selector recipe step, stability result | 2 |
 | `patworks.app.Model` | Choose model type and components with cross-validation; predicted vs actual | data + recipe (+ selection) + splits | unfitted and fitted `Pipeline` with estimator, CV result | 2 |
+| `patworks.app.Explore` | Exploratory look at a data set: PCA scores with the T² ellipse, UMAP or t-SNE map, loadings, T² vs Q; select samples linked across views | `SpectralData` or `X` (+ recipe, `Curation`) | fitted PCA model, T²/Q limits, the map, selected samples | 2 |
+| `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation; confusion matrix, per-class report, Coomans and score plots | data with a class column + recipe + splits | unfitted and fitted `Pipeline` with classifier, CV result, per-class reports | 2 |
 | `patworks.app.Diagnostics` | Scores, loadings, T²/Q, influence; select and flag samples | fitted model + data | selection (table of rows and reasons) | 3 (successor of the PCA/PLS inspectors' window set) |
 | `patworks.app.Validation` | Test-set and method-performance figures | fitted model + test data | statistics table, report file | 3 |
 | `patworks.app.Workbench` | Wrapper: state, workflow navigation, launch windows, export the whole script | anything above | a `WorkflowState` value and a script | 3 |
@@ -273,7 +275,11 @@ the shared base (parallel builders). Preprocessing: the spectra view above, test
 recipe, undo, save/load recipe (`.mat` of the `Pipeline`), start from an
 existing `Pipeline`, per-spectrum data tips in full view.
 
-**Phase 2** — `CVScheme`, `VariableSelection` and `Model` windows (parallel builders).
+**Phase 2** — `CVScheme`, `VariableSelection`, `Model`, `Explore` and
+`Classification` windows (parallel builders). Every window that needs splits
+and is given none uses one shared default (`+app/+internal/defaultSplits`,
+owner decision): venetian blinds with 5 splits; scans of one `SampleID` kept
+in one fold when IDs repeat; stratified by class for classification.
 
 **Phase 3** — `Diagnostics`, `Validation`, `Workbench`; decision on the
 classic inspectors; `.mltbx` packaging check; benchmark on the owner's machine.

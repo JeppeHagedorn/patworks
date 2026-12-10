@@ -23,8 +23,10 @@ classdef Classification < patworks.app.internal.AppWindow
     %   classifier fitted on the calibration rows; nothing is fitted on them.
     %   Cross-validation refits the whole Pipeline, the recipe included, in
     %   every training fold (patworks.modelSelection.crossValidate), so the
-    %   CV error is free of leakage. The default folds are stratified by
-    %   class (makeSplits(Method="stratified")), written in the code.
+    %   CV error is free of leakage. The default folds are venetian blinds
+    %   balanced by class, with the scans of a repeated SampleID kept
+    %   together (makeSplits(Method="venetian", Labels=, Groups=)), written
+    %   in the code.
     %
     %   A SIMCA model accepts or rejects every sample for every class: a
     %   sample may be accepted by several classes or by none, and the window
@@ -49,8 +51,9 @@ classdef Classification < patworks.app.internal.AppWindow
     %                      refitted in every training fold
     %       Splits       - the CV design, a makeSplits struct array over the
     %                      calibration rows (default: makeSplits(N,
-    %                      Method="stratified", Labels=y, NumFolds=K), K = 5
-    %                      or the size of the smallest class)
+    %                      Method="venetian", NumFolds=K, Labels=y), K = 5
+    %                      or the size of the smallest class; Groups=
+    %                      SampleID added when SampleIDs repeat)
     %       Model        - the classifier to start with (default "PLSDA"; see
     %                      patworks.app.Classification.catalogue())
     %       Axis, Test, TestLabels - with a matrix X only: one coordinate per
@@ -163,7 +166,7 @@ classdef Classification < patworks.app.internal.AppWindow
         Recipe = []
         Splits
         SplitsGiven (1,1) logical = false
-        DefaultFolds (1,1) double = 5
+        DefaultDesign = []                  % defaultSplits design when no Splits are given
         DataContext = struct('NumTrain', 0, 'NumVariables', 0, 'NumClasses', 0, 'MinClassTrain', 0)
         Points                   % containers.Map: point key -> fit, CV and their predictions
         CancelRequested (1,1) logical = false
@@ -1076,9 +1079,13 @@ classdef Classification < patworks.app.internal.AppWindow
                         'Every class needs at least two calibration rows for cross-validation (%s has one).', ...
                         strjoin(classes(accumarray(codes, 1) < 2).', ", "));
                 end
-                obj.DefaultFolds = min(5, smallest);
-                splits = patworks.modelSelection.makeSplits(count, Method="stratified", ...
-                    Labels=obj.YCal, NumFolds=obj.DefaultFolds);
+                ids = [];
+                if obj.InputKind == "data"
+                    ids = obj.CalInput.SampleID;
+                end
+                obj.DefaultDesign = patworks.app.internal.defaultSplits(count, SampleIDs=ids, ...
+                    Classes=obj.YCal);
+                splits = obj.DefaultDesign.Splits;
             else
                 if ~isstruct(splits) || ~all(isfield(splits, {'TrainIndices', 'TestIndices'}))
                     error('patworks:app:Splits', ...
@@ -1406,8 +1413,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 end
             end
             if ~obj.SplitsGiven
-                lines(end+1) = "splits = patworks.modelSelection.makeSplits(numel(y), " + ...
-                    "Method=""stratified"", Labels=y, NumFolds=" + obj.DefaultFolds + ");";
+                lines(end+1) = "splits = " + obj.DefaultDesign.Call("numel(y)", calName + ".SampleID", "y") + ";";
             end
         end
 
@@ -2090,7 +2096,7 @@ classdef Classification < patworks.app.internal.AppWindow
             end
             splits = numel(obj.Splits) + " splits (given)";
             if ~obj.SplitsGiven
-                splits = obj.DefaultFolds + "-fold CV, stratified by class";
+                splits = obj.DefaultDesign.Label + " (default)";
             end
             classes = unique(obj.YCal);
             text = "Classes: " + strjoin(classes.', ", ") + newline + recipe + newline + "CV: " + splits;

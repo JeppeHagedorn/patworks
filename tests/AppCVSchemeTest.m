@@ -19,9 +19,10 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyInstanceOf(app, 'patworks.app.internal.AppWindow');
             testCase.verifyEqual(string(app.Figure.Name), "PATworks | CV scheme");
             testCase.verifyEqual(string(control(app, 'Primary').Text), "Use splits");
-            testCase.verifyEqual(app.Method, "kfold");
+            % The shared default of the app windows: venetian blinds, 5 splits.
+            testCase.verifyEqual(app.Method, "venetian");
             testCase.verifyEqual(app.NumRows, 40);
-            expected = patworks.modelSelection.makeSplits(40, Method="kfold", NumFolds=5, Seed=2300);
+            expected = patworks.modelSelection.makeSplits(40, Method="venetian", NumFolds=5);
             testCase.verifyEqual(app.result(), expected);
             code = app.generateCode();
             testCase.verifySubstring(code, "data = patworks.datasets.load(""beer"");");
@@ -84,7 +85,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
 
         function groupsSplitAcrossTrainingAndTestAreFlagged(testCase)
             d = exampleData();
-            app = testCase.launch(d, Groups="Batch", KeepGroupsTogether=false, SortBy="group");
+            app = testCase.launch(d, Method="kfold", Groups="Batch", KeepGroupsTogether=false, SortBy="group");
             checks = app.Checks;
             testCase.verifyNotEmpty(checks.LeakingGroups);
             testCase.verifyGreaterThan(sum(checks.GroupLeaksPerSplit), 0);
@@ -114,7 +115,8 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
 
         function replicateScansAreCheckedByTheirSampleID(testCase)
             d = exampleData(true);   % pairs of replicate scans share a SampleID
-            app = testCase.launch(d);
+            app = testCase.launch(d, Groups="");   % no groups: the check finds the leak
+            testCase.verifyEqual(app.Method, "venetian");
             testCase.verifyTrue(app.Checks.Replicates);
             testCase.verifyNotEmpty(app.Checks.LeakingSampleIDs);
             testCase.verifySubstring(string(control(app, 'Verdict').Text), "Choose Groups SampleID.");
@@ -123,6 +125,27 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEmpty(app.Checks.LeakingSampleIDs);
             testCase.verifyEqual(string(control(app, 'Summary7_2').Text), "replicates kept together");
             testCase.verifyEqual(runScript(app.generateCode(), d), app.result());
+        end
+
+        function replicatesAreKeptTogetherByDefault(testCase)
+            % No Method and no Groups: the shared default design keeps the
+            % scans of one SampleID in one fold.
+            d = exampleData(true);
+            app = testCase.launch(d);
+            testCase.verifyEqual(app.Method, "venetian");
+            testCase.verifyEqual(app.Groups, "SampleID");
+            testCase.verifyTrue(app.KeepGroups);
+            cal = d.role("calibration");
+            expected = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", ...
+                NumFolds=5, Groups=cal.Samples.SampleID);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEmpty(app.Checks.LeakingSampleIDs);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "Groups=cal.Samples.SampleID");
+            testCase.verifyEqual(runScript(code, d), expected);
+            % A method given: no groups are chosen for you.
+            other = testCase.launch(d, Method="kfold");
+            testCase.verifyEqual(other.Groups, "");
         end
 
         function rowsAndCohorts(testCase)
@@ -239,7 +262,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
 
         function holdAndCompareTwoSchemes(testCase)
             d = exampleData();
-            app = testCase.launch(d, Groups="Batch", KeepGroupsTogether=false);
+            app = testCase.launch(d, Method="kfold", Groups="Batch", KeepGroupsTogether=false);
             testCase.verifyEqual(string(control(app, 'ClearCompare').Enable), "off");
             press(control(app, 'HoldCompare'));
             testCase.verifyNotEmpty(app.Held);
@@ -341,7 +364,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
         function excludedScansAreInNoSplit(testCase)
             d = exampleData();
             curation = patworks.Curation().excludeSamples(["S02" "S05"], Reason="failed scan");
-            app = testCase.launch(d, Curation=curation, Groups="Batch");
+            app = testCase.launch(d, Curation=curation, Groups="Batch", Method="kfold");
             curated = curation.apply(d).role("calibration");
             testCase.verifyEqual(app.NumRows, curated.NumSamples);
             expected = patworks.modelSelection.makeSplits(curated.NumSamples, Method="kfold", ...
@@ -375,7 +398,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
         function manySplitsStayReadable(testCase)
             stream = RandStream('mt19937ar', 'Seed', 5);
             y = randn(stream, 300, 1);
-            app = patworks.app.CVScheme(y, NumFolds=10, NumRepeats=3, Visible="off");
+            app = patworks.app.CVScheme(y, Method="kfold", NumFolds=10, NumRepeats=3, Visible="off");
             testCase.addTeardown(@() closeApp(app));
             testCase.verifyNumElements(app.result(), 30);
             testCase.verifyNumElements(app.Graphics.Map.XTick, 10);

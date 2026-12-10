@@ -172,17 +172,17 @@ end
 % ---- states ---------------------------------------------------------------
 
 function app = cvKfoldState(data, position)
-    app = openCVScheme(position, data, SortBy="y");
+    app = openCVScheme(position, data, Method="kfold", SortBy="y");
 end
 
 function app = cvCompareState(data, position)
-    app = openCVScheme(position, data, SortBy="y");
+    app = openCVScheme(position, data, Method="kfold", SortBy="y");
     holdForCompare(app);
     setMethod(app, "venetian");
 end
 
 function app = cvGroupLeakState(data, position)
-    app = openCVScheme(position, data, Groups="Batch", KeepGroupsTogether=false, SortBy="group");
+    app = openCVScheme(position, data, Method="kfold", Groups="Batch", KeepGroupsTogether=false, SortBy="group");
 end
 
 function app = cvDenseState(data, position)

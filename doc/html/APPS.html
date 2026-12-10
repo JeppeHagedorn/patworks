@@ -103,6 +103,20 @@ isequal(pre, r.Processed)  % true</code></pre>
 <p>The test suite checks this for every window. No function outside the apps
 and plots needs a window, and closing a window leaves no timers or listeners
 behind.</p>
+<h2 id="default-cross-validation">Default cross-validation</h2>
+<p>Every window that cross-validates (Variable selection, Model,
+Classification) uses the same design when you pass no <code>Splits=</code>, and the CV
+scheme window opens on it too: <strong>venetian blinds with 5 splits</strong>. When the
+<code>SampleID</code>s repeat (replicate scans of one specimen), the scans of a
+specimen stay in one split (<code>Groups=</code> the SampleIDs), so no specimen is in
+training and test at once. For classification the blinds run within each
+class (<code>Labels=</code> the classes), so every class is in every split; with
+replicates too, both apply. Fewer splits are used only when there are fewer
+than five samples (specimens), or a class has fewer. The generated code
+always shows the <code>makeSplits</code> call, for example:</p>
+<pre><code class="language-matlab">splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=&quot;venetian&quot;, NumFolds=5, Groups=cal.SampleID);</code></pre>
+<p>Pass <code>Splits=</code> (from the CV scheme window or <code>makeSplits</code>) to use another
+design.</p>
 <h2 id="keyboard-and-mouse">Keyboard and mouse</h2>
 <p>Shortcuts work while the focus is not in a text field (keys typed into a
 field are the field's own). F1 shows them, and the mouse actions, in an
@@ -276,7 +290,9 @@ scheme and seeing whether it is honest before any model uses it. It takes a
 <code>d.role(&quot;calibration&quot;)</code>; <strong>Rows</strong> switches to every row), or a vector of
 responses <code>y</code> with optional <code>Groups=</code>, <code>SampleIDs=</code> and <code>Time=</code> vectors, or
 an existing split struct (<code>Splits=</code>, shown as the method <strong>Supplied
-splits</strong>). With <code>Curation=</code> (from the <a href="#data">Data</a> window) the excluded
+splits</strong>). With no <code>Method=</code> it opens on the <a href="#default-cross-validation">default
+design</a>: venetian blinds, 5 splits, and
+<code>Groups=&quot;SampleID&quot;</code> when the SampleIDs of the data repeat. With <code>Curation=</code> (from the <a href="#data">Data</a> window) the excluded
 scans are in no split: the splits index the rows of <code>apply(curation, d)</code>.</p>
 <ul>
 <li><strong>Method</strong> and its settings: the <code>makeSplits</code> methods (k-fold, random,
@@ -369,8 +385,8 @@ an <code>IndexSelector</code> of the regions instead and returns them in
 cross-validation of a model on them is optimistic, and the generated code
 says so. <strong>Dismiss</strong> hands back no selection.</li>
 </ul>
-<p>The folds default to 5 venetian blinds (5 folds by <code>SampleID</code> when IDs
-repeat, as for replicate scans); pass <code>Splits=</code> (a <code>makeSplits</code> result) and
+<p>The folds default to the <a href="#default-cross-validation">shared design</a> (5
+venetian blinds, replicate scans of a <code>SampleID</code> kept together); pass <code>Splits=</code> (a <code>makeSplits</code> result) and
 <code>Recipe=</code> (an unfitted preprocessing <code>Pipeline</code>) to use your own. The code
 calls them <code>splits</code> and <code>recipe</code>.</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
@@ -381,17 +397,18 @@ run(app);
 acceptAsSelector(app);
 r = result(app);                      % r.Recipe ends in the fold-refitted selector
 close(app)</code></pre>
-<p><code>result(app)</code> equals the struct <code>selection</code> that <code>generateCode(app)</code> makes,
-except that a VIP selector's model factory is a new anonymous function each
-time it is made. See <code>help patworks.app.VariableSelection</code> for every method.</p>
+<p><code>result(app)</code> equals (<code>isequal</code>) the struct <code>selection</code> that
+<code>generateCode(app)</code> makes: the VIP selector carries its supporting PLS model
+as a value (<code>FoldPLSSelector(SupportModel=...)</code>), not as a function handle.
+See <code>help patworks.app.VariableSelection</code> for every method.</p>
 <h2 id="model">Model</h2>
 <p><code>patworks.app.Model(d)</code> chooses a regression model and the value of its main
 tuning parameter by cross-validation. It takes the data (a <code>SpectralData</code>, or
 <code>X</code> and <code>y</code>), an optional preprocessing recipe (<code>Recipe=</code>, an unfitted
 <code>Pipeline</code>, for example <code>result(...).Recipe</code> of the Preprocessing window, a
 selector step included) and optional splits (<code>Splits=</code>, a <code>makeSplits</code> struct
-over the calibration rows; by default <code>makeSplits(n, NumFolds=5)</code>, written in
-the code). The model is fitted on the calibration rows only; test and
+over the calibration rows; by default the <a href="#default-cross-validation">shared
+design</a>, written in the code). The model is fitted on the calibration rows only; test and
 validation rows are predicted by that calibration model.</p>
 <ul>
 <li><strong>Model</strong> lists the regressors of the catalogue (PLS, PCR, LS-SVM, k-NN;
@@ -520,10 +537,11 @@ column (<code>d.classLabels()</code>: <code>Samples.Class</code>, or the column 
 rows; rows with another <code>Role</code> (or <code>Test=</code> and <code>TestLabels=</code> with a matrix)
 are predicted by the calibration model only. <code>Recipe=</code> takes an unfitted
 preprocessing <code>Pipeline</code> (from the Preprocessing window), refitted in every
-training fold; <code>Splits=</code> a <code>makeSplits</code> design. Without one the folds are
-stratified by class (`makeSplits(numel(y), Method="stratified", Labels=y,
-NumFolds=5)`, fewer folds when a class has fewer than five rows), and the
-code says so.</p>
+training fold; <code>Splits=</code> a <code>makeSplits</code> design. Without one the folds are the
+<a href="#default-cross-validation">shared design</a>, venetian blinds within each class
+(<code>makeSplits(numel(y), Method=&quot;venetian&quot;, NumFolds=5, Labels=y)</code>, fewer folds
+when a class has fewer than five samples; <code>Groups=cal.SampleID</code> added for
+replicate scans), and the code says so.</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;iris&quot;);
 app = patworks.app.Classification(d, Model=&quot;SIMCA&quot;, Visible=&quot;off&quot;);
 runCrossValidation(app);

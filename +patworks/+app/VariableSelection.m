@@ -37,9 +37,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     %                       fitted before the selector in every fold (default
     %                       none); the generated code calls it recipe
     %       Splits        - the CV folds (makeSplits output); the generated
-    %                       code calls it splits. Default: 5 venetian folds,
-    %                       or 5 group folds by SampleID when sample IDs
-    %                       repeat (replicate scans), as the code shows
+    %                       code calls it splits. Default: venetian blinds,
+    %                       5 splits, the scans of a repeated SampleID
+    %                       (replicate scans) kept together, as the code
+    %                       shows
     %       Response      - response to select for, by name or number, when
     %                       the data has several (default: the first)
     %       NumComponents - LVs of the PLS model whose CV error is compared
@@ -140,6 +141,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         SplitsValue                 % The CV folds
         SplitsGiven (1,1) logical = false
         SplitsCall (1,1) string = ""      % makeSplits call of the default folds
+        SplitsGrouped (1,1) logical = false   % default folds keep replicate SampleIDs together
         InputKind (1,1) string = "data"   % "bundled", "data" or "matrix"
         DataName (1,1) string = "data"
         YName (1,1) string = "y"
@@ -546,8 +548,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             %                       the ranges (ranges); [] otherwise
             %       Ranges        - the accepted ranges [From To] (ranges)
             %   It is identical (isequal) to the struct selection that
-            %   generateCode(APP) makes, except that a VIP selector's model
-            %   factory is a new anonymous function each time it is made.
+            %   generateCode(APP) makes.
             %
             %   See also generateCode, commit
             arguments
@@ -992,20 +993,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         function readSplits(obj, splits)
             count = obj.Cal.NumSamples;
             if isempty(splits)
-                ids = obj.Cal.SampleID;
-                groups = numel(unique(ids));
-                if groups < count && groups >= 2
-                    folds = min(5, groups);
-                    obj.SplitsCall = "patworks.modelSelection.makeSplits(cal.NumSamples, Method=""group"", " + ...
-                        "Groups=cal.SampleID, NumFolds=" + folds + ")";
-                    splits = patworks.modelSelection.makeSplits(count, Method="group", ...
-                        Groups=ids, NumFolds=folds);
-                else
-                    folds = min(5, count);
-                    obj.SplitsCall = "patworks.modelSelection.makeSplits(cal.NumSamples, " + ...
-                        "Method=""venetian"", NumFolds=" + folds + ")";
-                    splits = patworks.modelSelection.makeSplits(count, Method="venetian", NumFolds=folds);
-                end
+                design = patworks.app.internal.defaultSplits(count, SampleIDs=obj.Cal.SampleID);
+                obj.SplitsCall = design.Call("cal.NumSamples", "cal.SampleID", "");
+                obj.SplitsGrouped = design.Grouped;
+                splits = design.Splits;
             else
                 obj.SplitsGiven = true;
                 for k = 1:numel(splits)
@@ -1082,10 +1073,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             v = spec.Values;
             switch entry.Name
                 case "VIP"
-                    factory = str2func("@() patworks.regression.PLS(NumComponents=" + ...
-                        literal(v.NumComponents) + ")");
                     selector = patworks.featureSelection.FoldPLSSelector(Method="vip", ...
-                        Threshold=v.Threshold, ModelFactory=factory);
+                        Threshold=v.Threshold, SupportModel=patworks.regression.PLS( ...
+                        NumComponents=v.NumComponents));
                 case "iPLS"
                     selector = patworks.featureSelection.IntervalPLSSelector(Strategy=v.Strategy, ...
                         Width=v.Width, MaxIntervals=v.MaxIntervals, Components=1:v.MaxComponents);
@@ -1106,7 +1096,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             switch entry.Name
                 case "VIP"
                     call = entry.Class + "(Method=""vip"", Threshold=" + literal(v.Threshold) + ...
-                        ", ModelFactory=@() patworks.regression.PLS(NumComponents=" + ...
+                        ", SupportModel=patworks.regression.PLS(NumComponents=" + ...
                         literal(v.NumComponents) + "))";
                 case "iPLS"
                     call = entry.Class + "(Strategy=" + literal(v.Strategy) + ", Width=" + ...
@@ -1548,8 +1538,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             folds = numel(obj.SplitsValue) + " folds";
             if obj.SplitsGiven
                 folds = folds + " (given)";
-            elseif contains(obj.SplitsCall, "group")
-                folds = folds + " by SampleID";
+            elseif obj.SplitsGrouped
+                folds = folds + " (venetian, by SampleID)";
             else
                 folds = folds + " (venetian)";
             end

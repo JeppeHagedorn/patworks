@@ -37,7 +37,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %   is result(APP) when you press "Use splits", [] when you close it.
     %
     %   Options (the makeSplits options are its own, with the same defaults):
-    %       Method           - "kfold" (default), "random", "venetian",
+    %       Method           - "venetian" (default, the shared default of
+    %                          the app windows), "kfold", "random",
     %                          "contiguous", "group", "stratified", "loo",
     %                          "holdout", "time", "group-time", or
     %                          "supplied" (the default with Splits)
@@ -46,7 +47,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %       InitialTrainSize, TestSize - "time" designs; [] or 0 = the
     %                          makeSplits default
     %       Groups           - Samples column (a vector with Y) of groups:
-    %                          batches, or specimens with replicate scans
+    %                          batches, or specimens with replicate scans.
+    %                          Not given, with no Method, and the
+    %                          SampleIDs of a SpectralData repeat: SampleID
     %       KeepGroupsTogether - pass Groups to makeSplits, so each group
     %                          stays in one fold (default true); false
     %                          only checks the scheme against them
@@ -186,7 +189,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 options.InitialTrainSize {mustBeNumeric, mustBeReal, mustBeScalarOrEmpty, mustBeInteger, mustBeNonnegative} = 0
                 options.TestSize {mustBeNumeric, mustBeReal, mustBeScalarOrEmpty, mustBeInteger, mustBeNonnegative} = 0
                 options.Gap (1,1) {mustBeNumeric, mustBeReal, mustBeInteger, mustBeNonnegative} = 0
-                options.Groups = ""
+                options.Groups = []
                 options.KeepGroupsTogether (1,1) logical = true
                 options.Classes = ""
                 options.Time = ""
@@ -211,14 +214,26 @@ classdef CVScheme < patworks.app.internal.AppWindow
             end
             visible = patworks.internal.onOff(options.Visible);
             obj.Cache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            groupsGiven = ~(isnumeric(options.Groups) && isempty(options.Groups));
+            if ~groupsGiven
+                options.Groups = "";
+            end
             [groups, classes] = obj.readInput(data, options);
             obj.readSupplied(options.Splits, options.Rows);
 
             method = lower(string(options.Method));
             if method == ""
-                method = "kfold";
+                % The default design of every app window (defaultSplits):
+                % venetian blinds; replicate scans of one SampleID kept in
+                % one fold.
+                method = "venetian";
                 if ~isempty(obj.Supplied)
                     method = "supplied";
+                elseif ~groupsGiven && obj.InputKind ~= "vector" && ismember("SampleID", obj.Columns)
+                    ids = obj.subset(obj.checkRows(options.Rows)).IDs;
+                    if numel(unique(ids)) < numel(ids)
+                        groups = "SampleID";
+                    end
                 end
             end
             obj.checkMethod(method);

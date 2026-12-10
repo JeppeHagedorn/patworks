@@ -43,7 +43,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             code = app.generateCode();
             testCase.verifySubstring(code, "y = string(cal.classLabels());");
             testCase.verifySubstring(code, ...
-                "splits = patworks.modelSelection.makeSplits(numel(y), Method=""stratified"", Labels=y, NumFolds=5);");
+                "splits = patworks.modelSelection.makeSplits(numel(y), Method=""venetian"", NumFolds=5, Labels=y);");
             testCase.verifyEqual(app.Timings.Action(1), "opened");
 
             % Before a run the confusion and the report are of the fit, and say so.
@@ -81,7 +81,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(app.RunSeconds, 0);
             testCase.verifyTrue(startsWith(app.Status, "Cross-validated 4 values of NumComponents"));
 
-            splits = patworks.modelSelection.makeSplits(numel(y), Method="stratified", Labels=y, NumFolds=5);
+            splits = patworks.modelSelection.makeSplits(numel(y), Method="venetian", NumFolds=5, Labels=y);
             curve = app.Curve;
             testCase.verifyEqual(curve.Properties.VariableNames, {'NumComponents', 'BalancedAccuracyCV', ...
                 'AccuracyCV', 'BalancedAccuracyFit', 'AccuracyFit', 'FoldBalancedAccuracy'});
@@ -136,6 +136,34 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(startsWith(app.Status, "Already cross-validated"));
         end
 
+        function replicatesAndClassesShapeTheDefaultSplits(testCase)
+            % The shared default: venetian blinds within each class, the two
+            % scans of a specimen (one SampleID) in the same split.
+            d = irisSubset();
+            y = string(d.classLabels());
+            ids = strings(numel(y), 1);
+            for c = unique(y).'
+                rows = find(y == c);
+                ids(rows) = c + "-" + ceil((1:numel(rows)).' / 2);
+            end
+            d = patworks.SpectralData(d.X, Axis=d.Axis, Samples=d.Samples, SampleIDs=ids, Name=d.Name);
+            app = testCase.launch(d);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(numel(y), " + ...
+                "Method=""venetian"", NumFolds=5, Groups=cal.SampleID, Labels=y);");
+            app.setGrid(1, 2);
+            app.runCrossValidation();
+            r = app.result();
+            splits = patworks.modelSelection.makeSplits(numel(y), Method="venetian", NumFolds=5, ...
+                Groups=ids, Labels=y);
+            for k = 1:numel(splits)
+                testCase.verifyEmpty(intersect(ids(splits(k).TrainIndices), ids(splits(k).TestIndices)));
+            end
+            testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(r.Model, d, y, ...
+                Splits=splits, Scoring="balancedAccuracy", NJobs=1)));
+            testCase.verifyEqual(r, runScript(app.generateCode(), cal=d));
+        end
+
         function simcaReportsEveryClassModel(testCase)
             % Roles: the test rows are predicted by the calibration model.
             d = irisSubset();
@@ -154,7 +182,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             r = app.result();
 
             % The report of the folds' memberships, from the public API.
-            splits = patworks.modelSelection.makeSplits(numel(y), Method="stratified", Labels=y, NumFolds=5);
+            splits = patworks.modelSelection.makeSplits(numel(y), Method="venetian", NumFolds=5, Labels=y);
             model = patworks.Pipeline({patworks.classification.SIMCA(NumComponents=2, Rule="both", ...
                 Confidence=0.95, Scale=false, NJobs=1)});
             testCase.verifyEqual(r.Model, model);

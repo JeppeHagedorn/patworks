@@ -78,8 +78,8 @@ All notable changes to **PATworks** are documented in this file.
   the value of its main tuning parameter by cross-validation. PLS-DA,
   SIMCA, SVM-DA and k-NN to start, one descriptor each in
   `patworks.app.internal.ClassifierCatalogue`; `crossValidate` with
-  `Scoring="balancedAccuracy"` over the grid (default folds stratified by
-  class), the recipe refitted in every fold; CV error curve (1 − balanced
+  `Scoring="balancedAccuracy"` over the grid (default folds: venetian
+  blinds within each class), the recipe refitted in every fold; CV error curve (1 − balanced
   accuracy or 1 − accuracy, fold range, fit error) with the lowest CV error
   marked and nothing applied until you press Use; confusion matrix of the
   CV or test predictions with the per-class report beside it; the Coomans
@@ -87,6 +87,21 @@ All notable changes to **PATworks** are documented in this file.
   scores for PLS-DA, class votes for SVM-DA and vote shares for k-NN; click
   a sample or a cell, cached runs with cancel, undo, `result` identical to
   `eval(generateCode())`. See `docs/APPS.md`.
+- App windows: one default cross-validation design when no `Splits=` are
+  given (`patworks.app.internal.defaultSplits`), used by VariableSelection,
+  Model and Classification, and the design `CVScheme` opens on: venetian
+  blinds with 5 splits; when SampleIDs repeat (replicate scans), the scans
+  of one SampleID stay in one split (`Groups=`); for classification the
+  blinds run within each class (`Labels=`). The generated code shows the
+  `makeSplits` call. Model previously defaulted to shuffled 5-fold, which
+  put replicate scans of one specimen in training and test.
+- `patworks.featureSelection.FoldPLSSelector`: `SupportModel=` takes the
+  unfitted supporting model as a value (for example
+  `SupportModel=patworks.regression.PLS(NumComponents=3)`) instead of a
+  `ModelFactory` function, so two selectors made with equal models are
+  `isequal`. The VariableSelection window writes its VIP selector this way,
+  and its `result` now equals `eval(generateCode())` exactly. `ModelFactory`
+  is unchanged and still the default.
 - `patworks.metrics.classificationReport`: support, sensitivity (recall),
   specificity, precision and F1 per class, with accuracy, balanced accuracy
   and macro F1, from predicted labels (unassigned `""` counted per class),

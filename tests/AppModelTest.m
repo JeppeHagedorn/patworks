@@ -37,7 +37,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEmpty(r.Curve);
             testCase.verifyEqual(r.Test, predict(r.Fitted, d.role("test")));
             code = app.generateCode();
-            testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);");
+            testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=""venetian"", NumFolds=5);");
             testCase.verifySubstring(code, "test = data.role(""test"");");
             testCase.verifyEqual(app.Timings.Action(1), "opened");
 
@@ -52,6 +52,25 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  run cross-validation");
         end
 
+        function replicateScansStayInOneDefaultSplit(testCase)
+            % The shared default design: venetian blinds, the two scans of
+            % each specimen (one SampleID) in the same split.
+            [X, axisValues, y] = exampleData();
+            ids = "S" + ceil((1:20).' / 2);
+            cal = patworks.SpectralData(X, Axis=axisValues, Y=y, SampleIDs=ids);
+            app = testCase.launch(cal);
+            code = app.generateCode();
+            testCase.verifySubstring(code, ...
+                "splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=""venetian"", NumFolds=5, Groups=cal.SampleID);");
+            app.setGrid(1, 3);
+            app.runCrossValidation();
+            r = app.result();
+            expected = patworks.modelSelection.makeSplits(20, Method="venetian", NumFolds=5, Groups=ids);
+            testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(r.Model, cal, y, ...
+                Splits=expected, Scoring="rmse", NJobs=1)));
+            testCase.verifyEqual(r, runScript(app.generateCode(), [], cal=cal));
+        end
+
         function crossValidationMatchesThePublicApi(testCase)
             [data, cal] = beer();
             app = testCase.launch(data);
@@ -63,7 +82,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(app.RunSeconds, 0);
             testCase.verifyTrue(startsWith(app.Status, "Cross-validated 10 values of NumComponents"));
 
-            splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
             y = cal.Y(:, 1);
             curve = app.Curve;
             testCase.verifyEqual(curve.Properties.VariableNames, {'NumComponents', 'RMSECV', 'RMSEC', 'FoldRMSE'});
@@ -109,7 +128,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(s.Lowest, best);
 
             % van der Voet: the fewest components not significantly worse (p >= 0.05).
-            splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
             y = cal.Y(:, 1);
             oof = @(k) patworks.modelSelection.crossValidate(patworks.Pipeline({patworks.regression.PLS( ...
                 NumComponents=k, Scale=false)}), cal, y, Splits=splits, Scoring="rmse", NJobs=1).OutOfFoldPredictions;
@@ -211,7 +230,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             fresh = testCase.launch(X, y);
             code = fresh.generateCode();
             testCase.verifyFalse(contains(code, "crossValidate"));
-            testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(size(Xcal, 1), NumFolds=5);");
+            testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(size(Xcal, 1), Method=""venetian"", NumFolds=5);");
             testCase.verifyEqual(fresh.result(), runScript(code, [], Xcal=X, ycal=y));
 
             % Roles test and validation, the data named cal: the split lines in order.

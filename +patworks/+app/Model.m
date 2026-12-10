@@ -37,8 +37,9 @@ classdef Model < patworks.app.internal.AppWindow
     %                      patworks.app.Preprocessing; default none. It is
     %                      refitted in every training fold
     %       Splits       - the CV design, a makeSplits struct array over the
-    %                      calibration rows (default: makeSplits(N,
-    %                      NumFolds=5), written in the code)
+    %                      calibration rows (default: venetian blinds, 5
+    %                      splits, the scans of a repeated SampleID kept
+    %                      together; the makeSplits call is in the code)
     %       Model        - the model to start with (default "PLS"; see
     %                      patworks.app.Model.catalogue())
     %       Axis, Test, TestY - with a matrix X only: one coordinate per
@@ -151,7 +152,7 @@ classdef Model < patworks.app.internal.AppWindow
         Recipe = []              % Unfitted Pipeline of preprocessing, or []
         Splits                   % The CV design
         SplitsGiven (1,1) logical = false
-        DefaultFolds (1,1) double = 5
+        DefaultDesign = []                  % defaultSplits design when no Splits are given
         DataContext = struct('NumTrain', 0, 'NumVariables', 0)
         Points                   % containers.Map: point key -> Fitted, CalPredicted, RMSEC, CV
         SuggestionCache          % containers.Map: curve key -> suggestions
@@ -935,8 +936,12 @@ classdef Model < patworks.app.internal.AppWindow
         function readSplits(obj, splits)
             count = numel(obj.YCal);
             if isempty(splits)
-                obj.DefaultFolds = min(5, count);
-                splits = patworks.modelSelection.makeSplits(count, NumFolds=obj.DefaultFolds);
+                ids = [];
+                if obj.InputKind == "data"
+                    ids = obj.CalInput.SampleID;
+                end
+                obj.DefaultDesign = patworks.app.internal.defaultSplits(count, SampleIDs=ids);
+                splits = obj.DefaultDesign.Splits;
             else
                 if ~isstruct(splits) || ~all(isfield(splits, {'TrainIndices', 'TestIndices'}))
                     error('patworks:app:Splits', ...
@@ -1170,8 +1175,7 @@ classdef Model < patworks.app.internal.AppWindow
                 if obj.InputKind ~= "data"
                     rows = "size(" + calName + ", 1)";
                 end
-                lines(end+1) = "splits = patworks.modelSelection.makeSplits(" + rows + ...
-                    ", NumFolds=" + obj.DefaultFolds + ");";
+                lines(end+1) = "splits = " + obj.DefaultDesign.Call(rows, calName + ".SampleID", "") + ";";
             end
         end
 
@@ -1717,7 +1721,7 @@ classdef Model < patworks.app.internal.AppWindow
             end
             splits = numel(obj.Splits) + " splits (given)";
             if ~obj.SplitsGiven
-                splits = obj.DefaultFolds + "-fold CV (makeSplits default)";
+                splits = obj.DefaultDesign.Label + " (default)";
             end
             text = "y: " + obj.ResponseLabel + newline + recipe + newline + "CV: " + splits;
         end
