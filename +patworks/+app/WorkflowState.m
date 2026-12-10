@@ -1,0 +1,1312 @@
+classdef WorkflowState
+    %WorkflowState - The decisions of an app workflow, with stale tracking
+    %   WS = patworks.app.WorkflowState(D) starts a workflow on the
+    %   patworks.SpectralData D. WS holds what the app windows hand back,
+    %   one stage at a time: the curation (Data), what was explored
+    %   (Explore), the CV splits (CVScheme), the preprocessing recipe
+    %   (Preprocessing), the variable selection (VariableSelection) and the
+    %   model with its fit and CV (Model or Classification). It has no
+    %   graphics and fits nothing: every fitted value comes from a window
+    %   (or from your own call), and generateCode(WS) writes one script of
+    %   public API calls that makes them again.
+    %
+    %   Experimental: names may change until the apps are released
+    %   (docs/APPS.md).
+    %
+    %   The original data is kept as given; Data is always
+    %   apply(Curation, Original), never stored twice. Everything learned
+    %   from data is learned on the calibration rows (Role "calibration",
+    %   or every row without roles) by the windows; the state only records.
+    %
+    %   Stale tracking. Every stage has a stamp that changes when its value
+    %   changes; a stage records the stamps of its inputs when it is set.
+    %   isStale(WS, STAGE) is true when an input changed since (or an
+    %   upstream stage is itself stale). Nothing is recomputed: a stale
+    %   stage keeps its value until you set it again. The inputs are
+    %       explore   - the rows and columns of Data, the recipe
+    %       splits    - the rows of Data
+    %       recipe    - the columns of Data (the axis)
+    %       selection - the rows and columns of Data, splits, recipe
+    %       model     - the rows and columns of Data, the task (and
+    %                   response), splits, recipe, selection
+    %   A curation that only excludes scans keeps the recipe current; one
+    %   that cuts axis ranges keeps the splits current. Several windows can
+    %   be open at once: take T = inputStamps(WS, STAGE) when a window
+    %   opens and pass InputStamps=T when its result is accepted. If an
+    %   input changed while the window was open, the stage is stale as soon
+    %   as it is accepted.
+    %
+    %   Options:
+    %       DataName - the name of the original data in the generated
+    %                  script (default: the name of the variable passed,
+    %                  else "data")
+    %       Task     - "regression" (default) or "classification"
+    %       Response - regression: the column of D.Y to model (default 1)
+    %
+    %   Properties (read-only; set them with the methods):
+    %       Original, DataName  - the data as given and its script name
+    %       Curation            - the patworks.Curation record
+    %       Data                - apply(Curation, Original) (dependent)
+    %       Calibration         - the calibration rows of Data (dependent)
+    %       Task, Response      - what the model predicts
+    %       Explore             - the accepted result of patworks.app.Explore
+    %       Splits, SplitsScheme - makeSplits struct over the calibration
+    %                             rows, and the makeSplits options that make
+    %                             it ([]: the splits are written as given)
+    %       Recipe              - unfitted preprocessing Pipeline ([] = none)
+    %       Selection           - struct: Kind ("none", "selector" or
+    %                             "ranges"), Step (the unfitted step after
+    %                             the recipe) and Ranges (axis units)
+    %       Model, Fitted, CV   - unfitted Pipeline, its fit on the
+    %                             calibration rows and its crossValidate
+    %       TestSeenAt          - revision at which test-row results were
+    %                             first accepted (0: never)
+    %       Revision, Stamps    - the counter and the stamp of every aspect
+    %       FormatVersion       - the version of this record
+    %
+    %   Methods (each returns a new state; value semantics):
+    %       accept(WS, WINDOW, R, InputStamps=T) - store result R of the
+    %                         window WINDOW ("Data", "Explore", "CVScheme",
+    %                         "Preprocessing", "VariableSelection", "Model",
+    %                         "Classification")
+    %       setCuration(WS, C), setSplits(WS, S, Scheme=O),
+    %       setRecipe(WS, P), setSelection(WS, KIND, STEP, Ranges=R),
+    %       setModel(WS, M, Fitted=F, CV=CV, Task=T, TestSeen=TF),
+    %       setExplore(WS, R), setTask(WS, TASK, Response=K)
+    %                       - set one stage directly (each takes
+    %                         InputStamps= except setCuration and setTask)
+    %       useDefaultSplits(WS) - the splits every window uses by default
+    %                         (patworks.app.internal.defaultSplits)
+    %       clearStage(WS, STAGE) - forget a stage (data: no curation)
+    %       save(WS, FILE), WorkflowState.load(FILE) - a MAT file
+    %   Use:
+    %       inputStamps(WS, STAGE)  - the stamps of the stage's inputs now
+    %       isStale(WS, STAGE), status(WS, STAGE), staleStages(WS),
+    %       overview(WS)            - status of every stage (a table)
+    %       responses(WS)           - y of the calibration rows
+    %       modelRecipe(WS)         - Recipe and the selection step in one
+    %                                 Pipeline: Recipe= of the model windows
+    %       generateCode(WS)        - the whole workflow as one script
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       ws = patworks.app.WorkflowState(d);
+    %       ws = setCuration(ws, patworks.Curation().excludeRange(1880, 2250));
+    %       ws = useDefaultSplits(ws);
+    %       ws = setRecipe(ws, patworks.Pipeline({patworks.preprocessing.SNV()}));
+    %       model = patworks.Pipeline([ws.Recipe.Steps, {patworks.regression.PLS(NumComponents=3)}]);
+    %       ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
+    %       ws = setCuration(ws, patworks.Curation());   % the cut is undone
+    %       isStale(ws, "model")                         % true: reopen Model
+    %       disp(generateCode(ws))
+    %
+    %   See also patworks.Curation, patworks.app.Data, patworks.app.Model,
+    %       patworks.app.internal.defaultSplits
+
+    properties (Constant)
+        % The stages in workflow order.
+        StageNames = ["data" "explore" "splits" "recipe" "selection" "model"]
+        % The windows accept takes results of.
+        WindowNames = ["Data" "Explore" "CVScheme" "Preprocessing" "VariableSelection" ...
+            "Model" "Classification"]
+    end
+
+    properties (SetAccess = private)
+        FormatVersion (1,1) double = 1
+        Original = []
+        DataName (1,1) string = "data"
+        Curation (1,1) patworks.Curation = patworks.Curation()
+        Task (1,1) string = "regression"
+        Response (1,1) double = 1
+        Explore = []
+        Splits = []
+        SplitsScheme = []
+        Recipe = []
+        Selection = struct('Kind', "none", 'Step', [], 'Ranges', zeros(0, 2))
+        Model = []
+        Fitted = []
+        CV = []
+        TestSeenAt (1,1) double = 0
+        ModelAcceptedAt (1,1) double = 0
+        Revision (1,1) double = 0
+        Stamps = struct('rows', 0, 'columns', 0, 'task', 0, 'explore', 0, 'splits', 0, ...
+            'recipe', 0, 'selection', 0, 'model', 0)
+        Inputs = struct('explore', [], 'splits', [], 'recipe', [], 'selection', [], 'model', [])
+    end
+
+    properties (Dependent)
+        Data          % apply(Curation, Original)
+        Calibration   % the calibration rows of Data
+    end
+
+    methods
+        function obj = WorkflowState(data, options)
+            %WorkflowState - Start a workflow on a SpectralData
+            arguments
+                data (1,1) patworks.SpectralData
+                options.DataName {mustBeTextScalar} = ""
+                options.Task {mustBeTextScalar, mustBeMember(options.Task, ["regression", "classification"])} = "regression"
+                options.Response (1,1) {mustBeNumeric, mustBeInteger, mustBePositive} = 1
+            end
+            name = string(options.DataName);
+            if strlength(name) == 0
+                try
+                    name = string(inputname(1));
+                catch
+                    name = "";   % an expression: the default name
+                end
+            end
+            if strlength(name) == 0
+                name = "data";
+            end
+            if ~isvarname(name)
+                error('patworks:app:VariableName', '"%s" is not a valid MATLAB variable name.', name);
+            end
+            obj.Original = data;
+            obj.DataName = name;
+            obj.Task = string(options.Task);
+            obj.Response = double(options.Response);
+            obj = obj.bump("rows");
+            obj = obj.bump("columns");
+            obj = obj.bump("task");
+        end
+
+        function value = get.Data(obj)
+            value = obj.Curation.apply(obj.Original);
+        end
+
+        function value = get.Calibration(obj)
+            value = obj.Data;
+            isCal = patworks.app.internal.calibrationRows(value, ...
+                Purpose="the workflow fits on those rows");
+            if ~all(isCal)
+                value = value.role("calibration");
+            end
+        end
+
+        function y = responses(obj)
+            %responses - The responses of the calibration rows
+            %   Y = responses(WS) is Calibration.Y(:, Response) for
+            %   regression and string(Calibration.classLabels()) for
+            %   classification: the y the model windows fit on.
+            %
+            %   See also setTask
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+            end
+            cal = obj.Calibration;
+            if obj.Task == "classification"
+                y = string(cal.classLabels());
+            else
+                y = cal.Y(:, obj.Response);
+            end
+        end
+
+        % ---- stamps ---------------------------------------------------------
+
+        function value = inputStamps(obj, stage)
+            %inputStamps - The current stamps of a stage's inputs
+            %   T = inputStamps(WS, STAGE) is a struct, one field per input
+            %   of STAGE (see the class help). Take it when a window opens
+            %   and pass it as InputStamps= when its result is accepted.
+            %
+            %   See also isStale, accept
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                stage {mustBeTextScalar}
+            end
+            stage = checkStage(stage);
+            value = struct();
+            aspects = inputsOf(stage);
+            for k = 1:numel(aspects)
+                value.(aspects(k)) = obj.Stamps.(aspects(k));
+            end
+        end
+
+        function tf = isStale(obj, stage)
+            %isStale - True when an input of a stage changed after it was set
+            %   TF = isStale(WS, STAGE) is true when STAGE is set and one of
+            %   its inputs has another stamp than when it was set, or an
+            %   upstream stage is stale. An empty stage and "data" are
+            %   never stale.
+            %
+            %   See also inputStamps, status, staleStages
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                stage {mustBeTextScalar}
+            end
+            stage = checkStage(stage);
+            tf = false;
+            if stage == "data" || isempty(obj.Inputs.(stage))
+                return
+            end
+            if ~isequal(obj.Inputs.(stage), obj.inputStamps(stage))
+                tf = true;
+                return
+            end
+            upstream = intersect(inputsOf(stage), ...
+                patworks.app.WorkflowState.StageNames, 'stable');
+            for k = 1:numel(upstream)
+                if obj.isStale(upstream(k))
+                    tf = true;
+                    return
+                end
+            end
+        end
+
+        function value = status(obj, stage)
+            %status - "empty", "done" or "stale"
+            %   S = status(WS, STAGE). The data stage is always "done".
+            %
+            %   See also isStale, overview
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                stage {mustBeTextScalar}
+            end
+            stage = checkStage(stage);
+            if stage ~= "data" && isempty(obj.Inputs.(stage))
+                value = "empty";
+            elseif obj.isStale(stage)
+                value = "stale";
+            else
+                value = "done";
+            end
+        end
+
+        function value = staleStages(obj)
+            %staleStages - The stages that are stale, in workflow order
+            %
+            %   See also isStale
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+            end
+            names = patworks.app.WorkflowState.StageNames;
+            value = names(arrayfun(@(s) obj.isStale(s), names));
+        end
+
+        function value = overview(obj)
+            %overview - One row per stage: Stage, Status, Stamp, Inputs
+            %   T = overview(WS) is a table for a sidebar: the stage, its
+            %   status ("empty", "done", "stale"), its stamp and its inputs.
+            %
+            %   See also status
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+            end
+            names = patworks.app.WorkflowState.StageNames.';
+            count = numel(names);
+            [statuses, inputs] = deal(strings(count, 1));
+            stamps = zeros(count, 1);
+            for k = 1:count
+                statuses(k) = obj.status(names(k));
+                inputs(k) = strjoin(inputsOf(names(k)), ", ");
+                if names(k) == "data"
+                    stamps(k) = max(obj.Stamps.rows, obj.Stamps.columns);
+                else
+                    stamps(k) = obj.Stamps.(names(k));
+                end
+            end
+            value = table(names, statuses, stamps, inputs, ...
+                'VariableNames', {'Stage', 'Status', 'Stamp', 'Inputs'});
+        end
+
+        % ---- setting stages -------------------------------------------------
+
+        function obj = accept(obj, window, result, options)
+            %accept - Store the result of an app window in its stage
+            %   WS = accept(WS, WINDOW, R) stores R = result(APP) of the
+            %   window WINDOW:
+            %       "Data"              - R.Curation (R.Original must be
+            %                             WS.Original)
+            %       "Explore"           - R as it is
+            %       "CVScheme"          - the split struct (or R.Splits and
+            %                             R.Scheme when R has them)
+            %       "Preprocessing"     - R.Recipe
+            %       "VariableSelection" - R.Decision: "selector" or
+            %                             "ranges" store the last step of
+            %                             R.Recipe (and R.Ranges); other
+            %                             decisions store no selection
+            %       "Model"             - R.Model, R.Fitted, R.CV; task
+            %                             "regression"
+            %       "Classification"    - the same; task "classification"
+            %   A model result with test predictions (Test, TestPredicted
+            %   or TestReport) records that the test rows were seen.
+            %   WS = accept(..., InputStamps=T) records T, taken by
+            %   inputStamps when the window opened, as the stage's inputs.
+            %
+            %   See also inputStamps, isStale
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                window {mustBeTextScalar}
+                result
+                options.InputStamps = []
+            end
+            window = string(window);
+            if ~ismember(window, patworks.app.WorkflowState.WindowNames)
+                error('patworks:app:UnknownWindow', 'Unknown window "%s"; use one of: %s.', ...
+                    window, strjoin(patworks.app.WorkflowState.WindowNames, ", "));
+            end
+            ticket = options.InputStamps;
+            switch window
+                case "Data"
+                    needFields(result, ["Curation" "Original"], window);
+                    if ~isequal(result.Original, obj.Original)
+                        error('patworks:app:OtherData', ...
+                            'The Data result is for other data: open Data on WS.Original.');
+                    end
+                    obj = obj.setCuration(result.Curation);
+                case "Explore"
+                    needFields(result, strings(1, 0), window);
+                    obj = obj.setExplore(result, InputStamps=ticket);
+                case "CVScheme"
+                    scheme = [];
+                    if isstruct(result) && isfield(result, 'Splits') && ~isfield(result, 'TrainIndices')
+                        splits = result.Splits;
+                        if isfield(result, 'Scheme')
+                            scheme = result.Scheme;
+                        end
+                    else
+                        splits = result;
+                    end
+                    obj = obj.setSplits(splits, Scheme=scheme, InputStamps=ticket);
+                case "Preprocessing"
+                    needFields(result, "Recipe", window);
+                    obj = obj.setRecipe(result.Recipe, InputStamps=ticket);
+                case "VariableSelection"
+                    needFields(result, ["Decision" "Recipe"], window);
+                    kind = string(result.Decision);
+                    if ismember(kind, ["selector" "ranges"])
+                        steps = result.Recipe.Steps;
+                        ranges = zeros(0, 2);
+                        if kind == "ranges"
+                            needFields(result, "Ranges", window);
+                            ranges = result.Ranges;
+                        end
+                        obj = obj.setSelection(kind, steps{end}, Ranges=ranges, InputStamps=ticket);
+                    else
+                        obj = obj.setSelection("none", [], InputStamps=ticket);
+                    end
+                case {"Model", "Classification"}
+                    needFields(result, ["Model" "Fitted" "CV"], window);
+                    task = "regression";
+                    if window == "Classification"
+                        task = "classification";
+                    end
+                    seen = false;
+                    for field = ["Test" "TestPredicted" "TestReport"]
+                        seen = seen || (isfield(result, field) && ~isempty(result.(field)));
+                    end
+                    obj = obj.setModel(result.Model, Fitted=result.Fitted, CV=result.CV, ...
+                        Task=task, TestSeen=seen, InputStamps=ticket);
+            end
+        end
+
+        function obj = setCuration(obj, curation)
+            %setCuration - The curation of the original data
+            %   WS = setCuration(WS, C) records the patworks.Curation C. It
+            %   must apply to Original (the same errors as apply). Scans
+            %   excluded or taken back change the rows; cut ranges change
+            %   the columns; a new reason alone changes neither.
+            %
+            %   See also patworks.Curation
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                curation (1,1) patworks.Curation
+            end
+            curation.apply(obj.Original);   % the same checks, the same errors
+            data = obj.Original;
+            old = obj.Curation;
+            rowsChanged = ~isequal(old.keepRows(data), curation.keepRows(data));
+            columnsChanged = ~isequal(old.keepColumns(data.Axis), curation.keepColumns(data.Axis));
+            obj.Curation = curation;
+            if rowsChanged
+                obj = obj.bump("rows");
+            end
+            if columnsChanged
+                obj = obj.bump("columns");
+            end
+        end
+
+        function obj = setTask(obj, task, options)
+            %setTask - Regression or classification, and the response
+            %   WS = setTask(WS, TASK, Response=K): TASK is "regression" or
+            %   "classification"; K is the column of Y to model
+            %   (regression). A change makes the model stale.
+            %
+            %   See also responses
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                task {mustBeTextScalar, mustBeMember(task, ["regression", "classification"])}
+                options.Response (1,1) {mustBeNumeric, mustBeInteger, mustBePositive} = obj.Response
+            end
+            task = string(task);
+            response = double(options.Response);
+            if task ~= obj.Task || response ~= obj.Response
+                obj.Task = task;
+                obj.Response = response;
+                obj = obj.bump("task");
+            end
+        end
+
+        function obj = setExplore(obj, result, options)
+            %setExplore - What was explored (result of patworks.app.Explore)
+            %   WS = setExplore(WS, R, InputStamps=T) keeps R as it is.
+            %   Nothing downstream depends on it.
+            %
+            %   See also accept
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                result
+                options.InputStamps = []
+            end
+            changed = ~isequal(obj.Explore, result);
+            obj.Explore = result;
+            obj = obj.record("explore", changed, options.InputStamps);
+        end
+
+        function obj = setSplits(obj, splits, options)
+            %setSplits - The CV splits over the calibration rows
+            %   WS = setSplits(WS, S) stores the makeSplits struct S; the
+            %   script writes it out as given. WS = setSplits(WS, S,
+            %   Scheme=O) also stores O, a struct of makeSplits options
+            %   (Method, NumFolds, Groups, Labels, Seed, ...) that makes S
+            %   from the calibration rows; the script calls makeSplits with
+            %   them (Groups equal to the SampleIDs is written
+            %   cal.SampleID, Labels equal to the responses y; the Seed of
+            %   a random method is always written). With current inputs, S
+            %   must index the calibration rows and O must make S
+            %   (patworks:app:SplitsScheme).
+            %
+            %   See also useDefaultSplits, patworks.modelSelection.makeSplits
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                splits
+                options.Scheme = []
+                options.InputStamps = []
+            end
+            if ~isstruct(splits) || isempty(splits) || ~isfield(splits, 'TrainIndices') || ...
+                    ~isfield(splits, 'TestIndices')
+                error('patworks:app:Splits', ...
+                    'Splits must be a split struct (TrainIndices, TestIndices) from makeSplits.');
+            end
+            scheme = options.Scheme;
+            if ~isempty(scheme) && ~(isstruct(scheme) && isscalar(scheme))
+                error('patworks:app:SplitsScheme', ...
+                    'Scheme must be a struct of makeSplits options, or [].');
+            end
+            if obj.isCurrent("splits", options.InputStamps)
+                count = obj.Calibration.NumSamples;
+                largest = cellfun(@(v) max([reshape(double(v), [], 1); 0]), ...
+                    [{splits.TrainIndices}, {splits.TestIndices}]);
+                if any(largest > count)
+                    error('patworks:app:SplitsRows', ...
+                        'The splits index more rows than the %d calibration rows.', count);
+                end
+                if ~isempty(scheme)
+                    pairs = schemePairs(scheme);
+                    remade = patworks.modelSelection.makeSplits(count, pairs{:});
+                    if ~isequal(remade, splits)
+                        error('patworks:app:SplitsScheme', ...
+                            'makeSplits with the Scheme options does not make these splits.');
+                    end
+                end
+            end
+            changed = ~isequal(obj.Splits, splits) || ~isequal(obj.SplitsScheme, scheme);
+            obj.Splits = splits;
+            obj.SplitsScheme = scheme;
+            obj = obj.record("splits", changed, options.InputStamps);
+        end
+
+        function obj = useDefaultSplits(obj)
+            %useDefaultSplits - The default design of the windows as the splits
+            %   WS = useDefaultSplits(WS) sets the splits of
+            %   patworks.app.internal.defaultSplits on the calibration rows:
+            %   venetian blinds, 5 splits, Groups=SampleIDs when they
+            %   repeat, Labels=classes for classification. It is the
+            %   design a window shows when it gets no splits.
+            %
+            %   See also setSplits, patworks.app.internal.defaultSplits
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+            end
+            cal = obj.Calibration;
+            args = {'SampleIDs', cal.SampleID};
+            y = [];
+            if obj.Task == "classification"
+                y = obj.responses();
+                args = [args, {'Classes', y}];
+            end
+            design = patworks.app.internal.defaultSplits(cal.NumSamples, args{:});
+            scheme = struct('Method', "venetian", 'NumFolds', design.NumFolds);
+            if design.Grouped
+                scheme.Groups = cal.SampleID;
+            end
+            if design.Stratified
+                scheme.Labels = y;
+            end
+            obj = obj.setSplits(design.Splits, Scheme=scheme);
+        end
+
+        function obj = setRecipe(obj, recipe, options)
+            %setRecipe - The unfitted preprocessing recipe
+            %   WS = setRecipe(WS, P, InputStamps=T): P is an unfitted
+            %   patworks.Pipeline of preprocessing steps, or [] for none.
+            %   Keep the variable selection out of it (setSelection).
+            %
+            %   See also setSelection, modelRecipe
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                recipe
+                options.InputStamps = []
+            end
+            if ~(isempty(recipe) && isnumeric(recipe)) && ~(isa(recipe, 'patworks.Pipeline') && isscalar(recipe))
+                error('patworks:app:Recipe', 'The recipe must be an unfitted patworks.Pipeline or [].');
+            end
+            if isnumeric(recipe)
+                recipe = [];
+            end
+            changed = ~isequal(obj.Recipe, recipe);
+            obj.Recipe = recipe;
+            obj = obj.record("recipe", changed, options.InputStamps);
+        end
+
+        function obj = setSelection(obj, kind, step, options)
+            %setSelection - The variable selection after the recipe
+            %   WS = setSelection(WS, KIND, STEP, Ranges=R, InputStamps=T):
+            %   KIND "selector" (STEP is an unfitted selector, refitted in
+            %   every fold), "ranges" (STEP keeps the accepted ranges R,
+            %   n-by-2 in axis units) or "none" (STEP is []: decided
+            %   against a selection).
+            %
+            %   See also setRecipe, modelRecipe
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                kind {mustBeTextScalar, mustBeMember(kind, ["none", "selector", "ranges"])}
+                step
+                options.Ranges (:,2) {mustBeNumeric, mustBeReal} = zeros(0, 2)
+                options.InputStamps = []
+            end
+            kind = string(kind);
+            if kind == "none"
+                if ~isempty(step)
+                    error('patworks:app:Selection', 'A selection of kind "none" has no step.');
+                end
+                step = [];
+            elseif ~(isa(step, 'patworks.Transformer') && isscalar(step))
+                error('patworks:app:Selection', 'The selection step must be one unfitted Transformer.');
+            end
+            value = struct('Kind', kind, 'Step', step, 'Ranges', double(options.Ranges));
+            changed = ~isequal(obj.Selection, value);
+            obj.Selection = value;
+            obj = obj.record("selection", changed, options.InputStamps);
+        end
+
+        function obj = setModel(obj, model, options)
+            %setModel - The model, its fit and its cross-validation
+            %   WS = setModel(WS, M, Fitted=F, CV=CV, Task=TASK) stores the
+            %   unfitted Pipeline M, F = fit(M, Calibration, responses(WS))
+            %   and CV = crossValidate(M, Calibration, y, Splits=Splits,
+            %   ...) ([] when not run). TASK sets the task (default: the
+            %   current one). With current inputs a CV needs the splits
+            %   and must use them (patworks:app:NoSplits,
+            %   patworks:app:CVSplits). TestSeen=true records that results
+            %   on the test rows were seen when the model was chosen.
+            %
+            %   See also accept, generateCode
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                model {mustBeScalarOrEmpty}
+                options.Fitted = []
+                options.CV = []
+                options.Task {mustBeTextScalar, mustBeMember(options.Task, ["", "regression", "classification"])} = ""
+                options.TestSeen (1,1) logical = false
+                options.InputStamps = []
+            end
+            if isempty(model) || ~isobject(model)
+                error('patworks:app:Model', 'The model must be an unfitted estimator or Pipeline.');
+            end
+            cv = options.CV;
+            if ~isempty(cv) && ~(isstruct(cv) && isscalar(cv) && all(isfield(cv, {'Scoring', 'Seed'})))
+                error('patworks:app:CV', 'CV must be a crossValidate result or [].');
+            end
+            task = string(options.Task);
+            if strlength(task) > 0
+                obj = obj.setTask(task);
+            end
+            ticket = options.InputStamps;
+            if ~isempty(ticket) && isstruct(ticket) && isfield(ticket, 'task')
+                ticket.task = obj.Stamps.task;   % the model decides the task
+            end
+            if ~isempty(cv) && obj.isCurrent("model", ticket)
+                if isempty(obj.Splits)
+                    error('patworks:app:NoSplits', ...
+                        'Set the splits first (useDefaultSplits or CVScheme): the CV must use them.');
+                end
+                if isfield(cv, 'TrainIndices') && iscell(cv.TrainIndices) && ~isempty(cv.TrainIndices)
+                    asColumns = @(c) cellfun(@(v) reshape(v, [], 1), reshape(c, [], 1), ...
+                        'UniformOutput', false);
+                    if ~isequal(asColumns(cv.TrainIndices), asColumns({obj.Splits.TrainIndices}))
+                        error('patworks:app:CVSplits', 'The CV was run on other splits than WS.Splits.');
+                    end
+                end
+            end
+            changed = ~isequal(obj.Model, model) || ~isequal(obj.Fitted, options.Fitted) || ...
+                ~isequal(obj.CV, cv);
+            obj.Model = model;
+            obj.Fitted = options.Fitted;
+            obj.CV = cv;
+            obj = obj.record("model", changed, ticket);
+            obj.ModelAcceptedAt = obj.Revision;
+            if options.TestSeen && obj.TestSeenAt == 0
+                obj.TestSeenAt = obj.Revision;
+            end
+        end
+
+        function obj = clearStage(obj, stage)
+            %clearStage - Forget a stage
+            %   WS = clearStage(WS, STAGE) empties STAGE; the stages that
+            %   used it become stale. Clearing "data" removes the curation
+            %   (the original is kept).
+            %
+            %   See also status
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                stage {mustBeTextScalar}
+            end
+            stage = checkStage(stage);
+            if stage == "data"
+                obj = obj.setCuration(patworks.Curation());
+                return
+            end
+            if isempty(obj.Inputs.(stage))
+                return
+            end
+            switch stage
+                case "explore"
+                    obj.Explore = [];
+                case "splits"
+                    obj.Splits = [];
+                    obj.SplitsScheme = [];
+                case "recipe"
+                    obj.Recipe = [];
+                case "selection"
+                    obj.Selection = struct('Kind', "none", 'Step', [], 'Ranges', zeros(0, 2));
+                case "model"
+                    obj.Model = [];
+                    obj.Fitted = [];
+                    obj.CV = [];
+                    obj.ModelAcceptedAt = 0;
+            end
+            obj.Inputs.(stage) = [];
+            obj = obj.bump(stage);
+        end
+
+        function value = modelRecipe(obj)
+            %modelRecipe - The recipe and the selection step in one Pipeline
+            %   P = modelRecipe(WS) is the unfitted Pipeline of the recipe
+            %   steps followed by the selection step ([] when there is
+            %   neither): pass it as Recipe= to Model and Classification.
+            %
+            %   See also setRecipe, setSelection
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+            end
+            steps = obj.inputSteps();
+            value = [];
+            if ~isempty(steps)
+                value = patworks.Pipeline(steps);
+            end
+        end
+
+        % ---- script and file ------------------------------------------------
+
+        function code = generateCode(obj)
+            %generateCode - The whole workflow as one MATLAB script
+            %   CODE = generateCode(WS) reads the original data from the
+            %   variable named DataName and defines, with public API only:
+            %       curated  - apply(Curation, Original) (Data)
+            %       cal, y   - the calibration rows and their responses
+            %       splits   - Splits
+            %       recipe   - Recipe ([] for none)
+            %       selector - Selection.Step
+            %       model, fitted, cv - Model, Fitted, CV
+            %   for the stages that are set, each identical (isequal) to
+            %   the property of WS; seeds are written out. A stale stage is
+            %   written as comments (it was made from other inputs and
+            %   would not give the stored value); the Explore stage is a
+            %   comment. An object whose constructor call cannot be written
+            %   is an error (patworks:app:NoCode).
+            %
+            %   See also patworks.Curation/generateCode
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+            end
+            assigned = ["curated" "cal" "y" "splits" "recipe" "selector" "model" "fitted" ...
+                "cv" "excluded" "ids" "scan"];
+            lines = ["% Workflow assembled by patworks.app.WorkflowState", ...
+                "% The original data " + obj.DataName + " is read, never changed."];
+            [name, lines] = patworks.app.internal.scriptName(obj.DataName, lines, assigned);
+            lines = [lines, "", obj.Curation.generateCode(name, obj.Original), ...
+                "curated = " + name + "Curated;"];
+            isCal = patworks.app.internal.calibrationRows(obj.Data, ...
+                Purpose="the workflow fits on those rows");
+            if all(isCal)
+                lines(end+1) = "cal = curated;   % every row is a calibration row";
+            else
+                lines(end+1) = "cal = curated.role(""calibration"");";
+            end
+            hasModel = ~isempty(obj.Inputs.model);
+            scheme = obj.SplitsScheme;
+            usesY = hasModel || (isstruct(scheme) && isfield(scheme, 'Labels'));
+            y = [];
+            if usesY
+                y = obj.responses();
+                if obj.Task == "classification"
+                    lines(end+1) = "y = string(cal.classLabels());";
+                else
+                    lines(end+1) = "y = cal.Y(:, " + obj.Response + ");";
+                end
+            end
+
+            if ~isempty(obj.Inputs.explore)
+                lines = [lines, "", "% Explore: looked at in patworks.app.Explore; nothing from it is used below."];
+            end
+            if ~isempty(obj.Inputs.splits)
+                lines = [lines, "", obj.block("splits", obj.splitsLines(y))];
+            end
+            if ~isempty(obj.Inputs.recipe)
+                if isempty(obj.Recipe)
+                    body = "recipe = [];   % no preprocessing";
+                else
+                    body = ["% Preprocessing recipe (unfitted; refitted inside every training fold)", ...
+                        pipelineLines("recipe", obj.Recipe)];
+                end
+                lines = [lines, "", obj.block("recipe", body)];
+            end
+            if ~isempty(obj.Inputs.selection)
+                lines = [lines, "", obj.block("selection", obj.selectionLines())];
+            end
+            if hasModel
+                lines = [lines, "", obj.block("model", obj.modelLines())];
+            end
+            code = strjoin(lines, newline);
+        end
+
+        function save(obj, file)
+            %save - Save the state in a MAT file
+            %   save(WS, FILE) saves WS as the variable workflow in the
+            %   MAT-file FILE. Read it back with WorkflowState.load(FILE).
+            %
+            %   See also load
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                file {mustBeTextScalar, mustBeNonzeroLengthText}
+            end
+            contents = struct('workflow', obj); %#ok<NASGU> saved by name
+            save(char(file), '-struct', 'contents');
+        end
+    end
+
+    methods (Static)
+        function obj = load(file)
+            %load - Read a state saved by save
+            %   WS = patworks.app.WorkflowState.load(FILE) returns the
+            %   variable workflow of the MAT-file FILE.
+            %
+            %   See also save
+            arguments
+                file {mustBeTextScalar, mustBeNonzeroLengthText}
+            end
+            contents = load(char(file), 'workflow');
+            if ~isfield(contents, 'workflow') || ~isa(contents.workflow, 'patworks.app.WorkflowState')
+                error('patworks:app:WorkflowFile', '%s holds no saved WorkflowState.', file);
+            end
+            obj = contents.workflow;
+            if obj.FormatVersion > 1
+                error('patworks:app:WorkflowFormat', ...
+                    'The file is from a newer PATworks (format %d).', obj.FormatVersion);
+            end
+        end
+    end
+
+    methods (Access = private)
+        function obj = bump(obj, aspect)
+            obj.Revision = obj.Revision + 1;
+            obj.Stamps.(aspect) = obj.Revision;
+        end
+
+        function obj = record(obj, stage, changed, ticket)
+            % Store the stage's inputs (the ticket, else now) and bump its
+            % stamp when its value changed or it was empty.
+            current = obj.inputStamps(stage);
+            if isempty(ticket)
+                ticket = current;
+            else
+                checkTicket(stage, ticket);
+            end
+            wasEmpty = isempty(obj.Inputs.(stage));
+            obj.Inputs.(stage) = ticket;
+            if changed || wasEmpty
+                obj = obj.bump(stage);
+            end
+        end
+
+        function tf = isCurrent(obj, stage, ticket)
+            % True without a ticket or with one equal to the stamps now.
+            tf = isempty(ticket) || isequal(ticket, obj.inputStamps(stage));
+        end
+
+        function steps = inputSteps(obj)
+            % Recipe steps, then the selection step.
+            steps = cell(1, 0);
+            if ~isempty(obj.Recipe)
+                steps = obj.Recipe.Steps;
+            end
+            if ~isempty(obj.Selection.Step)
+                steps = [steps, {obj.Selection.Step}];
+            end
+        end
+
+        function lines = block(obj, stage, body)
+            % A stage's lines; commented out with a note when it is stale.
+            lines = body;
+            if obj.isStale(stage)
+                lines = ["% STALE: the " + stage + " stage was made from inputs that have changed since;", ...
+                    "% reopen its window. Kept as comments, not run:", "% " + body];
+            end
+        end
+
+        function lines = splitsLines(obj, y)
+            scheme = obj.SplitsScheme;
+            if isempty(scheme)
+                lines = ["% CV splits over the calibration rows, as given", ...
+                    "splits = " + codeFor(obj.Splits) + ";"];
+                return
+            end
+            cal = obj.Calibration;
+            names = string(fieldnames(scheme)).';
+            parts = strings(1, numel(names));
+            for k = 1:numel(names)
+                value = scheme.(names(k));
+                if ismember(names(k), ["Groups" "FoldIDs"]) && isequal(value, cal.SampleID)
+                    text = "cal.SampleID";
+                elseif ismember(names(k), ["Labels" "Classes"]) && ~isempty(y) && isequal(value, y)
+                    text = "y";
+                else
+                    text = codeFor(value);
+                end
+                parts(k) = names(k) + "=" + text;
+            end
+            method = "kfold";
+            if isfield(scheme, 'Method')
+                method = lower(string(scheme.Method));
+            end
+            if ~isfield(scheme, 'Seed') && ~ismember(method, ...
+                    ["venetian" "contiguous" "loo" "predefined" "time" "group-time"])
+                parts(end+1) = "Seed=2300";   % makeSplits' default, written out
+            end
+            lines = ["% CV splits over the calibration rows", ...
+                "splits = patworks.modelSelection.makeSplits(cal.NumSamples, " + strjoin(parts, ", ") + ");"];
+        end
+
+        function lines = selectionLines(obj)
+            selection = obj.Selection;
+            switch selection.Kind
+                case "none"
+                    lines = "% Variable selection: none (decided against one)";
+                case "selector"
+                    lines = ["% Variable selection: a selector after the recipe, refitted inside every fold", ...
+                        "selector = " + codeFor(selection.Step) + ";"];
+                otherwise
+                    lines = ["% Variable selection: the ranges " + codeFor(selection.Ranges) + ...
+                        " (axis units), kept as fixed columns after the recipe", ...
+                        "selector = " + codeFor(selection.Step) + ";"];
+            end
+        end
+
+        function lines = modelLines(obj)
+            model = obj.Model;
+            lines = "% The model (" + obj.Task + "), fitted on the calibration rows";
+            if obj.TestSeenAt > 0 && obj.ModelAcceptedAt >= obj.TestSeenAt
+                lines(end+1) = "% Note: this model was accepted after results on the test rows were seen.";
+            end
+            prefix = obj.inputSteps();
+            parts = strings(1, 0);
+            if ~isempty(obj.Recipe)
+                parts(end+1) = "recipe.Steps";
+            end
+            if ~isempty(obj.Selection.Step)
+                parts(end+1) = "{selector}";
+            end
+            count = numel(prefix);
+            if isa(model, 'patworks.Pipeline') && ~isempty(parts) && numel(model.Steps) > count && ...
+                    isequal(model.Steps(1:count), prefix)
+                rest = model.Steps(count + 1:end);
+                codes = strings(1, numel(rest));
+                for k = 1:numel(rest)
+                    codes(k) = codeFor(rest{k});
+                end
+                body = "    " + codes;
+                body(1:end-1) = body(1:end-1) + ", ...";
+                body(end) = body(end) + "}]);";
+                lines = [lines, "model = patworks.Pipeline([" + strjoin(parts, ", ") + ", { ...", body];
+            elseif isa(model, 'patworks.Pipeline')
+                if ~isempty(parts)
+                    lines(end+1) = "% The model does not start with the recipe and selection above.";
+                end
+                lines = [lines, pipelineLines("model", model)];
+            else
+                lines(end+1) = "model = " + codeFor(model) + ";";
+            end
+            if ~isempty(obj.Fitted)
+                lines(end+1) = "fitted = fit(model, cal, y);";
+            end
+            cv = obj.CV;
+            if ~isempty(cv)
+                args = "Splits=splits, Scoring=" + codeFor(cv.Scoring);
+                if isfield(cv, 'Aggregation')
+                    args = args + ", Aggregation=" + codeFor(cv.Aggregation);
+                end
+                jobs = 1;
+                if isfield(cv, 'Execution') && isstruct(cv.Execution) && ...
+                        isfield(cv.Execution, 'NJobsRequested') && isnumeric(cv.Execution.NJobsRequested)
+                    jobs = cv.Execution.NJobsRequested;
+                end
+                args = args + ", NJobs=" + codeFor(jobs) + ", Seed=" + codeFor(cv.Seed);
+                if isfield(cv, 'FittedModels') && ~isempty(cv.FittedModels)
+                    args = args + ", ReturnModels=true";
+                end
+                if isfield(cv, 'TrainIndices') && isempty(cv.TrainIndices)
+                    args = args + ", ReturnIndices=false";
+                end
+                lines = [lines, "cv = patworks.modelSelection.crossValidate(model, cal, y, ...", ...
+                    "    " + args + ");"];
+            end
+        end
+    end
+end
+
+function stage = checkStage(stage)
+    stage = string(stage);
+    if ~ismember(stage, patworks.app.WorkflowState.StageNames)
+        error('patworks:app:UnknownStage', 'Unknown stage "%s"; use one of: %s.', ...
+            stage, strjoin(patworks.app.WorkflowState.StageNames, ", "));
+    end
+end
+
+function names = inputsOf(stage)
+    switch stage
+        case "explore"
+            names = ["rows" "columns" "recipe"];
+        case "splits"
+            names = "rows";
+        case "recipe"
+            names = "columns";
+        case "selection"
+            names = ["rows" "columns" "splits" "recipe"];
+        case "model"
+            names = ["rows" "columns" "task" "splits" "recipe" "selection"];
+        otherwise
+            names = strings(1, 0);
+    end
+end
+
+function checkTicket(stage, ticket)
+    expected = inputsOf(stage);
+    if ~(isstruct(ticket) && isscalar(ticket)) || ...
+            ~isempty(setxor(string(fieldnames(ticket)), expected))
+        error('patworks:app:InputStamps', ...
+            'InputStamps must be inputStamps(WS, "%s"): a struct with fields %s.', ...
+            stage, strjoin(expected, ", "));
+    end
+end
+
+function needFields(result, fields, window)
+    if ~(isstruct(result) && isscalar(result)) || ~all(isfield(result, cellstr(fields)))
+        error('patworks:app:ResultShape', ...
+            'This is not result(APP) of patworks.app.%s (it needs the fields %s).', ...
+            window, strjoin(fields, ", "));
+    end
+end
+
+function pairs = schemePairs(scheme)
+    names = fieldnames(scheme).';
+    pairs = cell(1, 2 * numel(names));
+    for k = 1:numel(names)
+        pairs{2*k-1} = names{k};
+        pairs{2*k} = scheme.(names{k});
+    end
+end
+
+function lines = pipelineLines(name, pipeline)
+    % NAME = patworks.Pipeline({ ... }) with one step per line.
+    steps = pipeline.Steps;
+    codes = strings(1, numel(steps));
+    for k = 1:numel(steps)
+        codes(k) = codeFor(steps{k});
+    end
+    body = "    " + codes;
+    body(1:end-1) = body(1:end-1) + ", ...";
+    body(end) = body(end) + "});";
+    lines = [name + " = patworks.Pipeline({ ...", body];
+end
+
+function text = codeFor(value)
+    % MATLAB source text (one line) that evaluates to VALUE.
+    if isa(value, 'function_handle')
+        text = string(func2str(value));
+        if startsWith(text, "@")
+            error('patworks:app:NoCode', ...
+                'An anonymous function cannot be written as code: %s.', text);
+        end
+        text = "@" + text;
+    elseif isobject(value) && ~isstring(value)
+        text = objectCode(value);
+    elseif ~ismatrix(value) || issparse(value)
+        error('patworks:app:NoCode', 'A %s of size %s cannot be written as code.', ...
+            class(value), mat2str(size(value)));
+    elseif isnumeric(value) || islogical(value)
+        text = numericCode(value);
+    elseif isstring(value)
+        text = arrayCode(value, @(s) stringCode(s), "strings");
+    elseif ischar(value)
+        if isempty(value)
+            text = "''";
+        elseif size(value, 1) == 1
+            text = "'" + string(strrep(value, '''', '''''')) + "'";
+        else
+            error('patworks:app:NoCode', 'A char matrix cannot be written as code.');
+        end
+    elseif iscell(value)
+        if isequal(size(value), [0 0])
+            text = "{}";
+        elseif isempty(value)
+            text = "cell(" + size(value, 1) + ", " + size(value, 2) + ")";
+        else
+            parts = strings(size(value));
+            for k = 1:numel(value)
+                parts(k) = codeFor(value{k});
+            end
+            text = "{" + joinRows(parts) + "}";
+        end
+    elseif isstruct(value)
+        text = structCode(value);
+    else
+        error('patworks:app:NoCode', 'A %s cannot be written as code.', class(value));
+    end
+end
+
+function text = stringCode(s)
+    if ismissing(s)
+        text = "string(missing)";
+    else
+        text = """" + replace(s, """", """""") + """";
+    end
+end
+
+function text = arrayCode(value, element, emptyMaker)
+    % Scalars bare; other arrays in brackets; empty as maker(r, c).
+    if isempty(value)
+        text = emptyMaker + "(" + size(value, 1) + ", " + size(value, 2) + ")";
+        return
+    end
+    parts = strings(size(value));
+    for k = 1:numel(value)
+        parts(k) = element(value(k));
+    end
+    if isscalar(value)
+        text = parts;
+    else
+        text = "[" + joinRows(parts) + "]";
+    end
+end
+
+function text = joinRows(parts)
+    % Elements of a row joined by ", ", rows by "; ".
+    rows = strings(size(parts, 1), 1);
+    for r = 1:size(parts, 1)
+        rows(r) = strjoin(parts(r, :), ", ");
+    end
+    text = strjoin(rows, "; ");
+end
+
+function text = numericCode(value)
+    if islogical(value)
+        if isempty(value)
+            text = "false(" + size(value, 1) + ", " + size(value, 2) + ")";
+        else
+            text = arrayCode(value, @(v) string(v), "false");
+        end
+        return
+    end
+    kind = class(value);
+    if isa(value, 'double') && isequal(size(value), [0 0])
+        text = "[]";
+        return
+    end
+    if isempty(value)
+        text = "zeros(" + size(value, 1) + ", " + size(value, 2) + ", """ + kind + """)";
+        if isa(value, 'double')
+            text = "zeros(" + size(value, 1) + ", " + size(value, 2) + ")";
+        end
+        return
+    end
+    if ~isreal(value)
+        text = string(mat2str(value, 17, 'class'));
+        return
+    end
+    asDouble = double(value);
+    if isvector(asDouble) && numel(asDouble) > 2 && all(asDouble == round(asDouble)) && ...
+            all(diff(asDouble(:)) == 1)
+        text = asDouble(1) + ":" + asDouble(end);
+        if iscolumn(asDouble)
+            text = "(" + text + ").'";
+        end
+    else
+        text = arrayCode(asDouble, @(v) scalarCode(v), "zeros");
+    end
+    if ~isa(value, 'double')
+        text = kind + "(" + text + ")";
+    end
+end
+
+function text = scalarCode(v)
+    % Shortest decimal text that reads back as V.
+    if isnan(v)
+        text = "NaN";
+    elseif isinf(v)
+        text = "Inf";
+        if v < 0
+            text = "-Inf";
+        end
+    else
+        text = string(sprintf('%.15g', v));
+        if str2double(text) ~= v
+            text = string(sprintf('%.17g', v));
+        end
+    end
+end
+
+function text = structCode(value)
+    names = string(fieldnames(value)).';
+    if isempty(names)
+        if ~isscalar(value)
+            error('patworks:app:NoCode', 'A struct array without fields cannot be written as code.');
+        end
+        text = "struct()";
+        return
+    end
+    if ~isempty(value) && ~isvector(value)
+        error('patworks:app:NoCode', 'A struct matrix cannot be written as code.');
+    end
+    separator = ", ";
+    if iscolumn(value) && ~isscalar(value)
+        separator = "; ";
+    end
+    parts = strings(1, numel(names));
+    for k = 1:numel(names)
+        values = strings(1, numel(value));
+        for j = 1:numel(value)
+            values(j) = codeFor(value(j).(names(k)));
+        end
+        parts(k) = "'" + names(k) + "', {" + strjoin(values, separator) + "}";
+    end
+    if isempty(value) && ~isequal(size(value), [0 0])
+        error('patworks:app:NoCode', 'An empty struct of size %s cannot be written as code.', ...
+            mat2str(size(value)));
+    end
+    text = "struct(" + strjoin(parts, ", ") + ")";
+end
+
+function text = objectCode(value)
+    % The constructor call CLASS(Name=value, ...) of an unfitted
+    % object: the public properties that differ from CLASS(),
+    % checked by calling it.
+    if ~isscalar(value)
+        error('patworks:app:NoCode', 'An array of %s cannot be written as code.', class(value));
+    end
+    name = string(class(value));
+    if isa(value, 'patworks.Pipeline')
+        codes = strings(1, numel(value.Steps));
+        for k = 1:numel(value.Steps)
+            codes(k) = codeFor(value.Steps{k});
+        end
+        text = "patworks.Pipeline({" + strjoin(codes, ", ") + "})";
+        checkCode(text, value);
+        return
+    end
+    try
+        reference = feval(char(name));
+    catch
+        error('patworks:app:NoCode', '%s() cannot be called, so a %s cannot be written as code.', ...
+            name, name);
+    end
+    props = publicProperties(value);
+    [full, short] = deal(strings(1, 0));
+    for k = 1:numel(props)
+        current = value.(props(k));
+        if sameValue(current, reference.(props(k)))
+            continue
+        end
+        part = props(k) + "=" + codeFor(current);
+        full(end+1) = part; %#ok<AGROW>
+        if ~(isnumeric(current) && isempty(current))
+            short(end+1) = part; %#ok<AGROW>
+        end
+    end
+    % Without the empty settings first (often derived), else all.
+    text = name + "(" + strjoin(short, ", ") + ")";
+    if ~rebuilds(text, value)
+        text = name + "(" + strjoin(full, ", ") + ")";
+        checkCode(text, value);
+    end
+end
+
+function checkCode(text, value)
+    if ~rebuilds(text, value)
+        error('patworks:app:NoCode', ...
+            'The %s cannot be written as a constructor call (%s does not rebuild it).', ...
+            class(value), text);
+    end
+end
+
+function tf = rebuilds(text, value)
+    % True when TEXT evaluates to an object with the same class and
+    % public properties as VALUE.
+    try
+        make = str2func("@() " + text);
+        rebuilt = make();
+    catch
+        tf = false;
+        return
+    end
+    tf = strcmp(class(rebuilt), class(value));
+    props = publicProperties(value);
+    for k = 1:numel(props)
+        if ~tf
+            return
+        end
+        tf = sameValue(rebuilt.(props(k)), value.(props(k)));
+    end
+end
+
+function names = publicProperties(value)
+    meta = metaclass(value);
+    list = meta.PropertyList;
+    keep = false(numel(list), 1);
+    for k = 1:numel(list)
+        p = list(k);
+        keep(k) = ~p.Dependent && ~p.Constant && ~p.Hidden && ...
+            ischar(p.GetAccess) && strcmp(p.GetAccess, 'public');
+    end
+    names = string({list(keep).Name});
+end
+
+function tf = sameValue(a, b)
+    % isequaln, with function handles compared by their text.
+    if isa(a, 'function_handle') && isa(b, 'function_handle') && isscalar(a) && isscalar(b)
+        tf = strcmp(func2str(a), func2str(b));
+    else
+        tf = isequaln(a, b);
+    end
+end

@@ -693,6 +693,46 @@ close(app)
   `cv`, `report`, `testPredicted`, `testReport`) that reproduces it exactly
   (`isequal`).
 
+## Workflow state
+
+`patworks.app.WorkflowState(d)` holds the decisions of a whole workflow
+without any window: the untouched original and its `Curation` (`Data` is
+always `apply(Curation, Original)`), the splits and the `makeSplits` options
+that make them, the preprocessing recipe, the variable selection (kept apart
+from the recipe), the task and the model with its fit and CV. It fits
+nothing: `accept(ws, "Model", result(app))` and the other `accept` calls
+store what a window handed back, and `setRecipe`, `setSplits`,
+`setSelection`, `setModel` do the same for your own objects.
+`useDefaultSplits(ws)` sets the [default design](#default-cross-validation)
+of the windows.
+
+Every stage has a stamp. A stage is **stale** when one of its inputs changed
+after it was set (`isStale(ws, "model")`, `staleStages(ws)`): excluding a
+scan makes the splits stale but not the recipe, cutting an axis range the
+recipe but not the splits, and everything after a stale stage is stale.
+Nothing is recomputed; set the stage again. With several windows open at
+once, take `t = inputStamps(ws, "model")` when a window opens and pass
+`InputStamps=t` when its result is accepted: if an input changed in the
+meantime, the stage is stale at once.
+
+`generateCode(ws)` is one script with fixed names (`curated`, `cal`, `y`,
+`splits`, `recipe`, `selector`, `model`, `fitted`, `cv`) that makes every
+current stage again (`isequal`), seeds written out; stale stages are
+comments. `save(ws, file)` and `patworks.app.WorkflowState.load(file)` keep
+it in a MAT file.
+
+```matlab
+d = patworks.datasets.load("beer");
+ws = patworks.app.WorkflowState(d);
+ws = setCuration(ws, patworks.Curation().excludeSamples(d.SampleID(2), Reason="air"));
+ws = useDefaultSplits(ws);
+ws = setRecipe(ws, patworks.Pipeline({patworks.preprocessing.SNV()}));
+model = patworks.Pipeline([ws.Recipe.Steps, {patworks.regression.PLS(NumComponents=3)}]);
+ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
+staleStages(setCuration(ws, patworks.Curation()))   % "splits" and "model"
+code = generateCode(ws);
+```
+
 ## See also
 
 - [Preprocessing](PREPROCESSING.md), [Plotting](PLOTTING.md),

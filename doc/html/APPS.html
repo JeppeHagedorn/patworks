@@ -621,6 +621,39 @@ script (data, splits, <code>makeModel</code>, the curve loop, <code>model</code>
 <code>cv</code>, <code>report</code>, <code>testPredicted</code>, <code>testReport</code>) that reproduces it exactly
 (<code>isequal</code>).</li>
 </ul>
+<h2 id="workflow-state">Workflow state</h2>
+<p><code>patworks.app.WorkflowState(d)</code> holds the decisions of a whole workflow
+without any window: the untouched original and its <code>Curation</code> (<code>Data</code> is
+always <code>apply(Curation, Original)</code>), the splits and the <code>makeSplits</code> options
+that make them, the preprocessing recipe, the variable selection (kept apart
+from the recipe), the task and the model with its fit and CV. It fits
+nothing: <code>accept(ws, &quot;Model&quot;, result(app))</code> and the other <code>accept</code> calls
+store what a window handed back, and <code>setRecipe</code>, <code>setSplits</code>,
+<code>setSelection</code>, <code>setModel</code> do the same for your own objects.
+<code>useDefaultSplits(ws)</code> sets the <a href="#default-cross-validation">default design</a>
+of the windows.</p>
+<p>Every stage has a stamp. A stage is <strong>stale</strong> when one of its inputs changed
+after it was set (<code>isStale(ws, &quot;model&quot;)</code>, <code>staleStages(ws)</code>): excluding a
+scan makes the splits stale but not the recipe, cutting an axis range the
+recipe but not the splits, and everything after a stale stage is stale.
+Nothing is recomputed; set the stage again. With several windows open at
+once, take <code>t = inputStamps(ws, &quot;model&quot;)</code> when a window opens and pass
+<code>InputStamps=t</code> when its result is accepted: if an input changed in the
+meantime, the stage is stale at once.</p>
+<p><code>generateCode(ws)</code> is one script with fixed names (<code>curated</code>, <code>cal</code>, <code>y</code>,
+<code>splits</code>, <code>recipe</code>, <code>selector</code>, <code>model</code>, <code>fitted</code>, <code>cv</code>) that makes every
+current stage again (<code>isequal</code>), seeds written out; stale stages are
+comments. <code>save(ws, file)</code> and <code>patworks.app.WorkflowState.load(file)</code> keep
+it in a MAT file.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+ws = patworks.app.WorkflowState(d);
+ws = setCuration(ws, patworks.Curation().excludeSamples(d.SampleID(2), Reason=&quot;air&quot;));
+ws = useDefaultSplits(ws);
+ws = setRecipe(ws, patworks.Pipeline({patworks.preprocessing.SNV()}));
+model = patworks.Pipeline([ws.Recipe.Steps, {patworks.regression.PLS(NumComponents=3)}]);
+ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
+staleStages(setCuration(ws, patworks.Curation()))   % &quot;splits&quot; and &quot;model&quot;
+code = generateCode(ws);</code></pre>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,

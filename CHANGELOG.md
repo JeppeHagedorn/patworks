@@ -5,6 +5,16 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.app.WorkflowState` (experimental): the graphics-free record of
+  an app workflow for the coming Workbench. It keeps the original data and
+  its `Curation` (`Data` derived, never stored twice), the splits and their
+  `makeSplits` options, the preprocessing recipe and the variable selection
+  separately, the task and the model with its fit and CV, stores window
+  results with `accept`, and tracks stale stages by input stamps, also with
+  several windows open at once (`inputStamps`, `InputStamps=`). It fits
+  nothing. `generateCode` writes one script that reproduces every current
+  stage (`isequal`), with seeds written out; `save` and `load` use a MAT
+  file. See `docs/APPS.md`.
 - Usage skill: a module `references/apps.md` (routed from `SKILL.md`) on
   when to open the Data and Preprocessing windows, how they hand back
   results (`pick`, `result`, Use), that `generateCode` reproduces the
