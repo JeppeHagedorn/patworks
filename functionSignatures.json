@@ -779,6 +779,49 @@
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },
+  "patworks.app.Classification": {
+    "inputs": [
+      {"name": "data", "kind": "ordered"},
+      {"name": "labels", "kind": "ordered"},
+      {"name": "Recipe", "kind": "namevalue", "type": ["patworks.Pipeline"]},
+      {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Model", "kind": "namevalue", "type": ["choices={'PLSDA','SIMCA','SVMDA','KNN'}"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Test", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "TestLabels", "kind": "namevalue"},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Classification.setGrid": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Classification"]},
+      {"name": "from", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "to", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "count", "kind": "ordered", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.app.Classification.setErrorMetric": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Classification"]},
+      {"name": "name", "kind": "required", "type": ["choices={'balanced','accuracy'}"]}
+    ]
+  },
+  "patworks.app.Classification.showReport": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Classification"]},
+      {"name": "cohort", "kind": "required", "type": ["choices={'calibration','test'}"]}
+    ]
+  },
+  "patworks.metrics.classificationReport": {
+    "inputs": [
+      {"name": "yTrue", "kind": "required"},
+      {"name": "predicted", "kind": "required"},
+      {"name": "Classes", "kind": "namevalue"}
+    ]
+  },
   "patworks.app.Data": {
     "inputs": [
       {"name": "data", "kind": "ordered"},

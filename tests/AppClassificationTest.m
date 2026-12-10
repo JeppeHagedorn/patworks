@@ -1,0 +1,680 @@
+classdef AppClassificationTest < matlab.unittest.TestCase
+    %AppClassificationTest - The classification window cross-validates any catalogue classifier and hands back what a script gives
+    %   The window is driven through its methods, its controls' callbacks
+    %   and its key handler with a hidden window. Every number is compared
+    %   with the public API called directly (crossValidate, fit,
+    %   classificationReport, diagnostics), and result() with
+    %   eval(generateCode()) (isequal).
+
+    methods (TestClassSetup)
+        function addPaths(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function opensTheBundledIrisData(testCase)
+            app = patworks.app.Classification(Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            d = patworks.datasets.load("iris");
+            y = string(d.classLabels());
+
+            testCase.verifyInstanceOf(app, 'patworks.app.internal.AppWindow');
+            testCase.verifyEqual(string(app.Figure.Name), "PATworks | Classification");
+            testCase.verifyEqual(app.ModelName, "PLSDA");
+            testCase.verifyEqual(app.TuningName, "NumComponents");
+            testCase.verifyEqual(app.Grid, 1:4);
+            testCase.verifyEqual(app.Value, 2);
+            testCase.verifyEqual(app.Classes, ["setosa"; "versicolor"; "virginica"]);
+            testCase.verifyEqual(app.ClassPair, ["setosa" "versicolor"]);
+            testCase.verifyEmpty(app.Curve);
+            testCase.verifyEqual(string(control(app, 'Primary').Text), "Use classifier");
+            testCase.verifyEqual(string(control(app, 'CurvePrompt').Visible), "on");
+
+            r = app.result();
+            expected = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2, Scale=false)});
+            testCase.verifyEqual(r.Model, expected);
+            testCase.verifyTrue(isequal(r.Fitted, fit(expected, d, y)));
+            testCase.verifyEmpty(r.CV);
+            testCase.verifyEmpty(r.Report);
+            testCase.verifyEmpty(r.Test);
+            testCase.verifyEmpty(r.TestReport);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "y = string(cal.classLabels());");
+            testCase.verifySubstring(code, ...
+                "splits = patworks.modelSelection.makeSplits(numel(y), Method=""stratified"", Labels=y, NumFolds=5);");
+            testCase.verifyEqual(app.Timings.Action(1), "opened");
+
+            % Before a run the confusion and the report are of the fit, and say so.
+            testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · calibration (fit)");
+            report = patworks.metrics.classificationReport(y, predict(r.Fitted, d));
+            table = control(app, 'ReportTable');
+            testCase.verifyEqual(size(table.Data), [3 7]);
+            testCase.verifyEqual(string(table.Data{2, 3}), string(sprintf('%.3f', report.PerClass.Sensitivity(2))));
+            texts = control(app, 'ConfusionText');
+            testCase.verifyNumElements(texts, 9, 'No "Not assigned" column: PLS-DA always assigns.');
+            % PLS-DA: the scores of the first two components by true class.
+            ax = app.Axes.ModelView;
+            testCase.verifyEqual(string(ax.XLabel.String), "LV 1");
+            points = control(app, 'Class:setosa:Calibration');
+            scores = transform(r.Fitted, d);
+            if isa(scores, 'patworks.SpectralData')
+                scores = scores.X;
+            end
+            testCase.verifyEqual(points.XData(:), scores(y == "setosa", 1), AbsTol=1e-12);
+            % One component: its scores against the row.
+            app.setValue(1);
+            testCase.verifyEqual(string(ax.XLabel.String), "Sample (row of the data)");
+            testCase.verifyEqual(string(ax.YLabel.String), "LV 1");
+        end
+
+        function crossValidationMatchesThePublicApi(testCase)
+            d = irisSubset();
+            y = string(d.classLabels());
+            app = testCase.launch(d);
+            progress = newCounter();
+            app.ProgressFcn = @(~, ~, ~) bump(progress);
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(progress), 4);
+            testCase.verifyFalse(app.IsRunning);
+            testCase.verifyGreaterThan(app.RunSeconds, 0);
+            testCase.verifyTrue(startsWith(app.Status, "Cross-validated 4 values of NumComponents"));
+
+            splits = patworks.modelSelection.makeSplits(numel(y), Method="stratified", Labels=y, NumFolds=5);
+            curve = app.Curve;
+            testCase.verifyEqual(curve.Properties.VariableNames, {'NumComponents', 'BalancedAccuracyCV', ...
+                'AccuracyCV', 'BalancedAccuracyFit', 'AccuracyFit', 'FoldBalancedAccuracy'});
+            for k = [1 3]
+                model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=k, Scale=false)});
+                cv = patworks.modelSelection.crossValidate(model, d, y, Splits=splits, ...
+                    Scoring="balancedAccuracy", NJobs=1);
+                testCase.verifyEqual(curve.BalancedAccuracyCV(k), cv.Score);
+                testCase.verifyEqual(curve.FoldBalancedAccuracy(k, :), cv.FoldScores.');
+                testCase.verifyEqual(curve.AccuracyCV(k), patworks.metrics.accuracy(y, cv.OutOfFoldPredictions));
+                predicted = predict(fit(model, d, y), d);
+                testCase.verifyEqual(curve.BalancedAccuracyFit(k), patworks.metrics.balancedAccuracy(y, predicted));
+            end
+
+            % After the run the chosen value is a lookup, the report is of the CV.
+            app.setValue(3);
+            r = app.result();
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=3, Scale=false)});
+            cv = patworks.modelSelection.crossValidate(model, d, y, Splits=splits, ...
+                Scoring="balancedAccuracy", NJobs=1);
+            testCase.verifyTrue(isequal(r.CV, cv));
+            testCase.verifyEqual(r.Report, patworks.metrics.classificationReport(cv.PooledTruth, cv.PooledPredictions));
+            testCase.verifyEqual(r, runScript(app.generateCode(), cal=d));
+            testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · calibration (CV)");
+            testCase.verifyEqual(control(app, 'ErrorCV').YData(:), 1 - curve.BalancedAccuracyCV);
+            testCase.verifyEqual(control(app, 'Chosen').Value, 3);
+            [~, best] = max(curve.BalancedAccuracyCV);
+            testCase.verifyEqual(app.Suggestions.Lowest, best);
+            testCase.verifyEqual(control(app, 'Lowest').XData, best);
+            range = control(app, 'FoldRange');
+            testCase.verifyEqual(range.YData(1:2), 1 - [max(curve.FoldBalancedAccuracy(1, :)), ...
+                min(curve.FoldBalancedAccuracy(1, :))]);
+
+            % Accuracy instead: the curve and the suggestion follow, nothing else.
+            app.setErrorMetric("accuracy");
+            testCase.verifyEqual(control(app, 'ErrorCV').YData(:), 1 - curve.AccuracyCV);
+            testCase.verifyTrue(isnan(range.YData(1)));
+            [~, best] = max(curve.AccuracyCV);
+            testCase.verifyEqual(app.Suggestions.Lowest, best);
+            testCase.verifyEqual(string(app.Axes.Curve.YLabel.String), "1 − accuracy");
+            testCase.verifyFalse(app.CanUndo, 'The metric is a view option.');
+
+            % Nothing is chosen until the user says so; Use is a change.
+            testCase.verifyEqual(app.Value, 3);
+            app.useSuggestion("lowest");
+            testCase.verifyEqual(app.Value, best);
+
+            % A second run has nothing left to do.
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(progress), 4);
+            testCase.verifyTrue(startsWith(app.Status, "Already cross-validated"));
+        end
+
+        function simcaReportsEveryClassModel(testCase)
+            % Roles: the test rows are predicted by the calibration model.
+            d = irisSubset();
+            roles = repmat("calibration", d.NumSamples, 1);
+            roles(5:5:end) = "test";
+            d = withRoles(d, roles);
+            cal = d.role("calibration");
+            test = d.role("test");
+            y = string(cal.classLabels());
+            testY = string(test.classLabels());
+            app = testCase.launch(d, Model="SIMCA");
+            testCase.verifyEqual(app.Grid, 1:3);
+            testCase.verifyEqual(string(app.Axes.ModelView.Title.String), "Coomans plot · setosa vs versicolor");
+            testCase.verifyNumElements(control(app, 'OtherRows'), 1);
+            app.runCrossValidation();
+            r = app.result();
+
+            % The report of the folds' memberships, from the public API.
+            splits = patworks.modelSelection.makeSplits(numel(y), Method="stratified", Labels=y, NumFolds=5);
+            model = patworks.Pipeline({patworks.classification.SIMCA(NumComponents=2, Rule="both", ...
+                Confidence=0.95, Scale=false, NJobs=1)});
+            testCase.verifyEqual(r.Model, model);
+            cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=splits, ...
+                Scoring="balancedAccuracy", NJobs=1, ReturnModels=true);
+            testCase.verifyTrue(isequal(r.CV, cv));
+            classes = r.Fitted.Steps{end}.Classes;
+            membership = false(numel(y), numel(classes));
+            for f = 1:numel(splits)
+                rows = cv.TestIndices{f};
+                details = diagnostics(cv.FittedModels{f}, cal.rows(rows));
+                membership(rows, :) = details.Membership;
+            end
+            testCase.verifyEqual(r.Report, patworks.metrics.classificationReport(y, membership, Classes=classes));
+            testCase.verifyEqual(r.Report.Mode, "membership");
+            details = diagnostics(r.Fitted, test);
+            testCase.verifyEqual(r.TestReport, patworks.metrics.classificationReport(testY, ...
+                details.Membership, Classes=classes));
+            testCase.verifyEqual(r.Test, predict(r.Fitted, test));
+            code = app.generateCode();
+            testCase.verifySubstring(code, "ReturnModels=true");
+            testCase.verifySubstring(code, "testY = string(test.classLabels());");
+            testCase.verifyEqual(r, runScript(code, data=d));
+            table = control(app, 'ReportTable');
+            testCase.verifyEqual(table.ColumnName{end}, 'Several');
+            testCase.verifySubstring(string(control(app, 'ReportTitle').Text), "Per class model");
+
+            % A sample is shown with every class that accepts it, or none.
+            noClass = find(~any(membership, 2), 1);
+            several = find(sum(membership, 2) > 1, 1);
+            if ~isempty(noClass)
+                app.highlightSample(rowOfCalibration(d, noClass));
+                testCase.verifySubstring(app.Status, "no class (CV)");
+            end
+            if ~isempty(several)
+                app.highlightSample(rowOfCalibration(d, several));
+                testCase.verifySubstring(app.Status, "accepted by");
+            end
+            one = find(sum(membership, 2) == 1, 1);
+            app.highlightSample(rowOfCalibration(d, one));
+            testCase.verifySubstring(app.Status, "· accepted by " + classes(membership(one, :)) + " (CV)");
+
+            % The test rows' confusion and report; the Coomans plot of another pair.
+            app.showReport("test");
+            testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · test rows");
+            app.setClassPair("versicolor", "virginica");
+            h = patworks.plot.classScores(r.Fitted, d, Classes=["versicolor" "virginica"], Visible="off");
+            testCase.addTeardown(@() close(h.Figure));
+            row = 7;
+            index = app.clickAt(h.Data.DistanceA(row), h.Data.DistanceB(row));
+            testCase.verifyEqual(app.Highlighted, index);
+            testCase.verifyEqual([h.Data.DistanceA(index) h.Data.DistanceB(index)], ...
+                [h.Data.DistanceA(row) h.Data.DistanceB(row)], 'The point clicked (or one on top of it).');
+            testCase.verifyEqual(control(app, 'Highlight').XData, h.Data.DistanceA(row));
+            app.showReport("calibration");
+        end
+
+        function everyCatalogueClassifierRoundTrips(testCase)
+            % Every descriptor builds, cross-validates, draws its plot, and
+            % result() is identical to eval(generateCode()).
+            d = irisSubset();
+            catalogue = patworks.app.Classification.catalogue();
+            testCase.verifyTrue(all(ismember(["PLSDA" "SIMCA" "SVMDA" "KNN"], catalogue.Name)));
+            app = testCase.launch(d);
+            for name = catalogue.Name.'
+                app.setModel(name);
+                if patworks.app.internal.ClassifierCatalogue.lookup(name).Tuning.Scale == "log"
+                    app.setGrid(-1, 1, 3);
+                else
+                    app.setGrid(1, 2);
+                end
+                app.runCrossValidation();
+                testCase.verifyNotEmpty(app.Curve, name);
+                r = app.result();
+                testCase.verifyInstanceOf(r.Model.Steps{end}, catalogue.Class(catalogue.Name == name));
+                testCase.verifyEqual(r, runScript(app.generateCode(), cal=d), name);
+                testCase.verifyNotEmpty(app.Axes.ModelView.Children, name);
+                app.setClassPair("virginica", "setosa");
+            end
+            testCase.verifyEqual(string(app.Axes.ModelView.XLabel.String), "Vote share · virginica");
+        end
+
+        function matrixInputsWithAnAxisTestRowsAndARecipe(testCase)
+            d = patworks.datasets.load("iris");
+            X = d.X;
+            labels = string(d.classLabels());
+            calRows = setdiff(1:150, 3:10:150);
+            testRows = 3:10:150;
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+            app = patworks.app.Classification(X(calRows, :), labels(calRows), Axis=[400 500 600 700], ...
+                Test=X(testRows, :), TestLabels=categorical(labels(testRows)), Recipe=recipe, ...
+                Model="KNN", Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            app.setGrid(1, 3);
+            app.runCrossValidation();
+            code = app.generateCode();
+            testCase.verifySubstring(code, "y = string(labels(:));");
+            testCase.verifySubstring(code, "testY = string(testLabels(:));");
+            testCase.verifySubstring(code, "Metadata=context");
+            testCase.verifySubstring(code, "recipe.Steps");
+            r = app.result();
+            testCase.verifyEqual(r, runScript(code, Xcal=X(calRows, :), labels=labels(calRows), ...
+                axisValues=[400 500 600 700], Xtest=X(testRows, :), testLabels=categorical(labels(testRows)), ...
+                recipe=recipe));
+            testCase.verifyEqual(r.Model.Steps(1), recipe.Steps);
+            testCase.verifyEqual(numel(r.Test), numel(testRows));
+            testCase.verifyEqual(r.TestReport.NumSamples, numel(testRows));
+            % Test rows: hollow squares in the model plot.
+            points = control(app, 'Class:setosa:Test');
+            testCase.verifyEqual(string(points.Marker), "square");
+            testCase.verifyEqual(string(points.MarkerFaceColor), "none");
+
+            % Given splits, a holdout: no row is predicted once, so SIMCA has
+            % no membership of the folds and reports the strict labels.
+            splits = patworks.modelSelection.makeSplits(numel(calRows), Method="holdout", TestFraction=0.3, ...
+                Labels=labels(calRows));
+            simca = patworks.app.Classification(X(calRows, :), labels(calRows), Splits=splits, ...
+                Model="SIMCA", VariableName="spectra", Visible="off");
+            testCase.addTeardown(@() closeApp(simca));
+            simca.runCrossValidation();
+            r = simca.result();
+            testCase.verifyEqual(r.Report.Mode, "labels");
+            code = simca.generateCode();
+            testCase.verifyFalse(contains(code, "makeSplits"));
+            testCase.verifyFalse(contains(code, "ReturnModels"));
+            testCase.verifyEqual(r, runScript(code, spectra=X(calRows, :), labels=labels(calRows), splits=splits));
+            testCase.verifyEqual(string(simca.Axes.Confusion.Title.String), "Confusion · calibration (CV)");
+            simca.highlightSample(1);
+            testCase.verifySubstring(simca.Status, "(fit)");
+
+            % Test rows without classes: predicted, no test report.
+            unknown = patworks.app.Classification(X(calRows, :), labels(calRows), Test=X(testRows, :), ...
+                Visible="off");
+            testCase.addTeardown(@() closeApp(unknown));
+            r = unknown.result();
+            testCase.verifyEmpty(r.TestReport);
+            testCase.verifyNotEmpty(r.Test);
+            testCase.verifyError(@() unknown.showReport("test"), 'patworks:app:NoTestClasses');
+            testCase.verifyEqual(string(control(unknown, 'ReportCohort').Enable), "off");
+            unknown.highlightSample(numel(calRows) + 1);
+            testCase.verifySubstring(unknown.Status, "true unknown");
+            testCase.verifyEqual(r, runScript(unknown.generateCode(), Xcal=X(calRows, :), labels=labels(calRows), ...
+                Xtest=X(testRows, :)));
+        end
+
+        function undoAndRedoStepThroughDecisions(testCase)
+            app = testCase.launch(irisSubset());
+            testCase.verifyFalse(app.IsDirty);
+            app.setValue(3);
+            app.setSetting("Scale", true);
+            app.setGrid(2, 4);
+            app.setModel("SIMCA");
+            app.setSetting("Confidence", 0.99);
+            app.setSetting("Rule", "combined");
+            testCase.verifyEqual(app.Settings.Confidence, 0.99);
+            testCase.verifyEqual(app.Timings.Action(end), "SIMCA Rule → combined");
+            app.undo();
+            app.undo();
+            app.undo();
+            testCase.verifyEqual(app.ModelName, "PLSDA");
+            testCase.verifyEqual(app.Grid, 2:4);
+            testCase.verifyEqual(app.Value, 3);
+            testCase.verifyTrue(app.Settings.Scale);
+            app.undo();
+            app.undo();
+            app.undo();
+            testCase.verifyEqual(app.Value, 2);
+            testCase.verifyFalse(app.IsDirty);
+            app.redo();
+            testCase.verifyEqual(app.Value, 3);
+            app.setModel("PLSDA");   % unchanged: no change
+            app.stepValue(100);
+            testCase.verifyEqual(app.Value, 4);
+            app.stepValue(1);
+            app.setGrid(1, 2);
+            testCase.verifyEqual(app.Value, 2);
+        end
+
+        function cancellingKeepsWhatWasComputed(testCase)
+            app = testCase.launch(irisSubset());
+            refused = newCounter();
+            app.ProgressFcn = @(w, k, ~) cancelAfterTwo(w, k, refused);
+            app.runCrossValidation();
+            testCase.verifyTrue(startsWith(app.Status, "Cancelled: 2 of 4 values"), app.Status);
+            testCase.verifyEmpty(app.Curve);
+            testCase.verifyEqual(counted(refused), 1, 'Changes are refused while a run is in progress.');
+            testCase.verifyEqual(string(control(app, 'Run').Text), "Run cross-validation");
+            counter = newCounter();
+            app.ProgressFcn = @(~, ~, ~) bump(counter);
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(counter), 2);
+            testCase.verifyNotEmpty(app.Curve);
+            app.cancelRun();   % nothing running: nothing happens
+        end
+
+        function clicksNameSamplesAndCells(testCase)
+            d = irisSubset();
+            app = testCase.launch(d);
+            app.runCrossValidation();
+            ids = string(d.Samples.SampleID);
+            points = control(app, 'Class:virginica:Calibration');
+            index = app.clickAt(points.XData(2), points.YData(2));
+            testCase.verifyGreaterThan(index, 0);
+            testCase.verifyTrue(startsWith(app.Status, ids(index) + " · row " + index + ...
+                " · true virginica · predicted "), app.Status);
+            testCase.verifySubstring(app.Status, "(CV)");
+            testCase.verifyEqual(control(app, 'Highlight').XData, points.XData(2));
+            testCase.verifyFalse(app.CanUndo, 'Marking a sample is not a change.');
+            ax = app.Axes.ModelView;
+            testCase.verifyEqual(app.clickAt(ax.XLim(2), ax.YLim(2)), 0);
+            key(app, 'escape');
+            testCase.verifyEqual(app.Highlighted, 0);
+            testCase.verifyTrue(isnan(control(app, 'Highlight').XData));
+            testCase.verifyError(@() app.highlightSample(51), 'patworks:app:SampleIndex');
+
+            % A confusion cell lists its samples.
+            report = app.result().Report;
+            listed = app.clickCell(3, 3);
+            testCase.verifyNumElements(listed, report.Counts(3, 3));
+            testCase.verifyTrue(startsWith(app.Status, "True virginica · assigned virginica: " + ...
+                report.Counts(3, 3) + " samples"), app.Status);
+            testCase.verifyEmpty(app.clickCell(1, 4));
+            testCase.verifyTrue(startsWith(app.Status, "True setosa · not assigned: 0 samples"), app.Status);
+            testCase.verifyEmpty(app.clickCell(9, 9));
+            % Presses on the plots go through the same paths.
+            app.Axes.Confusion.ButtonDownFcn(app.Axes.Confusion, []);
+            control(app, 'ConfusionCells').ButtonDownFcn([], []);
+            ax.ButtonDownFcn(ax, []);
+            app.resetView();
+        end
+
+        function controlsAndKeysCallTheMethods(testCase)
+            d = irisSubset();
+            roles = repmat("calibration", d.NumSamples, 1);
+            roles(1:7:end) = "test";
+            d = withRoles(d, roles);
+            app = testCase.launch(d);
+            testCase.change(app, 'Value', 3);
+            testCase.verifyEqual(app.Value, 3);
+            press(control(app, 'NextValue'));
+            testCase.verifyEqual(app.Value, 4);
+            press(control(app, 'PreviousValue'));
+            key(app, 'rightarrow');
+            key(app, 'leftarrow');
+            key(app, 'uparrow');
+            testCase.verifyEqual(app.Value, 4);
+            key(app, 'downarrow');
+            testCase.verifyEqual(app.Value, 3);
+
+            testCase.change(app, 'GridTo', 3);
+            testCase.verifyEqual(app.Grid, 1:3);
+            testCase.change(app, 'GridFrom', 5);
+            testCase.verifyTrue(startsWith(app.Status, "Not applied: The grid of NumComponents"));
+            testCase.verifyEqual(control(app, 'GridFrom').Value, 1);
+            testCase.change(app, 'option:Scale', true);
+            testCase.verifyTrue(app.Settings.Scale);
+
+            testCase.change(app, 'Model', 'SVMDA');
+            testCase.verifyEqual(app.ModelName, "SVMDA");
+            testCase.verifyEqual(string(control(app, 'GridCount').Visible), "on");
+            testCase.verifyEqual(app.Grid, logspace(-2, 3, 11), RelTol=1e-12);
+            testCase.change(app, 'GridCount', 3);
+            testCase.verifyEqual(app.Grid, logspace(-2, 3, 3));
+            testCase.change(app, 'option:Kernel', 'linear');
+            testCase.verifyEqual(app.Settings.Kernel, "linear");
+            testCase.change(app, 'ClassB', 'virginica');
+            testCase.verifyEqual(app.ClassPair, ["setosa" "virginica"]);
+            testCase.change(app, 'ClassA', 'virginica');   % the same class twice: refused
+            testCase.verifyTrue(startsWith(app.Status, "Not applied: Choose two different classes"));
+            testCase.verifyEqual(string(control(app, 'ClassA').Value), "setosa");
+
+            key(app, 'r');
+            testCase.verifyNotEmpty(app.Curve);
+            testCase.verifyEqual(string(app.Axes.Curve.XScale), "log");
+            press(control(app, 'Run'));
+            testCase.verifyTrue(startsWith(app.Status, "Already cross-validated"));
+            press(control(app, 'UseLowest'));
+            testCase.verifyEqual(app.Value, app.Suggestions.Lowest);
+            testCase.change(app, 'ErrorMetric', 'accuracy');
+            testCase.verifyEqual(app.ErrorMetric, "accuracy");
+            testCase.change(app, 'ReportCohort', 'test');
+            testCase.verifyEqual(app.ReportCohort, "test");
+            testCase.verifyEqual(string(app.Axes.Confusion.Subtitle.String), "Predicted by the calibration model");
+            press(control(app, 'ResetView'));
+
+            key(app, 'f1');
+            testCase.verifyTrue(app.HelpShown);
+            texts = string(get(findall(control(app, 'HelpPanel'), 'Type', 'uilabel'), 'Text'));
+            testCase.verifyTrue(any(texts == "Run cross-validation"));
+            key(app, 'escape');
+            testCase.verifyFalse(app.HelpShown);
+            key(app, 'q');   % no shortcut
+            key(app, 'r', {'control'});   % not a run
+        end
+
+        function invalidRequestsHaveIdentifiers(testCase)
+            d = irisSubset();
+            X = d.X;
+            labels = string(d.classLabels());
+            open = @(varargin) patworks.app.Classification(varargin{:}, Visible="off");
+            testCase.verifyError(@() open(d, labels), 'patworks:app:LabelsWithData');
+            testCase.verifyError(@() open(d, Axis=1:4), 'patworks:app:OptionWithData');
+            testCase.verifyError(@() open(patworks.SpectralData(X)), 'patworks:app:NoClassLabels');
+            testCase.verifyError(@() open(X), 'patworks:app:LabelSize');
+            testCase.verifyError(@() open({X}, labels), 'patworks:app:DataType');
+            testCase.verifyError(@() open(X, {1}), 'patworks:app:LabelSize');
+            testCase.verifyError(@() open(X, num2cell(1:50)), 'patworks:app:ClassLabels');
+            testCase.verifyError(@() open(X, [labels(1:end-1); ""]), 'patworks:app:ClassLabels');
+            testCase.verifyError(@() open(X, repmat("A", 50, 1)), 'patworks:app:ClassLabels');
+            testCase.verifyError(@() open(X(1:2, :), labels(1:2)), 'patworks:app:TooFewSamples');
+            testCase.verifyError(@() open(X, [labels(1:end-1); "rare"]), 'patworks:app:ClassSize');
+            testCase.verifyError(@() open(X, labels, TestLabels=labels), 'patworks:app:TestSize');
+            testCase.verifyError(@() open(X, labels, Test=X(:, 1:3)), 'patworks:app:TestSize');
+            testCase.verifyError(@() open(X, labels, Test=X(1:2, :), TestLabels=labels), 'patworks:app:TestSize');
+            testCase.verifyError(@() open(X, labels, Axis=1:3), 'patworks:app:AxisSize');
+            testCase.verifyError(@() open(X, labels, Recipe=patworks.preprocessing.SNV()), 'patworks:app:RecipeType');
+            snv = patworks.Pipeline({patworks.preprocessing.SNV()});
+            testCase.verifyError(@() open(X, labels, Recipe=fit(snv, X)), 'patworks:app:FittedRecipe');
+            withModel = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.classification.PLSDA()});
+            testCase.verifyError(@() open(X, labels, Recipe=withModel), 'patworks:app:RecipeHasModel');
+            testCase.verifyError(@() open(X, labels, Splits=struct('a', 1)), 'patworks:app:Splits');
+            testCase.verifyError(@() open(X, labels, Splits=struct('TrainIndices', 1:60, 'TestIndices', 1)), ...
+                'patworks:app:Splits');
+            testCase.verifyError(@() open(X, labels, Model="Ridge"), 'patworks:app:UnknownModel');
+            roles = repmat("calibration", 50, 1);
+            roles(2) = "";
+            testCase.verifyError(@() open(withRoles(d, roles)), 'patworks:app:MissingRole');
+            roles(:) = "test";
+            testCase.verifyError(@() open(withRoles(d, roles)), 'patworks:app:NoCalibration');
+
+            app = testCase.launch(X, labels);
+            testCase.verifyError(@() app.setSetting("Kernel", "rbf"), 'patworks:app:UnknownOption');
+            testCase.verifyError(@() app.setSetting("Scale", "yes"), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setModel("Ridge"), 'patworks:app:UnknownModel');
+            testCase.verifyError(@() app.setValue(2.5), 'patworks:app:NotInGrid');
+            testCase.verifyError(@() app.setGrid(1.5, 4), 'patworks:app:Grid');
+            testCase.verifyError(@() app.setGrid(4, 1), 'patworks:app:Grid');
+            testCase.verifyError(@() app.setGrid(1, 80), 'patworks:app:Grid');
+            testCase.verifyError(@() app.useSuggestion(), 'patworks:app:NoSuggestion');
+            testCase.verifyError(@() app.setClassPair("setosa", "nope"), 'patworks:app:ClassPair');
+            app.setModel("SVMDA");
+            testCase.verifyError(@() app.setGrid(-1, 2, 1), 'patworks:app:Grid');
+            testCase.verifyError(@() app.setSetting("Kernel", "cubic"), 'patworks:app:OptionValue');
+            app.setModel("SIMCA");
+            testCase.verifyError(@() app.setSetting("Confidence", 1.5), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setSetting("Scale", [true false]), 'patworks:app:OptionValue');
+            testCase.verifyEqual(app.ModelName, "SIMCA");
+        end
+
+        function useClassifierFiresCommittedAndPickWaits(testCase)
+            d = irisSubset();
+            app = testCase.launch(d);
+            app.setValue(3);
+            testCase.verifyTrue(app.IsDirty);
+            received = newCounter();
+            listener = event.listener(app, 'Committed', @(~, e) bump(received, e.Result));
+            testCase.addTeardown(@() delete(listener));
+            press(control(app, 'Primary'));
+            testCase.verifyEqual(counted(received), 1);
+            testCase.verifyTrue(isequal(received('last'), app.result()));
+            testCase.verifyFalse(app.IsDirty);
+            testCase.verifyEqual(app.Status, ...
+                "Handed back the PLSDA classifier with NumComponents = 3. result(app) returns it.");
+
+            previous = patworks.app.internal.AppWindow.pickHook(@(w) chooseAndCommit(w));
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
+            r = patworks.app.Classification.pick(d, Visible="off");
+            testCase.verifyEqual(r.Model.Steps{end}.NumComponents, 4);
+            patworks.app.internal.AppWindow.pickHook(@(w) close(w));
+            testCase.verifyEqual(patworks.app.Classification.pick(d, Visible="off"), []);
+        end
+
+        function catalogueDescriptorsAreComplete(testCase)
+            C = patworks.app.internal.ClassifierCatalogue;
+            context = struct('NumTrain', 30, 'NumVariables', 100, 'NumClasses', 3, 'MinClassTrain', 10);
+            for entry = C.entries()
+                grid = entry.Tuning.Grid(context);
+                values = C.gridValues(grid);
+                testCase.verifyGreaterThan(numel(values), 1, entry.Name);
+                testCase.verifyEqual(eval(C.gridText(grid)), values, entry.Name);
+                settings = C.defaults(entry);
+                model = C.build(entry, values(1), settings);
+                testCase.verifyClass(model, entry.Class);
+                code = C.constructorText(entry, C.literal(values(1)), settings);
+                testCase.verifyEqual(eval(code), model, entry.Name);
+                testCase.verifyTrue(ismember(entry.Kind, ["labels" "membership"]), entry.Name);
+                testCase.verifyTrue(ismember(entry.View.Kind, ["coomans" "latent" "classScores"]), entry.Name);
+            end
+            testCase.verifyError(@() C.lookup("nope"), 'patworks:app:UnknownModel');
+            testCase.verifyEqual(C.literal(0.1), "0.1");
+            testCase.verifyEqual(C.literal(1/3), "0.33333333333333331");
+            testCase.verifyEqual(C.literal(true), "true");
+            testCase.verifyEqual(C.literal('a'), """a""");
+            testCase.verifySubstring(C.constructorText(C.lookup("SIMCA"), "2", C.defaults(C.lookup("SIMCA"))), ...
+                "NJobs=1");
+        end
+    end
+
+    methods (Access = private)
+        function app = launch(testCase, varargin)
+            app = patworks.app.Classification(varargin{:}, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+        end
+
+        function change(testCase, app, tag, value)
+            target = control(app, tag);
+            testCase.assertNumElements(target, 1, "No control tagged " + tag);
+            target.Value = value;
+            target.ValueChangedFcn(target, []);
+        end
+    end
+end
+
+function d = irisSubset()
+    % 50 iris samples (17, 17 and 16 per class): small enough for quick runs.
+    d = patworks.datasets.load("iris");
+    d = d.rows(1:3:150);
+end
+
+function d = withRoles(d, roles)
+    % The same data with a Role column.
+    samples = d.Samples;
+    samples.Role = roles;
+    d = patworks.SpectralData(d.X, Axis=d.Axis, Samples=samples, Name=d.Name);
+end
+
+function row = rowOfCalibration(d, k)
+    % Row of the data of the K-th calibration row.
+    rows = find(lower(string(d.Samples.Role)) == "calibration");
+    row = rows(k);
+end
+
+function counter = newCounter()
+    counter = containers.Map({'n', 'last'}, {0, []});
+end
+
+function bump(counter, value)
+    counter('n') = counter('n') + 1;
+    if nargin > 1
+        counter('last') = value;
+    end
+end
+
+function n = counted(counter)
+    n = counter('n');
+end
+
+function closeApp(app)
+    if isvalid(app)
+        delete(app);
+    end
+end
+
+function target = control(app, tag)
+    target = findall(app.Figure, 'Tag', tag);
+end
+
+function press(button)
+    button.ButtonPushedFcn(button, []);
+end
+
+function key(app, name, modifiers)
+    if nargin < 3
+        modifiers = {};
+    end
+    app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function cancelAfterTwo(app, k, refused)
+    if k == 2
+        try
+            app.setValue(3);
+        catch problem
+            if problem.identifier == "patworks:app:Running"
+                bump(refused);
+            end
+        end
+        app.cancelRun();
+    end
+end
+
+function chooseAndCommit(app)
+    app.setValue(4);
+    app.commit();
+end
+
+function out = runScript(code, inputs)
+    % Run generated code on the named inputs; return what it makes in the shape of result().
+    arguments
+        code
+        inputs.data = []
+        inputs.cal = []
+        inputs.spectra = []
+        inputs.Xcal = []
+        inputs.labels = []
+        inputs.axisValues = []
+        inputs.Xtest = []
+        inputs.testLabels = []
+        inputs.recipe = []
+        inputs.splits = []
+    end
+    data = inputs.data; %#ok<NASGU>
+    cal = inputs.cal; %#ok<NASGU>
+    spectra = inputs.spectra; %#ok<NASGU>
+    Xcal = inputs.Xcal; %#ok<NASGU>
+    labels = inputs.labels; %#ok<NASGU>
+    axisValues = inputs.axisValues; %#ok<NASGU>
+    Xtest = inputs.Xtest; %#ok<NASGU>
+    testLabels = inputs.testLabels; %#ok<NASGU>
+    recipe = inputs.recipe; %#ok<NASGU>
+    if ~isempty(inputs.splits)
+        splits = inputs.splits; %#ok<NASGU>
+    end
+    model = [];
+    fitted = [];
+    cv = [];
+    curve = [];
+    report = [];
+    testPredicted = [];
+    testReport = [];
+    eval(code);
+    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
+        'Test', testPredicted, 'TestReport', testReport);
+end

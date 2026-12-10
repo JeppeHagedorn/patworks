@@ -17,6 +17,7 @@ they are released.</p>
 <tbody>
 <tr><td><code>patworks.app.Data</code></td><td>Look at the spectra, cut axis ranges and exclude samples with a reason</td><td>the curated data, the <code>patworks.Curation</code> record, the original data and an optional first recipe step</td></tr>
 <tr><td><code>patworks.app.Preprocessing</code></td><td>Build a preprocessing recipe on live spectra</td><td>the unfitted <code>Pipeline</code>, the fitted one and the processed data</td></tr>
+<tr><td><code>patworks.app.Classification</code></td><td>Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation</td><td>the unfitted and fitted <code>Pipeline</code>, the CV result and the per-class reports</td></tr>
 </tbody>
 </table>
 <p>More windows (CV scheme, variable selection, model) follow the same rules
@@ -262,6 +263,72 @@ setting it cannot edit, raises <code>patworks:app:UnsupportedStep</code>, and a 
 <code>Pipeline</code> <code>patworks:app:FittedRecipe</code>.</li>
 <li>Click a spectrum to mark it in both plots and name it in the status bar
 (<code>highlightSpectrum(app, k)</code>); Esc clears it.</li>
+</ul>
+<h2 id="classification">Classification</h2>
+<p><code>patworks.app.Classification(d)</code> chooses a classifier and the value of its
+main tuning parameter by cross-validation, for a <code>SpectralData</code> with a class
+column (<code>d.classLabels()</code>: <code>Samples.Class</code>, or the column named by
+<code>ClassColumn</code>) or a matrix <code>X</code> with its classes
+(<code>patworks.app.Classification(X, labels)</code>). It is fitted on the calibration
+rows; rows with another <code>Role</code> (or <code>Test=</code> and <code>TestLabels=</code> with a matrix)
+are predicted by the calibration model only. <code>Recipe=</code> takes an unfitted
+preprocessing <code>Pipeline</code> (from the Preprocessing window), refitted in every
+training fold; <code>Splits=</code> a <code>makeSplits</code> design. Without one the folds are
+stratified by class (`makeSplits(numel(y), Method="stratified", Labels=y,
+NumFolds=5)`, fewer folds when a class has fewer than five rows), and the
+code says so.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;iris&quot;);
+app = patworks.app.Classification(d, Model=&quot;SIMCA&quot;, Visible=&quot;off&quot;);
+runCrossValidation(app);
+r = result(app);          % Model, Fitted, CV, Curve, Report, Test, TestReport
+disp(r.Report.PerClass(:, [&quot;Class&quot; &quot;Sensitivity&quot; &quot;Specificity&quot;]))
+close(app)</code></pre>
+<ul>
+<li><strong>Classifiers.</strong> <code>patworks.app.Classification.catalogue()</code> lists them:
+PLS-DA (number of components), SIMCA (components per class; rule,
+confidence and scaling), SVM-DA (box constraint C on a log grid, kernel
+rbf or linear, kernel width from the median heuristic) and k-NN (number of
+neighbours). The window has no code for any one of them: each is one
+descriptor (estimator class, tuning parameter and grid, other settings,
+kind and plot), so the other classifiers of <code>patworks.classification</code>
+can be added the same way.</li>
+<li><strong>Run cross-validation</strong> (R, <code>runCrossValidation(app)</code>) calls
+<code>crossValidate</code> with <code>Scoring=&quot;balancedAccuracy&quot;</code> for every grid value not
+yet run, with progress in the status bar and Cancel; each value is kept,
+so choosing another value, undo and redo are instant. The curve shows the
+CV error, 1 − balanced accuracy (or 1 − accuracy, <strong>CV error</strong>,
+<code>setErrorMetric(app, &quot;accuracy&quot;)</code>), with the range over the folds and the
+error of the fit to all calibration rows. The lowest CV error (the first
+of ties: the fewest components) is marked, as <code>plsdaPathSearch</code> chooses;
+nothing is applied until you press <strong>Use</strong> or pick a value.</li>
+<li><strong>Confusion matrix and report.</strong> The confusion matrix of the
+cross-validated predictions (before a run: of the fit, and its title says
+so), or of the test rows (<strong>Confusion of</strong>, <code>showReport(app, &quot;test&quot;)</code>),
+with the per-class figures of merit of
+<code>patworks.metrics.classificationReport</code> under it: support, sensitivity,
+specificity, precision, F1, and how many were assigned to no class. Click
+a cell to list its samples.</li>
+<li><strong>SIMCA</strong> accepts or rejects every sample for every class model, so a
+sample may be accepted by several classes or by none; the window never
+forces it into one. The report judges each class model on its own (its
+sensitivity: own members accepted; its specificity: all other samples
+rejected) from the memberships the folds' models give the held-out rows
+(<code>crossValidate(..., ReturnModels=true)</code> and <code>diagnostics(...).Membership</code>,
+written in the code), and the confusion counts acceptances (a row can
+count in several columns) with a <strong>Not assigned</strong> column.</li>
+<li><strong>The model plot</strong> depends on the classifier: SIMCA the Coomans plot of
+two classes (<code>patworks.plot.classScores</code>: reduced distances with the class
+limits at 1); PLS-DA the scores of the first two components; SVM-DA the
+votes and k-NN the vote shares of two classes (<strong>Classes … vs …</strong>,
+<code>setClassPair(app, a, b)</code>). Points are coloured by true class; test rows
+are hollow (framed in the Coomans plot). The plot shows the calibration
+model on every row: calibration rows there are fitted, not
+cross-validated. Click a point to name the sample, its true class and its
+predicted class, or the classes that accept it (<code>highlightSample(app, k)</code>).</li>
+<li><strong>Use classifier</strong> hands back <code>result(app)</code>; <strong>Copy as code</strong> gives the
+script (data, splits, <code>makeModel</code>, the curve loop, <code>model</code>, <code>fitted</code>,
+<code>cv</code>, <code>report</code>, <code>testPredicted</code>, <code>testReport</code>) that reproduces it exactly
+(<code>isequal</code>).</li>
 </ul>
 <h2 id="see-also">See also</h2>
 <ul>

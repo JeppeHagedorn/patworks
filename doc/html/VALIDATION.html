@@ -283,6 +283,18 @@ are unbalanced, so that the CV estimate and the search optimise the same
 quantity. In <code>plsPathSearch</code> and the interval searches <code>Scoring=&quot;auto&quot;</code> and
 <code>Aggregation=&quot;auto&quot;</code> are the spelled defaults and mean <code>&quot;rmse&quot;</code> and
 <code>&quot;pooled&quot;</code>.</p>
+<p>Per-class figures of merit:
+<code>patworks.metrics.classificationReport(cv.PooledTruth, cv.PooledPredictions)</code>
+gives each class's support, sensitivity (recall), specificity, precision and F1, with
+accuracy, balanced accuracy and macro F1. A prediction <code>&quot;&quot;</code> (a strict SIMCA
+model that accepts no class or several) counts as not assigned. For SIMCA,
+pass the acceptance matrix instead, `classificationReport(y, M,
+Classes=model.Classes)<code>, where</code>M<code>is the</code>Membership` field of
+<code>diagnostics(model, X)</code>: every
+class model is then judged on its own (own members accepted, all other
+samples rejected, as in authentication), and samples accepted by several
+classes or none are counted. <code>patworks.app.Classification</code> shows this report
+beside the confusion matrix.</p>
 <p>Default folds: <code>makeSplits</code> and <code>plot.cvSchemes</code> make 5 folds; inner folds of
 <code>nestedValidate</code> and <code>PredictionEnsemble</code> default to 3. <code>screenPLS</code> is the
 only search with an implicit design (5 venetian folds); every other search

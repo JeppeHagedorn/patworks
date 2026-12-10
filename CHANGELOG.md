@@ -5,6 +5,28 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.app.Classification` (experimental): choose a classifier and
+  the value of its main tuning parameter by cross-validation. PLS-DA,
+  SIMCA, SVM-DA and k-NN to start, one descriptor each in
+  `patworks.app.internal.ClassifierCatalogue`; `crossValidate` with
+  `Scoring="balancedAccuracy"` over the grid (default folds stratified by
+  class), the recipe refitted in every fold; CV error curve (1 − balanced
+  accuracy or 1 − accuracy, fold range, fit error) with the lowest CV error
+  marked and nothing applied until you press Use; confusion matrix of the
+  CV or test predictions with the per-class report beside it; the Coomans
+  plot for SIMCA (samples accepted by several classes or none shown so),
+  scores for PLS-DA, class votes for SVM-DA and vote shares for k-NN; click
+  a sample or a cell, cached runs with cancel, undo, `result` identical to
+  `eval(generateCode())`. See `docs/APPS.md`.
+- `patworks.metrics.classificationReport`: support, sensitivity (recall),
+  specificity, precision and F1 per class, with accuracy, balanced accuracy
+  and macro F1, from predicted labels (unassigned `""` counted per class),
+  or per SIMCA class model from its acceptance matrix
+  (`diagnostics(model, X).Membership`, `Classes=model.Classes`): own
+  members accepted, all other samples (unknown classes too) rejected, and
+  the samples accepted by several classes or none. `SIMCA.diagnostics` now
+  accepts (and ignores) `Metadata=`, so `diagnostics` of a `Pipeline`
+  ending in SIMCA works on a `SpectralData` (it raised "too many inputs").
 - `patworks.Curation`: a value record of curation decisions, excluded
   scans (each with a reason) and cut axis ranges, kept apart from the
   data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`

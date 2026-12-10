@@ -184,6 +184,26 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Classification",
+      "args": [
+        "ctx.iris"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.metrics.classificationReport",
+      "args": [
+        "ctx.irisClasses",
+        "ctx.irisClasses"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.Data",
       "args": [
         "ctx.X"
