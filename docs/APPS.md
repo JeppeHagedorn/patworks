@@ -329,7 +329,16 @@ y); Shift+click adds or removes one, Shift+drag adds a box, a click on empty
 space or Esc clears, ↑ ↓ step through the samples. **Copy IDs**
 (`copySelection(app)`) puts the SampleIDs on the clipboard as a string array.
 Selecting never excludes anything: leave samples out in the
-[Data](#data) window, which records why.
+[Data](#data) window, which records why. In code, `ColorBy=` and
+`colorBy(app, name)` take the name of a sample-table column (for example
+`ColorBy="Origin"`), a response (`"y"` is the first) or `"cohort"`.
+
+**Centring is always on.** Every model works on mean-centred spectra: PCA
+centres on the calibration mean itself, and UMAP and t-SNE centre with their
+default `Standardize=false`. There is no separate centring step (it would
+centre twice); the sidebar says *Centring: always*, the subtitles and the
+status line say *PCA on mean-centred spectra (no recipe)* or *… after recipe:
+SNV → SavGol*, and the generated code has a comment.
 
 **Leak-free.** Every model is fitted on the calibration rows only (`Role`
 "calibration", or every row without a `Role`), after the rows and ranges a

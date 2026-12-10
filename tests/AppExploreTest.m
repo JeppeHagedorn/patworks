@@ -403,6 +403,96 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(patworks.app.Explore.pick(d, Visible="off"), []);
         end
 
+        function colorByTakesPlainNames(testCase)
+            % The owner's call: a matrix, the coffee origins as a string
+            % column, ColorBy by the column's name.
+            [X, Y, info] = patworks.datasets.loadCoffee(Output="matrix");
+            app = testCase.launch(X, [], Axis=info.Axis, Samples=table(Y, VariableNames="Origin"), ...
+                ColorBy="Origin");
+            testCase.verifyEqual(app.ColorBy, "column:Origin");
+            keys = findall(app.Plots.Map.Axes, 'Tag', 'PATworksColorKey');
+            testCase.verifyNumElements(keys, 3);
+            app.colorBy("Cohort");
+            testCase.verifyEqual(app.ColorBy, "cohort");
+            app.colorBy("origin");
+            testCase.verifyEqual(app.ColorBy, "column:Origin");
+            testCase.verifyError(@() app.colorBy("y"), 'patworks:app:ColorBy');
+
+            [X, axisValues, y, samples] = exampleData();
+            app = testCase.launch(X, y, Axis=axisValues, Samples=samples, ColorBy="y");
+            testCase.verifyEqual(app.ColorBy, "response:y");
+            app.colorBy("Batch");
+            testCase.verifyEqual(app.ColorBy, "column:Batch");
+            app.colorBy("response:y");
+            testCase.verifyEqual(app.ColorBy, "response:y");
+            app.colorBy("role");
+            testCase.verifyEqual(app.ColorBy, "cohort");
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, ColorBy=d.ResponseNames(1));
+            testCase.verifyEqual(app.ColorBy, "response:" + d.ResponseNames(1));
+        end
+
+        function centringIsAlwaysOnAndSaid(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            testCase.verifySubstring(app.Status, "PCA on mean-centred spectra (no recipe)");
+            testCase.verifyEqual(string(control(app, 'Centring').Text), ...
+                "Centring: always (part of PCA, UMAP and t-SNE)");
+            lower = app.Plots.Lower.Axes;
+            testCase.verifySubstring(string(lower.Subtitle.String), "PCA on mean-centred spectra (no recipe)");
+            testCase.verifySubstring(string(app.Plots.Map.Axes.Subtitle.String), "Mean-centred");
+            testCase.verifySubstring(app.generateCode(), "% Mean centring is part of every model");
+            % PCA centres on the calibration mean itself: no centring step.
+            testCase.verifyEqual(app.result().Model.Mean, mean(d.role("calibration").X, 1), AbsTol=1e-12);
+            app.setNumComponents(3);
+            testCase.verifySubstring(app.Status, "PCA on mean-centred spectra (no recipe)");
+            app.showLower("variance");
+            testCase.verifySubstring(string(lower.Subtitle.String), "mean-centred");
+
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol()});
+            app = testCase.launch(d, Recipe=recipe);
+            testCase.verifySubstring(app.Status, "PCA on mean-centred spectra after recipe: SNV → SavGol");
+            testCase.verifySubstring(string(app.Plots.Lower.Axes.Subtitle.String), ...
+                "PCA on mean-centred spectra after recipe: SNV → SavGol");
+            app.setMethod("umap");
+            testCase.verifySubstring(app.Status, "UMAP on mean-centred spectra after recipe");
+            app.useRecipe(false);
+            testCase.verifySubstring(app.Status, "UMAP on mean-centred spectra (no recipe)");
+            testCase.verifyFalse(contains(app.generateCode(), "Standardize"));
+        end
+
+        function dataPreprocessingExploreHandOff(testCase)
+            % Data -> Preprocessing -> Explore, as the owner chains them.
+            d = patworks.datasets.load("beer");
+            dataApp = patworks.app.Data(d, Visible="off");
+            testCase.addTeardown(@() closeApp(dataApp));
+            cutRange(dataApp, 1880, 2250);
+            selectSpectra(dataApp, 5);
+            excludeSelected(dataApp, "air spectrum");
+            cur = result(dataApp);
+            preApp = patworks.app.Preprocessing(cur.Data, Steps=["SNV", "SavGol"], Visible="off");
+            testCase.addTeardown(@() closeApp(preApp));
+            pre = result(preApp);
+            testCase.verifyClass(pre.Recipe, 'patworks.Pipeline');
+
+            % The curated data with the recipe.
+            app = testCase.launch(cur.Data, Recipe=pre.Recipe, NumComponents=3);
+            app.selectSamples([2 50]);
+            r = app.result();
+            testCase.verifyTrue(isequal(r, runScript(app.generateCode(), cur.Data, Recipe=pre.Recipe)));
+            reference = fit(patworks.Pipeline([pre.Recipe.Steps, ...
+                {patworks.decomposition.PCA(NumComponents=3)}]), cur.Data.role("calibration"));
+            testCase.verifyTrue(isequal(r.Model, reference));
+
+            % The original data with the Curation and the recipe: the same models.
+            app = testCase.launch(d, Curation=cur.Curation, Recipe=pre.Recipe, NumComponents=3);
+            app.selectSamples([2 50]);
+            again = app.result();
+            testCase.verifyTrue(isequal(again, runScript(app.generateCode(), d, Recipe=pre.Recipe)));
+            testCase.verifyTrue(isequal(again.Model, reference));
+            testCase.verifyEqual(again.Selection, r.Selection);
+        end
+
         function theMapsAreADataDrivenCatalogue(testCase)
             catalogue = patworks.app.Explore.maps();
             testCase.verifyEqual(catalogue.Key, ["pca"; "umap"; "tsne"]);

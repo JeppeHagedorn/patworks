@@ -26,6 +26,13 @@ classdef Explore < patworks.app.internal.AppWindow
     %   R = patworks.app.Explore.pick(D, ...) opens the window and waits: R
     %   is result(APP) when you press "Use", [] when you close the window.
     %
+    %   Centring: every model works on mean-centred spectra, always. PCA
+    %   centres on the calibration mean itself (its Mean), and UMAP and
+    %   t-SNE centre with their default Standardize=false, which the window
+    %   keeps; there is no separate centring step (it would centre twice).
+    %   The subtitles and the status line say so, for example "PCA on
+    %   mean-centred spectra after recipe: SNV → SavGol".
+    %
     %   Leak-free: every model is fitted on the calibration rows only (Role
     %   "calibration", or every row without a Role column), after the rows
     %   and ranges a Curation leaves out are removed. Test, validation and
@@ -50,7 +57,8 @@ classdef Explore < patworks.app.internal.AppWindow
     %       NumComponents - PCA components (default min(5, largest allowed))
     %       Method        - map shown first: "pca" (default), "umap" or
     %                       "tsne" (a map is computed only on Compute)
-    %       ColorBy       - "cohort", "response:NAME" or "column:NAME"
+    %       ColorBy       - "cohort", a column of the sample table or a
+    %                       response by name ("y": the first response)
     %                       (default: cohort with several cohorts, else the
     %                       class column, else the first response)
     %       VariableName  - name of the data in the generated code (default:
@@ -66,8 +74,8 @@ classdef Explore < patworks.app.internal.AppWindow
     %       compute(APP)               - fit the UMAP or t-SNE map now
     %       useRecipe(APP, TF)         - apply the Recipe or not
     %       showComponents(APP, [I J]) - PCs of the scores and loadings
-    %       colorBy(APP, KEY)          - "cohort", "response:NAME" or
-    %                                    "column:NAME" (see ColorChoices)
+    %       colorBy(APP, NAME)         - "cohort", a sample-table column or
+    %                                    a response (see ColorChoices)
     %       showLower(APP, VIEW)       - "loadings" or "variance"
     %       selectSamples(APP, ROWS, ADD) - select rows of Data (ADD: add
     %                                    to the selection)
@@ -130,7 +138,7 @@ classdef Explore < patworks.app.internal.AppWindow
     properties (SetAccess = private)
         Data                                 % The data explored (after the Curation)
         Components (1,2) double = [1 2]      % PCs of the scores and loadings
-        ColorBy (1,1) string = "cohort"      % Point colours (see ColorChoices)
+        ColorBy (1,1) string = "cohort"      % Point colours: a ColorChoices key ("cohort", "column:NAME", "response:NAME")
         LowerView (1,1) string = "loadings"  % Lower plot: "loadings" or "variance"
     end
 
@@ -223,6 +231,8 @@ classdef Explore < patworks.app.internal.AppWindow
                 rethrow(problem);
             end
             obj.showWindow(visible, started);
+            obj.setStatus(sprintf('Opened in %.1f s · ', obj.StartupSeconds) + ...
+                obj.centringText(obj.State) + ". Press F1 for shortcuts.");
         end
 
         function value = get.Method(obj)
@@ -260,7 +270,7 @@ classdef Explore < patworks.app.internal.AppWindow
             entry = obj.lookup(method);
             candidate = obj.State;
             candidate.Method = entry.Key;
-            obj.transact("Map: " + entry.Label, candidate);
+            obj.transact("Map: " + entry.Label + " · " + obj.centringText(candidate, entry.Key), candidate);
         end
 
         function setNumComponents(obj, count)
@@ -275,7 +285,7 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.mustBeComponentCount(count);
             candidate = obj.State;
             candidate.NumComponents = count;
-            obj.transact("PCA components → " + count, candidate);
+            obj.transact("PCA components → " + count + ": " + obj.centringText(candidate), candidate);
         end
 
         function setOption(obj, name, value)
@@ -333,8 +343,8 @@ classdef Explore < patworks.app.internal.AppWindow
             stopwatch = tic;
             obj.mapEntry(obj.State);
             elapsed = toc(stopwatch);
-            obj.refreshView(sprintf('Computed the %s map in %.1f s', entry.Label, elapsed), ...
-                elapsed, obj.EditBudgetMs);
+            obj.refreshView(sprintf('Computed the %s map in %.1f s', entry.Label, elapsed) + ...
+                " · " + obj.centringText(obj.State, entry.Key), elapsed, obj.EditBudgetMs);
         end
 
         function useRecipe(obj, enabled)
@@ -348,9 +358,9 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             candidate = obj.State;
             candidate.UseRecipe = enabled;
-            action = "Recipe off: models on the spectra as they are";
+            action = "Recipe off: " + obj.centringText(candidate, candidate.Method);
             if enabled
-                action = "Recipe on: " + obj.recipeText();
+                action = "Recipe on: " + obj.centringText(candidate, candidate.Method);
             end
             obj.transact(action, candidate);
         end
@@ -374,21 +384,21 @@ classdef Explore < patworks.app.internal.AppWindow
         function colorBy(obj, key)
             %colorBy - Colour the samples in every view
             %   colorBy(APP, "cohort") colours calibration blue, test
-            %   orange and validation green; "response:NAME" and
-            %   "column:NAME" colour by a response or a column of the
-            %   sample table: classes (text, categorical, logical or at most
-            %   10 whole numbers) in tab10 colours, numbers on a viridis
-            %   scale with a colour bar. The marker always shows the cohort.
-            %   ColorChoices lists the keys. A view setting: undo skips it.
+            %   orange and validation green; colorBy(APP, NAME) colours by
+            %   the column NAME of the sample table or the response NAME
+            %   ("y": the first response): classes (text, categorical,
+            %   logical or at most 10 whole numbers) in tab10 colours,
+            %   numbers on a viridis scale with a colour bar. The marker
+            %   always shows the cohort. A name that is both a column and
+            %   a response means the column; "response:NAME" and
+            %   "column:NAME" (the Key column of ColorChoices) choose
+            %   explicitly. A view setting: undo skips it.
             arguments
                 obj (1,1) patworks.app.Explore
                 key {mustBeTextScalar}
             end
-            key = string(key);
+            key = obj.colorKey(string(key));
             [keys, labels] = obj.colorItems();
-            if ~any(keys == key)
-                error('patworks:app:ColorBy', 'Colour by one of: %s.', strjoin(keys, ", "));
-            end
             obj.ColorBy = key;
             obj.refreshView("Coloured by " + labels(keys == key), 0, obj.SelectBudgetMs);
         end
@@ -532,6 +542,8 @@ classdef Explore < patworks.app.internal.AppWindow
             if state.UseRecipe
                 lines(end+1) = "% recipe: the unfitted Pipeline passed as Recipe (" + obj.recipeText() + ")";
             end
+            lines(end+1) = "% Mean centring is part of every model (PCA centres on the calibration mean;";
+            lines(end+1) = "% UMAP and TSNE centre with Standardize=false): no separate centring step.";
             pca = "patworks.decomposition.PCA(NumComponents=" + state.NumComponents + ")";
             lines(end+1) = "model = fit(" + obj.withRecipe(pca, state) + ", " + calName + ");";
             lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(model), " + calName + ...
@@ -941,10 +953,7 @@ classdef Explore < patworks.app.internal.AppWindow
         function key = defaultColor(obj, given)
             keys = obj.colorItems();
             if strlength(given) > 0
-                if ~any(keys == given)
-                    error('patworks:app:ColorBy', 'Colour by one of: %s.', strjoin(keys, ", "));
-                end
-                key = given;
+                key = obj.colorKey(given);
                 return
             end
             key = "cohort";
@@ -964,6 +973,51 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             if d.NumResponses > 0
                 key = "response:" + d.ResponseNames(1);
+            end
+        end
+
+        function key = colorKey(obj, given)
+            % The ColorChoices key of a ColorBy request: a key, "cohort"
+            % (or "role"), a column of the sample table, a response, or
+            % "y" for the first response (names in any case).
+            [keys, labels] = obj.colorItems();
+            index = find(keys == given, 1);
+            if isempty(index)
+                name = lower(given);
+                columns = lower(extractAfter(keys, "column:"));
+                responses = lower(extractAfter(keys, "response:"));
+                if any(name == ["cohort", "role"])
+                    index = 1;
+                elseif any(columns == name)
+                    index = find(columns == name, 1);
+                elseif any(responses == name)
+                    index = find(responses == name, 1);
+                elseif name == "y"
+                    index = find(startsWith(keys, "response:"), 1);
+                end
+            end
+            if isempty(index)
+                error('patworks:app:ColorBy', 'Colour by one of: %s.', ...
+                    strjoin(["cohort"; labels(2:end)], ", "));
+            end
+            key = keys(index);
+        end
+
+        function text = centringText(obj, state, method)
+            % "PCA on mean-centred spectra (no recipe)": what the models
+            % are fitted on. PCA always centres (its Mean); UMAP and
+            % t-SNE centre with Standardize=false, which the window keeps.
+            if nargin < 3
+                method = "pca";
+            end
+            name = "PCA";
+            if method ~= "pca"
+                entry = obj.lookup(method);
+                name = entry.Label;
+            end
+            text = name + " on mean-centred spectra (no recipe)";
+            if state.UseRecipe
+                text = name + " on mean-centred spectra after recipe: " + obj.recipeText();
             end
         end
 
@@ -1095,8 +1149,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 rows = (1:obj.Data.NumSamples).';
                 scores = pca.Scores;
                 view.setTitle("PCA scores");
-                info = "PC" + components(1) + " vs PC" + components(2) + " · fitted on " + calCount + ...
-                    " calibration";
+                info = "Mean-centred · fitted on " + calCount + " calibration";
                 if others > 0
                     info = info + " · " + others + " projected";
                 end
@@ -1125,7 +1178,7 @@ classdef Explore < patworks.app.internal.AppWindow
                         " calibration spectra");
                 else
                     rows = find(computed.Placed);
-                    info = "Fitted on " + calCount + " calibration";
+                    info = "Mean-centred · fitted on " + calCount + " calibration";
                     if others > 0 && entry.Transforms
                         info = info + " · " + others + " placed by transform";
                     elseif others > 0
@@ -1195,11 +1248,8 @@ classdef Explore < patworks.app.internal.AppWindow
                 ylabel(ax, "Loading");
                 set(ax, 'XLimMode', 'auto', 'YLimMode', 'auto', 'XLimitMethod', 'tight');
                 ax.Title.String = "Loadings";
-                info = "PC" + components(1) + " and PC" + components(2);
-                if state.UseRecipe
-                    info = info + " · after " + obj.recipeText();
-                end
-                ax.Subtitle.String = info;
+                ax.Subtitle.String = "PC" + components(1) + " and PC" + components(2) + " · " + ...
+                    obj.centringText(state);
                 lower.Legend.PlotChildren = lower.Lines;
             else
                 count = numel(pca.Explained);
@@ -1213,8 +1263,8 @@ classdef Explore < patworks.app.internal.AppWindow
                 xlabel(ax, "Component");
                 ylabel(ax, "Explained variance (%)");
                 ax.Title.String = "Explained variance";
-                ax.Subtitle.String = sprintf('%.1f %% in %d components · PC%d and PC%d highlighted', ...
-                    sum(pca.Explained), count, components(1), components(2));
+                ax.Subtitle.String = sprintf("%.1f %% in %d components · PC%d and PC%d highlighted · ", ...
+                    sum(pca.Explained), count, components(1), components(2)) + obj.centringText(state);
                 lower.Legend.PlotChildren = [lower.Bars, lower.Cumulative];
             end
             if loadingsShown
@@ -1325,7 +1375,7 @@ classdef Explore < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, heading, row, row, 'fit', row, row, heading, row, row, row, ...
+            side.RowHeight = {row, heading, row, row, 'fit', row, row, row, heading, row, row, row, ...
                 heading, 'fit', row, heading, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -1363,6 +1413,9 @@ classdef Explore < patworks.app.internal.AppWindow
                 'Value', obj.State.UseRecipe, 'Enable', matlab.lang.OnOffSwitchState(~isempty(obj.Recipe)), ...
                 'Tooltip', 'Fit the recipe on the calibration rows in front of every model', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.useRecipe(source.Value)));
+            uilabel(side, 'Text', 'Centring: always (part of PCA, UMAP and t-SNE)', 'Tag', 'Centring', ...
+                'FontColor', T.MutedText, 'Tooltip', ['Every model centres the spectra on the ' ...
+                'calibration mean itself; no separate centring step (it would centre twice)']);
 
             T.heading(side, 'View');
             pcRow = uigridlayout(side, [1 4], 'ColumnWidth', {120, '1x', 'fit', '1x'}, 'Padding', [0 0 0 0], ...
