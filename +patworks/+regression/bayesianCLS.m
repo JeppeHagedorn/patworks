@@ -158,15 +158,24 @@ function out = inferSingleSpectrum(h, xSq, sampleIdx, cfg)
     K = cfg.K;
     G = cfg.G + cfg.PriorPrec * eye(K);
     cInit = computeConstrainedInit(G, h, cfg.Constraint);
-    rssMin = max(1e-15 * max(xSq, 1), xSq - 2 * (h.' * cInit) + cInit.' * (G * cInit));
+    % Prior noise scale from the data residual at the start point (the
+    % shrinkage term is not noise).
+    rssMin = max(1e-15 * max(xSq, 1), xSq - 2 * (h.' * cInit) + cInit.' * (cfg.G * cInit));
 
+    % PriorPrecision lambda is a conjugate shrinkage prior scaled by the
+    % noise, C | sigma ~ N(0, sigma^2/lambda*I): it adds lambda*||C||^2 to
+    % the residual sum of squares and K dimensions to the exponent after
+    % sigma^2 is integrated out (Gelman et al., Bayesian Data Analysis, 3rd
+    % ed., sec. 14.8). Up to 0.20 the K was missing, so intervals with
+    % PriorPrecision > 0 were too wide.
+    priorDims = K * (cfg.PriorPrec > 0);
     nu0 = 2;
     s0Sq = rssMin / max(1, cfg.EffP - K);
-    nuPost = cfg.EffP + nu0;
+    nuPost = cfg.EffP + nu0 + priorDims;
 
     if cfg.Constraint == "unconstrained"
         [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained( ...
-            cfg, sampleIdx, G, h, xSq, nu0, s0Sq);
+            cfg, sampleIdx, G, h, xSq, nu0, s0Sq, priorDims);
     else
         [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC( ...
             cfg, sampleIdx, G, h, xSq, nu0, s0Sq, nuPost, cInit);
@@ -199,7 +208,7 @@ function out = inferSingleSpectrum(h, xSq, sampleIdx, cfg)
         'SigmaMean', sigmaMean, 'Diag', diagOut, 'AcceptanceRate', accRate, 'Draws', draws);
 end
 
-function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx, G, h, xSq, nu0, s0Sq)
+function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx, G, h, xSq, nu0, s0Sq, priorDims)
     K = cfg.K;
     [L, flag] = chol(G, 'lower');
     if flag ~= 0
@@ -217,7 +226,7 @@ function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx
     % centre cHat and scale matrix (nu0*s0Sq + rssHat)/dof * inv(G).
 
     rssHat = max(0, xSq - 2 * (h.' * cHat) + cHat.' * (G * cHat));
-    dof = max(3, cfg.EffP - K + nu0);
+    dof = max(3, cfg.EffP - K + nu0 + priorDims);
     scaleFactor = sqrt((nu0 * s0Sq + rssHat) / dof);
 
     chains = zeros(cfg.NumDraws, K, cfg.NumChains);
@@ -284,7 +293,7 @@ function [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC(cfg, sampleI
             cCur = softmaxSimplex(zCur);
         else
             zCur = [];
-            cCur = abs(cInit + 0.1 * propChol * randn(st, dim, 1));
+            cCur = abs(cInit + 0.1 * propChol * randn(st, dim, 1));   % start only
         end
         lpCur = logPost(cCur);
         scaleAdapt = 1.0;
@@ -300,8 +309,14 @@ function [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC(cfg, sampleI
                     cProp = softmaxSimplex(zProp);
                 end
             else
-                cProp = abs(cCur + stepDelta);
-                valid = true;
+                % Random-walk Metropolis on the nonnegative orthant: a
+                % proposal outside it has zero posterior density and is
+                % rejected, which keeps the symmetric acceptance exact. Up
+                % to 0.20 it was reflected (abs), whose kernel is not
+                % symmetric for a correlated proposal, so the posterior of
+                % a component near zero was biased upwards.
+                cProp = cCur + stepDelta;
+                valid = all(cProp >= 0);
             end
 
             if valid

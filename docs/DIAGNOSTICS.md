@@ -199,7 +199,7 @@ calibration data and return `1` (inlier) or `-1` (outlier) from `predict`:
 | --- | --- |
 | `HotellingT2(model, Confidence=0.95)` | T² with an F-distribution limit |
 | `QResiduals(model, Method="jackson-mudholkar")` | Q with a Jackson-Mudholkar, scaled chi-square or empirical `"percentile"` limit |
-| `DModX(model)` | Normalised residual SD (distance to model) with an F limit |
+| `DModX(model)` | Normalised residual SD (distance to model) with an F limit; pooled over the rows passed to `fit` |
 | `Leverage`, `StudentizedResiduals` | Regression leverage and studentized y-residuals |
 | `CooksDistance(model)` | Cook's distance, `4/N` default line |
 | `mccvOutlierMap(template, X, y)` | Mean and SD of out-of-sample absolute error over Monte Carlo splits: inlier, y-error suspect, leverage-sensitive, joint outlier |

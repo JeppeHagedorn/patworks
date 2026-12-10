@@ -205,6 +205,13 @@ These methods estimate composition from spectra with few or no reference analyse
 | Unknown interferent present, unquantified, in the calibration spectra | PACLS with residual shapes | `PACLS(NumResidualComponents=r)` |
 | Fractions from pure spectra, each with a credible interval | Bayesian CLS (MCMC) | `regression.bayesianCLS(X,S)` |
 
+`bayesianCLS` integrates out the noise variance. With
+`Constraint="nonnegative"` it samples by random-walk Metropolis and rejects
+proposals with a negative concentration, so the posterior of a component near
+zero is the truncated posterior (up to 0.20 proposals were reflected, which
+biased such components upwards). `PriorPrecision` λ is the noise-scaled
+shrinkage prior C | σ ~ N(0, σ²/λ·I); it adds K to the degrees of freedom.
+
 ```matlab
 x = linspace(1000,1600,301);
 band = @(mu,w) exp(-((x-mu)/w).^2);
@@ -1541,7 +1548,10 @@ predictive covariance is exhausted early, the shorter model is kept with
 `TerminationReason="predictive-covariance-exhausted"` and
 `NumComponentsFitted` < `NumComponents`. Prediction is
 `(X - XMean)*Coef' + YMean`; `YMean` is the fitted value at `XMean`, not the
-response mean.
+response mean. `ResidualCovariance` is the covariance of the kept residuals
+divided by (kept rows − A − 1); with `Alpha < 1` it is multiplied by the
+consistency factor of the 0.975 trimming (Rousseeuw et al. 2004), so about
+1 − `Confidence` of clean samples exceed `ResponseCutoff`.
 
 **Robust diagnostics.** `diagnostics` returns score and orthogonal distances
 (and, for PLS with Y, response residual distances) with `InlierMask`.

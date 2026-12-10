@@ -57,6 +57,21 @@ classdef ReferenceTest < matlab.unittest.TestCase
                 referenceCase.trainResponse,Metadata=externalLabels(referenceCase.matlabMetadata));
             actualTest = fitted.transform(referenceCase.Xtest, ...
                 Metadata=externalLabels(referenceCase.predictionMetadata));
+            if any(string(referenceCase.name) == replacedByPublishedMethod())
+                % chemotools Wold OSC deflates the calibration with t* but
+                % transforms with X*w for a one-component weight, which is
+                % not orthogonal to y. PATworks follows Wold et al. (1998):
+                % the component is t = X*w for both, so the pinned numbers
+                % no longer apply. Check instead that transform repeats
+                % the fit's own deflation (ProjectionTest checks X'y).
+                Xtrain = referenceCase.Xtrain;
+                expected = Xtrain - fitted.Scores * fitted.Loadings.';
+                testCase.verifyEqual(actualTrain, expected, ...
+                    AbsTol=1e-10 * max(abs(Xtrain), [], 'all'));
+                testCase.verifySize(actualTest, size(referenceCase.Xtest));
+                testCase.verifyFalse(template.IsFitted);
+                return
+            end
 
             testCase.verifyEqual(actualTrain, referenceCase.expectedTrain, ...
                 AbsTol=referenceCase.tolerance, RelTol=1e-8);
@@ -79,6 +94,12 @@ function identifier = knownDeparture(name)
     if any(string(name) == rejected)
         identifier = 'patworks:preprocessing:InvalidGapSize';
     end
+end
+
+function names = replacedByPublishedMethod()
+    % Reference cases whose chemotools numbers PATworks no longer matches on
+    % purpose (see CHANGELOG and third_party/CHEMOTOOLS_LICENSE.txt).
+    names = ["projection_osc_default", "projection_osc_wold_multivariate"];
 end
 
 function metadata = externalLabels(metadata)

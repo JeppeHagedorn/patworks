@@ -92,10 +92,13 @@ classdef FiltersTest < matlab.unittest.TestCase
             testCase.verifyEqual(actual, [2 3 2]/7, AbsTol=1e-12);
         end
 
-        function bandedWhittakerPreservesUpstreamThreePointCase(testCase)
+        function bandedWhittakerMatchesClosedFormOnThreePoints(testCase)
+            % (I + D'*D) \ x with D = [1 -2 1] (Eilers 2003). Up to 0.20 the
+            % banded solver used 5 at (2,2) here (an upstream special case)
+            % and returned [0.2 0.3 0.2].
             transformer = patworks.preprocessing.WhittakerFilter(Lambda=1);
             actual = fitTransform(transformer, [0 1 0]);
-            testCase.verifyEqual(actual, [0.2 0.3 0.2], AbsTol=1e-12);
+            testCase.verifyEqual(actual, [2 3 2]/7, AbsTol=1e-12);
         end
 
         function whittakerPreservesLinearSpectrum(testCase)

@@ -260,6 +260,85 @@ classdef AuditModelFixesTest < matlab.unittest.TestCase
             testCase.verifyEqual(result.NoiseSigmaMean, expectedSigma, RelTol=0.02);
         end
 
+        function bayesianCLSShrinkagePriorAddsItsDimensions(testCase)
+            % C | sigma ~ N(0, sigma^2/lambda): after sigma^2 is integrated
+            % out, C | x is t with dof = P + 2 (not P - K + 2), centre
+            % h/(g + lambda) and scale^2 = (2*s0^2 + rss_lambda)/dof/(g + lambda).
+            % Up to 0.20 the SD was too large by about sqrt(8/7) here.
+            P = 8;
+            lambda = 10;
+            position = linspace(0, 1, P);
+            S = exp(-((position - 0.5)/0.3).^2);
+            x = 0.4*S + 0.05*sin(3.1*(1:P));
+            result = patworks.regression.bayesianCLS(x, S, Constraint="unconstrained", ...
+                PriorPrecision=lambda, NumDraws=20000, NumChains=4, Seed=7, NJobs=1);
+
+            g = S*S.';
+            h = S*x.';
+            cHat = h/(g + lambda);
+            rssData = sum((x - cHat*S).^2);
+            s0Sq = rssData/(P - 1);
+            rssLambda = rssData + lambda*cHat^2;
+            dof = P + 2;
+            scale = sqrt((2*s0Sq + rssLambda)/dof/(g + lambda));
+            testCase.verifyEqual(result.MAP, cHat, RelTol=1e-6);
+            testCase.verifyEqual(result.PosteriorSD, scale*sqrt(dof/(dof - 2)), RelTol=0.02);
+        end
+
+        function bayesianCLSNonnegativeMatchesTheTruncatedPosterior(testCase)
+            % Two overlapping pure spectra (posterior correlation about
+            % -0.92) and a mixture with no first component: the posterior
+            % is the t posterior truncated to C >= 0. Its mean is computed
+            % on a grid, independently of the sampler. Up to 0.20 the
+            % reflected (abs) proposal was accepted as if symmetric and the
+            % posterior means came out about 30% high.
+            P = 30;
+            position = linspace(0, 1, P);
+            channel = 1:P;
+            S = [exp(-((position - 0.47)/0.15).^2); exp(-((position - 0.53)/0.15).^2)];
+            x = 0.05*sin(37*channel) + 0.03*cos(11*channel);
+            result = patworks.regression.bayesianCLS(x, S, Constraint="nonnegative", ...
+                NumDraws=20000, NumWarmup=1000, NumChains=4, Seed=11, NJobs=1);
+
+            G = S*S.';
+            h = S*x.';
+            start = max(G\h, 1e-6);        % the sampler's start and prior scale
+            s0Sq = sum((x - start.'*S).^2)/(P - 2);
+            grid = linspace(0, 0.4, 1601);
+            [c1, c2] = ndgrid(grid, grid);
+            rss = sum(x.^2) - 2*(h(1)*c1 + h(2)*c2) + G(1,1)*c1.^2 + ...
+                2*G(1,2)*c1.*c2 + G(2,2)*c2.^2;
+            logDensity = -0.5*(P + 2)*log(2*s0Sq + max(rss, 0));
+            weight = exp(logDensity - max(logDensity, [], 'all'));
+            expected = [sum(weight.*c1, 'all'), sum(weight.*c2, 'all')]/sum(weight, 'all');
+
+            testCase.verifyEqual(result.PosteriorMean, expected, RelTol=0.1);
+            testCase.verifyGreaterThanOrEqual(min(result.CredibleLower), 0);
+        end
+
+        function plsIsEquivariantToTheDataUnits(testCase)
+            % The component stopping rule was an absolute eps: with p = 2,
+            % q = 3 and data around 1e-5, lambda_max(S*S') ~ 1e-18 < eps and
+            % PLS returned zero components (and Coef = 0).
+            sample = (1:10).';
+            X = [sin(sample), cos(1.7*sample)] + 0.1*sample;
+            Y = [X*[1; 2], X*[-1; 0.5] + 0.05*sin(3*sample), 0.3*X(:, 1).^2];
+            unit = 1e-5;
+            for algorithm = {1, 2, "simpls", "dspls"}
+                template = patworks.regression.PLS(NumComponents=2, Algorithm=algorithm{1});
+                reference = fit(template, X, Y);
+                small = fit(template, unit*X, unit*Y);
+                testCase.verifyEqual(small.MaxStableComponents, reference.MaxStableComponents);
+                testCase.verifyEqual(small.Coef, reference.Coef, ...
+                    AbsTol=1e-10*max(abs(reference.Coef), [], 'all'));
+                y = Y(:, 1);
+                tinyFit = fit(patworks.regression.PLS(NumComponents=2, Algorithm=algorithm{1}), ...
+                    1e-9*X, 1e-9*y);
+                testCase.verifyEqual(tinyFit.Coef, fit(patworks.regression.PLS( ...
+                    NumComponents=2, Algorithm=algorithm{1}), X, y).Coef, RelTol=1e-8);
+            end
+        end
+
         function constantReferenceGetsABiasOnlyCorrection(testCase)
             % mean([98.6 98.6 98.6]) differs from 98.6 by one ulp, which made
             % a constant reference look non-constant and fitted a slope to it.

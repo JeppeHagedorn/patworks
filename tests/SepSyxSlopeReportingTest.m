@@ -86,6 +86,28 @@ classdef SepSyxSlopeReportingTest < matlab.unittest.TestCase
             testCase.verifyEqual(slopePath, [slopeVal; slopeVal], AbsTol=1e-14);
         end
 
+        function searchesRejectScoringWithoutADirection(testCase)
+            % Slope has a target (1), not a better direction. Up to 0.20
+            % gridSearch kept its first candidate and plsPathSearch chose
+            % the largest slope, without an error.
+            stream = RandStream('mt19937ar', 'Seed', 31);
+            X = randn(stream, 30, 6);
+            y = X(:, 1) + 0.1*randn(stream, 30, 1);
+            splits = patworks.modelSelection.makeSplits(30, NumFolds=3, Seed=1);
+            id = 'patworks:modelSelection:MissingDirection';
+            testCase.verifyError(@() patworks.modelSelection.gridSearch( ...
+                @(a) patworks.regression.PLS(NumComponents=a), 1:3, X, y, ...
+                Splits=splits, Scoring="slope", NJobs=1), id);
+            testCase.verifyError(@() patworks.modelSelection.plsPathSearch( ...
+                @(~) [], struct(), 1:3, X, y, Splits=splits, Scoring="slope", NJobs=1), id);
+            % A callback with an explicit direction ranks by closeness to 1.
+            result = patworks.modelSelection.gridSearch( ...
+                @(a) patworks.regression.PLS(NumComponents=a), 1:3, X, y, Splits=splits, ...
+                Scoring=@(t, p) abs(1 - patworks.metrics.slope(t, p)), ...
+                Direction="minimize", NJobs=1);
+            testCase.verifyEqual(result.Direction, "minimize");
+        end
+
         function regressorsAndPipelineExposeMetricsInDiagnostics(testCase)
             stream = RandStream('mt19937ar', 'Seed', 2027);
             n = 24;

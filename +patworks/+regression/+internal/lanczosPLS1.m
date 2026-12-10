@@ -1,4 +1,4 @@
-function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
+function [B, info] = lanczosPLS1(matvec, S, A, ~, keepBasis)
     %lanczosPLS1 - Many PLS1 problems at once by batched Lanczos (Krylov) iteration
     %   [B, INFO] = lanczosPLS1(MATVEC, S, A, YSCALE, KEEPBASIS) solves M
     %   independent mean-centred PLS1 problems. Column m of the k-by-M matrix
@@ -11,12 +11,12 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
     %   all 1..A solutions come from the Cholesky recurrence of the Lanczos
     %   tridiagonal matrix. Design: docs/design/FAST_PLS1_RESAMPLING.md, 2.2.
     %
-    %   YSCALE (scalar or 1-by-M) is the response standard deviation the
-    %   exact fit would divide by (1 when Scale=false); it is used only to
-    %   reproduce fitIKPLS's stopping rules:
+    %   The fourth argument (the response SD the exact fit divides by) is
+    %   no longer used: fitIKPLS's stopping rules are relative, so it
+    %   cancels. INFO reproduces those rules:
     %       INFO.Stable   - 1-by-M count of components fitIKPLS would accept
     %                       (its MaxStableComponents, capped at A): it stops
-    %                       when ||X'y_deflated|| <= eps or when a score norm
+    %                       when ||X'y_deflated|| <= eps*||X'y|| or when a score norm
     %                       t'*t <= eps * (largest score norm so far)
     %       INFO.Doubtful - 1-by-M true when any of those quantities is within
     %                       a factor 1e4 of its limit, or the Lanczos
@@ -35,9 +35,6 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
     %   before each component, unscaled y), from which the PLS weights,
     %   loadings and VIP of every problem follow without refitting.
 
-    if nargin < 4 || isempty(yScale)
-        yScale = 1;
-    end
     if nargin < 5
         keepBasis = false;
     end
@@ -116,9 +113,11 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
     end
 
     % fitIKPLS's stopping rules, evaluated on the same quantities.
-    weightNorm = residual ./ yScale;             % fitIKPLS works on y / YStd
+    % fitIKPLS stops at ||X'y_a|| <= eps*||X'y||: YSCALE cancels.
+    initial = ns;
+    initial(initial == 0) = Inf;                 % zero X'y: stop at once
     largest = cummax(max(tAll, 0), 1);
-    weightRatio = weightNorm / tiny;
+    weightRatio = residual ./ (tiny * initial);
     scoreRatio = tAll ./ (tiny * largest);
     scoreRatio(largest == 0) = 0;
     stops = weightRatio <= 1 | scoreRatio <= 1 | ~aliveAll;

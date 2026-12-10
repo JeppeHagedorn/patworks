@@ -13,6 +13,13 @@ function state = fitIKPLS(X, Y, count, scale, algorithm, dataType, computeVarian
     q = size(Y, 2);
 
     crossCovariance = X.' * Y;
+    % The stopping tests are relative to the initial cross-covariance
+    % magnitude S0 = ||X'Y||_F: ||X'y_a|| <= eps*S0 (q = 1, q < p) and
+    % lambda_max(S*S') <= eps*S0^2 (q >= p), so rescaling X or Y does not
+    % change the number of stable components. Up to 0.20 they compared
+    % with an absolute eps (as IKPLS), and data in small units (around
+    % 1e-5 with several responses) got zero components.
+    initialNorm = norm(crossCovariance, 'fro');
     gram = [];
     if algorithm == 2
         gram = X.' * X;
@@ -31,7 +38,7 @@ function state = fitIKPLS(X, Y, count, scale, algorithm, dataType, computeVarian
 
     for component = 1:count
         [weight, weightNorm, eigenResponse, eigenvalue, ok] = ...
-            dominantDirection(crossCovariance, p, q, machineEpsilon);
+            dominantDirection(crossCovariance, p, q, machineEpsilon, initialNorm);
         if ~ok
             stable = component - 1;
             break
@@ -104,14 +111,14 @@ function state = fitIKPLS(X, Y, count, scale, algorithm, dataType, computeVarian
     end
 end
 
-function [weight, weightNorm, eigenResponse, eigenvalue, ok] = dominantDirection(S, p, q, tol)
+function [weight, weightNorm, eigenResponse, eigenvalue, ok] = dominantDirection(S, p, q, tol, reference)
     weightNorm = 0;
     eigenResponse = [];
     eigenvalue = [];
     ok = true;
     if q == 1
         weightNorm = norm(S);
-        if weightNorm <= tol
+        if weightNorm <= tol * reference
             weight = S;
             ok = false;
             return
@@ -123,7 +130,7 @@ function [weight, weightNorm, eigenResponse, eigenvalue, ok] = dominantDirection
         eigenResponse = vectors(:, position);
         weight = S * eigenResponse;
         weightNorm = norm(weight);
-        if weightNorm <= tol
+        if weightNorm <= tol * reference
             ok = false;
             return
         end
@@ -132,7 +139,7 @@ function [weight, weightNorm, eigenResponse, eigenvalue, ok] = dominantDirection
         [vectors, values] = eig(S * S.', 'vector');
         [eigenvalue, position] = max(values);
         weight = vectors(:, position);
-        if abs(eigenvalue) <= tol
+        if abs(eigenvalue) <= tol * reference^2
             ok = false;
         end
     end

@@ -247,6 +247,19 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
             [~, ~, mscStateless] = patworks.modelSelection.internal.describeScreeningStep( ...
                 patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.MSC()}));
             testCase.verifyFalse(mscStateless);
+            % Filters across samples (Dimension=1) and the warm-started
+            % Whittaker baselines depend on other rows: never hoisted.
+            notRowWise = {patworks.preprocessing.SavGol(Window=5, PolyOrder=2, Dimension=1), ...
+                patworks.preprocessing.ModifiedSincFilter(Window=9, Dimension=1), ...
+                patworks.preprocessing.AsLS(), patworks.preprocessing.ArPLS(), ...
+                patworks.preprocessing.AirPLS()};
+            for k = 1:numel(notRowWise)
+                [~, ~, rowWise] = patworks.modelSelection.internal.describeScreeningStep(notRowWise{k});
+                testCase.verifyFalse(rowWise, class(notRowWise{k}));
+            end
+            [~, ~, alongSpectrum] = patworks.modelSelection.internal.describeScreeningStep( ...
+                patworks.preprocessing.ModifiedSincFilter(Window=9));
+            testCase.verifyTrue(alongSpectrum);
 
             stages = {{[], bundle, testSupport.RowWiseSquare()}, ...
                 {patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()}};

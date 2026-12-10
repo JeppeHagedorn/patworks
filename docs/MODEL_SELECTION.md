@@ -535,8 +535,9 @@ near a rank or stability limit, the selector is called as usual. See
   [PARALLEL_EXECUTION.md](PARALLEL_EXECUTION.md).
 - **Batched PLS1.** For one response and a plain PLS (`Algorithm=1`,
   double), `plsPathSearch` solves all folds of a recipe at once when the
-  recipe is empty or row-wise stateless (SNV, Savitzky–Golay, baselines,
-  range selection: applied once to all rows) and `MCUVESelector` batches
+  recipe is empty or row-wise stateless (SNV, Savitzky–Golay along the
+  spectrum, fixed baselines, range selection: applied once to all rows;
+  filters with `Dimension=1` and AsLS/ArPLS/AirPLS are fitted per fold) and `MCUVESelector` batches
   its subsets; results agree with the per-fold fits to about 1e-12
   relative. `intervalPLSSearch`, `multiIntervalPLSSearch` and the round
   RMSECV of `CARSSelector` can share per-fold Gram matrices, but do so only

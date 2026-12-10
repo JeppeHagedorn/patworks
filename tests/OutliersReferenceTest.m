@@ -58,11 +58,17 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(detector.NumModelFeatures,entry.numModelFeatures);
             testCase.verifyEqual(detector.NumComponents,entry.numComponents);
             testCase.verifyEqual(detector.NumSamples,entry.numSamples);
-            if strcmp(entry.name,'selected_pca_dmodx_raw_width_dof')
+            if strcmp(entry.detectorKind,'DModX') && ...
+                    (strcmp(entry.name,'selected_pca_dmodx_raw_width_dof') || ...
+                    size(Xcal,1) ~= entry.numSamples)
                 % Upstream sets the DModX F limit with the raw width; PATworks
                 % uses the model-input width, where the residual lives. The
                 % statistics do not depend on the width (it cancels).
-                testCase.verifyModelWidthDModX(detector,entry,Xcal,Xtest);
+                % Upstream also divides the SSE of the Xcal rows by the
+                % model's sample count; PATworks (since 0.21) uses the
+                % rows of Xcal, so its values are the upstream ones times
+                % sqrt((Ncal-A-A0)/(Nmodel-A-A0)).
+                testCase.verifyDModXDepartures(detector,entry,Xcal,Xtest);
                 return
             end
             testCase.compare(detector.CriticalValue,entry.criticalValue);
@@ -90,14 +96,19 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
             end
         end
 
-        function verifyModelWidthDModX(testCase, detector, entry, Xcal, Xtest)
+        function verifyDModXDepartures(testCase, detector, entry, Xcal, Xtest)
             degrees = entry.numModelFeatures - entry.numComponents;
-            sampleDegrees = entry.numSamples - entry.numComponents - detector.A0;
+            sampleDegrees = size(Xcal,1) - entry.numComponents - detector.A0;
+            upstreamDegrees = entry.numSamples - entry.numComponents - detector.A0;
+            factor = sqrt(sampleDegrees/upstreamDegrees);
             expectedLimit = sqrt(patworks.outliers.internal.fQuantile( ...
                 detector.Confidence, degrees, sampleDegrees*degrees));
+            testCase.verifyEqual(detector.CalibrationRows, size(Xcal,1));
             testCase.verifyEqual(detector.CriticalValue, expectedLimit, RelTol=1e-12);
-            testCase.compare(detector.predictResiduals(Xcal),entry.calStats);
-            testCase.compare(detector.predictResiduals(Xtest),entry.testStats);
+            testCase.verifyEqual(detector.predictResiduals(Xcal), ...
+                factor*OutliersReferenceTest.unpack(entry.calStats), AbsTol=2e-9, RelTol=5e-9);
+            testCase.verifyEqual(detector.predictResiduals(Xtest), ...
+                factor*OutliersReferenceTest.unpack(entry.testStats), AbsTol=2e-9, RelTol=5e-9);
             testCase.compare(detector.TrainSSE,entry.trainSSE);
             statistics = detector.predictResiduals(Xtest);
             expectedLabels = ones(size(statistics));

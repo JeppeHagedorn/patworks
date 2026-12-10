@@ -389,6 +389,87 @@ All notable changes to **PATworks** are documented in this file.
   ends, so in a long walkthrough a figure could stay empty while later
   sections computed.
 
+### Fixed: numerical results change (pre-1.0 core audit)
+Each of these changes numbers a careful user would call wrong before.
+- `preprocessing.OSC(Method="wold")` (the default): the component is now
+  t = X*w with w from a generalised inverse of X (Wold et al. 1998, steps
+  4-8), used both to deflate the calibration and in `transform`. Up to 0.20
+  the fit deflated with the Y-orthogonal t* but `transform` removed X*w for a
+  one-component weight, which is correlated with y: `transform(fit(X,y),X)`
+  differed from the fit's correction (by 10-80% in tests) and removed up to
+  two thirds of X'y, so `Pipeline({OSC, PLS})` lost predictive variation.
+  Now transform repeats the fit's correction and, with more variables than
+  samples, X'y is unchanged. `Weights`, `Scores`, `Loadings`,
+  `RemovedVarianceRatio` and every transformed spectrum differ, and **no
+  longer match chemotools** (which has the same mismatch); the two chemotools
+  reference cases for Wold OSC now check the published property instead.
+  `"sjoblom"` and `"fearn"` are unchanged.
+- `regression.bayesianCLS(Constraint="nonnegative")`: proposals outside
+  C >= 0 are rejected instead of reflected (`abs`). The reflected kernel of a
+  correlated proposal is not symmetric, so the chain did not sample the
+  stated posterior: components near zero had posterior means and upper
+  limits biased upwards (about 30% on overlapping pure spectra). Posterior
+  summaries and draws of this option change.
+- `regression.bayesianCLS(PriorPrecision=λ > 0)`: the prior is the
+  noise-scaled shrinkage C | σ ~ N(0, σ²/λ·I), and its K dimensions now enter
+  the degrees of freedom (t posterior with P + 2 instead of P - K + 2 dof
+  when unconstrained); the prior noise scale comes from the data residual
+  without the λ‖C‖² term. Intervals with `PriorPrecision > 0` are narrower;
+  `PriorPrecision=0` (default) is unchanged.
+- `regression.PLS` (all algorithms): components stop when ‖X'Y‖ of the
+  deflated data falls below eps times its initial value (eigenvalue below
+  eps times its square for q >= p), instead of below an absolute eps. Data in
+  small units (about 1e-5 with several responses, 1e-9 with one) no longer
+  give zero stable components and `Coef = 0`; rescaling X and Y no longer
+  changes the number of components. The batched PLS1 engines use the same
+  rule.
+- `outliers.DModX`: the pooled residual SD and the F limit use the number of
+  rows passed to `fit` (new property `CalibrationRows`), not the model's
+  calibration count. Fitting on the model's calibration set is unchanged;
+  fitting on another set (e.g. calibration + validation) used to shrink or
+  inflate every DModX value. PATworks now departs from the chemotools
+  reference cases that fit DModX on a different set than the model; those
+  cases check the rescaled values.
+- `RobustPLS`: `ResidualCovariance` divides by (kept rows − A − 1) instead of
+  (kept rows − 1) and, with `Alpha < 1`, includes the consistency factor of
+  the 0.975 trimming (Rousseeuw et al. 2004), so `ResponseDistance`, the
+  response part of `InlierMask` and `diagnostics` flag about 1 − Confidence
+  of clean samples (up to 0.20 about 3.9-5.5% at Confidence 0.975).
+  Coefficients and predictions are unchanged.
+- `augmentation.AddNoise(Distribution="poisson")` adds centred shot noise
+  `Scale*(N - X)` with N ~ Poisson(X) (mean 0, SD `Scale*sqrt(X)`). It was
+  `Scale*N` (as chemotools), which scaled every spectrum by 1 + `Scale` on
+  average. Seeded Poisson-noise results differ.
+- Whittaker smoothers (`WhittakerFilter`, `AsLS`, `ArPLS`, `AirPLS`) on a
+  three-variable spectrum use the true second-difference penalty D'D with
+  the default banded solver (an upstream special case put 5 instead of 4 at
+  its centre, so banded and sparse solvers disagreed).
+- Screening and the batched PLS1 engines (`screenPLS`, `plsPathSearch`,
+  `permutationTest`, `MCUVESelector`, `CARSSelector`, `selectionStability`,
+  `mccvOutlierMap`, `bootstrapPLS`) no longer apply `SavGol` or
+  `ModifiedSincFilter` with `Dimension=1` (filtering across samples) once to
+  all rows: held-out samples were smoothed into the training rows and the CV
+  error was optimistic. `AsLS`, `ArPLS` and `AirPLS` are not hoisted either
+  (they warm-start every spectrum from the first fitted one, which could be
+  a held-out spectrum); screens with them are fitted per fold, so they are
+  slower and their CV numbers can differ slightly.
+
+### Fixed: errors instead of silent wrong results
+- `gridSearch`, `randomSearch`, the PLS/PLS-DA path searches, interval
+  searches and `explain.permutationImportance` raise
+  `patworks:modelSelection:MissingDirection` (`patworks:explain:Direction`)
+  for a metric without a better direction (`Scoring="slope"`, ideal 1)
+  instead of keeping the first candidate (`gridSearch`) or picking the
+  largest value (path searches). Rank by a callback such as
+  `@(y, yp) abs(1 - patworks.metrics.slope(y, yp))` with `Direction="minimize"`.
+- `validation.propagateSpectralUncertainty` tiles per-row `Metadata` (one
+  value per spectrum) to the stacked perturbed copies; it used to pass the
+  N-row metadata with N*m rows and, on the size error, silently predict
+  again without metadata. Only a model whose `predict` rejects the
+  `Metadata` option is retried without it; other errors surface.
+- `HuberPLS` help: `Scale` defaults to false, as in `PLS` (it said PLS
+  defaulted to true).
+
 ## [0.20.0] - 2026-12-07
 
 ### Highlights

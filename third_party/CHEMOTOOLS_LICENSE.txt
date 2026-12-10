@@ -23,3 +23,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Deliberate numerical departures from chemotools (reference commit
+d6e26c5bd5e652722e74d242021f8b327de34599), where its numbers do not follow
+the published method. Details and dates are in CHANGELOG.md.
+
+- OrthogonalSignalCorrection(method="wold"): chemotools deflates the
+  calibration with the Y-orthogonal score t* but transforms with X*w for a
+  one-component weight, which is not orthogonal to y. PATworks OSC uses
+  t = X*w with w from a generalised inverse of X for both (Wold et al. 1998,
+  Chemom. Intell. Lab. Syst. 44:175).
+- AddNoise(distribution="poisson"): chemotools adds Poisson(X)*scale (mean
+  scale*X); PATworks adds centred shot noise scale*(Poisson(X) - X).
+- Whittaker penalty for three variables: chemotools' banded solver uses 5
+  at the centre of D'D; PATworks uses D'D (4), as its sparse solver does.
+- DModX: chemotools divides the SSE of the spectra passed to fit by the
+  model's sample count; PATworks by the rows passed to fit.

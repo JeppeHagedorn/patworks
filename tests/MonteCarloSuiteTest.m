@@ -79,6 +79,34 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(mean(rep.Components.NoiseSD), 0);
         end
 
+        function propagateSpectralUncertaintyTilesPerRowMetadata(testCase)
+            % Each stacked copy of a spectrum must be predicted with that
+            % spectrum's own metadata. Up to 0.20 the N-row Metadata went
+            % with the N*m stacked rows; the size error was swallowed and
+            % predict was retried without metadata.
+            wn = linspace(900, 1700, 60);
+            c = linspace(1, 10, 20).';
+            X = c * exp(-((wn - 1300)/45).^2) + 0.01*sin((1:20).' * (1:60));
+            factor = 1 + 0.1*(1:20).';
+            pipe = patworks.Pipeline({ ...
+                patworks.adaptation.MetadataFunctionTransformer(Func="scaleByFactor", ...
+                    MetadataFields="factor"), ...
+                patworks.regression.PLS(NumComponents=2)});
+            pipe = fit(pipe, X, c, Metadata=struct('factor', factor));
+            rows = 1:5;
+            rep = patworks.validation.propagateSpectralUncertainty(pipe, X(rows, :), ...
+                Axis=wn, NoiseSD=1e-9, NumSimulations=40, Seed=3, ...
+                Metadata=struct('factor', factor(rows)));
+            nominal = predict(pipe, X(rows, :), Metadata=struct('factor', factor(rows)));
+            testCase.verifyEqual(rep.NominalPrediction, nominal, AbsTol=1e-10);
+            testCase.verifyEqual(rep.MonteCarloMean, nominal, AbsTol=1e-6);
+
+            % Errors other than an unsupported Metadata option surface.
+            testCase.verifyError(@() patworks.validation.propagateSpectralUncertainty(pipe, ...
+                X(rows, :), NoiseSD=0.01, NumSimulations=10, ...
+                Metadata=struct('other', 1)), 'patworks:adaptation:MissingMetadata');
+        end
+
         function wildMovingBlockSupTAndJackknifePlusBootstrapWorkCleanly(testCase)
             stream = RandStream('mt19937ar', 'Seed', testSupport.seed(3104));
             X = randn(stream, 36, 40);

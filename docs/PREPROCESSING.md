@@ -114,7 +114,18 @@ patworks.plot.spectra(Xt, ColorBy="y", YLabel="SNV intensity");
 `transformThrough` on a fitted pipeline returns the output (and metadata) after
 any step. Row-wise corrections (SNV, RNV, derivatives, smoothing, baselines)
 learn nothing; MSC, EMSC, VSN, PQN, every column scaler and every
-orthogonal filter learn from the rows they are fitted on.
+orthogonal filter learn from the rows they are fitted on. AsLS, ArPLS and
+AirPLS start every spectrum from the weights fitted on the first
+calibration spectrum (as chemotools), so screening and the batched PLS1
+engines fit them per fold rather than once to all rows.
+
+`OSC(Method="wold")` follows Wold et al. (1998): the Y-orthogonal score
+t* is reproduced as t = X*w with w from a generalised inverse of X, and the
+same t is removed from the calibration and from new spectra, so
+`transform(fit(osc, X, y), X)` equals the fit's own correction and, with more
+variables than samples, X'y is unchanged. Up to 0.20 (as chemotools 0.5.0)
+transform removed X*w for a one-component weight, which is not orthogonal to
+y and removed part of the predictive covariance.
 
 ## Try recipes interactively (experimental)
 

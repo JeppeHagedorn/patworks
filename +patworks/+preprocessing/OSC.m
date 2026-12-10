@@ -27,6 +27,12 @@ classdef OSC < patworks.Transformer
     %       It learns from the responses: fit it inside the cross-validation
     %       folds (in a Pipeline), or the CV error is optimistic.
     %       XLoadings is the same as Loadings (the name of the other two-way models).
+    %       Method="wold" reproduces the Y-orthogonal score t* as t = X*w with
+    %       w from a generalised inverse of X and removes that t from the
+    %       calibration and from new spectra alike (Wold et al. 1998), so
+    %       transform(fitted, Xcal) equals the fit's correction. Up to 0.20
+    %       (as chemotools 0.5.0) transform removed part of the
+    %       response-correlated variation.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -117,7 +123,7 @@ classdef OSC < patworks.Transformer
             end
 
             for component = 1:nComponents
-                [~, ~, directions] = patworks.decomposition.internal.svdParts(Xk);
+                [left, singular, directions] = patworks.decomposition.internal.svdParts(Xk);
                 current = Xk * directions(:, 1);
                 if isWold
                     current = current - Y * (yInverse * current);
@@ -151,13 +157,25 @@ classdef OSC < patworks.Transformer
                 end
 
                 if isWold
-                    finalScores = current;
-                    scoreSquare = finalScores.' * finalScores;
-                    requireNonzero(scoreSquare, 'Wold final orthogonal score', total);
-                    weight = Xk.' * finalScores / scoreSquare;
+                    % Wold et al. (1998), Chemom. Intell. Lab. Syst. 44:175,
+                    % steps 4-8: w solves X*w = t* through a generalised
+                    % inverse of X, the component is t = X*w, and X is
+                    % deflated with that same t. New spectra are corrected
+                    % with the same t = X*w (transformCore), so calibration
+                    % and new data get one correction. Up to 0.20 the fit
+                    % deflated with t* but transform removed X*w for the
+                    % one-component weight X'*t*, which is not orthogonal to
+                    % Y (as in chemotools 0.5.0).
+                    requireNonzero(current.' * current, ...
+                        'Wold final orthogonal score', total);
+                    weight = generalizedInverseWeight(left, singular, ...
+                        directions, current, size(Xk));
                     weightNorm = norm(weight);
                     requireNonzero(weightNorm, 'Wold final weight');
                     weight = weight / weightNorm;
+                    finalScores = Xk * weight;
+                    scoreSquare = finalScores.' * finalScores;
+                    requireNonzero(scoreSquare, 'Wold final score', total);
                 else
                     orthScores = orthogonalizeCentered(current, Y, yInverse);
                     weight = Xk.' * orthScores;
@@ -210,6 +228,21 @@ classdef OSC < patworks.Transformer
         end
     end
 
+end
+
+function weight = generalizedInverseWeight(left, singular, right, target, dims)
+    % Minimum-norm least-squares w for X*w = target (the generalised inverse
+    % of Wold et al. 1998, step 4) from the SVD of X. Singular values below
+    % max(n,p)*eps relative to the largest (MATLAB's pinv cutoff), and below
+    % 1e-12 relative, are dropped so the directions removed by earlier
+    % deflations (singular values at rounding level) do not blow up w.
+    if isempty(singular) || singular(1) <= 0
+        weight = zeros(dims(2), 1);
+        return
+    end
+    tolerance = max(max(dims) * eps(class(singular)), 1e-12) * singular(1);
+    keep = singular > tolerance;
+    weight = right(:, keep) * ((left(:, keep).' * target) ./ singular(keep));
 end
 
 function orthScores = orthogonalizeCentered(scores, Y, yInverse)
