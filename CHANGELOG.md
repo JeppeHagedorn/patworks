@@ -10,6 +10,10 @@ All notable changes to **PATworks** are documented in this file.
   results (`pick`, `result`, Use), that `generateCode` reproduces the
   result exactly, and headless use with `Visible="off"`; a skill-trial
   task for it.
+- Usage skill: a module `references/apps-modelling.md` on the CVScheme,
+  VariableSelection, Model, Explore and Classification windows: what each
+  returns, the shared default folds, and the `Splits=` / `Recipe=` hand-off
+  between windows, with a headless example checked against `generateCode`.
 - `patworks.app.CVScheme` (experimental): a small window to choose and
   inspect a cross-validation scheme before it is used. It opens a
   `SpectralData` (its calibration rows, or `Rows="all"`; excluded scans of a
