@@ -1,11 +1,10 @@
 # Advanced topics: where to look
 
-The other modules cover spectra, preprocessing, PLS calibration, validation,
-diagnostics, PCA and reports. This module names the tool for everything
-else. Classification and calibration transfer have examples here; for the rest, **read the
-MATLAB help of the named function before writing code**
-(`help patworks.classification.SIMCA`): each help text lists the options and
-has a runnable example. Do not guess options.
+The tools for what other modules do not cover, with examples for
+classification and calibration transfer. For the rest, **read
+the MATLAB help of the named function before writing code**
+(`help patworks.classification.SIMCA`): it lists the options and has a
+runnable example. Do not guess options.
 
 ## Classification (PLS-DA)
 
@@ -14,7 +13,7 @@ Class labels come from the `Class` column of `Samples`, not from `Y`.
 ```matlab
 data = patworks.datasets.load("iris");
 holdout = patworks.modelSelection.makeSplits(data.NumSamples, Method="holdout", ...
-    TestFraction=0.3, Labels=data.Samples.Class, Seed=1);      % every class in both sets
+    TestFraction=0.3, Labels=data.Samples.Class, Seed=1);  % every class in both sets
 cal  = data.rows(holdout(1).TrainIndices);
 test = data.rows(holdout(1).TestIndices);
 
@@ -41,7 +40,7 @@ samples; the same samples on the primary instrument go in `Metadata`.
 
 ```matlab
 tablets = patworks.datasets.load("tablets");
-standards = tablets.role("transfer");              % same tablets on both instruments
+standards = tablets.role("transfer");   % same tablets on both instruments
 primary   = standards.where("Instrument", 1);
 secondary = standards.where("Instrument", 2);
 pds = fit(patworks.adaptation.PiecewiseDirectStandardization(WindowLength=5), ...
@@ -58,11 +57,11 @@ rmsepAfter  = patworks.metrics.rmse(test2.Y, predict(model, transform(pds, test2
 
 | Task | Start with |
 | --- | --- |
-| Other regression models | `patworks.regression.PCR`, `patworks.regression.MLR`, `patworks.regression.RobustPLS` (outliers in calibration), `patworks.regression.SVR`, `patworks.regression.GaussianProcess` (nonlinear; put PCA or PLS scores in front) |
+| Other regression models | `patworks.regression.PCR`, `patworks.regression.MLR`, `patworks.regression.RobustPLS` (outliers in calibration), `patworks.regression.SVR`, `patworks.regression.GaussianProcess` (nonlinear) |
 | Mixtures with known pure spectra | `patworks.regression.CLS` |
 | Select wavelengths | `patworks.modelSelection.intervalPLSSearch`; inside a pipeline: `patworks.featureSelection.FoldPLSSelector`, `patworks.featureSelection.CARSSelector` |
 | Tune any setting | `patworks.modelSelection.gridSearch` with `patworks.modelSelection.parameterGrid` |
-| Uncertainty of coefficients or predictions | `patworks.modelSelection.bootstrapPLS`, `patworks.regression.SplitConformalRegressor` |
+| Uncertainty of coefficients, predictions | `patworks.modelSelection.bootstrapPLS`, `patworks.regression.SplitConformalRegressor` |
 | Is the model better than chance? | `patworks.modelSelection.permutationTest` |
 | Compare two models on the same samples | `patworks.metrics.pairedModelComparison` |
 | Other transfer methods | `patworks.adaptation.DirectStandardization`, `patworks.plot.transfer` |
@@ -74,20 +73,14 @@ rmsepAfter  = patworks.metrics.rmse(test2.Y, predict(model, transform(pds, test2
 | Designed experiments, ASCA | `help patworks.doe` |
 | Target detection in images | `help patworks.detection` |
 | Click through a model interactively | `patworks.inspect(model, data)` |
-| A machine-readable summary of a fitted model | `patworks.diagnostics.summarizeWorkflow` |
+| Machine-readable summary of a fitted model | `patworks.diagnostics.summarizeWorkflow` |
 
-`help patworks.<namespace>` lists everything in a namespace, for example
-`help patworks.preprocessing`.
-
+`help patworks.<namespace>` lists a namespace (`help patworks.preprocessing`).
 `patworksRecipe("basic")` in the skill's `scripts` folder runs worked
 examples on generated data (`"nested"`, `"uncertainty"`, `"monitoring"`, ...).
 
 ## Rules that still apply
 
-- A selector or any other step that learns from data goes inside the
-  pipeline that is cross-validated, exactly like preprocessing.
 - Nonlinear models (SVR, Gaussian process, neural networks) need few
-  inputs: compress with `patworks.decomposition.PCA` or PLS scores as an
-  earlier pipeline step.
-- Samples used to build a transfer or to tune a monitor are not test
-  samples.
+  inputs: put `patworks.decomposition.PCA` or PLS scores in front.
+- Samples used to build a transfer or tune a monitor are not test samples.
