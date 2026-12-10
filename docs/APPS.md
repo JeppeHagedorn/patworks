@@ -92,11 +92,16 @@ close(app)
   and `UpdateMs`, the part of `DrawMs` spent updating the graphics objects
   before `drawnow` renders them (`DrawMs - UpdateMs` is the rendering).
   The idle settle that draws every line again adds a row of its own,
-  `Settled: every line drawn`. The status bar shows an edit in coral above
-  300 ms, a selection above 150 ms and the first frame above 3 s.
-- `close(app)` or `delete(app)` closes the window. Closing it with its close
-  button asks first when changes were not handed back with the primary
-  button.
+  `Settled: every line drawn`. The status bar shows the time muted within
+  its budget (an edit 300 ms, a selection 150 ms, the first frame 3 s), in
+  amber up to twice the budget (for an edit the 600 ms worst case) and in
+  coral above that.
+- `close(app)` closes the window and keeps `app`: `result(app)`,
+  `generateCode(app)` and the read-only properties give the state at closing
+  (`app.IsClosed` is true), and a change (an edit, undo, commit) raises
+  `patworks:app:Closed`. Closing it with its close button does the same and
+  asks first when changes were not handed back with the primary button.
+  `delete(app)` also deletes the object.
 
 ## The GUI is optional
 

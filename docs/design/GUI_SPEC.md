@@ -212,8 +212,9 @@ cannot be met by any app code. Measured with `benchmarkPreprocessingApp`
 | Select step, median | 152 ms | 122 ms |
 | Open (first scenario / second) | 4.2 s | 5.8 s / 2.8 s |
 
-Targets (the status bar shows an update in coral above its budget,
-`AppWindow.EditBudgetMs` etc.):
+Targets (the status bar shows an update in amber above its budget and in
+coral above twice it, `AppWindow.EditBudgetMs`, `WorstFactor` and
+`timingColor`):
 
 | Action | Budget |
 | --- | --- |

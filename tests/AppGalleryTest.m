@@ -84,6 +84,18 @@ classdef AppGalleryTest < matlab.unittest.TestCase
             html = string(fileread(fullfile(testCase.Folder, "index.html")));
             testCase.verifySubstring(html, "FAILED");
             testCase.verifySubstring(html, "plain-window_640x480.png");
+            % Resize check: the plain window opened at 640x480 and resized
+            % to 500x400 matches the one opened at 500x400.
+            testCase.verifyTrue(isfile(fullfile(testCase.Folder, "plain-window_resized_500x400.png")));
+            states = manifest.States;
+            if iscell(states)
+                first = states{1};
+            else
+                first = states(1);
+            end
+            testCase.verifyEqual(string(first.Resize.Status), "ok");
+            testCase.verifyLessThanOrEqual(first.Resize.ChangedShare, 0.02);
+            testCase.verifySubstring(html, "Resize check 640x480");
 
             testCase.verifyError(@() renderAppGallery(OutputFolder=testCase.Folder, ...
                 Registry=registry(2), Warmup=false), 'patworks:tools:AppGalleryFailed');

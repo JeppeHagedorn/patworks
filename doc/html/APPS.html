@@ -83,11 +83,16 @@ it, for example <code>SavGol Window → 17</code>), <code>ComputeMs</code>, <cod
 and <code>UpdateMs</code>, the part of <code>DrawMs</code> spent updating the graphics objects
 before <code>drawnow</code> renders them (<code>DrawMs - UpdateMs</code> is the rendering).
 The idle settle that draws every line again adds a row of its own,
-<code>Settled: every line drawn</code>. The status bar shows an edit in coral above
-300 ms, a selection above 150 ms and the first frame above 3 s.</li>
-<li><code>close(app)</code> or <code>delete(app)</code> closes the window. Closing it with its close
-button asks first when changes were not handed back with the primary
-button.</li>
+<code>Settled: every line drawn</code>. The status bar shows the time muted within
+its budget (an edit 300 ms, a selection 150 ms, the first frame 3 s), in
+amber up to twice the budget (for an edit the 600 ms worst case) and in
+coral above that.</li>
+<li><code>close(app)</code> closes the window and keeps <code>app</code>: <code>result(app)</code>,
+<code>generateCode(app)</code> and the read-only properties give the state at closing
+(<code>app.IsClosed</code> is true), and a change (an edit, undo, commit) raises
+<code>patworks:app:Closed</code>. Closing it with its close button does the same and
+asks first when changes were not handed back with the primary button.
+<code>delete(app)</code> also deletes the object.</li>
 </ul>
 <h2 id="the-gui-is-optional">The GUI is optional</h2>
 <p>A window only calls the public API, the same functions a script would. Its

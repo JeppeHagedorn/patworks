@@ -55,7 +55,10 @@ classdef (Abstract) AppWindow < handle
     %       showHelp(W, TF)    - show or hide the help overlay
     %       settle(W)          - draw every view in full now (what the idle
     %                            timer does)
-    %       close(W), delete(W) - close the window (no prompt from code)
+    %       close(W)           - close the window (no prompt from code); W
+    %                            stays usable for result(W), generateCode(W)
+    %                            and its read-only properties
+    %       delete(W)          - close the window and delete W
     %
     %   Properties:
     %       Figure          - the uifigure
@@ -69,6 +72,10 @@ classdef (Abstract) AppWindow < handle
     %                         bullet after the window title)
     %       IdleDelay       - seconds after the last edit before the views
     %                         settle (default 0.7; Inf = never)
+    %       IsClosed        - the window was closed (close(W) or its close
+    %                         button): result(W), generateCode(W) and the
+    %                         read-only properties give the state at closing;
+    %                         changes raise patworks:app:Closed
     %       CanUndo, CanRedo, HelpShown
     %
     %   Events:
@@ -95,6 +102,7 @@ classdef (Abstract) AppWindow < handle
         IsDirty (1,1) logical = false        % Changes since opening or the last commit
         HelpShown (1,1) logical = false      % The help overlay is open
         IdleDelay (1,1) double = 0.7         % Seconds after an edit before the views settle
+        IsClosed (1,1) logical = false       % The window was closed; result() and generateCode() still work
     end
 
     properties (Dependent, SetAccess = private)
@@ -120,9 +128,14 @@ classdef (Abstract) AppWindow < handle
         MaxHistory = 50        % Undo steps kept
         % Budgets (GUI_SPEC section 5), set from the owner's MATLAB Online
         % display, where one frame costs about 110 ms however little changes.
+        % The status bar shows a time within its budget muted, up to
+        % WorstFactor times the budget in amber, and above that in coral:
+        % an edit is muted to 300 ms (the median budget), amber to 600 ms
+        % (the worst case) and coral above; a selection 150 / 300 ms.
         EditBudgetMs = 300     % An edit drawn within this is on budget
         SelectBudgetMs = 150   % A selection drawn within this is on budget
         OpenBudgetMs = 3000    % The first frame drawn within this is on budget
+        WorstFactor = 2        % Budget x WorstFactor: the worst case (amber up to it, coral above)
         MaxLogRows = 500       % Rows kept in Timings and in Phases
     end
 
@@ -219,11 +232,28 @@ classdef (Abstract) AppWindow < handle
         end
 
         function close(obj)
-            %CLOSE - Close the window
-            %   CLOSE(W) closes the window without asking, as delete(W)
-            %   does. Closing the window with its close button asks first
-            %   when there are changes that were not committed.
-            delete(obj);
+            %CLOSE - Close the window; result() and generateCode() still work
+            %   CLOSE(W) closes the window without asking. W stays valid:
+            %   result(W), generateCode(W), copyCode(W) and the read-only
+            %   properties give the state the window had when it closed
+            %   (IsClosed is true); a change (an edit, undo, commit) raises
+            %   patworks:app:Closed. Closing the window with its close
+            %   button does the same, and asks first when there are changes
+            %   that were not committed. delete(W) also deletes W.
+            if ~isvalid(obj)
+                return
+            end
+            obj.IsClosed = true;
+            obj.stopIdle();
+            if ~isempty(obj.FigureListener) && isvalid(obj.FigureListener)
+                delete(obj.FigureListener);
+            end
+            obj.FigureListener = [];
+            obj.releaseParts();
+            obj.HelpShown = false;
+            if obj.hasWindow()
+                delete(obj.Figure);
+            end
         end
 
         function tf = get.CanUndo(obj)
@@ -240,6 +270,7 @@ classdef (Abstract) AppWindow < handle
             %   and redraws. Up to 50 changes can be undone.
             %
             %   See also redo
+            obj.requireWindow();
             if ~obj.CanUndo
                 obj.setStatus("Nothing to undo.");
                 return
@@ -251,6 +282,7 @@ classdef (Abstract) AppWindow < handle
             %REDO - Repeat the last undone change (Ctrl+Shift+Z)
             %
             %   See also undo
+            obj.requireWindow();
             if ~obj.CanRedo
                 obj.setStatus("Nothing to redo.");
                 return
@@ -264,6 +296,7 @@ classdef (Abstract) AppWindow < handle
             %   of the Committed event with the same value.
             %
             %   See also result
+            obj.requireWindow();
             value = obj.result();
             obj.CommittedState = obj.State;
             obj.setDirty(false);
@@ -300,6 +333,7 @@ classdef (Abstract) AppWindow < handle
                 obj
                 shown (1,1) logical = ~obj.HelpShown
             end
+            obj.requireWindow();
             obj.HelpShown = shown;
             if obj.hasWindow()
                 obj.Chrome.HelpPanel.Visible = matlab.lang.OnOffSwitchState(shown);
@@ -317,6 +351,22 @@ classdef (Abstract) AppWindow < handle
                     all(isfinite(value)) && all(value(3:4) > 0))
                 error('patworks:app:Position', ...
                     'Position must be [left bottom width height] in pixels, with a positive width and height.');
+            end
+        end
+
+        function color = timingColor(totalMs, budgetMs)
+            %timingColor - Colour of an update time in the status bar
+            %   C = AppWindow.timingColor(MS, BUDGET): AppTheme.MutedText
+            %   up to BUDGET ms, AppTheme.Warning (amber) up to WorstFactor
+            %   times BUDGET, AppTheme.Error (coral) above. The one place
+            %   where the status bar judges a time (GUI_SPEC section 5).
+            T = patworks.app.internal.AppTheme;
+            if totalMs <= budgetMs
+                color = T.MutedText;
+            elseif totalMs <= patworks.app.internal.AppWindow.WorstFactor * budgetMs
+                color = T.Warning;
+            else
+                color = T.Error;
             end
         end
 
@@ -477,6 +527,7 @@ classdef (Abstract) AppWindow < handle
             % of views this edit is about to switch to density, on this
             % edit's clock): the edit is Busy, and the idle timer is armed
             % again as the very last step, also after a rejected edit.
+            obj.requireWindow();
             busy = obj.beginBusy(); %#ok<NASGU>
             stopwatch = tic;
             obj.apply(candidate);
@@ -506,15 +557,17 @@ classdef (Abstract) AppWindow < handle
             %   refreshView(W, ACTION) draws without a state change (a view
             %   option); refreshView(W, ACTION, COMPUTE) also logs COMPUTE
             %   seconds of computation; refreshView(W, ACTION, COMPUTE,
-            %   BUDGET) shows the time in coral when it took longer than
-            %   BUDGET milliseconds (default 150). Views left in their
-            %   density view settle IdleDelay seconds later.
+            %   BUDGET) shows the time in amber when it took longer than
+            %   BUDGET milliseconds (default EditBudgetMs, 300) and in coral
+            %   above WorstFactor times BUDGET (timingColor). Views left in
+            %   their density view settle IdleDelay seconds later.
             arguments
                 obj
                 action (1,1) string
                 compute (1,1) double = 0
-                budget (1,1) double = 300
+                budget (1,1) double = obj.EditBudgetMs
             end
+            obj.requireWindow();
             busy = obj.beginBusy(); %#ok<NASGU>
             stopwatch = tic;
             updated = 0;
@@ -551,7 +604,7 @@ classdef (Abstract) AppWindow < handle
             end
             obj.setStatus(action);
             obj.setTiming(sprintf('%.0f ms  (compute %.0f · draw %.0f)', ...
-                total, 1000 * compute, 1000 * drawn), total > budget);
+                total, 1000 * compute, 1000 * drawn), total, budget);
             % The idle timer is armed when BUSY is cleared, after this row.
         end
 
@@ -685,6 +738,17 @@ classdef (Abstract) AppWindow < handle
         function tf = hasWindow(obj)
             %hasWindow - True while the figure exists
             tf = ~isempty(obj.Figure) && isvalid(obj.Figure);
+        end
+
+        function requireWindow(obj)
+            %requireWindow - Error patworks:app:Closed once the window was closed
+            %   Call it first in every public method that changes the
+            %   state or the view. (A figure deleted behind the window's
+            %   back, not closed, leaves the window usable without one.)
+            if obj.IsClosed
+                error('patworks:app:Closed', ...
+                    'The window is closed; result() and generateCode() still work.');
+            end
         end
 
         function navigate(~, ~)
@@ -872,14 +936,10 @@ classdef (Abstract) AppWindow < handle
             web(char(page));
         end
 
-        function setTiming(obj, text, over)
-            % The time of the last update; coral only when over budget.
+        function setTiming(obj, text, total, budget)
+            % The time of the last update, coloured against its budget.
             if obj.hasWindow()
-                T = patworks.app.internal.AppTheme;
-                color = T.MutedText;
-                if over
-                    color = T.Error;
-                end
+                color = patworks.app.internal.AppWindow.timingColor(total, budget);
                 set(obj.Chrome.Timing, 'Text', text, 'FontColor', color);
             end
         end
@@ -969,7 +1029,7 @@ classdef (Abstract) AppWindow < handle
         function requestClose(obj)
             % The window's close button: ask before losing uncommitted changes.
             if ~(obj.IsDirty && obj.hasWindow() && logical(obj.Figure.Visible))
-                delete(obj);
+                obj.close();
                 return
             end
             uiconfirm(obj.Figure, 'The last changes were not handed back. Close anyway?', ...
@@ -986,7 +1046,7 @@ classdef (Abstract) AppWindow < handle
                 end
             end
             if choice <= 2
-                delete(obj);
+                obj.close();
             end
         end
 

@@ -324,6 +324,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
                 position (1,1) double {mustBeInteger, mustBePositive} = numel(obj.Steps) + 1
             end
+            obj.requireWindow();
             if position > numel(obj.Steps) + 1
                 error('patworks:app:StepIndex', ...
                     'Position must be between 1 and %d.', numel(obj.Steps) + 1);
@@ -344,6 +345,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 index (1,1) double
             end
+            obj.requireWindow();
             obj.mustBeStep(index);
             candidate = obj.State;
             name = candidate.Steps(index).Name;
@@ -363,6 +365,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 index (1,1) double
                 offset (1,1) double {mustBeInteger}
             end
+            obj.requireWindow();
             obj.mustBeStep(index);
             target = index + offset;
             obj.mustBeStep(target);
@@ -393,6 +396,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 index (1,1) double
                 bypassed (1,1) logical = true
             end
+            obj.requireWindow();
             obj.mustBeStep(index);
             candidate = obj.State;
             candidate.Steps(index).Bypassed = bypassed;
@@ -417,6 +421,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
                 value
             end
+            obj.requireWindow();
             obj.mustBeStep(index);
             name = string(name);
             entry = obj.lookup(obj.Steps(index).Name);
@@ -445,6 +450,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 index (1,1) double
             end
+            obj.requireWindow();
             if index ~= 0
                 obj.mustBeStep(index);
             end
@@ -468,6 +474,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             obj.PreviewSelected = enabled;
             action = "Showing the spectra after every step";
             if enabled
@@ -491,6 +498,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             obj.PreviewSelected = true;
             obj.PreviewBefore = enabled;
             action = "Showing the spectra after the selected step";
@@ -515,6 +523,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 index (1,1) double {mustBeInteger, mustBeNonnegative}
             end
+            obj.requireWindow();
             if index > numel(obj.IsCal)
                 error('patworks:app:SpectrumIndex', ...
                     'Spectra are rows 1 to %d.', numel(obj.IsCal));
@@ -542,6 +551,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 what {mustBeTextScalar, mustBeMember(what, ["cohort", "value"])}
             end
+            obj.requireWindow();
             what = string(what);
             if what == "value" && ~any(isfinite(obj.ColorValues))
                 error('patworks:app:NoColorValues', ...
@@ -572,6 +582,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 enabled (1,1) logical = true
             end
+            obj.requireWindow();
             for panel = [obj.Views.Raw, obj.Views.Processed]
                 if isvalid(panel)
                     panel.showAllLines(enabled);
@@ -769,6 +780,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Preprocessing
                 file {mustBeTextScalar, mustBeNonzeroLengthText}
             end
+            obj.requireWindow();
             file = char(file);
             if ~isfile(file) && isfile([file '.mat'])
                 file = [file '.mat'];
@@ -794,6 +806,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Preprocessing
             end
+            obj.requireWindow();
             if ~obj.hasWindow()
                 return
             end

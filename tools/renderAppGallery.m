@@ -43,6 +43,17 @@ function report = renderAppGallery(options)
     %   windows can keep relaying out where a real display holds still
     %   (tools/ownerCheckApps checks the layout on a real display).
     %
+    %   Resize check: for one state per window class (ResizeStates, and
+    %   the first state of any other window class) a window is opened at
+    %   the first gallery size, settled and captured, resized to the second
+    %   size, settled and captured again (<state>_resized_<W>x<H>.png), and
+    %   compared with the capture of the window opened at the second size,
+    %   above the status bar (which shows times). The manifest records the
+    %   changed share of the pixels (Resize.ChangedShare); above
+    %   ResizeThreshold (2 %) with every capture settled, the state fails.
+    %   With a capture that never settled, the check is reported
+    %   ("unsettled"), not failed.
+    %
     %   REPORT is a table with one row per state: Name, Kind, Status ("ok"
     %   or "failed"), Files, BuildMs, StartupMs, FirstFrameMs, Message.
     %
@@ -83,6 +94,13 @@ function report = renderAppGallery(options)
     %                        the first state does not pay MATLAB's one-off
     %                        graphics start-up (default true)
     %       ThrowOnFailure - error at the end if a state failed (default true)
+    %       ResizeCheck    - run the resize check (default true; needs two
+    %                        Sizes)
+    %       ResizeStates   - states to resize (default preprocessing-recipe
+    %                        and data-curated); every other window class
+    %                        gets its first state
+    %       ResizeThreshold - largest changed share of the pixels that
+    %                        passes (default 0.02)
     %
     %   Example:
     %       addpath tools
@@ -99,6 +117,9 @@ function report = renderAppGallery(options)
         options.Plots (1,1) logical = true
         options.Warmup (1,1) logical = true
         options.ThrowOnFailure (1,1) logical = true
+        options.ResizeCheck (1,1) logical = true
+        options.ResizeStates {mustBeText} = ["preprocessing-recipe", "data-curated"]
+        options.ResizeThreshold (1,1) double {mustBeInRange(options.ResizeThreshold, 0, 1)} = 0.02
     end
     root = fileparts(fileparts(mfilename('fullpath')));
     oldPath = path;
@@ -165,11 +186,17 @@ function report = renderAppGallery(options)
             results{k}.Name, results{k}.Status, results{k}.BuildMs, results{k}.FirstFrameMs, ...
             numel(results{k}.Captures), results{k}.Message);
     end
+    if options.ResizeCheck && size(options.Sizes, 1) >= 2
+        results = resizeChecks(states, results, folder, options);
+    end
     if environment.Renderer.Source == "probe" && any(cellfun(@(r) isstruct(r.Renderer), results))
         first = find(cellfun(@(r) isstruct(r.Renderer), results), 1);
         environment.Renderer = results{first}.Renderer;
     end
 
+    for k = 1:numel(results)
+        results{k}.Notes = cellstr(results{k}.Notes);
+    end
     failed = cellfun(@(r) r.Status ~= "ok", results);
     writeTimings(folder, results);
     writeWindowTimings(folder, windowTimings);
@@ -204,7 +231,7 @@ function [result, timings] = renderState(state, folder, options)
     result = struct('Name', state.Name, 'Description', state.Description, 'Kind', state.Kind, ...
         'Status', "ok", 'Message', "", 'Stack', "", 'BuildMs', NaN, 'StartupMs', NaN, ...
         'FirstDrawMs', NaN, 'FirstFrameMs', NaN, 'Renderer', [], 'Notes', strings(1, 0), ...
-        'Captures', {cell(1, 0)});
+        'Captures', {cell(1, 0)}, 'WindowClass', "", 'Resize', []);
     timings = table();
     before = findall(groot, 'Type', 'figure');
     window = [];
@@ -218,6 +245,7 @@ function [result, timings] = renderState(state, folder, options)
             for s = 1:size(sizes, 1)
                 [window, measured] = buildWindow(state, data, [80 60 sizes(s, :)]);
                 if s == 1
+                    result.WindowClass = string(class(window));
                     result = recordBuild(result, measured);
                     timings = windowTimings(state.Name, window);
                     writePhases(folder, state.Name, window);
@@ -263,7 +291,6 @@ function [result, timings] = renderState(state, folder, options)
             result.Stack = strjoin(string(frames), " < ");
         end
     end
-    result.Notes = cellstr(result.Notes);
     % Close what the state opened, whatever happened.
     closeWindow(window);
     leftover = setdiff(findall(groot, 'Type', 'figure'), before);
@@ -377,6 +404,7 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
     imwrite(image, fullfile(folder, file));
     captures{1} = captureRecord(file, "window", requested, actual, folder, drawMs, exportMs);
     captures{1}.SettleMs = settleMs;
+    captures{1}.Stable = stable;
     if any(abs(imageSize - requested) > 1) || any(abs(actual - requested) > 1)
         notes(end+1) = sprintf("Asked for %dx%d: the window is %dx%d and the image %dx%d.", ...
             requested(1), requested(2), round(actual(1)), round(actual(2)), imageSize(1), imageSize(2));
@@ -553,7 +581,114 @@ function capture = captureRecord(file, what, requested, actual, folder, drawMs, 
         'RequestedWidth', requested(1), 'RequestedHeight', requested(2), ...
         'Width', round(actual(1)), 'Height', round(actual(2)), ...
         'ImageWidth', imageSize(1), 'ImageHeight', imageSize(2), ...
-        'ResizeDrawMs', drawMs, 'ExportMs', exportMs, 'SettleMs', NaN, 'Figure', "");
+        'ResizeDrawMs', drawMs, 'ExportMs', exportMs, 'SettleMs', NaN, 'Figure', "", 'Stable', true);
+end
+
+% ---- resize check ---------------------------------------------------------
+
+function results = resizeChecks(states, results, folder, options)
+    % One state per window class: those named in ResizeStates, then the
+    % first state of every class none of them covers.
+    classes = reshape(column(results, 'WindowClass'), 1, []);
+    names = reshape(column(results, 'Name'), 1, []);
+    usable = reshape(cellfun(@(r) r.Status == "ok" && r.Kind == "app", results), 1, []) & ...
+        strlength(classes) > 0;
+    chosen = find(usable & ismember(names, string(options.ResizeStates)));
+    for k = find(usable)
+        if ~any(classes(chosen) == classes(k))
+            chosen(end+1) = k; %#ok<AGROW>
+        end
+    end
+    for k = sort(chosen)
+        check = resizeCheck(states(k), results{k}, folder, options);
+        results{k}.Resize = check;
+        fprintf("%-30s resize %dx%d -> %dx%d: %s, %.2f %% changed%s\n", results{k}.Name, ...
+            check.From(1), check.From(2), check.To(1), check.To(2), check.Status, ...
+            100 * check.ChangedShare, messageSuffix(check.Message));
+        if check.Status == "failed"
+            results{k}.Status = "failed";
+            results{k}.Message = strtrim(results{k}.Message + " Resize check: " + check.Message);
+        elseif check.Status ~= "ok"
+            results{k}.Notes(end+1) = "Resize check " + check.Status + ": " + check.Message;
+        end
+    end
+end
+
+function text = messageSuffix(message)
+    text = "";
+    if strlength(message) > 0
+        text = " (" + message + ")";
+    end
+end
+
+function check = resizeCheck(state, result, folder, options)
+    % Open at the first size, settle, resize to the second, settle, and
+    % compare with the capture of the window opened at the second size.
+    from = options.Sizes(1, :);
+    to = options.Sizes(2, :);
+    check = struct('From', from, 'To', to, 'File', "", 'Reference', "", ...
+        'ChangedShare', NaN, 'Threshold', options.ResizeThreshold, 'Settled', false, ...
+        'Status', "skipped", 'Message', "");
+    reference = [];
+    for c = 1:numel(result.Captures)
+        capture = result.Captures{c};
+        if capture.What == "window" && capture.RequestedWidth == to(1) && capture.RequestedHeight == to(2)
+            reference = capture;
+        end
+    end
+    if isempty(reference)
+        check.Message = sprintf("no capture opened at %dx%d to compare with", to(1), to(2));
+        return
+    end
+    check.Reference = reference.File;
+    before = findall(groot, 'Type', 'figure');
+    window = [];
+    try
+        data = state.Data();
+        window = buildWindow(state, data, [80 60 from]);
+        fig = appFigure(window);
+        drawnow;
+        pause(0.3);
+        drawnow;
+        openedStable = waitForStableWindow(state.Name + "_resize-from", fig, folder, from);
+        fig.Position = [80 60 to];
+        drawnow;
+        pause(0.3);
+        drawnow;
+        [resizedStable, ~, image] = waitForStableWindow(state.Name + "_resized", fig, folder, to);
+        check.File = sprintf("%s_resized_%dx%d.png", state.Name, size(image, 2), size(image, 1));
+        imwrite(image, fullfile(folder, check.File));
+        expected = imread(fullfile(folder, reference.File));
+        check.Settled = openedStable && resizedStable && reference.Stable;
+        if ~isequal(size(image), size(expected))
+            check.Message = sprintf("the resized capture is %dx%d, the reference %dx%d", ...
+                size(image, 2), size(image, 1), size(expected, 2), size(expected, 1));
+        else
+            % The status bar shows times, which differ between two windows.
+            T = patworks.app.internal.AppTheme;
+            rows = size(image, 1) - ceil(T.StatusHeight * size(image, 1) / max(1, fig.Position(4)));
+            [~, share] = sameImage(image(1:rows, :, :), expected(1:rows, :, :));
+            check.ChangedShare = share;
+            if share <= options.ResizeThreshold
+                check.Status = "ok";
+            elseif check.Settled
+                check.Status = "failed";
+                check.Message = sprintf("%.1f %% of the window differs from one opened at %dx%d (%s vs %s; threshold %.1f %%)", ...
+                    100 * share, to(1), to(2), check.File, reference.File, 100 * options.ResizeThreshold);
+            else
+                check.Status = "unsettled";
+                check.Message = sprintf("%.1f %% differs, but a capture never settled (hidden window)", 100 * share);
+            end
+        end
+    catch problem
+        check.Status = "failed";
+        check.Message = string(problem.identifier) + ": " + string(problem.message);
+    end
+    closeWindow(window);
+    leftover = setdiff(findall(groot, 'Type', 'figure'), before);
+    if ~isempty(leftover)
+        delete(leftover);
+    end
 end
 
 % ---- environment ----------------------------------------------------------
@@ -722,6 +857,13 @@ function html = contactSheet(manifest)
         end
         for note = reshape(string(r.Notes), 1, [])
             parts(end+1) = "<p class=""meta"">Note: " + escape(note) + "</p>"; %#ok<AGROW>
+        end
+        if isstruct(r.Resize)
+            z = r.Resize;
+            parts(end+1) = "<p class=""meta"">" + escape(sprintf( ...
+                "Resize check %dx%d → %dx%d: %s, %.2f %% of the window changed against %s (threshold %.0f %%)", ...
+                z.From(1), z.From(2), z.To(1), z.To(2), z.Status, 100 * z.ChangedShare, ...
+                z.Reference, 100 * z.Threshold)) + "</p>"; %#ok<AGROW>
         end
         parts(end+1) = "<div class=""shots"">"; %#ok<AGROW>
         for c = 1:numel(r.Captures)

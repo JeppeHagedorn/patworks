@@ -20,6 +20,8 @@ classdef AppTheme
     %       CodeFontSize  - size of code text (11)
     %       Accent        - primary buttons and selection (#4E79A7)
     %       Error         - errors (coral #E15759)
+    %       Warning       - dark amber text (#B26B00): an update past its
+    %                       budget but within the worst case
     %       Heading       - section headings (#6B7280)
     %       ListSelection - tint of the selected list item (#DCE6F0)
     %       DensityLight, DensityDark - neutral ramp of a density image
@@ -58,6 +60,7 @@ classdef AppTheme
         TitleFontSize = 16
         Accent = [78 121 167] / 255
         Error = [225 87 89] / 255
+        Warning = [178 107 0] / 255
         Heading = [107 114 128] / 255
         ListSelection = [220 230 240] / 255
         DensityLight = [227 230 234] / 255
