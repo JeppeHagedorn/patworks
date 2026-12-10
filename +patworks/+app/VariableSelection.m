@@ -1589,9 +1589,16 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             labels = strings(1, numel(runs));
             for k = 1:numel(runs)
                 stored = obj.CVCache(char(obj.runKey(runs(k))));
-                labels(k) = sprintf('%d  %s · %d LVs · %s · %.1f s', k, runs(k).Name, ...
-                    runs(k).NumComponents, settingsText(runs(k).Values), stored.Seconds);
+                labels(k) = sprintf('%d  %s · %d LVs · RMSECV %.3g · %.1f s', k, runs(k).Name, ...
+                    runs(k).NumComponents, stored.CV.Score, stored.Seconds);
             end
+            % The settings of the shown run: in the list's tooltip.
+            tip = 'Runs: click one to show it (↑ ↓); its settings show here';
+            if obj.State.Selected > 0
+                shown = runs(obj.State.Selected);
+                tip = char(shown.Name + ": " + settingsText(shown.Values));
+            end
+            obj.UI.RunList.Tooltip = tip;
             if ~isequal(labels, obj.DrawnItems.Runs)
                 if isempty(labels)
                     set(obj.UI.RunList, 'Items', {}, 'ItemsData', []);
