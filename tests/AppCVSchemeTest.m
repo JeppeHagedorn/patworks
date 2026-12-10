@@ -1,0 +1,505 @@
+classdef AppCVSchemeTest < matlab.unittest.TestCase
+    %AppCVSchemeTest - The CV-scheme window hands back makeSplits splits and reports leakage
+    %   The window is driven through its methods, its controls' callbacks
+    %   and its key handler, always hidden. Every scheme must be identical
+    %   (isequal) to makeSplits called with the same options and to the
+    %   result of its generated code.
+
+    methods (TestClassSetup)
+        function addPaths(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function opensTheBundledBeerCalibrationRows(testCase)
+            app = patworks.app.CVScheme(Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            testCase.verifyInstanceOf(app, 'patworks.app.internal.AppWindow');
+            testCase.verifyEqual(string(app.Figure.Name), "PATworks | CV scheme");
+            testCase.verifyEqual(string(control(app, 'Primary').Text), "Use splits");
+            testCase.verifyEqual(app.Method, "kfold");
+            testCase.verifyEqual(app.NumRows, 40);
+            expected = patworks.modelSelection.makeSplits(40, Method="kfold", NumFolds=5, Seed=2300);
+            testCase.verifyEqual(app.result(), expected);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "data = patworks.datasets.load(""beer"");");
+            testCase.verifySubstring(code, "cal = data.role(""calibration"");");
+            testCase.verifyEqual(runScript(code, []), expected);
+            % The map has one column per split and one row per sample.
+            image = findall(app.Figure, 'Tag', 'SplitMap');
+            testCase.verifySize(image.CData, [40 5]);
+            testCase.verifyEqual(sort(unique(image.CData)).', uint8([1 2]));
+            testCase.verifyEqual(height(app.Timings), 1);
+            testCase.verifyEqual(app.Checks.TestSizes, [8; 8; 8; 8; 8]);
+            testCase.verifyEqual(string(control(app, 'Summary3_2').Text), "5 · every row tested once");
+        end
+
+        function everyMethodIsMakeSplitsAndItsCode(testCase)
+            d = exampleData();
+            app = testCase.launch(d, Groups="Batch");
+            cal = d.role("calibration");
+            batch = cal.Samples.Batch;
+            classes = cal.Samples.Class;
+            cases = { ...
+                @() app.setMethod("kfold"), {'Method', 'kfold', 'NumFolds', 5, 'Seed', 2300, 'Groups', batch}
+                @() app.keepGroupsTogether(false), {'Method', 'kfold', 'NumFolds', 5, 'Seed', 2300}
+                @() app.setOption("NumRepeats", 3), {'Method', 'kfold', 'NumFolds', 5, 'NumRepeats', 3, 'Seed', 2300}
+                @() app.setMethod("random"), {'Method', 'random', 'NumFolds', 5, 'NumRepeats', 3, 'Seed', 2300}
+                @() app.setClasses("Class"), {'Method', 'random', 'NumFolds', 5, 'NumRepeats', 3, 'Seed', 2300, 'Labels', classes}
+                @() app.setMethod("stratified"), {'Method', 'stratified', 'NumFolds', 5, 'NumRepeats', 3, 'Seed', 2300, 'Labels', classes}
+                @() app.setOption("Seed", 7), {'Method', 'stratified', 'NumFolds', 5, 'NumRepeats', 3, 'Seed', 7, 'Labels', classes}
+                @() app.setMethod("venetian"), {'Method', 'venetian', 'NumFolds', 5, 'Labels', classes}
+                @() app.setOption("BlockSize", 2), {'Method', 'venetian', 'NumFolds', 5, 'BlockSize', 2, 'Labels', classes}
+                @() app.setMethod("contiguous"), {'Method', 'contiguous', 'NumFolds', 5, 'Labels', classes}
+                @() app.setClasses(""), {'Method', 'contiguous', 'NumFolds', 5}
+                @() app.setMethod("group"), {'Method', 'group', 'NumFolds', 5, 'NumRepeats', 3, 'Seed', 7, 'Groups', batch}
+                @() app.setMethod("loo"), {'Method', 'loo'}
+                @() app.keepGroupsTogether(true), {'Method', 'loo', 'Groups', batch}
+                @() app.setMethod("holdout"), {'Method', 'holdout', 'NumRepeats', 3, 'TestFraction', 0.2, 'Seed', 7, 'Groups', batch}
+                @() app.setOption("TestFraction", 0.35), {'Method', 'holdout', 'NumRepeats', 3, 'TestFraction', 0.35, 'Seed', 7, 'Groups', batch}
+                @() app.setMethod("time"), {'Method', 'time', 'NumFolds', 5}
+                @() app.setOption("NumFolds", 3), {'Method', 'time', 'NumFolds', 3}
+                @() app.setOption("Gap", 1), {'Method', 'time', 'NumFolds', 3, 'Gap', 1}
+                @() app.setOption("InitialTrainSize", 6), {'Method', 'time', 'NumFolds', 3, 'InitialTrainSize', 6, 'Gap', 1}
+                @() app.setOption("TestSize", 3), {'Method', 'time', 'NumFolds', 3, 'InitialTrainSize', 6, 'TestSize', 3, 'Gap', 1}
+                @() app.setMethod("group-time"), {'Method', 'group-time', 'NumFolds', 3, 'InitialTrainSize', 1, 'TestSize', 1, 'Gap', 1, 'Groups', batch}};
+            for k = 1:size(cases, 1)
+                if k == size(cases, 1)
+                    app.setOption("InitialTrainSize", 1);
+                    app.setOption("TestSize", 1);
+                end
+                cases{k, 1}();
+                expected = patworks.modelSelection.makeSplits(cal.NumSamples, cases{k, 2}{:});
+                testCase.verifyEqual(app.result(), expected, "Case " + k);
+                testCase.verifyEqual(runScript(app.generateCode(), d), expected, "Code of case " + k);
+            end
+            testCase.verifySubstring(app.generateCode(), "Groups=cal.Samples.Batch");
+            % Gap rows are drawn in their own colour.
+            image = findall(app.Figure, 'Tag', 'SplitMap');
+            testCase.verifyTrue(any(image.CData(:) == 3));
+            testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Fold (training before test)");
+        end
+
+        function groupsSplitAcrossTrainingAndTestAreFlagged(testCase)
+            d = exampleData();
+            app = testCase.launch(d, Groups="Batch", KeepGroupsTogether=false);
+            checks = app.Checks;
+            testCase.verifyNotEmpty(checks.LeakingGroups);
+            testCase.verifyGreaterThan(sum(checks.GroupLeaksPerSplit), 0);
+            T = patworks.app.internal.AppTheme;
+            verdict = control(app, 'Verdict');
+            testCase.verifySubstring(string(verdict.Text), "Leakage: ");
+            testCase.verifySubstring(string(verdict.Text), "Keep groups together");
+            testCase.verifyEqual(verdict.FontColor, T.Error, 'AbsTol', 1e-12);
+            strip = findall(app.Figure, 'Tag', 'LeakStrip');
+            testCase.verifyTrue(any(isfinite(strip.YData)));
+            testCase.verifyLessThan(app.Graphics.Map.XLim(1), 0.5);
+            legendText = string(app.Graphics.MapLegend.String);
+            testCase.verifyTrue(any(startsWith(legendText, "Leaking rows · ")));
+            % The checkbox keeps them together: no leak left.
+            press(control(app, 'KeepGroups'), true);
+            testCase.verifyTrue(app.KeepGroups);
+            testCase.verifyEmpty(app.Checks.LeakingGroups);
+            testCase.verifyEqual(string(verdict.Text), ...
+                "No leakage found: no group and no replicate SampleID is in training and test of one split.");
+            testCase.verifyTrue(all(isnan(strip.YData)));
+            testCase.verifyEqual(app.Graphics.Map.XLim, [0.5 5.5]);
+            testCase.verifySubstring(string(control(app, 'Summary5_2').Text), "none split");
+        end
+
+        function replicateScansAreCheckedByTheirSampleID(testCase)
+            d = exampleData(true);   % pairs of replicate scans share a SampleID
+            app = testCase.launch(d);
+            testCase.verifyTrue(app.Checks.Replicates);
+            testCase.verifyNotEmpty(app.Checks.LeakingSampleIDs);
+            testCase.verifySubstring(string(control(app, 'Verdict').Text), "Choose Groups SampleID.");
+            testCase.verifySubstring(string(control(app, 'Summary6_2').Text), "SampleIDs in training and test");
+            app.setGroups("SampleID");
+            testCase.verifyEmpty(app.Checks.LeakingSampleIDs);
+            testCase.verifyEqual(string(control(app, 'Summary6_2').Text), "replicates kept together");
+            testCase.verifyEqual(runScript(app.generateCode(), d), app.result());
+        end
+
+        function rowsAndCohorts(testCase)
+            d = exampleData();
+            app = testCase.launch(d);
+            testCase.verifyEqual(app.Rows, "calibration");
+            testCase.verifyEqual(app.NumRows, 18);
+            testCase.verifyEqual(string(control(app, 'Rows').Parent.Visible), "on");
+            setDropdown(control(app, 'Rows'), 'all');
+            testCase.verifyEqual(app.Rows, "all");
+            testCase.verifyEqual(app.NumRows, 24);
+            testCase.verifyEqual(app.Checks.CohortNames, ["Calibration", "Test"]);
+            testCase.verifyEqual(sum(app.Checks.TestCohorts, 'all'), 24);
+            testCase.verifySubstring(string(control(app, 'Summary8_2').Text), "Calibration ");
+            code = app.generateCode();
+            testCase.verifyFalse(contains(code, "role("));
+            testCase.verifySubstring(code, "makeSplits(data.NumSamples");
+            testCase.verifyEqual(runScript(code, d), app.result());
+            testCase.verifySubstring(string(app.Graphics.Map.Subtitle.String), "24 rows (every role)");
+            app.undo();
+            testCase.verifyEqual(app.NumRows, 18);
+            testCase.verifyError(@() app.setRows("test"), 'patworks:app:Rows');
+        end
+
+        function undoRedoAndTheViewIsNotAChange(testCase)
+            d = exampleData();
+            app = testCase.launch(d);
+            first = app.result();
+            app.setOption("NumFolds", 3);
+            testCase.verifyTrue(app.IsDirty);
+            testCase.verifyNumElements(app.result(), 3);
+            app.sortRows("y");
+            testCase.verifyEqual(app.SortBy, "y");
+            app.undo();
+            testCase.verifyEqual(app.result(), first);
+            testCase.verifyFalse(app.IsDirty, 'Back at the opened scheme: nothing to hand back.');
+            app.redo();
+            testCase.verifyNumElements(app.result(), 3);
+            key(app, 'z', {'control'});
+            testCase.verifyEqual(app.result(), first);
+            key(app, 'z', {'control', 'shift'});
+            testCase.verifyNumElements(app.result(), 3);
+            % Undo recalls the cached scheme: the compute time is (almost) nothing.
+            testCase.verifyEqual(app.Timings.Action(end), "Redo");
+        end
+
+        function aRejectedSettingLeavesTheSchemeAsItWas(testCase)
+            d = exampleData();
+            app = testCase.launch(d);
+            before = app.result();
+            testCase.verifyError(@() app.setOption("NumFolds", 100), 'patworks:modelSelection:InvalidSplitSettings');
+            testCase.verifyEqual(app.result(), before);
+            % Through the settings form: reported under it and in the status bar.
+            folds = control(app, 'option:NumFolds');
+            folds.Value = 100;
+            folds.ValueChangedFcn(folds, []);
+            testCase.verifySubstring(app.Status, "Not applied");
+            testCase.verifyNotEmpty(app.result());
+            testCase.verifyEqual(app.result(), before);
+            folds = control(app, 'option:NumFolds');
+            folds.Value = 4;
+            folds.ValueChangedFcn(folds, []);
+            testCase.verifyNumElements(app.result(), 4);
+            testCase.verifyError(@() app.setOption("Folds", 3), 'patworks:app:UnknownOption');
+            testCase.verifyError(@() app.setMethod("bootstrap"), 'patworks:app:Method');
+            testCase.verifyError(@() app.setMethod("supplied"), 'patworks:app:NoSuppliedSplits');
+            testCase.verifyError(@() app.setMethod("group"), 'patworks:app:NeedsGroups');
+            testCase.verifyError(@() app.setMethod("stratified"), 'patworks:app:NeedsClasses');
+            testCase.verifyError(@() app.setGroups("Nope"), 'patworks:app:Groups');
+            testCase.verifyError(@() app.setClasses("Nope"), 'patworks:app:Classes');
+            testCase.verifyError(@() app.sortRows("random"), 'patworks:app:SortBy');
+            testCase.verifyError(@() app.sortRows("group"), 'patworks:app:SortBy');
+        end
+
+        function controlsCallTheMethods(testCase)
+            d = exampleData();
+            app = testCase.launch(d, Time="Time");
+            setDropdown(control(app, 'Groups'), 'Batch');
+            testCase.verifyEqual(app.Groups, "Batch");
+            testCase.verifyEqual(string(control(app, 'KeepGroups').Enable), "on");
+            setDropdown(control(app, 'Method'), 'group');
+            testCase.verifyEqual(app.Method, "group");
+            testCase.verifyEqual(string(control(app, 'KeepGroups').Enable), "off");
+            testCase.verifyTrue(control(app, 'KeepGroups').Value);
+            testCase.verifyEqual(string(control(app, 'Classes').Enable), "off");
+            setDropdown(control(app, 'Method'), 'stratified');   % needs classes: not applied
+            testCase.verifySubstring(app.Status, "Not applied");
+            testCase.verifyEqual(app.Method, "group");
+            testCase.verifyEqual(string(control(app, 'Method').Value), "group");
+            setDropdown(control(app, 'Method'), 'kfold');
+            setDropdown(control(app, 'Classes'), 'Class');
+            testCase.verifyEqual(app.Classes, "Class");
+            setDropdown(control(app, 'SortBy'), 'group');
+            testCase.verifyEqual(app.SortBy, "group");
+            lines = findall(app.Figure, 'Tag', 'GroupSeparators');
+            testCase.verifyTrue(any(isfinite(lines.YData)));
+            testCase.verifySubstring(string(app.Graphics.Map.YLabel.String), "grouped by Batch");
+            testCase.verifyNumElements(app.Graphics.Map.YTickLabel, numel(unique(d.role("calibration").Samples.Batch)));
+            % Dropping the groups also drops the group order.
+            setDropdown(control(app, 'Groups'), '(none)');
+            testCase.verifyEqual(app.Groups, "");
+            testCase.verifyEqual(app.SortBy, "row");
+            setDropdown(control(app, 'SortBy'), 'fold');
+            testCase.verifyEqual(app.SortBy, "fold");
+            image = findall(app.Figure, 'Tag', 'SplitMap');
+            [~, firstTest] = max(image.CData == 2, [], 2);
+            testCase.verifyTrue(issorted(firstTest), 'Sorted by test fold: a staircase.');
+            testCase.verifyEqual(string(control(app, 'Verdict').Text), ...
+                "No groups to check: choose the batch or specimen column under Groups.");
+            setDropdown(control(app, 'SortBy'), 'time');
+            testCase.verifyEqual(app.SortBy, "time");
+            testCase.verifySubstring(string(app.Graphics.Map.YLabel.String), "sorted by time");
+        end
+
+        function holdAndCompareTwoSchemes(testCase)
+            d = exampleData();
+            app = testCase.launch(d, Groups="Batch", KeepGroupsTogether=false);
+            testCase.verifyEqual(string(control(app, 'ClearCompare').Enable), "off");
+            press(control(app, 'HoldCompare'));
+            testCase.verifyNotEmpty(app.Held);
+            testCase.verifyFalse(app.CanUndo, 'Holding is a view, not a change.');
+            testCase.verifySubstring(string(control(app, 'Summary1_3').Text), "Held · k-fold · 5 folds");
+            testCase.verifySubstring(string(control(app, 'Summary5_3').Text), "split across training and test");
+            app.setMethod("group");
+            testCase.verifySubstring(string(control(app, 'Summary5_2').Text), "none split");
+            testCase.verifySubstring(string(control(app, 'Summary5_3').Text), "split across training and test");
+            press(control(app, 'ClearCompare'));
+            testCase.verifyEmpty(app.Held);
+            testCase.verifyEqual(string(control(app, 'Summary2_3').Text), "");
+        end
+
+        function suppliedSplitsAreKeptAndReproduced(testCase)
+            d = exampleData();
+            cal = d.role("calibration");
+            n = cal.NumSamples;
+            designs = { ...
+                patworks.modelSelection.makeSplits(n, Method="contiguous", NumFolds=3), "predefined"
+                patworks.modelSelection.makeSplits(n, Method="kfold", NumFolds=4, Seed=11), "partition"
+                patworks.modelSelection.makeSplits(n, Method="holdout", NumRepeats=2, Seed=3), "general"
+                patworks.modelSelection.makeSplits(n, Method="kfold", NumRepeats=2, Seed=3), "general"
+                patworks.modelSelection.makeSplits(n, Method="group-time", NumFolds=2, ...
+                    Groups=cal.Samples.Batch, Gap=1), "general"};
+            for k = 1:size(designs, 1)
+                splits = designs{k, 1};
+                app = testCase.launch(d, Splits=splits);
+                testCase.verifyEqual(app.Method, "supplied");
+                testCase.verifyEqual(app.result(), splits, "Design " + k);
+                code = app.generateCode();
+                testCase.verifyEqual(runScript(code, d), splits, "Code of design " + k);
+                if designs{k, 2} == "predefined"
+                    testCase.verifySubstring(code, "Method=""predefined"", FoldIDs=foldIDs");
+                end
+                testCase.verifyEqual(string(app.Graphics.Map.Title.String), "Splits · supplied");
+                % Another method, and back.
+                app.setMethod("venetian");
+                testCase.verifyEqual(app.result(), patworks.modelSelection.makeSplits(n, ...
+                    Method="venetian", NumFolds=5));
+                setDropdown(control(app, 'Method'), 'supplied');
+                testCase.verifyEqual(app.result(), splits);
+                close(app);
+            end
+            % Rows of another size, or not a split struct.
+            testCase.verifyError(@() patworks.app.CVScheme(d, Splits=patworks.modelSelection.makeSplits(30), ...
+                Visible="off"), 'patworks:app:Splits');
+            testCase.verifyError(@() patworks.app.CVScheme(d, Splits=struct('Train', 1), ...
+                Visible="off"), 'patworks:app:Splits');
+            testCase.verifyError(@() patworks.app.CVScheme(d, Splits=42, Visible="off"), 'patworks:app:Splits');
+            bad = rmfield(designs{4, 1}, 'Fold');
+            testCase.verifyError(@() patworks.app.CVScheme(d, Splits=bad, Visible="off"), 'patworks:app:Splits');
+            app = testCase.launch(d, Splits=designs{1, 1});
+            testCase.verifyError(@() app.setRows("all"), 'patworks:app:Splits');
+        end
+
+        function aVectorOfResponsesWithGroupsIDsAndTime(testCase)
+            y = [5 3 8 1 9 2 7 4 6 10 12 11].';
+            groups = repelem(["A"; "B"; "C"; "D"; "E"; "F"], 2);
+            ids = repelem((1:6).', 2);
+            time = (12:-1:1).';
+            app = patworks.app.CVScheme(y, Groups=groups, SampleIDs=ids, Time=time, ...
+                Method="group", NumFolds=3, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            expected = patworks.modelSelection.makeSplits(12, Method="group", NumFolds=3, ...
+                Seed=2300, Groups=groups);
+            testCase.verifyEqual(app.result(), expected);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "makeSplits(numel(y), Method=""group""");
+            testCase.verifyEqual(runVectorScript(code, y, groups), expected);
+            testCase.verifyTrue(app.Checks.Replicates);
+            testCase.verifyEmpty(app.Checks.LeakingSampleIDs);
+            testCase.verifySubstring(string(control(app, 'Summary').Text), "y · 12 values");
+            % Time designs check the time order.
+            app.setMethod("time");
+            testCase.verifyFalse(app.Checks.InTimeOrder);
+            testCase.verifySubstring(string(control(app, 'Verdict').Text), "not in time order (time)");
+            testCase.verifyEqual(string(control(app, 'KeepGroups').Enable), "off");
+            app.sortRows("time");
+            image = findall(app.Figure, 'Tag', 'SplitMap');
+            testCase.verifyEqual(image.CData(1, :), codesOf(app.result(), 12), 'Row 12 is the earliest.');
+            app.sortRows("y");
+            % A click on the map names the sample and its role there.
+            image.ButtonDownFcn(image, struct('IntersectionPoint', [1 1 0]));
+            testCase.verifySubstring(app.Status, "2 · row 4 · y = 1 · groups B · split 1: test");
+            image.ButtonDownFcn(image, struct('IntersectionPoint', [99 1 0]));
+            testCase.verifySubstring(app.Status, "split 1");
+            % Bad vectors.
+            testCase.verifyError(@() patworks.app.CVScheme(y, Groups=groups(1:3), Visible="off"), ...
+                'patworks:app:Groups');
+            testCase.verifyError(@() patworks.app.CVScheme(y, SampleIDs=1:3, Visible="off"), ...
+                'patworks:app:SampleIDs');
+            testCase.verifyError(@() patworks.app.CVScheme(y, Curation=patworks.Curation().excludeSamples("1"), ...
+                Visible="off"), 'patworks:app:Curation');
+            testCase.verifyError(@() patworks.app.CVScheme("abc", Visible="off"), 'patworks:app:Data');
+            testCase.verifyError(@() patworks.app.CVScheme([1 2i], Visible="off"), 'patworks:app:Data');
+        end
+
+        function excludedScansAreInNoSplit(testCase)
+            d = exampleData();
+            curation = patworks.Curation().excludeSamples(["S02" "S05"], Reason="failed scan");
+            app = testCase.launch(d, Curation=curation, Groups="Batch");
+            curated = curation.apply(d).role("calibration");
+            testCase.verifyEqual(app.NumRows, curated.NumSamples);
+            expected = patworks.modelSelection.makeSplits(curated.NumSamples, Method="kfold", ...
+                NumFolds=5, Seed=2300, Groups=curated.Samples.Batch);
+            testCase.verifyEqual(app.result(), expected);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "cal = dataCurated.role(""calibration"");");
+            testCase.verifyEqual(runScript(code, d), expected);
+            testCase.verifySubstring(string(app.Graphics.Map.Subtitle.String), "2 excluded scans in no split");
+            testCase.verifyError(@() testCase.launch(d, SampleIDs=1:24), 'patworks:app:SampleIDs');
+            testCase.verifyError(@() testCase.launch(d, Groups="Nope"), 'patworks:app:Groups');
+            testCase.verifyError(@() testCase.launch(d, Time=3), 'patworks:app:Time');
+        end
+
+        function dataWithoutResponsesOrRoles(testCase)
+            d = exampleData();
+            plain = patworks.SpectralData(d.X, Samples=d.Samples(:, {'Batch'}));
+            app = testCase.launch(plain, Rows="all");
+            testCase.verifyEqual(app.Rows, "calibration");
+            testCase.verifyEqual(app.NumRows, 24);
+            testCase.verifyEqual(string(control(app, 'Rows').Parent.Visible), "off");
+            testCase.verifyEqual(string(app.Graphics.Prompt.Visible), "on");
+            testCase.verifyEqual(string(app.Graphics.SpreadLegend.Visible), "off");
+            testCase.verifyEqual(string(control(app, 'Summary7_2').Text), "no y");
+            testCase.verifyError(@() app.sortRows("y"), 'patworks:app:SortBy');
+            testCase.verifyError(@() app.sortRows("time"), 'patworks:app:SortBy');
+            testCase.verifyEqual(runScript(app.generateCode(), plain), app.result());
+            testCase.verifySubstring(app.generateCode(), "makeSplits(data.NumSamples");
+        end
+
+        function manySplitsStayReadable(testCase)
+            stream = RandStream('mt19937ar', 'Seed', 5);
+            y = randn(stream, 300, 1);
+            app = patworks.app.CVScheme(y, NumFolds=10, NumRepeats=3, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            testCase.verifyNumElements(app.result(), 30);
+            testCase.verifyNumElements(app.Graphics.Map.XTick, 10);
+            testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Repeat · fold");
+            separators = findall(app.Figure, 'Tag', 'RepeatSeparators');
+            testCase.verifyEqual(separators.XData(~isnan(separators.XData)), [10.5 10.5 20.5 20.5]);
+            testCase.verifySubstring(string(control(app, 'Summary3_2').Text), "every row tested 3×");
+            testCase.verifySubstring(string(control(app, 'Summary4_2').Text), "(mean 30)");
+            app.setMethod("holdout");
+            testCase.verifySubstring(string(control(app, 'Summary3_2').Text), "rows never tested");
+            testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Repeat · fold");
+            app.setMethod("loo");
+            testCase.verifyNumElements(app.result(), 300);
+            testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Split (one left out)");
+        end
+
+        function useSplitsFiresCommittedAndPickReturnsIt(testCase)
+            d = exampleData();
+            app = testCase.launch(d);
+            app.setOption("NumFolds", 3);
+            received = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            listener = event.listener(app, 'Committed', @(~, data) recordInto(received, data));
+            testCase.addTeardown(@() delete(listener));
+            press(control(app, 'Primary'));
+            testCase.assertEqual(double(received.Count), 1);
+            testCase.verifyEqual(received(1).Result, app.result());
+            testCase.verifyFalse(app.IsDirty);
+            testCase.verifyEqual(app.Status, "Handed back 3 splits. result(app) returns it.");
+
+            previous = patworks.app.internal.AppWindow.pickHook(@(w) w.commit());
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
+            s = patworks.app.CVScheme.pick(d, NumFolds=4, Visible="off");
+            testCase.verifyNumElements(s, 4);
+            patworks.app.internal.AppWindow.pickHook(@(w) close(w));
+            testCase.verifyEqual(patworks.app.CVScheme.pick(d, Visible="off"), []);
+        end
+
+        function helpListsTheWindowsKeysAndMouse(testCase)
+            app = testCase.launch(exampleData());
+            app.showHelp(true);
+            content = findall(app.Figure, 'Tag', 'HelpContent');
+            texts = string(get(findall(content, 'Type', 'uilabel'), 'Text'));
+            testCase.verifyTrue(any(texts == "Copy the makeSplits call"));
+            testCase.verifyTrue(any(texts == "Click the map"));
+        end
+    end
+
+    methods (Access = private)
+        function app = launch(testCase, varargin)
+            app = patworks.app.CVScheme(varargin{:}, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+        end
+    end
+end
+
+function d = exampleData(replicates)
+    % 24 rows: 18 calibration (batches 1-5) and 6 test; two classes; no
+    % random numbers. REPLICATES makes pairs of rows share a SampleID.
+    if nargin < 1
+        replicates = false;
+    end
+    sample = (1:24).';
+    axisValues = linspace(1000, 2000, 30);
+    X = (1 + 0.1 * sample) .* exp(-((axisValues - 1400) / 120) .^ 2) + 0.02 * sample;
+    roles = [repmat("calibration", 18, 1); repmat("test", 6, 1)];
+    batch = ceil(sample / 4);
+    classes = categorical(repmat(["a"; "b"], 12, 1));
+    ids = compose("S%02d", sample);
+    if replicates
+        ids = compose("S%02d", ceil(sample / 2));
+    end
+    samples = table(roles, batch, classes, sample, 'VariableNames', {'Role', 'Batch', 'Class', 'Time'});
+    d = patworks.SpectralData(X, Axis=axisValues, Y=mod(7 * sample, 24) / 2, ResponseNames="API", ...
+        SampleIDs=ids, Samples=samples, Name="example");
+end
+
+function closeApp(app)
+    if isvalid(app)
+        delete(app);
+    end
+end
+
+function target = control(app, tag)
+    target = findall(app.Figure, 'Tag', tag);
+end
+
+function press(button, value)
+    if nargin > 1
+        button.Value = value;
+        button.ValueChangedFcn(button, []);
+    else
+        button.ButtonPushedFcn(button, []);
+    end
+end
+
+function setDropdown(dropdown, value)
+    dropdown.Value = value;
+    dropdown.ValueChangedFcn(dropdown, []);
+end
+
+function key(app, name, modifiers)
+    app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function recordInto(store, data)
+    store(double(store.Count) + 1) = data;
+end
+
+function splits = runScript(code, data) %#ok<INUSD>
+    % Run generated code on the name it documents (data).
+    eval(code);
+end
+
+function splits = runVectorScript(code, y, groups) %#ok<INUSD>
+    eval(code);
+end
+
+function codes = codesOf(splits, row)
+    % Role codes (0 unused, 1 training, 2 test, 3 gap) of ROW in each split.
+    codes = zeros(1, numel(splits), 'uint8');
+    for k = 1:numel(splits)
+        if ismember(row, splits(k).TrainIndices)
+            codes(k) = 1;
+        elseif ismember(row, splits(k).TestIndices)
+            codes(k) = 2;
+        elseif isfield(splits, 'GapIndices') && ismember(row, splits(k).GapIndices)
+            codes(k) = 3;
+        end
+    end
+end

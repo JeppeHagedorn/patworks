@@ -263,6 +263,63 @@ setting it cannot edit, raises <code>patworks:app:UnsupportedStep</code>, and a 
 <li>Click a spectrum to mark it in both plots and name it in the status bar
 (<code>highlightSpectrum(app, k)</code>); Esc clears it.</li>
 </ul>
+<h2 id="cv-scheme">CV scheme</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;glucose&quot;);
+splits = patworks.app.CVScheme.pick(d, Groups=&quot;Batch&quot;);   % waits until you press Use splits</code></pre>
+<p><code>patworks.app.CVScheme(d)</code> is a small viewer for choosing a cross-validation
+scheme and seeing whether it is honest before any model uses it. It takes a
+<code>SpectralData</code> (for data with a <code>Role</code> column, its calibration rows, as
+<code>d.role(&quot;calibration&quot;)</code>; <strong>Rows</strong> switches to every row), or a vector of
+responses <code>y</code> with optional <code>Groups=</code>, <code>SampleIDs=</code> and <code>Time=</code> vectors, or
+an existing split struct (<code>Splits=</code>, shown as the method <strong>Supplied
+splits</strong>). With <code>Curation=</code> (from the <a href="#data">Data</a> window) the excluded
+scans are in no split: the splits index the rows of <code>apply(curation, d)</code>.</p>
+<ul>
+<li><strong>Method</strong> and its settings: the <code>makeSplits</code> methods (k-fold, random,
+venetian, contiguous, group, stratified, leave one out, holdout, time,
+group-time) with only the settings each one uses (<code>NumFolds</code>,
+<code>NumRepeats</code>, <code>Seed</code>, <code>BlockSize</code>, <code>TestFraction</code>, <code>InitialTrainSize</code>,
+<code>TestSize</code>, <code>Gap</code>; 0 means the <code>makeSplits</code> default for the two time
+sizes). Every change makes the splits again with <code>makeSplits</code>; a setting
+it rejects is reported and the scheme stays as it was. Undo and redo
+recall the schemes from a cache.</li>
+<li><strong>Groups</strong> (a <code>Samples</code> column: batches, or <code>SampleID</code> for replicate
+scans) are checked in every scheme; <strong>Keep groups together</strong> also passes
+them to <code>makeSplits</code>, so each group stays in one fold. <strong>Classes</strong> are
+balanced over the folds where <code>makeSplits</code> can (stratified, random,
+holdout, contiguous, venetian).</li>
+<li><strong>The map</strong> has one row per sample and one column per split: training
+blue, test orange, unused light grey, gap purple; white lines separate
+repeats and, sorted by group, the groups. <strong>Sort rows by</strong> row order, y,
+group, time or test fold (a staircase when every row is tested once).
+Click a cell to name the sample and its role in that split.</li>
+<li><strong>Integrity.</strong> A group or a <code>SampleID</code> with rows in training <em>and</em> test
+of one split makes the CV error too optimistic: the window names them
+in coral above the table and marks their rows with a coral strip beside
+the map. Time designs on data with <code>Time=</code> are checked for time order.
+The table gives the scheme, how often each row is tested, the test rows
+per split, the groups, the replicates, the range of test-set medians of y
+and, with several roles, the cohorts in each test set.</li>
+<li><strong>y in each test set</strong>: the test values of every split (orange squares,
+with their range and median) against the range and median of all rows,
+so a stratification failure or a fold of extremes shows.</li>
+<li><strong>Hold for compare</strong> keeps the table of this scheme in a second column
+while you try another (<code>holdForCompare(app)</code>, <code>clearCompare(app)</code>).</li>
+</ul>
+<p><code>result(app)</code> is the split struct exactly as <code>makeSplits</code> makes it (pass it
+as <code>Splits=</code> to <code>crossValidate</code> and the searches), and <code>generateCode(app)</code>
+writes the call:</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+app = patworks.app.CVScheme(d, Method=&quot;venetian&quot;, NumFolds=5, Visible=&quot;off&quot;);
+s = result(app);
+code = generateCode(app);   % cal = d.role(&quot;calibration&quot;); splits = ...makeSplits(cal.NumSamples, ...)
+eval(code);
+isequal(splits, s)          % true
+close(app)</code></pre>
+<p>Every control is a method: <code>setMethod</code>, <code>setOption</code>, <code>setGroups</code>,
+<code>keepGroupsTogether</code>, <code>setClasses</code>, <code>setRows</code>, <code>sortRows</code>,
+<code>holdForCompare</code>, <code>clearCompare</code>; <code>app.Checks</code> holds what the integrity
+panel says. See <code>help patworks.app.CVScheme</code>.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,

@@ -291,6 +291,73 @@ close(app)
 - Click a spectrum to mark it in both plots and name it in the status bar
   (`highlightSpectrum(app, k)`); Esc clears it.
 
+## CV scheme
+
+<!-- not run -->
+```matlab
+d = patworks.datasets.load("glucose");
+splits = patworks.app.CVScheme.pick(d, Groups="Batch");   % waits until you press Use splits
+```
+
+`patworks.app.CVScheme(d)` is a small viewer for choosing a cross-validation
+scheme and seeing whether it is honest before any model uses it. It takes a
+`SpectralData` (for data with a `Role` column, its calibration rows, as
+`d.role("calibration")`; **Rows** switches to every row), or a vector of
+responses `y` with optional `Groups=`, `SampleIDs=` and `Time=` vectors, or
+an existing split struct (`Splits=`, shown as the method **Supplied
+splits**). With `Curation=` (from the [Data](#data) window) the excluded
+scans are in no split: the splits index the rows of `apply(curation, d)`.
+
+- **Method** and its settings: the `makeSplits` methods (k-fold, random,
+  venetian, contiguous, group, stratified, leave one out, holdout, time,
+  group-time) with only the settings each one uses (`NumFolds`,
+  `NumRepeats`, `Seed`, `BlockSize`, `TestFraction`, `InitialTrainSize`,
+  `TestSize`, `Gap`; 0 means the `makeSplits` default for the two time
+  sizes). Every change makes the splits again with `makeSplits`; a setting
+  it rejects is reported and the scheme stays as it was. Undo and redo
+  recall the schemes from a cache.
+- **Groups** (a `Samples` column: batches, or `SampleID` for replicate
+  scans) are checked in every scheme; **Keep groups together** also passes
+  them to `makeSplits`, so each group stays in one fold. **Classes** are
+  balanced over the folds where `makeSplits` can (stratified, random,
+  holdout, contiguous, venetian).
+- **The map** has one row per sample and one column per split: training
+  blue, test orange, unused light grey, gap purple; white lines separate
+  repeats and, sorted by group, the groups. **Sort rows by** row order, y,
+  group, time or test fold (a staircase when every row is tested once).
+  Click a cell to name the sample and its role in that split.
+- **Integrity.** A group or a `SampleID` with rows in training *and* test
+  of one split makes the CV error too optimistic: the window names them
+  in coral above the table and marks their rows with a coral strip beside
+  the map. Time designs on data with `Time=` are checked for time order.
+  The table gives the scheme, how often each row is tested, the test rows
+  per split, the groups, the replicates, the range of test-set medians of y
+  and, with several roles, the cohorts in each test set.
+- **y in each test set**: the test values of every split (orange squares,
+  with their range and median) against the range and median of all rows,
+  so a stratification failure or a fold of extremes shows.
+- **Hold for compare** keeps the table of this scheme in a second column
+  while you try another (`holdForCompare(app)`, `clearCompare(app)`).
+
+`result(app)` is the split struct exactly as `makeSplits` makes it (pass it
+as `Splits=` to `crossValidate` and the searches), and `generateCode(app)`
+writes the call:
+
+```matlab
+d = patworks.datasets.load("beer");
+app = patworks.app.CVScheme(d, Method="venetian", NumFolds=5, Visible="off");
+s = result(app);
+code = generateCode(app);   % cal = d.role("calibration"); splits = ...makeSplits(cal.NumSamples, ...)
+eval(code);
+isequal(splits, s)          % true
+close(app)
+```
+
+Every control is a method: `setMethod`, `setOption`, `setGroups`,
+`keepGroupsTogether`, `setClasses`, `setRows`, `sortRows`,
+`holdForCompare`, `clearCompare`; `app.Checks` holds what the integrity
+panel says. See `help patworks.app.CVScheme`.
+
 ## See also
 
 - [Preprocessing](PREPROCESSING.md), [Plotting](PLOTTING.md),
