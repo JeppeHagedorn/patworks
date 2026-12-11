@@ -564,6 +564,21 @@ All notable changes to **PATworks** are documented in this file.
   `validation-method-performance`. See `docs/APPS.md`.
 
 ### Changed
+- Usage skill (`skills/patworks-matlab`): a module
+  `references/apps-workflow.md` (routed from `SKILL.md`) on Phase 3: data
+  to a validated model in `patworks.app.Workbench`; the same chain by
+  script with `WorkflowState` (`inputStamps`, then `accept`,
+  `generateCode`, `save` and `load`); the Diagnostics window (T² limit per
+  cohort, Cook's distance for calibration rows only, flags as a proposal
+  Data applies); Validation statistics per cohort with `TestSeen=` cohort
+  names. `references/diagnostics.md` teaches `sampleDiagnostics` and its
+  limits: calibration and prediction T² limits, Cook's distance only for
+  calibration rows, the two studentized-residual forms, the supported
+  models. To stay within the 60k-character budget, `apps.md`,
+  `apps-modelling.md`, `diagnostics.md`, `validation.md` and `SKILL.md`
+  were condensed (no facts dropped that a script needs); the Validation
+  and Workbench paragraphs moved from `apps-modelling.md` to the new
+  module.
 - `patworks.validation.methodPerformanceApp`: its help and the guides point
   PATworks models to the Method performance view of `patworks.app.Validation`;
   `methodPerformanceApp` remains supported for study tables from any method
