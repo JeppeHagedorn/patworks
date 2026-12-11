@@ -61,7 +61,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Headers.Confusion.Title, "Confusion · calibration (fit)");
             report = patworks.metrics.classificationReport(y, predict(r.Fitted, d));
             table = control(app, 'ReportTable');
-            testCase.verifyEqual(size(table.Data), [3 7]);
+            testCase.verifyEqual(size(table.Data), [3 8]);
             testCase.verifyEqual(string(table.Data{2, 3}), string(sprintf('%.3f', report.PerClass.Sensitivity(2))));
             texts = control(app, 'ConfusionText');
             testCase.verifyNumElements(texts, 9, 'No "Not assigned" column: PLS-DA always assigns.');
