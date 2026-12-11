@@ -628,7 +628,7 @@ classdef Data < patworks.app.internal.AppWindow
             lines = "% Decided by hand in patworks.app.Data; the original data is kept";
             switch obj.InputKind
                 case "bundled"
-                    lines(end+1) = name + " = patworks.datasets.load(""beer"");";
+                    lines(end+1) = patworks.app.internal.WindowInput.loadLine(name, "beer");
                 case "matrix"
                     call = name + " = patworks.SpectralData(" + obj.matrixName();
                     if obj.HasAxis

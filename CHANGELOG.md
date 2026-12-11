@@ -423,6 +423,12 @@ All notable changes to **PATworks** are documented in this file.
   *· scan 2* when replicate scans share the SampleID (the Occurrence of
   `patworks.Curation`). Model and Classification name a test row of a
   matrix input by its row of the data (*Test 3 · row 43 · Test*).
+- Apps: one input rule for the windows
+  (`patworks.app.internal.WindowInput`: the bundled data when there is no
+  input, the role split of `calibrationRows`, the names and the load and
+  `cal`/`test` lines of the generated code). Model and Classification
+  opened with no input now write the line that loads the bundled data, so
+  their script runs on its own.
 - Error identifiers of the moved diagnostics: `latentDiagnostics`,
   `modelContributions`, `plsInnerRelations`, `regressionInfluence` and
   `summarizeWorkflow` raise `patworks:diagnostics:<Reason>` instead of

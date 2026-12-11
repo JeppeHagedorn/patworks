@@ -161,6 +161,7 @@ classdef Classification < patworks.app.internal.AppWindow
         Cohort (:,1) string = strings(0, 1)
         SampleIDs (:,1) string = strings(0, 1)
         Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
+        Bundled (1,1) logical = false     % Opened with no data: the bundled data set
         InputKind (1,1) string = "matrix"     % "data", "matrix" or "matrix+axis"
         MetaArgs = {}
         AxisValues = []
@@ -911,9 +912,8 @@ classdef Classification < patworks.app.internal.AppWindow
         % ---- inputs -------------------------------------------------------
 
         function readData(obj, data, labels, options)
-            if isnumeric(data) && isempty(data)
-                data = patworks.datasets.load("iris");
-            end
+            W = patworks.app.internal.WindowInput;
+            [data, obj.Bundled] = W.orBundled(data, "iris");
             if isa(data, 'patworks.SpectralData')
                 obj.readSpectralData(data, labels, options);
             else
@@ -951,23 +951,14 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.DataName = data.Name;
             obj.InputKind = "data";
             obj.FullData = data;
-            count = data.NumSamples;
-            samples = data.Samples;
             % The rule every window shares (blank roles, missing calibration).
-            [isCal, roles] = patworks.app.internal.calibrationRows(data, ...
-                Purpose="the classifier is fitted on those rows");
+            W = patworks.app.internal.WindowInput;
+            [isCal, roles, obj.Cohort] = W.roles(data, "the classifier is fitted on those rows");
             obj.IsCal = isCal;
-            obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
-            obj.SampleIDs = "Sample " + string((1:count).');
-            if ismember('SampleID', samples.Properties.VariableNames)
-                obj.SampleIDs = string(samples.SampleID);
-            end
+            obj.SampleIDs = W.sampleIDs(data);
             everyLabel = string(data.classLabels());
-            obj.CalInput = data;
+            [obj.CalInput, obj.OtherInput, obj.OtherRoles] = W.split(data, isCal, roles);
             if any(~isCal)
-                obj.OtherRoles = reshape(unique(roles(~isCal), 'stable'), 1, []);
-                obj.CalInput = data.role("calibration");
-                obj.OtherInput = data.role(obj.OtherRoles);
                 obj.YOther = everyLabel(~isCal);
             end
             obj.YCal = everyLabel(isCal);
@@ -1333,16 +1324,15 @@ classdef Classification < patworks.app.internal.AppWindow
             % The data lines of the script and the names of the calibration and other rows.
             lines = "% Classifier chosen in patworks.app.Classification";
             testName = "";
-            name = obj.VariableName;
-            if strlength(name) == 0 || ~isvarname(name)
-                name = "Xcal";
-                if obj.InputKind == "data"
-                    name = "cal";
-                    if ~isempty(obj.OtherInput)
-                        name = "data";
-                    end
+            W = patworks.app.internal.WindowInput;
+            fallback = "Xcal";
+            if obj.InputKind == "data"
+                fallback = "cal";
+                if ~isempty(obj.OtherInput)
+                    fallback = "data";
                 end
             end
+            name = W.codeName(obj.VariableName, fallback);
             if obj.InputKind ~= "data" || isempty(obj.OtherInput)
                 % The data is read again after the script assigns these.
                 [name, lines] = patworks.app.internal.scriptName(name, lines, ["y", "testY", ...
@@ -1352,29 +1342,20 @@ classdef Classification < patworks.app.internal.AppWindow
                     "context", "nans"]);
             end
             calName = name;
+            if obj.Bundled
+                lines(end+1) = W.loadLine(name, "iris");
+            end
             if obj.InputKind == "data"
                 if ~isempty(obj.OtherInput)
                     [calName, testName] = deal("cal", "test");
-                    roles = """" + obj.OtherRoles + """";
-                    if numel(roles) > 1
-                        roles = "[" + strjoin(roles, " ") + "]";
-                    end
-                    split = ["cal = " + name + ".role(""calibration"");", ...
-                        "test = " + name + ".role(" + roles + ");"];
-                    if name == "cal"
-                        split = split([2 1]);   % the line that replaces cal comes last
-                    end
-                    lines = [lines, split];
+                    lines = [lines, W.splitLines(name, obj.OtherRoles)];
                 end
                 lines(end+1) = "y = string(" + calName + ".classLabels());";
                 if obj.OtherKnown
                     lines(end+1) = "testY = string(test.classLabels());";
                 end
             else
-                labelName = obj.LabelName;
-                if strlength(labelName) == 0 || ~isvarname(labelName)
-                    labelName = "labels";
-                end
+                labelName = W.codeName(obj.LabelName, "labels");
                 lines(end+1) = "y = string(" + labelName + "(:));";
                 if ~isempty(obj.OtherInput)
                     testName = "Xtest";

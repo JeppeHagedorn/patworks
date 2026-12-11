@@ -910,9 +910,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         % ---- data -------------------------------------------------------
 
         function readData(obj, data, y, axisValues, response, name)
-            if isnumeric(data) && isempty(data)
-                bundled = patworks.datasets.load("beer");
-                data = bundled;
+            [data, bundled] = patworks.app.internal.WindowInput.orBundled(data, "beer");
+            if bundled
                 obj.InputKind = "bundled";
                 name = "data";
             end
@@ -1039,7 +1038,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             lines = strings(1, 0);
             switch obj.InputKind
                 case "bundled"
-                    lines(end+1) = "data = patworks.datasets.load(""beer"");";
+                    lines(end+1) = patworks.app.internal.WindowInput.loadLine("data", "beer");
                     lines(end+1) = "cal = data.role(""calibration"");";
                 case "matrix"
                     call = "cal = patworks.SpectralData(" + name + ", Y=" + obj.YName;

@@ -656,10 +656,10 @@ classdef CVScheme < patworks.app.internal.AppWindow
 
         function [groups, classes] = readInput(obj, data, options)
             % The data, its row subsets and the sources of groups, classes and time.
-            if isnumeric(data) && isempty(data)
+            [data, bundled] = patworks.app.internal.WindowInput.orBundled(data, "beer");
+            if bundled
                 obj.InputKind = "bundled";
                 obj.VariableName = "data";
-                data = patworks.datasets.load("beer");
             end
             groups = "";
             classes = "";
@@ -1218,7 +1218,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 return
             end
             if obj.InputKind == "bundled"
-                lines(end+1) = reference + " = patworks.datasets.load(""beer"");";
+                lines(end+1) = patworks.app.internal.WindowInput.loadLine(reference, "beer");
             end
             if ~isequal(obj.Record, patworks.Curation())
                 lines = [lines, splitlines(obj.Record.generateCode(reference, obj.Original)).'];

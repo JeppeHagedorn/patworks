@@ -717,9 +717,7 @@ classdef Explore < patworks.app.internal.AppWindow
         function readData(obj, data, y, axisValues, samples, curation)
             % The data as a SpectralData (a matrix wrapped as the code
             % wraps it), the Curation applied, the cohorts.
-            if isnumeric(data) && isempty(data)
-                data = patworks.datasets.load("beer");
-            end
+            data = patworks.app.internal.WindowInput.orBundled(data, "beer");
             if isa(data, 'patworks.SpectralData')
                 if ~isscalar(data)
                     error('patworks:app:DataType', 'Give one SpectralData.');

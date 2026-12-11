@@ -690,15 +690,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 testOut = "testPre";
                 if obj.hasOthers()
                     [calName, testName] = deal("cal", "test");
-                    roles = """" + obj.OtherRoles + """";
-                    if numel(roles) > 1
-                        roles = "[" + strjoin(roles, " ") + "]";
-                    end
-                    roleLines = ["cal = " + name + ".role(""calibration"");", ...
-                        "test = " + name + ".role(" + roles + ");"];
-                    if name == "cal"
-                        roleLines = roleLines([2 1]);   % the line that replaces the data comes last
-                    end
+                    roleLines = patworks.app.internal.WindowInput.splitLines(name, obj.OtherRoles);
                 end
             else
                 outName = "Xpre";
