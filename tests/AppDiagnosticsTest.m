@@ -339,9 +339,15 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             r = app.result();
             testCase.verifyEmpty(r.Importance);
             testCase.verifyEmpty(r.Shapley);
-            % Selecting a sample stays within the selection budget's worst case.
-            app.selectSample(450);
-            fprintf('Diagnostics select (500 x 2000): %.0f ms\n', app.Timings.TotalMs(end));
+            % Selecting: the first selection computes the contributions of
+            % every row once; the next ones only index them.
+            for row = [450 12 300]
+                app.selectSample(row);
+                phases = app.Phases;
+                last = phases(phases.Action == app.Timings.Action(end), :);
+                fprintf('Diagnostics select row %d (500 x 2000): %.0f ms (%s)\n', row, ...
+                    app.Timings.TotalMs(end), strjoin(last.Phase + " " + round(last.Ms) + " ms", ", "));
+            end
         end
     end
 

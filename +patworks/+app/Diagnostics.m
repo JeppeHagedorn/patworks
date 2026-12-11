@@ -897,8 +897,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             else
                 view.Table = obj.genericTable();
             end
+            % The order changes with the table only (a selection keeps it).
+            if ~(isfield(obj.View, 'Table') && isequal(obj.View.Table, view.Table) && ...
+                    numel(obj.Order) == height(view.Table))
+                obj.Order = obj.tableOrder(view.Table);
+            end
             obj.View = view;
-            obj.Order = obj.tableOrder(view.Table);
         end
 
         function fields = restoreFields(obj)
@@ -2244,7 +2248,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function syncControls(obj)
-            obj.UI.Model.Text = char(obj.modelLabel() + newline + obj.parameterText());
+            modelText = char(obj.modelLabel() + newline + obj.parameterText());
+            if ~strcmp(obj.UI.Model.Text, modelText)
+                obj.UI.Model.Text = modelText;
+            end
             setValue(obj.UI.Map, obj.MapKind);
             if obj.TaskName == "classification"
                 set(obj.UI.Predictions, 'Items', {'Class score'}, 'ItemsData', {'score'}, 'Value', 'score');
@@ -2306,7 +2313,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if isempty(flags)
                 items = {};
             end
-            if ~isequal(obj.UI.FlagList.Items, items)
+            items = reshape(items, 1, []);
+            if ~isequal(reshape(obj.UI.FlagList.Items, 1, []), items)
                 set(obj.UI.FlagList, 'Items', items, 'ItemsData', num2cell(flags.'));
             end
         end
