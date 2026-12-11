@@ -86,7 +86,9 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             commit(app);
             rDiagnostics = result(app);
             testCase.verifyEqual(height(rDiagnostics.Flags), 1);
-            testCase.verifyEqual(wb.Proposal, rDiagnostics.Curation, 'The flags become the proposal.');
+            testCase.verifyEqual(wb.Proposal.ExcludedSamples.SampleID, string(rDiagnostics.Flags.SampleID), ...
+                'The flags alone become the proposal (not the air spectrum excluded before).');
+            testCase.verifyEqual(wb.Proposal.ExcludedSamples.Occurrence, double(rDiagnostics.Flags.Occurrence));
             testCase.verifyEqual(wb.Workflow.Curation, rData.Curation, 'Nothing is applied.');
             app = open(wb, "validation");
             testCase.verifyClass(app, 'patworks.app.Validation');
@@ -114,6 +116,7 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             review = reviewFlags(wb);
             testCase.verifyEqual(review.Curation.keepRows(d), rDiagnostics.Curation.keepRows(d));
             testCase.verifyEqual(nnz(~review.Curation.keepRows(d)), 2, 'The air spectrum and the flagged scan.');
+            testCase.verifySubstring(wb.Status, "1 flagged scan(s)", 'The flags are counted, not the curation.');
             close(review);
             testCase.verifySubstring(table_.Summary(4), "SNV");
             % Beer has test rows and the Model window predicted them.
@@ -406,6 +409,216 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyEqual(wb.Workflow.Recipe, reopened.Workflow.Recipe);
             undo(wb);
             testCase.verifyEmpty(wb.Workflow.Recipe, 'Opening a workflow is undoable.');
+        end
+
+        function undoThenANewHandOffMakesAnOpenWindowStale(testCase)
+            % Accept M2, open Validation on it, undo, accept M3: the
+            % Validation window shows M2's statistics, so its hand-off is
+            % stale (a stamp from the undone branch is never reused).
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "splits");
+            commit(app);
+            close(app);
+            model = open(wb, "model", Window="Model");
+            setGrid(model, 1, 4);
+            runCrossValidation(model);
+            setValue(model, 2);
+            commit(model);                         % M2
+            validation = open(wb, "validation");   % its statistics are M2's
+            undo(wb);                              % M2 taken back
+            testCase.verifyEmpty(wb.Workflow.Model);
+            setValue(model, 3);
+            commit(model);                         % M3, from the window still open
+            testCase.verifyFalse(isStale(wb.Workflow, "model"));
+            commit(validation);
+            ws = wb.Workflow;
+            testCase.verifyTrue(isStale(ws, "validation"), 'Its statistics are of M2, not of M3.');
+            testCase.verifyEqual(overview(wb).Status(8), "stale");
+            testCase.verifySubstring(wb.Script, "% STALE: the validation stage");
+            % Undoing a hand-off loses no record that the test rows were
+            % seen: the Model window showed them, so M3 is marked.
+            testCase.verifySubstring(overview(wb).Summary(6), "chosen after the test rows were seen");
+            testCase.verifySubstring(wb.Script, "after results on the test rows were seen");
+        end
+
+        function secondHandOffFromTheSameWindowIsCurrent(testCase)
+            % The first hand-off set the splits stage from the window's
+            % design; the window's ticket takes them, so its next hand-off
+            % is current although nothing changed upstream.
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "model", Window="Model");
+            setGrid(app, 1, 3);
+            runCrossValidation(app);
+            setValue(app, 2);
+            commit(app);
+            testCase.verifyFalse(isStale(wb.Workflow, "model"));
+            setValue(app, 3);
+            commit(app);
+            ws = wb.Workflow;
+            testCase.verifyEqual(ws.Model, result(app).Model);
+            testCase.verifyFalse(isStale(ws, "model"), 'Nothing changed while it was open.');
+            testCase.verifyFalse(contains(wb.Script, "STALE"));
+            testCase.verifyFalse(contains(wb.Status, "stale"));
+        end
+
+        function proposalIsTheFlagsAndNotOfferedWhenStale(testCase)
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            data = open(wb, "data");
+            data.selectSpectra(2);
+            data.excludeSelected("air spectrum");
+            commit(data);
+            close(data);
+            model = open(wb, "model", Window="Model");
+            setGrid(model, 1, 3);
+            runCrossValidation(model);
+            setValue(model, 3);
+            commit(model);
+            diagnostics = open(wb, "diagnostics");
+            flag(diagnostics, [3 5], "check the cuvette");
+            commit(diagnostics);
+            flags = result(diagnostics).Flags;
+            proposal = wb.Proposal;
+            testCase.verifyEqual(height(proposal.ExcludedSamples), 2, 'Only the two flags.');
+            testCase.verifyEqual(proposal.ExcludedSamples.SampleID, string(flags.SampleID));
+            testCase.verifyEqual(proposal.ExcludedSamples.Occurrence, double(flags.Occurrence));
+            testCase.verifyEqual(proposal.ExcludedSamples.Reason, string(flags.Reason));
+            testCase.verifyFalse(ismember(string(d.SampleID(2)), proposal.ExcludedSamples.SampleID));
+            testCase.verifySubstring(overview(wb).Summary(7), "2 scan(s) flagged");
+            review = reviewFlags(wb);
+            testCase.verifySubstring(wb.Status, "2 flagged scan(s)");
+            testCase.verifyEqual(nnz(~review.Curation.keepRows(d)), 3, 'The curation and the two flags.');
+            close(review);
+
+            % The air spectrum is taken back in Data: Diagnostics is stale
+            % and its flags are not offered (nor the scan excluded again).
+            data = open(wb, "data");
+            data.includeSamples(d.SampleID(2));
+            commit(data);
+            close(data);
+            testCase.verifyTrue(isStale(wb.Workflow, "diagnostics"));
+            testCase.verifyEmpty(wb.Proposal);
+            testCase.verifyError(@() reviewFlags(wb), 'patworks:app:StaleProposal');
+
+            % A proposal given to reviewFlags is kept until Data hands back.
+            mine = patworks.Curation().excludeRows(d, 4, Reason="mine");
+            review = reviewFlags(wb, mine);
+            testCase.verifyEqual(wb.Proposal, mine);
+            kept = review.Curation.keepRows(d);
+            testCase.verifyTrue(kept(2), 'The scan taken back stays in.');
+            testCase.verifyFalse(kept(4));
+            commit(review);
+            testCase.verifyEmpty(wb.Proposal, 'Reviewed: Data handed back.');
+        end
+
+        function refusedHandOffKeepsTheWindowDirty(testCase)
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            pre = open(wb, "recipe");
+            pre.addStep("SNV");
+            testCase.verifyTrue(pre.IsDirty);
+            % A result the workflow cannot store (not a Preprocessing result).
+            notify(pre, 'Committed', patworks.app.internal.CommittedData(struct('Nothing', 1)));
+            testCase.verifyTrue(pre.IsDirty, 'Nothing was stored: still not handed back.');
+            testCase.verifySubstring(pre.Status, "Not handed back");
+            testCase.verifySubstring(wb.Status, "Not applied");
+            testCase.verifyEmpty(wb.Workflow.Recipe);
+            testCase.verifyEqual(dirtyWindows(wb), "Preprocessing", 'Closing asks about it.');
+            commit(pre);
+            testCase.verifyFalse(pre.IsDirty);
+            testCase.verifySubstring(pre.Status, "Handed back");
+            testCase.verifyEqual(wb.Workflow.Recipe, result(pre).Recipe);
+        end
+
+        function closeAllStillAsksAboutTheWorkbench(testCase)
+            % "Close all" in the prompt about stage windows closes them and
+            % then runs the workbench's own close request, which asks about
+            % its hand-offs not used yet (a visible window asks).
+            d = patworks.datasets.load("beer");
+            try
+                wb = patworks.app.Workbench(d, Visible="on");
+            catch problem
+                testCase.assumeFail("No visible window here: " + string(problem.message));
+            end
+            testCase.addTeardown(@() deleteIfValid(wb));
+            splits = open(wb, "splits");
+            commit(splits);                        % the workbench holds a hand-off not used
+            testCase.verifyTrue(wb.IsDirty);
+            pre = open(wb, "recipe");
+            pre.addStep("SNV");                    % a window with changes not handed back
+            onCascadeAnswer(wb, 1);                % "Close all"
+            testCase.verifyTrue(pre.IsClosed);
+            testCase.verifyTrue(splits.IsClosed);
+            testCase.verifyFalse(wb.IsClosed, 'The workbench asks about its own changes first.');
+            onCascadeAnswer(wb, 2);                % "Cancel" changes nothing
+            testCase.verifyFalse(wb.IsClosed);
+        end
+
+        function stageKeysWorkInTheScript(testCase)
+            % The script is read-only: clicking into it does not take the
+            % stage keys away.
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            script = findobj(wb.Figure, 'Tag', 'Script');
+            try
+                wb.Figure.CurrentObject = script;
+            catch problem
+                testCase.assumeFail("CurrentObject cannot be set here: " + string(problem.message));
+            end
+            testCase.assumeEqual(wb.Figure.CurrentObject, script);
+            wb.Figure.WindowKeyPressFcn(wb.Figure, struct('Key', '4', 'Modifier', {{}}));
+            testCase.verifySubstring(wb.Status, "Stage Preprocessing");
+            wb.Figure.WindowKeyPressFcn(wb.Figure, struct('Key', 'downarrow', 'Modifier', {{}}));
+            testCase.verifySubstring(wb.Status, "Stage Variable selection");
+        end
+
+        function diagnosticsRefitsTheWorkflowModel(testCase)
+            % HuberPLS is not in the app catalogue: Diagnostics can
+            % cross-validate it only with the workflow's model as Model=.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d));
+            model = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.HuberPLS(NumComponents=3)});
+            cal = ws.Calibration;
+            y = responses(ws);
+            ws = setModel(ws, model, Fitted=fit(model, cal, y));
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            app = open(wb, "diagnostics");
+            runCrossValidation(app);
+            cv = result(app).CV;
+            expected = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws.Splits, ...
+                Scoring="rmse", NJobs=1);
+            testCase.verifyEqual(cv.OutOfFoldPredictions, expected.OutOfFoldPredictions, 'AbsTol', 1e-12);
+            testCase.verifyEqual(cv.Score, expected.Score, 'AbsTol', 1e-12);
+        end
+
+        function validationNamesScansAsTheCurationDoes(testCase)
+            % S1 has two scans; Data excludes the first. Validation names
+            % the second "scan 2", as Model and patworks.Curation do.
+            d = replicateBeer();
+            wb = testCase.openWorkbench(d);
+            data = open(wb, "data");
+            data.selectSpectra(1);
+            data.excludeSelected("air spectrum");
+            commit(data);
+            model = open(wb, "model", Window="Model");
+            setGrid(model, 1, 3);
+            runCrossValidation(model);
+            setValue(model, 2);
+            commit(model);
+            validation = open(wb, "validation");
+            validation.highlightSample(1);
+            testCase.verifySubstring(validation.Status, "S1 · row 1 · scan 2");
+            % Curation= only names the scans: the result is the same without it.
+            plain = patworks.app.Validation(wb.Workflow.Fitted, wb.Workflow.Data, Visible="off");
+            testCase.addTeardown(@() close(plain));
+            named = patworks.app.Validation(wb.Workflow.Fitted, wb.Workflow.Data, ...
+                Curation=wb.Workflow.Curation, Visible="off");
+            testCase.addTeardown(@() close(named));
+            testCase.verifyTrue(isequaln(rmfield(result(named), 'Restore'), rmfield(result(plain), 'Restore')));
+            testCase.verifyEqual(generateCode(named), generateCode(plain));
         end
     end
 

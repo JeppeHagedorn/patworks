@@ -94,6 +94,12 @@ classdef Validation < patworks.app.internal.AppWindow
     %                      say that their statistics are not an
     %                      independent estimate, whichever cohort is
     %                      selected; other cohorts are not marked
+    %       Curation     - SpectralData only: the patworks.Curation that
+    %                      made D from its original (D = apply(C,
+    %                      original)), e.g. from patworks.app.Data. It only
+    %                      names the scans: "scan 2" counts over the
+    %                      original data, as patworks.Curation does. D is
+    %                      still the data validated (default: none)
     %       Axis, Test, TestY - with a matrix X only: one coordinate per
     %                      variable, test spectra and their reference values
     %       VariableName - name of the data in the generated code (default:
@@ -286,6 +292,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 options.SlopeLimits (1,2) double = [NaN NaN]
                 options.InterceptLimits (1,2) double = [NaN NaN]
                 options.TestSeen {patworks.app.Validation.mustBeSeen} = false
+                options.Curation (1,1) {mustBeA(options.Curation, 'patworks.Curation')} = patworks.Curation()
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Test {mustBeNumeric, mustBeReal} = []
                 options.TestY = []
@@ -1106,6 +1113,11 @@ classdef Validation < patworks.app.internal.AppWindow
                     'Pass the data as a patworks.SpectralData (with roles) or a numeric matrix X with Y.');
             end
             obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
+            if isa(data, 'patworks.SpectralData') && ~isequal(options.Curation, patworks.Curation())
+                % Scans named as patworks.Curation names them: counted
+                % over the original data the curation was applied to.
+                obj.Keys = patworks.app.internal.SampleSelection.fromCuration(obj.SampleIDs, options.Curation);
+            end
             if nnz(obj.IsCal) < 2
                 error('patworks:app:TooFewSamples', 'The window needs at least two calibration rows.');
             end

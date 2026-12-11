@@ -78,7 +78,15 @@ classdef WorkflowState
     %                             shows the stage's value
     %       TestSeenAt          - revision at which test-row results were
     %                             first accepted (0: never)
-    %       Revision, Stamps    - the counter and the stamp of every aspect
+    %       Revision, Stamps    - the counter and the stamp of every aspect.
+    %                             Revisions only increase and are never
+    %                             handed out twice in a MATLAB session
+    %                             (also not after an older state is used
+    %                             again, as undo does, or after load), so
+    %                             a stamp names one value of its aspect.
+    %                             They are large numbers (they start from
+    %                             the clock); compare them, do not count
+    %                             on their values
     %       FormatVersion       - the version of this record
     %
     %   Methods (each returns a new state; value semantics):
@@ -893,9 +901,15 @@ classdef WorkflowState
             %       selector - Selection.Step
             %       model, fitted, cv - Model, Fitted, CV
             %   for the stages that are set, each identical (isequal) to
-            %   the property of WS; seeds are written out. A stale stage is
-            %   written as comments (it was made from other inputs and
-            %   would not give the stored value). The model is written as
+            %   the property of WS; seeds are written out. That is the
+            %   whole isequal contract: the Diagnostics and Validation
+            %   stages are recorded in WS but only noted as comments (the
+            %   script makes no diagnostics or validation variable; their
+            %   windows' Copy as code makes their tables), an Explore Map
+            %   from UMAP or t-SNE is not written, and the stamps,
+            %   Restores and TestSeenAt are bookkeeping of WS, not part of
+            %   any stage. A stale stage is written as comments (it was
+            %   made from other inputs and would not give the stored value). The model is written as
             %   recipe.Steps, then selector, then its other steps, so
             %   Pipeline([recipe.Steps, {selector}]) is the recipe the model
             %   windows got (VariableSelection's Recipe). An object whose
@@ -1022,11 +1036,25 @@ classdef WorkflowState
                     'The file is from a newer PATworks (format %d).', obj.FormatVersion);
             end
         end
+
+        function obj = loadobj(obj)
+            %loadobj - A state read from a MAT file: later stamps stay above its own
+            %   The revisions handed out after loading are above
+            %   WS.Revision, so a stamp of the loaded state is never
+            %   handed out again in this session.
+            if isa(obj, 'patworks.app.WorkflowState')
+                nextRevision(obj.Revision, false);
+            end
+        end
     end
 
     methods (Access = private)
         function obj = bump(obj, aspect)
-            obj.Revision = obj.Revision + 1;
+            % A revision never handed out before (nextRevision), so a
+            % stamp is never reused: an undo that puts an older state back
+            % and a change made after it give the stage another stamp than
+            % any window took from the undone branch.
+            obj.Revision = nextRevision(obj.Revision);
             obj.Stamps.(aspect) = obj.Revision;
         end
 
@@ -1292,6 +1320,29 @@ classdef WorkflowState
             end
         end
     end
+end
+
+function value = nextRevision(atLeast, take)
+    % NEXTREVISION(R) is a revision above R and above every revision handed
+    % out in this MATLAB session; NEXTREVISION(R, false) only notes R (a
+    % loaded state). Stamps are revisions, so none is handed out twice:
+    % the Workbench undoes by putting an older WorkflowState back, and a
+    % window's InputStamps from the undone branch must not match a stage
+    % set after the undo. The counter starts from the clock in
+    % milliseconds, so it also stays above the states saved in an earlier
+    % session or kept across "clear classes" (one change per millisecond
+    % would be needed to catch up with it).
+    persistent last
+    if isempty(last)
+        last = floor(1000 * posixtime(datetime("now", "TimeZone", "UTC")));
+    end
+    last = max(last, atLeast);
+    if nargin > 1 && ~take
+        value = last;
+        return
+    end
+    last = last + 1;
+    value = last;
 end
 
 function stage = checkStage(stage)
