@@ -516,7 +516,9 @@ classdef Explore < patworks.app.internal.AppWindow
             %                  yet computed is computed now
             %       Samples  - the selection: table of Row (rows of Data),
             %                  SampleID and Occurrence (the scan of that
-            %                  SampleID, 1, 2, ... in row order), one row per
+            %                  SampleID, 1, 2, ... in row order of the data
+            %                  as given, before the Curation, as
+            %                  patworks.Curation counts it), one row per
             %                  selected scan
             %       Restore  - reopens the window as it is (Restore=)
             %   PCA, Fitted, T2, Q, Map and Samples are identical (isequal)
@@ -595,9 +597,22 @@ classdef Explore < patworks.app.internal.AppWindow
                 lines(end+1) = "selectedRows = " + mat2str(rows) + ";   % rows of " + dataName;
             end
             lines(end+1) = "sampleIDs = string(" + dataName + ".SampleID(:));";
-            lines(end+1) = "% Occurrence: the scan of its SampleID (1, 2, ... in row order)";
-            lines(end+1) = "selectedSamples = table(selectedRows, sampleIDs(selectedRows), ...";
-            lines(end+1) = "    arrayfun(@(r) nnz(sampleIDs(1:r) == sampleIDs(r)), selectedRows), ...";
+            if isempty(obj.Curation)
+                lines(end+1) = "% Occurrence: the scan of its SampleID (1, 2, ... in row order)";
+                lines(end+1) = "scans = arrayfun(@(r) nnz(sampleIDs(1:r) == sampleIDs(r)), selectedRows);";
+            else
+                % Counted over the data as given (as patworks.Curation counts),
+                % which the curated rows no longer show: written out.
+                scans = obj.Keys.keys(rows).Occurrence;
+                text = "zeros(0, 1)";
+                if ~isempty(scans)
+                    text = mat2str(scans);
+                end
+                lines(end+1) = "% Occurrence: the scan of its SampleID in the data before curation, as";
+                lines(end+1) = "% patworks.Curation counts it (1, 2, ... in row order)";
+                lines(end+1) = "scans = " + text + ";";
+            end
+            lines(end+1) = "selectedSamples = table(selectedRows, sampleIDs(selectedRows), scans, ...";
             lines(end+1) = "    'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', {'Row', 'SampleID', 'Occurrence'});";
             lines = [lines, obj.figureLines(dataName, calName)];
             code = strjoin(lines, newline);
@@ -681,8 +696,10 @@ classdef Explore < patworks.app.internal.AppWindow
         function fields = restoreFields(obj)
             % The view settings and every PCA fit and map so far: reopened
             % with the same inputs, nothing is fitted again.
+            selected = obj.Keys.keys(obj.State.Selection);
             fields = struct('Components', obj.Components, 'ColorBy', obj.ColorBy, ...
                 'LowerView', obj.LowerView, ...
+                'SelectedIDs', selected.SampleID, 'SelectedScans', selected.Occurrence, ...
                 'PCAKeys', {keys(obj.PCACache)}, 'PCA', {values(obj.PCACache)}, ...
                 'MapKeys', {keys(obj.MapCache)}, 'Maps', {values(obj.MapCache)});
         end
@@ -707,6 +724,14 @@ classdef Explore < patworks.app.internal.AppWindow
             if sameInput
                 refill(obj.PCACache, fields, 'PCAKeys', 'PCA');
                 refill(obj.MapCache, fields, 'MapKeys', 'Maps');
+            elseif isfield(state, 'Selection')
+                % Other inputs: the rows may name other scans now. Find the
+                % selected scans by SampleID and scan; those gone are dropped.
+                rows = zeros(0, 1);
+                if isfield(fields, 'SelectedIDs') && isfield(fields, 'SelectedScans')
+                    rows = obj.Keys.rowsOf(string(fields.SelectedIDs), double(fields.SelectedScans));
+                end
+                state.Selection = reshape(unique(rows), [], 1);
             end
         end
 
@@ -826,7 +851,13 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.Data = explored;
             count = explored.NumSamples;
             obj.SampleIDs = reshape(string(explored.SampleID), [], 1);
-            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
+            % Scans are counted over the data as given, as patworks.Curation
+            % counts them: a key names the same scan whatever is excluded.
+            kept = [];
+            if ~isempty(obj.Curation)
+                kept = find(obj.Curation.keepRows(obj.Original));
+            end
+            obj.Keys = patworks.app.internal.SampleSelection(string(obj.Original.SampleID), Kept=kept);
             % The rule every window shares (blank roles, missing calibration).
             [obj.IsCal, roles] = patworks.app.internal.calibrationRows(explored, ...
                 Purpose="the models are fitted on those rows");
@@ -1595,7 +1626,7 @@ classdef Explore < patworks.app.internal.AppWindow
             else
                 % The data is read again after the script assigns these.
                 [name, lines] = patworks.app.internal.scriptName(name, lines, ["pca", "pcaFitted", ...
-                    "t2", "q", "map", "selectedRows", "sampleIDs", "selectedSamples"]);
+                    "t2", "q", "map", "selectedRows", "sampleIDs", "scans", "selectedSamples"]);
             end
             if ~isempty(obj.Curation)
                 lines = [lines, splitlines(obj.Curation.generateCode(name, obj.Original)).'];

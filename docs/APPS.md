@@ -125,11 +125,13 @@ UMAP or t-SNE map (Explore), every scheme (CVScheme), the fitted steps
 (Preprocessing, while their spectra are below a million numbers) and the
 atypical order (Data). So `result` is identical and nothing runs again. On
 other inputs (another recipe, other rows or folds) only the decisions are
-taken back; a Restore that no longer fits opens the window as usual and the
-status bar says why. In Data a `Curation=` given with the Restore replaces
-its curation (the view stays), so proposed exclusions can be reviewed in the
-window as it was. `Restore` is a plain struct (no graphics), so it can be saved in a MAT
-file. It is the one field of `result(app)` that the generated code does not
+taken back (Explore finds its selected scans again by SampleID and scan,
+dropping those that are gone); a Restore that no longer fits opens the
+window as usual and the status bar says why. In Data a `Curation=` given
+with the Restore (an empty `patworks.Curation()` too) replaces its curation
+(the view stays, the atypical order is ranked again), so proposed exclusions
+can be reviewed in the window as it was. `Restore` is a plain struct (no
+graphics), so it can be saved in a MAT file. It is the one field of `result(app)` that the generated code does not
 make: compare the other fields with `rmfield(r, "Restore")`.
 
 ```matlab
@@ -242,7 +244,9 @@ overlay at the top right of the plots, with a button that opens this guide.
 
 Every window names a sample the same way: its SampleID and row (*S017 ·
 row 17*), plus the scan (*· scan 2*) when replicate scans share the
-SampleID, the same Occurrence that `patworks.Curation` uses; a window then
+SampleID, the same Occurrence that `patworks.Curation` uses: counted over
+the data as given, so in a window opened with `Curation=` a scan keeps the
+number it had before the exclusions; a window then
 adds what it knows (cohort, reference, prediction). In the scatter plots of
 Explore, Model and Classification a click acts on release and only when
 the pointer moved at most 3 pixels, so a drag pans and never selects; a
@@ -403,7 +407,8 @@ close(app)
 <!-- not run -->
 ```matlab
 d = patworks.datasets.load("glucose");
-splits = patworks.app.CVScheme.pick(d, Groups="Batch");   % waits until you press Use splits
+r = patworks.app.CVScheme.pick(d, Groups="Batch");   % waits until you press Use splits
+splits = r.Splits;                                   % the makeSplits struct, for Splits=
 ```
 
 `patworks.app.CVScheme(d)` is a small viewer for choosing a cross-validation
@@ -518,7 +523,9 @@ subsampled for speed.
   fitted, so cross-validation stays leak-free. **Accept as ranges** appends
   a `patworks.preprocessing.RangeSelector(Ranges=[a b; c d])` of the regions
   instead (axis values, so the same variables are kept wherever the axis
-  is, also after a cut); they were chosen with every calibration sample, so
+  is, also after a cut; for a matrix opened without `Axis=` the ranges are
+  column numbers and the step an `IndexSelector` of those columns, so
+  `Model(X, y, Recipe=r.Recipe)` works as well); they were chosen with every calibration sample, so
   a cross-validation of a model on them is optimistic, and the generated
   code says so. **Dismiss** hands back no selection.
 
@@ -689,7 +696,9 @@ left out of a view.
 recipe), `Fitted` (it fitted on the calibration rows), `T2` and `Q` (fitted
 `HotellingT2` and `QResiduals`), `Map` (the fitted UMAP or TSNE, `[]` for the
 PCA scores), `Samples` (a table of `Row`, `SampleID` and `Occurrence`, the
-scan of that SampleID, so replicate scans are named apart) and `Restore`;
+scan of that SampleID counted over the data as given, before `Curation=`,
+as `patworks.Curation` counts it, so replicate scans are named apart and a
+key names the same scan in every window) and `Restore`;
 `generateCode(app)` writes the same with the public API
 (and, commented out, the `patworks.plot` calls that draw the views as
 figures). `patworks.app.Explore.maps()` lists the maps and the settings the

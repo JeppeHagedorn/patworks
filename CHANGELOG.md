@@ -474,7 +474,21 @@ All notable changes to **PATworks** are documented in this file.
     when nothing is accepted). Accepted ranges are a
     `patworks.preprocessing.RangeSelector(Ranges=...)` in axis units, not
     an `IndexSelector` column mask, so they keep the same variables when
-    the axis is cut.
+    the axis is cut. A matrix opened without `Axis=` has no axis: its
+    ranges are column numbers and the step an `IndexSelector`, so
+    `Model(X, y, Recipe=r.Recipe)` fits it;
+  - scan keys (`Occurrence`, the "scan 2" labels) count scans over the data
+    as given, as `patworks.Curation` does, also in a window opened with
+    `Curation=` (`SampleSelection(IDS, Kept=ROWS)`): a key Explore hands
+    back names the same scan in the Curation. A Restore on other inputs
+    finds Explore's selection again by SampleID and scan;
+  - Data: an explicit `Curation=patworks.Curation()` given with a Restore
+    replaces its curation; a restored atypical order is used only under
+    the curation it was ranked with. CVScheme brings back the held scheme
+    only for the same inputs;
+  - Model, Classification: the default grid of components is capped by
+    the variables after `Recipe=` (fitted once on the calibration rows to
+    count them), not by the raw width.
 - `patworks.plot.classScores` puts its legend outside the axes
   (`northeastoutside`): inside, it hid the samples far from both classes,
   which sit in the upper right corner of a Coomans plot.
