@@ -597,7 +597,21 @@ classdef Classification < patworks.app.internal.AppWindow
             %                    are not calibration ([] when there are none)
             %       TestReport - classificationReport of the test rows when
             %                    every one has a class, else []
-            %   They are identical (isequal) to what generateCode(APP) makes.
+            %       Response   - where the classes come from: the class
+            %                    column of a SpectralData (its ClassColumn,
+            %                    "" for the default Samples.Class), or
+            %                    "labels" for a label vector
+            %       Splits     - the CV splits over the calibration rows
+            %       CVOptions  - the crossValidate options of every CV run:
+            %                    Scoring "balancedAccuracy", NJobs 1, Seed
+            %                    2300 (its default) and ReturnModels (true
+            %                    for SIMCA, whose held-out memberships are
+            %                    read from the folds' models), besides
+            %                    Splits=Splits
+            %       Restore    - reopens the window as it is (Restore=)
+            %   All but Restore are identical (isequal) to model, fitted,
+            %   cv, curve, report, testPredicted, testReport, response,
+            %   splits and cvOptions of generateCode(APP).
             arguments
                 obj (1,1) patworks.app.Classification
             end
@@ -606,7 +620,9 @@ classdef Classification < patworks.app.internal.AppWindow
             value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
                 'CV', point.CV, 'Curve', obj.curveFor(state), 'Report', point.Report, ...
                 'TestPredicted', point.TestPredicted, 'TestReport', point.TestReport, ...
+                'Response', obj.responseSource(), 'Splits', [], 'CVOptions', obj.cvOptions(), ...
                 'Restore', obj.restorePoint());
+            value.Splits = obj.Splits;
         end
 
         function code = generateCode(obj)
@@ -704,6 +720,12 @@ classdef Classification < patworks.app.internal.AppWindow
                     end
                 end
             end
+            options = obj.cvOptions();
+            lines = [lines, "", ...
+                "% Handed back with the classifier: where the classes come from, and the crossValidate options", ...
+                "response = """ + obj.responseSource() + """;", ...
+                "cvOptions = struct('Scoring', ""balancedAccuracy"", 'NJobs', 1, 'Seed', 2300, " + ...
+                    "'ReturnModels', " + string(options.ReturnModels) + ");   % Seed: crossValidate's default"];
             code = strjoin(lines, newline);
         end
     end
@@ -1368,6 +1390,20 @@ classdef Classification < patworks.app.internal.AppWindow
 
         % ---- code ---------------------------------------------------------
 
+        function value = responseSource(obj)
+            % The class column of a SpectralData, or "labels" for a label vector.
+            value = "labels";
+            if obj.InputKind == "data"
+                value = string(obj.CalInput.ClassColumn);
+            end
+        end
+
+        function value = cvOptions(obj)
+            % The crossValidate options of crossValidatePoint (Seed: its default).
+            value = struct('Scoring', "balancedAccuracy", 'NJobs', 1, 'Seed', 2300, ...
+                'ReturnModels', obj.isMembership(obj.entry()));
+        end
+
         function [calName, testName, lines] = codeInputs(obj)
             % The data lines of the script and the names of the calibration and other rows.
             lines = "% Classifier chosen in patworks.app.Classification";
@@ -1387,7 +1423,7 @@ classdef Classification < patworks.app.internal.AppWindow
                     "splits", "makeModel", "grid", "curve", "k", "f", "candidate", "cvk", "calFit", ...
                     "calPredicted", "foldDetails", "rows", "model", "fitted", "cv", "classes", ...
                     "membership", "report", "testPredicted", "testReport", "testDetails", "test", ...
-                    "context", "nans"]);
+                    "context", "nans", "response", "cvOptions"]);
             end
             calName = name;
             if obj.Bundled

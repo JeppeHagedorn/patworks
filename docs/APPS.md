@@ -166,6 +166,7 @@ input of the next:
 | `Fitted` | the fitted counterpart of the window's main output |
 | `TestProcessed`, `TestPredicted` | test rows through the fitted recipe (Preprocessing); test predictions (Model, Classification) |
 | `Samples` | selected scans: `Row`, `SampleID`, `Occurrence` (Explore) |
+| `Response`, `CVOptions` | what was modelled (the column of `Y`; Classification: the class column, or `"labels"`) and the `crossValidate` options besides `Splits` (Model, Classification; they also return the `Splits` they used) |
 | `Restore` | every window: reopen it as it was |
 
 ## The GUI is optional
@@ -599,8 +600,8 @@ app = patworks.app.Model(d, Recipe=recipe, Visible="off");
 setGrid(app, 1, 6);
 runCrossValidation(app);
 setValue(app, 4);
-r = result(app);          % Model, Fitted, CV, Curve, TestPredicted
-code = generateCode(app); % makeModel, grid, curve, model, fitted, cv, testPredicted
+r = result(app);          % Model, Fitted, CV, Curve, TestPredicted, Response, Splits, CVOptions, Restore
+code = generateCode(app); % makeModel, grid, curve, model, fitted, cv, testPredicted, response, cvOptions
 close(app)
 ```
 
@@ -725,7 +726,7 @@ replicate scans), and the code says so.
 d = patworks.datasets.load("iris");
 app = patworks.app.Classification(d, Estimator="SIMCA", Visible="off");
 runCrossValidation(app);
-r = result(app);          % Model, Fitted, CV, Curve, Report, TestPredicted, TestReport
+r = result(app);          % Model, Fitted, CV, Curve, Report, TestPredicted, TestReport, Response, Splits, CVOptions, Restore
 disp(r.Report.PerClass(:, ["Class" "Sensitivity" "Specificity"]))
 close(app)
 ```
@@ -788,8 +789,12 @@ always `apply(Curation, Original)`), the splits and the `makeSplits` options
 that make them, the preprocessing recipe, the variable selection (kept apart
 from the recipe), the task and the model with its fit and CV. It fits
 nothing: `accept(ws, "Model", result(app))` and the other `accept` calls
-store what a window handed back, and `setRecipe`, `setSplits`,
-`setSelection`, `setModel` do the same for your own objects.
+store what a window handed back (the `Restore` of every result is kept in
+`ws.Restores`, to reopen the window as it was, and never compared), and
+`setRecipe`, `setSplits`, `setSelection`, `setModel` do the same for your
+own objects. A Data result must be `apply(Curation, ws.Original)`; a model
+result whose `Splits` are not `ws.Splits` is refused while its inputs are
+current.
 `useDefaultSplits(ws)` sets the [default design](#default-cross-validation)
 of the windows.
 
@@ -803,9 +808,12 @@ once, take `t = inputStamps(ws, "model")` when a window opens and pass
 meantime, the stage is stale at once.
 
 `generateCode(ws)` is one script with fixed names (`curated`, `cal`, `y`,
-`splits`, `recipe`, `selector`, `model`, `fitted`, `cv`) that makes every
-current stage again (`isequal`), seeds written out; stale stages are
-comments. `save(ws, file)` and `patworks.app.WorkflowState.load(file)` keep
+`pca`, `pcaFitted`, `splits`, `recipe`, `selector`, `model`, `fitted`,
+`cv`) that makes every current stage again (`isequal`), seeds and the
+`crossValidate` options written out; stale stages are comments. The model
+is `Pipeline([recipe.Steps, {selector}, {...}])`, so the recipe the model
+windows got is `Pipeline([recipe.Steps, {selector}])`
+(`modelRecipe(ws)`). `save(ws, file)` and `patworks.app.WorkflowState.load(file)` keep
 it in a MAT file.
 
 ```matlab

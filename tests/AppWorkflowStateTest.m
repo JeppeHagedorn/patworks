@@ -51,11 +51,13 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             testCase.verifyEqual(ws.Data, curation.apply(d));
             testCase.verifyEqual(ws.Original, d, 'The original is kept as given.');
             % A Data result for other data is refused, the right one accepted.
-            testCase.verifyError(@() accept(ws, "Data", struct('Curation', curation, ...
-                'Original', d.rows(1:20))), 'patworks:app:OtherData');
+            testCase.verifyError(@() accept(ws, "Data", struct('Data', d.rows(1:20), ...
+                'Curation', curation)), 'patworks:app:OtherData');
+            restore = struct('Window', "Data");
             back = accept(ws, "Data", struct('Data', d, 'Curation', patworks.Curation(), ...
-                'Original', d, 'SuggestedFirstStep', []));
+                'SuggestedFirstStep', [], 'Restore', restore));
             testCase.verifyEqual(back.Data, d);
+            testCase.verifyEqual(back.Restores.data, restore, 'Restore is kept to reopen the window.');
             cleared = clearStage(ws, "data");
             testCase.verifyEqual(cleared.Curation, patworks.Curation());
         end
@@ -126,7 +128,7 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             ws = setCuration(ws, patworks.Curation().excludeRange(1880, 2250));
             recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
             ws = accept(ws, "Preprocessing", struct('Recipe', recipe, 'Fitted', [], ...
-                'Processed', [], 'Test', []), InputStamps=recipeTicket);
+                'Processed', [], 'TestProcessed', [], 'Restore', []), InputStamps=recipeTicket);
             testCase.verifyEqual(ws.Recipe, recipe);
             testCase.verifyTrue(isStale(ws, "recipe"), ...
                 'The recipe was chosen on the uncut spectra: stale as soon as it is accepted.');
@@ -152,47 +154,71 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             ws = patworks.app.WorkflowState(d);
             n = ws.Calibration.NumSamples;
             splits = patworks.modelSelection.makeSplits(n, Method="contiguous", NumFolds=4);
-            % CVScheme returns the bare split struct (or, later, a struct with Splits and Scheme).
+            % CVScheme: Splits and the makeSplits options that make them.
             bare = accept(ws, "CVScheme", splits);
             testCase.verifyEqual(bare.Splits, splits);
             testCase.verifyEmpty(bare.SplitsScheme);
             scheme = struct('Method', "contiguous", 'NumFolds', 4);
-            wrapped = accept(ws, "CVScheme", struct('Splits', splits, 'Scheme', scheme));
+            wrapped = accept(ws, "CVScheme", struct('Splits', splits, 'Checks', [], ...
+                'Scheme', scheme, 'Restore', struct('Window', "CVScheme")));
             testCase.verifyEqual(wrapped.SplitsScheme, scheme);
+            testCase.verifyEqual(wrapped.Restores.splits.Window, "CVScheme");
+            % The same splits again with another Restore are no change.
+            again = accept(wrapped, "CVScheme", struct('Splits', splits, 'Checks', [], ...
+                'Scheme', scheme, 'Restore', struct('Window', "CVScheme", 'Other', 1)));
+            testCase.verifyEqual(again.Stamps, wrapped.Stamps);
 
-            % VariableSelection: the last step of its Recipe is the selection.
+            % VariableSelection: its Selection struct.
             recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
             selector = patworks.featureSelection.FoldPLSSelector(Method="vip", ...
                 SupportModel=patworks.regression.PLS(NumComponents=2));
-            vs = struct('Data', [], 'Splits', splits, 'Preprocessing', recipe, 'Runs', [], ...
-                'Threshold', 0.5, 'Selected', 1, 'Regions', [], 'Decision', "selector", ...
-                'Recipe', patworks.Pipeline([recipe.Steps, {selector}]), 'Ranges', zeros(0, 2));
+            selection = struct('Kind', "selector", 'Step', selector, 'Ranges', zeros(0, 2));
+            vs = struct('Data', [], 'Splits', splits, 'Runs', [], 'Threshold', 0.5, 'Selected', 1, ...
+                'Regions', [], 'Decision', "selector", 'Selection', selection, ...
+                'Recipe', patworks.Pipeline([recipe.Steps, {selector}]), 'Restore', []);
             chosen = accept(wrapped, "VariableSelection", vs);
-            testCase.verifyEqual(chosen.Selection.Kind, "selector");
-            testCase.verifyEqual(chosen.Selection.Step, selector);
-            vs.Decision = "ranges";
-            vs.Ranges = [500 900; 1100 1300];
-            vs.Recipe = patworks.Pipeline([recipe.Steps, ...
-                {patworks.preprocessing.IndexSelector(Features=[1 2 3])}]);
+            testCase.verifyEqual(chosen.Selection, selection);
+            ranges = [500 900; 1100 1300];
+            vs.Selection = struct('Kind', "ranges", ...
+                'Step', patworks.preprocessing.RangeSelector(Ranges=ranges), 'Ranges', ranges);
             ranged = accept(wrapped, "VariableSelection", vs);
-            testCase.verifyEqual(ranged.Selection.Ranges, [500 900; 1100 1300]);
-            vs.Decision = "dismissed";
+            testCase.verifyEqual(ranged.Selection.Ranges, ranges);
+            testCase.verifySubstring(generateCode(ranged), ...
+                "selector = patworks.preprocessing.RangeSelector(Ranges=[500, 900; 1100, 1300]);");
+            vs.Selection = struct('Kind', "none", 'Step', [], 'Ranges', zeros(0, 2));
             dismissed = accept(wrapped, "VariableSelection", vs);
             testCase.verifyEqual(dismissed.Selection.Kind, "none");
             testCase.verifyEqual(status(dismissed, "selection"), "done");
 
-            % Explore is kept as it is; nothing depends on it.
-            explored = accept(ws, "Explore", struct('Model', [], 'Selection', "S1"));
-            testCase.verifyEqual(explored.Explore.Selection, "S1");
+            % Explore is kept without its Restore; nothing depends on it.
+            pca = patworks.decomposition.PCA(NumComponents=2);
+            samples = table(3, "S3", 1, 'VariableNames', {'Row', 'SampleID', 'Occurrence'});
+            explored = accept(ws, "Explore", struct('PCA', pca, 'Fitted', [], 'T2', [], 'Q', [], ...
+                'Map', [], 'Samples', samples, 'Restore', 7));
+            testCase.verifyEqual(explored.Explore.Samples, samples);
+            testCase.verifyFalse(isfield(explored.Explore, 'Restore'));
+            testCase.verifyEqual(explored.Restores.explore, 7);
             testCase.verifyEqual(status(explored, "explore"), "done");
+            testCase.verifyFalse(isStale(setRecipe(explored, recipe), "explore"));
 
             % Model and Classification set the task; test results are recorded.
             model = patworks.Pipeline({patworks.regression.PLS(NumComponents=2)});
-            r = struct('Model', model, 'Fitted', [], 'CV', [], 'Curve', [], 'Test', [1; 2]);
+            r = struct('Model', model, 'Fitted', [], 'CV', [], 'Curve', [], 'TestPredicted', [1; 2], ...
+                'Response', 1, 'Splits', splits, 'CVOptions', struct('Scoring', "rmse", 'NJobs', 1, ...
+                'Seed', 2300), 'Restore', []);
             modelled = accept(bare, "Model", r);
             testCase.verifyEqual(modelled.Task, "regression");
+            testCase.verifyEqual(modelled.CVOptions, r.CVOptions);
             testCase.verifyGreaterThan(modelled.TestSeenAt, 0);
             testCase.verifySubstring(generateCode(modelled), "after results on the test rows were seen");
+            % Transformed test spectra are not test results.
+            r.TestPredicted = [];
+            r.TestProcessed = [1; 2];
+            processedOnly = accept(bare, "Model", r);
+            testCase.verifyEqual(processedOnly.TestSeenAt, 0);
+            % A model made on other splits is refused while its inputs are current.
+            r.Splits = patworks.modelSelection.makeSplits(n, Method="venetian", NumFolds=4);
+            testCase.verifyError(@() accept(bare, "Model", r), 'patworks:app:CVSplits');
 
             testCase.verifyError(@() accept(ws, "Plot", struct()), 'patworks:app:UnknownWindow');
             testCase.verifyError(@() accept(ws, "Model", struct('Model', model)), 'patworks:app:ResultShape');
@@ -346,10 +372,116 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             ws = accept(ws, "Model", r, InputStamps=ticket);
             testCase.verifyFalse(isStale(ws, "model"));
             testCase.verifyGreaterThan(ws.TestSeenAt, 0, 'Beer has test rows; the window predicted them.');
+            testCase.verifyEqual(ws.CVOptions, r.CVOptions);
+            testCase.verifyEqual(ws.Restores.model, r.Restore);
             got = runScript(generateCode(ws), d);
             testCase.verifyEqual(got.model, r.Model);
             testCase.verifyTrue(isequal(got.fitted, r.Fitted), 'fitted');
             testCase.verifyTrue(isequal(got.cv, r.CV), 'cv');
+        end
+
+        function regressionChainOfWindowsIsReproducedByTheScript(testCase)
+            % Data -> CVScheme -> Preprocessing -> VariableSelection -> Model,
+            % each window opened on the state as the Workbench opens it.
+            d = patworks.datasets.load("beer");
+            ws = patworks.app.WorkflowState(d);
+
+            app = patworks.app.Data(ws.Original, Curation=ws.Curation, Visible="off");
+            testCase.addTeardown(@() close(app));
+            app.cutRange(1880, 2250);
+            app.selectSpectra(2);
+            app.excludeSelected("air spectrum");
+            rData = result(app);
+            ws = accept(ws, "Data", rData);
+
+            t = inputStamps(ws, "splits");
+            app = patworks.app.CVScheme(ws.Data, Visible="off");
+            testCase.addTeardown(@() close(app));
+            rCV = result(app);
+            ws = accept(ws, "CVScheme", rCV, InputStamps=t);
+
+            t = inputStamps(ws, "recipe");
+            app = patworks.app.Preprocessing(ws.Data, Visible="off");
+            testCase.addTeardown(@() close(app));
+            app.addStep("SNV");
+            rPre = result(app);
+            ws = accept(ws, "Preprocessing", rPre, InputStamps=t);
+
+            t = inputStamps(ws, "selection");
+            app = patworks.app.VariableSelection(ws.Data, Recipe=ws.Recipe, Splits=ws.Splits, Visible="off");
+            testCase.addTeardown(@() close(app));
+            app.run();
+            app.acceptAsSelector();
+            rVS = result(app);
+            ws = accept(ws, "VariableSelection", rVS, InputStamps=t);
+            testCase.verifyEqual(modelRecipe(ws), rVS.Recipe);
+
+            t = inputStamps(ws, "model");
+            app = patworks.app.Model(ws.Data, Recipe=modelRecipe(ws), Splits=ws.Splits, Visible="off");
+            testCase.addTeardown(@() close(app));
+            setGrid(app, 1, 4);
+            runCrossValidation(app);
+            setValue(app, 3);
+            rM = result(app);
+            ws = accept(ws, "Model", rM, InputStamps=t);
+            testCase.verifyEmpty(staleStages(ws));
+
+            got = runScript(generateCode(ws), d);
+            testCase.verifyEqual(got.curated, rData.Data);
+            testCase.verifyEqual(got.splits, rCV.Splits);
+            testCase.verifyEqual(got.recipe, rPre.Recipe);
+            testCase.verifyEqual(got.selector, rVS.Selection.Step);
+            testCase.verifyEqual(patworks.Pipeline([got.recipe.Steps, {got.selector}]), rVS.Recipe);
+            testCase.verifyEqual(got.model, rM.Model);
+            testCase.verifyTrue(isequal(got.fitted, rM.Fitted), 'fitted');
+            testCase.verifyTrue(isequal(got.cv, rM.CV), 'cv');
+            testCase.verifyEqual(got.splits, rM.Splits);
+        end
+
+        function classificationChainOfWindowsIsReproducedByTheScript(testCase)
+            % Data -> CVScheme -> Preprocessing -> Classification. The
+            % VariableSelection window selects for numeric responses only,
+            % so the selection stage stays empty here.
+            iris = patworks.datasets.load("iris");
+            d = iris.rows(1:3:150);
+            ws = patworks.app.WorkflowState(d, Task="classification");
+
+            app = patworks.app.Data(ws.Original, Curation=ws.Curation, Visible="off");
+            testCase.addTeardown(@() close(app));
+            app.selectSpectra(4);
+            app.excludeSelected("odd scan");
+            rData = result(app);
+            ws = accept(ws, "Data", rData);
+
+            app = patworks.app.CVScheme(ws.Data, Visible="off");
+            testCase.addTeardown(@() close(app));
+            rCV = result(app);
+            ws = accept(ws, "CVScheme", rCV);
+
+            app = patworks.app.Preprocessing(ws.Data, Visible="off");
+            testCase.addTeardown(@() close(app));
+            app.addStep("MeanCenter");
+            rPre = result(app);
+            ws = accept(ws, "Preprocessing", rPre);
+
+            t = inputStamps(ws, "model");
+            app = patworks.app.Classification(ws.Data, Recipe=modelRecipe(ws), Splits=ws.Splits, ...
+                Visible="off");
+            testCase.addTeardown(@() close(app));
+            app.setGrid(1, 3);
+            app.runCrossValidation();
+            rC = result(app);
+            ws = accept(ws, "Classification", rC, InputStamps=t);
+            testCase.verifyEqual(ws.Task, "classification");
+            testCase.verifyEmpty(staleStages(ws));
+
+            got = runScript(generateCode(ws), d);
+            testCase.verifyEqual(got.curated, rData.Data);
+            testCase.verifyEqual(got.splits, rCV.Splits);
+            testCase.verifyEqual(got.recipe, rPre.Recipe);
+            testCase.verifyEqual(got.model, rC.Model);
+            testCase.verifyTrue(isequal(got.fitted, rC.Fitted), 'fitted');
+            testCase.verifyTrue(isequal(got.cv, rC.CV), 'cv');
         end
     end
 end

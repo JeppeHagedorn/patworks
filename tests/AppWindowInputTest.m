@@ -72,10 +72,11 @@ end
 
 function out = runIsolated(code)
     % Run the code with no input variables; return what it makes in the shape of result().
-    [model, fitted, cv, curve, report, testPredicted, testReport] = deal([]);
+    [model, fitted, cv, curve, report, testPredicted, testReport, splits, response, cvOptions] = deal([]);
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
-        'TestPredicted', testPredicted, 'TestReport', testReport);
+        'TestPredicted', testPredicted, 'TestReport', testReport, ...
+        'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
 end
 
 function value = decisions(r)

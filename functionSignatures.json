@@ -802,6 +802,9 @@
       {"name": "model", "kind": "required"},
       {"name": "Fitted", "kind": "namevalue"},
       {"name": "CV", "kind": "namevalue", "type": ["struct"]},
+      {"name": "CVOptions", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric"]},
       {"name": "Task", "kind": "namevalue", "type": ["choices={'regression','classification'}"]},
       {"name": "TestSeen", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "InputStamps", "kind": "namevalue", "type": ["struct"]}

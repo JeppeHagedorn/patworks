@@ -550,7 +550,15 @@ classdef Model < patworks.app.internal.AppWindow
             %                   fold); [] until every grid value is run
             %       TestPredicted - predict(Fitted, TEST) of the rows that are
             %                   not calibration ([] when there are none)
-            %   They are identical (isequal) to what generateCode(APP) makes.
+            %       Response  - the column of Y modelled (1 for a vector Y)
+            %       Splits    - the CV splits over the calibration rows
+            %       CVOptions - the crossValidate options of every CV run:
+            %                   Scoring "rmse", NJobs 1, Seed 2300 (its
+            %                   default), besides Splits=Splits
+            %       Restore   - reopens the window as it is (Restore=)
+            %   All but Restore are identical (isequal) to model, fitted,
+            %   cv, curve, testPredicted, response, splits and cvOptions of
+            %   generateCode(APP).
             %
             %   See also generateCode, commit
             arguments
@@ -563,6 +571,9 @@ classdef Model < patworks.app.internal.AppWindow
             if ~isempty(obj.OtherInput)
                 value.TestPredicted = obj.predictRows(point.Fitted, obj.OtherInput);
             end
+            value.Response = obj.ResponseIndex;
+            value.Splits = obj.Splits;
+            value.CVOptions = struct('Scoring', "rmse", 'NJobs', 1, 'Seed', 2300);
             value.Restore = obj.restorePoint();
         end
 
@@ -628,6 +639,10 @@ classdef Model < patworks.app.internal.AppWindow
             if strlength(testName) > 0
                 lines(end+1) = "testPredicted = predict(fitted, " + testName + meta + ");";
             end
+            lines = [lines, "", ...
+                "% Handed back with the model: the response, and the crossValidate options above", ...
+                "response = " + obj.ResponseIndex + ";", ...
+                "cvOptions = struct('Scoring', ""rmse"", 'NJobs', 1, 'Seed', 2300);   % Seed: crossValidate's default"];
             code = strjoin(lines, newline);
         end
     end
@@ -1171,7 +1186,7 @@ classdef Model < patworks.app.internal.AppWindow
                 % The data is read again after the script assigns these.
                 [name, lines] = patworks.app.internal.scriptName(name, lines, ["y", "splits", ...
                     "makeModel", "grid", "curve", "k", "candidate", "cvk", "calFit", "model", ...
-                    "fitted", "cv", "testPredicted", "test", "context"]);
+                    "fitted", "cv", "testPredicted", "test", "context", "response", "cvOptions"]);
             end
             calName = name;
             if obj.Bundled

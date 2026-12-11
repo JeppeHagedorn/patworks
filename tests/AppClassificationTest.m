@@ -851,9 +851,9 @@ function out = runScript(code, inputs)
     Xtest = inputs.Xtest; %#ok<NASGU>
     testLabels = inputs.testLabels; %#ok<NASGU>
     recipe = inputs.recipe; %#ok<NASGU>
-    if ~isempty(inputs.splits)
-        splits = inputs.splits; %#ok<NASGU>
-    end
+    splits = inputs.splits;
+    response = [];
+    cvOptions = [];
     model = [];
     fitted = [];
     cv = [];
@@ -863,7 +863,8 @@ function out = runScript(code, inputs)
     testReport = [];
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
-        'TestPredicted', testPredicted, 'TestReport', testReport);
+        'TestPredicted', testPredicted, 'TestReport', testReport, ...
+        'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
 end
 
 function storeCodeAndClose(app, store)
@@ -872,6 +873,7 @@ function storeCodeAndClose(app, store)
 end
 
 function out = runNamedClassScript(code, grid, cls) %#ok<INUSD> both are read by the code
+    [splits, response, cvOptions] = deal([]);
     model = [];
     fitted = [];
     cv = [];
@@ -881,7 +883,8 @@ function out = runNamedClassScript(code, grid, cls) %#ok<INUSD> both are read by
     testReport = [];
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
-        'TestPredicted', testPredicted, 'TestReport', testReport);
+        'TestPredicted', testPredicted, 'TestReport', testReport, ...
+        'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
 end
 
 function value = decisions(r)
