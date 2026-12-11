@@ -1041,7 +1041,16 @@ nothing is hidden:
   distances of RobustPLS) and Cook's distance (PLS, PCR; `"conditional"`,
   or `setMethod(app, "refit")`, one deleted row at a time so that Esc stops
   it, with a table identical to `sampleDiagnostics(..., Method="refit")`).
-  A view a model lacks keeps its one-line reason. PLS-DA is diagnosed for
+  RobustPLS has the robust outlier map of Hubert & Vanden Branden (2003)
+  instead of the Williams plot: score distance against standardized
+  residual with their cutoffs, the points coloured by region (regular,
+  vertical outlier, good and bad leverage point) and its T² and Q named as
+  the squared score and orthogonal distances. On T² vs Q each cohort is
+  held to its own T² limit (T2 / ReducedT2): when the prediction limit of
+  new rows differs from the calibration limit both are drawn and named.
+  Cook's distance is drawn only where it is defined; when new rows have
+  none the map says so (*not defined for new rows*) and leaves them out,
+  never at zero. A view a model lacks keeps its one-line reason. PLS-DA is diagnosed for
   the class indicator of the selected **Class**. For a selected sample: its
   Q and T² contributions over the axis against the calibration range (PLS,
   PLS-DA; for SIMCA those of the selected class model,

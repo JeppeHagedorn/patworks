@@ -1534,6 +1534,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 % The views of the columns this model defines; the reason of
                 % sampleDiagnosticsSupport for the others.
                 a.williams = obj.columnReason(["Leverage", "StudentizedResidual"]);
+                if kind == "robustpls"
+                    % Its own outlier map: score distance against standardized residual.
+                    a.williams = "";
+                end
                 a.t2q = obj.columnReason(["T2", "Q"]);
                 a.cooks = obj.columnReason("CooksDistance");
                 if ~ismember(kind, ["pls", "plsda"])
@@ -2524,9 +2528,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 elseif has("Q") && has("T2")
                     parts(end+1) = sprintf('Q/Qlim %.3g; T2/T2lim %.3g', T.ReducedQ(row), T.ReducedT2(row));
                 end
-                if has("CooksDistance")
+                if has("CooksDistance") && isfinite(T.CooksDistance(row))
                     parts(end+1) = sprintf('Cook''s %.3g (4/N %.3g)', T.CooksDistance(row), ...
                         obj.View.Limits.CooksDCutoff);
+                elseif has("CooksDistance") && ~T.Training(row)
+                    parts(end+1) = "Cook's not defined for new rows";
+                elseif has("CooksDistance")
+                    parts(end+1) = "Cook's undefined";
                 end
                 if has("StudentizedResidual")
                     parts(end+1) = sprintf('studentized %.3g', T.StudentizedResidual(row));
@@ -2848,7 +2856,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if kind == "neighbors"
                 key = key + "|" + obj.State.Selected + "|" + obj.predictionKey();
             end
-            view.setTitle(obj.MapLabels(obj.MapKinds == kind));
+            mapTitle = obj.MapLabels(obj.MapKinds == kind);
+            if kind == "williams" && obj.triageKind() == "robustpls"
+                mapTitle = "Robust outlier map";
+            end
+            view.setTitle(mapTitle);
             if reason ~= ""
                 view.setPrompt(reason);
                 view.setInfo(" ");
@@ -2872,7 +2884,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 view.setColors(limits.Colors);
                 view.setKeys(limits.KeyNames, limits.KeyColors);
                 view.setLimitLines(limits.X, limits.Y, limits.Name);
-                view.setLimitCurve(limits.CurveX, limits.CurveY, limits.CurveName);
+                curveName = limits.CurveName;
+                if curveName == ""
+                    curveName = limits.Name;   % one legend entry names the limits
+                end
+                view.setLimitCurve(limits.CurveX, limits.CurveY, curveName);
                 view.setZeroLines(limits.Zero, "y");
                 obj.Axes.Map.XLabel.String = labels(1);
                 obj.Axes.Map.YLabel.String = labels(2);
@@ -2896,6 +2912,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             calRows = find(obj.IsCal);
             switch kind
                 case "williams"
+                    if obj.triageKind() == "robustpls"
+                        [x, y, labels, aids] = obj.robustOutlierMap(T, L, aids);
+                        x = double(x(:));
+                        y = double(y(:));
+                        return
+                    end
                     x = T.Leverage;
                     y = T.StudentizedResidual;
                     top = max([x; 0]) * 1.05;
@@ -2908,9 +2930,22 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 case "t2q"
                     x = T.T2;
                     y = T.Q;
-                    aids.X = L.T2Critical;
+                    % Each row's T² limit is T2 / ReducedT2: the calibration
+                    % limit for the training rows and, where the model has
+                    % one, the prediction limit for new rows. Both are drawn
+                    % (the second as the curve) and named.
+                    [calLimit, newLimit] = t2Limits(T, L.T2Critical);
+                    aids.X = calLimit;
                     aids.Y = L.QCritical;
-                    aids.Name = sprintf('%g %% limits', 100 * L.Confidence);
+                    aids.Name = sprintf('%g %% limits (T² of the calibration rows, Q)', 100 * L.Confidence);
+                    if isfinite(newLimit) && abs(newLimit - calLimit) > 1e-9 * max(abs(calLimit), realmin)
+                        top = max([y; L.QCritical; 0]) * 1.05;
+                        aids.CurveX = [newLimit newLimit];
+                        aids.CurveY = [0 top];
+                        aids.CurveName = sprintf(['%g %% limits: T² %.3g for calibration rows, %.3g ' ...
+                            '(prediction) for new rows; Q %.3g'], 100 * L.Confidence, calLimit, newLimit, ...
+                            L.QCritical);
+                    end
                     labels = [label + " T²", label + " Q", "Hotelling T² against Q of this model"];
                     if obj.triageKind() == "robustpls"
                         labels = [label + " T² (squared robust score distance)", ...
@@ -2920,12 +2955,27 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         labels(3) = "Hotelling T² against Q of the PLS-DA latent space";
                     end
                 case "cooks"
-                    x = T.Row;
-                    y = T.CooksDistance;
+                    % Rows without a Cook's distance (new rows, where it is
+                    % not defined) are left out, and the info line says so.
+                    defined = isfinite(T.CooksDistance);
+                    rows = find(defined);
+                    x = T.Row(rows);
+                    y = T.CooksDistance(rows);
                     aids.Y = L.CooksDCutoff;
                     aids.Name = "4/N";
-                    labels = ["Row of the data", "Cook's distance (" + L.Method + ")", ...
-                        "Cook's distance; test rows: projected leverage (screening)"];
+                    info = "Cook's distance of the calibration rows";
+                    if any(defined & ~T.Training)
+                        info = "Cook's distance; test rows: projected leverage (screening)";
+                    end
+                    newRows = nnz(~defined & ~T.Training);
+                    if newRows > 0
+                        info = info + " · not defined for new rows (" + newRows + " not shown)";
+                    end
+                    undefined = nnz(~defined & T.Training);
+                    if undefined > 0
+                        info = info + " · undefined for " + undefined + " calibration row(s)";
+                    end
+                    labels = ["Row of the data", "Cook's distance (" + L.Method + ")", info];
                 case "scores"
                     scores = obj.cached('Scores', @() obj.Final.transform(obj.modelInput().X));
                     a = min(obj.Component, size(scores, 2));
@@ -2995,6 +3045,37 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             x = double(x(:));
             y = double(y(:));
+        end
+
+        function [x, y, labels, aids] = robustOutlierMap(obj, T, L, aids)
+            % The outlier map of Hubert & Vanden Branden (2003): robust
+            % score distance against standardized residual with their
+            % cutoffs; the points coloured by the archetype of each row
+            % (regular, vertical outlier, good and bad leverage point, as
+            % sampleDiagnostics names them).
+            x = T.ScoreDistance;
+            y = T.StandardizedResidual;
+            cut = L.StandardizedResidualCutoff;
+            top = max([x; L.ScoreCutoff; 0]) * 1.05;
+            aids.X = L.ScoreCutoff;
+            aids.Y = cut;
+            aids.CurveX = [0 top];
+            aids.CurveY = [-cut -cut];
+            aids.CurveName = sprintf('%g %% cutoffs: score distance %.3g, |standardized residual| %.3g', ...
+                100 * L.Confidence, L.ScoreCutoff, cut);
+            aids.Zero = true;
+            [names, ~, code] = unique(string(T.Archetype), 'stable');
+            palette = [0.6 0.63 0.68; 0.3059 0.4745 0.6549; 0.9490 0.5569 0.1686; ...
+                0.8824 0.3412 0.3490; 0.3490 0.6314 0.3098; 0.6902 0.4784 0.6314];
+            colors = palette(mod((1:numel(names)) - 1, size(palette, 1)) + 1, :);
+            aids.Colors = colors(code, :);
+            aids.KeyNames = upper(extractBefore(replace(names, "-", " "), 2)) + ...
+                extractAfter(replace(names, "-", " "), 1);
+            aids.KeyColors = colors;
+            labels = [obj.modelLabel() + " robust score distance", "Standardized residual", ...
+                "Robust outlier map (Hubert & Vanden Branden 2003): regular · vertical outliers " + ...
+                "(|residual| above, score distance below) · good leverage (score distance above, " + ...
+                "residual below) · bad leverage (both above)"];
         end
 
         function [values, support, text] = dualCoefficients(obj)
@@ -3711,6 +3792,23 @@ function [q, t2] = pathOf(path, isCal, row)
         index = nnz(~isCal(1:row));
         q = path.Test.Q(index, :);
         t2 = path.Test.T2(index, :);
+    end
+end
+
+function [calibration, newRows] = t2Limits(T, fallback)
+    % The T² limit of the calibration rows and of the new rows: each row's
+    % T2 / ReducedT2 (NaN for new rows when there are none).
+    perRow = T.T2 ./ T.ReducedT2;
+    usable = isfinite(perRow) & perRow > 0;
+    calibration = fallback;
+    at = find(usable & T.Training, 1);
+    if ~isempty(at)
+        calibration = perRow(at);
+    end
+    newRows = NaN;
+    at = find(usable & ~T.Training, 1);
+    if ~isempty(at)
+        newRows = perRow(at);
     end
 end
 

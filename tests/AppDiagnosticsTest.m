@@ -195,13 +195,19 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             cal = d.role("calibration");
             robust = fit(patworks.regression.RobustPLS(NumComponents=2), cal, cal.Y(:, 1));
             app = testCase.launch(robust, d);
-            testCase.verifyEqual(app.MapKind, "t2q");
-            testCase.verifySubstring(app.Available.williams, "RobustPLS");
+            % Its outlier map (Hubert & Vanden Branden 2003) takes the place
+            % of the Williams plot; no Cook's distance.
+            testCase.verifyEqual(app.MapKind, "williams");
+            testCase.verifyEqual(app.Available.williams, "");
             testCase.verifySubstring(app.Available.cooks, "Cook");
             testCase.verifyEqual(app.Available.t2q, "");
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(robust, d, NJobs=1);
+            testCase.verifyEqual(app.Views.Map.X, T.ScoreDistance, AbsTol=1e-12);
+            testCase.verifyEqual(app.Views.Map.Y, T.StandardizedResidual, AbsTol=1e-12);
+            testCase.verifySubstring(string(app.Views.Map.InfoString), "bad leverage");
+            app.showMap("t2q");
             testCase.verifyEqual(string(app.Axes.Map.XLabel.String), ...
                 app.ModelLabel + " T² (squared robust score distance)");
-            [T, limits] = patworks.diagnostics.sampleDiagnostics(robust, d, NJobs=1);
             r = app.result();
             % isequaln: the columns a model does not define are NaN.
             testCase.verifyTrue(isequaln(r.Table, T));
@@ -494,7 +500,44 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(r.Limits, limits));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
             app.showMap("cooks");
-            testCase.verifyEqual(app.Views.Map.Y, T.CooksDistance, AbsTol=1e-12);
+            defined = isfinite(T.CooksDistance);
+            testCase.verifyEqual(app.Views.Map.Y, T.CooksDistance(defined), AbsTol=1e-12);
+        end
+
+        function newRowsGetTheirOwnLimitsAndNoInventedCooks(testCase)
+            % Cook's distance is plotted only where it is defined, and the
+            % info line says when new rows have none; T² vs Q draws each
+            % cohort's limit (T2 / ReducedT2) and names both when they differ.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            T = app.Table;
+            app.showMap("cooks");
+            defined = isfinite(T.CooksDistance);
+            testCase.verifyEqual(app.Views.Map.X, T.Row(defined));
+            testCase.verifyFalse(any(app.Views.Map.Y == 0 & ~T.Training(defined)), 'No zeros for new rows.');
+            if any(~defined & ~T.Training)
+                testCase.verifySubstring(string(app.Views.Map.InfoString), "not defined for new rows");
+            end
+            app.selectSample(testRow(d, 1));
+            text = string(control(app, 'SampleText').Text);
+            if ~isfinite(T.CooksDistance(testRow(d, 1)))
+                testCase.verifySubstring(text, "Cook's not defined for new rows");
+            end
+            app.showMap("t2q");
+            perRow = T.T2 ./ T.ReducedT2;
+            calLimit = perRow(find(T.Training & isfinite(perRow) & perRow > 0, 1));
+            newLimit = perRow(find(~T.Training & isfinite(perRow) & perRow > 0, 1));
+            vertical = findall(app.Axes.Map, 'Tag', 'PATworksLimitX');
+            testCase.verifyEqual(vertical.Value, calLimit, RelTol=1e-12);
+            curve = findall(app.Axes.Map, 'Tag', 'PATworksLimitCurve');
+            key = findall(app.Axes.Map, 'Tag', 'PATworksLimitKey');
+            if abs(newLimit - calLimit) > 1e-9 * calLimit
+                testCase.verifyEqual(curve.XData, [newLimit newLimit], RelTol=1e-12);
+                testCase.verifySubstring(string(key.DisplayName), "for new rows");
+            else
+                testCase.verifyTrue(all(isnan(curve.XData)));
+                testCase.verifySubstring(string(key.DisplayName), "limits");
+            end
         end
 
         function reopensAsItWasWithoutComputingAgain(testCase)
