@@ -15,17 +15,25 @@ classdef ScatterView < handle
     %   with its name beside it (at most MaxLabels names). Limits are coral
     %   and dashed: setLimitCurve draws a curve (a confidence ellipse),
     %   setLimitLines a vertical and a horizontal limit. setZeroLines draws
-    %   dotted lines through the origin. The legend sits in one row above
-    %   the plot: one entry per cohort ("Calibration · 40") or per key,
-    %   then the limit and the selection.
+    %   dotted lines through the origin (or one of them). setDiagonal draws
+    %   the grey 1:1 line and gives both axes one range (predicted against
+    %   reference). setAxisScale and setAxisLimits fix log axes and limits
+    %   that resetView returns to (a Coomans plot). The legend sits in one
+    %   row above the plot: one entry per cohort ("Calibration · 40", or
+    %   the label of setCohortLabel) or per key, then the 1:1 line, the
+    %   limit and the selection.
     %
     %   Mouse (a click is a press and release without moving):
     %       drag          - pan
     %       scroll        - zoom
     %       double-click  - reset the view (ResetFcn, else resetView)
     %       click         - PointsClicked: the nearest point, if it lies
-    %                       within 4 % of the axes; Indices empty
-    %                       otherwise (a click on empty space)
+    %                       within 4 % of the axes (measured in log10 on
+    %                       a log axis); Indices empty otherwise (a click
+    %                       on empty space). A press acts on release, and
+    %                       only when the pointer moved at most 3 pixels,
+    %                       so a drag that pans never selects (as
+    %                       SpectraView).
     %       Shift+click   - PointsClicked with Additive true
     %       Shift+drag    - PointsBrushed: the points inside the box
     %                       (Additive true)
@@ -46,7 +54,16 @@ classdef ScatterView < handle
     %       setLimitCurve(V, X, Y, NAME) - a coral dashed curve ([] removes)
     %       setLimitLines(V, XLIMIT, YLIMIT, NAME) - coral dashed lines (NaN:
     %                                none)
-    %       setZeroLines(V, TF)    - dotted lines through zero
+    %       setZeroLines(V, TF, WHICH) - dotted lines through zero; WHICH
+    %                                "both" (default), "x" (the vertical
+    %                                line x = 0) or "y" (y = 0)
+    %       setDiagonal(V, TF, NAME) - the 1:1 line (legend NAME, "1:1"),
+    %                                both axes over one range
+    %       setAxisScale(V, XSCALE, YSCALE) - "linear" or "log"
+    %       setAxisLimits(V, XLIM, YLIM) - fixed limits ([] = automatic)
+    %       setCohortLabel(V, COHORT, LABEL) - legend text of a cohort
+    %                                ("Calibration (CV)"); the count is
+    %                                appended
     %       setTitle(V, TEXT), setInfo(V, TEXT), setPrompt(V, TEXT)
     %       holdLegend(V, TF)      - hold the legend while several changes
     %                                are made; false updates it once
@@ -84,6 +101,9 @@ classdef ScatterView < handle
         Prompt (1,1) string = ""           % Message shown instead of the points
         MaxLabels (1,1) double = 10        % Most selected points named on the plot
         MutedCohorts (1,1) logical = false % Cohort keys grey: the colours mean something else
+        Diagonal (1,1) logical = false     % The 1:1 line, one range for both axes
+        FixedXLim = []                     % Limits resetView returns to ([] = automatic)
+        FixedYLim = []
     end
 
     properties
@@ -106,6 +126,9 @@ classdef ScatterView < handle
         SelectedKey
         ZeroX
         ZeroY
+        ZeroWhich (1,1) string = "both"
+        DiagonalLine
+        CohortLabels = strings(0, 2)       % [cohort, legend label] pairs
         TitleLabel
         InfoLabel
         PromptLabel
@@ -164,6 +187,8 @@ classdef ScatterView < handle
                 'Visible', 'off', 'Tag', 'PATworksZeroLine', quiet{:});
             obj.ZeroY = yline(ax, 0, ':', 'Color', zeroColor, 'HandleVisibility', 'off', ...
                 'Visible', 'off', 'Tag', 'PATworksZeroLine', quiet{:});
+            obj.DiagonalLine = line(ax, NaN, NaN, 'Color', patworks.plotting.internal.colorRgb(S.ReferenceColor), ...
+                'LineWidth', 1, 'DisplayName', '1:1', 'Tag', 'PATworksDiagonal', quiet{:});
             coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
             obj.LimitCurve = line(ax, NaN, NaN, 'LineStyle', '--', 'Color', coral, 'LineWidth', 1.2, ...
                 'Tag', 'PATworksLimitCurve', quiet{:});
@@ -220,6 +245,7 @@ classdef ScatterView < handle
                 obj.Colors = [];
             end
             obj.drawPoints();
+            obj.applyLimits();
             obj.Highlighted = obj.Highlighted(obj.Highlighted <= numel(x));
             obj.drawSelection();
             obj.drawLegend();
@@ -308,11 +334,87 @@ classdef ScatterView < handle
             obj.drawLegend();
         end
 
-        function setZeroLines(obj, shown)
-            %setZeroLines - Dotted lines through the origin
-            state = matlab.lang.OnOffSwitchState(logical(shown) && obj.Prompt == "");
-            set([obj.ZeroX, obj.ZeroY], 'Visible', state);
-            obj.ZeroX.UserData = logical(shown);
+        function setZeroLines(obj, shown, which)
+            %setZeroLines - Dotted lines through the origin ("both"), or only x = 0 ("x") or y = 0 ("y")
+            arguments
+                obj
+                shown (1,1) logical
+                which (1,1) string {mustBeMember(which, ["both", "x", "y"])} = obj.ZeroWhich
+            end
+            obj.ZeroWhich = which;
+            state = shown && obj.Prompt == "";
+            obj.ZeroX.Visible = matlab.lang.OnOffSwitchState(state && which ~= "y");
+            obj.ZeroY.Visible = matlab.lang.OnOffSwitchState(state && which ~= "x");
+            obj.ZeroX.UserData = shown;
+        end
+
+        function setDiagonal(obj, shown, name)
+            %setDiagonal - The 1:1 line; both axes then cover one range, so it is the diagonal
+            %   setDiagonal(V, true) draws a grey line y = x and gives both
+            %   axes the range of every finite X and Y (5 % margin), again
+            %   after every setPoints and resetView. NAME is its legend text
+            %   ("1:1"). setDiagonal(V, false) removes it.
+            arguments
+                obj
+                shown (1,1) logical
+                name (1,1) string = "1:1"
+            end
+            obj.Diagonal = shown;
+            obj.DiagonalLine.DisplayName = name;
+            if ~shown
+                set(obj.DiagonalLine, 'XData', NaN, 'YData', NaN);
+                if isempty(obj.FixedXLim) && isempty(obj.FixedYLim)
+                    set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
+                end
+            end
+            obj.applyLimits();
+            obj.drawLegend();
+        end
+
+        function setAxisScale(obj, xScale, yScale)
+            %setAxisScale - "linear" or "log" axes; clicks measure distance on that scale
+            arguments
+                obj
+                xScale (1,1) string {mustBeMember(xScale, ["linear", "log"])}
+                yScale (1,1) string {mustBeMember(yScale, ["linear", "log"])} = xScale
+            end
+            if ~strcmp(obj.Axes.XScale, xScale)
+                obj.Axes.XScale = xScale;
+            end
+            if ~strcmp(obj.Axes.YScale, yScale)
+                obj.Axes.YScale = yScale;
+            end
+        end
+
+        function setAxisLimits(obj, xLimits, yLimits)
+            %setAxisLimits - Fixed limits that resetView returns to ([] = automatic)
+            arguments
+                obj
+                xLimits double = []
+                yLimits double = []
+            end
+            obj.FixedXLim = xLimits;
+            obj.FixedYLim = yLimits;
+            set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
+            obj.applyLimits();
+        end
+
+        function setCohortLabel(obj, cohort, label)
+            %setCohortLabel - Legend text of COHORT ("Calibration (CV)"); "" = its name
+            arguments
+                obj
+                cohort (1,1) string
+                label (1,1) string
+            end
+            pairs = obj.CohortLabels;
+            pairs(pairs(:, 1) == cohort, :) = [];
+            if label ~= ""
+                pairs(end+1, :) = [cohort, label];
+            end
+            if ~isequal(pairs, obj.CohortLabels)
+                obj.CohortLabels = pairs;
+                obj.drawLegend();
+            end
         end
 
         function setTitle(obj, text)
@@ -343,7 +445,7 @@ classdef ScatterView < handle
             obj.PromptLabel.String = text;
             obj.PromptLabel.Visible = matlab.lang.OnOffSwitchState(text ~= "");
             obj.Axes.Visible = shown;
-            handles = [obj.SelectionMarks, obj.LimitCurve];
+            handles = [obj.SelectionMarks, obj.LimitCurve, obj.DiagonalLine];
             for k = 1:numel(obj.Groups)
                 handles = [handles, obj.Groups(k).Handle]; %#ok<AGROW>
             end
@@ -354,7 +456,7 @@ classdef ScatterView < handle
             else
                 set(obj.LimitX, 'Visible', matlab.lang.OnOffSwitchState(isequal(obj.LimitX.UserData, true)));
                 set(obj.LimitY, 'Visible', matlab.lang.OnOffSwitchState(isequal(obj.LimitY.UserData, true)));
-                obj.setZeroLines(isequal(obj.ZeroX.UserData, true));
+                obj.setZeroLines(isequal(obj.ZeroX.UserData, true), obj.ZeroWhich);
             end
             if ~isempty(obj.Legend) && isvalid(obj.Legend)
                 obj.Legend.Visible = shown;
@@ -378,24 +480,26 @@ classdef ScatterView < handle
         end
 
         function resetView(obj)
-            %resetView - Automatic limits again
+            %resetView - Automatic limits again (or the fixed or 1:1 limits)
             set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
+            obj.applyLimits();
         end
 
         function index = clickAt(obj, x, y, additive)
             %clickAt - The point nearest to (X, Y); fires PointsClicked
             %   INDEX = clickAt(V, X, Y) is the nearest point when it lies
-            %   within 4 % of the axes range (in both directions together),
-            %   else empty (a click on empty space). clickAt(..., true) is
-            %   a Shift+click: the event's Additive is true.
+            %   within 4 % of the axes range (in both directions together;
+            %   in log10 units on a log axis), else empty (a click on empty
+            %   space). clickAt(..., true) is a Shift+click: the event's
+            %   Additive is true.
             if nargin < 4
                 additive = false;
             end
             index = zeros(1, 0);
             if ~isempty(obj.X) && obj.Prompt == ""
-                xSpan = max(diff(obj.Axes.XLim), eps);
-                ySpan = max(diff(obj.Axes.YLim), eps);
-                distance = hypot((obj.X - x) / xSpan, (obj.Y - y) / ySpan);
+                [px, x, xSpan] = onScale(obj.X, x, obj.Axes.XLim, obj.Axes.XScale);
+                [py, y, ySpan] = onScale(obj.Y, y, obj.Axes.YLim, obj.Axes.YScale);
+                distance = hypot((px - x) / xSpan, (py - y) / ySpan);
                 [gap, nearest] = min(distance);
                 if gap <= 0.04
                     index = nearest;
@@ -492,6 +596,35 @@ classdef ScatterView < handle
             delete(marks);
         end
 
+        function applyLimits(obj)
+            % Fixed limits, else one range for both axes under the 1:1
+            % line, else automatic.
+            ax = obj.Axes;
+            if ~isempty(obj.FixedXLim)
+                ax.XLim = obj.FixedXLim;
+            end
+            if ~isempty(obj.FixedYLim)
+                ax.YLim = obj.FixedYLim;
+            end
+            if ~obj.Diagonal
+                return
+            end
+            values = [obj.X; obj.Y];
+            values = values(isfinite(values));
+            if isempty(values)
+                set(obj.DiagonalLine, 'XData', NaN, 'YData', NaN);
+                return
+            end
+            low = min(values);
+            high = max(values);
+            pad = 0.05 * max(high - low, eps(max(abs([low high]))) + 1e-12);
+            limits = [low - pad, high + pad];
+            if isempty(obj.FixedXLim) && isempty(obj.FixedYLim)
+                set(ax, 'XLim', limits, 'YLim', limits);
+            end
+            set(obj.DiagonalLine, 'XData', limits, 'YData', limits);
+        end
+
         function drawPoints(obj)
             for k = 1:numel(obj.Groups)
                 group = obj.Groups(k);
@@ -546,7 +679,12 @@ classdef ScatterView < handle
             T = patworks.app.internal.AppTheme;
             for k = 1:numel(obj.Groups)
                 group = obj.Groups(k);
-                label = group.Name + " · " + numel(group.Rows);
+                label = group.Name;
+                named = obj.CohortLabels(:, 1) == group.Name;
+                if any(named)
+                    label = obj.CohortLabels(find(named, 1), 2);
+                end
+                label = label + " · " + numel(group.Rows);
                 if isempty(obj.ColorKeys) && ~obj.MutedCohorts
                     set(group.Key, 'MarkerFaceColor', group.Key.UserData, 'DisplayName', label);
                 else
@@ -557,6 +695,9 @@ classdef ScatterView < handle
                 keys = [obj.Groups.Key];
             end
             keys = [obj.ColorKeys, keys];
+            if obj.Diagonal
+                keys(end+1) = obj.DiagonalLine;
+            end
             if strlength(obj.LimitKey.DisplayName) > 0
                 keys(end+1) = obj.LimitKey;
             end
@@ -686,6 +827,18 @@ classdef ScatterView < handle
             end
         end
     end
+end
+
+function [points, at, span] = onScale(points, at, limits, scale)
+    % Coordinates on the axis scale: log10 on a log axis (non-positive
+    % values are not on it).
+    if scale == "log"
+        points(points <= 0) = NaN;
+        points = log10(points);
+        at = log10(max(at, realmin));
+        limits = log10(max(limits, realmin));
+    end
+    span = max(diff(limits), eps);
 end
 
 function placeLine(handle, value)

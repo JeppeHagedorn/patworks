@@ -458,7 +458,8 @@ calibration rows (the fitted ones before a run, labelled so) and the test
 rows predicted by the calibration model, with a 1:1 line; the residuals
 are drawn against the reference value or the sample row. Statistics
 (RMSEC, RMSECV, RMSEP, R² and bias) come from <code>patworks.metrics</code>. Click a
-point to name the sample (Esc clears it).</li>
+point to name the sample and ring it in both plots (Esc, or a click on
+empty space, clears it); drag pans, scroll zooms, double-click resets.</li>
 </ul>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
@@ -616,8 +617,8 @@ classes counts as wrong, so the two differ when class models overlap.</li>
 two classes (<code>patworks.plot.classScores</code>: reduced distances with the class
 limits at 1); PLS-DA the scores of the first two components; SVM-DA the
 votes and k-NN the vote shares of two classes (<strong>Classes … vs …</strong>,
-<code>setClassPair(app, a, b)</code>). Points are coloured by true class; test rows
-are hollow (framed in the Coomans plot). The plot shows the calibration
+<code>setClassPair(app, a, b)</code>). Points are coloured by true class and drawn
+with their cohort's marker (test rows squares). The plot shows the calibration
 model on every row: calibration rows there are fitted, not
 cross-validated. Click a point to name the sample, its true class and its
 predicted class, or the classes that accept it (<code>highlightSample(app, k)</code>).</li>

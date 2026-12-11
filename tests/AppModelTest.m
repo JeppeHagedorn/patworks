@@ -42,13 +42,16 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Timings.Action(1), "opened");
 
             % Test rows: an orange cohort of squares, predicted by the calibration fit.
-            points = control(app, 'Points:Test');
+            points = cohortPoints(app.Axes.Predicted, "Test");
             testCase.assertNumElements(points, 1);
             testCase.verifyEqual(string(points.Marker), "square");
             testCase.verifyEqual(points.YData(:), r.Test, AbsTol=1e-12);
-            testCase.verifyEqual(string(points.DisplayName), "Test · 20");
-            calPoints = control(app, 'Points:Calibration');
-            testCase.verifyEqual(string(calPoints.DisplayName), "Calibration (fit) · 40");
+            legendText = string(app.Axes.Predicted.Legend.String);
+            testCase.verifyTrue(any(legendText == "Test · 20"), strjoin(legendText, " | "));
+            testCase.verifyTrue(any(legendText == "Calibration (fit) · 40"), strjoin(legendText, " | "));
+            testCase.verifyTrue(any(legendText == "1:1"), strjoin(legendText, " | "));
+            % One range for both axes: the 1:1 line is the diagonal.
+            testCase.verifyEqual(app.Axes.Predicted.XLim, app.Axes.Predicted.YLim);
             testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  run cross-validation");
         end
 
@@ -147,9 +150,9 @@ classdef AppModelTest < matlab.unittest.TestCase
             model = patworks.Pipeline({patworks.regression.PLS(NumComponents=4, Scale=false)});
             testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(model, cal, y, ...
                 Splits=splits, Scoring="rmse", NJobs=1)));
-            calPoints = control(app, 'Points:Calibration');
+            calPoints = cohortPoints(app.Axes.Predicted, "Calibration");
             testCase.verifyEqual(calPoints.YData(:), r.CV.OutOfFoldPredictions);
-            testCase.verifyEqual(string(calPoints.DisplayName), "Calibration (CV) · 40");
+            testCase.verifyTrue(any(string(app.Axes.Predicted.Legend.String) == "Calibration (CV) · 40"));
             testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  ");
             % The curve: RMSECV, RMSEC, the fold range, the chosen value.
             testCase.verifyEqual(control(app, 'RMSECV').YData(:), curve.RMSECV);
@@ -289,7 +292,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             code = mixed.generateCode();
             testCase.verifySubstring(code, "test = cal.role([""test"" ""validation""]);");
             testCase.verifyEqual(mixed.result(), runScript(code, [], cal=byRole));
-            testCase.verifyEqual(string(control(mixed, 'Points:Validation').Marker), "^");
+            testCase.verifyEqual(string(cohortPoints(mixed.Axes.Predicted, "Validation").Marker), "^");
         end
 
         function undoAndRedoStepThroughDecisions(testCase)
@@ -346,32 +349,44 @@ classdef AppModelTest < matlab.unittest.TestCase
         end
 
         function clickingAPointNamesTheSample(testCase)
+            % The sample plots are ScatterViews: a click (press and release
+            % without moving) names the nearest point in both plots.
             [data, ~] = beer();
             app = testCase.launch(data);
             ids = string(data.Samples.SampleID);
             view = app.Axes.Predicted;
-            points = control(app, 'Points:Test');
+            predicted = app.Views.Predicted;
+            points = cohortPoints(view, "Test");
             row = 45;   % the fifth test row
-            index = app.clickAt("Predicted", points.XData(5), points.YData(5));
+            index = predicted.clickAt(points.XData(5), points.YData(5));
             testCase.verifyEqual(index, row);
             testCase.verifyEqual(app.Highlighted, row);
             testCase.verifyTrue(startsWith(app.Status, ids(row) + " · row 45 · Test · reference"), app.Status);
-            testCase.verifyEqual(control(app, 'Highlight').XData, points.XData(5));
+            testCase.verifyEqual(ring(view).XData(1), points.XData(5));
             testCase.verifyFalse(app.CanUndo, 'Marking a sample is not a change.');
-            % Far from every point: nothing.
-            testCase.verifyEqual(app.clickAt("Predicted", view.XLim(1), view.YLim(2)), 0);
             % Residuals against the sample row: the ring follows.
             app.residualsAgainst("sample");
-            testCase.verifyEqual(control(app, 'ResidualHighlight').XData, row);
+            testCase.verifyEqual(ring(app.Axes.Residuals).XData(1), row);
             testCase.verifyEqual(string(app.Axes.Residuals.XLabel.String), "Sample (row of the data)");
-            testCase.verifyEqual(app.clickAt("Residuals", 3, control(app, 'Residuals:Calibration').YData(3)), 3);
+            residuals = cohortPoints(app.Axes.Residuals, "Calibration");
+            testCase.verifyEqual(app.Views.Residuals.clickAt(3, residuals.YData(3)), 3);
             testCase.verifySubstring(app.Status, "(fit)");
             key(app, 'escape');
             testCase.verifyEqual(app.Highlighted, 0);
-            testCase.verifyTrue(isnan(control(app, 'Highlight').XData));
+            testCase.verifyTrue(all(isnan(ring(view).XData)));
             testCase.verifyError(@() app.highlightSample(61), 'patworks:app:SampleIndex');
-            % A press on the plot goes through the same path.
-            view.ButtonDownFcn(view, []);
+            % The gestures: a pan (moved more than 3 pixels) never marks a
+            % sample; a click on empty space clears the mark.
+            predicted.simulateGesture("normal", [points.XData(5) points.YData(5)], Moved=true);
+            testCase.verifyEqual(app.Highlighted, 0, 'A drag pans; it does not select.');
+            predicted.simulateGesture("normal", [points.XData(5) points.YData(5)]);
+            testCase.verifyEqual(app.Highlighted, row);
+            predicted.simulateGesture("normal", [view.XLim(1) view.YLim(2)]);
+            testCase.verifyEqual(app.Highlighted, 0, 'A click on empty space clears the mark.');
+            % Double-click resets the view to one range around every point.
+            view.XLim = view.XLim / 2;
+            predicted.simulateGesture("open", [points.XData(5) points.YData(5)]);
+            testCase.verifyEqual(view.XLim, view.YLim);
             app.resetView();
         end
 
@@ -626,6 +641,17 @@ end
 
 function target = control(app, tag)
     target = findall(app.Figure, 'Tag', tag);
+end
+
+function points = cohortPoints(ax, cohort)
+    % The scatter object of one cohort in a ScatterView.
+    points = findall(ax, 'Tag', 'PATworksPoints');
+    points = points(arrayfun(@(p) isequal(string(p.UserData), string(cohort)), points));
+end
+
+function marks = ring(ax)
+    % The selection rings of a ScatterView.
+    marks = findall(ax, 'Tag', 'PATworksSelection');
 end
 
 function press(button)

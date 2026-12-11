@@ -57,12 +57,14 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             % PLS-DA: the scores of the first two components by true class.
             ax = app.Axes.ModelView;
             testCase.verifyEqual(string(ax.XLabel.String), "LV 1");
-            points = control(app, 'Class:setosa:Calibration');
+            view = app.Views.ModelView;
             scores = transform(r.Fitted, d);
             if isa(scores, 'patworks.SpectralData')
                 scores = scores.X;
             end
-            testCase.verifyEqual(points.XData(:), scores(y == "setosa", 1), AbsTol=1e-12);
+            testCase.verifyEqual(view.X(y == "setosa"), scores(y == "setosa", 1), AbsTol=1e-12);
+            % Coloured by true class: one legend key per class.
+            testCase.verifyEqual(string(ax.Legend.String(1:3)), ["setosa", "versicolor", "virginica"]);
             % One component: its scores against the row.
             app.setValue(1);
             testCase.verifyEqual(string(ax.XLabel.String), "Sample (row of the data)");
@@ -204,7 +206,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app = testCase.launch(d, Model="SIMCA");
             testCase.verifyEqual(app.Grid, 1:3);
             testCase.verifyEqual(string(app.Axes.ModelView.Title.String), "Coomans plot · setosa vs versicolor");
-            testCase.verifyNumElements(control(app, 'OtherRows'), 1);
+            testCase.verifyEqual(string(cohortPoints(app.Axes.ModelView, "Test").Marker), "square");
             app.runCrossValidation();
             r = app.result();
 
@@ -278,13 +280,16 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(xy(:, 2) >= ax.YLim(1) & xy(:, 2) <= ax.YLim(2)), limits);
             testCase.verifyTrue(ax.XLim(1) < 1 && ax.XLim(2) > 1 && ax.YLim(1) < 1 && ax.YLim(2) > 1, limits);
             testCase.verifySubstring(string(ax.Subtitle.String), "neither");
-            testCase.verifySubstring(string(ax.Subtitle.String), "test rows framed");
+            % The class limits at 1, coral, in the scatter view.
+            testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitX').Value, 1);
+            testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitY').Value, 1);
+            testCase.verifyEqual(string(ax.XScale), h.Info.Scale);
             row = 7;
-            index = app.clickAt(h.Data.DistanceA(row), h.Data.DistanceB(row));
+            index = app.Views.ModelView.clickAt(h.Data.DistanceA(row), h.Data.DistanceB(row));
             testCase.verifyEqual(app.Highlighted, index);
             testCase.verifyEqual([h.Data.DistanceA(index) h.Data.DistanceB(index)], ...
                 [h.Data.DistanceA(row) h.Data.DistanceB(row)], 'The point clicked (or one on top of it).');
-            testCase.verifyEqual(control(app, 'Highlight').XData, h.Data.DistanceA(row));
+            testCase.verifyEqual(ring(ax).XData(1), h.Data.DistanceA(row));
             app.showReport("calibration");
         end
 
@@ -326,8 +331,9 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyGreaterThanOrEqual(size(shown, 1), d.NumSamples, info);
             testCase.verifyEqual(ax.XLim, h.Info.AxisLimits, info, RelTol=1e-12);
             % The setosa rows lie in the upper right corner: the legend is
-            % outside the axes, so it hides none of them.
-            testCase.verifyEqual(string(ax.Legend.Location), "northeastoutside");
+            % outside the axes (the scatter view's row above it), so it
+            % hides none of them.
+            testCase.verifyEqual(string(ax.Legend.Location), "northoutside");
             testCase.verifyEqual(string(h.Axes.Legend.Location), "northeastoutside");
         end
 
@@ -381,10 +387,9 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Model.Steps(1), recipe.Steps);
             testCase.verifyEqual(numel(r.Test), numel(testRows));
             testCase.verifyEqual(r.TestReport.NumSamples, numel(testRows));
-            % Test rows: hollow squares in the model plot.
-            points = control(app, 'Class:setosa:Test');
+            % Test rows: squares in the model plot, in their class colour.
+            points = cohortPoints(app.Axes.ModelView, "Test");
             testCase.verifyEqual(string(points.Marker), "square");
-            testCase.verifyEqual(string(points.MarkerFaceColor), "none");
 
             % Given splits, a holdout: no row is predicted once, so SIMCA has
             % no membership of the folds and reports the strict labels.
@@ -474,19 +479,29 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app = testCase.launch(d);
             app.runCrossValidation();
             ids = string(d.Samples.SampleID);
-            points = control(app, 'Class:virginica:Calibration');
-            index = app.clickAt(points.XData(2), points.YData(2));
-            testCase.verifyGreaterThan(index, 0);
+            view = app.Views.ModelView;
+            ax = app.Axes.ModelView;
+            virginica = find(string(d.classLabels()) == "virginica");
+            target = virginica(2);
+            index = view.clickAt(view.X(target), view.Y(target));
+            testCase.verifyNotEmpty(index);
+            testCase.verifyEqual(app.Highlighted, index);
             testCase.verifyTrue(startsWith(app.Status, ids(index) + " · row " + index + ...
                 " · true virginica · predicted "), app.Status);
             testCase.verifySubstring(app.Status, "(CV)");
-            testCase.verifyEqual(control(app, 'Highlight').XData, points.XData(2));
+            testCase.verifyEqual(ring(ax).XData(1), view.X(index));
             testCase.verifyFalse(app.CanUndo, 'Marking a sample is not a change.');
-            ax = app.Axes.ModelView;
-            testCase.verifyEqual(app.clickAt(ax.XLim(2), ax.YLim(2)), 0);
             key(app, 'escape');
             testCase.verifyEqual(app.Highlighted, 0);
-            testCase.verifyTrue(isnan(control(app, 'Highlight').XData));
+            testCase.verifyTrue(all(isnan(ring(ax).XData)));
+            % A click acts on release without moving: a drag pans, and a
+            % click on empty space clears the mark.
+            view.simulateGesture("normal", [view.X(target) view.Y(target)], Moved=true);
+            testCase.verifyEqual(app.Highlighted, 0, 'A drag pans; it does not select.');
+            view.simulateGesture("normal", [view.X(target) view.Y(target)]);
+            testCase.verifyEqual(app.Highlighted, index);
+            testCase.verifyEmpty(view.clickAt(ax.XLim(2), ax.YLim(2)));
+            testCase.verifyEqual(app.Highlighted, 0);
             testCase.verifyError(@() app.highlightSample(51), 'patworks:app:SampleIndex');
 
             % A confusion cell lists its samples.
@@ -752,6 +767,17 @@ end
 
 function target = control(app, tag)
     target = findall(app.Figure, 'Tag', tag);
+end
+
+function points = cohortPoints(ax, cohort)
+    % The scatter object of one cohort in a ScatterView.
+    points = findall(ax, 'Tag', 'PATworksPoints');
+    points = points(arrayfun(@(p) isequal(string(p.UserData), string(cohort)), points));
+end
+
+function marks = ring(ax)
+    % The selection rings of a ScatterView.
+    marks = findall(ax, 'Tag', 'PATworksSelection');
 end
 
 function press(button)

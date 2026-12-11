@@ -406,6 +406,18 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- Apps: the predicted-vs-reference and residual plots of
+  `patworks.app.Model` and the model plot of `patworks.app.Classification`
+  are the shared sample scatter view of Explore
+  (`patworks.app.internal.ScatterView`, which gains a 1:1 line with one
+  range for both axes, a y = 0 line alone, fixed log axes and limits for
+  the Coomans plot, and cohort labels such as *Calibration (CV)*). One
+  click rule in every app plot: a click acts on release and only when the
+  pointer moved at most 3 pixels, so a pan that starts on a point no longer
+  marks it; a click on empty space clears the mark; the selected sample is
+  named beside its ring. Classification draws test rows with their
+  cohort's marker (squares) in their class colour instead of hollow or
+  framed. Numbers, results and generated code are unchanged.
 - Error identifiers of the moved diagnostics: `latentDiagnostics`,
   `modelContributions`, `plsInnerRelations`, `regressionInfluence` and
   `summarizeWorkflow` raise `patworks:diagnostics:<Reason>` instead of
@@ -528,8 +540,8 @@ All notable changes to **PATworks** are documented in this file.
     outside the axes (inside, it hid the samples far from both classes,
     such as the 50 setosa rows against versicolor and virginica), takes its
     limits from every finite distance and the class limits, and draws an
-    infinite distance on the edge (`Info.NumOffScale`); the subtitle says
-    which rows are framed; the data summary wraps; the
+    infinite distance on the edge (`Info.NumOffScale`); the data summary
+    wraps; the
     report's numbers are right-aligned and the table is as tall as its rows.
   - VariableSelection: removing an earlier run keeps the shown run shown;
     undo and redo are refused (and disabled) during a run; the colour bar

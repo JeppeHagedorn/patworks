@@ -128,7 +128,8 @@ classdef Model < patworks.app.internal.AppWindow
 
     properties (SetAccess = private, Hidden)
         Axes = struct('Curve', [], 'Predicted', [], 'Residuals', [])   % The three plots
-        Graphics = struct()      % Lines and marks of the plots
+        Views = struct('Predicted', [], 'Residuals', [])   % ScatterView of the two sample plots
+        Graphics = struct()      % Lines and marks of the CV curve
     end
 
     properties (Hidden)
@@ -519,10 +520,9 @@ classdef Model < patworks.app.internal.AppWindow
             end
             obj.requireWindow();
             if obj.hasWindow()
-                obj.Axes.Residuals.XLimMode = 'auto';
-                obj.Axes.Residuals.YLimMode = 'auto';
+                obj.Views.Predicted.resetView();
+                obj.Views.Residuals.resetView();
                 obj.Axes.Curve.YLimMode = 'auto';
-                obj.syncLimits();
             end
         end
 
@@ -761,34 +761,10 @@ classdef Model < patworks.app.internal.AppWindow
 
         function rows = mouseActions(~)
             rows = [ ...
-                "Click", "A point: name the sample, ring it in both plots (Esc clears)"; ...
+                "Click", "A point: name the sample, ring it in both plots (Esc or a click on empty space clears)"; ...
+                "Drag", "Pan the predicted or residual plot"; ...
                 "Scroll", "Zoom"; ...
                 "Double-click", "Show every point again (or Reset view)"];
-        end
-    end
-
-    methods (Hidden)
-        function index = clickAt(obj, which, x, y)
-            %clickAt - The point nearest (X, Y) in plot WHICH; marks it (for tests and clicks)
-            %   WHICH is "Predicted" or "Residuals". Returns the row, or 0
-            %   when no point is within 5 % of the plot.
-            arguments
-                obj
-                which (1,1) string {mustBeMember(which, ["Predicted", "Residuals"])}
-                x (1,1) double
-                y (1,1) double
-            end
-            ax = obj.Axes.(which);
-            [px, py] = obj.pointsOf(which);
-            spanX = diff(ax.XLim);
-            spanY = diff(ax.YLim);
-            distance = hypot((px - x) / spanX, (py - y) / spanY);
-            [gap, index] = min(distance);
-            if isempty(gap) || isnan(gap) || gap > 0.05
-                index = 0;
-                return
-            end
-            obj.highlightSample(index);
         end
     end
 
@@ -1306,7 +1282,7 @@ classdef Model < patworks.app.internal.AppWindow
             ax = nexttile(layout, 1, [1 2]);
             obj.Axes.Curve = styledAxes(ax, "CurvePlot", "Cross-validation");
             ax.Interactions = zoomInteraction('Dimensions', 'y');
-            ax.ButtonDownFcn = @(~, ~) obj.onPlotPress(ax, "Curve");
+            ax.ButtonDownFcn = @(~, ~) obj.onCurvePress(ax);
             g.FoldRange = line(ax, NaN, NaN, 'Color', [blue 0.35], 'LineWidth', 4, ...
                 'Tag', 'FoldRange', common{:});
             g.RMSECV = line(ax, NaN, NaN, 'Color', blue, 'LineWidth', S.LineWidth, 'Marker', 'o', ...
@@ -1328,44 +1304,23 @@ classdef Model < patworks.app.internal.AppWindow
             patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
             ylabel(ax, "RMSE" + unitsText(obj.ResponseUnits));
 
-            % Predicted vs reference and residuals: one marker line per cohort.
-            ax = nexttile(layout, 3);
-            obj.Axes.Predicted = styledAxes(ax, "PredictedPlot", "Predicted vs reference");
-            ax2 = nexttile(layout, 4);
-            obj.Axes.Residuals = styledAxes(ax2, "ResidualPlot", "Residuals");
-            g.Identity = line(ax, NaN, NaN, 'Color', validatecolor(S.ReferenceColor), 'LineWidth', 1, ...
-                'Tag', 'Identity', common{:});
-            g.Zero = yline(ax2, 0, 'Color', validatecolor(S.ReferenceColor), 'LineWidth', 1, ...
-                'Tag', 'ZeroLine', common{:});
-            cohorts = unique(obj.Cohort, 'stable');
-            g.Cohorts = cohorts;
-            [g.Points, g.Residuals] = deal(gobjects(1, numel(cohorts)));
-            for k = 1:numel(cohorts)
-                [color, marker] = cohortStyle(cohorts(k), k);
-                style = {'LineStyle', 'none', 'Marker', marker, 'MarkerSize', 6, ...
-                    'MarkerFaceColor', color, 'MarkerEdgeColor', color * 0.75, common{:}};
-                g.Points(k) = line(ax, NaN, NaN, style{:}, 'Tag', "Points:" + cohorts(k));
-                g.Residuals(k) = line(ax2, NaN, NaN, style{:}, 'Tag', "Residuals:" + cohorts(k));
+            % Predicted vs reference and residuals: sample maps (ScatterView),
+            % one marker per cohort, the 1:1 line and the zero line.
+            obj.Views.Predicted = patworks.app.internal.ScatterView(nexttile(layout, 3), ...
+                Title="Predicted vs reference", XLabel="Reference " + obj.ResponseLabel, ...
+                YLabel="Predicted " + obj.ResponseLabel, Tag="PredictedPlot", MaxLabels=1);
+            obj.Views.Residuals = patworks.app.internal.ScatterView(nexttile(layout, 4), ...
+                Title="Residuals", YLabel="Predicted − reference" + unitsText(obj.ResponseUnits), ...
+                Tag="ResidualPlot", MaxLabels=1);
+            obj.Views.Predicted.setDiagonal(true);
+            obj.Views.Residuals.setZeroLines(true, "y");
+            obj.Axes.Predicted = obj.Views.Predicted.Axes;
+            obj.Axes.Residuals = obj.Views.Residuals.Axes;
+            for view = [obj.Views.Predicted, obj.Views.Residuals]
+                obj.own(view);
+                view.ResetFcn = @() obj.guarded(@() obj.resetView());
+                obj.own(listener(view, 'PointsClicked', @(~, data) obj.guarded(@() obj.onPointsClicked(data))));
             end
-            ring = {'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', 13, 'LineWidth', 1.5, ...
-                'Color', T.Selection, common{:}};
-            g.Ring = line(ax, NaN, NaN, ring{:}, 'Tag', 'Highlight');
-            g.ResidualRing = line(ax2, NaN, NaN, ring{:}, 'Tag', 'ResidualHighlight');
-            for target = [ax, ax2]
-                target.Interactions = zoomInteraction();
-            end
-            ax.ButtonDownFcn = @(~, ~) obj.onPlotPress(ax, "Predicted");
-            ax2.ButtonDownFcn = @(~, ~) obj.onPlotPress(ax2, "Residuals");
-            g.Identity.DisplayName = '1:1';
-            g.Zero.DisplayName = 'Zero';
-            lgd = legend(ax, [g.Points, g.Identity], 'Location', 'northwest', 'AutoUpdate', 'off');
-            patworks.plotting.internal.enableInteractiveLegend(lgd);
-            lgd = legend(ax2, g.Residuals, 'Location', 'northoutside', 'Orientation', 'horizontal', ...
-                'Box', 'off', 'AutoUpdate', 'off');
-            patworks.plotting.internal.enableInteractiveLegend(lgd);
-            xlabel(ax, "Reference " + obj.ResponseLabel);
-            ylabel(ax, "Predicted " + obj.ResponseLabel);
-            ylabel(ax2, "Predicted − reference" + unitsText(obj.ResponseUnits));
             obj.Graphics = g;
         end
 
@@ -1565,88 +1520,51 @@ classdef Model < patworks.app.internal.AppWindow
         end
 
         function drawPredictions(obj)
-            g = obj.Graphics;
             view = obj.View;
             ref = view.Reference;
             pred = view.Predicted;
-            residual = pred - ref;
             across = ref;
             if obj.ResidualAxis == "sample"
                 across = (1:numel(ref)).';
             end
-            for k = 1:numel(g.Cohorts)
-                rows = obj.Cohort == g.Cohorts(k);
-                set(g.Points(k), 'XData', ref(rows), 'YData', pred(rows));
-                set(g.Residuals(k), 'XData', across(rows), 'YData', residual(rows));
-                label = g.Cohorts(k);
-                if label == "Calibration"
-                    label = "Calibration (" + view.CalSource + ")";
-                end
-                set([g.Points(k), g.Residuals(k)], 'DisplayName', label + " · " + nnz(rows));
+            names = obj.SampleIDs;
+            for target = [obj.Views.Predicted, obj.Views.Residuals]
+                target.holdLegend(true);
+                target.setCohortLabel("Calibration", "Calibration (" + view.CalSource + ")");
             end
-            % The legends (built once) follow the DisplayNames.
-            ax = obj.Axes.Predicted;
-            ax.Title.String = "Predicted vs reference · " + obj.TuningName + " = " + ...
-                shortNumber(view.Value);
-            ax.Subtitle.String = obj.cohortNote();
+            obj.Views.Predicted.setPoints(ref, pred, obj.Cohort, names);
+            obj.Views.Residuals.setPoints(across, pred - ref, obj.Cohort, names);
+            obj.Views.Predicted.setTitle("Predicted vs reference · " + obj.TuningName + " = " + ...
+                shortNumber(view.Value));
+            obj.Views.Predicted.setInfo(obj.cohortNote());
             obj.Axes.Residuals.XLabel.String = obj.residualLabel();
-            obj.syncLimits();
-            obj.syncHighlight();
-        end
-
-        function syncLimits(obj)
-            % One range for both axes of the predicted plot, so 1:1 is the diagonal.
-            view = obj.View;
-            values = [view.Reference; view.Predicted];
-            values = values(isfinite(values));
-            if isempty(values)
-                return
+            rows = zeros(1, 0);
+            if obj.Highlighted > 0
+                rows = obj.Highlighted;
             end
-            low = min(values);
-            high = max(values);
-            pad = 0.05 * max(high - low, eps(max(abs([low high]))) + 1e-12);
-            limits = [low - pad, high + pad];
-            ax = obj.Axes.Predicted;
-            set(ax, 'XLim', limits, 'YLim', limits);
-            set(obj.Graphics.Identity, 'XData', limits, 'YData', limits);
-        end
-
-        function syncHighlight(obj)
-            g = obj.Graphics;
-            if obj.Highlighted == 0
-                set([g.Ring, g.ResidualRing], 'XData', NaN, 'YData', NaN);
-                return
+            for target = [obj.Views.Predicted, obj.Views.Residuals]
+                target.highlight(rows);
+                target.holdLegend(false);
             end
-            [px, py] = obj.pointsOf("Predicted");
-            [rx, ry] = obj.pointsOf("Residuals");
-            k = obj.Highlighted;
-            set(g.Ring, 'XData', px(k), 'YData', py(k));
-            set(g.ResidualRing, 'XData', rx(k), 'YData', ry(k));
         end
 
-        function [x, y] = pointsOf(obj, which)
-            view = obj.View;
-            if which == "Predicted"
-                x = view.Reference;
-                y = view.Predicted;
-            else
-                y = view.Predicted - view.Reference;
-                x = view.Reference;
-                if obj.ResidualAxis == "sample"
-                    x = (1:numel(y)).';
+        function onPointsClicked(obj, data)
+            % A click on a point names it in both plots; a click on empty
+            % space clears the mark. Shift+click acts as a click.
+            if isempty(data.Indices)
+                if obj.Highlighted > 0
+                    obj.highlightSample(0);
                 end
+            else
+                obj.highlightSample(data.Indices(1));
             end
         end
 
-        function onPlotPress(obj, ax, which)
-            % Double-click resets; a click names the nearest point.
+        function onCurvePress(obj, ax)
+            % Double-click on the CV curve shows every value again.
             fig = ancestor(ax, 'figure');
-            kind = string(fig.SelectionType);
-            if kind == "open"
+            if string(fig.SelectionType) == "open"
                 obj.guarded(@() obj.resetView());
-            elseif kind == "normal" && which ~= "Curve"
-                point = ax.CurrentPoint(1, 1:2);
-                obj.guarded(@() obj.clickAt(which, point(1), point(2)));
             end
         end
 
@@ -1838,25 +1756,5 @@ function text = unitsText(units)
     text = "";
     if strlength(units) > 0
         text = " (" + units + ")";
-    end
-end
-
-function [color, marker] = cohortStyle(name, position)
-    % Calibration, test and validation in their colours and markers.
-    S = patworks.plotting.Style;
-    key = lower(name);
-    if contains(key, ["cal", "train"])
-        color = validatecolor(S.DatasetColors.train);
-        marker = S.DatasetMarkers.train;
-    elseif contains(key, "test")
-        color = validatecolor(S.DatasetColors.test);
-        marker = S.DatasetMarkers.test;
-    elseif contains(key, "val")
-        color = validatecolor(S.DatasetColors.val);
-        marker = S.DatasetMarkers.val;
-    else
-        map = patworks.plotting.internal.colorMap('tab10');
-        color = map(1 + mod(position + 2, size(map, 1)), :);
-        marker = S.CycleMarkers{1 + mod(position + 2, numel(S.CycleMarkers))};
     end
 end
