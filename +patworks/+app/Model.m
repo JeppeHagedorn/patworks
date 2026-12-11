@@ -1717,7 +1717,11 @@ function ax = styledAxes(ax, tag, heading)
     ax.Tag = tag;
     ax.TitleHorizontalAlignment = 'left';
     set(ax.Title, 'String', heading, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
-    set(ax.Subtitle, 'String', '', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
+    % A blank subtitle from the start, not '': the tiled layout sizes a
+    % tile's title area when the window first lays out, and a subtitle that
+    % gets its text later (at the first draw) then sat a line below the
+    % title in a window opened at its final size (a resize fixed it).
+    set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
         'Color', T.MutedText);
     try
         ax.Toolbar.Visible = 'off';
