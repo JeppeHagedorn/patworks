@@ -25,10 +25,10 @@ classdef ClassificationMetricsTest < matlab.unittest.TestCase
                     actual = patworks.metrics.matthewsCorrelation(c.Truth, c.Predicted, ...
                         SampleWeights=weights);
                 end
-                testCase.verifyEqual(actual, c.MCC, AbsTol=1e-12, sprintf('Case %d', k));
+                testCase.verifyEqual(actual, c.MCC, 'AbsTol', 1e-12, sprintf('Case %d', k));
                 text = patworks.metrics.evaluate(string(c.Truth), string(c.Predicted), Metric="mcc", ...
                     SampleWeights=weights);
-                testCase.verifyEqual(text, c.MCC, AbsTol=1e-12, sprintf('Case %d as text', k));
+                testCase.verifyEqual(text, c.MCC, 'AbsTol', 1e-12, sprintf('Case %d as text', k));
             end
         end
 
@@ -134,18 +134,18 @@ classdef ClassificationMetricsTest < matlab.unittest.TestCase
                 label = sprintf('b=%d c=%d', c.b, c.c);
                 testCase.verifyEqual([s.OnlyACorrect s.OnlyBCorrect s.BothCorrect s.BothWrong], ...
                     [c.b c.c 3 2], label);
-                testCase.verifyEqual(s.PValueExact, c.PValueExact, RelTol=1e-10, label);
-                testCase.verifyEqual(s.PValueMidP, c.PValueMidP, RelTol=1e-10, label);
+                testCase.verifyEqual(s.PValueExact, c.PValueExact, 'RelTol', 1e-10, label);
+                testCase.verifyEqual(s.PValueMidP, c.PValueMidP, 'RelTol', 1e-10, label);
                 if isempty(c.ChiSquareCC)
                     testCase.verifyTrue(isnan(s.ChiSquareCC) && isnan(s.PValueChiSquareCC), label);
                 else
-                    testCase.verifyEqual(s.ChiSquareCC, c.ChiSquareCC, RelTol=1e-12, AbsTol=1e-15, label);
-                    testCase.verifyEqual(s.PValueChiSquareCC, c.PValueChiSquareCC, RelTol=1e-10, label);
+                    testCase.verifyEqual(s.ChiSquareCC, c.ChiSquareCC, 'RelTol', 1e-12, 'AbsTol', 1e-15, label);
+                    testCase.verifyEqual(s.PValueChiSquareCC, c.PValueChiSquareCC, 'RelTol', 1e-10, label);
                 end
                 testCase.verifyEqual([r.Test.b r.Test.c], [c.b c.c], label);
                 testCase.verifyEqual(s.Unit, "sample");
                 n = c.b + c.c + 5;
-                testCase.verifyEqual(s.DeltaAccuracy, (c.c - c.b) / n, AbsTol=1e-14, label);
+                testCase.verifyEqual(s.DeltaAccuracy, (c.c - c.b) / n, 'AbsTol', 1e-14, label);
             end
         end
 
