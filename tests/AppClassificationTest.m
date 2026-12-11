@@ -457,6 +457,17 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Value, 2);
         end
 
+        function escapeStopsARun(testCase)
+            % Esc during a run cancels it after the value being computed,
+            % as the Cancel button does; the values done are kept.
+            app = testCase.launch(irisSubset());
+            app.ProgressFcn = @(w, k, ~) pressEscapeAt(w, k, 2);
+            app.runCrossValidation();
+            testCase.verifyFalse(app.IsRunning);
+            testCase.verifyTrue(startsWith(app.Status, "Cancelled: 2 of 4 values"), app.Status);
+            testCase.verifyEmpty(app.Curve);
+        end
+
         function cancellingKeepsWhatWasComputed(testCase)
             app = testCase.launch(irisSubset());
             refused = newCounter();
@@ -789,6 +800,13 @@ function key(app, name, modifiers)
         modifiers = {};
     end
     app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function pressEscapeAt(app, k, at)
+    % The Esc key as the figure delivers it, during a run.
+    if k == at
+        key(app, 'escape');
+    end
 end
 
 function cancelAfterTwo(app, k, refused)

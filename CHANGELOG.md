@@ -13,7 +13,9 @@ All notable changes to **PATworks** are documented in this file.
 - Usage skill: a module `references/apps-modelling.md` on the CVScheme,
   VariableSelection, Model, Explore and Classification windows: what each
   returns, the shared default folds, and the `Splits=` / `Recipe=` hand-off
-  between windows, with a headless example checked against `generateCode`.
+  between windows, with a headless example checked against `generateCode`
+  (`SkillExamplesTest` runs it and asserts its `isequal(...)   % true`
+  lines).
 - `patworks.app.CVScheme` (experimental): a small window to choose and
   inspect a cross-validation scheme before it is used. It opens a
   `SpectralData` (its calibration rows, or `Rows="all"`; excluded scans of a
@@ -406,6 +408,9 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- `patworks.plot.classScores` puts its legend outside the axes
+  (`northeastoutside`): inside, it hid the samples far from both classes,
+  which sit in the upper right corner of a Coomans plot.
 - Apps: the predicted-vs-reference and residual plots of
   `patworks.app.Model` and the model plot of `patworks.app.Classification`
   are the shared sample scatter view of Explore

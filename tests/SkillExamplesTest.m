@@ -52,6 +52,7 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
             testCase.applyFixture(matlab.unittest.fixtures.WorkingFolderFixture);
 
             [code, numbers, skipped] = testSupport.markdownBlocks(fullfile(testCase.Skill, File));
+            code = assertTrueLines(code);
             [failures, seconds] = testSupport.runMarkdownBlocks(code, numbers);
             fprintf("%s: ran %d blocks in %.0f s, skipped %d, %d failed\n", ...
                 File, numel(code), sum(seconds), skipped, numel(failures));
@@ -103,6 +104,22 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
                 testCase.verifyTrue(contains(router, "(references/" + modules(k).name + ")"), ...
                     "SKILL.md does not route to references/" + modules(k).name);
             end
+        end
+
+        function appModulesCheckTheirResultsAgainstTheCode(testCase)
+            % The app modules run headless, and their "isequal(...)   % true"
+            % lines (the result of a window against its generated code)
+            % are asserted when examplesRun runs them.
+            for module = ["references/apps.md", "references/apps-modelling.md"]
+                [code, numbers] = testSupport.markdownBlocks(fullfile(testCase.Skill, module));
+                testCase.verifyNotEmpty(code, module + " has no runnable example");
+                checked = assertTrueLines(code);
+                testCase.verifyTrue(any(contains(checked, "assert(isequal(")), ...
+                    module + " checks no result against its generated code");
+                testCase.verifyEqual(numel(numbers), numel(code));
+            end
+            testCase.verifyEqual(assertTrueLines("x = 1;" + newline + "isequal(x, 1)   % true"), ...
+                "x = 1;" + newline + "assert(isequal(x, 1))");
         end
 
         function everyModuleHasARunnableExample(testCase)
@@ -271,4 +288,10 @@ function restoreSession(oldPath, oldVis, oldFigs, oldStream, oldState)
     oldStream.State = oldState;
     RandStream.setGlobalStream(oldStream);
     path(oldPath);
+end
+
+function code = assertTrueLines(code)
+    % A line "isequal(A, B)   % true" claims A equals B: run it as an assertion.
+    code = regexprep(code, '^(\s*)(isequal\(.*\))\s*%\s*true\s*$', '$1assert($2)', ...
+        'lineanchors', 'dotexceptnewline');
 end
