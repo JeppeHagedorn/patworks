@@ -383,14 +383,15 @@ classdef AuditPlotFixesTest < matlab.unittest.TestCase
             errorVariance = sum((y - predict(model, X)).^2) / (n - numComponents - 1);
             residual = ynew - predict(model, Xnew);
             expectedStudentized = abs(residual) ./ sqrt(errorVariance * (1 + hatValue));
-            expectedCook = (residual.^2 / ((numComponents + 1) * errorVariance)) .* ...
-                (hatValue ./ (1 - hatValue).^2) / (4 / n);
 
             tbl = triage.TriageTable;
             inTest = tbl.Cohort == "test";
             testCase.assertEqual(nnz(inTest), 6);
             testCase.verifyEqual(tbl.AbsStudentizedY(inTest), expectedStudentized, RelTol=1e-8);
-            testCase.verifyEqual(tbl.NormalizedCooksD(inTest), expectedCook, RelTol=1e-8);
+            % A test sample is not in the fit, so it has no Cook's distance.
+            testCase.verifyTrue(all(isnan(tbl.NormalizedCooksD(inTest))));
+            stats = patworks.diagnostics.internal.outlierTriage(model, X, y, XTest=Xnew, YTest=ynew).Statistics;
+            testCase.verifyEqual(stats.Leverage(end-5:end), hatValue, RelTol=1e-10);
         end
 
         %% patworks.inspector

@@ -18,7 +18,13 @@ All notable changes to **PATworks** are documented in this file.
   standardized residual, also as `T2`/`Q` (squared distances); KernelPLS has
   the exact feature-space leverage and studentized residual. Unavailable
   columns are `NaN`; the limits gain `ModelKind`, `Unavailable` (column and
-  reason) and `References`. New `Labels=` gives the class labels of a
+  reason), `TrainingOnly` (columns defined for training rows only) and
+  `References`, and `T2Critical` is replaced by `T2CalibrationLimit` and
+  `T2PredictionLimit` (see the numerical changes). RobustPLS archetypes
+  follow the robust outlier maps ("vertical-outlier", "bad-leverage",
+  "good-leverage", "spectral-residual", "inlier"). Spectra with `NaN` or
+  `Inf` raise `patworks:diagnostics:MissingValues` (also for a PLS fitted
+  with `MissingX="em"`, which is supported on complete data). New `Labels=` gives the class labels of a
   numeric matrix for PLS-DA. A Pipeline whose prefix is not deterministic
   and row-preserving now raises `patworks:diagnostics:UnsupportedModel`
   (was `patworks:diagnostics:InfluencePrefix`). PCR and PLS-DA are pinned
@@ -638,6 +644,39 @@ All notable changes to **PATworks** are documented in this file.
 
 ### Fixed: numerical results change (pre-1.0 core audit)
 Each of these changes numbers a careful user would call wrong before.
+- Per-sample triage (`sampleDiagnostics`, `OutlierTriagePlot`, the outlier
+  triage of `summarizeWorkflow`), PLS models; every change is pinned in
+  `tests/fixtures/sample_diagnostics_reference.json` against scipy/NumPy
+  closed forms:
+  - `T2`: score variances on an N−1 divisor, as for PCA and PCR (was N
+    for PLS): every PLS T² value is multiplied by (N−1)/N (13/14 = 0.929 in
+    the fixture).
+  - `ReducedT2` and the T² limit: `T2Critical`, the single
+    A(N−1)/(N−A)·F limit for every row, is replaced by `T2CalibrationLimit`
+    = (N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2) for training rows and
+    `T2PredictionLimit` = A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) for new rows
+    (Tracy, Young & Mason 1992); `ReducedT2` divides each row by the limit
+    of its cohort (fixture, N=14, A=2, C=0.95: 5.0697 and 9.0194 on the
+    N−1 scale, was 8.4181 for every row against N-divisor T²), so the T²
+    part of `Archetype` can change.
+  - `CooksDistance` and `NormalizedCooksD` of non-training rows are `NaN`
+    (was e²h/((A+1)s²(1−h)²) with h capped at 0.95, not a deletion
+    statistic). The "influential-assay-suspect" class of a non-training row
+    now needs a prediction-form |studentized residual| > 2 (was Cook's
+    > 4/N and |studentized| > 2); the 3-D triage view draws test rows at
+    Cook's = 0.
+  - `Leverage` of non-training rows: 1/N + (t−t̄)(Tc'Tc)⁻¹(t−t̄)' from the
+    calibration scores, not capped at 0.95 (was a least-squares
+    leverage-per-T² fit, capped), the same h as `StudentizedResidual`;
+    changes only rows with h > 0.95 (to rounding).
+  - `StudentizedResidual` of non-training rows uses that uncapped h (via
+    `StudentizedResiduals`); changes only rows with h > 0.95.
+  Training-row leverage, studentized residual, Cook's distance, Q and its
+  limit are unchanged.
+- `PLSInspector.getRegressionStats` on a "train" split that is not the
+  model's whole calibration set (for example a subset) now gives every row
+  the prediction form e/(s√(1+h)); the calibration form e/(s√(1−h)) is kept
+  for the model's own calibration rows only.
 - Studentized residuals have one definition across the library, that of
   `patworks.outliers.StudentizedResiduals`: s² = SSE_cal/(N−A−1) and
   h = 1/N + (t−t̄)(Tc'Tc)⁻¹(t−t̄)' from the calibration scores; calibration
@@ -649,7 +688,7 @@ Each of these changes numbers a careful user would call wrong before.
   far new sample (h > 1). `sampleDiagnostics`, `OutlierTriagePlot` and
   `summarizeWorkflow` also take the values from the detector for PLS (they
   already used N−A−1 and 1/N, so only rows whose leverage was capped at
-  0.95 change; the `Leverage` column and Cook's distance keep the cap).
+  0.95 change; see the triage entry above).
   `patworks.outliers.internal.leverage` is unchanged.
 - `preprocessing.OSC(Method="wold")` (the default) follows Wold et al.
   (1998): from the first principal component score t it iterates t* = t

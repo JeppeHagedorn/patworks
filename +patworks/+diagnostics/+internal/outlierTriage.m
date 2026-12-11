@@ -15,7 +15,11 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     %   patworks.diagnostics.summarizeWorkflow and OutlierTriagePlot both
     %   call it, so the summary needs no plotting class.
     %   MODEL is a fitted PLS or PCR (alone or ending a Pipeline); for PCR,
-    %   T² and Q are those of its PCA part (pcrLatent).
+    %   T² and Q are those of its PCA part (pcrLatent). T² uses N-1 score
+    %   variances; ReducedT2 divides calibration rows by the exact
+    %   calibration limit and test rows by the new-row limit (both in
+    %   R.Limits). Test rows have the calibration-Gram leverage, the
+    %   prediction-form studentized residual and no Cook's distance (NaN).
     %
     %   See also patworks.plotting.OutlierTriagePlot,
     %   patworks.diagnostics.summarizeWorkflow,
@@ -44,35 +48,38 @@ function result = outlierTriage(model, XTrain, YTrain, options)
             options.Response, size(YTrain, 2));
     end
 
-    % Fit Q and T^2 on the calibration cohort: the HotellingT2 and
-    % QResiduals detectors for PLS, the PCA part of the model for PCR.
+    % T² and Q of the calibration cohort. T² uses score variances with an
+    % N-1 divisor for every model, with the exact limit of a calibration
+    % row for the calibration cohort and of a new row for the others
+    % (Tracy, Young & Mason 1992): for PLS the HotellingT2 values and
+    % limits rescaled from its N divisor, for PCR the PCA part (pcrLatent).
     isPCR = isa(finalStep(model), 'patworks.regression.PCR');
-    pcr = [];
     if isPCR
         pcr = patworks.diagnostics.internal.pcrLatent(model, XTrain, options.XTest, ...
             options.Confidence, options.Metadata);
-        t2Det = struct('CriticalValue', pcr.T2Critical);
-        qDet = struct('CriticalValue', pcr.QCritical);
+        t2CalLimit = pcr.T2CalibrationLimit;
+        t2PredLimit = pcr.T2PredictionLimit;
+        qLim = max(pcr.QCritical, realmin);
+        t2Cal = pcr.T2Train;
+        qCal = pcr.QTrain;
+        scoresCal = pcr.ScoresTrain;
     else
         t2Det = patworks.outliers.HotellingT2(model, Confidence=options.Confidence).fit( ...
             XTrain, YTrain, Metadata=options.Metadata);
         qDet = patworks.outliers.QResiduals(model, Confidence=options.Confidence).fit( ...
             XTrain, YTrain, Metadata=options.Metadata);
+        divisor = (nCal - 1) / nCal; % HotellingT2 uses N-divisor score variances for PLS
+        t2CalLimit = t2Det.CalibrationLimit * divisor;
+        t2PredLimit = t2Det.PredictionLimit * divisor;
+        qLim = max(qDet.CriticalValue, realmin);
+        t2Cal = double(t2Det.predictResiduals(XTrain, Metadata=options.Metadata)) * divisor;
+        qCal = double(qDet.predictResiduals(XTrain, Metadata=options.Metadata));
+        scoresCal = latentScores(model, XTrain, options.Metadata);
     end
     infData = patworks.diagnostics.regressionInfluence(model, XTrain, YTrain, ...
         Metadata=options.Metadata, Method=options.Method, NJobs=options.NJobs);
-
-    t2Lim = max(t2Det.CriticalValue, realmin);
-    qLim = max(qDet.CriticalValue, realmin);
     cookLim = 4 / nCal;
 
-    if isPCR
-        t2Cal = pcr.T2Train;
-        qCal = pcr.QTrain;
-    else
-        t2Cal = double(t2Det.predictResiduals(XTrain, Metadata=options.Metadata));
-        qCal = double(qDet.predictResiduals(XTrain, Metadata=options.Metadata));
-    end
     cookMat = double(infData.CooksDistance); % samples x responses x path
     cookCal = reshape(cookMat(:, options.Response, end), nCal, 1);
     resCal = reshape(double(infData.Residuals(:, options.Response, end)), nCal, 1);
@@ -83,7 +90,7 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     % patworks.outliers.StudentizedResiduals fitted on the calibration rows
     % (one definition across the library); for PCR the same formula,
     % s^2 = SSE/(N-A-1), calibration rows e/(s*sqrt(1-h)), new rows
-    % e/(s*sqrt(1+h)) with h = 1/N + t*inv(Tc'Tc)*t'.
+    % e/(s*sqrt(1+h)) with h = 1/N + (t-tbar)*inv(Tc'Tc)*(t-tbar)'.
     studDet = [];
     if strcmp(class(finalStep(model)), 'patworks.regression.PLS')
         studDet = patworks.outliers.StudentizedResiduals(model).fit( ...
@@ -105,7 +112,7 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     sampleIDs = calIDs;
     origRows = calOrig;
     cohortRows = (1:nCal).';
-    redT2 = t2Cal(:) / t2Lim;
+    redT2 = t2Cal(:) / t2CalLimit;
     redQ = qCal(:) / qLim;
     normCook = cookCal(:) / cookLim;
     studRes = studCal(:);
@@ -128,36 +135,23 @@ function result = outlierTriage(model, XTrain, YTrain, options)
         if isPCR
             t2TeRaw = pcr.T2Test;
             qTeRaw = pcr.QTest;
+            scoresTe = pcr.ScoresTest;
         else
-            t2TeRaw = double(t2Det.predictResiduals(XTest, Metadata=options.Metadata));
+            t2TeRaw = double(t2Det.predictResiduals(XTest, Metadata=options.Metadata)) * divisor;
             qTeRaw = double(qDet.predictResiduals(XTest, Metadata=options.Metadata));
+            scoresTe = latentScores(model, XTest, options.Metadata);
         end
-        t2Te = t2TeRaw / t2Lim;
+        t2Te = t2TeRaw / t2PredLimit;
         qTe = qTeRaw / qLim;
 
-        % Pseudo-Cook influence on held-out observations from standardized Y error & leverage
         yPredTe = double(model.predict(XTest, Metadata=options.Metadata));
         eTe = YTest(:, options.Response) - yPredTe(:, options.Response);
-        nLV = numel(infData.ComponentCounts);
-        % Leverage per unit of T^2, read from the calibration cohort.
-        % t2Te is the reduced value (divided by the F-based limit),
-        % so it is scaled back first.
-        levPerT2 = 1 / max(1, nCal - 1);
-        if any(t2Cal > 0)
-            fitted = t2Cal(:) \ max(levCal - 1/nCal, 0);
-            if isfinite(fitted) && fitted > 0
-                levPerT2 = fitted;
-            end
-        end
-        % Leverage of a new sample against the calibration Gram matrix,
-        % 1/N + t*inv(Tcal'Tcal)*t' (T² times the leverage per unit T²).
-        % The studentized residual uses it as it is, e/sqrt(s^2*(1+h)),
-        % finite for any new sample; the Leverage column and Cook's
-        % distance (a screening value with (1-h)^2) cap it at 0.95.
-        hNew = 1/nCal + (t2Te(:) * t2Lim) * levPerT2;
-        hTe = min(0.95, hNew);
+        % Leverage of a new row against the calibration Gram matrix,
+        % 1/N + (t-tbar)*inv(Tc'Tc)*(t-tbar)', not bounded by 1; the
+        % studentized residual uses the same h, e/(s*sqrt(1+h)).
+        hTe = patworks.diagnostics.internal.newRowLeverage(scoresCal, scoresTe);
         if isempty(studDet)
-            signedTe = eTe ./ sqrt(mseCal * (1 + hNew));
+            signedTe = eTe ./ sqrt(mseCal * (1 + hTe));
         else
             % A missing reference gives NaN; other responses do not matter.
             filled = YTest;
@@ -167,8 +161,10 @@ function result = outlierTriage(model, XTrain, YTrain, options)
             signedTe(~isfinite(eTe)) = NaN;
         end
         studTe = abs(signedTe);
-        cookTeRaw = (eTe.^2 ./ (max(1, nLV + 1) * mseCal)) .* (hTe ./ ((1 - hTe).^2));
-        cookTe = cookTeRaw / cookLim;
+        % Cook's distance is a deletion statistic: a row outside the fit has
+        % none (Cook 1977), so it is NaN for new rows.
+        cookTeRaw = NaN(nTe, 1);
+        cookTe = NaN(nTe, 1);
 
         teIDs = resolveIDs(options.TestSampleIDs, nTe, "Test");
         teOrig = resolveOrigRows(options.TestOriginalRows, nTe);
@@ -193,7 +189,8 @@ function result = outlierTriage(model, XTrain, YTrain, options)
 
     nAll = numel(redT2);
     inputRows = (1:nAll).';
-    archetype = patworks.diagnostics.internal.triageArchetypes(redT2, redQ, normCook, studRes);
+    archetype = patworks.diagnostics.internal.triageArchetypes(redT2, redQ, normCook, studRes, ...
+        cohorts == "calibration");
 
     result.SampleMap = table(cohorts, sampleIDs, origRows, inputRows, cohortRows, ...
         'VariableNames', {'Cohort','SampleID','OriginalRow','InputRow','CohortRow'});
@@ -202,8 +199,15 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     result.Statistics = table(reference, predicted, residual, leverage, signedStud, ...
         rawT2, rawQ, rawCook, 'VariableNames', {'Reference','Predicted','Residual', ...
         'Leverage','StudentizedResidual','T2','Q','CooksDistance'});
-    result.Limits = struct('T2Critical', t2Lim, 'QCritical', qLim, 'CooksDCutoff', cookLim, ...
-        'Confidence', options.Confidence);
+    result.Limits = struct('T2CalibrationLimit', t2CalLimit, 'T2PredictionLimit', t2PredLimit, ...
+        'QCritical', qLim, 'CooksDCutoff', cookLim, 'Confidence', options.Confidence);
+end
+
+function scores = latentScores(model, X, metadata)
+    % Scores of the final estimator after the fitted prefix.
+    steps = patworks.diagnostics.internal.modelSteps(model);
+    X = patworks.outliers.internal.applyPrefix(patworks.internal.matrix(X), steps(1:end-1), metadata);
+    scores = double(steps{end}.transform(X));
 end
 
 function values = responseColumn(values, responses, response)

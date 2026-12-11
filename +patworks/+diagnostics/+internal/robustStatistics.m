@@ -21,7 +21,8 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     %       StandardizedResidual r/sigma_K, sigma_K^2 the robust residual
     %                          variance of response K; cutoff
     %                          sqrt(chi2(C; 1)).
-    %       T2 = SD^2 and Q = OD^2, with the squared cutoffs as limits, so
+    %       T2 = SD^2 and Q = OD^2, with the squared cutoffs as limits (the
+    %       same for calibration and new rows), so
     %       ReducedT2 and ReducedQ exceed 1 exactly where SD and OD exceed
     %       their cutoffs. Leverage, StudentizedResidual and CooksDistance
     %       are NaN: they are least-squares statistics.
@@ -95,7 +96,8 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
         'Leverage', 'StudentizedResidual', 'T2', 'Q', 'CooksDistance'});
     R.Extra = table(sd, od, standardized, 'VariableNames', ...
         {'ScoreDistance', 'OrthogonalDistance', 'StandardizedResidual'});
-    R.Limits = struct('T2Critical', max(sdCutoff^2, realmin), 'QCritical', max(odCutoff^2, realmin), ...
+    R.Limits = struct('T2CalibrationLimit', max(sdCutoff^2, realmin), ...
+        'T2PredictionLimit', max(sdCutoff^2, realmin), 'QCritical', max(odCutoff^2, realmin), ...
         'CooksDCutoff', NaN, 'Confidence', options.Confidence, 'StudentizedCutoff', NaN, ...
         'NumComponents', A, 'ScoreCutoff', sdCutoff, 'OrthogonalCutoff', odCutoff, ...
         'StandardizedResidualCutoff', residualCutoff);

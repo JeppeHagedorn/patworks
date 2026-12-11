@@ -65,32 +65,43 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %                             its PLS2 fitted value and their difference)
     %       Leverage            - training: hat value of the scores with the
     %                             intercept, 1/N + t*inv(T'T)*t' (Hoaglin &
-    %                             Welsch 1978); other rows: 1/N + T² times the
-    %                             calibration leverage per unit T², at most
-    %                             0.95 (KernelPLS: the exact projected value)
+    %                             Welsch 1978); other rows: 1/N +
+    %                             (t-tbar)*inv(Tc'Tc)*(t-tbar)' against the
+    %                             centred calibration scores Tc (the h of
+    %                             StudentizedResidual; not bounded by 1)
     %       StudentizedResidual - signed; training: e/sqrt(s²(1-h)); other
     %                             rows: e/sqrt(s²(1+h)), s² = SSE/(N-A-1),
     %                             the intercept counted as a parameter
     %                             (internally studentized residual, Cook &
     %                             Weisberg 1982)
-    %       T2, Q               - Hotelling T² and its F limit (Jackson 1991;
-    %                             PLS: score variances with an N divisor,
-    %                             PCR: with N-1, as a PCA) and Q (squared X
+    %       T2, Q               - Hotelling T² with score variances on an
+    %                             N-1 divisor (every model) and Q (squared X
     %                             residual) with the Jackson & Mudholkar
     %                             (1979) limit. RobustPLS: squared robust
     %                             score and orthogonal distances
-    %       CooksDistance       - training: Cook's distance (Cook 1977) of
-    %                             Method; other rows: the same formula with
-    %                             the projected leverage (a screening value,
-    %                             not a deletion statistic)
-    %       ReducedT2, ReducedQ, NormalizedCooksD - T2, Q and CooksDistance
-    %                             divided by their limits (above 1 = above)
+    %       CooksDistance       - training rows: Cook's distance (Cook 1977)
+    %                             of Method; other rows: NaN (a row outside
+    %                             the fit has no deletion influence)
+    %       ReducedT2           - T2 over the limit of its cohort: training
+    %                             rows the exact calibration limit
+    %                             (N-1)^2/N*Beta(C; A/2, (N-A-1)/2), other
+    %                             rows the new-row limit
+    %                             A(N^2-1)/(N(N-A))*F(C; A, N-A) (Tracy, Young
+    %                             & Mason 1992); comparable across models
+    %       ReducedQ, NormalizedCooksD - Q and CooksDistance divided by their
+    %                             limits (above 1 = above)
     %       AbsStudentizedY     - abs(StudentizedResidual)
     %       Archetype           - "inlier", "good-leverage" (T² above, Q and
-    %                             Cook's not), "spectral-residual" (Q above),
-    %                             "influential-assay-suspect" (Cook's above
-    %                             and |studentized| > 2), or "not-assessed"
-    %                             (no T² and no Q: KernelPLS)
+    %                             the assay signal not), "spectral-residual"
+    %                             (Q above), "influential-assay-suspect"
+    %                             (training rows: Cook's above 4/N and
+    %                             |studentized| > 2; other rows: prediction-
+    %                             form |studentized| > 2), or "not-assessed"
+    %                             (no T² and no Q: KernelPLS). RobustPLS uses
+    %                             the robust outlier maps instead: "inlier",
+    %                             "good-leverage", "bad-leverage",
+    %                             "vertical-outlier", "spectral-residual"
+    %                             (orthogonal outlier)
     %   Model-specific columns follow:
     %       PLSDA     - Class (label of D) and PredictedClass (nearest
     %                   centroid), as text
@@ -98,17 +109,21 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %                   Vanden Branden 2003, sec. 5), StandardizedResidual
     %                   (residual over the robust residual SD)
     %
-    %   Result LIMITS (struct): T2Critical, QCritical, CooksDCutoff (4/N, a
-    %   screening line), StudentizedCutoff (2), Confidence, Response,
-    %   Method, NumTraining, NumComponents, ModelKind, Unavailable (table of
-    %   the columns that are NaN and why) and References; PLSDA adds
+    %   Result LIMITS (struct): T2CalibrationLimit and T2PredictionLimit
+    %   (the T² limits of training and other rows), QCritical, CooksDCutoff
+    %   (4/N, a screening line), StudentizedCutoff (2), Confidence,
+    %   Response, Method, NumTraining, NumComponents, ModelKind, Unavailable
+    %   (table of the columns that are NaN and why), TrainingOnly (table of
+    %   the columns that are NaN for non-training rows and why) and
+    %   References; PLSDA adds
     %   Classes and Class; RobustPLS adds ScoreCutoff (sqrt(chi2(C;A))),
     %   OrthogonalCutoff ((m + s*z_C)^(3/2), univariate MCD of OD^(2/3) of
     %   the training rows) and StandardizedResidualCutoff (sqrt(chi2(C;1))).
     %   Limits a model does not define are NaN.
     %
     %   Notes:
-    %       Per model: PLS and PCR have every column (PCR: T² and Q of its
+    %       Per model: PLS and PCR have every column (Cook's distance for
+    %       training rows only; PCR: T² and Q of its
     %       PCA part, residuals and Cook's distance of the regression on the
     %       scores; FitIntercept=false is not supported). PLSDA has T², Q,
     %       leverage and the class-indicator residual; no studentized
@@ -120,6 +135,8 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %       distance. Any other model raises
     %       patworks:diagnostics:UnsupportedModel with the reason
     %       sampleDiagnosticsSupport gives.
+    %       Spectra with NaN or Inf raise patworks:diagnostics:MissingValues
+    %       (also for a model fitted with MissingX="em").
     %       Training rows that are not the model's calibration samples raise
     %       patworks:diagnostics:InfluenceCalibrationOnly; a training row
     %       without a finite reference (PLSDA: a label) raises
@@ -133,7 +150,7 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %       [T, limits] = patworks.diagnostics.sampleDiagnostics(model, d);
     %       T = sortrows(T, "ReducedQ", "descend");
     %       disp(T(1:5, ["Row" "SampleID" "Cohort" "Leverage" "ReducedT2" "ReducedQ" "NormalizedCooksD"]))
-    %       fprintf("Q limit %.3g, T2 limit %.3g\n", limits.QCritical, limits.T2Critical);
+    %       fprintf("Q limit %.3g, T2 limit (new rows) %.3g\n", limits.QCritical, limits.T2PredictionLimit);
     %
     %   See also patworks.diagnostics.sampleDiagnosticsSupport,
     %   patworks.diagnostics.regressionInfluence,
@@ -160,6 +177,14 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     requireFitted(model);
     [X, Y, sampleIDs, roles, metadata] = unpack(data, options, kind);
     n = size(X, 1);
+    incomplete = find(any(~isfinite(X), 2));
+    if ~isempty(incomplete)
+        error('patworks:diagnostics:MissingValues', ...
+            ['sampleDiagnostics needs complete spectra: rows %s have NaN or Inf values. ' ...
+            'T², Q and leverage are defined for complete rows only (a model fitted with ' ...
+            'MissingX="em" is supported for complete data); remove or impute those rows.'], ...
+            strjoin(string(incomplete.'), ", "));
+    end
     training = trainingMask(options.TrainingRows, roles, n);
     if kind ~= "plsda" && options.Response > size(Y, 2)
         error('patworks:diagnostics:InvalidTarget', ...
@@ -217,12 +242,23 @@ function [T, limits] = sampleDiagnostics(model, data, options)
             extra = R.Extra(back, :);
         end
         limits = R.Limits;
-        redT2 = stats.T2 / limits.T2Critical;
+        % Each cohort against its own T² limit: calibration rows against
+        % the calibration limit, the others against the new-row limit.
+        t2Limit = repmat(limits.T2PredictionLimit, n, 1);
+        t2Limit(training) = limits.T2CalibrationLimit;
+        redT2 = stats.T2 ./ t2Limit;
         redQ = stats.Q / limits.QCritical;
         normCook = stats.CooksDistance / limits.CooksDCutoff;
         absStud = abs(stats.StudentizedResidual);
-        scaled = table(redT2, redQ, normCook, absStud, ...
-            patworks.diagnostics.internal.triageArchetypes(redT2, redQ, normCook, absStud), ...
+        if kind == "robustpls"
+            archetype = patworks.diagnostics.internal.robustArchetypes(extra.ScoreDistance, ...
+                extra.OrthogonalDistance, extra.StandardizedResidual, limits.ScoreCutoff, ...
+                limits.OrthogonalCutoff, limits.StandardizedResidualCutoff);
+        else
+            archetype = patworks.diagnostics.internal.triageArchetypes(redT2, redQ, normCook, ...
+                absStud, training);
+        end
+        scaled = table(redT2, redQ, normCook, absStud, archetype, ...
             'VariableNames', {'ReducedT2', 'ReducedQ', 'NormalizedCooksD', 'AbsStudentizedY', 'Archetype'});
     end
 
@@ -241,12 +277,14 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     T = addvars(T, (1:n).', 'Before', 1, 'NewVariableNames', 'Row');
 
     estimatorLimits = limits;
-    limits = struct('T2Critical', estimatorLimits.T2Critical, 'QCritical', estimatorLimits.QCritical, ...
+    limits = struct('T2CalibrationLimit', estimatorLimits.T2CalibrationLimit, ...
+        'T2PredictionLimit', estimatorLimits.T2PredictionLimit, 'QCritical', estimatorLimits.QCritical, ...
         'CooksDCutoff', estimatorLimits.CooksDCutoff, 'Confidence', double(options.Confidence), ...
         'StudentizedCutoff', estimatorLimits.StudentizedCutoff, 'Response', double(options.Response), ...
         'Method', string(options.Method), 'NumTraining', numel(calRows), ...
         'NumComponents', double(componentCount(model)), 'ModelKind', kind, ...
-        'Unavailable', support.Unavailable, 'References', support.References);
+        'Unavailable', support.Unavailable, 'TrainingOnly', support.TrainingOnly, ...
+        'References', support.References);
     for name = setdiff(support.Limits, string(fieldnames(limits)).', 'stable')
         limits.(name) = estimatorLimits.(name);
     end

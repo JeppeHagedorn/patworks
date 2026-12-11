@@ -6,8 +6,11 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
     %   and Cook's distance by 4/N for a fitted PLS model or pipeline, and
     %   puts every sample in one class: "inlier" (all <= 1), "good-leverage"
     %   (T² > 1 only), "spectral-residual" (Q > 1) or
-    %   "influential-assay-suspect" (Cook's > 1). OBJ.show() draws them in 2-D
-    %   or 3-D with buttons to switch.
+    %   "influential-assay-suspect" (Cook's > 1 and |studentized| > 2). OBJ.show()
+    %   draws them in 2-D or 3-D with buttons to switch. Test samples have no
+    %   Cook's distance (NaN: they are not in the fit); their assay class
+    %   comes from the prediction-form studentized residual, their T² from
+    %   the new-row limit, and the 3-D view draws them at Cook's = 0.
     %
     %   Options:
     %       XTest, YTest       - test cohort (YTest required with XTest)
@@ -218,7 +221,7 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
                     end
                     sizes = min(180, max(44, 44 + 28 * sqrt(max(0, T.NormalizedCooksD(rows)))));
                     if is3D
-                        sc = scatter3(ax, T.ReducedT2(rows), T.ReducedQ(rows), T.NormalizedCooksD(rows), ...
+                        sc = scatter3(ax, T.ReducedT2(rows), T.ReducedQ(rows), cookAxis(T.NormalizedCooksD(rows)), ...
                             sizes, mk, 'MarkerFaceColor', catColors(c,:), ...
                             'MarkerEdgeColor', catColors(c,:)*0.7, 'MarkerFaceAlpha', 0.84, ...
                             'LineWidth', 1.0, 'DisplayName', lbl);
@@ -244,7 +247,7 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
             if is3D
                 maxX = max([1.4; T.ReducedT2 * 1.08]);
                 maxY = max([1.4; T.ReducedQ * 1.08]);
-                maxZ = max([1.4; T.NormalizedCooksD * 1.08]);
+                maxZ = max([1.4; cookAxis(T.NormalizedCooksD) * 1.08]);
                 % Reference threshold lines in 3-D box
                 plot3(ax, [1 1], [0 maxY], [0 0], '--', 'Color', redCol, 'LineWidth', 1.4, 'HandleVisibility', 'off');
                 plot3(ax, [0 maxX], [1 1], [0 0], '-.', 'Color', redCol, 'LineWidth', 1.4, 'HandleVisibility', 'off');
@@ -319,7 +322,7 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
             if obj.ViewMode == "3d"
                 dx = (T.ReducedT2(groupRows) - pt(1)) / max(diff(xlim(obj.ActiveAxes)), realmin);
                 dy = (T.ReducedQ(groupRows) - pt(2)) / max(diff(ylim(obj.ActiveAxes)), realmin);
-                dz = (T.NormalizedCooksD(groupRows) - pt(3)) / max(diff(zlim(obj.ActiveAxes)), realmin);
+                dz = (cookAxis(T.NormalizedCooksD(groupRows)) - pt(3)) / max(diff(zlim(obj.ActiveAxes)), realmin);
                 [~, rel] = min(dx.^2 + dy.^2 + dz.^2);
             else
                 dx = (T.ReducedT2(groupRows) - pt(1)) / max(diff(xlim(obj.ActiveAxes)), realmin);
@@ -353,7 +356,7 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
             held = ishold(obj.ActiveAxes);
             hold(obj.ActiveAxes, 'on');
             if obj.ViewMode == "3d"
-                hSel = scatter3(obj.ActiveAxes, T.ReducedT2(rows), T.ReducedQ(rows), T.NormalizedCooksD(rows), ...
+                hSel = scatter3(obj.ActiveAxes, T.ReducedT2(rows), T.ReducedQ(rows), cookAxis(T.NormalizedCooksD(rows)), ...
                     210, 'o', 'MarkerEdgeColor', [0.1 0.1 0.1], 'MarkerFaceColor', 'none', ...
                     'LineWidth', 2.2, 'HandleVisibility', 'off', 'HitTest', 'off', 'PickableParts', 'none');
             else
@@ -365,6 +368,13 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
             obj.SelectedGraphics = hSel;
         end
     end
+end
+
+function z = cookAxis(values)
+    % Test rows have no Cook's distance (a row outside the fit has no
+    % deletion influence): draw them on the floor of the 3-D view.
+    z = values;
+    z(isnan(z)) = 0;
 end
 
 function rows = lookupCohortRows(map, cohort, origRows)

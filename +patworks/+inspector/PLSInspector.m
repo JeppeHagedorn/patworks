@@ -746,9 +746,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   residuals, and current-batch score leverage.
             %   Studentized is that of StudentizedDetector
             %   (patworks.outliers.StudentizedResiduals fitted on the
-            %   calibration rows): s^2 = SSE_cal/(n-A-1) and h = 1/n +
-            %   (t-tbar)*inv(Tc'*Tc)*(t-tbar)'; calibration rows
-            %   e/(s*sqrt(1-h)), test and validation rows e/(s*sqrt(1+h)).
+            %   "train" rows): s^2 = SSE/(n-A-1) and h = 1/n +
+            %   (t-tbar)*inv(Tc'*Tc)*(t-tbar)'; "train" rows e/(s*sqrt(1-h))
+            %   when they are the model's own calibration set, every other
+            %   row (test, validation, or a "train" split that is only part
+            %   of the calibration set) e/(s*sqrt(1+h)).
             %   Up to 0.20 the inspector used n-A, no 1/n and each split's
             %   own SSE and T'T. Leverages is still the batch-local score
             %   leverage of LeverageDetector (no 1/n).
@@ -1082,14 +1084,36 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   calibration ("train") rows, so the inspector and the detector
             %   share one definition: calibration rows with Workset=true
             %   (e/(s*sqrt(1-h))), other splits as new samples
-            %   (e/(s*sqrt(1+h))).
+            %   (e/(s*sqrt(1+h))). The calibration form is used only when
+            %   the "train" split is the model's own calibration set (same
+            %   rows, same order): for a subset of it, h and s are not those
+            %   of the fit, so its rows are treated as new.
             %
             %   See also getRegressionStats, StudentizedDetector
             data = obj.getDataset(dataset);
+            workset = string(dataset)=="train" && obj.trainIsCalibration();
             values = obj.StudentizedDetector.predictResiduals(data.X,data.Y, ...
-                Metadata=obj.Metadata,Workset=string(dataset)=="train");
+                Metadata=obj.Metadata,Workset=workset);
             values = reshape(values,size(data.Y,2),[]).';
             studentized = values(:,index);
+        end
+
+        function tf = trainIsCalibration(obj)
+            %trainIsCalibration - True when the "train" split is the model's calibration set
+            %   Its scores must reproduce the fitted calibration scores, row
+            %   for row (the tolerance of regressionInfluence).
+            tf = false;
+            if ~isprop(obj.Estimator,'XScores')
+                return
+            end
+            fitted = double(obj.Estimator.XScores);
+            scores = double(obj.getLatentScores("train"));
+            if ~isequal(size(fitted),size(scores))
+                return
+            end
+            magnitude = max(max(abs(fitted),[],1),realmin);
+            tolerance = 128*eps*size(fitted,1).*magnitude + 16*eps(magnitude);
+            tf = all(abs(scores-fitted) <= tolerance,'all');
         end
 
         function influence = calibrationInfluence(obj)
