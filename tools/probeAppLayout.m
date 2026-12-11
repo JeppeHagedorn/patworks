@@ -103,6 +103,19 @@ function text = stageText(fig)
     % "CurvePlot 30/262 ..." : top TightInset / inner height in pixels.
     drawnow;
     text = "";
+    pane = findall(fig, 'Tag', 'PlotArea');
+    if ~isempty(pane)
+        box = pane(1).Position;
+        text = sprintf("PlotArea %gx%g  ", round(box(3)), round(box(4)));
+        layouts = findall(pane(1), 'Type', 'tiledlayout');
+        if ~isempty(layouts)
+            units = layouts(1).Units;
+            layouts(1).Units = 'pixels';
+            outer = layouts(1).OuterPosition;
+            layouts(1).Units = units;
+            text = text + sprintf("layout %gx%g  ", round(outer(3)), round(outer(4)));
+        end
+    end
     for ax = reshape(findall(fig, 'Type', 'axes'), 1, [])
         if strlength(string(ax.Tag)) == 0
             continue
