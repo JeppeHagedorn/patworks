@@ -247,7 +247,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 options.Response {mustBeScalarOrEmpty} = 1
                 options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence, 0), ...
                     mustBeLessThan(options.Confidence, 1)} = 0.95
-                options.Curation {mustBeScalarOrEmpty} = []
+                options.Curation (1,1) {mustBeA(options.Curation, 'patworks.Curation')} = patworks.Curation()
                 options.Estimator {mustBeTextScalar} = ""
                 options.Recipe {mustBeScalarOrEmpty} = []
                 options.Splits {mustBeA(options.Splits, ["struct", "double"])} = []
@@ -1149,10 +1149,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             obj.Original = data;
             curation = options.Curation;
-            if ~isempty(curation)
-                if ~(isa(curation, 'patworks.Curation') && isscalar(curation))
-                    error('patworks:app:CurationType', 'Curation must be one patworks.Curation.');
-                end
+            if ~isequal(curation, patworks.Curation())   % an empty record changes nothing
                 obj.CurationIn = curation;
                 data = apply(curation, data);
             end
@@ -1226,7 +1223,6 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     "comes from patworks.diagnostics.sampleDiagnostics, which supports PLS regression only; " + ...
                     "this is " + obj.className() + ".";
             end
-            obj.RangeGroups = obj.recipeRanges();
         end
 
         function readCV(obj, recipe, splits, model)
@@ -1235,6 +1231,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 patworks.app.internal.checkRecipe(recipe);
                 obj.Recipe = recipe;
             end
+            obj.RangeGroups = obj.recipeRanges();
             calCount = nnz(obj.IsCal);
             if isempty(splits)
                 ids = obj.Data.SampleID;
@@ -1758,9 +1755,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         function ranges = recipeRanges(obj)
             % The ranges of a RangeSelector in the fitted Pipeline or the recipe.
             ranges = [];
+            % The fitted Pipeline's steps, then the recipe's (a VariableSelection
+            % result's Recipe ends in a RangeSelector of its ranges).
             steps = {};
             if isa(obj.Fitted, 'patworks.Pipeline')
                 steps = obj.Fitted.Steps;
+            end
+            if ~isempty(obj.Recipe)
+                steps = [steps, obj.Recipe.Steps];
             end
             for k = 1:numel(steps)
                 step = steps{k};

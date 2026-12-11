@@ -152,10 +152,10 @@ input of the next:
 
 | Option | Takes |
 | --- | --- |
-| `Curation=` | a `patworks.Curation` (Data, CVScheme, Explore) |
-| `Recipe=` | an unfitted preprocessing `Pipeline`, refitted on calibration rows |
+| `Curation=` | a `patworks.Curation` (Data, CVScheme, Explore, Diagnostics) |
+| `Recipe=` | an unfitted preprocessing `Pipeline`, refitted on calibration rows (Diagnostics: the recipe of the fitted model, for its cross-validation) |
 | `Splits=` | a `makeSplits` struct over the calibration rows |
-| `Estimator=` | the catalogue name of the model or classifier to start with (Model, Classification) |
+| `Estimator=` | the catalogue name of the model or classifier to start with (Model, Classification); of the fitted model (Diagnostics) |
 | `Restore=` | the `Restore` field of the window's earlier result |
 
 | Result field | Holds |
@@ -167,6 +167,7 @@ input of the next:
 | `Fitted` | the fitted counterpart of the window's main output |
 | `TestProcessed`, `TestPredicted` | test rows through the fitted recipe (Preprocessing); test predictions (Model, Classification) |
 | `Samples` | selected scans: `Row`, `SampleID`, `Occurrence` (Explore) |
+| `Curation` | the curation record (Data); a proposal that excludes the flagged scans, never applied (Diagnostics) |
 | `Restore` | every window: reopen it as it was |
 
 ## The GUI is optional

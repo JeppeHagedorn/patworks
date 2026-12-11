@@ -148,6 +148,26 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d, recipe=recipe));
         end
 
+        function rangesOfTheRecipeAreShapleyGroups(testCase)
+            % A RangeSelector (as VariableSelection hands it back): its ranges
+            % and the gaps between them are the groups, in axis units.
+            [d, ~] = beerPLS();
+            cal = d.role("calibration");
+            ranges = [1100 1400; 1600 1900];
+            fitted = fit(patworks.Pipeline({patworks.preprocessing.RangeSelector(Ranges=ranges), ...
+                patworks.regression.PLS(NumComponents=3)}), cal, cal.Y(:, 1));
+            app = testCase.launch(fitted, d);
+            app.setExplain("GroupBy", "ranges");
+            app.setExplain("Repeats", 2);
+            app.computeImportance();
+            r = app.result();
+            groups = r.Importance.VariableGroups;
+            testCase.verifyEqual(sort([groups{:}]), 1:d.NumVariables, 'Every column in one group.');
+            inRange = @(g) all(d.Axis(g) >= 1100 & d.Axis(g) <= 1400);
+            testCase.verifyEqual(nnz(cellfun(inRange, groups)), 1);
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
+        end
+
         function kernelAndTreeModelsShowTheirParameters(testCase)
             % Tier 1 and 3 for models without latent variables.
             [d, ~] = beerPLS();

@@ -137,10 +137,10 @@ input of the next:</p>
 <table>
 <thead><tr><th>Option</th><th>Takes</th></tr></thead>
 <tbody>
-<tr><td><code>Curation=</code></td><td>a <code>patworks.Curation</code> (Data, CVScheme, Explore)</td></tr>
-<tr><td><code>Recipe=</code></td><td>an unfitted preprocessing <code>Pipeline</code>, refitted on calibration rows</td></tr>
+<tr><td><code>Curation=</code></td><td>a <code>patworks.Curation</code> (Data, CVScheme, Explore, Diagnostics)</td></tr>
+<tr><td><code>Recipe=</code></td><td>an unfitted preprocessing <code>Pipeline</code>, refitted on calibration rows (Diagnostics: the recipe of the fitted model, for its cross-validation)</td></tr>
 <tr><td><code>Splits=</code></td><td>a <code>makeSplits</code> struct over the calibration rows</td></tr>
-<tr><td><code>Estimator=</code></td><td>the catalogue name of the model or classifier to start with (Model, Classification)</td></tr>
+<tr><td><code>Estimator=</code></td><td>the catalogue name of the model or classifier to start with (Model, Classification); of the fitted model (Diagnostics)</td></tr>
 <tr><td><code>Restore=</code></td><td>the <code>Restore</code> field of the window's earlier result</td></tr>
 </tbody>
 </table>
@@ -154,6 +154,7 @@ input of the next:</p>
 <tr><td><code>Fitted</code></td><td>the fitted counterpart of the window's main output</td></tr>
 <tr><td><code>TestProcessed</code>, <code>TestPredicted</code></td><td>test rows through the fitted recipe (Preprocessing); test predictions (Model, Classification)</td></tr>
 <tr><td><code>Samples</code></td><td>selected scans: <code>Row</code>, <code>SampleID</code>, <code>Occurrence</code> (Explore)</td></tr>
+<tr><td><code>Curation</code></td><td>the curation record (Data); a proposal that excludes the flagged scans, never applied (Diagnostics)</td></tr>
 <tr><td><code>Restore</code></td><td>every window: reopen it as it was</td></tr>
 </tbody>
 </table>
