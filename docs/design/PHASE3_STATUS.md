@@ -376,13 +376,12 @@ Workbench drives windows only through it and `WorkflowState`:
 ## 8. Backlog
 
 - 2-D tuning grids in Model and Classification.
-- Explore scatter tiles narrower than the spec at 1024 px; colour bar width.
-- VariableSelection shows the raw mean spectrum while selecting on the
-  post-recipe axis (check recipes that change the variable count).
-- Preprocessing summary text may truncate.
-- A trial-script comment in the gallery tooling names the wrong range.
-- Stricter CVScheme errors since Phase 2 (`ClassSize`; `MissingRole` with
-  `Rows="all"`): document or relax.
+- Explore scatter tiles at 1024 px: the colour bar now sits above them
+  (horizontal, no width taken); two scatter views side by side still
+  cannot each reach 480 px in a 1024 px window, and the map's info line
+  can run into the influence plot's there.
+- VariableSelection's selection-frequency title and info line change
+  through `title()` (§7.1 asks for `TileHeader`).
 - Validation: no "hold current model for comparison"; Esc cannot interrupt
   a running `assessMethodPerformance`.
 - PLSInspector parity gaps not picked for v1.0 (`INSPECTOR_PARITY.md`),

@@ -156,8 +156,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         HasAxis (1,1) logical = false
         RoleSplit (1,1) logical = false
         ResponseName (1,1) string = ""    % Set when the data has several responses
-        WidthChanged (1,1) logical = false   % The recipe changes the number of variables
-        MeanSpectrum = []
+        AxisChanged (1,1) logical = false    % The recipe changes the variables (their number or axis)
+        MeanSpectrum = []           % Mean calibration spectrum on the selected axis (after the recipe)
         Library
         CVCache                     % containers.Map: run key -> struct(CV, Masks, Seconds)
         BaseCache                   % containers.Map: LVs -> crossValidate without selection
@@ -681,9 +681,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             data = "cal";
             if ~isempty(obj.RecipeInput)
                 lines(end+1) = "% recipe: the unfitted preprocessing Pipeline you passed (Recipe=)";
-                if obj.WidthChanged
+                if obj.AxisChanged
                     lines = [lines, ...
-                        "% Masks count the variables after the recipe; this data gives their width and", ...
+                        "% Masks count the variables after the recipe; this data gives their number and", ...
                         "% axis only (selectionStability below never looks at its values).", ...
                         "processed = transform(fit(recipe, cal), cal);"];
                     data = "processed";
@@ -1073,13 +1073,18 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             % The check every window shares.
             patworks.app.internal.checkRecipe(recipe, "it is fitted inside every fold");
             obj.RecipeInput = recipe;
-            % Fitted on all calibration rows only to learn the width and
-            % axis the selectors see (the generated code does the same).
+            % Fitted on the calibration rows only, to learn the width and
+            % axis the selectors see (the generated code does the same),
+            % and to show the mean spectrum the selectors select from: on
+            % the axis after the recipe (derivatives that trim the ends,
+            % binning and XAxisInterpolator change it), never the raw one.
             processed = transform(fit(recipe, obj.Cal), obj.Cal);
-            if processed.NumVariables ~= obj.Cal.NumVariables
-                obj.WidthChanged = true;
+            if processed.NumVariables ~= obj.Cal.NumVariables || ...
+                    ~isequal(double(processed.Axis(:)), double(obj.Cal.Axis(:)))
+                obj.AxisChanged = true;
                 obj.StabilityData = processed;
             end
+            obj.MeanSpectrum = mean(double(processed.X), 1);
         end
 
         function readSplits(obj, splits)
@@ -1459,8 +1464,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             stack.Parent.Layout.Row = 1;
             stack.Parent.Layout.Column = 1;
             cal = obj.Cal;
-            axisValues = double(cal.Axis);
-            label = string(cal.axisLabel());
+            % The axis the selectors select on: after the recipe.
+            onAxis = obj.StabilityData;
+            axisValues = double(onAxis.Axis);
+            label = string(onAxis.axisLabel());
             reverse = patworks.app.internal.SpectraView.isWavenumber(label);
             signal = "Intensity (a.u.)";
             if isfield(cal.Info, 'SignalLabel')
@@ -1493,13 +1500,19 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             end
             obj.Plots.FullRange = full;
 
-            title(spectrum, 'Mean calibration spectrum', 'FontSize', T.FontSize, 'Color', T.Text);
+            % Title, info line and labels say what is drawn; they are set
+            % once here (the recipe is fixed while the window is open).
+            [heading, info, signal, entry] = obj.spectrumLabels(signal);
+            title(spectrum, heading, info, 'FontSize', T.FontSize, 'Color', T.Text);
             spectrum.Title.Tag = 'SpectrumTitle';
+            if strlength(info) > 0
+                set(spectrum.Subtitle, 'Color', T.MutedText, 'FontWeight', 'normal', 'FontSize', 11);
+            end
             ylabel(spectrum, signal);
             spectrum.Tag = 'SpectrumAxes';
             meanLine = plot(spectrum, axisValues, obj.MeanSpectrum, 'Color', S.DatasetColors.train, ...
                 'LineWidth', S.LineWidth, 'Tag', 'MeanSpectrum', ...
-                'DisplayName', "Calibration mean · " + cal.NumSamples, 'HitTest', 'off');
+                'DisplayName', entry, 'HitTest', 'off');
             % Fixed y range: the proposed-region bands span it.
             low = min(obj.MeanSpectrum);
             high = max(obj.MeanSpectrum);
@@ -1630,6 +1643,37 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             place(obj.UI.DecisionLabel, 5, [1 2]);
         end
 
+        function [heading, info, signal, entry] = spectrumLabels(obj, signal)
+            % What the spectrum plot shows: the raw mean, or the mean after
+            % the recipe fitted on the calibration rows (on its axis).
+            count = obj.Cal.NumSamples;
+            if isempty(obj.RecipeInput)
+                heading = "Mean calibration spectrum";
+                info = "";
+                entry = "Calibration mean · " + count;
+                return
+            end
+            heading = "Mean calibration spectrum after the recipe";
+            info = strjoin(obj.recipeNames(), " → ") + ", fitted on the " + count + " calibration rows";
+            before = obj.Cal.NumVariables;
+            after = numel(obj.MeanSpectrum);
+            if after ~= before
+                info = info + " · " + before + " → " + after + " variables";
+            elseif obj.AxisChanged
+                info = info + " · resampled axis";
+            end
+            signal = "After the recipe (" + signal + ")";
+            entry = "Calibration mean after the recipe · " + count;
+        end
+
+        function names = recipeNames(obj)
+            % Short class names of the recipe steps.
+            names = strings(1, numel(obj.RecipeInput.Steps));
+            for k = 1:numel(names)
+                names(k) = string(regexprep(class(obj.RecipeInput.Steps{k}), '.*\.', ''));
+            end
+        end
+
         function text = summaryText(obj)
             cal = obj.Cal;
             text = cal.NumSamples + " calibration spectra × " + cal.NumVariables + " variables · " + ...
@@ -1647,11 +1691,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             end
             recipe = "no recipe";
             if ~isempty(obj.RecipeInput)
-                names = strings(1, numel(obj.RecipeInput.Steps));
-                for k = 1:numel(names)
-                    names(k) = string(regexprep(class(obj.RecipeInput.Steps{k}), '.*\.', ''));
-                end
-                recipe = "recipe " + strjoin(names, " → ");
+                recipe = "recipe " + strjoin(obj.recipeNames(), " → ");
             end
             text = text + newline + folds + " · " + recipe;
         end
@@ -1760,7 +1800,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             % Proposed regions: bands behind the spectrum and the frequency
             % (half a variable wider on each side, so one variable shows).
             regions = obj.regionsOf(selected, threshold);
-            half = 0.5 * spacing(obj.Cal.Axis);
+            half = 0.5 * spacing(obj.StabilityData.Axis);
             from = reshape(regions.From, 1, []) - half;
             to = reshape(regions.To, 1, []) + half;
             x = NaN(4, 1);

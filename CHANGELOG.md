@@ -35,6 +35,20 @@ All notable changes to **PATworks** are documented in this file.
   requires `info.xml`, `doc/html` (contents, index, Apps), the study
   catalogue, the app windows, `sampleDiagnostics` and the skill, and
   rejects `docs/design` and `.claude` in the package.
+- App windows, pre-v1.0 backlog: `patworks.app.VariableSelection` shows the
+  mean calibration spectrum after the recipe (fitted on the calibration
+  rows) on the axis the selectors select on, and says so in its title, info
+  line, y label and legend; a recipe that keeps the width but changes the
+  axis (`XAxisInterpolator`) now also gives the masks and the regions that
+  axis. `patworks.app.Explore` draws its colour bar horizontally above the
+  two scatter views, so it no longer takes their width (and the loadings')
+  at 1024 px. The `patworks.app.Preprocessing` data summary wraps (the name
+  on its own line) in a row tall enough for it, never cut.
+  `patworks.app.CVScheme(d, Rows="all")` opens data where only some rows
+  have a `Role` (they are counted as *No role*; the calibration rows are
+  still refused with `patworks:app:MissingRole`), and `patworks:app:ClassSize`
+  names its remedy (docs/APPS.md, Default cross-validation). A gallery
+  comment named the beer recipe's 1100-1850 nm range Vis-NIR.
 - `patworks.app.WorkflowState` (review of Phase 3): `generateCode` writes a
   split scheme grouped or stratified by a `Samples` column (categorical,
   datetime, ...) as `cal.Samples.<name>` (it raised `patworks:app:NoCode`),

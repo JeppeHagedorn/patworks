@@ -594,6 +594,55 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+        function someBlankRolesSplitEveryRowWithRowsAll(testCase)
+            % Rows="all" needs no calibration rows: blank roles among
+            % others are split as "No role", never guessed; the calibration
+            % rows are still refused (the shared rule).
+            d = exampleData();
+            samples = d.Samples(:, {'Role', 'Batch', 'Class', 'Time'});
+            samples.Role(20:21) = "";
+            partly = patworks.SpectralData(d.X, Axis=d.Axis, Y=d.Y, SampleIDs=d.SampleID, ...
+                Samples=samples, Name="partly");
+            testCase.verifyError(@() testCase.launch(partly), 'patworks:app:MissingRole');
+            app = testCase.launch(partly, Rows="all");
+            testCase.verifyEqual(app.Rows, "all");
+            testCase.verifyEqual(app.NumRows, 24);
+            testCase.verifyEqual(string(control(app, 'Rows').Parent.Visible), "off");
+            testCase.verifyEqual(app.Checks.CohortNames, ["Calibration", "Test", "No role"]);
+            testCase.verifyEqual(sum(app.Checks.TestCohorts(:, 3)), 2);
+            expected = patworks.modelSelection.makeSplits(24, Method="venetian", NumFolds=5);
+            testCase.verifyEqual(app.result().Splits, expected);
+            code = app.generateCode();
+            testCase.verifyFalse(contains(code, "role("));
+            testCase.verifyEqual(runScript(code, partly), expected);
+            testCase.verifyError(@() app.setRows("calibration"), 'patworks:app:MissingRole');
+            testCase.verifyEqual(app.Rows, "all");
+            % Restore= reopens it the same way.
+            again = testCase.launch(partly, Rows="all", Restore=app.result().Restore);
+            testCase.verifyEqual(again.result().Splits, expected);
+        end
+
+        function aClassOfOneSampleNamesTheRemedy(testCase)
+            % The default design balances classes over the splits: a class
+            % of one sample cannot be in training and test, so the window
+            % refuses it with what to do; without Classes it opens.
+            d = exampleData();
+            samples = d.Samples(:, {'Role', 'Batch', 'Class', 'Time'});
+            samples.Class(1) = categorical("rare");
+            single = patworks.SpectralData(d.X, Axis=d.Axis, Y=d.Y, SampleIDs=d.SampleID, ...
+                Samples=samples, Name="rare");
+            try
+                testCase.launch(single, Classes="Class");
+                testCase.verifyFail("A class of one sample was accepted.");
+            catch problem
+                testCase.verifyEqual(problem.identifier, 'patworks:app:ClassSize');
+                testCase.verifySubstring(problem.message, "rare");
+                testCase.verifySubstring(problem.message, "Merge or exclude that class");
+            end
+            app = testCase.launch(single);
+            testCase.verifyEqual(app.Settings.NumFolds, 5);
+        end
+
         function app = launch(testCase, varargin)
             app = patworks.app.CVScheme(varargin{:}, Visible="off");
             testCase.addTeardown(@() closeApp(app));
