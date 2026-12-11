@@ -848,7 +848,9 @@ moment (*Q/Qlim 2.31; T2/T2lim 0.84; Cook's 0.41*); edit it and press
 **Flag** (F, `flag(app, rows, reason)`). A row that is not a calibration row
 gets *seen in test* added. Nothing is flagged for you; the limits are aids.
 `result(app).Curation` is the `Curation=` you passed (or an empty one) with
-the flagged scans excluded by `excludeRows`: a **proposal** that this window
+the flagged scans excluded by `excludeRows` on the original data (each
+scan named by its `SampleID` and its `Occurrence` counted over the original
+rows, also when the curation removed an earlier scan): a **proposal** that this window
 never applies. Hand it to the [Data](#data) window (`Curation=`), which
 decides.
 

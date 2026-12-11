@@ -115,6 +115,31 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.IsDirty);
         end
 
+        function aFlagNamesItsScanInTheOriginalData(testCase)
+            % Two scans per SampleID; the curation removed the first scan of
+            % S1, so row 1 of the diagnosed data is scan 2 of S1 in the
+            % original, and the proposal must name that scan.
+            [d, ~] = beerPLS();
+            samples = d.Samples;
+            samples.SampleID = "S" + ceil((1:d.NumSamples).' / 2);
+            d = patworks.SpectralData(d.X, Axis=d.Axis, AxisUnits=d.AxisUnits, Y=d.Y, Samples=samples);
+            curation = patworks.Curation().excludeRows(d, 1, Reason="failed scan");
+            curated = apply(curation, d);
+            cal = curated.role("calibration");
+            fitted = fit(patworks.regression.PLS(NumComponents=3), cal, cal.Y(:, 1));
+            app = testCase.launch(fitted, d, Curation=curation);
+            app.flag(1, "odd");
+            r = app.result();
+            testCase.verifyEqual(r.Flags.SampleID, "S1");
+            testCase.verifyEqual(r.Flags.Row, 1);
+            testCase.verifyEqual(r.Flags.Occurrence, 2, 'The scan is counted over the original data.');
+            testCase.verifyEqual(r.Curation, curation.excludeRows(d, 2, Reason=r.Flags.Reason));
+            testCase.verifyEqual(r.Curation.ExcludedSamples.Occurrence, [1; 2]);
+            testCase.verifyEqual(apply(r.Curation, d).NumSamples, d.NumSamples - 2);
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d, ...
+                curation=curation));
+        end
+
         function latentModelsWithoutTheTriageSayWhy(testCase)
             % Tier 2 for PCR: scores and loadings of the fitted object; the
             % triage maps are empty and give the reason.

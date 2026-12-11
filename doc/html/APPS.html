@@ -765,7 +765,9 @@ moment (<em>Q/Qlim 2.31; T2/T2lim 0.84; Cook's 0.41</em>); edit it and press
 <strong>Flag</strong> (F, <code>flag(app, rows, reason)</code>). A row that is not a calibration row
 gets <em>seen in test</em> added. Nothing is flagged for you; the limits are aids.
 <code>result(app).Curation</code> is the <code>Curation=</code> you passed (or an empty one) with
-the flagged scans excluded by <code>excludeRows</code>: a <strong>proposal</strong> that this window
+the flagged scans excluded by <code>excludeRows</code> on the original data (each
+scan named by its <code>SampleID</code> and its <code>Occurrence</code> counted over the original
+rows, also when the curation removed an earlier scan): a <strong>proposal</strong> that this window
 never applies. Hand it to the <a href="#data">Data</a> window (<code>Curation=</code>), which
 decides.</p>
 <p><code>result(app)</code> returns <code>Table</code>, <code>Limits</code>, <code>CV</code>, <code>Importance</code>, <code>Shapley</code> (one

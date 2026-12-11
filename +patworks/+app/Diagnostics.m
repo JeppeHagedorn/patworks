@@ -1550,6 +1550,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 return
             end
             value = T(state.FlagRows, ["Row", "SampleID", "Occurrence", "Cohort"]);
+            if ~isempty(obj.CurationIn)
+                % Row is a row of the data diagnosed; the scan (Occurrence)
+                % is counted over the original data, as patworks.Curation
+                % names it, even when the curation removed an earlier scan.
+                kept = find(obj.CurationIn.keepRows(obj.Original));
+                originalIDs = string(obj.Original.SampleID);
+                originalScan = arrayfun(@(k) nnz(originalIDs(1:k) == originalIDs(k)), (1:numel(originalIDs)).');
+                value.Occurrence = originalScan(kept(value.Row));
+            end
             value.Reason = state.FlagReasons;
         end
 
@@ -1802,7 +1811,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             assigned = ["diagnostics", "limits", "predicted", "ids", "scan", "cohort", "truth", ...
                 "cal", "y", "splits", "cv", "meta", "groups", "groupNames", "background", "calRows", ...
                 "pick", "importanceRows", "importance", "shapleyRows", "shapley", "k", "flags", ...
-                "kept", "proposal", "calibration"];
+                "kept", "proposal", "calibration", "originalIDs", "originalScan"];
             if obj.TemplateText ~= ""
                 assigned(end+1) = "model";
             end
@@ -1970,6 +1979,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     rows = "zeros(0, 1)";
                 end
                 lines(end+1) = "flags = diagnostics(" + rows + ", [""Row"" ""SampleID"" ""Occurrence"" ""Cohort""]);";
+                if ~isempty(obj.CurationIn)
+                    name = obj.Cache.CodeData;
+                    lines = [lines, ...
+                        "% Row: row of the curated data; Occurrence: the scan of its SampleID in " + name + ...
+                            " (as patworks.Curation counts it)", ...
+                        "kept = find(curation.keepRows(" + name + "));   % the rows of " + name + " that were kept", ...
+                        "originalIDs = string(" + name + ".SampleID);", ...
+                        "originalScan = arrayfun(@(k) nnz(originalIDs(1:k) == originalIDs(k)), (1:numel(originalIDs)).');", ...
+                        "flags.Occurrence = originalScan(kept(flags.Row));"];
+                end
                 if isempty(state.FlagReasons)
                     lines(end+1) = "flags.Reason = strings(0, 1);";
                 else
@@ -1986,8 +2005,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 if isempty(obj.CurationIn)
                     lines(end+1) = "proposal = proposal.excludeRows(" + name + ", flags.Row, Reason=flags.Reason);";
                 else
-                    lines = [lines, "kept = find(curation.keepRows(" + name + "));   % rows of the curated data", ...
-                        "proposal = proposal.excludeRows(" + name + ", kept(flags.Row), Reason=flags.Reason);"];
+                    lines(end+1) = "proposal = proposal.excludeRows(" + name + ", kept(flags.Row), Reason=flags.Reason);";
                 end
             end
         end
