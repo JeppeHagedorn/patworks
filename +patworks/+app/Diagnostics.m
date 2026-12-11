@@ -1169,7 +1169,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 Purpose="the model was fitted on those rows");
             obj.CohortKey = lower(roles);
             obj.Cohort = upper(extractBefore(obj.CohortKey, 2)) + extractAfter(obj.CohortKey, 1);
-            obj.Keys = patworks.app.internal.SampleSelection(string(data.SampleID));
+            % Labels and scans counted over the original rows, as Curation counts them.
+            if isempty(obj.CurationIn)
+                obj.Keys = patworks.app.internal.SampleSelection(string(data.SampleID));
+            else
+                obj.Keys = patworks.app.internal.SampleSelection(string(obj.Original.SampleID), ...
+                    Kept=find(obj.CurationIn.keepRows(obj.Original)));
+            end
             obj.Meta = struct('XAxis', data.Axis);
             if obj.TaskName == "classification"
                 if ~data.hasClassLabels()

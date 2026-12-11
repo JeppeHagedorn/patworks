@@ -133,6 +133,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Flags.SampleID, "S1");
             testCase.verifyEqual(r.Flags.Row, 1);
             testCase.verifyEqual(r.Flags.Occurrence, 2, 'The scan is counted over the original data.');
+            app.selectSample(1);
+            testCase.verifySubstring(string(control(app, 'SampleText').Text), "S1 · row 1 · scan 2");
             testCase.verifyEqual(r.Curation, curation.excludeRows(d, 2, Reason=r.Flags.Reason));
             testCase.verifyEqual(r.Curation.ExcludedSamples.Occurrence, [1; 2]);
             testCase.verifyEqual(apply(r.Curation, d).NumSamples, d.NumSamples - 2);
