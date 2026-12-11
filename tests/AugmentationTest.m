@@ -51,6 +51,18 @@ classdef AugmentationTest < matlab.unittest.TestCase
             testCase.verifyEqual(std(noisy,0,'all'),0.3,RelTol=0.01);
         end
 
+        function poissonNoiseIsZeroMeanShotNoise(testCase)
+            % Scale*(N - X) with N ~ Poisson(X): mean 0, SD Scale*sqrt(X).
+            % Up to 0.20 the noise was Scale*N, so the mean rose to
+            % (1 + Scale)*X.
+            X = 4*ones(200,500);
+            noise = fitTransform(patworks.augmentation.AddNoise(Distribution="poisson", ...
+                Scale=0.05,Seed=8),X) - X;
+            testCase.verifyEqual(mean(noise,'all'),0,AbsTol=5*0.1/sqrt(numel(X)));
+            testCase.verifyEqual(std(noise,0,'all'),0.05*2,RelTol=0.02);
+            testCase.verifyGreaterThanOrEqual(min(noise,[],'all'),-0.05*4 - 1e-12);
+        end
+
         function fittingDoesNotDrawRandomValues(testCase)
             template = patworks.augmentation.AddNoise(Scale=0.2,Seed=2300);
             initial = patworks.augmentation.internal.RandomState(2300);

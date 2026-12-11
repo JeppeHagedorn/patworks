@@ -1,6 +1,6 @@
-function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
+function [B, info] = lanczosPLS1(matvec, S, A, responseFloor, keepBasis)
     %lanczosPLS1 - Many PLS1 problems at once by batched Lanczos (Krylov) iteration
-    %   [B, INFO] = lanczosPLS1(MATVEC, S, A, YSCALE, KEEPBASIS) solves M
+    %   [B, INFO] = lanczosPLS1(MATVEC, S, A, FLOOR, KEEPBASIS) solves M
     %   independent mean-centred PLS1 problems. Column m of the k-by-M matrix
     %   S is X_m'y_m of problem m (centred, and scaled when Scale=true), and
     %   MATVEC(V) applies every problem's X_m'X_m to its own column of the
@@ -11,12 +11,15 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
     %   all 1..A solutions come from the Cholesky recurrence of the Lanczos
     %   tridiagonal matrix. Design: docs/design/FAST_PLS1_RESAMPLING.md, 2.2.
     %
-    %   YSCALE (scalar or 1-by-M) is the response standard deviation the
-    %   exact fit would divide by (1 when Scale=false); it is used only to
-    %   reproduce fitIKPLS's stopping rules:
+    %   FLOOR (scalar or 1-by-M, [] = 0) is the constant-response floor of
+    %   fitIKPLS in the units of S: 4*sqrt(n)*||X_m||_F*|mean(y_m)|, with
+    %   X_m centred (and scaled) as in S and y_m unscaled. fitIKPLS's
+    %   stopping reference is max(||X'y||, FLOOR); the response SD cancels.
+    %   INFO reproduces those rules:
     %       INFO.Stable   - 1-by-M count of components fitIKPLS would accept
     %                       (its MaxStableComponents, capped at A): it stops
-    %                       when ||X'y_deflated|| <= eps or when a score norm
+    %                       when ||X'y_deflated|| <= eps*max(||X'y||, FLOOR)
+    %                       or when a score norm
     %                       t'*t <= eps * (largest score norm so far)
     %       INFO.Doubtful - 1-by-M true when any of those quantities is within
     %                       a factor 1e4 of its limit, or the Lanczos
@@ -35,8 +38,8 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
     %   before each component, unscaled y), from which the PLS weights,
     %   loadings and VIP of every problem follow without refitting.
 
-    if nargin < 4 || isempty(yScale)
-        yScale = 1;
+    if nargin < 4 || isempty(responseFloor)
+        responseFloor = 0;
     end
     if nargin < 5
         keepBasis = false;
@@ -116,9 +119,12 @@ function [B, info] = lanczosPLS1(matvec, S, A, yScale, keepBasis)
     end
 
     % fitIKPLS's stopping rules, evaluated on the same quantities.
-    weightNorm = residual ./ yScale;             % fitIKPLS works on y / YStd
+    % fitIKPLS stops at ||X'y_a|| <= eps*max(||X'y||, FLOOR); the response
+    % SD cancels. The same reference sets the Doubtful margin below.
+    initial = max(ns, reshape(responseFloor, 1, []));
+    initial(initial == 0) = Inf;                 % zero X'y: stop at once
     largest = cummax(max(tAll, 0), 1);
-    weightRatio = weightNorm / tiny;
+    weightRatio = residual ./ (tiny * initial);
     scoreRatio = tAll ./ (tiny * largest);
     scoreRatio(largest == 0) = 0;
     stops = weightRatio <= 1 | scoreRatio <= 1 | ~aliveAll;

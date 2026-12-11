@@ -167,6 +167,59 @@ classdef ProjectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(fitted.NumIterations, [1 1]);
         end
 
+        function oscTransformRepeatsTheFitDeflation(testCase, oscMethod)
+            % transform(fit(X,y),X) must apply the correction the fit
+            % made: X - T*P' plus the mean. Up to 0.20 Method="wold"
+            % deflated with t* in fit but removed X*w in transform.
+            for data = ["narrow", "wide"]
+                [X, Y] = oscData(data);
+                fitted = fit(patworks.preprocessing.OSC(NumComponents=2, ...
+                    Method=oscMethod, Tolerance=1e-12, MaxIterations=5000), X, Y);
+                Xc = X - mean(X, 1);
+                deflated = Xc - fitted.Scores * fitted.Loadings.' + mean(X, 1);
+                testCase.verifyEqual(transform(fitted, X), deflated, ...
+                    AbsTol=1e-10 * max(abs(X), [], 'all'));
+                testCase.verifyEqual(Xc * fitted.Weights(:, 1), fitted.Scores(:, 1), ...
+                    AbsTol=1e-10 * norm(fitted.Scores(:, 1)));
+            end
+        end
+
+        function woldOscKeepsTheCovarianceWithY(testCase)
+            % With p > n the generalised inverse reproduces t* exactly, so
+            % the removed scores are orthogonal to y and X'y is unchanged
+            % by transform (Wold et al. 1998). Up to 0.20 transform lost a
+            % large part of X'y.
+            [X, y] = oscData("wide");
+            fitted = fit(patworks.preprocessing.OSC(NumComponents=2, ...
+                Tolerance=1e-12, MaxIterations=5000), X, y);
+            yc = y - mean(y);
+            before = (X - mean(X, 1)).' * yc;
+            after = (transform(fitted, X) - mean(X, 1)).' * yc;
+            testCase.verifyEqual(after, before, AbsTol=1e-9 * norm(before));
+            testCase.verifyEqual(fitted.Scores.' * yc, [0; 0], ...
+                AbsTol=1e-9 * norm(fitted.Scores) * norm(yc));
+        end
+
+        function woldOscFirstComponentMatchesClosedForm(testCase)
+            % Wold et al. (1998) with p > n: X*w = t* exactly, so one pass
+            % removes u = Q*t1/||Q*t1||, t1 the first principal component
+            % score and Q the projector orthogonal to y (Fearn 2000). The
+            % corrected calibration is (I - u*u')*Xc. Independent of the
+            % OSC code.
+            [X, y] = oscData("wide");
+            Xc = X - mean(X, 1);
+            yc = y - mean(y);
+            Q = eye(numel(y)) - yc * yc.' / (yc.' * yc);
+            [~, ~, V] = svd(Xc, 'econ');
+            u = Q * (Xc * V(:, 1));
+            u = u / norm(u);
+            expected = (eye(numel(y)) - u * u.') * Xc + mean(X, 1);
+            fitted = fit(patworks.preprocessing.OSC(NumComponents=1), X, y);
+            testCase.verifyEqual(transform(fitted, X), expected, ...
+                AbsTol=1e-10 * max(abs(Xc), [], 'all'));
+            testCase.verifyEqual(fitted.NumIterations, 2);
+        end
+
         function epoWithoutExternalDataIsIdentity(testCase)
             template = patworks.preprocessing.EPO();
             fitted = template.fit([1 2 3]);
@@ -302,6 +355,24 @@ function fitted = fitProjection(kind, X, Y)
     else
         fitted = template.fit(X, Y);
     end
+end
+
+function [X, y] = oscData(shape)
+    % Collinear spectra with a response in the first variables: "wide" has
+    % more variables than samples (n = 14, p = 40), "narrow" fewer (p = 8).
+    n = 14;
+    sample = (1:n).';
+    if shape == "wide"
+        p = 40;
+    else
+        p = 8;
+    end
+    grid = linspace(0, 1, p);
+    X = (1 + 0.5*sin(0.9*sample)) .* exp(-((grid - 0.3)/0.15).^2) + ...
+        (0.8 + 0.4*cos(1.3*sample)) .* exp(-((grid - 0.7)/0.2).^2) + ...
+        0.2*sin(0.7*sample) .* grid + 0.05*cos(2.1*sample*(1:p)/p) + ...
+        0.02*sin(3.7*sample + (1:p));
+    y = sum(X(:, 1:min(5, p)), 2) + 0.05*cos(2.9*sample);
 end
 
 function [X, Y, Xtest] = calibrationData()
