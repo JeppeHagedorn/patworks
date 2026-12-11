@@ -21,8 +21,9 @@ function result=limitOfDetection(model,X,Y,options)
     %       Alpha, Beta        - false-positive and false-negative probabilities when
     %                            Multiplier=[] (default 0.05 each)
     %       LOQFactor          - LOQ = LOQFactor * LOD (default 10/3.3)
-    %       SpectralVariance   - spectral noise variance (default: mean squared
-    %                            reconstruction residual of X; required for MLR)
+    %       SpectralVariance   - spectral noise variance (default: calibration
+    %                            reconstruction residual sum of squares over
+    %                            (n-1-A)*(p-A); required for MLR)
     %       BlankSpectra       - blank spectra to estimate the spectral variance from
     %       ResponseVariance   - reference-error variance, scalar or one per response
     %                            (default: calibration residual SSE / residual df)
@@ -52,6 +53,16 @@ function result=limitOfDetection(model,X,Y,options)
     %       the calibration fit and is optimistic; pass CVPredictions (e.g.
     %       crossValidate's OutOfFoldPredictions) for a realistic one. The model
     %       must be centered (have an intercept).
+    %       Allegrini and Olivieri take the instrumental noise variance as
+    %       given. Estimated from the calibration residuals E (n rows, p
+    %       variables, A latent variables, centred), it is
+    %       sum(E(:).^2)/((n-1-A)*(p-A)): fitting the mean and the A
+    %       components removes those degrees of freedom, as in the pooled
+    %       residual SD of SIMCA (Wold 1978, Technometrics 20, 397-405).
+    %       Up to 0.20 the divisor was n*p, which made the default noise
+    %       variance too small (by about 0.68 for n = 20, A = 5, p = 200)
+    %       and LODMin, LODMax optimistic. Blank residuals are averaged
+    %       over all their entries.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -117,6 +128,15 @@ function result=limitOfDetection(model,X,Y,options)
         if options.Legacy
             if isempty(options.BlankSpectra),error('patworks:metrics:LODLegacy','Legacy mode requires BlankSpectra and independent YTest/XTest.');end
             vx=mean(var(E,0,1));vxsource="legacy-test-column-variance";
+        elseif vxsource=="calibration-residual"
+            % The calibration residuals have lost the mean and the r latent
+            % variables: (n-1-r)*(p-r) degrees of freedom (Wold 1978).
+            residualDegrees=(n-1-r)*(p-r);
+            if residualDegrees<=0
+                error('patworks:metrics:LODInstrumentVariance', ...
+                    'The calibration residuals have no degrees of freedom; supply SpectralVariance or BlankSpectra.');
+            end
+            vx=sum(E(:).^2)/residualDegrees;
         else,vx=mean(E(:).^2);end
     end
     if ~isscalar(vx),error('patworks:metrics:LODInstrumentVariance','SpectralVariance must be one scalar in estimator-input squared units.');end
