@@ -1497,7 +1497,7 @@ classdef Model < patworks.app.internal.AppWindow
                     shortNumber(curve.RMSECV(curve{:, 1} == view.Value)) + " at " + ...
                     tuning.Name + " = " + shortNumber(view.Value);
             end
-            setIfChanged(ax.Subtitle, 'String', subtitle);
+            ax.Subtitle.String = subtitle;
         end
 
         function drawCurveAxis(obj, entry, grid)
@@ -1506,22 +1506,22 @@ classdef Model < patworks.app.internal.AppWindow
             ax = obj.Axes.Curve;
             tuning = entry.Tuning;
             if tuning.Scale == "log"
-                setIfChanged(ax, 'XScale', 'log');
+                ax.XScale = 'log';
                 ax.XMinorGrid = 'off';
                 ax.XMinorTick = 'off';
-                setIfChanged(ax, 'XLim', [grid(1) / 10^0.25, grid(end) * 10^0.25]);
+                ax.XLim = [grid(1) / 10^0.25, grid(end) * 10^0.25];
                 powers = ceil(log10(grid(1)) - 1e-9):floor(log10(grid(end)) + 1e-9);
                 if numel(powers) >= 2
-                    setIfChanged(ax, 'XTick', 10 .^ powers);
+                    ax.XTick = 10 .^ powers;
                 else
                     ax.XTickMode = 'auto';
                 end
             else
-                setIfChanged(ax, 'XScale', 'linear');
-                setIfChanged(ax, 'XLim', [grid(1) - 0.5, grid(end) + 0.5]);
-                setIfChanged(ax, 'XTick', grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15))))));
+                ax.XScale = 'linear';
+                ax.XLim = [grid(1) - 0.5, grid(end) + 0.5];
+                ax.XTick = grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15)))));
             end
-            setIfChanged(ax.XLabel, 'String', tuning.Label);
+            ax.XLabel.String = tuning.Label;
             % The legend names only the aids this model has.
             handles = [g.RMSECV, g.RMSEC, g.FoldRange, g.Chosen, g.Lowest];
             labels = {'RMSECV', 'RMSEC', sprintf('Fold RMSE range (%d)', numel(obj.Splits)), ...
@@ -1536,7 +1536,7 @@ classdef Model < patworks.app.internal.AppWindow
                 patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
                 obj.Graphics = g;
             else
-                setIfChanged(g.CurveLegend, 'String', labels);
+                g.CurveLegend.String = labels;
             end
         end
 
@@ -1558,7 +1558,7 @@ classdef Model < patworks.app.internal.AppWindow
             obj.Views.Predicted.setTitle("Predicted vs reference · " + obj.TuningName + " = " + ...
                 shortNumber(view.Value));
             obj.Views.Predicted.setInfo(obj.cohortNote());
-            setIfChanged(obj.Axes.Residuals.XLabel, 'String', obj.residualLabel());
+            obj.Axes.Residuals.XLabel.String = obj.residualLabel();
             rows = zeros(1, 0);
             if obj.Highlighted > 0
                 rows = obj.Highlighted;
@@ -1803,22 +1803,5 @@ function refill(cache, fields, keyField, valueField)
     values = fields.(valueField);
     for k = 1:min(numel(names), numel(values))
         cache(char(names{k})) = values{k};
-    end
-end
-
-function setIfChanged(target, name, value)
-    % Set a property only when its value changes: setting even the same
-    % text or ticks makes MATLAB measure the text again, and a measurement
-    % that lands while the tiled layout is being laid out can leave a
-    % tile's title area too tall (the gap under the CV curve title of a
-    % window opened at its size; tools/probeAppLayout).
-    current = target.(name);
-    if ischar(current) || isstring(current) || iscell(current)
-        same = isequal(string(current), string(value));
-    else
-        same = isequal(current, value);
-    end
-    if ~same
-        target.(name) = value;
     end
 end
