@@ -817,6 +817,18 @@
       {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
     ]
   },
+  "patworks.app.Workbench": {
+    "inputs": [
+      {"name": "data", "kind": "ordered", "type": ["patworks.SpectralData"]},
+      {"name": "Workflow", "kind": "namevalue", "type": ["patworks.app.WorkflowState"]},
+      {"name": "DataName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Task", "kind": "namevalue", "type": ["choices={'regression','classification'}"]},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
   "patworks.app.Classification": {
     "inputs": [
       {"name": "data", "kind": "ordered"},

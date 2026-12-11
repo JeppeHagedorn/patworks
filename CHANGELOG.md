@@ -5,6 +5,21 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.app.Workbench` (experimental): one workflow across the app
+  windows. The sidebar lists the stages (Data, Explore, CV scheme,
+  Preprocessing, Variable selection, Model / Classification, and Diagnostics
+  and Validation as not available yet) with their status (not started, done,
+  stale in coral, skipped), a one-line summary, Open and Clear; the main
+  area is the assembled script (`generateCode(wb)`, read-only). Each window
+  opens on the current state (`Curation=`, `Recipe=`, `Splits=`,
+  `Restore=`), several at once but one per stage (Open again brings it to
+  the front); its hand-off is accepted with the input stamps taken when it
+  opened, inside an undoable step, so a result made before an upstream
+  change is stored and stale. `reviewFlags(wb, c)` opens Data with the
+  current curation merged with a proposal. Closing the workbench closes its
+  windows (asking about changes not handed back). The workbench fits and
+  decides nothing. `WorkflowState/generateCode` now also writes Explore's
+  `t2`, `q` and `exploreSamples`. See `docs/APPS.md`.
 - `patworks.app.WorkflowState` (experimental): the graphics-free record of
   an app workflow for the coming Workbench. It keeps the original data and
   its `Curation` (`Data` derived, never stored twice), the splits and their

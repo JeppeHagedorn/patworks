@@ -1,0 +1,357 @@
+classdef AppWorkbenchTest < matlab.unittest.TestCase
+    %AppWorkbenchTest - The workbench opens the stage windows and records their hand-offs
+    %   patworks.app.Workbench drives patworks.app.WorkflowState through
+    %   the app windows: each window is opened on the current state, a
+    %   commit in it is accepted (undoably) with the stamps taken when it
+    %   opened, a stage changed upstream while its window was open is
+    %   stale on acceptance, a stage is never opened twice, and closing
+    %   the workbench closes its windows. The windows are driven here by
+    %   their public methods, as a click would. The assembled script is
+    %   evaluated and compared with every stored result (isequal, isequaln
+    %   where a CV result can hold NaN).
+
+    methods (TestClassSetup)
+        function addPaths(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (Test)
+        function needsDataOrAWorkflow(testCase)
+            testCase.verifyError(@() patworks.app.Workbench(Visible="off"), 'patworks:app:NoData');
+            testCase.verifyError(@() patworks.app.Workbench(magic(4), Visible="off"), ...
+                'patworks:app:WorkbenchData');
+            d = patworks.datasets.load("beer");
+            ws = patworks.app.WorkflowState(d);
+            testCase.verifyError(@() patworks.app.Workbench(d, Workflow=ws, Visible="off"), ...
+                'patworks:app:Workflow');
+            testCase.verifyError(@() patworks.app.Workbench(Workflow=3, Visible="off"), ...
+                'patworks:app:Workflow');
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function regressionChainIsReproducedByTheScript(testCase)
+            % Data -> Explore -> CV scheme -> Preprocessing -> Variable
+            % selection -> Model, every window opened by the workbench.
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            testCase.verifyEqual(wb.Workflow.DataName, "d");
+            status = overview(wb).Status;
+            testCase.verifyEqual(status(1:6).', repmat("not started", 1, 6));
+            testCase.verifyEqual(status(7:8).', repmat("not available yet", 1, 2));
+
+            app = open(wb, "data");
+            app.cutRange(1880, 2250);
+            app.selectSpectra(2);
+            app.excludeSelected("air spectrum");
+            commit(app);
+            rData = result(app);
+            testCase.verifyEqual(wb.Workflow.Curation, rData.Curation);
+            testCase.verifyEqual(wb.Workflow.Data, rData.Data);
+
+            app = open(wb, "explore");
+            app.selectSamples([3 7]);
+            commit(app);
+            rExplore = result(app);
+
+            app = open(wb, "splits");
+            commit(app);
+            rSplits = result(app);
+
+            app = open(wb, "recipe");
+            app.addStep("SNV");
+            commit(app);
+            rRecipe = result(app);
+
+            app = open(wb, "selection");
+            app.run();
+            app.acceptAsSelector();
+            commit(app);
+            rSelection = result(app);
+
+            app = open(wb, "model");
+            testCase.verifyClass(app, 'patworks.app.Model');
+            setGrid(app, 1, 4);
+            runCrossValidation(app);
+            setValue(app, 3);
+            commit(app);
+            rModel = result(app);
+
+            ws = wb.Workflow;
+            testCase.verifyTrue(isequaln(ws, result(wb)), 'result is the workflow');
+            testCase.verifyEmpty(staleStages(ws));
+            table_ = overview(wb);
+            testCase.verifyEqual(table_.Status(1:6).', repmat("done", 1, 6));
+            testCase.verifyEqual(table_.Window(1:6).', ["Data" "Explore" "CVScheme" "Preprocessing" ...
+                "VariableSelection" "Model"], 'Every window stays open: several at once.');
+            testCase.verifyEqual(wb.OpenStages, ["data" "explore" "splits" "recipe" "selection" "model"]);
+            testCase.verifySubstring(table_.Summary(4), "SNV");
+            % Beer has test rows and the Model window predicted them.
+            testCase.verifySubstring(wb.Script, "after results on the test rows were seen");
+            testCase.verifyEqual(wb.Script, generateCode(wb));
+
+            got = runScript(generateCode(wb), d);
+            testCase.verifyEqual(got.curated, ws.Data);
+            testCase.verifyEqual(got.curated, rData.Data);
+            testCase.verifyEqual(got.cal, ws.Calibration);
+            testCase.verifyEqual(got.y, responses(ws));
+            testCase.verifyEqual(got.pca, rExplore.PCA);
+            testCase.verifyTrue(isequaln(got.pcaFitted, rExplore.Fitted), 'pcaFitted');
+            testCase.verifyTrue(isequaln(got.t2, rExplore.T2), 't2');
+            testCase.verifyTrue(isequaln(got.q, rExplore.Q), 'q');
+            testCase.verifyEqual(got.exploreSamples, rExplore.Samples);
+            testCase.verifyEqual(got.splits, rSplits.Splits);
+            testCase.verifyEqual(got.recipe, rRecipe.Recipe);
+            testCase.verifyEqual(got.selector, rSelection.Selection.Step);
+            testCase.verifyEqual(got.model, rModel.Model);
+            testCase.verifyTrue(isequaln(got.fitted, rModel.Fitted), 'fitted');
+            testCase.verifyTrue(isequaln(got.cv, rModel.CV), 'cv');
+            testCase.verifyEqual(got.d, d, 'The script leaves the original as it was.');
+        end
+
+        function classificationChainIsReproducedByTheScript(testCase)
+            % Data -> CV scheme -> Preprocessing -> Classification; the
+            % stages between are shown as skipped.
+            iris = patworks.datasets.load("iris");
+            d = iris.rows(1:3:150);
+            wb = testCase.openWorkbench(d, Task="classification");
+
+            app = open(wb, "data");
+            app.selectSpectra(4);
+            app.excludeSelected("odd scan");
+            commit(app);
+
+            app = open(wb, "splits");
+            commit(app);
+            rSplits = result(app);
+
+            app = open(wb, "recipe");
+            app.addStep("MeanCenter");
+            commit(app);
+            rRecipe = result(app);
+
+            app = open(wb, "model");
+            testCase.verifyClass(app, 'patworks.app.Classification', 'The task picks the window.');
+            app.setGrid(1, 3);
+            app.runCrossValidation();
+            commit(app);
+            rModel = result(app);
+
+            ws = wb.Workflow;
+            testCase.verifyEqual(ws.Task, "classification");
+            testCase.verifyEmpty(staleStages(ws));
+            status = overview(wb).Status;
+            testCase.verifyEqual(status([2 5]).', ["skipped" "skipped"]);
+            testCase.verifyEqual(status([1 3 4 6]).', repmat("done", 1, 4));
+
+            got = runScript(generateCode(wb), d);
+            testCase.verifyEqual(got.curated, ws.Data);
+            testCase.verifyEqual(got.y, responses(ws));
+            testCase.verifyEqual(got.splits, rSplits.Splits);
+            testCase.verifyEqual(got.recipe, rRecipe.Recipe);
+            testCase.verifyEqual(got.model, rModel.Model);
+            testCase.verifyTrue(isequaln(got.fitted, rModel.Fitted), 'fitted');
+            testCase.verifyTrue(isequaln(got.cv, rModel.CV), 'cv');
+        end
+
+        function modelWithoutASplitsStageRecordsTheSplitsItUsed(testCase)
+            % The window showed and used its default design: it becomes the
+            % splits stage, so the script makes the same CV.
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "model", Window="Model");
+            setGrid(app, 1, 3);
+            runCrossValidation(app);
+            setValue(app, 2);
+            commit(app);
+            r = result(app);
+            ws = wb.Workflow;
+            testCase.verifyEqual(ws.Splits, r.Splits);
+            testCase.verifyEmpty(staleStages(ws));
+            got = runScript(generateCode(wb), d);
+            testCase.verifyEqual(got.splits, r.Splits);
+            testCase.verifyEqual(got.model, r.Model);
+            testCase.verifyTrue(isequaln(got.fitted, r.Fitted), 'fitted');
+            testCase.verifyTrue(isequaln(got.cv, r.CV), 'cv');
+        end
+
+        function upstreamChangeWhileAWindowIsOpenMakesItsResultStale(testCase)
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            pre = open(wb, "recipe");
+            pre.addStep("SNV");
+            % While Preprocessing is open, Data cuts a range and hands back.
+            data = open(wb, "data");
+            data.cutRange(1880, 2250);
+            commit(data);
+            commit(pre);
+            ws = wb.Workflow;
+            testCase.verifyEqual(ws.Recipe, result(pre).Recipe, 'The result is stored as it is.');
+            testCase.verifyTrue(isStale(ws, "recipe"), 'It was chosen on the uncut spectra.');
+            testCase.verifyEqual(overview(wb).Status(4), "stale");
+            testCase.verifySubstring(wb.Status, "stale");
+            testCase.verifySubstring(wb.Script, "% STALE: the recipe stage");
+            % Nothing is rerun: reopening the stage and handing back makes it current.
+            close(pre);
+            testCase.verifyEqual(wb.OpenStages, "data");
+            again = open(wb, "recipe");
+            testCase.verifyNotSameHandle(again, pre);
+            commit(again);
+            testCase.verifyFalse(isStale(wb.Workflow, "recipe"));
+            testCase.verifyEqual(overview(wb).Status(4), "done");
+        end
+
+        function handOffsAndClearsAreUndoable(testCase)
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "splits");
+            commit(app);
+            splits = wb.Workflow.Splits;
+            testCase.verifyNotEmpty(splits);
+            testCase.verifyTrue(wb.CanUndo);
+            undo(wb);
+            testCase.verifyEmpty(wb.Workflow.Splits);
+            testCase.verifyEqual(overview(wb).Status(3), "not started");
+            redo(wb);
+            testCase.verifyEqual(wb.Workflow.Splits, splits);
+            clearStage(wb, "splits");
+            testCase.verifyEmpty(wb.Workflow.Splits);
+            undo(wb);
+            testCase.verifyEqual(wb.Workflow.Splits, splits);
+            testCase.verifyEqual(overview(wb).Status(3), "done");
+            testCase.verifyError(@() clearStage(wb, "validation"), 'patworks:app:NotAvailable');
+        end
+
+        function aStageIsNeverOpenedTwice(testCase)
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            first = open(wb, "recipe");
+            second = open(wb, "Preprocessing");
+            testCase.verifySameHandle(second, first);
+            testCase.verifySubstring(wb.Status, "already open");
+            model = open(wb, "model", Window="Model");
+            other = open(wb, "model", Window="Classification");
+            testCase.verifySameHandle(other, model, 'One window per stage, whichever is asked.');
+            testCase.verifyEqual(wb.OpenStages, ["recipe" "model"]);
+            testCase.verifySameHandle(window(wb, "recipe"), first);
+            testCase.verifyEmpty(window(wb, "data"));
+            testCase.verifyError(@() open(wb, "diagnostics"), 'patworks:app:NotAvailable');
+            testCase.verifyError(@() open(wb, "tuning"), 'patworks:app:UnknownStage');
+            testCase.verifyError(@() open(wb, "recipe", Window="Model"), 'patworks:app:UnknownWindow');
+            % A window closed by itself is forgotten.
+            close(first);
+            testCase.verifyEqual(wb.OpenStages, "model");
+        end
+
+        function closingTheWorkbenchClosesItsWindows(testCase)
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            pre = open(wb, "recipe");
+            pre.addStep("SNV");
+            cv = open(wb, "splits");
+            testCase.verifyEqual(dirtyWindows(wb), "Preprocessing", ...
+                'Closing with the button asks about this one.');
+            close(wb);
+            testCase.verifyTrue(wb.IsClosed);
+            testCase.verifyTrue(pre.IsClosed);
+            testCase.verifyTrue(cv.IsClosed);
+            testCase.verifyEmpty(wb.OpenStages);
+            testCase.verifyError(@() commit(pre), 'patworks:app:Closed');
+            % delete closes them too.
+            other = testCase.openWorkbench(d);
+            explore = open(other, "explore");
+            delete(other);
+            testCase.verifyTrue(explore.IsClosed);
+        end
+
+        function reviewFlagsOpensDataWithTheProposalMerged(testCase)
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            testCase.verifyError(@() reviewFlags(wb), 'patworks:app:NoProposal');
+            app = open(wb, "data");
+            app.selectSpectra(2);
+            app.excludeSelected("air spectrum");
+            commit(app);
+            close(app);
+            ws = wb.Workflow;
+            % A proposal names scans of the curated data, as Diagnostics sees it.
+            proposal = patworks.Curation().excludeRows(ws.Data, [5 7], Reason=["Q/Qlim 2.3"; "Cook's 0.41"]);
+            kept = find(ws.Curation.keepRows(d));
+            expected = ws.Curation.excludeRows(d, kept(5), Reason="Q/Qlim 2.3") ...
+                .excludeRows(d, kept(7), Reason="Cook's 0.41");
+            review = reviewFlags(wb, proposal);
+            testCase.verifyClass(review, 'patworks.app.Data');
+            testCase.verifyEqual(review.Curation, expected);
+            testCase.verifyEqual(wb.Workflow.Curation, ws.Curation, 'Nothing changes until Data hands back.');
+            commit(review);
+            testCase.verifyEqual(wb.Workflow.Curation, expected);
+            % With Data open, it is brought to the front instead.
+            testCase.verifySameHandle(reviewFlags(wb, proposal), review);
+            close(review);
+            other = patworks.Curation().excludeSamples("no such sample");
+            testCase.verifyError(@() reviewFlags(wb, other), 'patworks:app:Proposal');
+        end
+
+        function savesAndOpensWorkflows(testCase)
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "recipe");
+            app.addStep("SNV");
+            commit(app);
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder, "workflow.mat");
+            save(wb, file);
+            testCase.verifyError(@() load(wb, file), 'patworks:app:WindowsOpen');
+            close(app);
+
+            reopened = patworks.app.Workbench(Workflow=patworks.app.WorkflowState.load(file), Visible="off");
+            testCase.addTeardown(@() deleteIfValid(reopened));
+            testCase.verifyEqual(reopened.Workflow.Recipe, wb.Workflow.Recipe);
+            testCase.verifyEqual(reopened.Script, wb.Script);
+
+            clearStage(wb, "recipe");
+            load(wb, file);
+            testCase.verifyEqual(wb.Workflow.Recipe, reopened.Workflow.Recipe);
+            undo(wb);
+            testCase.verifyEmpty(wb.Workflow.Recipe, 'Opening a workflow is undoable.');
+        end
+    end
+
+    methods (Access = private)
+        function wb = openWorkbench(testCase, d, varargin)
+            wb = patworks.app.Workbench(d, varargin{:}, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+        end
+    end
+end
+
+function deleteIfValid(wb)
+    if isvalid(wb)
+        delete(wb);
+    end
+end
+
+function out = runScript(code, d)
+    % Run an assembled script with the original data in d; return what it defines.
+    [curated, cal, y, splits, recipe, selector, model, fitted, cv, pca, pcaFitted, t2, q, ...
+        exploreSamples] = deal([]);
+    eval(code);
+    out = struct();
+    out.curated = curated;
+    out.cal = cal;
+    out.y = y;
+    out.splits = splits;
+    out.recipe = recipe;
+    out.selector = selector;
+    out.model = model;
+    out.fitted = fitted;
+    out.cv = cv;
+    out.pca = pca;
+    out.pcaFitted = pcaFitted;
+    out.t2 = t2;
+    out.q = q;
+    out.exploreSamples = exploreSamples;
+    out.d = d;
+end

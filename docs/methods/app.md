@@ -15,6 +15,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`Model`](../../+patworks/+app/Model.m) | class | Choose a regression model and its tuning value by cross-validation | `Response`, `Recipe`, `Splits`, `Estimator`, `Axis`, `Test`, `TestY`, `VariableName`, and 5 more |
 | [`Preprocessing`](../../+patworks/+app/Preprocessing.m) | class | Build a preprocessing recipe interactively on live spectra | `Axis`, `Test`, `TestY`, `Recipe`, `Steps`, `LineBudget`, `IdleDelay`, `VariableName`, and 4 more |
 | [`VariableSelection`](../../+patworks/+app/VariableSelection.m) | class | Run variable selectors inside cross-validation and review how stable they are | `Axis`, `Recipe`, `Splits`, `Response`, `NumComponents`, `Threshold`, `Selector`, `VariableName`, and 5 more |
+| [`Workbench`](../../+patworks/+app/Workbench.m) | class | One workflow across the app windows: stages, hand-offs, one script | `Workflow`, `DataName`, `Task`, `Response`, `Title`, `Position`, `Visible` |
 | [`WorkflowState`](../../+patworks/+app/WorkflowState.m) | class | The decisions of an app workflow, with stale tracking | `DataName`, `Task`, `Response` |
 
 ---

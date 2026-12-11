@@ -798,6 +798,8 @@ classdef WorkflowState
             %       curated  - apply(Curation, Original) (Data)
             %       cal, y   - the calibration rows and their responses
             %       pca, pcaFitted - Explore.PCA and Explore.Fitted
+            %       t2, q    - Explore.T2 and Explore.Q (their limits)
+            %       exploreSamples - Explore.Samples (the selected scans)
             %       splits   - Splits
             %       recipe   - Recipe ([] for none)
             %       selector - Selection.Step
@@ -817,7 +819,8 @@ classdef WorkflowState
                 obj (1,1) patworks.app.WorkflowState
             end
             assigned = ["curated" "cal" "y" "splits" "recipe" "selector" "model" "fitted" ...
-                "cv" "excluded" "ids" "scan" "pca" "pcaFitted"];
+                "cv" "excluded" "ids" "scan" "pca" "pcaFitted" "t2" "q" "exploreRows" ...
+                "exploreIDs" "exploreSamples"];
             lines = ["% Workflow assembled by patworks.app.WorkflowState", ...
                 "% The original data " + obj.DataName + " is read, never changed."];
             [name, lines] = patworks.app.internal.scriptName(obj.DataName, lines, assigned);
@@ -1001,6 +1004,26 @@ classdef WorkflowState
             end
             if isfield(explored, 'Fitted') && ~isempty(explored.Fitted)
                 lines(end+1) = "pcaFitted = fit(pca, cal);   % on the calibration rows";
+                if isfield(explored, 'T2') && ~isempty(explored.T2)
+                    lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(pcaFitted), cal);   % limit: t2.PredictionLimit";
+                end
+                if isfield(explored, 'Q') && ~isempty(explored.Q)
+                    lines(end+1) = "q = fit(patworks.outliers.QResiduals(pcaFitted), cal);    % limit: q.CriticalValue";
+                end
+            end
+            if isfield(explored, 'Samples') && istable(explored.Samples) && ...
+                    all(ismember(["Row" "SampleID" "Occurrence"], ...
+                    string(explored.Samples.Properties.VariableNames)))
+                rows = double(explored.Samples.Row);
+                if isempty(rows)
+                    lines(end+1) = "exploreRows = zeros(0, 1);   % the scans selected in Explore (rows of curated)";
+                else
+                    lines(end+1) = "exploreRows = " + mat2str(rows) + ";   % the scans selected in Explore (rows of curated)";
+                end
+                lines = [lines, "exploreIDs = string(curated.SampleID(:));", ...
+                    "exploreSamples = table(exploreRows, exploreIDs(exploreRows), ...", ...
+                    "    arrayfun(@(r) nnz(exploreIDs(1:r) == exploreIDs(r)), exploreRows), ...", ...
+                    "    'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', {'Row', 'SampleID', 'Occurrence'});"];
             end
         end
 

@@ -220,6 +220,17 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Workbench",
+      "args": [
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.Classification",
       "args": [
         "ctx.iris"
