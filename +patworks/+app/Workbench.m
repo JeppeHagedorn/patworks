@@ -990,14 +990,24 @@ function app = launchDiagnostics(ws, ~, restore, common)
 end
 
 function app = launchValidation(ws, ~, restore, common)
-    % The fitted model on the curated rows; TestSeen says whether the test
-    % rows were seen before the model was chosen.
+    % The fitted model on the curated rows; TestSeen names the cohorts
+    % seen before the model was chosen.
     fitted = requireFitted(ws, "Validation");
     args = responseArgs(ws);
     if ~isempty(ws.CV)
         args = [args, {'CV', ws.CV}];
     end
-    seen = ws.TestSeenAt > 0 && ws.ModelAcceptedAt >= ws.TestSeenAt;
+    % The model windows (and Validation) show every row that is not a
+    % calibration row: a model chosen after that saw all those cohorts.
+    seen = false;
+    if ws.TestSeenAt > 0 && ws.ModelAcceptedAt >= ws.TestSeenAt
+        [isCal, roles] = patworks.app.internal.calibrationRows(ws.Data, ...
+            Purpose="the model was fitted on those rows");
+        cohorts = unique(roles(~isCal), 'stable');
+        if ~isempty(cohorts)
+            seen = reshape(cohorts, 1, []);
+        end
+    end
     app = patworks.app.Validation(fitted, ws.Data, args{:}, common{:}, TestSeen=seen, ...
         VariableName="curated", FittedName="fitted", Restore=restore);
 end

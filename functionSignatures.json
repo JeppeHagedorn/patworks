@@ -934,7 +934,7 @@
       {"name": "CheckLimit", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "SlopeLimits", "kind": "namevalue", "type": ["numeric", "vector", "numel=2"]},
       {"name": "InterceptLimits", "kind": "namevalue", "type": ["numeric", "vector", "numel=2"]},
-      {"name": "TestSeen", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "TestSeen", "kind": "namevalue"},
       {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "Test", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "TestY", "kind": "namevalue"},

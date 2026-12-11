@@ -539,6 +539,90 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(runScript(code, data=d, fitted=simca), decisions(app.result()));
         end
 
+        function reportsKeepWhatTheyWereWrittenFrom(testCase)
+            % Reports written under one cohort and settings, then the
+            % cohort and settings changed: the script still writes each
+            % report from what it was written with, under names of its own.
+            [data, fitted, baseline, cv] = studyWithValidation();
+            app = testCase.launch(fitted, data, CV=cv, Baseline=baseline, StudyColumns=struct('Day', "Day"), ...
+                NumSimulations=20);
+            first = fullfile(testCase.Folder, "first");
+            app.showView("methodPerformance");
+            app.assess();
+            app.writeReport("methodPerformance", fullfile(first, "performance"));
+            app.setStudyOption("ErrorLimit", 0.5);   % not assessed: no assessment in the script for it
+            app.showView("compare");
+            app.writeReport("comparison", fullfile(first, "comparison"));
+            app.writeReport("model", fullfile(first, "model"));
+            app.showView("prediction");
+            app.setCohort("validation");   % never compared
+            r = app.result();
+            testCase.verifyEqual(r.Reports.Properties.VariableNames, {'Kind', 'Folder', 'Cohort', 'Settings'});
+            testCase.verifyEqual(r.Reports.Kind, ["methodPerformance"; "comparison"; "model"]);
+            testCase.verifyEqual(r.Reports.Cohort, ["Test"; "Test"; "Test"]);
+            testCase.verifySubstring(r.Reports.Settings(1), "NumSimulations=20");
+            testCase.verifyFalse(contains(r.Reports.Settings(1), "ErrorLimit"));
+            testCase.verifyEmpty(r.Assessment);
+            testCase.verifyEmpty(r.Comparison);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "report1Assessment = patworks.validation.assessMethodPerformance(report1Study");
+            testCase.verifySubstring(code, "report2Rows = find(cohort == ""Test"" & isfinite(y));");
+            second = fullfile(testCase.Folder, "second");
+            out = runScript(rebase(code, second), data=data, fitted=fitted, cv=cv, baseline=baseline);
+            testCase.verifyEqual(rmfield(out, 'Reports'), rmfield(decisions(r), 'Reports'));
+            testCase.verifyEqual(out.Reports(:, ["Kind" "Cohort" "Settings"]), r.Reports(:, ["Kind" "Cohort" "Settings"]));
+            testCase.verifyEqual(out.Reports.Folder, replace(r.Reports.Folder, first, second));
+            testCase.verifyTrue(isfile(fullfile(second, "performance", "index.html")));
+            testCase.verifyTrue(isfile(fullfile(second, "comparison", "comparison.html")));
+            testCase.verifyTrue(isfile(fullfile(second, "model", "report.html")));
+            % The report's assessment is the one of the settings it was written with.
+            saved = load(fullfile(second, "performance", "assessment.mat"));
+            testCase.verifyTrue(isnan(saved.a.Options.ErrorLimit));
+        end
+
+        function testSeenNamesTheCohortsSeen(testCase)
+            [data, fitted] = studyWithValidation();
+            app = testCase.launch(fitted, data, TestSeen="test", Cohort="validation");
+            testCase.verifyEqual(app.TestSeen, "Test");
+            note = string(control(app, 'SeenNote').Text);
+            testCase.verifySubstring(note, "The test rows were seen");
+            testCase.verifyFalse(contains(note, "validation"));
+            cells = string(control(app, 'Statistics').Data(:, 1));
+            testCase.verifyEqual(cells, ["Calibration (fit)"; "Test · seen"; "Validation"]);
+            testCase.verifySubstring(app.generateCode(), "% Note: the test rows were seen before this model was chosen");
+            % The note does not follow the selected cohort.
+            app.setCohort("test");
+            app.setCohort("validation");
+            testCase.verifyEqual(string(control(app, 'SeenNote').Text), note);
+            % true: the default cohort (the test rows); several; none.
+            byDefault = testCase.launch(fitted, data, TestSeen=true, Cohort="validation");
+            testCase.verifyEqual(byDefault.TestSeen, "Test");
+            both = testCase.launch(fitted, data, TestSeen=["Test" "Validation"]);
+            testCase.verifySubstring(both.generateCode(), "% Note: the test and validation rows were seen");
+            none = testCase.launch(fitted, data);
+            testCase.verifyEmpty(none.TestSeen);
+            testCase.verifyEqual(string(control(none, 'SeenNote').Text), "");
+            testCase.verifyFalse(contains(none.generateCode(), "% Note:"));
+            testCase.verifyError(@() patworks.app.Validation(fitted, data, TestSeen="nope", Visible="off"), ...
+                'patworks:app:Cohort');
+            testCase.verifyError(@() patworks.app.Validation(fitted, data, TestSeen=struct('a', 1), Visible="off"), ...
+                'patworks:app:TestSeen');
+        end
+
+        function aCalibrationPointNamesItsCrossValidatedPrediction(testCase)
+            [d, ~, ~, fitted, cv] = beer();
+            app = testCase.launch(fitted, d, CV=cv);
+            row = find(string(d.Samples.Role) == "calibration", 3);
+            app.highlightSample(row(3));
+            testCase.verifySubstring(app.Status, "predicted " + sprintf('%.4g', cv.OutOfFoldPredictions(3)) + " (CV)");
+            points = cohortPoints(app.Axes.Predicted, "Calibration");
+            testCase.verifyEqual(points.YData(3), cv.OutOfFoldPredictions(3), AbsTol=1e-12);
+            % Without CV the fit is named as such.
+            plain = testCase.launch(fitted, d);
+            plain.highlightSample(row(3));
+            testCase.verifySubstring(plain.Status, " (fit)");
+        end
+
         function invalidRequestsHaveIdentifiers(testCase)
             [d, cal, ~, fitted] = beer();
             testCase.verifyError(@() patworks.app.Validation(42, d, Visible="off"), 'patworks:app:FittedModel');
@@ -608,6 +692,16 @@ function [d, cal, test, fitted, cv] = beer()
     fitted = fit(model, cal);
     splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
     cv = patworks.modelSelection.crossValidate(model, cal, cal.Y(:, 1), Splits=splits, Scoring="rmse", NJobs=1);
+end
+
+function [data, fitted, baseline, cv] = studyWithValidation()
+    % The study data with its last four test scans as validation rows.
+    [original, fitted, baseline, cv] = study();
+    roles = string(original.Samples.Role);
+    roles(find(roles == "test", 4, 'last')) = "validation";
+    data = patworks.SpectralData(original.X, Axis=original.Axis, Y=original.Y, ...
+        SampleIDs=original.SampleID, Samples=table(roles, original.Samples.Day, ...
+        'VariableNames', {'Role', 'Day'}));
 end
 
 function data = irisWithTest()

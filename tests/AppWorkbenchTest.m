@@ -90,6 +90,8 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyEqual(wb.Workflow.Curation, rData.Curation, 'Nothing is applied.');
             app = open(wb, "validation");
             testCase.verifyClass(app, 'patworks.app.Validation');
+            testCase.verifyEqual(lower(app.TestSeen), "test", ...
+                'The model was chosen after its test predictions were seen.');
             commit(app);
             rValidation = result(app);
 
