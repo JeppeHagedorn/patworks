@@ -730,7 +730,10 @@ own objects. A Data result must be <code>apply(Curation, ws.Original)</code>; a 
 result whose <code>Splits</code> are not <code>ws.Splits</code> is refused while its inputs are
 current.
 <code>useDefaultSplits(ws)</code> sets the <a href="#default-cross-validation">default design</a>
-of the windows.</p>
+of the windows. When you open Validation for a model accepted after
+its test rows were shown (<code>ws.TestSeenAt</code>), name the cohort that was seen in
+<code>TestSeen=</code> (<code>TestSeen=&quot;Test&quot;</code>, or <code>true</code> for the test rows), so that only
+those rows are marked as seen.</p>
 <p>Every stage has a stamp. A stage is <strong>stale</strong> when one of its inputs changed
 after it was set (<code>isStale(ws, &quot;model&quot;)</code>, <code>staleStages(ws)</code>): excluding a
 scan makes the splits stale but not the recipe, cutting an axis range the
@@ -824,13 +827,21 @@ tooltip for other models), <strong>Comparison report</strong>
 (<code>writeMethodPerformanceReport</code>). A button asks for a parent folder and
 writes into a new folder in it; <code>writeReport(app, kind, folder)</code> writes
 into a new or empty <code>folder</code>, and a folder with files in it is never
-overwritten. <code>result(app).Reports</code> lists them (Kind, Folder), and the
-generated code writes the same reports under <code>outputRoot</code>, defined at the
-top of the script: point it at a new folder to write them again.</li>
-<li><strong>Seen test rows.</strong> When the cohort's rows were looked at before the
-model was chosen, pass <code>TestSeen=true</code>: the window says in coral that
-their statistics are not an independent estimate, and the generated code
-carries the same note. Nothing is blocked.</li>
+overwritten. <code>result(app).Reports</code> lists them with what each was written
+from: Kind, Folder, Cohort and Settings (the <code>assessMethodPerformance</code>
+options of a method report). The generated code writes the same reports
+under <code>outputRoot</code>, defined at the top of the script (point it at a new
+folder to write them again), each computed from its own cohort and
+settings under names of its own (<code>report1Study</code>, <code>report1Assessment</code>,
+<code>report2Comparison</code>, ...): a cohort or setting changed after a report was
+written changes neither that report nor the script that writes it.</li>
+<li><strong>Seen test rows.</strong> When rows of a cohort were looked at before the
+model was chosen, name that cohort: <code>TestSeen=&quot;Test&quot;</code> (or several,
+<code>TestSeen=[&quot;Test&quot; &quot;Validation&quot;]</code>; <code>true</code> means the default cohort, the
+test rows). Their rows of the statistics table are marked (<em>Test · seen</em>,
+in coral), and the window and the generated code say that their
+statistics are not an independent estimate, whichever cohort is
+selected; cohorts not named are not marked. Nothing is blocked.</li>
 <li><strong>Opening</strong> predicts every row and computes the statistics, nothing
 more: the baseline is predicted and compared when the Compare view is
 first shown, and the method performance is assessed in its own view.</li>
@@ -867,10 +878,7 @@ method reports are off, with a tooltip that says why.</li>
 </ul>
 <p><strong>Known limitations.</strong> The window compares with a <code>Baseline=</code> passed when it
 opens; holding the current model for a later comparison (as CVScheme holds a
-scheme) is not offered yet. The generated code writes each listed report
-from the results as the script computes them, with the settings of the code;
-a report written before a later settings change is not tied to the settings
-it was written with. A running <code>assessMethodPerformance</code> call cannot be
+scheme) is not offered yet. A running <code>assessMethodPerformance</code> call cannot be
 interrupted (it is one call); that is why the simulations run only on
 <strong>Assess</strong>.</p>
 <p><strong>Moving from <code>methodPerformanceApp</code> to Validation.</strong> For PATworks models,
