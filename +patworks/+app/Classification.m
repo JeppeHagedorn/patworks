@@ -604,9 +604,9 @@ classdef Classification < patworks.app.internal.AppWindow
             %       Splits     - the CV splits over the calibration rows
             %       CVOptions  - the crossValidate options of every CV run:
             %                    Scoring "balancedAccuracy", NJobs 1, Seed
-            %                    2300 (its default) and ReturnModels (true
-            %                    for SIMCA, whose held-out memberships are
-            %                    read from the folds' models), besides
+            %                    2300 (its default), and ReturnModels true
+            %                    when the held-out memberships are read from
+            %                    the folds' models (SIMCA), besides
             %                    Splits=Splits
             %       Restore    - reopens the window as it is (Restore=)
             %   All but Restore are identical (isequal) to model, fitted,
@@ -620,7 +620,7 @@ classdef Classification < patworks.app.internal.AppWindow
             value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
                 'CV', point.CV, 'Curve', obj.curveFor(state), 'Report', point.Report, ...
                 'TestPredicted', point.TestPredicted, 'TestReport', point.TestReport, ...
-                'Response', obj.responseSource(), 'Splits', [], 'CVOptions', obj.cvOptions(), ...
+                'Response', obj.responseSource(), 'Splits', [], 'CVOptions', obj.cvOptions(point), ...
                 'Restore', obj.restorePoint());
             value.Splits = obj.Splits;
         end
@@ -720,12 +720,14 @@ classdef Classification < patworks.app.internal.AppWindow
                     end
                 end
             end
-            options = obj.cvOptions();
+            options = "cvOptions = struct('Scoring', ""balancedAccuracy"", 'NJobs', 1, 'Seed', 2300);";
+            if ~isempty(point.CVMembership)
+                options = [options, "cvOptions.ReturnModels = true;"];
+            end
             lines = [lines, "", ...
-                "% Handed back with the classifier: where the classes come from, and the crossValidate options", ...
-                "response = """ + obj.responseSource() + """;", ...
-                "cvOptions = struct('Scoring', ""balancedAccuracy"", 'NJobs', 1, 'Seed', 2300, " + ...
-                    "'ReturnModels', " + string(options.ReturnModels) + ");   % Seed: crossValidate's default"];
+                "% Handed back with the classifier: where the classes come from, and the CV options", ...
+                "% above (Seed: the default)", ...
+                "response = """ + obj.responseSource() + """;", options];
             code = strjoin(lines, newline);
         end
     end
@@ -1398,10 +1400,14 @@ classdef Classification < patworks.app.internal.AppWindow
             end
         end
 
-        function value = cvOptions(obj)
-            % The crossValidate options of crossValidatePoint (Seed: its default).
-            value = struct('Scoring', "balancedAccuracy", 'NJobs', 1, 'Seed', 2300, ...
-                'ReturnModels', obj.isMembership(obj.entry()));
+        function value = cvOptions(~, point)
+            % The crossValidate options of crossValidatePoint (Seed: its
+            % default); ReturnModels when the folds' models give the CV
+            % memberships (SIMCA on a partition).
+            value = struct('Scoring', "balancedAccuracy", 'NJobs', 1, 'Seed', 2300);
+            if ~isempty(point.CVMembership)
+                value.ReturnModels = true;
+            end
         end
 
         function [calName, testName, lines] = codeInputs(obj)

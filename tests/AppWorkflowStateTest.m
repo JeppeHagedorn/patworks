@@ -192,7 +192,7 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
 
             % Explore is kept without its Restore; nothing depends on it.
             pca = patworks.decomposition.PCA(NumComponents=2);
-            samples = table(3, "S3", 1, 'VariableNames', {'Row', 'SampleID', 'Occurrence'});
+            samples = struct('Row', 3, 'SampleID', "S3", 'Occurrence', 1);
             explored = accept(ws, "Explore", struct('PCA', pca, 'Fitted', [], 'T2', [], 'Q', [], ...
                 'Map', [], 'Samples', samples, 'Restore', 7));
             testCase.verifyEqual(explored.Explore.Samples, samples);
