@@ -15,6 +15,26 @@ All notable changes to **PATworks** are documented in this file.
   nothing. `generateCode` writes one script that reproduces every current
   stage (`isequal`), with seeds written out; `save` and `load` use a MAT
   file. See `docs/APPS.md`.
+- `patworks.app.Diagnostics` (experimental): a window on one fitted model
+  and its data that shows what the model can show and says why a view is
+  missing. Any model: predicted vs reference and residuals (classifiers: the
+  score of one class), cross-validation on request (`Model=`, or `Recipe=`
+  plus the catalogue estimator; `Splits=`), and on Compute only
+  `permutationImportance` and grouped `permutationShapley` over contiguous
+  axis intervals named in axis units (background: at most 64 calibration
+  rows drawn with a seed). PLS regression: the `sampleDiagnostics` triage
+  (Williams plot, T² vs Q, Cook's distance), Q and T² contributions, the
+  LV path and inner relations; other latent models: scores and loadings
+  of the fitted object; parameter views read from the fitted object
+  (coefficients, dual coefficients and support vectors, k-NN neighbours,
+  robust weights, tree importance, boosting loss, ARD length scales, SIMCA
+  class distances). Flags with a reason give a `patworks.Curation`
+  proposal that is never applied. `Curation=`, `Estimator=`, `Restore=`;
+  `result(app)` equals `eval(generateCode(app))`. See `docs/APPS.md`.
+- App catalogue: the `Diagnostics` field of an estimator descriptor also
+  takes `"innerRelations"`, `"scores"`, `"loadings"`, `"coefficients"`,
+  `"alphas"`, `"neighbors"`, `"importance"` and `"shapley"`; the four
+  regressors list them where they apply.
 - `patworks.diagnostics.sampleDiagnostics(model, data)`: one table row per
   sample of a fitted PLS model (alone or ending a `Pipeline`), in data order:
   `Row`, `SampleID`, `Occurrence`, `Cohort`, `Training`, reference,

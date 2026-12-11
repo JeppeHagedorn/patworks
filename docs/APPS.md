@@ -15,6 +15,7 @@ they are released.
 | `patworks.app.Explore` | Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view | the PCA model (unfitted and fitted), its T² and Q limits, the map and the selected scans |
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation | the unfitted and fitted `Pipeline`, the CV result and the per-class reports |
 | `patworks.app.Validation` | Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
+| `patworks.app.Diagnostics` | Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples | the sample table and limits, the CV, importance and Shapley results, the flags and a `patworks.Curation` proposal (never applied) |
 
 Every window follows the same rules below.
 
@@ -154,10 +155,10 @@ input of the next:
 
 | Option | Takes |
 | --- | --- |
-| `Curation=` | a `patworks.Curation` (Data, CVScheme, Explore) |
-| `Recipe=` | an unfitted preprocessing `Pipeline`, refitted on calibration rows |
+| `Curation=` | a `patworks.Curation` (Data, CVScheme, Explore, Diagnostics) |
+| `Recipe=` | an unfitted preprocessing `Pipeline`, refitted on calibration rows (Diagnostics: the recipe of the fitted model, for its cross-validation) |
 | `Splits=` | a `makeSplits` struct over the calibration rows |
-| `Estimator=` | the catalogue name of the model or classifier to start with (Model, Classification) |
+| `Estimator=` | the catalogue name of the model or classifier to start with (Model, Classification); of the fitted model (Diagnostics) |
 | `Restore=` | the `Restore` field of the window's earlier result |
 
 | Result field | Holds |
@@ -170,6 +171,7 @@ input of the next:
 | `TestProcessed`, `TestPredicted` | test rows through the fitted recipe (Preprocessing); test predictions (Model, Classification, Validation) |
 | `Samples` | selected scans: `Row`, `SampleID`, `Occurrence` (Explore) |
 | `Response`, `CVOptions` | what was modelled (the column of `Y`; Classification: the class column, or `"labels"`) and the `crossValidate` options besides `Splits` (Model, Classification; they also return the `Splits` they used) |
+| `Curation` | the curation record (Data); a proposal that excludes the flagged scans, never applied (Diagnostics) |
 | `Restore` | every window: reopen it as it was |
 
 ## The GUI is optional
@@ -975,6 +977,96 @@ Validation does not take. The same steps side by side:
 | Evidence tab | the table under the plots, `showEvidence(app, "Levels")` |
 | Export report | **Method report**, `writeReport(app, "methodPerformance", folder)` |
 | `app.Figure.UserData.Assessment` | `result(app).Assessment` |
+
+## Diagnostics
+
+<!-- not run -->
+```matlab
+d = patworks.datasets.load("beer");
+m = patworks.app.Model.pick(d);                 % choose a model
+r = patworks.app.Diagnostics.pick(m.Fitted, d); % look inside it, flag samples
+r.Flags                                         % Row, SampleID, Occurrence, Cohort, Reason
+```
+
+`patworks.app.Diagnostics(fitted, d)` opens one fitted model (a `Pipeline` or
+an estimator, for example `result(...).Fitted` of the Model or
+Classification window) with the `SpectralData` it was fitted on: its
+calibration rows (`Role` "calibration", or every row without a `Role`), and
+the other rows projected. With no input it opens the bundled beer data with
+a PLS model of 4 components. Explore is the unsupervised look *before*
+modelling (PCA); Diagnostics is *one supervised model*, so its latent space
+is labelled with the model (*PLS · 4 LV T²*), never as a PCA.
+
+The window shows what the model can show, in three tiers. A view the model
+does not have stays in the lists and says why in one line (`app.Available`),
+nothing is hidden:
+
+- **Any model.** Predicted against reference and residuals (against the
+  reference, the row or a numeric sample column), or for a classifier the
+  score of one class (**Class**, `setClass(app, "virginica")`; the
+  `PredictionGateway` score, the k-NN vote share or the SIMCA reduced
+  distance). **CV** (R, `runCrossValidation(app)`) cross-validates the
+  unfitted model on the calibration rows: `Model=`, or `Recipe=` plus the
+  catalogue estimator with the fitted settings, on `Splits=` (default: the
+  [shared design](#default-cross-validation)); its predictions can then be
+  shown. **Importance** (I) runs
+  `patworks.explain.permutationImportance` on the rows that are not
+  calibration rows (labels and accuracy for a classifier) and **Shapley**
+  (S) `patworks.explain.permutationShapley` for the selected sample (or the
+  first 8 rows of the table), drawn as steps over the axis with the mean
+  |SHAP| of every explained row. Both group the variables into contiguous
+  axis intervals named in axis units (*1100–1150 nm*): **Intervals** (24 by
+  default, at most 32), or **GroupBy** "ranges" when the model has a
+  `RangeSelector`. The Shapley background is at most **Background** (32,
+  at most 64) calibration rows drawn with **Seed**; **Permutations**,
+  **Repeats** and **MaxEvaluations** are in the form. Nothing of this
+  runs before you press it; Esc stops Shapley between samples.
+- **Latent-variable models.** For PLS regression the sample triage of
+  [`sampleDiagnostics`](DIAGNOSTICS.md): the Williams plot (leverage against
+  studentized residual, |2| lines), T² against Q with their limits and
+  Cook's distance (`"conditional"`, or `setMethod(app, "refit")`); for a
+  selected sample its Q and T² contributions over the axis against the
+  calibration range, its Q and T² for 1 to A components and the inner
+  relation of a component. Other latent models (PCR, PLS-DA, RobustPLS,
+  ...) show the scores and loadings of the fitted object; the triage views
+  say that `sampleDiagnostics` supports PLS regression only.
+- **Parameters of the fitted object**, only where they exist: coefficients
+  over the axis (MLR, PCR, PLS), dual coefficients with the support
+  vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
+  support vector), the k-NN neighbours of the selected sample, robust
+  weights, tree importance and boosting loss, ARD length scales, SIMCA
+  class distances with the class limits, and in the sidebar every fitted
+  hyperparameter that is a single value.
+
+**Flag.** Select a sample (click, a table row, ↑ ↓; the table lists the
+most atypical first), and the reason box fills with its statistics at that
+moment (*Q/Qlim 2.31; T2/T2lim 0.84; Cook's 0.41*); edit it and press
+**Flag** (F, `flag(app, rows, reason)`). A row that is not a calibration row
+gets *seen in test* added. Nothing is flagged for you; the limits are aids.
+`result(app).Curation` is the `Curation=` you passed (or an empty one) with
+the flagged scans excluded by `excludeRows` on the original data (each
+scan named by its `SampleID` and its `Occurrence` counted over the original
+rows, also when the curation removed an earlier scan): a **proposal** that this window
+never applies. Hand it to the [Data](#data) window (`Curation=`), which
+decides.
+
+`result(app)` returns `Table`, `Limits`, `CV`, `Importance`, `Shapley` (one
+result per row of `ShapleyRows`), `Flags`, `Curation` and `Restore`;
+`generateCode(app)` writes the same calls (`sampleDiagnostics`, or `predict`
+and the table; the groups and the background explicitly) and reproduces
+them exactly (`isequal`). On 500 × 2000 spectra a PLS model opens within the
+3 s budget: the table and the maps are the only work done on opening.
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+fitted = fit(patworks.regression.PLS(NumComponents=4), cal);
+app = patworks.app.Diagnostics(fitted, d, Visible="off");
+flag(app, 3, "check the cuvette");
+r = result(app);
+isequal(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true
+close(app)
+```
 
 ## See also
 
