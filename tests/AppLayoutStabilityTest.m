@@ -3,7 +3,7 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   The app gallery's resize check, many times over: the Model and
     %   Classification gallery states are opened hidden at 1024x768 again
     %   and again (tools/probeAppLayout), each compared with itself after a
-    %   resize to 1280x800 and back. The layout of a window must not depend
+    %   resize to 1280x800 (900x700 on Windows) and back. The layout of a window must not depend
     %   on how it got its size. A failure prints what moved.
     %
     %   Before the titles and info lines that change were drawn by
@@ -25,10 +25,12 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     methods (Test, TestTags = {'Graphics'})
         function openedAndResizedLayoutsMatch(testCase, State)
             % The Windows runner clamps hidden windows to its 1024x768
-            % screen, so the 1280x800 detour is not possible there (the app
-            % gallery runs on Ubuntu only for the same reason).
-            testCase.assumeFalse(ispc, 'Hidden windows are clamped to the screen on the Windows runner.');
-            report = probeAppLayout(State, Count=6);
+            % screen, so the detour there is smaller instead of larger.
+            detour = [1280 800];
+            if ispc
+                detour = [900 700];
+            end
+            report = probeAppLayout(State, Count=6, Detour=detour);
             bad = report(report.Changed > 0.02, :);
             moves = strjoin(compose("open %d: %.1f %%%s", bad.Open, 100 * bad.Changed, bad.Moves), newline);
             testCase.verifyEmpty(bad, State + ": the layout depends on how the window got its size:" + ...
