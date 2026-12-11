@@ -147,6 +147,7 @@ classdef Model < patworks.app.internal.AppWindow
         SampleIDs (:,1) string = strings(0, 1)
         Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         Bundled (1,1) logical = false     % Opened with no data: the bundled data set
+        StampCache (1,1) string = ""     % inputStamp, computed once (the inputs never change)
         InputKind (1,1) string = "matrix"   % "data", "matrix" or "matrix+axis"
         MetaArgs = {}            % {'Metadata', context} for matrix+axis
         AxisValues = []
@@ -185,6 +186,7 @@ classdef Model < patworks.app.internal.AppWindow
                 options.VariableName {mustBeTextScalar} = ""
                 options.YName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Model"
+                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -213,8 +215,10 @@ classdef Model < patworks.app.internal.AppWindow
             obj.readSplits(options.Splits);
             entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Model, "regression");
             candidate = obj.startState(entry);
-            obj.apply(candidate);
-            obj.State = candidate;
+            if ~obj.useRestore(options.Restore)
+                obj.apply(candidate);
+                obj.State = candidate;
+            end
 
             obj.buildWindow(string(options.Title), PrimaryText="Use model", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -555,6 +559,7 @@ classdef Model < patworks.app.internal.AppWindow
             if ~isempty(obj.OtherInput)
                 value.Test = obj.predictRows(point.Fitted, obj.OtherInput);
             end
+            value.Restore = obj.restorePoint();
         end
 
         function code = generateCode(obj)
@@ -699,6 +704,41 @@ classdef Model < patworks.app.internal.AppWindow
             view.Curve = obj.curveFor(candidate);
             view.Suggestions = obj.suggestionsFor(candidate);
             obj.View = view;
+        end
+
+        function fields = restoreFields(obj)
+            % The view settings and every fit and CV run so far: reopened
+            % with the same inputs, nothing is computed again.
+            fields = struct('ResidualAxis', obj.ResidualAxis, 'Highlighted', obj.Highlighted, ...
+                'PointKeys', {keys(obj.Points)}, 'Points', {values(obj.Points)}, ...
+                'SuggestionKeys', {keys(obj.SuggestionCache)}, ...
+                'Suggestions', {values(obj.SuggestionCache)});
+        end
+
+        function state = restoreState(obj, restore, sameInput)
+            % The view settings of RESTORE; its fits and CV runs only when
+            % the inputs have the stamp they had.
+            fields = restore.Fields;
+            if isfield(fields, 'ResidualAxis') && ismember(string(fields.ResidualAxis), ["reference", "sample"])
+                obj.ResidualAxis = string(fields.ResidualAxis);
+            end
+            if isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
+                    isscalar(fields.Highlighted) && fields.Highlighted <= numel(obj.IsCal)
+                obj.Highlighted = fields.Highlighted;
+            end
+            if sameInput
+                refill(obj.Points, fields, 'PointKeys', 'Points');
+                refill(obj.SuggestionCache, fields, 'SuggestionKeys', 'Suggestions');
+            end
+            state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+        end
+
+        function stamp = inputStamp(obj)
+            % Data, references, recipe and CV design: what every cached result depends on.
+            if obj.StampCache == ""
+                obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.CalInput, obj.YCal, obj.OtherInput, obj.YOther, obj.Recipe, obj.Splits, obj.MetaArgs, obj.ResponseIndex);
+            end
+            stamp = obj.StampCache;
         end
 
         function draw(obj)
@@ -1743,5 +1783,17 @@ function text = unitsText(units)
     text = "";
     if strlength(units) > 0
         text = " (" + units + ")";
+    end
+end
+
+function refill(cache, fields, keyField, valueField)
+    % Put the cached results of a Restore back into the containers.Map CACHE.
+    if ~isfield(fields, keyField) || ~isfield(fields, valueField)
+        return
+    end
+    names = fields.(keyField);
+    values = fields.(valueField);
+    for k = 1:min(numel(names), numel(values))
+        cache(char(names{k})) = values{k};
     end
 end

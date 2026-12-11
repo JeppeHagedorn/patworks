@@ -103,6 +103,27 @@ coral above that.</li>
 asks first when changes were not handed back with the primary button.
 <code>delete(app)</code> also deletes the object.</li>
 </ul>
+<h2 id="reopening-a-window-as-it-was">Reopening a window as it was</h2>
+<p>Every window takes <code>Restore=</code>: what <code>restorePoint(app)</code> returned, which the
+Model and Classification windows also hand back as the <code>Restore</code> field of
+<code>result(app)</code>. Opened again on the same inputs with it, the window shows the
+same decisions and view (model, grid, chosen value, the sample named, the
+residual axis, the classes plotted) and keeps every fit and cross-validation
+run, so <code>result</code> is identical and no cross-validation runs again. On other
+inputs (another recipe, other rows) only the decisions are taken back; a
+Restore that no longer fits opens the window as usual and the status bar says
+why. <code>Restore</code> is a plain struct (no graphics), so it can be saved in a MAT
+file. It is the one field of <code>result(app)</code> that the generated code does not
+make: compare the other fields with <code>rmfield(r, &quot;Restore&quot;)</code>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+app = patworks.app.Model(d, Visible=&quot;off&quot;);
+runCrossValidation(app);
+setValue(app, 4);
+r = result(app);
+close(app)
+again = patworks.app.Model(d, Restore=r.Restore, Visible=&quot;off&quot;);   % no CV runs
+isequal(rmfield(result(again), &quot;Restore&quot;), rmfield(r, &quot;Restore&quot;))  % true
+close(again)</code></pre>
 <h2 id="the-gui-is-optional">The GUI is optional</h2>
 <p>A window only calls the public API, the same functions a script would. Its
 result is identical (<code>isequal</code>) to running its generated code on the same

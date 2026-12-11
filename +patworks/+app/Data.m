@@ -184,6 +184,7 @@ classdef Data < patworks.app.internal.AppWindow
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Data"
+                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -216,6 +217,8 @@ classdef Data < patworks.app.internal.AppWindow
                 'Guide', NaN, 'Selected', zeros(1, 0), 'Sort', "row", 'ColorBy', colorBy);
             obj.apply(first);   % a Curation that does not fit the data is an error here
             obj.State = first;
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use data", HelpTopic="APPS", ...
                 IdleDelay=options.IdleDelay, Position=options.Position);

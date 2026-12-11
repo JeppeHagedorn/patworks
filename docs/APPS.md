@@ -112,6 +112,32 @@ close(app)
   asks first when changes were not handed back with the primary button.
   `delete(app)` also deletes the object.
 
+## Reopening a window as it was
+
+Every window takes `Restore=`: what `restorePoint(app)` returned, which the
+Model and Classification windows also hand back as the `Restore` field of
+`result(app)`. Opened again on the same inputs with it, the window shows the
+same decisions and view (model, grid, chosen value, the sample named, the
+residual axis, the classes plotted) and keeps every fit and cross-validation
+run, so `result` is identical and no cross-validation runs again. On other
+inputs (another recipe, other rows) only the decisions are taken back; a
+Restore that no longer fits opens the window as usual and the status bar says
+why. `Restore` is a plain struct (no graphics), so it can be saved in a MAT
+file. It is the one field of `result(app)` that the generated code does not
+make: compare the other fields with `rmfield(r, "Restore")`.
+
+```matlab
+d = patworks.datasets.load("beer");
+app = patworks.app.Model(d, Visible="off");
+runCrossValidation(app);
+setValue(app, 4);
+r = result(app);
+close(app)
+again = patworks.app.Model(d, Restore=r.Restore, Visible="off");   % no CV runs
+isequal(rmfield(result(again), "Restore"), rmfield(r, "Restore"))  % true
+close(again)
+```
+
 ## The GUI is optional
 
 A window only calls the public API, the same functions a script would. Its

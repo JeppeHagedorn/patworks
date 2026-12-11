@@ -429,6 +429,13 @@ All notable changes to **PATworks** are documented in this file.
   `cal`/`test` lines of the generated code). Model and Classification
   opened with no input now write the line that loads the bundled data, so
   their script runs on its own.
+- Apps: every window takes `Restore=` to reopen as it was
+  (`restorePoint(app)`, a plain struct that can be saved in a MAT file).
+  `result(app)` of Model and Classification has a `Restore` field: their
+  settings, view and every fit and CV run, reused without running the
+  cross-validation again when the inputs are the same (`InputStamp`); on
+  other inputs only the decisions are taken back. The generated code
+  reproduces every other field of `result(app)`.
 - Error identifiers of the moved diagnostics: `latentDiagnostics`,
   `modelContributions`, `plsInnerRelations`, `regressionInfluence` and
   `summarizeWorkflow` raise `patworks:diagnostics:<Reason>` instead of

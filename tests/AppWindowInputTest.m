@@ -55,7 +55,7 @@ classdef AppWindowInputTest < matlab.unittest.TestCase
             code = app.generateCode();
             testCase.verifySubstring(code, "data = patworks.datasets.load(""beer"");");
             made = runIsolated(code);
-            testCase.verifyTrue(isequal(rmfield(made, ["Report", "TestReport"]), app.result()));
+            testCase.verifyTrue(isequal(rmfield(made, ["Report", "TestReport"]), decisions(app.result())));
         end
 
         function classificationOpenedOnTheBundledDataWritesTheLoadLine(testCase)
@@ -65,7 +65,7 @@ classdef AppWindowInputTest < matlab.unittest.TestCase
             app.runCrossValidation();
             code = app.generateCode();
             testCase.verifySubstring(code, " = patworks.datasets.load(""iris"");");
-            testCase.verifyTrue(isequal(runIsolated(code), app.result()));
+            testCase.verifyTrue(isequal(runIsolated(code), decisions(app.result())));
         end
     end
 end
@@ -76,4 +76,10 @@ function out = runIsolated(code)
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
         'Test', testPredicted, 'TestReport', testReport);
+end
+
+function value = decisions(r)
+    % A window's result without Restore (how to reopen the window): the
+    % fields the generated code reproduces.
+    value = rmfield(r, 'Restore');
 end

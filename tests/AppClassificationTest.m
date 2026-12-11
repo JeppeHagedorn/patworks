@@ -82,12 +82,12 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             close(app);
             testCase.assertTrue(isvalid(app));
             testCase.verifyTrue(app.IsClosed);
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(decisions(app.result()), decisions(expected));
             testCase.verifyEqual(app.generateCode(), code);
             testCase.verifyError(@() app.setValue(3), 'patworks:app:Closed');
             testCase.verifyError(@() app.showReport("calibration"), 'patworks:app:Closed');
             testCase.verifyError(@() app.runCrossValidation(), 'patworks:app:Closed');
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(decisions(app.result()), decisions(expected));
 
             % Closed during a run: the run stops after the current value, quietly.
             running = testCase.launch(d);
@@ -133,7 +133,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
                 Scoring="balancedAccuracy", NJobs=1);
             testCase.verifyTrue(isequal(r.CV, cv));
             testCase.verifyEqual(r.Report, patworks.metrics.classificationReport(cv.PooledTruth, cv.PooledPredictions));
-            testCase.verifyEqual(r, runScript(app.generateCode(), cal=d));
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), cal=d));
             testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · calibration (CV)");
             testCase.verifyEqual(control(app, 'ErrorCV').YData(:), 1 - curve.BalancedAccuracyCV);
             testCase.verifyEqual(control(app, 'Chosen').Value, 3);
@@ -190,7 +190,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             end
             testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(r.Model, d, y, ...
                 Splits=splits, Scoring="balancedAccuracy", NJobs=1)));
-            testCase.verifyEqual(r, runScript(app.generateCode(), cal=d));
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), cal=d));
         end
 
         function simcaReportsEveryClassModel(testCase)
@@ -234,7 +234,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             code = app.generateCode();
             testCase.verifySubstring(code, "ReturnModels=true");
             testCase.verifySubstring(code, "testY = string(test.classLabels());");
-            testCase.verifyEqual(r, runScript(code, data=d));
+            testCase.verifyEqual(decisions(r), runScript(code, data=d));
             table = control(app, 'ReportTable');
             testCase.verifyEqual(table.ColumnName{end}, 'Several');
             % Every numeric column right-aligned; the table as tall as its three rows.
@@ -355,7 +355,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
                 testCase.verifyNotEmpty(app.Curve, name);
                 r = app.result();
                 testCase.verifyInstanceOf(r.Model.Steps{end}, catalogue.Class(catalogue.Name == name));
-                testCase.verifyEqual(r, runScript(app.generateCode(), cal=d), name);
+                testCase.verifyEqual(decisions(r), runScript(app.generateCode(), cal=d), name);
                 testCase.verifyNotEmpty(app.Axes.ModelView.Children, name);
                 app.setClassPair("virginica", "setosa");
             end
@@ -381,7 +381,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "Metadata=context");
             testCase.verifySubstring(code, "recipe.Steps");
             r = app.result();
-            testCase.verifyEqual(r, runScript(code, Xcal=X(calRows, :), labels=labels(calRows), ...
+            testCase.verifyEqual(decisions(r), runScript(code, Xcal=X(calRows, :), labels=labels(calRows), ...
                 axisValues=[400 500 600 700], Xtest=X(testRows, :), testLabels=categorical(labels(testRows)), ...
                 recipe=recipe));
             testCase.verifyEqual(r.Model.Steps(1), recipe.Steps);
@@ -404,7 +404,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             code = simca.generateCode();
             testCase.verifyFalse(contains(code, "makeSplits"));
             testCase.verifyFalse(contains(code, "ReturnModels"));
-            testCase.verifyEqual(r, runScript(code, spectra=X(calRows, :), labels=labels(calRows), splits=splits));
+            testCase.verifyEqual(decisions(r), runScript(code, spectra=X(calRows, :), labels=labels(calRows), splits=splits));
             testCase.verifyEqual(string(simca.Axes.Confusion.Title.String), "Confusion · calibration (CV)");
             simca.highlightSample(1);
             testCase.verifySubstring(simca.Status, "(fit)");
@@ -420,7 +420,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(control(unknown, 'ReportCohort').Enable), "off");
             unknown.highlightSample(numel(calRows) + 1);
             testCase.verifySubstring(unknown.Status, "true unknown");
-            testCase.verifyEqual(r, runScript(unknown.generateCode(), Xcal=X(calRows, :), labels=labels(calRows), ...
+            testCase.verifyEqual(decisions(r), runScript(unknown.generateCode(), Xcal=X(calRows, :), labels=labels(calRows), ...
                 Xtest=X(testRows, :)));
         end
 
@@ -679,7 +679,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app = patworks.app.Classification(grid, cls, Visible="off");   % inputname reads the names
             testCase.addTeardown(@() closeApp(app));
             app.runCrossValidation();
-            testCase.verifyTrue(isequal(app.result(), runNamedClassScript(app.generateCode(), grid, cls)));
+            testCase.verifyTrue(isequal(decisions(app.result()), runNamedClassScript(app.generateCode(), grid, cls)));
         end
 
         function catalogueDescriptorsAreComplete(testCase)
@@ -864,4 +864,10 @@ function out = runNamedClassScript(code, grid, cls) %#ok<INUSD> both are read by
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
         'Test', testPredicted, 'TestReport', testReport);
+end
+
+function value = decisions(r)
+    % A window's result without Restore (how to reopen the window): the
+    % fields the generated code reproduces.
+    value = rmfield(r, 'Restore');
 end

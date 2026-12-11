@@ -181,6 +181,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 options.ColorBy {mustBeTextScalar} = ""
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Explore"
+                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -219,6 +220,8 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.apply(candidate);
             obj.State = candidate;
             obj.ColorBy = obj.defaultColor(string(options.ColorBy));
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use", HelpTopic="APPS", ...
                 Position=options.Position);

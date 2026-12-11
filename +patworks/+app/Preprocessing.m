@@ -235,6 +235,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Preprocessing"
+                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -275,6 +276,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj.apply(candidate);
                 obj.State = candidate;
             end
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use recipe", HelpTopic="APPS", ...
                 IdleDelay=options.IdleDelay, Position=options.Position);

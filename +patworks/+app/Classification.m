@@ -162,6 +162,7 @@ classdef Classification < patworks.app.internal.AppWindow
         SampleIDs (:,1) string = strings(0, 1)
         Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         Bundled (1,1) logical = false     % Opened with no data: the bundled data set
+        StampCache (1,1) string = ""     % inputStamp, computed once (the inputs never change)
         InputKind (1,1) string = "matrix"     % "data", "matrix" or "matrix+axis"
         MetaArgs = {}
         AxisValues = []
@@ -198,6 +199,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 options.VariableName {mustBeTextScalar} = ""
                 options.LabelName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Classification"
+                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -225,8 +227,10 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.readSplits(options.Splits);
             entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Model, "classification");
             candidate = obj.startState(entry);
-            obj.apply(candidate);
-            obj.State = candidate;
+            if ~obj.useRestore(options.Restore)
+                obj.apply(candidate);
+                obj.State = candidate;
+            end
 
             obj.buildWindow(string(options.Title), PrimaryText="Use classifier", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -598,7 +602,8 @@ classdef Classification < patworks.app.internal.AppWindow
             point = obj.pointAt(state, obj.Value);
             value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
                 'CV', point.CV, 'Curve', obj.curveFor(state), 'Report', point.Report, ...
-                'Test', point.TestPredicted, 'TestReport', point.TestReport);
+                'Test', point.TestPredicted, 'TestReport', point.TestReport, ...
+                'Restore', obj.restorePoint());
         end
 
         function code = generateCode(obj)
@@ -793,6 +798,46 @@ classdef Classification < patworks.app.internal.AppWindow
             if ~all(ismember(obj.ClassPair, view.Classes))
                 obj.ClassPair = view.Classes(1:2).';
             end
+        end
+
+        function fields = restoreFields(obj)
+            % The view settings and every fit and CV run so far: reopened
+            % with the same inputs, nothing is computed again.
+            fields = struct('Highlighted', obj.Highlighted, 'ErrorMetric', obj.ErrorMetric, ...
+                'ReportCohort', obj.ReportCohort, 'ClassPair', obj.ClassPair, ...
+                'PointKeys', {keys(obj.Points)}, 'Points', {values(obj.Points)});
+        end
+
+        function state = restoreState(obj, restore, sameInput)
+            % The view settings of RESTORE; its fits and CV runs only when
+            % the inputs have the stamp they had.
+            fields = restore.Fields;
+            if isfield(fields, 'ErrorMetric') && ismember(string(fields.ErrorMetric), ["balanced", "accuracy"])
+                obj.ErrorMetric = string(fields.ErrorMetric);
+            end
+            if isfield(fields, 'ReportCohort') && (string(fields.ReportCohort) == "calibration" || ...
+                    (string(fields.ReportCohort) == "test" && any(~obj.IsCal)))
+                obj.ReportCohort = string(fields.ReportCohort);
+            end
+            if isfield(fields, 'ClassPair') && numel(fields.ClassPair) == 2
+                obj.ClassPair = reshape(string(fields.ClassPair), 1, 2);   % apply checks it
+            end
+            if isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
+                    isscalar(fields.Highlighted) && fields.Highlighted <= numel(obj.IsCal)
+                obj.Highlighted = fields.Highlighted;
+            end
+            if sameInput
+                refill(obj.Points, fields, 'PointKeys', 'Points');
+            end
+            state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+        end
+
+        function stamp = inputStamp(obj)
+            % Data, references, recipe and CV design: what every cached result depends on.
+            if obj.StampCache == ""
+                obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.CalInput, obj.YCal, obj.OtherInput, obj.YOther, obj.Recipe, obj.Splits, obj.MetaArgs);
+            end
+            stamp = obj.StampCache;
         end
 
         function draw(obj)
@@ -2165,5 +2210,17 @@ function text = shortNumber(value)
         text = "–";
     else
         text = string(sprintf('%.4g', value));
+    end
+end
+
+function refill(cache, fields, keyField, valueField)
+    % Put the cached results of a Restore back into the containers.Map CACHE.
+    if ~isfield(fields, keyField) || ~isfield(fields, valueField)
+        return
+    end
+    names = fields.(keyField);
+    values = fields.(valueField);
+    for k = 1:min(numel(names), numel(values))
+        cache(char(names{k})) = values{k};
     end
 end

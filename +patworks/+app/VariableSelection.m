@@ -182,6 +182,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 options.VariableName {mustBeTextScalar} = ""
                 options.YName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Variable selection"
+                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -220,6 +221,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'NumComponents', double(options.NumComponents), 'Runs', emptyRuns(), ...
                 'Selected', 0, 'Threshold', double(options.Threshold), ...
                 'Accepted', struct('Kind', "none", 'Run', 0, 'Threshold', 0));
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use selection", HelpTopic="APPS", ...
                 Position=options.Position);

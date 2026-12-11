@@ -208,6 +208,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 options.SortBy {mustBeTextScalar} = "row"
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "CV scheme"
+                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -257,6 +258,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 'Rows', obj.checkRows(options.Rows), 'Sort', obj.checkSort(options.SortBy));
             obj.apply(first);   % settings makeSplits rejects are an error here
             obj.State = first;
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use splits", HelpTopic="APPS", ...
                 Position=options.Position);

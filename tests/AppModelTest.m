@@ -71,7 +71,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             expected = patworks.modelSelection.makeSplits(20, Method="venetian", NumFolds=5, Groups=ids);
             testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(r.Model, cal, y, ...
                 Splits=expected, Scoring="rmse", NJobs=1)));
-            testCase.verifyEqual(r, runScript(app.generateCode(), [], cal=cal));
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), [], cal=cal));
             % van der Voet treats the two scans of a specimen as one unit
             % (Groups=SampleID), as the folds do.
             s = app.Suggestions;
@@ -104,12 +104,12 @@ classdef AppModelTest < matlab.unittest.TestCase
             close(app);
             testCase.assertTrue(isvalid(app));
             testCase.verifyTrue(app.IsClosed);
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(decisions(app.result()), decisions(expected));
             testCase.verifyEqual(app.generateCode(), code);
             testCase.verifyError(@() app.setValue(2), 'patworks:app:Closed');
             testCase.verifyError(@() app.runCrossValidation(), 'patworks:app:Closed');
             testCase.verifyError(@() app.setModel("PCR"), 'patworks:app:Closed');
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(decisions(app.result()), decisions(expected));
 
             % Closed during a run: the run stops after the current value, quietly.
             running = testCase.launch(X, y);
@@ -234,7 +234,7 @@ classdef AppModelTest < matlab.unittest.TestCase
                 testCase.verifyEqual(app.Curve.Properties.VariableNames{1}, char(app.TuningName), name);
                 r = app.result();
                 testCase.verifyInstanceOf(r.Model.Steps{end}, catalogue.Class(catalogue.Name == name));
-                testCase.verifyEqual(r, runScript(app.generateCode(), data), name);
+                testCase.verifyEqual(decisions(r), runScript(app.generateCode(), data), name);
             end
         end
 
@@ -258,7 +258,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "recipe.Steps");
             testCase.verifySubstring(code, "testPredicted = predict(fitted, Xtest, Metadata=context);");
             r = app.result();
-            testCase.verifyEqual(r, runScript(code, [], Xcal=Xcal, ycal=ycal, axisValues=axisValues, ...
+            testCase.verifyEqual(decisions(r), runScript(code, [], Xcal=Xcal, ycal=ycal, axisValues=axisValues, ...
                 Xtest=X(17:20, :), recipe=recipe));
             testCase.verifyEqual(r.Model.Steps(1:2), recipe.Steps);
             testCase.verifyEqual(size(r.Test), [4 1]);
@@ -273,7 +273,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "y = spectra.Y(:, 2);");
             testCase.verifyFalse(contains(code, "makeSplits"));
             r = named.result();
-            testCase.verifyEqual(r, runScript(code, [], spectra=cal, splits=splits));
+            testCase.verifyEqual(decisions(r), runScript(code, [], spectra=cal, splits=splits));
             testCase.verifyEmpty(r.Test);
 
             % Before a run: no curve and no CV in the code or the result.
@@ -281,7 +281,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             code = fresh.generateCode();
             testCase.verifyFalse(contains(code, "crossValidate"));
             testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(size(Xcal, 1), Method=""venetian"", NumFolds=5);");
-            testCase.verifyEqual(fresh.result(), runScript(code, [], Xcal=X, ycal=y));
+            testCase.verifyEqual(decisions(fresh.result()), runScript(code, [], Xcal=X, ycal=y));
 
             % Roles test and validation, the data named cal: the split lines in order.
             roles = repmat("calibration", 20, 1);
@@ -291,7 +291,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             mixed = testCase.launch(byRole, VariableName="cal");
             code = mixed.generateCode();
             testCase.verifySubstring(code, "test = cal.role([""test"" ""validation""]);");
-            testCase.verifyEqual(mixed.result(), runScript(code, [], cal=byRole));
+            testCase.verifyEqual(decisions(mixed.result()), runScript(code, [], cal=byRole));
             testCase.verifyEqual(string(cohortPoints(mixed.Axes.Predicted, "Validation").Marker), "^");
         end
 
@@ -551,7 +551,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             app.runCrossValidation();
             code = app.generateCode();
             testCase.verifySubstring(code, "modelData = model;");
-            testCase.verifyTrue(isequal(app.result(), runNamedModelScript(code, model, yRef)));
+            testCase.verifyTrue(isequal(decisions(app.result()), runNamedModelScript(code, model, yRef)));
         end
 
         function catalogueDescriptorsAreComplete(testCase)
@@ -728,4 +728,10 @@ function out = runNamedModelScript(code, model, yRef) %#ok<INUSD> both are read 
     testPredicted = [];
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Test', testPredicted);
+end
+
+function value = decisions(r)
+    % A window's result without Restore (how to reopen the window): the
+    % fields the generated code reproduces.
+    value = rmfield(r, 'Restore');
 end
