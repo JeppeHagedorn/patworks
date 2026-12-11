@@ -160,16 +160,68 @@ classdef InspectorsTest < matlab.unittest.TestCase
             inspector = patworks.inspector.PLSInspector(model,X,responses);
 
             statistics = inspector.getRegressionStats('train',Response=2);
+            % Closed form: internally studentized residual of the centred
+            % regression on the scores, h = 1/n + t*inv(T'T)*t' and
+            % s^2 = SSE/(n-A-1) (the intercept counts as a parameter).
+            T = transform(model,X);
+            n = size(X,1); A = 2;
+            h = 1/n + sum((T/(T.'*T)).*T,2);
+            e = responses(:,2)-predict(model,X)*[0;1];
+            expected = e./sqrt(sum(e.^2)/(n-A-1)*(1-h));
+
+            testCase.verifyEqual(statistics.Studentized,expected,AbsTol=1e-12);
+            testCase.verifyEqual(statistics.Leverages,h-1/n,AbsTol=1e-12);
+            % One definition: the inspector gives the detector's values.
             student = inspector.StudentizedDetector.predictResiduals(X,responses,Workset=true);
             allTargets = reshape(student,2,[]).';
-            % The inspector keeps the pre-0.21 convention (no intercept degree
-            % of freedom); the detector counts it (see StudentizedResiduals).
-            n = size(X,1); A = 2; h = statistics.Leverages;
-            factor = sqrt((n-A-1)/(n-A))*sqrt((1-h)./(1-h-1/n));
-
-            testCase.verifyEqual(statistics.Studentized.*factor,allTargets(:,2),AbsTol=1e-12);
+            testCase.verifyEqual(statistics.Studentized,allTargets(:,2),AbsTol=1e-12);
             testCase.verifyEqual(statistics.YTrue,responses(:,2));
             testCase.verifySize(statistics.Leverages,[size(X,1) 1]);
+        end
+
+        function studentizedResidualOfOneVariablePLSIsOLS(testCase)
+            % Closed form: with one predictor, one-LV PLS is the OLS line, so
+            % its studentized residuals are the OLS internally studentized
+            % residuals e/(s*sqrt(1-H_ii)), H the hat matrix of [1 x] and
+            % s^2 = SSE/(n-2).
+            x = [0.3; 1.1; 1.9; 2.2; 3.4; 4.1; 4.8; 5.5; 6.9; 7.3; 8.8; 9.6];
+            y = 1.5 + 0.8*x + 0.2*sin(3*x);
+            model = fit(patworks.regression.PLS(NumComponents=1),x,y);
+            inspector = patworks.inspector.PLSInspector(model,x,y);
+            statistics = inspector.getRegressionStats('train');
+            design = [ones(size(x)) x];
+            hat = design/(design.'*design)*design.';
+            e = y-hat*y;
+            n = numel(x);
+            s = sqrt(sum(e.^2)/(n-2));
+            testCase.verifyEqual(statistics.Studentized,e./(s*sqrt(1-diag(hat))),AbsTol=1e-11);
+        end
+
+        function farNewSampleIsFlaggedNotNaN(testCase)
+            % A new sample far outside the calibration space: its leverage
+            % uses the calibration T'T (h = 1/n + t*inv(Tcal'Tcal)*t') and
+            % its residual e/sqrt(s^2*(1+h)), so it stays finite (the
+            % batch-local form gave h > 1 and NaN) and a gross reference
+            % error is still flagged.
+            [X,y] = InspectorsTest.regressionExample();
+            model = fit(patworks.regression.PLS(NumComponents=2),X,y);
+            far = X(1,:)+4*(X(1,:)-mean(X,1));
+            XTest = [X(2:3,:); far];
+            yTest = [y(2:3); predict(model,far)+10*std(y)];
+            inspector = patworks.inspector.PLSInspector(model,X,y,XTest=XTest,YTest=yTest);
+            statistics = inspector.getRegressionStats('test');
+            testCase.verifyTrue(all(isfinite(statistics.Studentized)));
+            testCase.verifyGreaterThan(abs(statistics.Studentized(end)),2);
+            T = transform(model,X);
+            t = transform(model,XTest);
+            n = size(X,1);
+            calResidual = y-predict(model,X);
+            s2 = sum(calResidual.^2)/(n-3);
+            h = 1/n + sum((t/(T.'*T)).*t,2);
+            e = yTest-predict(model,XTest);
+            testCase.verifyEqual(statistics.Studentized,e./sqrt(s2*(1+h)),RelTol=1e-10);
+            testCase.verifyEqual(statistics.Studentized, ...
+                inspector.StudentizedDetector.predictResiduals(XTest,yTest),RelTol=1e-12);
         end
 
         function preservesFiniteConstantResponseR2Conventions(testCase)
