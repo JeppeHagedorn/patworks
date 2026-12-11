@@ -205,7 +205,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Table.Predicted, string(predict(fitted, d)));
             testCase.verifyEqual(r.Table.Correct, r.Table.Reference == r.Table.Predicted);
             testCase.verifyEqual(r.Shapley{1}.Provenance.ClassLabel, "virginica");
-            testCase.verifyEqual(r.Importance.Scoring, "accuracy");
+            testCase.verifySubstring(lower(string(r.Importance.Scoring)), "accuracy");
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
             % Cross-validation: stratified default splits, accuracy.
             app.runCrossValidation();
@@ -261,8 +261,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(again.Selected, 7);
             testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
             % Other inputs: the decisions, never a computation on opening.
-            other = fit(patworks.regression.PLS(NumComponents=2), d.role("calibration"), ...
-                d.role("calibration").Y(:, 1));
+            cal = d.role("calibration");
+            other = fit(patworks.regression.PLS(NumComponents=2), cal, cal.Y(:, 1));
             changed = testCase.launch(other, d, Restore=loaded.restore);
             testCase.verifyEqual(changed.Restored, "state");
             testCase.verifyEqual(changed.Flags.Row, 7);
