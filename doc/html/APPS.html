@@ -22,6 +22,7 @@ they are released.</p>
 <tr><td><code>patworks.app.Model</code></td><td>Choose a regressor and its tuning value by cross-validation; predicted vs reference</td><td>the unfitted and fitted <code>Pipeline</code> (recipe + model), the CV result and curve</td></tr>
 <tr><td><code>patworks.app.Explore</code></td><td>Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view</td><td>the PCA model (unfitted and fitted), its T² and Q limits, the map and the selected scans</td></tr>
 <tr><td><code>patworks.app.Classification</code></td><td>Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation</td><td>the unfitted and fitted <code>Pipeline</code>, the CV result and the per-class reports</td></tr>
+<tr><td><code>patworks.app.Validation</code></td><td>Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports</td><td>the statistics table, the predictions, the comparison, the method assessment and the reports written</td></tr>
 </tbody>
 </table>
 <p>Every window follows the same rules below.</p>
@@ -153,7 +154,7 @@ input of the next:</p>
 <tr><td><code>Splits</code></td><td>the split struct (CVScheme; VariableSelection: the folds used)</td></tr>
 <tr><td><code>Model</code>, <code>PCA</code></td><td>the unfitted model <code>Pipeline</code> (Model, Classification); the unfitted PCA (Explore)</td></tr>
 <tr><td><code>Fitted</code></td><td>the fitted counterpart of the window's main output</td></tr>
-<tr><td><code>TestProcessed</code>, <code>TestPredicted</code></td><td>test rows through the fitted recipe (Preprocessing); test predictions (Model, Classification)</td></tr>
+<tr><td><code>TestProcessed</code>, <code>TestPredicted</code></td><td>test rows through the fitted recipe (Preprocessing); test predictions (Model, Classification, Validation)</td></tr>
 <tr><td><code>Samples</code></td><td>selected scans: <code>Row</code>, <code>SampleID</code>, <code>Occurrence</code> (Explore)</td></tr>
 <tr><td><code>Response</code>, <code>CVOptions</code></td><td>what was modelled (the column of <code>Y</code>; Classification: the class column, or <code>&quot;labels&quot;</code>) and the <code>crossValidate</code> options besides <code>Splits</code> (Model, Classification; they also return the <code>Splits</code> they used)</td></tr>
 <tr><td><code>Restore</code></td><td>every window: reopen it as it was</td></tr>
@@ -753,6 +754,140 @@ model = patworks.Pipeline([ws.Recipe.Steps, {patworks.regression.PLS(NumComponen
 ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
 staleStages(setCuration(ws, patworks.Curation()))   % &quot;splits&quot; and &quot;model&quot;
 code = generateCode(ws);</code></pre>
+<h2 id="validation">Validation</h2>
+<p><code>patworks.app.Validation(fitted, d)</code> reports on a model you have already
+fitted, a regression model or a classifier (for example <code>result(...).Fitted</code>
+of the Model or Classification window), and the <code>SpectralData</code> it belongs
+to. It fits nothing: every number comes from
+<code>predict(fitted, ...)</code> and <code>patworks.metrics</code> or <code>patworks.validation</code>, and it
+has no tuning control and cannot exclude a row. The rows with <code>Role</code>
+"calibration" are the rows the model was fitted on; every other role (test,
+validation, ...) is a cohort of its own. <code>Cohort=</code> (<code>setCohort(app, name)</code>)
+picks the cohort the comparison and the method performance use: by default
+the test rows. A matrix <code>X</code> and <code>y</code> with <code>Test=</code> and <code>TestY=</code> work too.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+model = patworks.Pipeline({patworks.regression.PLS(NumComponents=4)});
+fitted = fit(model, cal);
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=&quot;venetian&quot;, NumFolds=5);
+cv = patworks.modelSelection.crossValidate(model, cal, cal.Y(:, 1), Splits=splits, Scoring=&quot;rmse&quot;, NJobs=1);
+app = patworks.app.Validation(fitted, d, CV=cv, ErrorLimit=1, NumSimulations=0, Visible=&quot;off&quot;);
+r = result(app);            % Statistics, Predictions, TestPredicted, Comparison, Assessment, Reports
+disp(r.Statistics)          % calibration fit, CV and test rows
+showView(app, &quot;methodPerformance&quot;);   % point estimates (NumSimulations=0): assessed at once
+writeReport(app, &quot;methodPerformance&quot;, fullfile(tempname, &quot;performance&quot;));
+code = generateCode(app);   % statistics, predictions, testPredicted, assessment, reports
+close(app)</code></pre>
+<ul>
+<li><strong>Prediction</strong> (1) shows predicted against reference per cohort with the
+1:1 line (the calibration rows with their cross-validated predictions when
+<code>CV=</code> is given, else the fit, and the legend says which) and the residuals
+against the reference value or the row. Under the plots is the statistics
+table of <code>patworks.metrics.regressionStatistics</code>: one row for the
+calibration fit (RMSEC), the cross-validation (RMSECV, from the held-out
+predictions of <code>CV=</code>) and each other cohort (RMSEP), with N, bias, SEP, R²,
+slope, intercept and Syx. Click a point to name the sample and ring it in
+every plot; ↑ ↓ move the mark, Esc clears it.</li>
+<li><strong>Compare</strong> (2) pairs this model with <code>Baseline=</code> (another fitted model)
+on the cohort's rows with <code>patworks.metrics.pairedModelComparison</code>: the
+absolute error of the baseline against this model with the equal-error
+line (below it this model is closer) and the RMSE, MAE and bias of both
+with their differences.</li>
+<li><strong>Method performance</strong> (3) assesses the cohort's predictions as a method
+performance study with <code>patworks.validation.assessMethodPerformance</code>:
+<code>Result</code> is the prediction, <code>Reference</code> the reference value and
+<code>ReportID</code> the SampleID (replicate scans of one sample are averaged into
+one reported result); <code>StudyColumns=struct(&#x27;Day&#x27;, &quot;Day&quot;, ...)</code> adds
+Samples columns as precision factors (Preparation, Day, Analyst,
+Instrument, Lab), <code>Condition</code> or <code>Level</code>. Its settings (scope, scans per
+result, independent unit, confidence, coverage, simulations) are in the
+sidebar and its criteria (bias, error, precision and linearity limits,
+slope and intercept ranges; blank for none) in the table under the plots;
+each edit is a change you can undo (<code>setStudyOption(app, name, value)</code>).
+With <code>NumSimulations=0</code> (point estimates) the view assesses when shown
+and with each edit. The simulated precision intervals (<code>NumSimulations</code>,
+200 by default, as <code>assessMethodPerformance</code> has it) run only when you
+press <strong>Assess</strong> (A, <code>assess(app)</code>): the window shows it is busy until
+they finish, and an edit never starts them. Every assessment is kept, so
+going back (undo) to settings that were assessed is instant; <code>result</code> and
+the code hold the assessment of the settings shown once it was made
+(<code>[]</code> before). For PATworks models, use this view;
+<code>patworks.validation.methodPerformanceApp</code> remains supported for study
+tables from any method.</li>
+<li><strong>Reports</strong> are written only when you ask: <strong>CV report</strong>
+(<code>writeValidationReport</code> of <code>CV=</code>), <strong>Model report</strong> (<code>writeModelReport</code>
+with the cohort as test set; PLS only, so the button is off with a
+tooltip for other models), <strong>Comparison report</strong>
+(<code>writePairedModelReport</code>) and <strong>Method report</strong>
+(<code>writeMethodPerformanceReport</code>). A button asks for a parent folder and
+writes into a new folder in it; <code>writeReport(app, kind, folder)</code> writes
+into a new or empty <code>folder</code>, and a folder with files in it is never
+overwritten. <code>result(app).Reports</code> lists them (Kind, Folder), and the
+generated code writes the same reports under <code>outputRoot</code>, defined at the
+top of the script: point it at a new folder to write them again.</li>
+<li><strong>Seen test rows.</strong> When the cohort's rows were looked at before the
+model was chosen, pass <code>TestSeen=true</code>: the window says in coral that
+their statistics are not an independent estimate, and the generated code
+carries the same note. Nothing is blocked.</li>
+<li><strong>Opening</strong> predicts every row and computes the statistics, nothing
+more: the baseline is predicted and compared when the Compare view is
+first shown, and the method performance is assessed in its own view.</li>
+<li><strong>Use results</strong> hands back <code>result(app)</code>; <strong>Copy as code</strong> gives the
+script that reproduces every field but <code>Restore</code> exactly (<code>isequal</code>).</li>
+</ul>
+<p><strong>Classifiers.</strong> For a fitted classifier (PLS-DA, SIMCA, SVM-DA, k-NN, or
+a <code>Pipeline</code> ending in one) the class column of the data (<code>d.classLabels()</code>)
+is the reference, and the views are for classes:</p>
+<ul>
+<li><strong>Prediction</strong> draws the class-score plot the Classification window draws
+for that kind of model (LV scores of PLS-DA, the Coomans plot of SIMCA
+with the class limits, the votes or vote shares of SVM-DA and k-NN; the
+two classes from the drop-downs, <code>setClassPair(app, a, b)</code>), coloured by
+true class with each cohort's marker, and the confusion matrix and
+per-class report (<code>patworks.metrics.classificationReport</code>: support,
+sensitivity, specificity, precision, F1, no class) of the cohort chosen
+(<strong>Confusion of</strong>, <code>showReport(app, &quot;Test&quot;)</code>). <code>Statistics</code> has one row
+per cohort: the calibration fit, the CV (the pooled held-out predictions
+of <code>CV=</code>), test and validation rows with a known class, with N, accuracy,
+balanced accuracy, macro F1 and the rows given no class;
+<code>result(app).ClassReports</code> holds each row's full report. SIMCA is judged
+per class model, from its membership (<code>diagnostics(...).Membership</code>), as
+in the Classification window; its CV row comes from the pooled strict
+labels.</li>
+<li><strong>Compare</strong> shows the baseline's and this model's confusion matrices on
+the same cohort rows, side by side, with the accuracy, balanced accuracy
+and macro F1 of both. No statistical test is run (PATworks has no paired
+test for classes, such as McNemar's, and the window does not invent one);
+<code>Comparison</code> is the two reports, with <code>Test</code> "none".</li>
+<li><strong>Method performance</strong> is for continuous results and is off. Of the
+reports, the CV report takes a classifier; the model, comparison and
+method reports are off, with a tooltip that says why.</li>
+</ul>
+<p><strong>Known limitations.</strong> The window compares with a <code>Baseline=</code> passed when it
+opens; holding the current model for a later comparison (as CVScheme holds a
+scheme) is not offered yet. The generated code writes each listed report
+from the results as the script computes them, with the settings of the code;
+a report written before a later settings change is not tied to the settings
+it was written with. A running <code>assessMethodPerformance</code> call cannot be
+interrupted (it is one call); that is why the simulations run only on
+<strong>Assess</strong>.</p>
+<p><strong>Moving from <code>methodPerformanceApp</code> to Validation.</strong> For PATworks models,
+use <code>patworks.app.Validation</code>: the study table you would pass
+<code>patworks.validation.methodPerformanceApp</code> is what its Method performance
+view builds from a fitted model and its test rows. <code>methodPerformanceApp</code>
+remains supported for study tables (or files) from any method, which
+Validation does not take. The same steps side by side:</p>
+<table>
+<thead><tr><th><code>methodPerformanceApp</code></th><th><code>patworks.app.Validation</code></th></tr></thead>
+<tbody>
+<tr><td><code>methodPerformanceApp(study, Units=u, BiasLimit=b)</code></td><td><code>Validation(fitted, d, Units=u, BiasLimit=b, StudyColumns=...)</code>, then <code>showView(app, &quot;methodPerformance&quot;)</code></td></tr>
+<tr><td>Scope, scans per result, Apply</td><td>the settings in the sidebar, <code>setStudyOption(app, &quot;Scope&quot;, &quot;intermediate&quot;)</code> (applied at once, undoable)</td></tr>
+<tr><td>Study settings tab</td><td>the criteria table, <code>setStudyOption(app, &quot;ErrorLimit&quot;, 1)</code></td></tr>
+<tr><td>Evidence tab</td><td>the table under the plots, <code>showEvidence(app, &quot;Levels&quot;)</code></td></tr>
+<tr><td>Export report</td><td><strong>Method report</strong>, <code>writeReport(app, &quot;methodPerformance&quot;, folder)</code></td></tr>
+<tr><td><code>app.Figure.UserData.Assessment</code></td><td><code>result(app).Assessment</code></td></tr>
+</tbody>
+</table>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,

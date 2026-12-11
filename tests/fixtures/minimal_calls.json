@@ -331,6 +331,20 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Validation",
+      "args": [
+        "ctx.plsPipe",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\"",
+        "NumSimulations",
+        "0"
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.VariableSelection",
       "args": [
         "ctx.X",

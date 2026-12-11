@@ -85,6 +85,12 @@ close(app)
 SIMCA may accept a sample into several classes or none: read its
 per-class report.
 
+## Validation
+
+`patworks.app.Validation(m.Fitted, d, CV=m.CV)` fits nothing: statistics
+per cohort, `Baseline=` comparison, method performance (study tables
+from other methods: `methodPerformanceApp`), reports on request (`writeReport`).
+
 ## Mistakes to avoid
 
 - Accept as ranges (`acceptAsRanges`) picks regions with every
