@@ -209,6 +209,9 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyError(@() app.setMethod("refit"), 'patworks:app:NotAvailable');
             app.flag(3);
             testCase.verifySubstring(app.Flags.Reason, "standardized");
+            testCase.verifySubstring(app.Flags.Reason, "orthogonal distance");
+            testCase.verifyEqual(string(control(app, 'SampleTable').Data.Properties.VariableNames(6:7)), ...
+                ["SD/cutoff" "OD/cutoff"]);
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=robust, data=d));
 
             kernel = fit(patworks.regression.KernelPLS(NumComponents=2, Kernel="rbf"), cal, cal.Y(:, 1));

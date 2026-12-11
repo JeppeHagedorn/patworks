@@ -2515,7 +2515,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 if obj.triageKind() == "plsda"
                     parts(end+1) = sprintf('class %s, predicted %s', T.Class(row), T.PredictedClass(row));
                 end
-                if has("Q") && has("T2")
+                if obj.triageKind() == "robustpls"
+                    % The robust names (Hubert & Vanden Branden 2003): T2 and Q
+                    % are the squared score and orthogonal distances.
+                    L = obj.View.Limits;
+                    parts(end+1) = sprintf('score distance %.3g (cutoff %.3g); orthogonal distance %.3g (cutoff %.3g)', ...
+                        T.ScoreDistance(row), L.ScoreCutoff, T.OrthogonalDistance(row), L.OrthogonalCutoff);
+                elseif has("Q") && has("T2")
                     parts(end+1) = sprintf('Q/Qlim %.3g; T2/T2lim %.3g', T.ReducedQ(row), T.ReducedT2(row));
                 end
                 if has("CooksDistance")
@@ -3511,6 +3517,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 if obj.triageKind() == "plsda"
                     V = addvars(V, T.Class, T.PredictedClass, 'After', 'Cohort', ...
                         'NewVariableNames', {'Class', 'Predicted'});
+                elseif obj.triageKind() == "robustpls"
+                    % Robust names: score and orthogonal distance over their
+                    % cutoffs, the standardized residual (no leverage or Cook's).
+                    L = obj.View.Limits;
+                    V = table(T.Row, T.SampleID, T.Cohort, round(T.Residual, 4, 'significant'), ...
+                        round(T.StandardizedResidual, 3, 'significant'), ...
+                        round(T.ScoreDistance / L.ScoreCutoff, 3, 'significant'), ...
+                        round(T.OrthogonalDistance / L.OrthogonalCutoff, 3, 'significant'), flags, ...
+                        'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', ...
+                        {'Row', 'SampleID', 'Cohort', 'Residual', 'Standardized', 'SD/cutoff', ...
+                        'OD/cutoff', 'Flag'});
                 end
             elseif obj.TaskName == "classification"
                 V = table(T.Row, T.SampleID, T.Cohort, T.Reference, T.Predicted, T.Correct, flags, ...
