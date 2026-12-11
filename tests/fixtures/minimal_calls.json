@@ -204,6 +204,18 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Diagnostics",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.Data",
       "args": [
         "ctx.X"

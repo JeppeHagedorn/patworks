@@ -46,6 +46,7 @@
 %   patworks.app.Model              - Cross-validate a catalogue regressor over its tuning grid (experimental): lowest RMSECV and van der Voet suggestions; returns the Pipeline, its fit and the CV
 %   patworks.app.Explore            - Explore a data set (experimental): PCA scores with the T² ellipse, UMAP or t-SNE map, loadings, T² vs Q; models fitted on calibration rows, selection linked across views and handed back
 %   patworks.app.Classification     - Cross-validate a catalogue classifier over its tuning grid (experimental): confusion matrix, per-class report, Coomans and score plots; returns the Pipeline, its fit, the CV and the reports
+%   patworks.app.Diagnostics        - Look inside one fitted model (experimental): residuals, PLS triage (leverage, T², Q, Cook's, contributions), latent and parameter views of any model, permutation importance and Shapley values on Compute; flags returned as a Curation proposal
 %   patworks.explain                - Explain a fitted model: permutation importance, Shapley values, PDP/ICE and ALE, MATLAB shapley/lime bridge
 %   patworks.detection              - Find known materials in spectral images (iterativeTargetDetection), net analyte signal, SAM/GSAM/ACE similarity, streaming RX anomalies, pure-pixel unmixing
 %   patworks.monitoring             - Watch a running model: EWMA/CUSUM residual charts, batch-shift checks (BatchMonitor), two-sample MMD test, blend end point (movingBlockSD), process variogram and sampling error (variogram), replay and trace reference-scan runs

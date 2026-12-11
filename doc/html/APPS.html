@@ -22,6 +22,7 @@ they are released.</p>
 <tr><td><code>patworks.app.Model</code></td><td>Choose a regressor and its tuning value by cross-validation; predicted vs reference</td><td>the unfitted and fitted <code>Pipeline</code> (recipe + model), the CV result and curve</td></tr>
 <tr><td><code>patworks.app.Explore</code></td><td>Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view</td><td>the fitted PCA model, its T² and Q limits, the map and the selected samples</td></tr>
 <tr><td><code>patworks.app.Classification</code></td><td>Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation</td><td>the unfitted and fitted <code>Pipeline</code>, the CV result and the per-class reports</td></tr>
+<tr><td><code>patworks.app.Diagnostics</code></td><td>Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples</td><td>the sample table and limits, the CV, importance and Shapley results, the flags and a <code>patworks.Curation</code> proposal (never applied)</td></tr>
 </tbody>
 </table>
 <p>Every window follows the same rules below.</p>
@@ -655,6 +656,83 @@ script (data, splits, <code>makeModel</code>, the curve loop, <code>model</code>
 <code>cv</code>, <code>report</code>, <code>testPredicted</code>, <code>testReport</code>) that reproduces it exactly
 (<code>isequal</code>).</li>
 </ul>
+<h2 id="diagnostics">Diagnostics</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+m = patworks.app.Model.pick(d);                 % choose a model
+r = patworks.app.Diagnostics.pick(m.Fitted, d); % look inside it, flag samples
+r.Flags                                         % Row, SampleID, Occurrence, Cohort, Reason</code></pre>
+<p><code>patworks.app.Diagnostics(fitted, d)</code> opens one fitted model (a <code>Pipeline</code> or
+an estimator, for example <code>result(...).Fitted</code> of the Model or
+Classification window) with the <code>SpectralData</code> it was fitted on: its
+calibration rows (<code>Role</code> "calibration", or every row without a <code>Role</code>), and
+the other rows projected. With no input it opens the bundled beer data with
+a PLS model of 4 components. Explore is the unsupervised look <em>before</em>
+modelling (PCA); Diagnostics is <em>one supervised model</em>, so its latent space
+is labelled with the model (<em>PLS · 4 LV T²</em>), never as a PCA.</p>
+<p>The window shows what the model can show, in three tiers. A view the model
+does not have stays in the lists and says why in one line (<code>app.Available</code>),
+nothing is hidden:</p>
+<ul>
+<li><strong>Any model.</strong> Predicted against reference and residuals (against the
+reference, the row or a numeric sample column), or for a classifier the
+score of one class (<strong>Class</strong>, <code>setClass(app, &quot;virginica&quot;)</code>; the
+<code>PredictionGateway</code> score, the k-NN vote share or the SIMCA reduced
+distance). <strong>CV</strong> (R, <code>runCrossValidation(app)</code>) cross-validates the
+unfitted model on the calibration rows: <code>Model=</code>, or <code>Recipe=</code> plus the
+catalogue estimator with the fitted settings, on <code>Splits=</code> (default: the
+<a href="#default-cross-validation">shared design</a>); its predictions can then be
+shown. <strong>Importance</strong> (I) runs
+<code>patworks.explain.permutationImportance</code> on the rows that are not
+calibration rows (labels and accuracy for a classifier) and <strong>Shapley</strong>
+(S) <code>patworks.explain.permutationShapley</code> for the selected sample (or the
+first 8 rows of the table), drawn as steps over the axis with the mean
+|SHAP| of every explained row. Both group the variables into contiguous
+axis intervals named in axis units (<em>1100–1150 nm</em>): <strong>Intervals</strong> (24 by
+default, at most 32), or <strong>GroupBy</strong> "ranges" when the model has a
+<code>RangeSelector</code>. The Shapley background is at most <strong>Background</strong> (32,
+at most 64) calibration rows drawn with <strong>Seed</strong>; <strong>Permutations</strong>,
+<strong>Repeats</strong> and both <strong>MaxEvaluations</strong> are in the form. Nothing of this
+runs before you press it; Esc stops Shapley between samples.</li>
+<li><strong>Latent-variable models.</strong> For PLS regression the sample triage of
+<a href="DIAGNOSTICS.html"><code>sampleDiagnostics</code></a>: the Williams plot (leverage against
+studentized residual, |2| lines), T² against Q with their limits and
+Cook's distance (<code>&quot;conditional&quot;</code>, or <code>setMethod(app, &quot;refit&quot;)</code>); for a
+selected sample its Q and T² contributions over the axis against the
+calibration range, its Q and T² for 1 to A components and the inner
+relation of a component. Other latent models (PCR, PLS-DA, RobustPLS,
+...) show the scores and loadings of the fitted object; the triage views
+say that <code>sampleDiagnostics</code> supports PLS regression only.</li>
+<li><strong>Parameters of the fitted object</strong>, only where they exist: coefficients
+over the axis (MLR, PCR, PLS), dual coefficients with the support
+vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
+support vector), the k-NN neighbours of the selected sample, robust
+weights, tree importance and boosting loss, ARD length scales, SIMCA
+class distances with the class limits, and in the sidebar every fitted
+hyperparameter that is a single value.</li>
+</ul>
+<p><strong>Flag.</strong> Select a sample (click, a table row, ↑ ↓; the table lists the
+most atypical first), and the reason box fills with its statistics at that
+moment (<em>Q/Qlim 2.31; T2/T2lim 0.84; Cook's 0.41</em>); edit it and press
+<strong>Flag</strong> (F, <code>flag(app, rows, reason)</code>). A row that is not a calibration row
+gets <em>seen in test</em> added. Nothing is flagged for you; the limits are aids.
+<code>result(app).Curation</code> is the <code>Curation=</code> you passed (or an empty one) with
+the flagged scans excluded by <code>excludeRows</code>: a <strong>proposal</strong> that this window
+never applies. Hand it to the <a href="#data">Data</a> window (<code>Curation=</code>), which
+decides.</p>
+<p><code>result(app)</code> returns <code>Table</code>, <code>Limits</code>, <code>CV</code>, <code>Importance</code>, <code>Shapley</code> (one
+result per row of <code>ShapleyRows</code>), <code>Flags</code>, <code>Curation</code> and <code>Restore</code>;
+<code>generateCode(app)</code> writes the same calls (<code>sampleDiagnostics</code>, or <code>predict</code>
+and the table; the groups and the background explicitly) and reproduces
+them exactly (<code>isequal</code>). On 500 × 2000 spectra a PLS model opens within the
+3 s budget: the table and the maps are the only work done on opening.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+fitted = fit(patworks.regression.PLS(NumComponents=4), cal);
+app = patworks.app.Diagnostics(fitted, d, Visible=&quot;off&quot;);
+flag(app, 3, &quot;check the cuvette&quot;);
+r = result(app);
+isequal(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true
+close(app)</code></pre>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,

@@ -780,6 +780,46 @@
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },
+  "patworks.app.Diagnostics": {
+    "inputs": [
+      {"name": "fitted", "kind": "ordered"},
+      {"name": "data", "kind": "ordered"},
+      {"name": "y", "kind": "ordered"},
+      {"name": "Response", "kind": "namevalue"},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
+      {"name": "Estimator", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Recipe", "kind": "namevalue", "type": ["patworks.Pipeline"]},
+      {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Model", "kind": "namevalue"},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "FittedName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "YName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Diagnostics.showMap": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
+      {"name": "kind", "kind": "required", "type": ["choices={'williams','t2q','cooks','scores','simca','alphas','weights','neighbors'}"]}
+    ]
+  },
+  "patworks.app.Diagnostics.showDrill": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
+      {"name": "kind", "kind": "required", "type": ["choices={'qcontrib','t2contrib','lvpath','inner','spectrum','loadings','coefficients','lengthscales','treeimportance','loss','importance','shapley'}"]}
+    ]
+  },
+  "patworks.app.Diagnostics.setMethod": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
+      {"name": "method", "kind": "required", "type": ["choices={'conditional','refit'}"]}
+    ]
+  },
   "patworks.app.Classification": {
     "inputs": [
       {"name": "data", "kind": "ordered"},
