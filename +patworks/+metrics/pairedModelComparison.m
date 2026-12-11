@@ -173,8 +173,9 @@ function e = validationEvidence(cv,info)
             'Supply a completed run retaining outer splits, references and held-out predictions.');
     end
     if isfield(cv,'Scoring') && (ischar(cv.Scoring) || isstring(cv.Scoring)) && ...
-            any(strcmpi(erase(string(cv.Scoring),"-"),["accuracy","balancedAccuracy"]))
-        error('patworks:metrics:PairEvidence','Supply continuous regression results.');
+            any(strcmpi(erase(string(cv.Scoring),"-"),["accuracy","balancedAccuracy","mcc"]))
+        error('patworks:metrics:PairEvidence', ...
+            'Supply continuous regression results (compare classifiers with pairedClassifierComparison).');
     end
     n = numel(cv.TestCounts);
     if isfield(cv,'OuterSplits'), splits=cv.OuterSplits; else, splits=cv.Splits; end

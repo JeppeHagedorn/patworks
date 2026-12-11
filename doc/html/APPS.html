@@ -413,8 +413,10 @@ rows) · training 75 %</em>, as a range when the splits differ (<em>32.5–35 %
 (13–14 of 40 rows)</em>), <em>1 row (2.5 %)</em> for leave one out, and how many
 rows are never tested (holdout, time designs).</li>
 <li><strong>Integrity.</strong> A group or a <code>SampleID</code> with rows in training <em>and</em> test
-of one split makes the CV error too optimistic: the window names them
-in coral above the table and marks their rows with a coral strip beside
+of one split makes the CV error too optimistic. For replicate scans the
+window says: <em>Replicate scans of N SampleIDs (...) are split across
+training and test, so cross-validation will look better than it is;
+group the folds by SampleID.</em> It names them in coral above the table and marks their rows with a coral strip beside
 the map. Time designs on data with <code>Time=</code> are checked for time order.
 The table gives the scheme, how often each row is tested, the test rows
 per split, the groups, the replicates, the range of test-set medians of y
@@ -689,8 +691,11 @@ cross-validated predictions (before a run: of the fit, and its title says
 so), or of the test rows (<strong>Confusion of</strong>, <code>showReport(app, &quot;test&quot;)</code>),
 with the per-class figures of merit of
 <code>patworks.metrics.classificationReport</code> under it: support, sensitivity,
-specificity, precision, F1, and how many were assigned to no class. Click
-a cell to list its samples.</li>
+specificity, precision, F1, MCC (the class against all others) and how
+many were assigned to no class. The title adds the overall accuracy,
+balanced accuracy, macro F1 and Matthews correlation coefficient (MCC;
+"–" when it is undefined because every sample was assigned to one class).
+Click a cell to list its samples.</li>
 <li><strong>SIMCA</strong> accepts or rejects every sample for every class model, so a
 sample may be accepted by several classes or by none; the window never
 forces it into one. The report judges each class model on its own (its

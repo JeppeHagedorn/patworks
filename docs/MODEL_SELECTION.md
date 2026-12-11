@@ -151,7 +151,9 @@ at the edge of the grid means the grid is too small.
 - `Scoring="auto"` (default) ranks regressors by RMSECV and classifiers
   (PLSDA, SIMCA, SVMDA, a classification `MatlabEstimator`, or label
   responses) by accuracy; the first candidate decides which. Ranking
-  minimises RMSE/MSE/MAE and maximises R²/accuracy/balanced accuracy; ties
+  minimises RMSE/MSE/MAE and maximises R²/accuracy/balanced accuracy/MCC
+  (`Scoring="mcc"`, Matthews correlation; a candidate whose MCC is undefined
+  is recorded as failed); ties
   keep input order. Callbacks and `Scoring="model"` need an explicit
   `Direction`.
 - Scores are pooled over all held-out predictions (`Aggregation="pooled"`,

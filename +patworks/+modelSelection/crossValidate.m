@@ -24,7 +24,7 @@ function result = crossValidate(template, X, y, options)
     %                        per row; give exactly one
     %       Scoring          - "auto" (default: "rmse" for regressors, "accuracy"
     %                        for classifiers), a metric name ("rmse", "sep", "r2",
-    %                        "balancedAccuracy", ...), "model" (the estimator's
+    %                        "balancedAccuracy", "mcc", ...), "model" (the estimator's
     %                        own score method, R² for PLS) or a function f(Y, YP)
     %                        (f(Y, YP, W) with SampleWeights)
     %       Aggregation      - "auto" (default: "pooled", or "mean-fold" for

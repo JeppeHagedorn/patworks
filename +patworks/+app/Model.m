@@ -1461,13 +1461,14 @@ classdef Model < patworks.app.internal.AppWindow
             if ~isequal(obj.Layout.Sidebar.RowHeight{12}, hasVoet * T.RowHeight)
                 obj.Layout.Sidebar.RowHeight{12} = hasVoet * T.RowHeight;
             end
-            voet = "van der Voet (p ≥ 0.05): run cross-validation first";
+            level = "p ≥ " + sprintf("%g", obj.VanDerVoetAlpha);   % the property, not a copy
+            voet = "van der Voet (" + level + "): run cross-validation first";
             if ~isnan(s.VanDerVoet)
                 by = "";
                 if s.Grouped
                     by = ", by SampleID";
                 end
-                voet = "van der Voet (p ≥ 0.05" + by + "): " + name + " = " + shortNumber(s.VanDerVoet);
+                voet = "van der Voet (" + level + by + "): " + name + " = " + shortNumber(s.VanDerVoet);
             elseif strlength(s.Note) > 0
                 voet = s.Note;
             end

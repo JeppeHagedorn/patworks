@@ -536,6 +536,24 @@
       "dummy": false
     },
     {
+      "name": "patworks.metrics.matthewsCorrelation",
+      "args": [
+        "ctx.irisClasses",
+        "ctx.irisClasses"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.metrics.pairedClassifierComparison",
+      "args": [
+        "table(string((1:6).'), [\"a\";\"a\";\"a\";\"b\";\"b\";\"b\"], [\"a\";\"b\";\"a\";\"b\";\"a\";\"b\"], 'VariableNames', {'SampleID','Observed','Predicted'})",
+        "table(string((1:6).'), [\"a\";\"a\";\"a\";\"b\";\"b\";\"b\"], [\"a\";\"b\";\"a\";\"b\";\"a\";\"b\"], 'VariableNames', {'SampleID','Observed','Predicted'})"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.plotting.OutlierTriagePlot",
       "args": [
         "ctx.pls",

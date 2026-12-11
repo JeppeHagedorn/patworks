@@ -114,7 +114,13 @@ report = monitor.compare(newRuns.where(&quot;Batch&quot;, 4));
 [mean(report.QExceeded), max(report.PSI), report.PSIFlag, report.MeanShiftFlag]</code></pre>
 <p>Fitting learns, from the calibration only, an optional preprocessing step,
 per-variable means and SDs, a PCA model of the standardized data, histogram
-bins and the Q and T² thresholds. <code>compare</code> applies them unchanged and
+bins and the Q and T² thresholds. With the default cross-validated limits
+(<code>LimitMethod=&quot;crossvalidated&quot;</code>) each calibration row is scored by a
+preprocessing step, standardisation and PCA all fitted without it: the
+<code>Preprocessing</code> is refitted on the training rows of every held-out fit, so a
+learning step (MSC's reference spectrum, a scaler, a variable selector) does
+not see the row it scores. <code>compare</code> uses the preprocessing fitted on all
+calibration rows. <code>compare</code> applies them unchanged and
 returns per-row <code>Q</code>, <code>T2</code>, <code>QExceeded</code> and <code>T2Exceeded</code>; per-variable
 population stability index (<code>PSI</code>) and <code>StandardizedMeanShift</code>; and the flags
 <code>PSIFlag</code> (any PSI above <code>PSIThreshold</code>, default 0.2) and <code>MeanShiftFlag</code>

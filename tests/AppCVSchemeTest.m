@@ -119,7 +119,8 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Method, "venetian");
             testCase.verifyTrue(app.Checks.Replicates);
             testCase.verifyNotEmpty(app.Checks.LeakingSampleIDs);
-            testCase.verifySubstring(string(control(app, 'Verdict').Text), "Choose Groups SampleID.");
+            testCase.verifySubstring(string(control(app, 'Verdict').Text), ...
+                "so cross-validation will look better than it is; group the folds by SampleID.");
             testCase.verifySubstring(string(control(app, 'Summary7_2').Text), "SampleIDs in training and test");
             app.setGroups("SampleID");
             testCase.verifyEmpty(app.Checks.LeakingSampleIDs);

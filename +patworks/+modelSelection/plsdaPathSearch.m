@@ -20,7 +20,7 @@ function result = plsdaPathSearch(prefixFactory, candidates, components, X, y, o
     %       Splits / FoldIDs - the CV design (e.g. makeSplits(Method="stratified",
     %                        Labels=Y)); exactly one is required
     %       Scoring          - "balancedAccuracy" (default; "auto" means the same),
-    %                        "accuracy" or f(Y, YP)
+    %                        "accuracy", "mcc" (Matthews correlation) or f(Y, YP)
     %       ScoreTolerance   - choose the fewest LVs whose score is within T of the
     %                        best, as an absolute difference (0.02 = two
     %                        percentage points of balanced accuracy); default none

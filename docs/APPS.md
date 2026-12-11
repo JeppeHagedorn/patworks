@@ -458,8 +458,10 @@ scans are in no split: the splits index the rows of `apply(curation, d)`.
   (13–14 of 40 rows)*), *1 row (2.5 %)* for leave one out, and how many
   rows are never tested (holdout, time designs).
 - **Integrity.** A group or a `SampleID` with rows in training *and* test
-  of one split makes the CV error too optimistic: the window names them
-  in coral above the table and marks their rows with a coral strip beside
+  of one split makes the CV error too optimistic. For replicate scans the
+  window says: *Replicate scans of N SampleIDs (...) are split across
+  training and test, so cross-validation will look better than it is;
+  group the folds by SampleID.* It names them in coral above the table and marks their rows with a coral strip beside
   the map. Time designs on data with `Time=` are checked for time order.
   The table gives the scheme, how often each row is tested, the test rows
   per split, the groups, the replicates, the range of test-set medians of y
@@ -766,8 +768,11 @@ close(app)
   so), or of the test rows (**Confusion of**, `showReport(app, "test")`),
   with the per-class figures of merit of
   `patworks.metrics.classificationReport` under it: support, sensitivity,
-  specificity, precision, F1, and how many were assigned to no class. Click
-  a cell to list its samples.
+  specificity, precision, F1, MCC (the class against all others) and how
+  many were assigned to no class. The title adds the overall accuracy,
+  balanced accuracy, macro F1 and Matthews correlation coefficient (MCC;
+  "–" when it is undefined because every sample was assigned to one class).
+  Click a cell to list its samples.
 - **SIMCA** accepts or rejects every sample for every class model, so a
   sample may be accepted by several classes or by none; the window never
   forces it into one. The report judges each class model on its own (its

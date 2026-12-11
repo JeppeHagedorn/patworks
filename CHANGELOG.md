@@ -18,6 +18,31 @@ All notable changes to **PATworks** are documented in this file.
   replace.
 
 ### Added
+- `patworks.metrics.matthewsCorrelation`: the Matthews correlation
+  coefficient of class predictions, (TP·TN − FP·FN) /
+  √((TP+FP)(TP+FN)(TN+FP)(TN+FN)) for two classes (Matthews 1975) and
+  Gorodkin's R_K, (c·s − Σ p_k t_k) / √((s² − Σ p_k²)(s² − Σ t_k²)), for
+  more (Gorodkin 2004); `ClassMCC` gives each class against the rest.
+  Undefined cases (all predictions, or all true labels, in one class) are
+  NaN, not scikit-learn's 0. `"mcc"` is a metric name of
+  `metrics.evaluate`/`definition` (maximised), so `Scoring="mcc"` works in
+  `crossValidate`, `gridSearch`, `randomSearch`, `nestedValidate` and
+  `plsdaPathSearch`; a candidate whose MCC is
+  undefined is recorded as failed. `classificationReport` adds a per-class
+  `MCC` column and an overall `MCC` (NaN for a SIMCA membership matrix;
+  "not assigned" counts as a predicted class without members), and the
+  report table of `patworks.app.Classification` shows both.
+- `patworks.metrics.pairedClassifierComparison`: McNemar's test of two
+  classifiers on the same held-out samples (two `crossValidate` results on
+  the same splits, or two tables with `SampleID`, `Observed`, `Predicted`).
+  It reports the discordant counts b and c, the exact two-sided binomial
+  p-value, the mid-p value (Fagerland, Lydersen & Laake 2013) and the
+  continuity-corrected chi-square for reference, with the accuracy,
+  balanced accuracy and MCC of both models and their differences. A sample
+  held out more than once is refused (`patworks:metrics:RepeatedAppearances`)
+  because its predictions are not independent; with `SpecimenID` the unit
+  is the specimen (majority vote of its scans). See
+  `docs/PAIRED_MODEL_COMPARISON.md`.
 - `patworks.app.Workbench` (experimental): one workflow across the app
   windows. The sidebar lists the stages (Data, Explore, CV scheme,
   Preprocessing, Variable selection, Model / Classification, Diagnostics
@@ -542,6 +567,13 @@ All notable changes to **PATworks** are documented in this file.
   `validation-method-performance`. See `docs/APPS.md`.
 
 ### Changed
+- `patworks.app.CVScheme`: the replicate-leak message now reads "Replicate
+  scans of N SampleIDs (...) are split across training and test, so
+  cross-validation will look better than it is; group the folds by
+  SampleID." (was "Replicates: N SampleIDs have replicate scans in training
+  and test of the same split (...). Choose Groups SampleID.").
+- `patworks.app.Model`: the van der Voet label reads its level from
+  `VanDerVoetAlpha` (0.05) instead of a fixed "0.05".
 - `patworks.validation.methodPerformanceApp`: its help and the guides point
   PATworks models to the Method performance view of `patworks.app.Validation`;
   `methodPerformanceApp` remains supported for study tables from any method
@@ -915,6 +947,16 @@ Each of these changes numbers a careful user would call wrong before.
   `QLimit`, `T2Limit`, `QExceeded` and `T2Exceeded` change (limits are
   higher). With fewer than NumComponents + 2 rows the monitor falls back to
   resubstitution with the warning `patworks:monitoring:LimitFallback`.
+- `monitoring.BatchMonitor` with cross-validated limits refits its
+  `Preprocessing` on the training rows of every held-out fit, so the row
+  being scored no longer shapes the preprocessing (MSC's reference
+  spectrum, a scaler's statistics, a selector). Up to now the
+  `Preprocessing` was fitted once on all calibration rows before the
+  held-out fits. `LimitQ`, `LimitT2`, `QLimit` and `T2Limit` change for a
+  learning preprocessing step (MSC on 14 synthetic spectra: held-out Q up
+  to 0.3% apart); stateless steps (SNV, derivatives) and a mean centring
+  that the monitor's own standardisation absorbs give the same limits.
+  `compare` still uses the `Preprocessing` fitted on all calibration rows.
 - `outliers.StudentizedResiduals`: values use the calibration statistics
   from `fit`: s² = SSE/(n − A − 1) (PLS spends one degree of freedom on the
   intercept) and h = 1/n + (t − t̄)(Tc'Tc)⁻¹(t − t̄)' with the centred
