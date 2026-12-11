@@ -36,7 +36,7 @@ Model**, with the CV-scheme viewer usable from any step that validates.
 | `patworks.app.Explore` | Exploratory look at a data set: PCA scores with the T² ellipse, UMAP or t-SNE map, loadings, T² vs Q; select samples linked across views | `SpectralData` or `X` (+ recipe, `Curation`) | fitted PCA model, T²/Q limits, the map, selected samples | 2 |
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation; confusion matrix, per-class report, Coomans and score plots | data with a class column + recipe + splits | unfitted and fitted `Pipeline` with classifier, CV result, per-class reports | 2 |
 | `patworks.app.Diagnostics` | Scores, loadings, T²/Q, influence; select and flag samples | fitted model + data | selection (table of rows and reasons) | 3 (successor of the PCA/PLS inspectors' window set) |
-| `patworks.app.Validation` | Test-set and method-performance figures | fitted model + test data | statistics table, report file | 3 |
+| `patworks.app.Validation` | Statistics per cohort (calibration fit, CV, test, validation), predicted vs reference, paired comparison with a baseline, method performance (supersedes `validation.methodPerformanceApp`), reports on request; fits nothing | fitted model + data with roles (+ CV, baseline, study columns) | statistics table, predictions, comparison, assessment, reports written | 3 |
 | `patworks.app.Workbench` | Wrapper: state, workflow navigation, launch windows, export the whole script | anything above | a `WorkflowState` value and a script | 3 |
 
 ### Data window details

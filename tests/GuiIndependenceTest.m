@@ -51,7 +51,7 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
         FullyExemptNamespaces = ["+patworks/+inspector/" "+patworks/+app/"]
         GuiEntryPoints = [ ...
             "+patworks/inspect.m"                        % opens the inspector windows
-            "+patworks/+validation/methodPerformanceApp.m"]  % uifigure app
+            "+patworks/+validation/methodPerformanceApp.m"]  % uifigure app; deprecated (patworks.app.Validation), kept here while it exists
         FigureRenderers = [ ...
             "+patworks/+report/Report.m"                 % lays out report pages on an invisible figure for PDF export
             "+patworks/+validation/plotMethodPerformance.m"  % plot function; writeMethodPerformanceReport exports it

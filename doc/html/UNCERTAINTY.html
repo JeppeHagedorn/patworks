@@ -281,9 +281,12 @@ r = patworks.validation.writeMethodPerformanceReport(a, &quot;results/study-01&q
 <p><code>demoMethodPerformance</code> simulates four laboratories at five concentrations:
 the agreement slope is one and the mean error zero, yet the low and high
 levels read high and the centre low — curvature that only the residual plot
-reveals. <code>patworks.validation.methodPerformanceApp(...)</code> takes the same
-arguments and lets you change the precision scope and scans per result
-interactively.</p>
+reveals. To change the precision scope, scans per result and criteria
+interactively, open the Method performance view of
+<a href="APPS.html#validation"><code>patworks.app.Validation</code></a> on the fitted model and its
+test rows. <code>patworks.validation.methodPerformanceApp(...)</code>, which takes the
+same arguments as <code>assessMethodPerformance</code>, is deprecated (it will warn from
+v1.x; see <a href="APPS.html#validation">Replacing <code>methodPerformanceApp</code></a>).</p>
 <p>Study table columns:</p>
 <table>
 <thead><tr><th>Column</th><th>Meaning</th></tr></thead>

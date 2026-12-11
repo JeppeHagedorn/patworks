@@ -14,6 +14,7 @@ they are released.
 | `patworks.app.Model` | Choose a regressor and its tuning value by cross-validation; predicted vs reference | the unfitted and fitted `Pipeline` (recipe + model), the CV result and curve |
 | `patworks.app.Explore` | Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view | the fitted PCA model, its T² and Q limits, the map and the selected samples |
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation | the unfitted and fitted `Pipeline`, the CV result and the per-class reports |
+| `patworks.app.Validation` | Validate a fitted regression model: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
 
 Every window follows the same rules below.
 
@@ -732,6 +733,98 @@ close(app)
   script (data, splits, `makeModel`, the curve loop, `model`, `fitted`,
   `cv`, `report`, `testPredicted`, `testReport`) that reproduces it exactly
   (`isequal`).
+
+## Validation
+
+`patworks.app.Validation(fitted, d)` reports on a model you have already
+fitted, for example `result(...).Fitted` of the Model window, and the
+`SpectralData` it belongs to. It fits nothing: every number comes from
+`predict(fitted, ...)` and `patworks.metrics` or `patworks.validation`, and it
+has no tuning control and cannot exclude a row. The rows with `Role`
+"calibration" are the rows the model was fitted on; every other role (test,
+validation, ...) is a cohort of its own. `Cohort=` (`setCohort(app, name)`)
+picks the cohort the comparison and the method performance use: by default
+the test rows. A matrix `X` and `y` with `Test=` and `TestY=` work too.
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+model = patworks.Pipeline({patworks.regression.PLS(NumComponents=4)});
+fitted = fit(model, cal);
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+cv = patworks.modelSelection.crossValidate(model, cal, cal.Y(:, 1), Splits=splits, Scoring="rmse", NJobs=1);
+app = patworks.app.Validation(fitted, d, CV=cv, ErrorLimit=1, NumSimulations=0, Visible="off");
+r = result(app);            % Statistics, Predictions, TestPredicted, Comparison, Assessment, Reports
+disp(r.Statistics)          % calibration fit, CV and test rows
+writeReport(app, "methodPerformance", fullfile(tempname, "performance"));
+code = generateCode(app);   % statistics, predictions, testPredicted, assessment, reports
+close(app)
+```
+
+- **Prediction** (1) shows predicted against reference per cohort with the
+  1:1 line (the calibration rows with their cross-validated predictions when
+  `CV=` is given, else the fit, and the legend says which) and the residuals
+  against the reference value or the row. Under the plots is the statistics
+  table of `patworks.metrics.regressionStatistics`: one row for the
+  calibration fit (RMSEC), the cross-validation (RMSECV, from the held-out
+  predictions of `CV=`) and each other cohort (RMSEP), with N, bias, SEP, R²,
+  slope, intercept and Syx. Click a point to name the sample and ring it in
+  every plot; ↑ ↓ move the mark, Esc clears it.
+- **Compare** (2) pairs this model with `Baseline=` (another fitted model)
+  on the cohort's rows with `patworks.metrics.pairedModelComparison`: the
+  absolute error of the baseline against this model with the equal-error
+  line (below it this model is closer) and the RMSE, MAE and bias of both
+  with their differences.
+- **Method performance** (3) assesses the cohort's predictions as a method
+  performance study with `patworks.validation.assessMethodPerformance`:
+  `Result` is the prediction, `Reference` the reference value and
+  `ReportID` the SampleID (replicate scans of one sample are averaged into
+  one reported result); `StudyColumns=struct('Day', "Day", ...)` adds
+  Samples columns as precision factors (Preparation, Day, Analyst,
+  Instrument, Lab), `Condition` or `Level`. Its settings (scope, scans per
+  result, independent unit, confidence, coverage, simulations) are in the
+  sidebar and its criteria (bias, error, precision and linearity limits,
+  slope and intercept ranges; blank for none) in the table under the plots;
+  each edit is a change you can undo (`setStudyOption(app, name, value)`).
+  The assessment is computed when the view is first shown and kept for
+  every setting tried; `NumSimulations=0` gives point estimates only and
+  the quickest edits. This view replaces
+  `patworks.validation.methodPerformanceApp`.
+- **Reports** are written only when you ask: **CV report**
+  (`writeValidationReport` of `CV=`), **Model report** (`writeModelReport`
+  with the cohort as test set; PLS only, so the button is off with a
+  tooltip for other models), **Comparison report**
+  (`writePairedModelReport`) and **Method report**
+  (`writeMethodPerformanceReport`). A button asks for a parent folder and
+  writes into a new folder in it; `writeReport(app, kind, folder)` writes
+  into a new or empty `folder`, and a folder with files in it is never
+  overwritten. `result(app).Reports` lists them (Kind, Folder), and the
+  generated code writes the same reports under `outputRoot`, defined at the
+  top of the script: point it at a new folder to write them again.
+- **Seen test rows.** When the cohort's rows were looked at before the
+  model was chosen, pass `TestSeen=true`: the window says in coral that
+  their statistics are not an independent estimate, and the generated code
+  carries the same note. Nothing is blocked.
+- **Use results** hands back `result(app)`; **Copy as code** gives the
+  script that reproduces every field but `Restore` exactly (`isequal`).
+  Classifiers are not taken yet (`patworks:app:Task`); their reports are in
+  the Classification window.
+
+**Replacing `methodPerformanceApp`.** `patworks.validation.methodPerformanceApp`
+is deprecated and will warn from v1.x. It still works, unchanged. To move:
+the study table you passed it is what the Method performance view builds
+from a fitted model and its test rows; for a study table that does not come
+from a PATworks model, call `assessMethodPerformance`,
+`plotMethodPerformance` and `writeMethodPerformanceReport` directly.
+
+| `methodPerformanceApp` | `patworks.app.Validation` |
+| --- | --- |
+| `methodPerformanceApp(study, Units=u, BiasLimit=b)` | `Validation(fitted, d, Units=u, BiasLimit=b, StudyColumns=...)`, then `showView(app, "methodPerformance")` |
+| Scope, scans per result, Apply | the settings in the sidebar, `setStudyOption(app, "Scope", "intermediate")` (applied at once, undoable) |
+| Study settings tab | the criteria table, `setStudyOption(app, "ErrorLimit", 1)` |
+| Evidence tab | the table under the plots, `showEvidence(app, "Levels")` |
+| Export report | **Method report**, `writeReport(app, "methodPerformance", folder)` |
+| `app.Figure.UserData.Assessment` | `result(app).Assessment` |
 
 ## See also
 

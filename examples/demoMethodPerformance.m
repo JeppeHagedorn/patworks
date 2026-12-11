@@ -9,7 +9,7 @@ function result = demoMethodPerformance(options)
     %   CreateFigures=false returns results without opening graphics.
     %
     %   See also patworks.validation.assessMethodPerformance,
-    %       patworks.validation.methodPerformanceApp
+    %       patworks.app.Validation
     arguments
         options.Visible (1,1) string {mustBeMember(options.Visible,["on","off"])} = demoSupport.defaultVisibility()
         options.CreateFigures (1,1) logical = true

@@ -431,8 +431,33 @@ All notable changes to **PATworks** are documented in this file.
 - A `Transformer` subclass can declare that it treats each row on its own
   (Hidden method `isRowWise` returning true); `screenPLS` then applies it once
   to all rows instead of per fold.
+- `patworks.app.Validation` (experimental): a window on a fitted
+  regression model (`result(...).Fitted` of the Model window, or any fitted
+  regressor or `Pipeline`) and its data with roles. It fits nothing. Three
+  views: **Prediction** (predicted vs reference per cohort with the 1:1 line,
+  residuals, and the statistics table of `regressionStatistics` with one row
+  each for the calibration fit, the cross-validation of `CV=`, the test and
+  the validation rows: N, RMSE, bias, SEP, R², slope, intercept, Syx);
+  **Compare** (`pairedModelComparison` with `Baseline=` on the rows of the
+  cohort chosen with `Cohort=`); **Method performance**
+  (`assessMethodPerformance` of the cohort's predictions, ReportID =
+  SampleID, extra precision factors from `StudyColumns=`; settings and
+  criteria edited in the window, undoable). `writeReport(app, kind, folder)`
+  writes the CV, model (PLS only; the button is off with a tooltip
+  otherwise), comparison or method performance report on request and lists
+  it in `result(app).Reports`; the generated code writes the same reports
+  under `outputRoot`. `TestSeen=true` says in the window and the code that
+  the cohort's statistics are not independent. `result` is `isequal` to
+  `eval(generateCode)`; `Restore=` reopens it as it was. Gallery states
+  `validation-prediction`, `validation-compare` and
+  `validation-method-performance`. See `docs/APPS.md`.
 
 ### Changed
+- `patworks.validation.methodPerformanceApp` is deprecated, superseded by
+  the Method performance view of `patworks.app.Validation`. It still works
+  unchanged and gives no warning yet (that comes in v1.x); its help, the
+  guides and `docs/APPS.md` ("Replacing `methodPerformanceApp`") give the
+  migration.
 - `patworks.plot.classScores` puts its legend outside the axes
   (`northeastoutside`): inside, it hid the samples far from both classes,
   which sit in the upper right corner of a Coomans plot.

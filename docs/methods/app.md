@@ -14,6 +14,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`Explore`](../../+patworks/+app/Explore.m) | class | Exploratory look at a data set: PCA scores, UMAP or t-SNE maps, T² and Q | `Axis`, `Samples`, `Curation`, `Recipe`, `NumComponents`, `Method`, `ColorBy`, `VariableName`, and 4 more |
 | [`Model`](../../+patworks/+app/Model.m) | class | Choose a regression model and its tuning value by cross-validation | `Response`, `Recipe`, `Splits`, `Model`, `Axis`, `Test`, `TestY`, `VariableName`, and 5 more |
 | [`Preprocessing`](../../+patworks/+app/Preprocessing.m) | class | Build a preprocessing recipe interactively on live spectra | `Axis`, `Test`, `TestY`, `Recipe`, `Steps`, `LineBudget`, `IdleDelay`, `VariableName`, and 4 more |
+| [`Validation`](../../+patworks/+app/Validation.m) | class | Statistics, comparison and method performance of a fitted regression model | `Response`, `Cohort`, `CV`, `Baseline`, `StudyColumns`, `Units`, `CheckLimit`, `SlopeLimits`, and 14 more |
 | [`VariableSelection`](../../+patworks/+app/VariableSelection.m) | class | Run variable selectors inside cross-validation and review how stable they are | `Axis`, `Recipe`, `Splits`, `Response`, `NumComponents`, `Threshold`, `Selector`, `VariableName`, and 5 more |
 
 ---
