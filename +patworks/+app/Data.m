@@ -611,8 +611,8 @@ classdef Data < patworks.app.internal.AppWindow
             %                            step when "Start the recipe with ..."
             %                            is on, else []
             %       Restore            - reopens the window as it is
-            %                            (Restore=); its InputStamp is
-            %                            AppWindow.fingerprint(APP.Original)
+            %                            (Restore=); its InputStamp is a
+            %                            fingerprint of APP.Original
             %   The original data is not repeated: it is APP.Original, the
             %   data you passed (a matrix wrapped as SpectralData). Data and
             %   SuggestedFirstStep are identical (isequal) to what

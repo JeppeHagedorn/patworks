@@ -44,7 +44,7 @@ classdef AppRestoreTest < matlab.unittest.TestCase
             % The curve and the CV of the chosen value are there without a run.
             testCase.verifyTrue(isequal(again.Curve, curve));
             testCase.verifyEqual(counter('runs'), 0);
-            testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
             testCase.verifyNotEmpty(again.result().CV);
             testCase.verifyFalse(again.IsDirty);
             % Running again finds every value cross-validated: nothing runs.
@@ -81,7 +81,7 @@ classdef AppRestoreTest < matlab.unittest.TestCase
             testCase.verifyEqual(again.ClassPair, ["versicolor" "virginica"]);
             testCase.verifyEqual(again.Highlighted, 7);
             testCase.verifyTrue(isequal(again.Curve, curve));
-            testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
         end
 
         function aRestoreMustComeFromTheSameWindow(testCase)
@@ -128,7 +128,7 @@ classdef AppRestoreTest < matlab.unittest.TestCase
                 again = testCase.open(make, inputs{:}, Restore=restore);
                 testCase.verifyEqual(again.Restored, "state+cache", name);
                 testCase.verifyTrue(isequaln(again.restorePoint().State, r.Restore.State), name);   % NaN: no guide
-                testCase.verifyTrue(isequaln(decisions(again.result()), decisions(r)), name);
+                testCase.verifyEqual(decisions(again.result()), decisions(r), name);
                 testCase.verifyFalse(again.IsDirty, name);
             end
         end
@@ -181,7 +181,7 @@ classdef AppRestoreTest < matlab.unittest.TestCase
             testCase.verifyTrue(again.PreviewSelected);
             testCase.verifyEqual(again.Highlighted, 4);
             testCase.verifyEqual(again.processed(), app.processed());
-            testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
             % Other data: the recipe, fitted again on it.
             other = testCase.open(@patworks.app.Preprocessing, cal.rows(1:30), Restore=restore);
             testCase.verifyEqual(other.Restored, "state");
@@ -225,7 +225,7 @@ classdef AppRestoreTest < matlab.unittest.TestCase
             % The run is the one kept (its duration too): it did not run again.
             testCase.verifyEqual(again.Runs, runs);
             testCase.verifyEqual(again.Decision, "selector");
-            testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
             again.CancelAtFold = 1;   % a run now would be cancelled
             again.run();
             testCase.verifySubstring(again.Status, "already has these settings");
@@ -259,7 +259,7 @@ classdef AppRestoreTest < matlab.unittest.TestCase
             testCase.verifyEqual(again.Selection, [4; 45]);
             % The map is there without Compute.
             testCase.verifyEqual(again.Plots.Map.Prompt, "");
-            testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
 
             % Another curation: the decisions; the map waits for Compute.
             curation = excludeRange(patworks.Curation(), 1880, 2250);

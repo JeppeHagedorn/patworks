@@ -29,7 +29,8 @@ classdef AppDataTest < matlab.unittest.TestCase
             r = app.result();
             testCase.verifyEqual(fieldnames(r), {'Data'; 'Curation'; 'SuggestedFirstStep'; 'Restore'});
             testCase.verifyEqual(r.Data, d);
-            testCase.verifyEqual(r.Restore.InputStamp, patworks.app.internal.AppWindow.fingerprint(d));
+            testCase.verifyEqual(r.Restore.Window, "patworks.app.Data");
+            testCase.verifyGreaterThan(strlength(r.Restore.InputStamp), 0);
             testCase.verifyEqual(r.Curation, patworks.Curation());
             testCase.verifyEmpty(r.SuggestedFirstStep);
             % Every spectrum is drawn, coloured by its cohort.

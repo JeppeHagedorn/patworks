@@ -295,7 +295,7 @@ spectra before modelling and record what to leave out. Nothing is deleted:
 the window builds a [`patworks.Curation`](DATA.md#record-curation-decisions)
 and `result(app)` returns a struct with `Data` (the curated data), `Curation`,
 `SuggestedFirstStep` and `Restore`. The data as opened is not repeated in it:
-it stays `app.Original`, and `Restore.InputStamp` is its fingerprint.
+it stays `app.Original`.
 
 - **Cut ranges.** Type a range and press **Cut**, drag with the right mouse
   button, or turn on **Brush to cut** and drag. Cut ranges are shaded on the
