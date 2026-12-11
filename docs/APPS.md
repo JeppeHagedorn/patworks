@@ -864,8 +864,10 @@ nothing, never opens the next stage by itself and never reruns a stale stage
 (reopen it). When Variable selection or Model hands back before a CV scheme
 was chosen, the splits that window showed and used become the splits stage.
 **Review flags in Data** (`reviewFlags(wb, c)`) opens Data with the current
-curation merged with a proposal `c`, a `patworks.Curation` of scans of the
-curated data with their reasons (Diagnostics will make one): every proposed
+curation merged with a proposal `c`, a `patworks.Curation` of scans with
+their reasons (Diagnostics will make one), keyed like every `Curation` by
+SampleID and Occurrence counted over the original data, also after rows were
+removed (a scan excluded already keeps its reason): every proposed
 scan is shown excluded, and nothing changes until Data hands back, so Data
 stays the only place that curates. A model chosen after its predictions of
 the test rows were seen gets a comment in the script; nothing is blocked.

@@ -55,7 +55,7 @@ classdef Workbench < patworks.app.internal.AppWindow
     %       clearStage(WB, STAGE)  - forget a stage (undoable)
     %       reviewFlags(WB, C)     - open Data with the current curation
     %                         merged with the proposal C (a patworks.Curation
-    %                         naming scans of the curated data, e.g. from
+    %                         keyed on the original data, e.g. from
     %                         Diagnostics); nothing changes until Data hands
     %                         back
     %       window(WB, STAGE)      - the open window of STAGE, or []
@@ -297,9 +297,12 @@ classdef Workbench < patworks.app.internal.AppWindow
             %reviewFlags - Review a curation proposal in the Data window
             %   APP = reviewFlags(WB, C) opens the Data window with the
             %   current curation merged with the proposal C: a
-            %   patworks.Curation of the scans to leave out, named in the
-            %   curated data (WB.Workflow.Data, the data Diagnostics sees),
-            %   with their reasons. Every proposed scan is shown excluded
+            %   patworks.Curation of the scans to leave out, with their
+            %   reasons. Scans are keyed as patworks.Curation keys them,
+            %   SampleID and Occurrence counted over the original data
+            %   (WB.Workflow.Original), also when the curation has removed
+            %   rows; a scan excluded already keeps its reason. Every
+            %   proposed scan is shown excluded
             %   with its reason, for you to keep or take back. The workflow
             %   changes only when Data hands back. reviewFlags(WB) uses
             %   WB.Proposal (patworks:app:NoProposal without one). A
@@ -1029,23 +1032,26 @@ function ws = acceptWithSplits(ws, windowName, result, stamps)
 end
 
 function merged = mergeProposal(ws, proposal)
-    % The current curation with the scans and ranges of PROPOSAL (named in
-    % the curated data) added, each scan with its reason.
-    data = ws.Data;
+    % The current curation with the scans and ranges of PROPOSAL added.
+    % Scans are keyed as patworks.Curation keys them: SampleID and its
+    % Occurrence counted over the original data, also when the curation
+    % has removed rows. A scan the curation excludes already keeps its
+    % reason.
     try
-        proposal.keepRows(data);
+        proposal.keepRows(ws.Original);
     catch failure
         error('patworks:app:Proposal', ...
-            'The proposal does not name scans of the curated data (%s).', failure.message);
+            'The proposal does not name scans of the original data (%s).', failure.message);
     end
-    ids = reshape(string(data.SampleID), [], 1);
-    scans = patworks.app.internal.SampleSelection.occurrences(ids);
-    originalRows = find(ws.Curation.keepRows(ws.Original));
     merged = ws.Curation;
     samples = proposal.ExcludedSamples;
     for k = 1:height(samples)
-        row = find(ids == samples.SampleID(k) & scans == samples.Occurrence(k), 1);
-        merged = merged.excludeRows(ws.Original, originalRows(row), Reason=samples.Reason(k));
+        done = merged.ExcludedSamples;
+        if any(done.SampleID == samples.SampleID(k) & done.Occurrence == samples.Occurrence(k))
+            continue
+        end
+        merged = merged.excludeSamples(samples.SampleID(k), Occurrence=samples.Occurrence(k), ...
+            Reason=samples.Reason(k));
     end
     for k = 1:size(proposal.ExcludedRanges, 1)
         merged = merged.excludeRange(proposal.ExcludedRanges(k, 1), proposal.ExcludedRanges(k, 2));

@@ -16,10 +16,11 @@ All notable changes to **PATworks** are documented in this file.
   the front); its hand-off is accepted with the input stamps taken when it
   opened, inside an undoable step, so a result made before an upstream
   change is stored and stale. `reviewFlags(wb, c)` opens Data with the
-  current curation merged with a proposal. Closing the workbench closes its
+  current curation merged with a proposal (scans keyed over the original
+  data, as `patworks.Curation` keys them). Closing the workbench closes its
   windows (asking about changes not handed back). The workbench fits and
   decides nothing. `WorkflowState/generateCode` now also writes Explore's
-  `t2`, `q` and `exploreSamples`. See `docs/APPS.md`.
+  `t2`, `q` and `exploreSamples` (scans keyed over the original data). See `docs/APPS.md`.
 - `patworks.app.WorkflowState` (experimental): the graphics-free record of
   an app workflow for the coming Workbench. It keeps the original data and
   its `Curation` (`Data` derived, never stored twice), the splits and their

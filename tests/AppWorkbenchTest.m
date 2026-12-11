@@ -267,29 +267,47 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
         end
 
         function reviewFlagsOpensDataWithTheProposalMerged(testCase)
-            d = patworks.datasets.load("beer");
+            % Two replicate scans per SampleID. Data has excluded the first
+            % scan of S1; the proposal names the second scan of S1 and the
+            % first of S3, keyed over the original data as Curation keys
+            % them (in the curated data S1's second scan is its first row).
+            beer = patworks.datasets.load("beer");
+            n = beer.NumSamples;
+            ids = "S" + string(ceil((1:n).' / 2));
+            d = patworks.SpectralData(beer.X, Axis=beer.Axis, Y=beer.Y, Samples=beer.Samples, SampleIDs=ids);
             wb = testCase.openWorkbench(d);
             testCase.verifyError(@() reviewFlags(wb), 'patworks:app:NoProposal');
             app = open(wb, "data");
-            app.selectSpectra(2);
+            app.selectSpectra(1);
             app.excludeSelected("air spectrum");
             commit(app);
             close(app);
             ws = wb.Workflow;
-            % A proposal names scans of the curated data, as Diagnostics sees it.
-            proposal = patworks.Curation().excludeRows(ws.Data, [5 7], Reason=["Q/Qlim 2.3"; "Cook's 0.41"]);
-            kept = find(ws.Curation.keepRows(d));
-            expected = ws.Curation.excludeRows(d, kept(5), Reason="Q/Qlim 2.3") ...
-                .excludeRows(d, kept(7), Reason="Cook's 0.41");
+            testCase.verifyEqual(ws.Curation.ExcludedSamples.Occurrence, 1);
+            testCase.verifyEqual(string(ws.Data.SampleID(1)), "S1", 'S1 scan 2 is the first curated row.');
+
+            proposal = patworks.Curation().excludeRows(d, [2 5], Reason=["Q/Qlim 2.3"; "Cook's 0.41"]);
+            testCase.verifyEqual(proposal.ExcludedSamples.SampleID, ["S1"; "S3"]);
+            testCase.verifyEqual(proposal.ExcludedSamples.Occurrence, [2; 1]);
+            % Expected: the same scans excluded on the original, independently.
+            expected = ws.Curation.excludeRows(d, 2, Reason="Q/Qlim 2.3") ...
+                .excludeRows(d, 5, Reason="Cook's 0.41");
             review = reviewFlags(wb, proposal);
             testCase.verifyClass(review, 'patworks.app.Data');
             testCase.verifyEqual(review.Curation, expected);
             testCase.verifyEqual(wb.Workflow.Curation, ws.Curation, 'Nothing changes until Data hands back.');
             commit(review);
             testCase.verifyEqual(wb.Workflow.Curation, expected);
+            kept = expected.keepRows(d);
+            testCase.verifyEqual(find(~kept).', [1 2 5]);
+            testCase.verifyEqual(wb.Workflow.Data, d.rows(kept));
             % With Data open, it is brought to the front instead.
             testCase.verifySameHandle(reviewFlags(wb, proposal), review);
             close(review);
+            % A scan excluded already keeps its reason.
+            again = reviewFlags(wb, patworks.Curation().excludeRows(d, 2, Reason="other"));
+            testCase.verifyEqual(again.Curation, expected);
+            close(again);
             other = patworks.Curation().excludeSamples("no such sample");
             testCase.verifyError(@() reviewFlags(wb, other), 'patworks:app:Proposal');
         end
