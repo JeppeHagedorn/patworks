@@ -8,8 +8,9 @@ classdef StudentizedPLSDATest < matlab.unittest.TestCase
             residual = [-0.25;1;0.5;-0.5;1;-0.25;0.5;-0.125];
             observed = predictions+residual;
             scores = model.transform(X);
-            leverage = scores.^2/sum(scores.^2);
-            expected = residual./(sqrt(sum(residual.^2)/7)*sqrt(1-leverage));
+            % Centred fit: h = 1/n + score leverage, s^2 = SSE/(n-A-1).
+            leverage = 1/8 + scores.^2/sum(scores.^2);
+            expected = residual./(sqrt(sum(residual.^2)/6)*sqrt(1-leverage));
 
             detector = patworks.outliers.StudentizedResiduals(model).fit(X,observed);
             actual = detector.predictResiduals(X,observed);
@@ -28,8 +29,8 @@ classdef StudentizedPLSDATest < matlab.unittest.TestCase
                 1 -0.5;-0.25 1;0.5 -0.25;-0.125 0.5];
             observed = double(model.predict(X))+residual;
             scores = model.transform(X);
-            leverage = scores.^2/sum(scores.^2);
-            expected = residual./(sqrt(sum(residual.^2,1)/7).*sqrt(1-leverage));
+            leverage = 1/8 + scores.^2/sum(scores.^2);
+            expected = residual./(sqrt(sum(residual.^2,1)/6).*sqrt(1-leverage));
 
             detector = patworks.outliers.StudentizedResiduals(model).fit(X,observed);
             actual = detector.predictResiduals(X,observed);

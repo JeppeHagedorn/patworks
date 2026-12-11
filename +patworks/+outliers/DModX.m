@@ -92,7 +92,9 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
             %predictResiduals - DModX values without changing the fit
             %   V = predictResiduals(OBJ,X) scores new samples;
             %   V = predictResiduals(OBJ,X,Workset=true) scores calibration
-            %   rows with the SIMCA correction sqrt(N/(N-A-A0)).
+            %   rows with the SIMCA correction sqrt(N/(N-A-A0)). Validate
+            %   (check the width, true) and Metadata (for the pipeline
+            %   prefix) are as in the other detectors.
             arguments
                 obj (1,1) patworks.outliers.DModX
                 X
