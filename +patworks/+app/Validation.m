@@ -1040,6 +1040,7 @@ classdef Validation < patworks.app.internal.AppWindow
             % A classifier: its classes, its kind (labels, or one model per
             % class for SIMCA) and the class-score plot of its catalogue entry.
             obj.Task = "classification";
+            obj.IsPLS = false;   % PLS-DA is a PLS, but writeModelReport is for regression
             holder = fitted;
             if isa(fitted, 'patworks.Pipeline')
                 holder = fitted.Steps{end};
