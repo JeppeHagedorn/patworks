@@ -925,7 +925,10 @@ function app = launchData(ws, ~, restore, common)
 end
 
 function app = launchExplore(ws, ~, restore, common)
-    app = patworks.app.Explore(ws.Data, common{:}, VariableName="curated", Restore=restore);
+    % The original and the curation, so a scan is keyed (SampleID,
+    % Occurrence) over the original data, as patworks.Curation keys it.
+    app = patworks.app.Explore(ws.Original, common{:}, Curation=ws.Curation, VariableName=ws.DataName, ...
+        Restore=restore);
 end
 
 function app = launchCVScheme(ws, ~, restore, common)

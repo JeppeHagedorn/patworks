@@ -29,7 +29,9 @@ classdef Data < patworks.app.internal.AppWindow
     %       Curation   - a patworks.Curation to start from, for example the
     %                    one handed back earlier: every decision is shown
     %                    again for review or reversal (default: nothing
-    %                    curated)
+    %                    curated). Given with Restore, it replaces the
+    %                    Restore's curation, an empty patworks.Curation()
+    %                    included
     %       Axis       - one coordinate per variable, with a matrix only
     %       LineBudget - most values (spectra x points) drawn as lines while
     %                    you edit (default 2e5); above it the plot shows a
@@ -172,7 +174,8 @@ classdef Data < patworks.app.internal.AppWindow
         Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         ColoredBy (1,1) string = ""         % Colouring the view was last given
         GivenCuration = []                  % Curation= when given (it wins over a Restore's), else []
-        RestoredOrder = struct('Key', {{}}, 'Order', [])   % Atypical order kept by a Restore
+        RestoredOrder = struct('Key', {{}}, 'Curation', [], 'Order', [])   % Atypical order kept by a Restore (used once)
+        OrderCuration = []                  % The curation the atypical order was ranked under
         Scale = []                          % ColorScale while the lines are coloured by y
         ViewButtonStyle = struct()          % Colours of an inactive view button
     end
@@ -183,7 +186,7 @@ classdef Data < patworks.app.internal.AppWindow
                 data = []
                 y = []
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
-                options.Curation (1,1) {mustBeA(options.Curation, 'patworks.Curation')} = patworks.Curation()
+                options.Curation {patworks.app.Data.mustBeCuration} = []
                 options.LineBudget (1,1) double {mustBePositive} = 2e5
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
                 options.VariableName {mustBeTextScalar} = ""
@@ -217,13 +220,18 @@ classdef Data < patworks.app.internal.AppWindow
             if ~isempty(obj.Responses) && isscalar(unique(obj.Cohort))
                 colorBy = "y";
             end
+            % Curation= given (even an empty one) wins over a Restore's.
+            curationGiven = ~(isnumeric(options.Curation) && isempty(options.Curation));
+            if ~curationGiven
+                options.Curation = patworks.Curation();
+            end
             first = struct('Curation', options.Curation, 'View', "raw", 'UseView', false, ...
                 'Guide', NaN, 'Selected', zeros(1, 0), 'Sort', "row", 'ColorBy', colorBy);
             % Restore=: the view and decisions of an earlier result (a
             % Curation= given as well replaces its curation); otherwise
             % the start, where a Curation that does not fit is an error.
             obj.GivenCuration = [];
-            if ~isequal(options.Curation, patworks.Curation())
+            if curationGiven
                 obj.GivenCuration = options.Curation;
             end
             if ~obj.useRestore(options.Restore)
@@ -692,6 +700,18 @@ classdef Data < patworks.app.internal.AppWindow
         end
     end
 
+    methods (Static, Hidden)
+        function mustBeCuration(value)
+            %mustBeCuration - Empty (not given), or one patworks.Curation
+            if isnumeric(value) && isempty(value)
+                return
+            end
+            if ~(isa(value, 'patworks.Curation') && isscalar(value))
+                error('patworks:app:CurationType', 'Curation must be one patworks.Curation.');
+            end
+        end
+    end
+
     methods (Access = protected)
         function apply(obj, candidate)
             % The curated data and the drawn spectra of CANDIDATE; throws
@@ -711,9 +731,14 @@ classdef Data < patworks.app.internal.AppWindow
                 display = struct('Key', {key}, 'X', X, 'Axis', axisValues, 'Order', []);
                 stamp = stamp + 1;
             end
+            orderCuration = obj.OrderCuration;
+            restored = obj.RestoredOrder;
+            if ~isempty(restored.Key) && ~isequal(restored.Curation, candidate.Curation)
+                restored = struct('Key', {{}}, 'Curation', [], 'Order', []);   % ranked under another curation
+            end
             if candidate.Sort == "atypical" && isempty(display.Order)
-                if isequal(obj.RestoredOrder.Key, key)
-                    display.Order = obj.RestoredOrder.Order;   % ranked before (Restore)
+                if isequal(restored.Key, key)
+                    display.Order = restored.Order;   % ranked before (Restore), same curation
                 else
                     % The reference (median) is the included calibration
                     % spectra, as for the view's fit; every row is ranked.
@@ -723,7 +748,11 @@ classdef Data < patworks.app.internal.AppWindow
                     end
                     display.Order = patworks.app.internal.SpectraView.rankAtypical(display.X, reference);
                 end
+                orderCuration = candidate.Curation;
+                restored = struct('Key', {{}}, 'Curation', [], 'Order', []);   % used once
             end
+            obj.RestoredOrder = restored;
+            obj.OrderCuration = orderCuration;
             obj.Curated = curated;
             obj.ExcludedRows = excludedRows;
             obj.Display = display;
@@ -788,16 +817,18 @@ classdef Data < patworks.app.internal.AppWindow
             % The atypical order (the one ranking that takes time):
             % reopened on the same data, it is not ranked again. The view
             % settings are in the state.
-            fields = struct('OrderKey', {obj.Display.Key}, 'Order', obj.Display.Order);
+            fields = struct('OrderKey', {obj.Display.Key}, 'OrderCuration', obj.OrderCuration, ...
+                'Order', obj.Display.Order);
         end
 
         function state = restoreState(obj, restore, sameInput)
             % The view and decisions of RESTORE; a Curation= given now
             % replaces its curation (the selection is then cleared).
             fields = restore.Fields;
-            if sameInput && isfield(fields, 'Order') && isfield(fields, 'OrderKey') && ...
+            if sameInput && all(isfield(fields, {'Order', 'OrderKey', 'OrderCuration'})) && ...
                     ~isempty(fields.Order)
-                obj.RestoredOrder = struct('Key', {fields.OrderKey}, 'Order', fields.Order);
+                obj.RestoredOrder = struct('Key', {fields.OrderKey}, ...
+                    'Curation', fields.OrderCuration, 'Order', fields.Order);
             end
             state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
             if ~isempty(obj.GivenCuration) && ~isequal(state.Curation, obj.GivenCuration)

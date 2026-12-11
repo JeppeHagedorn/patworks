@@ -126,6 +126,34 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(withoutRestore(r), runScript(app.generateCode(), X, y, axisValues));
         end
 
+        function rangesOfAMatrixWithoutAnAxisHandOffToModel(testCase)
+            % A matrix has no axis: accepted ranges are column numbers and
+            % an IndexSelector, so Model(X, y, Recipe=...) fits it as given.
+            [X, ~, y] = exampleSpectra();
+            app = testCase.launch(X, y, Selector="CovSel");
+            app.run();
+            app.setThreshold(0.2);
+            testCase.assumeGreaterThan(height(app.Regions), 0);
+            app.acceptAsRanges();
+            r = app.result();
+            testCase.verifyEqual(r.Selection.Kind, "ranges");
+            testCase.verifyClass(r.Selection.Step, 'patworks.preprocessing.IndexSelector');
+            columns = 1:size(X, 2);
+            keep = any(columns(:) >= r.Selection.Ranges(:, 1).' & columns(:) <= r.Selection.Ranges(:, 2).', 2).';
+            testCase.verifyEqual(r.Selection.Step.Features, keep);
+            testCase.verifyEqual(reshape(find(keep), 1, []), reshape(r.Runs(1).Stability.StableIndices, 1, []));
+            testCase.verifyEqual(withoutRestore(r), runScript(app.generateCode(), X, y, []));
+
+            model = patworks.app.Model(X, y, Recipe=r.Recipe, Visible="off");
+            testCase.addTeardown(@() closeApp(model));
+            model.setGrid(1, 2);
+            model.runCrossValidation();
+            testCase.verifyNotEmpty(model.Curve);
+            pipeline = patworks.Pipeline([r.Recipe.Steps, {patworks.regression.PLS(NumComponents=2)}]);
+            fitted = fit(pipeline, X, y);
+            testCase.verifySize(predict(fitted, X), [size(X, 1), 1]);
+        end
+
         function recipeSelectorAndRangesAreIdenticalToTheCode(testCase)
             [X, axisValues, y] = exampleSpectra();
             cal = patworks.SpectralData(X, Y=y, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm");

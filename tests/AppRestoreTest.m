@@ -162,6 +162,42 @@ classdef AppRestoreTest < matlab.unittest.TestCase
             testCase.verifyEmpty(reviewed.Selected);
         end
 
+        function dataTakesAnEmptyCurationAndRanksAgainUnderAnother(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.open(@patworks.app.Data, d);
+            app.selectSpectra(3);
+            app.excludeSelected("failed scan");
+            app.sortSamples("atypical");
+            r = app.result();
+            restore = testCase.roundTrip(r.Restore);
+            testCase.verifyNotEmpty(restore.Fields.Order);
+
+            % An explicit empty Curation replaces the Restore's exclusions.
+            clean = testCase.open(@patworks.app.Data, d, Curation=patworks.Curation(), Restore=restore);
+            testCase.verifyEqual(clean.Curation, patworks.Curation());
+            testCase.verifyEqual(clean.SortOrder, "atypical");
+            % Ranked again under the curation now (not the restored order).
+            fresh = testCase.open(@patworks.app.Data, d);
+            fresh.sortSamples("atypical");
+            testCase.verifyEqual(listOrder(clean), listOrder(fresh));
+
+            % The same curation: the restored order is used.
+            same = testCase.open(@patworks.app.Data, d, Restore=restore);
+            testCase.verifyEqual(listOrder(same), listOrder(app));
+        end
+
+        function cvSchemeKeepsTheHeldSchemeOnlyForTheSameInputs(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.open(@patworks.app.CVScheme, d);
+            app.holdForCompare();
+            restore = testCase.roundTrip(app.result().Restore);
+            other = testCase.open(@patworks.app.CVScheme, d.role("calibration").rows(1:30), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEmpty(other.Held);
+            same = testCase.open(@patworks.app.CVScheme, d, Restore=restore);
+            testCase.verifyEqual(same.Held, app.Held);
+        end
+
         function preprocessingReopensWithItsFittedSteps(testCase)
             cal = patworks.datasets.load("beer").role("calibration");
             app = testCase.open(@patworks.app.Preprocessing, cal, Steps=["SNV" "SavGol"]);
@@ -287,6 +323,12 @@ end
 
 function value = decisions(r)
     value = rmfield(r, 'Restore');
+end
+
+function order = listOrder(app)
+    % The sample list's order (the rows of the list items).
+    list = findall(app.Figure, 'Tag', 'SampleList');
+    order = list.ItemsData;
 end
 
 function deleteIfValid(app)

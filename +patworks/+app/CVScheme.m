@@ -641,10 +641,10 @@ classdef CVScheme < patworks.app.internal.AppWindow
         end
 
         function state = restoreState(obj, restore, sameInput)
-            % The held scheme of RESTORE; its splits and checks only when
-            % the inputs have the stamp they had.
+            % The held scheme of RESTORE (a summary of its data) and its
+            % splits and checks, only when the inputs have the stamp they had.
             fields = restore.Fields;
-            if isfield(fields, 'Held') && (isempty(fields.Held) || ...
+            if sameInput && isfield(fields, 'Held') && (isempty(fields.Held) || ...
                     (isstruct(fields.Held) && all(isfield(fields.Held, {'Label', 'Summary'}))))
                 obj.Held = fields.Held;
             end
