@@ -1497,8 +1497,7 @@ classdef Model < patworks.app.internal.AppWindow
                     shortNumber(curve.RMSECV(curve{:, 1} == view.Value)) + " at " + ...
                     tuning.Name + " = " + shortNumber(view.Value);
             end
-            ax.Subtitle.String = 'EXPERIMENT static subtitle';   % EXPERIMENT: was subtitle
-            [~] = subtitle;
+            ax.Subtitle.String = subtitle;
         end
 
         function drawCurveAxis(obj, entry, grid)
@@ -1556,8 +1555,9 @@ classdef Model < patworks.app.internal.AppWindow
             end
             obj.Views.Predicted.setPoints(ref, pred, obj.Cohort, names);
             obj.Views.Residuals.setPoints(across, pred - ref, obj.Cohort, names);
-            obj.Views.Predicted.setTitle("Predicted vs reference");   % EXPERIMENT
-            obj.Views.Predicted.setInfo("EXPERIMENT static info");
+            obj.Views.Predicted.setTitle("Predicted vs reference · " + obj.TuningName + " = " + ...
+                shortNumber(view.Value));
+            obj.Views.Predicted.setInfo(obj.cohortNote());
             obj.Axes.Residuals.XLabel.String = obj.residualLabel();
             rows = zeros(1, 0);
             if obj.Highlighted > 0
