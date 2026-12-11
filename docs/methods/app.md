@@ -8,13 +8,16 @@ Each name links to its source, whose help text has the full description, the opt
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
-| [`Classification`](../../+patworks/+app/Classification.m) | class | Choose a classifier and its tuning value by cross-validation | `Recipe`, `Splits`, `Model`, `Axis`, `Test`, `TestLabels`, `VariableName`, `LabelName`, and 4 more |
+| [`Classification`](../../+patworks/+app/Classification.m) | class | Choose a classifier and its tuning value by cross-validation | `Recipe`, `Splits`, `Estimator`, `Axis`, `Test`, `TestLabels`, `VariableName`, `LabelName`, and 4 more |
 | [`CVScheme`](../../+patworks/+app/CVScheme.m) | class | Choose and inspect a cross-validation scheme before it is used | `Method`, `NumFolds`, `NumRepeats`, `Seed`, `BlockSize`, `TestFraction`, `Gap`, `InitialTrainSize`, and 12 more |
 | [`Data`](../../+patworks/+app/Data.m) | class | First look at spectra: cut axis ranges and exclude spectra by hand | `Curation`, `Axis`, `LineBudget`, `IdleDelay`, `VariableName`, `Restore`, `Title`, `Position`, and 1 more |
+| [`Diagnostics`](../../+patworks/+app/Diagnostics.m) | class | Look inside one fitted model: residuals, influence, its parameters, explanations | `Response`, `Confidence`, `Curation`, `Estimator`, `Recipe`, `Splits`, `Model`, `Axis`, and 7 more |
 | [`Explore`](../../+patworks/+app/Explore.m) | class | Exploratory look at a data set: PCA scores, UMAP or t-SNE maps, T² and Q | `Axis`, `Samples`, `Curation`, `Recipe`, `NumComponents`, `Method`, `ColorBy`, `VariableName`, and 4 more |
-| [`Model`](../../+patworks/+app/Model.m) | class | Choose a regression model and its tuning value by cross-validation | `Response`, `Recipe`, `Splits`, `Model`, `Axis`, `Test`, `TestY`, `VariableName`, and 5 more |
+| [`Model`](../../+patworks/+app/Model.m) | class | Choose a regression model and its tuning value by cross-validation | `Response`, `Recipe`, `Splits`, `Estimator`, `Axis`, `Test`, `TestY`, `VariableName`, and 5 more |
 | [`Preprocessing`](../../+patworks/+app/Preprocessing.m) | class | Build a preprocessing recipe interactively on live spectra | `Axis`, `Test`, `TestY`, `Recipe`, `Steps`, `LineBudget`, `IdleDelay`, `VariableName`, and 4 more |
+| [`Validation`](../../+patworks/+app/Validation.m) | class | Statistics per cohort, comparison and method performance of a fitted model | `Response`, `Cohort`, `CV`, `Baseline`, `StudyColumns`, `Units`, `CheckLimit`, `SlopeLimits`, and 14 more |
 | [`VariableSelection`](../../+patworks/+app/VariableSelection.m) | class | Run variable selectors inside cross-validation and review how stable they are | `Axis`, `Recipe`, `Splits`, `Response`, `NumComponents`, `Threshold`, `Selector`, `VariableName`, and 5 more |
+| [`WorkflowState`](../../+patworks/+app/WorkflowState.m) | class | The decisions of an app workflow, with stale tracking | `DataName`, `Task`, `Response` |
 
 ---
 

@@ -7,8 +7,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %   scans in training and test of the same split?), the spread of y in
     %   each test set against all rows, and an optional second scheme held
     %   for comparison. "Use splits" hands back the split struct exactly as
-    %   patworks.modelSelection.makeSplits makes it; generateCode writes
-    %   that makeSplits call.
+    %   patworks.modelSelection.makeSplits makes it (result(APP).Splits),
+    %   with its checks and the makeSplits options (Scheme); generateCode
+    %   writes that makeSplits call.
     %
     %   Experimental: names and layout may change until the apps are
     %   released (docs/APPS.md).
@@ -34,7 +35,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %   (with Method="predefined" and FoldIDs when every row is tested once,
     %   in fold order).
     %
-    %   S = patworks.app.CVScheme.pick(D, ...) opens the window and waits: S
+    %   R = patworks.app.CVScheme.pick(D, ...) opens the window and waits: R
     %   is result(APP) when you press "Use splits", [] when you close it.
     %
     %   Options (the makeSplits options are its own, with the same defaults):
@@ -79,8 +80,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %       VariableName     - name of the data in the code (default: the
     %                          name of the variable you passed, else data,
     %                          or y for a vector)
-    %       Restore    - restorePoint(APP) of an earlier CVScheme window:
-    %                    reopen with its decisions
+    %       Restore          - result(APP).Restore of an earlier CVScheme
+    %                          window: reopen as it was (its schemes and the
+    %                          held one reused when the inputs are the same)
     %       Title, Position, Visible
     %
     %   Methods (every control calls one of them):
@@ -97,7 +99,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %                                    skips it)
     %       holdForCompare(APP), clearCompare(APP) - keep the summary of
     %                                    this scheme beside the next one
-    %       result(APP)                - the split struct
+    %       result(APP)                - struct: Splits (the split struct),
+    %                                    Checks, Scheme (the makeSplits
+    %                                    options), Restore
     %       generateCode(APP)          - the makeSplits call as a script
     %       commit(APP), undo(APP), redo(APP), close(APP)
     %
@@ -127,7 +131,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %       app = patworks.app.CVScheme(d, Groups="Batch", KeepGroupsTogether=false, Visible="off");
     %       disp(app.Checks.LeakingGroups.')     % every batch is split
     %       setMethod(app, "group");
-    %       s = result(app);
+    %       s = result(app).Splits;
     %       disp(generateCode(app))
     %       close(app)
     %
@@ -258,10 +262,13 @@ classdef CVScheme < patworks.app.internal.AppWindow
             first = struct('Method', method, 'Settings', settings, 'Groups', groups, ...
                 'KeepGroups', options.KeepGroupsTogether, 'Classes', classes, ...
                 'Rows', obj.checkRows(options.Rows), 'Sort', obj.checkSort(options.SortBy));
-            obj.apply(first);   % settings makeSplits rejects are an error here
-            obj.State = first;
-
-            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
+            % Restore=: the state of an earlier result (its splits and
+            % checks reused when the inputs are the same); otherwise the
+            % options, where settings makeSplits rejects are an error.
+            if ~obj.useRestore(options.Restore)
+                obj.apply(first);
+                obj.State = first;
+            end
 
             obj.buildWindow(string(options.Title), PrimaryText="Use splits", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -479,19 +486,31 @@ classdef CVScheme < patworks.app.internal.AppWindow
         end
 
         function value = result(obj)
-            %RESULT - The split struct, as makeSplits makes it
-            %   S = RESULT(APP) is a 1-by-K struct with TrainIndices and
-            %   TestIndices (and GapIndices, Repeat and Fold when the
-            %   design has them), rows of the data the splits index (see
-            %   NumRows). It is identical (isequal) to what
-            %   generateCode(APP) makes. Pass it as Splits= to
-            %   crossValidate, plsPathSearch, gridSearch and the others.
+            %RESULT - The splits, their checks and the makeSplits options that make them
+            %   R = RESULT(APP) returns a struct with
+            %       Splits  - the 1-by-K split struct with TrainIndices and
+            %                 TestIndices (and GapIndices, Repeat and Fold
+            %                 when the design has them), rows of the data
+            %                 the splits index (see NumRows); identical
+            %                 (isequal) to splits in generateCode(APP).
+            %                 Pass it as Splits= to crossValidate, the app
+            %                 windows and the others
+            %       Checks  - what the integrity panel reports (Checks)
+            %       Scheme  - the makeSplits options that make Splits from
+            %                 NumRows rows, a struct (Method, NumFolds,
+            %                 Groups, Labels, Seed, ... as values):
+            %                 makeSplits(NumRows, Name, Value, ...) of its
+            %                 fields gives Splits. Supplied splits in fold
+            %                 order: Method "predefined" with FoldIDs; other
+            %                 supplied splits: []
+            %       Restore - reopens the window as it is (Restore=)
             %
             %   See also generateCode, patworks.modelSelection.makeSplits
             arguments
                 obj (1,1) patworks.app.CVScheme
             end
-            value = obj.Current.Splits;
+            value = struct('Splits', obj.Current.Splits, 'Checks', obj.Current.Checks, ...
+                'Scheme', obj.schemeOf(obj.State), 'Restore', obj.restorePoint());
         end
 
         function code = generateCode(obj)
@@ -529,13 +548,13 @@ classdef CVScheme < patworks.app.internal.AppWindow
     methods (Static)
         function value = pick(varargin)
             %PICK - Open the window, wait, and return the splits you hand back
-            %   S = patworks.app.CVScheme.pick(D, ...) opens the window like
-            %   patworks.app.CVScheme(D, ...) and waits. S is result(APP)
+            %   R = patworks.app.CVScheme.pick(D, ...) opens the window like
+            %   patworks.app.CVScheme(D, ...) and waits. R is result(APP)
             %   when you press "Use splits" and [] when you close the
             %   window; the window closes either way.
             %
             %   Example:
-            %       % s = patworks.app.CVScheme.pick(cal);   % waits for you
+            %       % r = patworks.app.CVScheme.pick(cal);   % waits; r.Splits
             %
             %   See also result, commit
             name = "";
@@ -611,7 +630,38 @@ classdef CVScheme < patworks.app.internal.AppWindow
         end
 
         function text = describeResult(~, value)
-            text = numel(value) + " splits";
+            text = numel(value.Splits) + " splits";
+        end
+
+        function fields = restoreFields(obj)
+            % The scheme held for comparison and every scheme made so far:
+            % reopened with the same inputs, nothing is made again.
+            fields = struct('Held', obj.Held, 'CacheKeys', {keys(obj.Cache)}, ...
+                'Cache', {values(obj.Cache)});
+        end
+
+        function state = restoreState(obj, restore, sameInput)
+            % The held scheme of RESTORE (a summary of its data) and its
+            % splits and checks, only when the inputs have the stamp they had.
+            fields = restore.Fields;
+            if sameInput && isfield(fields, 'Held') && (isempty(fields.Held) || ...
+                    (isstruct(fields.Held) && all(isfield(fields.Held, {'Label', 'Summary'}))))
+                obj.Held = fields.Held;
+            end
+            if sameInput && isfield(fields, 'CacheKeys') && isfield(fields, 'Cache')
+                names = fields.CacheKeys;
+                computed = fields.Cache;
+                for k = 1:min(numel(names), numel(computed))
+                    obj.Cache(char(names{k})) = computed{k};
+                end
+            end
+            state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+        end
+
+        function stamp = inputStamp(obj)
+            % The data, its curation and supplied splits: what every scheme depends on.
+            stamp = patworks.app.internal.AppWindow.fingerprint(obj.InputKind, obj.Original, ...
+                obj.Record, obj.Subsets, obj.Supplied, obj.TimeSource);
         end
 
         function rows = shortcuts(~)
@@ -935,6 +985,24 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 opts(end+1) = argument("Labels", rows.Samples.(state.Classes), ...
                     obj.columnCode(state.Classes, state.Rows));
             end
+        end
+
+        function scheme = schemeOf(obj, state)
+            % The makeSplits options of STATE as a struct of values ([]
+            % for supplied splits that makeSplits cannot make).
+            if state.Method == "supplied"
+                scheme = [];
+                if obj.Supplied.Kind == "predefined"
+                    scheme = struct('Method', "predefined", 'FoldIDs', obj.Supplied.FoldIDs);
+                end
+                return
+            end
+            opts = obj.splitArguments(state);
+            scheme = struct();
+            for k = 1:numel(opts)
+                scheme.(char(opts(k).Name)) = opts(k).Value;
+            end
+            scheme.Method = string(scheme.Method);
         end
 
         function checks = check(obj, splits, rows, state)

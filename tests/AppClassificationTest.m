@@ -7,6 +7,17 @@ classdef AppClassificationTest < matlab.unittest.TestCase
     %   eval(generateCode()) (isequal).
 
     methods (TestClassSetup)
+        function theDefaultGridFollowsTheWidthAfterTheRecipe(testCase)
+            % Iris has 4 variables; a selection recipe keeping 3 caps PLS-DA
+            % at 3 components.
+            d = patworks.datasets.load("iris");
+            recipe = patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=[true true true false])});
+            app = testCase.launch(d, Recipe=recipe);
+            testCase.verifyEqual(app.Grid, 1:3);
+            plain = testCase.launch(d);
+            testCase.verifyEqual(plain.Grid, 1:4);
+        end
+
         function addPaths(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
@@ -38,7 +49,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(r.Fitted, fit(expected, d, y)));
             testCase.verifyEmpty(r.CV);
             testCase.verifyEmpty(r.Report);
-            testCase.verifyEmpty(r.Test);
+            testCase.verifyEmpty(r.TestPredicted);
             testCase.verifyEmpty(r.TestReport);
             code = app.generateCode();
             testCase.verifySubstring(code, "y = string(cal.classLabels());");
@@ -47,7 +58,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Timings.Action(1), "opened");
 
             % Before a run the confusion and the report are of the fit, and say so.
-            testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · calibration (fit)");
+            testCase.verifyEqual(app.Headers.Confusion.Title, "Confusion · calibration (fit)");
             report = patworks.metrics.classificationReport(y, predict(r.Fitted, d));
             table = control(app, 'ReportTable');
             testCase.verifyEqual(size(table.Data), [3 7]);
@@ -134,7 +145,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(r.CV, cv));
             testCase.verifyEqual(r.Report, patworks.metrics.classificationReport(cv.PooledTruth, cv.PooledPredictions));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), cal=d));
-            testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · calibration (CV)");
+            testCase.verifyEqual(app.Headers.Confusion.Title, "Confusion · calibration (CV)");
             testCase.verifyEqual(control(app, 'ErrorCV').YData(:), 1 - curve.BalancedAccuracyCV);
             testCase.verifyEqual(control(app, 'Chosen').Value, 3);
             [~, best] = max(curve.BalancedAccuracyCV);
@@ -203,9 +214,9 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             test = d.role("test");
             y = string(cal.classLabels());
             testY = string(test.classLabels());
-            app = testCase.launch(d, Model="SIMCA");
+            app = testCase.launch(d, Estimator="SIMCA");
             testCase.verifyEqual(app.Grid, 1:3);
-            testCase.verifyEqual(string(app.Axes.ModelView.Title.String), "Coomans plot · setosa vs versicolor");
+            testCase.verifyEqual(app.Views.ModelView.TitleString, "Coomans plot · setosa vs versicolor");
             testCase.verifyEqual(string(cohortPoints(app.Axes.ModelView, "Test").Marker), "square");
             app.runCrossValidation();
             r = app.result();
@@ -230,7 +241,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             details = diagnostics(r.Fitted, test);
             testCase.verifyEqual(r.TestReport, patworks.metrics.classificationReport(testY, ...
                 details.Membership, Classes=classes));
-            testCase.verifyEqual(r.Test, predict(r.Fitted, test));
+            testCase.verifyEqual(r.TestPredicted, predict(r.Fitted, test));
             code = app.generateCode();
             testCase.verifySubstring(code, "ReturnModels=true");
             testCase.verifySubstring(code, "testY = string(test.classLabels());");
@@ -265,7 +276,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
 
             % The test rows' confusion and report; the Coomans plot of another pair.
             app.showReport("test");
-            testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · test rows");
+            testCase.verifyEqual(app.Headers.Confusion.Title, "Confusion · test rows");
             app.setClassPair("versicolor", "virginica");
             h = patworks.plot.classScores(r.Fitted, d, Classes=["versicolor" "virginica"], Visible="off");
             testCase.addTeardown(@() close(h.Figure));
@@ -279,7 +290,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(xy(:, 1) >= ax.XLim(1) & xy(:, 1) <= ax.XLim(2)), limits);
             testCase.verifyTrue(all(xy(:, 2) >= ax.YLim(1) & xy(:, 2) <= ax.YLim(2)), limits);
             testCase.verifyTrue(ax.XLim(1) < 1 && ax.XLim(2) > 1 && ax.YLim(1) < 1 && ax.YLim(2) > 1, limits);
-            testCase.verifySubstring(string(ax.Subtitle.String), "neither");
+            testCase.verifySubstring(app.Views.ModelView.InfoString, "neither");
             % The class limits at 1, coral, in the scatter view.
             testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitX').Value, 1);
             testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitY').Value, 1);
@@ -302,7 +313,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             samples = d.Samples;
             samples.Role(5:5:end) = "test";
             d = patworks.SpectralData(d.X, Axis=d.Axis, Samples=samples, Name="iris");
-            app = testCase.launch(d, Model="SIMCA");
+            app = testCase.launch(d, Estimator="SIMCA");
             app.runCrossValidation();
             app.setClassPair("versicolor", "virginica");
             app.showReport("test");
@@ -371,7 +382,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
             app = patworks.app.Classification(X(calRows, :), labels(calRows), Axis=[400 500 600 700], ...
                 Test=X(testRows, :), TestLabels=categorical(labels(testRows)), Recipe=recipe, ...
-                Model="KNN", Visible="off");
+                Estimator="KNN", Visible="off");
             testCase.addTeardown(@() closeApp(app));
             app.setGrid(1, 3);
             app.runCrossValidation();
@@ -385,7 +396,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
                 axisValues=[400 500 600 700], Xtest=X(testRows, :), testLabels=categorical(labels(testRows)), ...
                 recipe=recipe));
             testCase.verifyEqual(r.Model.Steps(1), recipe.Steps);
-            testCase.verifyEqual(numel(r.Test), numel(testRows));
+            testCase.verifyEqual(numel(r.TestPredicted), numel(testRows));
             testCase.verifyEqual(r.TestReport.NumSamples, numel(testRows));
             % Test rows: squares in the model plot, in their class colour.
             points = cohortPoints(app.Axes.ModelView, "Test");
@@ -396,7 +407,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             splits = patworks.modelSelection.makeSplits(numel(calRows), Method="holdout", TestFraction=0.3, ...
                 Labels=labels(calRows));
             simca = patworks.app.Classification(X(calRows, :), labels(calRows), Splits=splits, ...
-                Model="SIMCA", VariableName="spectra", Visible="off");
+                Estimator="SIMCA", VariableName="spectra", Visible="off");
             testCase.addTeardown(@() closeApp(simca));
             simca.runCrossValidation();
             r = simca.result();
@@ -405,7 +416,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(code, "makeSplits"));
             testCase.verifyFalse(contains(code, "ReturnModels"));
             testCase.verifyEqual(decisions(r), runScript(code, spectra=X(calRows, :), labels=labels(calRows), splits=splits));
-            testCase.verifyEqual(string(simca.Axes.Confusion.Title.String), "Confusion · calibration (CV)");
+            testCase.verifyEqual(simca.Headers.Confusion.Title, "Confusion · calibration (CV)");
             simca.highlightSample(1);
             testCase.verifySubstring(simca.Status, "(fit)");
 
@@ -415,7 +426,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.addTeardown(@() closeApp(unknown));
             r = unknown.result();
             testCase.verifyEmpty(r.TestReport);
-            testCase.verifyNotEmpty(r.Test);
+            testCase.verifyNotEmpty(r.TestPredicted);
             testCase.verifyError(@() unknown.showReport("test"), 'patworks:app:NoTestClasses');
             testCase.verifyEqual(string(control(unknown, 'ReportCohort').Enable), "off");
             unknown.highlightSample(numel(calRows) + 1);
@@ -582,7 +593,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.ErrorMetric, "accuracy");
             testCase.change(app, 'ReportCohort', 'test');
             testCase.verifyEqual(app.ReportCohort, "test");
-            testCase.verifyEqual(string(app.Axes.Confusion.Subtitle.String), "Predicted by the calibration model");
+            testCase.verifyEqual(app.Headers.Confusion.Info, "Predicted by the calibration model");
             press(control(app, 'ResetView'));
 
             key(app, 'f1');
@@ -623,7 +634,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyError(@() open(X, labels, Splits=struct('a', 1)), 'patworks:app:Splits');
             testCase.verifyError(@() open(X, labels, Splits=struct('TrainIndices', 1:60, 'TestIndices', 1)), ...
                 'patworks:app:Splits');
-            testCase.verifyError(@() open(X, labels, Model="Ridge"), 'patworks:app:UnknownModel');
+            testCase.verifyError(@() open(X, labels, Estimator="Ridge"), 'patworks:app:UnknownModel');
             roles = repmat("calibration", 50, 1);
             roles(2) = "";
             testCase.verifyError(@() open(withRoles(d, roles)), 'patworks:app:MissingRole');
@@ -851,9 +862,9 @@ function out = runScript(code, inputs)
     Xtest = inputs.Xtest; %#ok<NASGU>
     testLabels = inputs.testLabels; %#ok<NASGU>
     recipe = inputs.recipe; %#ok<NASGU>
-    if ~isempty(inputs.splits)
-        splits = inputs.splits; %#ok<NASGU>
-    end
+    splits = inputs.splits;
+    response = [];
+    cvOptions = [];
     model = [];
     fitted = [];
     cv = [];
@@ -863,7 +874,8 @@ function out = runScript(code, inputs)
     testReport = [];
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
-        'Test', testPredicted, 'TestReport', testReport);
+        'TestPredicted', testPredicted, 'TestReport', testReport, ...
+        'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
 end
 
 function storeCodeAndClose(app, store)
@@ -872,6 +884,7 @@ function storeCodeAndClose(app, store)
 end
 
 function out = runNamedClassScript(code, grid, cls) %#ok<INUSD> both are read by the code
+    [splits, response, cvOptions] = deal([]);
     model = [];
     fitted = [];
     cv = [];
@@ -881,7 +894,8 @@ function out = runNamedClassScript(code, grid, cls) %#ok<INUSD> both are read by
     testReport = [];
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
-        'Test', testPredicted, 'TestReport', testReport);
+        'TestPredicted', testPredicted, 'TestReport', testReport, ...
+        'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
 end
 
 function value = decisions(r)

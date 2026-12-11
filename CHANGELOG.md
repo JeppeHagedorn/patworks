@@ -19,8 +19,8 @@ All notable changes to **PATworks** are documented in this file.
   the exact feature-space leverage and studentized residual. Unavailable
   columns are `NaN`; the limits gain `ModelKind`, `Unavailable` (column and
   reason), `TrainingOnly` (columns defined for training rows only) and
-  `References`, and `T2Critical` is replaced by `T2CalibrationLimit` and
-  `T2PredictionLimit` (see the numerical changes). RobustPLS archetypes
+  `References`, and `T2CalibrationLimit` and `T2PredictionLimit` (see the
+  numerical changes; `T2Critical` is kept and equals `T2CalibrationLimit`). RobustPLS archetypes
   follow the robust outlier maps ("vertical-outlier", "bad-leverage",
   "good-leverage", "spectral-residual", "inlier"). Spectra with `NaN` or
   `Inf` raise `patworks:diagnostics:MissingValues` (also for a PLS fitted
@@ -36,6 +36,36 @@ All notable changes to **PATworks** are documented in this file.
   fills, and the reason for each column it leaves empty, without computing
   anything or raising an error; for the Diagnostics window. See
   `docs/DIAGNOSTICS.md`.
+- `patworks.app.WorkflowState` (experimental): the graphics-free record of
+  an app workflow for the coming Workbench. It keeps the original data and
+  its `Curation` (`Data` derived, never stored twice), the splits and their
+  `makeSplits` options, the preprocessing recipe and the variable selection
+  separately, the task and the model with its fit and CV, stores window
+  results with `accept`, and tracks stale stages by input stamps, also with
+  several windows open at once (`inputStamps`, `InputStamps=`). It fits
+  nothing. `generateCode` writes one script that reproduces every current
+  stage (`isequal`), with seeds written out; `save` and `load` use a MAT
+  file. See `docs/APPS.md`.
+- `patworks.app.Diagnostics` (experimental): a window on one fitted model
+  and its data that shows what the model can show and says why a view is
+  missing. Any model: predicted vs reference and residuals (classifiers: the
+  score of one class), cross-validation on request (`Model=`, or `Recipe=`
+  plus the catalogue estimator; `Splits=`), and on Compute only
+  `permutationImportance` and grouped `permutationShapley` over contiguous
+  axis intervals named in axis units (background: at most 64 calibration
+  rows drawn with a seed). PLS regression: the `sampleDiagnostics` triage
+  (Williams plot, T² vs Q, Cook's distance), Q and T² contributions, the
+  LV path and inner relations; other latent models: scores and loadings
+  of the fitted object; parameter views read from the fitted object
+  (coefficients, dual coefficients and support vectors, k-NN neighbours,
+  robust weights, tree importance, boosting loss, ARD length scales, SIMCA
+  class distances). Flags with a reason give a `patworks.Curation`
+  proposal that is never applied. `Curation=`, `Estimator=`, `Restore=`;
+  `result(app)` equals `eval(generateCode(app))`. See `docs/APPS.md`.
+- App catalogue: the `Diagnostics` field of an estimator descriptor also
+  takes `"innerRelations"`, `"scores"`, `"loadings"`, `"coefficients"`,
+  `"alphas"`, `"neighbors"`, `"importance"` and `"shapley"`; the four
+  regressors list them where they apply.
 - `patworks.diagnostics.sampleDiagnostics(model, data)`: one table row per
   sample of a fitted PLS model (alone or ending a `Pipeline`), in data order:
   `Row`, `SampleID`, `Occurrence`, `Cohort`, `Training`, reference,
@@ -462,8 +492,84 @@ All notable changes to **PATworks** are documented in this file.
 - A `Transformer` subclass can declare that it treats each row on its own
   (Hidden method `isRowWise` returning true); `screenPLS` then applies it once
   to all rows instead of per fold.
+- `patworks.app.Validation` (experimental): a window on a fitted
+  regression model (`result(...).Fitted` of the Model window, or any fitted
+  regressor or `Pipeline`) and its data with roles. It fits nothing. Three
+  views: **Prediction** (predicted vs reference per cohort with the 1:1 line,
+  residuals, and the statistics table of `regressionStatistics` with one row
+  each for the calibration fit, the cross-validation of `CV=`, the test and
+  the validation rows: N, RMSE, bias, SEP, R², slope, intercept, Syx);
+  **Compare** (`pairedModelComparison` with `Baseline=` on the rows of the
+  cohort chosen with `Cohort=`); **Method performance**
+  (`assessMethodPerformance` of the cohort's predictions, ReportID =
+  SampleID, extra precision factors from `StudyColumns=`; settings and
+  criteria edited in the window, undoable; point estimates assessed with
+  each edit, the simulated intervals on **Assess**). Classifiers (PLS-DA,
+  SIMCA, SVM-DA, k-NN) get the class-score plot of the Classification
+  window, the confusion matrix and `classificationReport` per cohort
+  (calibration fit, CV, test, validation; SIMCA per class model), and the
+  two models' confusion matrices side by side in Compare (no statistical
+  test is run). Opening computes only the predictions and statistics. `writeReport(app, kind, folder)`
+  writes the CV, model (PLS only; the button is off with a tooltip
+  otherwise), comparison or method performance report on request and lists
+  it in `result(app).Reports`; the generated code writes the same reports
+  under `outputRoot`. `TestSeen=true` says in the window and the code that
+  the cohort's statistics are not independent. `result` is `isequal` to
+  `eval(generateCode)`; `Restore=` reopens it as it was. Gallery states
+  `validation-prediction`, `validation-compare` and
+  `validation-method-performance`. See `docs/APPS.md`.
 
 ### Changed
+- `patworks.validation.methodPerformanceApp`: its help and the guides point
+  PATworks models to the Method performance view of `patworks.app.Validation`;
+  `methodPerformanceApp` remains supported for study tables from any method
+  (`docs/APPS.md`, "Moving from `methodPerformanceApp` to Validation").
+- Apps (experimental): one hand-off contract across the windows, so the
+  result of one is the input of the next (`docs/APPS.md`, "Handing results
+  from one window to the next"). Breaking for scripts that read the old
+  fields:
+  - every window's `result(app)` has a `Restore` field, and reopening with
+    `Restore=` on the same inputs computes nothing again: Data keeps the
+    atypical order, Preprocessing its fitted steps (up to a million
+    numbers of spectra), CVScheme every scheme and the held one,
+    VariableSelection every run, Explore every PCA fit and UMAP or t-SNE
+    map. In Data a `Curation=` given with a Restore replaces its curation;
+  - `patworks.app.CVScheme`: `result(app)` is a struct of `Splits` (the
+    split struct it returned before), `Checks`, `Scheme` (the `makeSplits`
+    options that make the splits) and `Restore`;
+  - `patworks.app.Data`: `result(app)` no longer repeats the input as
+    `Original` (it is `app.Original`); the role rule of the other windows
+    applies (some blank roles raise `patworks:app:MissingRole`);
+  - `patworks.app.Preprocessing`: `Test` is `TestProcessed`;
+  - `patworks.app.Model`, `patworks.app.Classification`: `Model=` (the
+    catalogue name) is `Estimator=`; `Test` is `TestPredicted`;
+  - `patworks.app.Explore`: `Model` (fitted) is `Fitted`, with the unfitted
+    `PCA` beside it; `Selection` and `SelectedRows` are `Samples`, a table
+    of `Row`, `SampleID` and `Occurrence` that names replicate scans
+    apart; `Curation=` must be a `patworks.Curation` (MATLAB's `mustBeA`
+    error, was `patworks:app:CurationType`); the code names the models
+    `pca` and `pcaFitted`;
+  - `patworks.app.VariableSelection`: the `Preprocessing` and `Ranges`
+    fields are gone; `Selection` holds `Kind`, `Step` and `Ranges`, and
+    `Recipe` is the recipe passed with `Step` appended (the recipe passed
+    when nothing is accepted). Accepted ranges are a
+    `patworks.preprocessing.RangeSelector(Ranges=...)` in axis units, not
+    an `IndexSelector` column mask, so they keep the same variables when
+    the axis is cut. A matrix opened without `Axis=` has no axis: its
+    ranges are column numbers and the step an `IndexSelector`, so
+    `Model(X, y, Recipe=r.Recipe)` fits it;
+  - scan keys (`Occurrence`, the "scan 2" labels) count scans over the data
+    as given, as `patworks.Curation` does, also in a window opened with
+    `Curation=` (`SampleSelection(IDS, Kept=ROWS)`): a key Explore hands
+    back names the same scan in the Curation. A Restore on other inputs
+    finds Explore's selection again by SampleID and scan;
+  - Data: an explicit `Curation=patworks.Curation()` given with a Restore
+    replaces its curation; a restored atypical order is used only under
+    the curation it was ranked with. CVScheme brings back the held scheme
+    only for the same inputs;
+  - Model, Classification: the default grid of components is capped by
+    the variables after `Recipe=` (fitted once on the calibration rows to
+    count them), not by the raw width.
 - `patworks.plot.classScores` puts its legend outside the axes
   (`northeastoutside`): inside, it hid the samples far from both classes,
   which sit in the upper right corner of a Coomans plot.
@@ -590,10 +696,19 @@ All notable changes to **PATworks** are documented in this file.
   the package job and every test job of that tag have passed.
 
 ### Fixed
+- CI: a test job may run for 150 minutes instead of 100. Windows needs
+  85-100, and one run was cut seconds after all its tests had passed.
 - Model and Classification opened directly at a small size (1024×768)
-  sometimes showed a gap between the CV curve's title and its subtitle
-  that resizing removed: the curve legends no longer fix their number of
-  columns, and the plot subtitles start as a blank line rather than empty.
+  sometimes showed a band of about 30 px under a plot title that resizing
+  removed (the intermittent app gallery resize failure, about one open in
+  four). A hidden window's plot panel starts at a placeholder size, and a
+  tile title or subtitle that changed while the window received its real
+  size left the tiled layout with a stale measurement. Titles and info
+  lines that change are now drawn by `patworks.app.internal.TileHeader`
+  (text the layout does not measure; the axes keep one blank title and
+  subtitle line), so changing them never changes the layout.
+  `tools/probeAppLayout` reproduces the check in a loop and
+  `AppLayoutStabilityTest` runs it.
 - `PreprocessingInspector` labelled every axis "Wavenumber (cm⁻¹)", also
   the beer spectra (Vis-NIR, 400-2250 nm). It now names the axis from
   `Metadata.XAxisUnits` ("Wavelength (nm)", "Wavenumber (cm⁻¹)") and says
@@ -651,8 +766,9 @@ Each of these changes numbers a careful user would call wrong before.
   - `T2`: score variances on an N−1 divisor, as for PCA and PCR (was N
     for PLS): every PLS T² value is multiplied by (N−1)/N (13/14 = 0.929 in
     the fixture).
-  - `ReducedT2` and the T² limit: `T2Critical`, the single
-    A(N−1)/(N−A)·F limit for every row, is replaced by `T2CalibrationLimit`
+  - `ReducedT2` and the T² limit: the single A(N−1)/(N−A)·F limit for every
+    row (`T2Critical`, which now equals `T2CalibrationLimit`) is replaced by
+    `T2CalibrationLimit`
     = (N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2) for training rows and
     `T2PredictionLimit` = A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) for new rows
     (Tracy, Young & Mason 1992); `ReducedT2` divides each row by the limit

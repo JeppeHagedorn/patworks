@@ -43,6 +43,9 @@ classdef ScatterView < handle
     %       Tag       - tag of the axes; the title, subtitle and prompt get
     %                   Tag+"Title", Tag+"Info" and Tag+"Prompt"
     %       MaxLabels - most selected points named on the plot (10)
+    %       FixedHeader - draw the title and info line with a TileHeader:
+    %                   text the tiled layout does not measure, so changing
+    %                   it never changes the layout (default false)
     %       LegendLocation - "northoutside" (default: one row above the
     %                   plot) or a corner inside it ("northwest", ...)
     %
@@ -103,6 +106,7 @@ classdef ScatterView < handle
         Prompt (1,1) string = ""           % Message shown instead of the points
         MaxLabels (1,1) double = 10        % Most selected points named on the plot
         LegendLocation (1,1) string = "northoutside"   % Where the legend sits
+        Header = []                        % TileHeader with FixedHeader=true, else []
         MutedCohorts (1,1) logical = false % Cohort keys grey: the colours mean something else
         Diagonal (1,1) logical = false     % The 1:1 line, one range for both axes
         FixedXLim = []                     % Limits resetView returns to ([] = automatic)
@@ -115,6 +119,8 @@ classdef ScatterView < handle
 
     properties (Dependent, SetAccess = private)
         NumPoints
+        TitleString                        % Text of the title
+        InfoString                         % Text of the info line
     end
 
     properties (Access = private)
@@ -151,6 +157,7 @@ classdef ScatterView < handle
                 options.YLabel (1,1) string = ""
                 options.Tag (1,1) string = ""
                 options.MaxLabels (1,1) double {mustBeNonnegative} = 10
+                options.FixedHeader (1,1) logical = false
                 options.LegendLocation (1,1) string {mustBeMember(options.LegendLocation, ...
                     ["northoutside", "northwest", "northeast", "southwest", "southeast"])} = "northoutside"
             end
@@ -168,14 +175,20 @@ classdef ScatterView < handle
             end
             ax.Interactions = [panInteraction, zoomInteraction];
             ax.TitleHorizontalAlignment = 'left';
-            obj.TitleLabel = ax.Title;
-            obj.InfoLabel = ax.Subtitle;
-            set(obj.TitleLabel, 'String', options.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', ...
-                'Color', T.Text, 'Tag', options.Tag + "Title");
-            % A blank info line, not '': the title area keeps its height
-            % from the first layout (see the apps' styledAxes).
-            set(obj.InfoLabel, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
-                'Color', T.MutedText, 'Tag', options.Tag + "Info", 'Interpreter', 'none');
+            if options.FixedHeader
+                % Title and info as text the tiled layout does not measure
+                % (TileHeader): changing them never changes the layout.
+                obj.Header = patworks.app.internal.TileHeader(ax, Title=options.Title, Tag=options.Tag);
+            else
+                obj.TitleLabel = ax.Title;
+                obj.InfoLabel = ax.Subtitle;
+                set(obj.TitleLabel, 'String', options.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', ...
+                    'Color', T.Text, 'Tag', options.Tag + "Title");
+                % A blank info line, not '': the title area keeps its height
+                % from the first layout.
+                set(obj.InfoLabel, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
+                    'Color', T.MutedText, 'Tag', options.Tag + "Info", 'Interpreter', 'none');
+            end
             obj.PromptLabel = text(ax, 0.5, 0.5, '', 'Units', 'normalized', ...
                 'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
                 'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, ...
@@ -216,6 +229,9 @@ classdef ScatterView < handle
 
         function delete(obj)
             %DELETE - Remove the drawn objects (the axes stay)
+            if ~isempty(obj.Header) && isvalid(obj.Header)
+                delete(obj.Header);
+            end
             parts = [obj.Labels(:); obj.ColorKeys(:)];
             for k = 1:numel(obj.Groups)
                 parts = [parts; obj.Groups(k).Handle; obj.Groups(k).Key]; %#ok<AGROW>
@@ -427,15 +443,35 @@ classdef ScatterView < handle
 
         function setTitle(obj, text)
             %setTitle - Text of the title (only set when it changes)
-            if ~strcmp(string(obj.TitleLabel.String), text)
+            if ~isempty(obj.Header)
+                obj.Header.setTitle(text);
+            elseif ~strcmp(string(obj.TitleLabel.String), text)
                 obj.TitleLabel.String = text;
             end
         end
 
         function setInfo(obj, text)
             %setInfo - Text of the info line (the subtitle)
-            if ~strcmp(string(obj.InfoLabel.String), text)
+            if ~isempty(obj.Header)
+                obj.Header.setInfo(text);
+            elseif ~strcmp(string(obj.InfoLabel.String), text)
                 obj.InfoLabel.String = text;
+            end
+        end
+
+        function text = get.TitleString(obj)
+            if ~isempty(obj.Header)
+                text = obj.Header.Title;
+            else
+                text = string(obj.TitleLabel.String);
+            end
+        end
+
+        function text = get.InfoString(obj)
+            if ~isempty(obj.Header)
+                text = obj.Header.Info;
+            else
+                text = string(obj.InfoLabel.String);
             end
         end
 
