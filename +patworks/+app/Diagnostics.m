@@ -495,8 +495,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             %setExplain - One setting of the explanations
             %   Settings (the Explain property): GroupBy ("intervals" or
             %   "ranges"), Intervals (2-32), Background (calibration rows,
-            %   2-64), Permutations, Repeats, Seed, ShapleyMaxEvaluations
-            %   and ImportanceMaxEvaluations. Results computed with other
+            %   2-64), Permutations (Shapley), Repeats (importance), Seed and
+            %   MaxEvaluations (both; 200000). Results computed with other
             %   settings are kept for when you go back to them.
             arguments
                 obj (1,1) patworks.app.Diagnostics
@@ -1340,7 +1340,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % Every decision the window holds.
             explain = struct('GroupBy', "intervals", 'Intervals', min(24, obj.Data.NumVariables), ...
                 'Background', min(32, max(2, nnz(obj.IsCal))), 'Permutations', 16, 'Repeats', 5, ...
-                'Seed', 2300, 'ShapleyMaxEvaluations', 200000, 'ImportanceMaxEvaluations', 100000);
+                'Seed', 2300, 'MaxEvaluations', 200000);
             classIndex = 0;
             if obj.TaskName == "classification"
                 classIndex = 1;
@@ -1650,7 +1650,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             X = obj.Data.X(rows, :);
             common = {'VariableGroups', groups, 'VariableGroupNames', names, ...
                 'NumRepeats', explain.Repeats, 'Seed', explain.Seed, 'Metadata', obj.Meta, ...
-                'MaxEvaluations', explain.ImportanceMaxEvaluations};
+                'MaxEvaluations', explain.MaxEvaluations};
             reference = obj.View.Table.Reference(rows);
             if obj.TaskName == "classification"
                 value = patworks.explain.permutationImportance(obj.Fitted, X, reference, ...
@@ -1677,7 +1677,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             value = patworks.explain.permutationShapley(obj.Fitted, obj.Data.X(row, :), ...
                 obj.shapleyBackground(explain), 'VariableGroups', groups, 'VariableGroupNames', names, ...
                 'NumPermutations', explain.Permutations, 'Seed', explain.Seed, 'Metadata', obj.Meta, ...
-                'MaxEvaluations', explain.ShapleyMaxEvaluations, target{:});
+                'MaxEvaluations', explain.MaxEvaluations, target{:});
         end
 
         function key = importanceKey(obj, state)
@@ -1915,7 +1915,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
                 common = "VariableGroups=groups, VariableGroupNames=groupNames, NumRepeats=" + ...
                     explain.Repeats + ", Seed=" + explain.Seed + ", Metadata=meta, MaxEvaluations=" + ...
-                    explain.ImportanceMaxEvaluations;
+                    explain.MaxEvaluations;
                 if obj.TaskName == "classification"
                     common = common + ", PredictionType=""labels""";   % accuracy of the labels
                 else
@@ -1938,7 +1938,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         ".X(shapleyRows(k), :), background, ...", ...
                     "        VariableGroups=groups, VariableGroupNames=groupNames, NumPermutations=" + ...
                         explain.Permutations + ", Seed=" + explain.Seed + ", ...", ...
-                    "        Metadata=meta, MaxEvaluations=" + explain.ShapleyMaxEvaluations + target + ");", ...
+                    "        Metadata=meta, MaxEvaluations=" + explain.MaxEvaluations + target + ");", ...
                     "end"];
             end
         end
@@ -2129,7 +2129,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
             side.RowHeight = {row, 'fit', heading, row, row, row, row, row, heading, 'fit', row, ...
-                heading, 'fit', row, row, '1x'};
+                heading, 2 * T.RowHeight, row, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
@@ -2200,9 +2200,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             T.heading(side, 'Sample (flag: a proposal, never applied)');
             obj.UI.SampleText = uilabel(side, 'Text', 'No sample selected', 'WordWrap', 'on', ...
                 'FontColor', T.MutedText, 'Tag', 'SampleText', 'VerticalAlignment', 'top');
-            obj.UI.Reason = uieditfield(side, 'text', 'Tag', 'Reason', 'Value', '', ...
+            flagRow = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', 48, 60}, plain{:});
+            obj.UI.Reason = uieditfield(flagRow, 'text', 'Tag', 'Reason', 'Value', '', ...
                 'Tooltip', 'Why the selected sample is flagged (filled with its statistics; edit it)');
-            flagRow = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', '1x'}, plain{:});
             obj.UI.Flag = uibutton(flagRow, 'Text', 'Flag', 'Tag', 'Flag', ...
                 'Tooltip', 'Flag the selected sample with this reason (F)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.flag(obj.State.Selected, obj.reasonText())));
@@ -2305,6 +2305,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 obj.Drawn.ReasonRow = 0;
             end
             obj.UI.SampleText.Text = char(text);
+            obj.UI.SampleText.Tooltip = char(text);
             canFlag = row > 0 && ~isempty(obj.View.Table);
             obj.UI.Flag.Enable = matlab.lang.OnOffSwitchState(canFlag);
             obj.UI.Unflag.Enable = matlab.lang.OnOffSwitchState(row > 0 && any(obj.State.FlagRows == row));
@@ -2333,8 +2334,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 spec("Permutations", "integer", [1 512]), ...
                 spec("Repeats", "integer", [1 100]), ...
                 spec("Seed", "integer", [0 4294967295]), ...
-                spec("ShapleyMaxEvaluations", "integer", [1000 1e8]), ...
-                spec("ImportanceMaxEvaluations", "integer", [1000 1e8])];
+                spec("MaxEvaluations", "integer", [1000 1e8])];
         end
 
         % ---- drawing ------------------------------------------------------
@@ -2831,7 +2831,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     result = obj.ExplainCache(obj.importanceKey(obj.State));
                     [xs, ys] = obj.groupSteps(result.VariableGroups, result.MeanImportance);
                     [~, high] = obj.groupSteps(result.VariableGroups, result.MeanImportance + result.StandardDeviation);
-                    set(g.Main, 'XData', xs, 'YData', ys, 'DisplayName', 'Mean importance');
+                    set(g.Main, 'XData', xs, 'YData', ys, 'LineWidth', 3, 'DisplayName', 'Mean importance');
                     set(g.Second, 'XData', xs, 'YData', high, 'LineStyle', ':', 'DisplayName', '+ 1 SD over repeats');
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(false);
@@ -2851,7 +2851,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     groups = results{1}.VariableGroups;
                     values = cell2mat(cellfun(@(r) r.Values, results, 'UniformOutput', false));
                     [xs, ys] = obj.groupSteps(groups, mean(abs(values), 1));
-                    set(g.Band, 'XData', xs, 'YData', ys, 'DisplayName', ...
+                    set(g.Mean, 'XData', xs, 'YData', ys, 'LineWidth', 2, 'DisplayName', ...
                         sprintf('Mean |SHAP| of the %d explained rows', numel(rows)));
                     at = find(rows == row, 1);
                     target = "the prediction";
@@ -2864,7 +2864,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     else
                         r = results{at};
                         [xs, ys] = obj.groupSteps(groups, r.Values);
-                        set(g.Main, 'XData', xs, 'YData', ys, 'DisplayName', char(obj.Keys.label(row)));
+                        set(g.Main, 'XData', xs, 'YData', ys, 'LineWidth', 3, 'DisplayName', char(obj.Keys.label(row)));
                         ax.Subtitle.String = sprintf('%s: base %.4g + sum %.4g = %s %.4g', obj.Keys.label(row), ...
                             r.BaseValue, sum(r.Values), target, r.Prediction);
                     end
@@ -2946,6 +2946,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     obj.UI.Table.Selection = [];
                 elseif ~isequal(obj.UI.Table.Selection, at)
                     obj.UI.Table.Selection = at;
+                    scroll(obj.UI.Table, 'row', at);
                 end
             catch
                 % An older release without a settable Selection.
@@ -3122,6 +3123,8 @@ function clearDrill(g)
     set([g.Band, g.Mean, g.Main, g.Second, g.Points, g.Ring, g.Limit], 'XData', NaN, 'YData', NaN, ...
         'DisplayName', '');
     set([g.Main, g.Second], 'Marker', 'none', 'LineStyle', '-');
+    set(g.Main, 'LineWidth', patworks.plotting.Style.LineWidth);
+    set(g.Mean, 'LineWidth', 1);
     g.Zero.Visible = 'off';
     g.Prompt.Visible = 'off';
     g.Axes.YScale = 'linear';

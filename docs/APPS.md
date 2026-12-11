@@ -775,7 +775,7 @@ nothing is hidden:
   default, at most 32), or **GroupBy** "ranges" when the model has a
   `RangeSelector`. The Shapley background is at most **Background** (32,
   at most 64) calibration rows drawn with **Seed**; **Permutations**,
-  **Repeats** and both **MaxEvaluations** are in the form. Nothing of this
+  **Repeats** and **MaxEvaluations** are in the form. Nothing of this
   runs before you press it; Esc stops Shapley between samples.
 - **Latent-variable models.** For PLS regression the sample triage of
   [`sampleDiagnostics`](DIAGNOSTICS.md): the Williams plot (leverage against
