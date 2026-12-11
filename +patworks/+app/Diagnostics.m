@@ -175,6 +175,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         ProgressFcn = []                      % FCN(APP, K, COUNT) after each Shapley sample (tests)
     end
 
+    properties (SetAccess = private, Hidden)
+        % Seconds of the opening spent reading the inputs and the model,
+        % computing the sample table, and building the controls (the first
+        % draw is the "opened" row of Timings). Diagnostic only.
+        OpenSeconds = struct('Inputs', NaN, 'Table', NaN, 'Controls', NaN)
+    end
+
     properties (Access = private)
         Fitted                                % The fitted model
         Final                                 % Its last step
@@ -282,12 +289,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.readInputs(fitted, data, y, options);
             obj.readModel(options.Estimator);
             obj.readCV(options.Recipe, options.Splits, options.Model);
+            obj.OpenSeconds.Inputs = toc(started);
             candidate = obj.startState();
             if ~obj.useRestore(options.Restore)
                 obj.apply(candidate);
                 obj.State = candidate;
             end
             obj.chooseDefaultViews();
+            obj.OpenSeconds.Table = toc(started) - obj.OpenSeconds.Inputs;
 
             obj.buildWindow(string(options.Title), PrimaryText="Use", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -297,6 +306,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 delete(obj);
                 rethrow(problem);
             end
+            obj.OpenSeconds.Controls = toc(started) - obj.OpenSeconds.Inputs - obj.OpenSeconds.Table;
             obj.showWindow(visible, started);
         end
 
@@ -1207,21 +1217,25 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 obj.Entry = match(1);
                 obj.EntryName = match(1).Name;
             end
-            % The prediction of every row: once, here (the table needs it).
-            if obj.TaskName == "regression"
-                predicted = predict(obj.Fitted, obj.Data);
-                obj.NumOutputs = size(predicted, 2);
-                obj.OutputColumn = min(obj.ResponseIndex, obj.NumOutputs);
-                obj.Cache.Predicted = predicted;
-            else
-                obj.Cache.Predicted = predict(obj.Fitted, obj.Data);
-            end
             % sampleDiagnostics: exact PLS regression only.
             obj.TriageReason = "";
             if obj.TaskName == "classification" || ~strcmp(class(obj.Final), 'patworks.regression.PLS')
                 obj.TriageReason = "The sample triage (leverage, T², Q, Cook's distance, contributions) " + ...
                     "comes from patworks.diagnostics.sampleDiagnostics, which supports PLS regression only; " + ...
                     "this is " + obj.className() + ".";
+            end
+            % The prediction of every row, once, for the table of a model
+            % without the triage (sampleDiagnostics predicts for PLS).
+            if obj.TriageReason == ""
+                obj.NumOutputs = max(1, obj.Final.NumResponses);
+                obj.OutputColumn = min(obj.ResponseIndex, obj.NumOutputs);
+            elseif obj.TaskName == "regression"
+                predicted = predict(obj.Fitted, obj.Data);
+                obj.NumOutputs = size(predicted, 2);
+                obj.OutputColumn = min(obj.ResponseIndex, obj.NumOutputs);
+                obj.Cache.Predicted = predicted;
+            else
+                obj.Cache.Predicted = predict(obj.Fitted, obj.Data);
             end
         end
 
